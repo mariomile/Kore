@@ -16,10 +16,9 @@ final class VaultStore {
     /// The vault folder could not be read (moved, offline, no permission):
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
-    private(set) var source: Vault.ListSource = .walk
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
     var types: [NoteType] = []
-    /// Each note's frontmatter tags, folded: its types are the typed ones.
+    /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.
     @ObservationIgnored var typeCounts: [String: Int]?
@@ -33,10 +32,12 @@ final class VaultStore {
     @ObservationIgnored let vault: Vault
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
     @ObservationIgnored let vaultID: String
-    @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
+    /// Where the daily notes and templates are and what names a note.
+    @ObservationIgnored private lazy var layout = NoteLayout.load(root: vault.root)
+    var daily: DailyLayout { layout.daily }
 
     /// Reads the daily folder and format again, after Settings changed them.
-    func reloadDaily() { daily = DailyLayout.load(root: vault.root); revision += 1 }
+    func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
     /// Called after every change to the vault made in this app, with the paths
@@ -88,18 +89,19 @@ final class VaultStore {
             AgentInk.shared.seed(from: ProcessInfo.processInfo.arguments[i + 1], vault: vault)
         }
         #endif
-        let result = await Task.detached(priority: .utility) { [weak self] in
-            vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
+        let (listed, layout) = await Task.detached(priority: .utility) { [weak self] in
+            let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
+            // After the first read, which finds the daily notes' place.
+            return (notes, NoteLayout.load(root: vault.root))
         }.value
-        notes = result.notes
-        source = result.source
-        loadFailed = result.notes.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
+        notes = listed
+        self.layout = layout
+        loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
         firstRead = nil
-        let listed = result.notes
         Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
         Perf.shared.end("list_load")
-        print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
+        print("[kore-native] list_count \(listed.count)")
         await loadOrganization()
     }
 
@@ -112,61 +114,40 @@ final class VaultStore {
 
     /// Full-text results for the current query; nil while there is no query.
     private(set) var searchResults: [NoteSummary]?
-    /// True when the results come ranked from the index, false when they are
-    /// a plain filter of the list (a vault without `.kore/index.sqlite`).
-    private(set) var searchIsRanked = true
     @ObservationIgnored private var searchTask: Task<Void, Never>?
-
-    /// Nil without `.kore/index.sqlite`.
-    @ObservationIgnored private lazy var index = SearchIndex(root: vault.root)
 
     /// Searches the index off the main thread. A new keystroke stops the
     /// query in flight inside SQLite, so queries never queue up behind each
-    /// other. Under three letters there is nothing worth ranking yet: the
-    /// in-memory filter answers instantly instead.
+    /// other.
     func search(_ query: String, chips: SearchFilters = SearchFilters()) {
         searchTask?.cancel()
-        index?.cancel()
+        cancelSearch()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchResults = nil; return }
-        // Operators (`#tag`, `path:`, quotes…) always go through the index.
-        guard index != nil && q.count >= 3 || ParsedSearchQuery.parse(q).adding(chips).filtered else {
-            searchIsRanked = false
-            searchResults = filtered(q)
-            return
-        }
-        // Straight away: a newer keystroke interrupts this query in SQLite.
         searchTask = Task {
             Perf.shared.begin("search")
             let found = await lookup(q, chips: chips)
             guard !Task.isCancelled else { return }
-            searchIsRanked = found.ranked
-            searchResults = found.notes
+            searchResults = found
             Perf.shared.end("search")
         }
     }
 
     /// One search, without touching `searchResults`: the All notes list and
-    /// the global search sheet each run their own. Ranked from the index;
-    /// the plain in-memory filter when there is none.
-    func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> (notes: [NoteSummary], ranked: Bool) {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let parsed = ParsedSearchQuery.parse(q).adding(chips)
-        if parsed.filtered {
-            if let index {
-                let found = await Task.detached(priority: .userInitiated) { index.filtered(parsed) }.value
-                if let found { return (found, true) }
-            }
-            return (await filteredWithoutIndex(parsed), false)
+    /// the global search sheet each run their own.
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> [NoteSummary] {
+        let vault = self.vault, parsed = ParsedSearchQuery.parse(query.trimmingCharacters(in: .whitespaces)).adding(chips)
+        while !Task.isCancelled {
+            // Nil when another page's keystroke stopped it: this one still wants its answer.
+            if let found = await Task.detached(priority: .userInitiated, operation: { vault.search(parsed) }).value { return found }
         }
-        guard let index, q.count >= 3 else { return (filtered(q), false) }
-        let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
-        return (found ?? filtered(q), found != nil)
+        return []
     }
 
     /// Stops the query running in the index (a new keystroke made it stale).
-    func cancelSearch() { index?.cancel() }
+    func cancelSearch() { vault.index?.cancelSearch() }
 
+    /// The list narrowed to `query`, for the note pickers.
     func filtered(_ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return notes }
@@ -179,14 +160,11 @@ final class VaultStore {
     private(set) var tasks: [TaskItem]?
     /// The last task scan threw: Tasks says so and offers Try again.
     private(set) var tasksFailed = false
-    /// Notes written by this app since launch: the index does not know their
-    /// tasks yet, so they are read from disk.
-    @ObservationIgnored private var written: Set<String> = []
 
     func loadTasks() async {
         Perf.shared.begin("tasks_load")
-        let vault = self.vault, fresh = written
-        let loaded = try? await Task.detached(priority: .userInitiated) { try vault.scanTasks(fresh: fresh) }.value
+        let vault = self.vault
+        let loaded = try? await Task.detached(priority: .userInitiated) { try vault.scanTasks() }.value
         Perf.shared.end("tasks_load")
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
@@ -209,7 +187,6 @@ final class VaultStore {
     private func write(_ task: TaskItem, _ change: @escaping @Sendable () throws -> Void) async -> Bool {
         let ok = await Task.detached(priority: .userInitiated) { (try? change()) != nil }.value
         guard ok else {
-            written.insert(task.notePath)
             await loadTasks()
             return false
         }
@@ -287,16 +264,26 @@ final class VaultStore {
 
     // MARK: Graph
 
+    /// The note a `[[link]]` names (`Vault.resolve`), as the index stands.
+    func resolve(_ link: String) -> NoteSummary? {
+        vault.resolve(link: link, waiting: false).flatMap { exists($0) ? summary(at: $0) : nil }
+    }
+
+    /// A note at `path`: the list's entry, else one read from its file.
+    func summary(at path: String) -> NoteSummary {
+        notes.first { $0.path == path } ?? vault.summary(of: path)
+            ?? NoteSummary(path: path, title: NoteNaming.stem(path), preview: "", modified: Date(), folder: Vault.folder(of: path))
+    }
+
     func backlinks(to note: NoteSummary) async -> [Backlink] {
         Perf.shared.begin("backlinks_load")
         let vault = self.vault
-        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title) }.value
+        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path) }.value
         Perf.shared.end("backlinks_load")
         return found
     }
 
-    /// From the index, or read from the notes when there is none.
-    func tags() async -> [TagCount]? {
+    func tags() async -> [TagCount] {
         Perf.shared.begin("tags_load")
         let vault = self.vault
         let found = await Task.detached(priority: .userInitiated) { vault.tags() }.value
@@ -313,7 +300,7 @@ final class VaultStore {
             tagNames = []
             Task {
                 let vault = self.vault
-                tagNames = (await Task.detached(priority: .userInitiated) { vault.tags(members: false) }.value ?? []).map(\.tag)
+                tagNames = (await Task.detached(priority: .userInitiated) { vault.tags(members: false) }.value).map(\.tag)
             }
         }
         let q = query.lowercased()
@@ -348,14 +335,14 @@ final class VaultStore {
         let result = try await Task.detached(priority: .userInitiated) { try vault.rename(note.path, to: title) }.value
         replace(note.path, with: result.path)
         result.relinked.forEach(noteChangedOnDisk)
-        return notes.first { $0.path == result.path } ?? note
+        return summary(at: result.path)
     }
 
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
         let vault = self.vault
         let next = try await Task.detached(priority: .userInitiated) { try vault.move(note.path, toFolder: folder) }.value
         replace(note.path, with: next)
-        return notes.first { $0.path == next } ?? note
+        return summary(at: next)
     }
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
@@ -368,7 +355,9 @@ final class VaultStore {
 
     /// A note left the vault (deleted here, or by sync): its row goes.
     func noteRemovedOnDisk(_ path: String) {
+        vault.index?.wrote([path])
         notes.removeAll { $0.path == path }
+        noteTags[path] = nil
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
         WidgetCenter.shared.reloadAllTimelines()
@@ -396,7 +385,7 @@ final class VaultStore {
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
             let path = destination + "/" + note.path.dropFirst(prefix.count)
-            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases)
             moved.append(next)
             return next
         }
@@ -475,7 +464,7 @@ final class VaultStore {
 
     /// The notes of the type `key` and of the tags nested under it.
     func members(of key: String) -> [String] {
-        noteTags.filter { $0.value.contains { $0 == key || $0.hasPrefix(key + "/") } }.map(\.key)
+        noteTags.keys.filter { isMember($0, of: key) }
     }
 
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
@@ -529,37 +518,26 @@ final class VaultStore {
         try FileManager.default.createDirectory(at: vault.url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         _ = try await Task.detached(priority: .userInitiated) { try vault.save(text, to: path, base: "") }.value
         didSave(path: path, text: text)
-        return notes.first { $0.path == path }
-            ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
+        return summary(at: path)
     }
 
     /// What sync wrote, in one step: the rows are read off the main thread and
     /// the list changes once, however many notes came down.
     func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
         let vault = self.vault
-        let naming = NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily)
         let read = await Task.detached(priority: .userInitiated) {
-            changed.compactMap { path -> (note: NoteSummary, tags: [String])? in
-                guard let text = try? vault.read(path) else { return nil }
-                let head = String(text.prefix(4096))
-                let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-                let found = NoteText.summarize(head, fileName: fileName, path: path, naming: naming)
-                let modified = (try? vault.url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
-                var note = NoteSummary(path: path, title: found.title, preview: found.preview, modified: modified, folder: (path as NSString).deletingLastPathComponent, pinned: found.pinned)
-                note.aliases = found.aliases
-                return (note, Vault.typedTags(head))
-            }
+            vault.index?.wrote(changed + removed)
+            return changed.compactMap { vault.indexed($0) }
         }.value
-        let gone = Set(removed).union(read.map(\.note.path))
+        let gone = Set(removed).union(changed)
         var next = notes.filter { !gone.contains($0.path) }
         next.append(contentsOf: read.map(\.note))
         next.sort { $0.modified > $1.modified }
         var tags = noteTags
-        for path in removed { tags[path] = nil }
-        for (note, found) in read { tags[note.path] = found.isEmpty ? nil : found }
+        for path in gone { tags[path] = nil }
+        for (note, found) in read where !found.isEmpty { tags[note.path] = found }
         notes = next
         noteTags = tags
-        written.formUnion(read.map(\.note.path))
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
         Task.detached(priority: .background) {
@@ -572,28 +550,45 @@ final class VaultStore {
     /// A note written outside the editors (a Shortcut): treat it as a save.
     func noteChangedOnDisk(_ path: String) {
         guard let text = try? vault.read(path) else { return }
+        vault.index?.wrote([path])
         didSave(path: path, text: text)
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
-    /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
         onLocalChange?([path])
         revision += 1
-        written.insert(path)
-        let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName, path: path, naming: NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily))
-        var note = notes.firstIndex(where: { $0.path == path }).map { notes.remove(at: $0) }
-            ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-        note.title = summary.title
-        note.preview = summary.preview
-        note.pinned = summary.pinned
-        note.aliases = summary.aliases
-        note.modified = Date()
-        notes.insert(note, at: 0)
-        noteTagsChanged(path: path, text: text)
-        Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+        if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         // Today's tasks may have changed: the widget redraws from the file.
         WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)
+
+        let known = notes.firstIndex { $0.path == path }
+        guard let known, text.utf8.count > NoteText.headLength else {
+            let read = IndexedNote(path: path, source: text, layout: layout)
+            guard read.kind == .note else { return show(nil, tags: [], at: path) }
+            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
+            note.aliases = read.aliases
+            return show(note, tags: read.tags.filter(\.isMember).map(\.key), at: path)
+        }
+        // A long note is read once, by the index: its row moves up now and
+        // takes its new words when that is done.
+        var note = notes.remove(at: known)
+        note.modified = Date()
+        notes.insert(note, at: 0)
+        let vault = self.vault
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { vault.indexed(path) }.value
+            show(found?.note, tags: found?.tags ?? [], at: path)
+        }
+    }
+
+    /// A saved note's row as it reads now, on top; nil when it is no note
+    /// of the list (a daily note, a template, a type's definition).
+    private func show(_ note: NoteSummary?, tags: [String], at path: String) {
+        if let at = notes.firstIndex(where: { $0.path == path }) { notes.remove(at: at) }
+        if noteTags[path] != (tags.isEmpty ? nil : tags) { noteTags[path] = tags.isEmpty ? nil : tags }
+        guard let note else { return }
+        notes.insert(note, at: 0)
+        Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
     }
 }

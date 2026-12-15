@@ -7,7 +7,7 @@ struct NoteFrontmatter {
     /// Where the body starts, in UTF-16 units.
     let bodyOffset: Int
     /// The keys in the order written; none when the YAML has a mistake.
-    let entries: [(key: String, value: YAMLValue)]
+    let entries: [(key: String, value: FrontmatterNode)]
 
     init(_ source: String) {
         guard let (yaml, body) = Self.split(source) else {
@@ -47,7 +47,7 @@ struct NoteFrontmatter {
         return i < text.endIndex && text[i] == 10 ? text.index(after: i) : nil
     }
 
-    subscript(key: String) -> YAMLValue? { entries.first { $0.key == key }?.value }
+    subscript(key: String) -> FrontmatterNode? { entries.first { $0.key == key }?.value }
 
     /// `title:` when it is text (a bare number or date of another type is not).
     var title: String? {
@@ -73,7 +73,7 @@ struct NoteFrontmatter {
         return (Self.isOn(self["pinned"]), nil)
     }
 
-    private static func isOn(_ value: YAMLValue?) -> Bool {
+    private static func isOn(_ value: FrontmatterNode?) -> Bool {
         switch value {
         case .bool(let on): on
         case .string(let text): ["true", "yes", "on", "1"].contains(TextRules.lowercase(TextRules.trim(text)))
@@ -158,6 +158,8 @@ struct NoteLayout: Sendable {
     let daily: DailyLayout
     let templates: String
     let byFileName: Bool
+
+    static let standard = NoteLayout(daily: .standard, templates: "templates", byFileName: false)
 
     static func load(root: URL) -> NoteLayout {
         let obsidian = ObsidianSettings(root: root)

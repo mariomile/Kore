@@ -1,0 +1,464 @@
+import Foundation
+import os
+
+/// What the app knows of a vault without opening its files: titles, links,
+/// tags, tasks, properties and every word, read once by `IndexedNote` and kept
+/// in SQLite. The tables and the rules that read them are Kore's own
+/// (crates/index-schema, packages/core/src/indexing), so search, backlinks and
+/// counts answer as they do on the Mac.
+///
+/// The file is this device's alone, in Application Support: never in the
+/// vault, never synced, and safe to delete, since the notes rebuild it. Every
+/// write of a file (`Vault.wrote`, and what sync brings) is read again in the
+/// background; a question asked before that is done waits for it.
+final class VaultIndex: @unchecked Sendable {
+    /// Raise when the tables change: the file starts over.
+    private static let schema = 1
+    /// Notes read and saved together. An interrupted first read resumes
+    /// after the last batch.
+    private static let batch = 256
+
+    private static let open = OSAllocatedUnfairLock(initialState: [String: VaultIndex]())
+
+    /// The one index of the vault at `root`. Nil in a widget or the share
+    /// sheet, which cannot reach this app's files and read the vault's own.
+    static func shared(for root: URL) -> VaultIndex? {
+        guard Bundle.main.bundleURL.pathExtension != "appex" else { return nil }
+        let root = root.standardizedFileURL
+        return open.withLock { known in
+            if let index = known[root.path] { return index }
+            let index = VaultIndex(root: root, file: file(for: root))
+            known[root.path] = index
+            return index
+        }
+    }
+
+    /// Deletes what was kept of a vault that left this device.
+    static func forget(_ root: URL) {
+        let root = root.standardizedFileURL
+        open.withLock { $0[root.path] = nil }
+        delete(file(for: root))
+    }
+
+    /// Named after the vault's place, without the container id iOS changes.
+    private static func file(for root: URL) -> URL {
+        let place = root.path.replacingOccurrences(
+            of: "/Containers/(Data/Application|Shared/AppGroup)/[^/]+", with: "/$1", options: .regularExpression)
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in place.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return URL.applicationSupportDirectory.appendingPathComponent("Index/\(String(hash, radix: 16)).sqlite")
+    }
+
+    private static func delete(_ file: URL) {
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+    }
+
+    let root: URL
+    private let file: URL
+    /// Reading files and writing the index, one thing at a time.
+    private let queue = DispatchQueue(label: "app.kore.vault-index", qos: .utility)
+    /// Used on `queue` only.
+    private var writer: SQLite?
+    private var layout: NoteLayout?
+
+    private struct State {
+        var reader: SQLite?
+        var searcher: SQLite?
+        /// Files written since they were last read.
+        var pending: Set<String> = []
+        /// The whole folder has to be looked at: at first, and after a
+        /// change that names no single note.
+        var needsListing = true
+        var observer: NSObjectProtocol?
+
+        var isCurrent: Bool { pending.isEmpty && !needsListing }
+    }
+
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+
+    init(root: URL, file: URL) {
+        self.root = root
+        self.file = file
+        let prefix = root.path + "/"
+        let observer = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: nil) { [weak self] note in
+            guard let path = (note.object as? URL)?.standardizedFileURL.path, path.hasPrefix(prefix) else { return }
+            self?.wrote([String(path.dropFirst(prefix.count))])
+        }
+        state.withLockUnchecked { $0.observer = observer }
+    }
+
+    deinit { state.withLockUnchecked { $0.observer }.map(NotificationCenter.default.removeObserver) }
+
+    // MARK: Staying current
+
+    /// Files at `paths` were written, moved or removed: read them again.
+    func wrote(_ paths: [String]) {
+        let wakes = state.withLockUnchecked { state in
+            let wasCurrent = state.isCurrent
+            for path in paths.map({ $0.precomposedStringWithCanonicalMapping }) {
+                if VaultPath.isNote(path) || Self.describedAsset(path) != nil { state.pending.insert(path) }
+                // The vault's settings, or a folder.
+                else if path == ".kore.json" || path.hasPrefix(".obsidian/") || (path as NSString).pathExtension.isEmpty { state.needsListing = true }
+            }
+            return wasCurrent && !state.isCurrent
+        }
+        if wakes { queue.async { self.catchUp() } }
+    }
+
+    /// The asset a description file beside it speaks of.
+    private static func describedAsset(_ path: String) -> String? {
+        let suffix = VaultPath.descriptionSuffixes[0]
+        return path.hasSuffix(suffix) && !VaultPath.isNote(path) && !path.hasPrefix(".") ? String(path.dropLast(suffix.count)) : nil
+    }
+
+    /// Compares the whole folder with the index and reads what differs:
+    /// edits made outside the app say nothing of themselves.
+    func refresh(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) {
+        state.withLockUnchecked { $0.needsListing = true }
+        queue.sync { catchUp(progress: progress) }
+    }
+
+    /// Waits until every write so far is in the index. Taking the turn is
+    /// the wait: the last of them may still be being saved.
+    private func settle() {
+        queue.sync { if !state.withLockUnchecked({ $0.isCurrent }) { catchUp() } }
+    }
+
+    private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) {
+        // Taken before any file is read: a write from here on is read after.
+        let (paths, isListing) = state.withLockUnchecked { state in
+            defer { (state.pending, state.needsListing) = ([], false) }
+            return (state.pending, state.needsListing)
+        }
+        do {
+            let db = try opened()
+            if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
+        } catch {
+            // The next question tries again.
+            state.withLockUnchecked { $0.needsListing = true }
+            print("[kore-native] index_failed \(error)")
+        }
+    }
+
+    private struct Unreadable: Error {}
+
+    private struct File: Sendable {
+        let path: String
+        /// Milliseconds, as the desktop index keeps it.
+        let modified: Int64
+        let size: Int64
+    }
+
+    private func list(into db: SQLite, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+        guard let (notes, descriptions) = listing() else { throw Unreadable() }
+        // Finding the daily notes' place may write `.kore.json`.
+        _ = DailyLayout.load(root: root, files: notes.map(\.path))
+        let layout = NoteLayout.load(root: root)
+        self.layout = layout
+
+        let stamp = "\(IndexedNote.projection);\(layout.key)"
+        if try db.rows("SELECT value FROM meta WHERE key = 'stamp'", [], { $0.text(0) }).first != stamp {
+            // The same files read differently now. Marked rather than
+            // dropped, so the old answers stand until each is read again.
+            try db.transaction {
+                try db.run("UPDATE notes SET size = -1")
+                try db.run("INSERT OR REPLACE INTO meta VALUES ('stamp', ?)", .text(stamp))
+            }
+        }
+
+        var known: [String: (modified: Int64, size: Int64)] = [:]
+        for row in try db.rows("SELECT path, mtime, size FROM notes", [], { ($0.text(0), $0.int(1), $0.int(2)) }) { known[row.0] = (row.1, row.2) }
+        var changed: [File] = []
+        for file in notes {
+            let old = known.removeValue(forKey: file.path)
+            if old?.modified != file.modified || old?.size != file.size { changed.append(file) }
+        }
+        if !known.isEmpty { try db.transaction { for path in known.keys { try remove(path, from: db) } } }
+
+        // A description's words belong to the notes that show its asset.
+        var described: [String: Int64] = [:]
+        for row in try db.rows("SELECT path, mtime FROM descriptions", [], { ($0.text(0), $0.int(1)) }) { described[row.0] = row.1 }
+        let fresh = descriptions.filter { described.removeValue(forKey: $0.path) != $0.modified }
+        if !fresh.isEmpty || !described.isEmpty {
+            try db.transaction {
+                for path in described.keys { try db.run("DELETE FROM descriptions WHERE path = ?", .text(path)) }
+                for file in fresh { try db.run("INSERT OR REPLACE INTO descriptions VALUES (?, ?)", .text(file.path), .int(file.modified)) }
+            }
+            let showing = Set(try (fresh.map(\.path) + described.keys).flatMap { try self.notes(showing: $0, in: db) })
+            let queued = Set(changed.map(\.path))
+            changed += notes.filter { showing.contains($0.path) && !queued.contains($0.path) }
+        }
+
+        // Newest first: what is likely asked for is there soonest.
+        changed.sort { $0.modified > $1.modified }
+        try read(changed, into: db, layout: layout, of: notes.count, progress: progress)
+        if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
+    }
+
+    private func update(_ paths: Set<String>, in db: SQLite) throws {
+        let layout = self.layout ?? NoteLayout.load(root: root)
+        self.layout = layout
+        var notes = paths.filter(VaultPath.isNote)
+        for path in paths.subtracting(notes) {
+            if let file = file(at: path) {
+                try db.run("INSERT OR REPLACE INTO descriptions VALUES (?, ?)", .text(path), .int(file.modified))
+            } else {
+                try db.run("DELETE FROM descriptions WHERE path = ?", .text(path))
+            }
+            notes.formUnion(try self.notes(showing: path, in: db))
+        }
+        let files = notes.compactMap(file(at:))
+        let gone = notes.subtracting(files.map(\.path))
+        if !gone.isEmpty { try db.transaction { for path in gone { try remove(path, from: db) } } }
+        try read(files, into: db, layout: layout, of: files.count, progress: nil)
+    }
+
+    private func notes(showing description: String, in db: SQLite) throws -> [String] {
+        guard let asset = Self.describedAsset(description) else { return [] }
+        return try db.rows("SELECT note_path FROM attachments WHERE path = ?", [.text(asset)]) { $0.text(0) }
+    }
+
+    /// Reads `files` in parallel and saves them batch by batch.
+    private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+        var done = total - files.count
+        var pacer = ProgressPacer()
+        func report() {
+            guard let progress else { return }
+            let next = FirstReadProgress(done: done, total: total, worked: done - (total - files.count), fromEmpty: true)
+            if pacer.admit(next, now: .now) { progress(next) }
+        }
+        report()
+        for start in stride(from: 0, to: files.count, by: Self.batch) {
+            let part = files[start..<min(start + Self.batch, files.count)]
+            var read = [(note: IndexedNote, assets: String)?](repeating: nil, count: part.count)
+            read.withUnsafeMutableBufferPointer { buffer in
+                let buffer = buffer
+                DispatchQueue.concurrentPerform(iterations: part.count) { i in
+                    autoreleasepool {
+                        let path = part[start + i].path
+                        guard let data = try? Data(contentsOf: self.root.appendingPathComponent(path)) else { return }
+                        let note = IndexedNote(path: path, source: String(decoding: data, as: UTF8.self), layout: layout)
+                        buffer[i] = (note, self.descriptions(of: note.attachments))
+                    }
+                }
+            }
+            try db.transaction {
+                for (file, read) in zip(part, read) {
+                    if let read {
+                        try save(read.note, assets: read.assets, file: file, in: db)
+                    } else if self.file(at: file.path) == nil {
+                        try remove(file.path, from: db)
+                    } else if try db.rows("SELECT 1 FROM notes WHERE path = ?", [.text(file.path)], { _ in }).isEmpty {
+                        // Not readable now (still in iCloud): listed by its
+                        // name, with a size that has the next listing try again.
+                        try save(IndexedNote(path: file.path, source: "", layout: layout), assets: "", file: File(path: file.path, modified: file.modified, size: -1), in: db)
+                    }
+                }
+            }
+            done += part.count
+            report()
+        }
+    }
+
+    private static let descriptionLimit = 8_000
+
+    /// The words kept beside a note's files (asset-description-text.ts).
+    private func descriptions(of assets: [String]) -> String {
+        var bodies: [String] = []
+        var length = 0
+        for asset in assets where length < Self.descriptionLimit {
+            guard let data = try? Data(contentsOf: root.appendingPathComponent(asset + VaultPath.descriptionSuffixes[0])) else { continue }
+            let body = TextRules.trim(String(NoteText.splitFrontmatter(String(decoding: data, as: UTF8.self)).1))
+            if body.isEmpty { continue }
+            bodies.append(body)
+            length += body.utf16.count
+        }
+        let text = bodies.joined(separator: "\n\n")
+        return text.utf16.count > Self.descriptionLimit ? TextRules.string(Array(text.utf16.prefix(Self.descriptionLimit))) : text
+    }
+
+    private static let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+
+    /// Every note and every asset description; nil when the folder cannot be
+    /// read now, which says nothing about what is in it.
+    private func listing() -> (notes: [File], descriptions: [File])? {
+        guard (try? FileManager.default.contentsOfDirectory(atPath: root.path)) != nil,
+              let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(Self.keys), options: [.skipsHiddenFiles, .skipsPackageDescendants, .producesRelativePathURLs]) else { return nil }
+        var notes: [File] = [], descriptions: [File] = []
+        for case let url as URL in walker where url.pathExtension == "md" {
+            let path = url.relativePath.precomposedStringWithCanonicalMapping
+            let isNote = VaultPath.isNote(path)
+            guard isNote || Self.describedAsset(path) != nil, let file = Self.file(url, path: path) else { continue }
+            if isNote { notes.append(file) } else { descriptions.append(file) }
+        }
+        return (notes, descriptions)
+    }
+
+    private func file(at path: String) -> File? { Self.file(root.appendingPathComponent(path), path: path) }
+
+    private static func file(_ url: URL, path: String) -> File? {
+        guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }
+        let modified = values.contentModificationDate ?? .distantPast
+        return File(path: path, modified: Int64(modified.timeIntervalSince1970 * 1000), size: Int64(values.fileSize ?? 0))
+    }
+
+    // MARK: The tables
+
+    private func opened() throws -> SQLite {
+        if let writer { return writer }
+        var folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Rebuilt from the notes, so no backup needs it.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        do { writer = try create() } catch {
+            // Another schema, or a damaged file: the notes hold everything in it.
+            state.withLockUnchecked { ($0.reader, $0.searcher) = (nil, nil) }
+            Self.delete(file)
+            writer = try create()
+        }
+        return writer!
+    }
+
+    private struct OtherSchema: Error {}
+
+    private func create() throws -> SQLite {
+        let isNew = !FileManager.default.fileExists(atPath: file.path)
+        let db = try SQLite(file, readOnly: false)
+        try db.script("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")
+        if isNew {
+            try db.script("BEGIN;" + Self.tables + "PRAGMA user_version = \(Self.schema); COMMIT")
+        } else if try db.rows("PRAGMA user_version", [], { $0.int(0) }).first != Int64(Self.schema) {
+            throw OtherSchema()
+        }
+        return db
+    }
+
+    /// Kore's tables and views (crates/index-schema/migrations), without what
+    /// only the Mac uses. Links are addressed by name or by exact file; the
+    /// strongest claim on a name wins, then the first path.
+    private static let tables = """
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE descriptions (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL) WITHOUT ROWID;
+        CREATE TABLE notes (
+          id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, path_key TEXT NOT NULL, title TEXT NOT NULL, title_key TEXT NOT NULL,
+          preview TEXT NOT NULL, kind TEXT NOT NULL, daily_date TEXT, is_private INTEGER NOT NULL, is_pinned INTEGER NOT NULL,
+          mtime INTEGER NOT NULL, size INTEGER NOT NULL);
+        CREATE INDEX notes_path_key ON notes(path_key);
+        CREATE INDEX notes_mtime ON notes(mtime DESC);
+        CREATE TABLE note_claims (note_path TEXT NOT NULL, key TEXT NOT NULL, tier INTEGER NOT NULL, PRIMARY KEY (key, tier, note_path)) WITHOUT ROWID;
+        CREATE INDEX note_claims_note ON note_claims(note_path, key);
+        CREATE TABLE aliases (note_path TEXT NOT NULL, alias TEXT NOT NULL);
+        CREATE INDEX aliases_note ON aliases(note_path);
+        CREATE TABLE links (
+          source_path TEXT NOT NULL, kind TEXT NOT NULL, target_raw TEXT NOT NULL, target_key TEXT NOT NULL, target_path_key TEXT,
+          alias TEXT, relation TEXT, pos_from INTEGER NOT NULL, pos_to INTEGER NOT NULL);
+        CREATE INDEX links_source ON links(source_path);
+        CREATE INDEX links_target ON links(target_key);
+        CREATE INDEX links_target_path ON links(target_path_key) WHERE target_path_key IS NOT NULL;
+        CREATE TABLE tags (note_path TEXT NOT NULL, tag TEXT NOT NULL, tag_key TEXT NOT NULL, member INTEGER NOT NULL);
+        CREATE INDEX tags_note ON tags(note_path);
+        CREATE INDEX tags_key ON tags(tag_key, note_path);
+        CREATE TABLE note_properties (note_path TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, value_type TEXT NOT NULL);
+        CREATE INDEX note_properties_note ON note_properties(note_path, key);
+        CREATE TABLE attachments (note_path TEXT NOT NULL, path TEXT NOT NULL);
+        CREATE INDEX attachments_note ON attachments(note_path);
+        CREATE INDEX attachments_path ON attachments(path);
+        CREATE TABLE tasks (
+          note_path TEXT NOT NULL, marker_offset INTEGER NOT NULL, raw TEXT NOT NULL, text TEXT NOT NULL, checked INTEGER NOT NULL,
+          depth INTEGER NOT NULL);
+        CREATE INDEX tasks_note ON tasks(note_path);
+        CREATE INDEX tasks_open ON tasks(checked) WHERE checked = 0;
+        CREATE VIRTUAL TABLE search_fts USING fts5(path UNINDEXED, title, body);
+        CREATE VIEW note_keys AS
+          SELECT winner.note_path, winner.key FROM note_claims winner
+          WHERE winner.tier = (SELECT min(best.tier) FROM note_claims best WHERE best.key = winner.key)
+            AND winner.note_path = (SELECT min(first.note_path) FROM note_claims first WHERE first.key = winner.key AND first.tier = winner.tier);
+        CREATE VIEW backlinks AS
+          SELECT k.note_path AS target_path, l.source_path, l.pos_from
+          FROM links l JOIN note_keys k ON k.key = l.target_key
+          JOIN notes source ON source.path = l.source_path AND source.kind != 'template'
+          WHERE l.kind = 'wiki' AND l.target_key != '' AND (l.target_path_key IS NULL
+            OR NOT EXISTS (SELECT 1 FROM notes t WHERE t.path_key = l.target_path_key AND t.kind != 'template'))
+          UNION ALL
+          SELECT t.path, l.source_path, l.pos_from
+          FROM links l JOIN notes t ON t.path_key = l.target_path_key AND t.kind != 'template'
+          JOIN notes source ON source.path = l.source_path AND source.kind != 'template'
+          WHERE l.target_path_key IS NOT NULL;
+
+        """
+
+    private func remove(_ path: String, from db: SQLite) throws {
+        try db.run("DELETE FROM search_fts WHERE rowid = (SELECT id FROM notes WHERE path = ?)", .text(path))
+        try db.run("DELETE FROM notes WHERE path = ?", .text(path))
+        try db.run("DELETE FROM links WHERE source_path = ?", .text(path))
+        for table in ["note_claims", "aliases", "tags", "note_properties", "attachments", "tasks"] {
+            try db.run("DELETE FROM \(table) WHERE note_path = ?", .text(path))
+        }
+    }
+
+    private func save(_ note: IndexedNote, assets: String, file: File, in db: SQLite) throws {
+        let path = SQLite.Value.text(note.path)
+        try remove(note.path, from: db)
+        try db.run(
+            "INSERT INTO notes (path, path_key, title, title_key, preview, kind, daily_date, is_private, is_pinned, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            path, .text(TextRules.foldPath(note.path)), .text(note.title), .text(TextRules.fold(note.title)), .text(note.preview), .text(note.kind.rawValue),
+            .optional(note.day), .int(note.frontmatter.isPrivate ? 1 : 0), .int(note.frontmatter.pin.isPinned ? 1 : 0), .int(file.modified), .int(file.size))
+        let properties = note.properties.map { "\($0.key) \($0.value)" }
+        let body = ([note.text, assets] + properties).filter { !$0.isEmpty }.joined(separator: "\n")
+        try db.run("INSERT INTO search_fts (rowid, path, title, body) VALUES (?, ?, ?, ?)", .int(db.lastInserted), path, .text(note.title), .text(body))
+        for claim in note.claims { try db.run("INSERT OR IGNORE INTO note_claims VALUES (?, ?, ?)", path, .text(claim.key), .int(Int64(claim.tier))) }
+        for alias in note.aliases { try db.run("INSERT INTO aliases VALUES (?, ?)", path, .text(alias)) }
+        for link in note.links {
+            try db.run("INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", path, .text(link.isWiki ? "wiki" : "markdown"), .text(link.target), .text(link.key),
+                       .optional(link.pathKey), .optional(link.alias), .optional(link.relation), .int(Int64(link.from)), .int(Int64(link.to)))
+        }
+        for tag in note.tags { try db.run("INSERT INTO tags VALUES (?, ?, ?, ?)", path, .text(tag.name), .text(tag.key), .int(tag.isMember ? 1 : 0)) }
+        for property in note.properties { try db.run("INSERT INTO note_properties VALUES (?, ?, ?, ?)", path, .text(property.key), .text(property.value), .text(property.kind)) }
+        for asset in note.attachments { try db.run("INSERT INTO attachments VALUES (?, ?)", path, .text(asset)) }
+        for task in note.tasks {
+            try db.run("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?)", path, .int(Int64(task.offset)), .text(task.raw), .text(task.text),
+                       .int(task.checked ? 1 : 0), .int(Int64(task.depth)))
+        }
+    }
+
+    // MARK: Asking
+
+    /// Rows of the index once it is current; none when it cannot be read.
+    func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
+        settle()
+        return rowsNow(sql, values, read)
+    }
+
+    /// Rows as the index stands, without waiting for writes under way: for
+    /// the main thread.
+    func rowsNow<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
+        do {
+            return try connection(\.reader)?.rows(sql, values, read) ?? []
+        } catch {
+            print("[kore-native] index_query_failed \(error)")
+            return []
+        }
+    }
+
+    /// Runs a search on a connection of its own, so `cancelSearch` stops that
+    /// and nothing else. Nil when it was stopped.
+    func search<T>(_ ask: (SQLite) throws -> T) throws -> T? {
+        settle()
+        guard let searcher = try connection(\.searcher) else { throw Unreadable() }
+        do { return try ask(searcher) } catch let failure as SQLite.Failure where failure.wasInterrupted { return nil }
+    }
+
+    func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
+
+    private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return try state.withLockUnchecked { state in
+            if let open = state[keyPath: which] { return open }
+            let db = try SQLite(file, readOnly: true)
+            state[keyPath: which] = db
+            return db
+        }
+    }
+}

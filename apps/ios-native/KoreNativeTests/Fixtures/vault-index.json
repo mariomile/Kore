@@ -1,0 +1,2055 @@
+{
+ "vaults": [
+  {
+   "name": "kore",
+   "files": {
+    "Journal/2026-01-05.md": "# Monday\n\n#work\n\nMet [[Ada Lovelace]] and [[Atlas]] again: [[Atlas]].\n\n- [ ] Call the bank [[2026-01-09]]\n",
+    "Journal/2026-01-06.md": "Shipped the [[projects/atlas]] page. #launch\n",
+    "Journal/2026-01-07.md": "---\ntags: [work]\n---\nQuiet day, see [[2026-01-05]].\n",
+    "Archive/2025-11-02.md": "#work\n\nAn old day, moved.\n",
+    "Titles/quoted.md": "---\ntitle: \"Trailing space \"\n---\nBody of the quoted one.\n",
+    "Titles/apostrophe.md": "---\ntitle: Qapla'\n---\n# Another heading\n\nVictory.\n",
+    "Titles/late.md": "Line 0 of a long opening paragraph.\nLine 1 of a long opening paragraph.\nLine 2 of a long opening paragraph.\nLine 3 of a long opening paragraph.\nLine 4 of a long opening paragraph.\nLine 5 of a long opening paragraph.\nLine 6 of a long opening paragraph.\nLine 7 of a long opening paragraph.\nLine 8 of a long opening paragraph.\nLine 9 of a long opening paragraph.\nLine 10 of a long opening paragraph.\nLine 11 of a long opening paragraph.\nLine 12 of a long opening paragraph.\nLine 13 of a long opening paragraph.\nLine 14 of a long opening paragraph.\nLine 15 of a long opening paragraph.\nLine 16 of a long opening paragraph.\nLine 17 of a long opening paragraph.\nLine 18 of a long opening paragraph.\nLine 19 of a long opening paragraph.\nLine 20 of a long opening paragraph.\nLine 21 of a long opening paragraph.\nLine 22 of a long opening paragraph.\nLine 23 of a long opening paragraph.\nLine 24 of a long opening paragraph.\nLine 25 of a long opening paragraph.\nLine 26 of a long opening paragraph.\nLine 27 of a long opening paragraph.\nLine 28 of a long opening paragraph.\nLine 29 of a long opening paragraph.\nLine 30 of a long opening paragraph.\nLine 31 of a long opening paragraph.\nLine 32 of a long opening paragraph.\nLine 33 of a long opening paragraph.\nLine 34 of a long opening paragraph.\nLine 35 of a long opening paragraph.\nLine 36 of a long opening paragraph.\nLine 37 of a long opening paragraph.\nLine 38 of a long opening paragraph.\nLine 39 of a long opening paragraph.\nLine 40 of a long opening paragraph.\nLine 41 of a long opening paragraph.\nLine 42 of a long opening paragraph.\nLine 43 of a long opening paragraph.\nLine 44 of a long opening paragraph.\nLine 45 of a long opening paragraph.\nLine 46 of a long opening paragraph.\nLine 47 of a long opening paragraph.\nLine 48 of a long opening paragraph.\nLine 49 of a long opening paragraph.\nLine 50 of a long opening paragraph.\nLine 51 of a long opening paragraph.\nLine 52 of a long opening paragraph.\nLine 53 of a long opening paragraph.\nLine 54 of a long opening paragraph.\nLine 55 of a long opening paragraph.\nLine 56 of a long opening paragraph.\nLine 57 of a long opening paragraph.\nLine 58 of a long opening paragraph.\nLine 59 of a long opening paragraph.\nLine 60 of a long opening paragraph.\nLine 61 of a long opening paragraph.\nLine 62 of a long opening paragraph.\nLine 63 of a long opening paragraph.\nLine 64 of a long opening paragraph.\nLine 65 of a long opening paragraph.\nLine 66 of a long opening paragraph.\nLine 67 of a long opening paragraph.\nLine 68 of a long opening paragraph.\nLine 69 of a long opening paragraph.\nLine 70 of a long opening paragraph.\nLine 71 of a long opening paragraph.\nLine 72 of a long opening paragraph.\nLine 73 of a long opening paragraph.\nLine 74 of a long opening paragraph.\nLine 75 of a long opening paragraph.\nLine 76 of a long opening paragraph.\nLine 77 of a long opening paragraph.\nLine 78 of a long opening paragraph.\nLine 79 of a long opening paragraph.\nLine 80 of a long opening paragraph.\nLine 81 of a long opening paragraph.\nLine 82 of a long opening paragraph.\nLine 83 of a long opening paragraph.\nLine 84 of a long opening paragraph.\nLine 85 of a long opening paragraph.\nLine 86 of a long opening paragraph.\nLine 87 of a long opening paragraph.\nLine 88 of a long opening paragraph.\nLine 89 of a long opening paragraph.\nLine 90 of a long opening paragraph.\nLine 91 of a long opening paragraph.\nLine 92 of a long opening paragraph.\nLine 93 of a long opening paragraph.\nLine 94 of a long opening paragraph.\nLine 95 of a long opening paragraph.\nLine 96 of a long opening paragraph.\nLine 97 of a long opening paragraph.\nLine 98 of a long opening paragraph.\nLine 99 of a long opening paragraph.\nLine 100 of a long opening paragraph.\nLine 101 of a long opening paragraph.\nLine 102 of a long opening paragraph.\nLine 103 of a long opening paragraph.\nLine 104 of a long opening paragraph.\nLine 105 of a long opening paragraph.\nLine 106 of a long opening paragraph.\nLine 107 of a long opening paragraph.\nLine 108 of a long opening paragraph.\nLine 109 of a long opening paragraph.\nLine 110 of a long opening paragraph.\nLine 111 of a long opening paragraph.\nLine 112 of a long opening paragraph.\nLine 113 of a long opening paragraph.\nLine 114 of a long opening paragraph.\nLine 115 of a long opening paragraph.\nLine 116 of a long opening paragraph.\nLine 117 of a long opening paragraph.\nLine 118 of a long opening paragraph.\nLine 119 of a long opening paragraph.\nLine 120 of a long opening paragraph.\nLine 121 of a long opening paragraph.\nLine 122 of a long opening paragraph.\nLine 123 of a long opening paragraph.\nLine 124 of a long opening paragraph.\nLine 125 of a long opening paragraph.\nLine 126 of a long opening paragraph.\nLine 127 of a long opening paragraph.\nLine 128 of a long opening paragraph.\nLine 129 of a long opening paragraph.\nLine 130 of a long opening paragraph.\nLine 131 of a long opening paragraph.\nLine 132 of a long opening paragraph.\nLine 133 of a long opening paragraph.\nLine 134 of a long opening paragraph.\nLine 135 of a long opening paragraph.\nLine 136 of a long opening paragraph.\nLine 137 of a long opening paragraph.\nLine 138 of a long opening paragraph.\nLine 139 of a long opening paragraph.\nLine 140 of a long opening paragraph.\nLine 141 of a long opening paragraph.\nLine 142 of a long opening paragraph.\nLine 143 of a long opening paragraph.\nLine 144 of a long opening paragraph.\nLine 145 of a long opening paragraph.\nLine 146 of a long opening paragraph.\nLine 147 of a long opening paragraph.\nLine 148 of a long opening paragraph.\nLine 149 of a long opening paragraph.\nLine 150 of a long opening paragraph.\nLine 151 of a long opening paragraph.\nLine 152 of a long opening paragraph.\nLine 153 of a long opening paragraph.\nLine 154 of a long opening paragraph.\nLine 155 of a long opening paragraph.\nLine 156 of a long opening paragraph.\nLine 157 of a long opening paragraph.\nLine 158 of a long opening paragraph.\nLine 159 of a long opening paragraph.\n\n# Found past four kilobytes\n\nThe rest, with a zebra in it.\n",
+    "Titles/escaped.md": "# C\\# notes \\*not bold\\*\n\nSharp.\n",
+    "Titles/frontmatter-wins.md": "---\ntitle: The real name\n---\n# The heading\n\n[[The heading]] resolves nowhere.\n",
+    "Titles/file name only.md": "No heading here, only prose.\n\nSecond paragraph.\n",
+    "Titles/subject.md": "# [[Ada Lovelace|Ada]] // Ada L., Countess\n\nAliases after the slashes.\n",
+    "Titles/numeric.md": "---\ntitle: 2026\n---\nA year as a name.\n",
+    "Titles/empty.md": "",
+    "People/ada.md": "---\naliases: [Countess, \"The Enchantress\"]\ntags: [person, person/scientist]\nproject: \"[[Atlas]]\"\nrole: engineer\n---\n# Ada Lovelace\n\nWrote the first program.\n\n#friend\n",
+    "People/Grace Hopper.md": "---\ntags:\n  - person\nknows:\n  - \"[[Countess]]\"\n  - \"[[People/ada|Ada]]\"\nrole: admiral\n---\nNo heading: the file names it. ![[assets/shot.png]]\n",
+    "projects/atlas.md": "# Atlas\n\n#Project\n\nSee [[ada]], [[The Enchantress]], [[Ada Lovelace#Life|her life]], [Grace](../People/Grace%20Hopper.md) and [[Missing note]].\n\n- [ ] Draft the map\n  - [x] Buy paper\n  - [ ] Sharpen pencils @repeat(weekly)\n- plain item\n",
+    "notes/Same.md": "# Same\n\nFirst of the two.\n",
+    "other/Same.md": "# Same\n\nSecond of the two, [[Same]] points elsewhere.\n",
+    "notes/points.md": "---\npinned: true\nstatus: in progress\npriority: 2\ndone: false\nlabels: [alpha, Beta two]\ndue: 2026-02-01\n---\n# Points\n\n[[Same]], [[other/Same]], [[other/Same.md]], [[SAME]], [[notes/nowhere/Same]], [[Templates/Meeting]], [[Meeting]].\n\n`[[Atlas]]` in code does not count, nor here:\n\n```\n[[Atlas]] #nottag\n- [ ] not a task\n```\n",
+    "notes/crème brûlée.md": "# Crème Brûlée\n\nCaramel, vanilla. [[straße]]\n",
+    "notes/strasse.md": "# Straße\n\n[[CRÈME BRÛLÉE]]\n",
+    "Tagged/nested.md": "# Nested\n\n#work/deep #Work/Deep/er\n\nText.\n",
+    "Tagged/mention.md": "# Mention\n\nAbout #work and #Zebra in prose.\n\nEnd.\n",
+    "Tagged/closing.md": "# Closing\n\nText first.\n\n#WORK #idea\n",
+    "Tagged/broken.md": "---\ntags: [work\ntitle: \"unclosed\n---\n# Broken frontmatter\n\nStill a note.\n",
+    "Tagged/private.md": "---\nprivate: true\ntags: [secret, work]\n---\n# Private thoughts\n\nA zebra nobody sees.\n",
+    "Tagged/duplicate.md": "---\ntags: \"#work, idea\"\nkey: 1\nkey: 2\n---\n# Duplicate keys\n\nWhat YAML refuses.\n",
+    "tags/project.md": "---\nkore: tag\nicon: \"icon:rocket\"\nproperties:\n  - key: status\n    name: Status\n    type: select\n    options: [open, closed]\n---\n# project\n\n#work\n",
+    "tags/reading.md": "# Reading list\n\nNot a definition. #work\n",
+    "templates/Meeting.md": "---\ntags: [work]\n---\n# Meeting\n\nWith [[Ada Lovelace]]. zebra\n\n- [ ] Template task\n",
+    "notes/tasks.md": "# Tasks\n\n- [ ] Plain\n* [x] Done star\n+ [ ] Round **bold** [[Atlas]]\n1. [ ] Numbered\n\nText:\n\n    - [ ] indented code\n\n- item\n\n  ```md\n  - [ ] fenced in an item\n  ```\n\n  - [ ] after the fence\n\n~~~~\n~~~\n- [ ] nested fence\n~~~\n~~~~\n\n> - [ ] quoted\n\n- [ ]\n- [ ] \n- [X] Capital\n- [-] dash\n",
+    "notes/crlf.md": "# Windows\r\n\r\n#work\r\n\r\n- [ ] Pay rent @repeat(monthly) [[2026-01-31]]\r\n- [x] Done\r\n",
+    "Search/zebra.md": "# Zebra crossing\n\nStripes on the road.\n",
+    "Search/crossing.md": "# Road notes\n\nA zebra crossing is a crossing. The zebra waits: zebra zebra.\n",
+    "Search/zeb.md": "# Zeb\n\nA name that starts the same.\n",
+    "Search/quote.md": "# Quotes\n\nShe said \"to be or not to be\" twice; c++ and a_b, e-mail, 50%.\n",
+    "Search/日本語のメモ.md": "# 日本語のメモ\n\n東京で書いた。\n",
+    "Search/emoji.md": "# 🚀 Launch\n\nLift off, naïve café.\n",
+    "assets/shot.png.kore.md": "---\nkore: asset\n---\nA whiteboard full of hexagons.\n"
+   },
+   "expected": {
+    "daily": {
+     "folder": "Journal",
+     "format": "YYYY-MM-DD"
+    },
+    "modified": {
+     "Journal/2026-01-05.md": 1768046400000,
+     "Journal/2026-01-06.md": 1768046460000,
+     "Journal/2026-01-07.md": 1768046460000,
+     "Archive/2025-11-02.md": 1768046580000,
+     "Titles/quoted.md": 1768046640000,
+     "Titles/apostrophe.md": 1768046640000,
+     "Titles/late.md": 1768046760000,
+     "Titles/escaped.md": 1768046820000,
+     "Titles/frontmatter-wins.md": 1768046820000,
+     "Titles/file name only.md": 1768046940000,
+     "Titles/subject.md": 1768047000000,
+     "Titles/numeric.md": 1768047000000,
+     "Titles/empty.md": 1768047120000,
+     "People/ada.md": 1768047180000,
+     "People/Grace Hopper.md": 1768047180000,
+     "projects/atlas.md": 1768047300000,
+     "notes/Same.md": 1768047360000,
+     "other/Same.md": 1768047360000,
+     "notes/points.md": 1768047480000,
+     "notes/crème brûlée.md": 1768047540000,
+     "notes/strasse.md": 1768047540000,
+     "Tagged/nested.md": 1768047660000,
+     "Tagged/mention.md": 1768047720000,
+     "Tagged/closing.md": 1768047720000,
+     "Tagged/broken.md": 1768047840000,
+     "Tagged/private.md": 1768047900000,
+     "Tagged/duplicate.md": 1768047900000,
+     "tags/project.md": 1768048020000,
+     "tags/reading.md": 1768048080000,
+     "templates/Meeting.md": 1768048080000,
+     "notes/tasks.md": 1768048200000,
+     "notes/crlf.md": 1768048260000,
+     "Search/zebra.md": 1768048260000,
+     "Search/crossing.md": 1768048380000,
+     "Search/zeb.md": 1768048440000,
+     "Search/quote.md": 1768048440000,
+     "Search/日本語のメモ.md": 1768048560000,
+     "Search/emoji.md": 1768048620000
+    },
+    "list": [
+     "Archive/2025-11-02.md",
+     "People/Grace Hopper.md",
+     "People/ada.md",
+     "Search/crossing.md",
+     "Search/emoji.md",
+     "Search/quote.md",
+     "Search/zeb.md",
+     "Search/zebra.md",
+     "Search/日本語のメモ.md",
+     "Tagged/broken.md",
+     "Tagged/closing.md",
+     "Tagged/duplicate.md",
+     "Tagged/mention.md",
+     "Tagged/nested.md",
+     "Tagged/private.md",
+     "Titles/apostrophe.md",
+     "Titles/empty.md",
+     "Titles/escaped.md",
+     "Titles/file name only.md",
+     "Titles/frontmatter-wins.md",
+     "Titles/late.md",
+     "Titles/numeric.md",
+     "Titles/quoted.md",
+     "Titles/subject.md",
+     "notes/Same.md",
+     "notes/crlf.md",
+     "notes/crème brûlée.md",
+     "notes/points.md",
+     "notes/strasse.md",
+     "notes/tasks.md",
+     "other/Same.md",
+     "projects/atlas.md",
+     "tags/reading.md"
+    ],
+    "notes": [
+     {
+      "path": "Journal/2026-01-05.md",
+      "kind": "daily",
+      "day": "2026-01-05",
+      "title": "Monday",
+      "preview": "Met Ada Lovelace and Atlas again: Atlas. Call the bank 2026-01-09",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 73,
+        "raw": "[ ] Call the bank [[2026-01-09]]",
+        "checked": false
+       }
+      ]
+     },
+     {
+      "path": "Journal/2026-01-06.md",
+      "kind": "daily",
+      "day": "2026-01-06",
+      "title": "2026-01-06",
+      "preview": "Shipped the projects/atlas page. #launch",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "launch",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Journal/2026-01-07.md",
+      "kind": "daily",
+      "day": "2026-01-07",
+      "title": "2026-01-07",
+      "preview": "Quiet day, see 2026-01-05.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Archive/2025-11-02.md",
+      "kind": "note",
+      "day": null,
+      "title": "2025-11-02",
+      "preview": "An old day, moved.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/quoted.md",
+      "kind": "note",
+      "day": null,
+      "title": "Trailing space",
+      "preview": "Body of the quoted one.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/apostrophe.md",
+      "kind": "note",
+      "day": null,
+      "title": "Qapla'",
+      "preview": "Victory.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/late.md",
+      "kind": "note",
+      "day": null,
+      "title": "Found past four kilobytes",
+      "preview": "Line 0 of a long opening paragraph. Line 1 of a long opening paragraph. Line 2 of a long opening paragraph. Line 3 of a…",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/escaped.md",
+      "kind": "note",
+      "day": null,
+      "title": "C# notes *not bold*",
+      "preview": "Sharp.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/frontmatter-wins.md",
+      "kind": "note",
+      "day": null,
+      "title": "The real name",
+      "preview": "The heading resolves nowhere.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/file name only.md",
+      "kind": "note",
+      "day": null,
+      "title": "file name only",
+      "preview": "No heading here, only prose. Second paragraph.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/subject.md",
+      "kind": "note",
+      "day": null,
+      "title": "[[Ada Lovelace|Ada]] // Ada L., Countess",
+      "preview": "Aliases after the slashes.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [
+       "Ada // Ada L., Countess",
+       "[[Ada Lovelace|Ada]]",
+       "Ada L., Countess"
+      ],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/numeric.md",
+      "kind": "note",
+      "day": null,
+      "title": "numeric",
+      "preview": "A year as a name.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Titles/empty.md",
+      "kind": "note",
+      "day": null,
+      "title": "empty",
+      "preview": "",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "People/ada.md",
+      "kind": "note",
+      "day": null,
+      "title": "Ada Lovelace",
+      "preview": "Wrote the first program.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [
+       "Countess",
+       "The Enchantress"
+      ],
+      "tags": [
+       {
+        "name": "person",
+        "isMember": true
+       },
+       {
+        "name": "person/scientist",
+        "isMember": true
+       },
+       {
+        "name": "friend",
+        "isMember": true
+       }
+      ],
+      "properties": [
+       {
+        "key": "project",
+        "value": "[[Atlas]]",
+        "kind": "string"
+       },
+       {
+        "key": "role",
+        "value": "engineer",
+        "kind": "string"
+       }
+      ],
+      "tasks": []
+     },
+     {
+      "path": "People/Grace Hopper.md",
+      "kind": "note",
+      "day": null,
+      "title": "Grace Hopper",
+      "preview": "No heading: the file names it.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "person",
+        "isMember": true
+       }
+      ],
+      "properties": [
+       {
+        "key": "knows",
+        "value": "[\"[[Countess]]\",\"[[People/ada|Ada]]\"]",
+        "kind": "list"
+       },
+       {
+        "key": "role",
+        "value": "admiral",
+        "kind": "string"
+       }
+      ],
+      "tasks": []
+     },
+     {
+      "path": "projects/atlas.md",
+      "kind": "note",
+      "day": null,
+      "title": "Atlas",
+      "preview": "See ada, The Enchantress, her life, Grace and Missing note. Draft the map Buy paper Sharpen pencils @repeat(weekly) plai…",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "Project",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 147,
+        "raw": "[ ] Draft the map",
+        "checked": false
+       },
+       {
+        "offset": 169,
+        "raw": "[x] Buy paper",
+        "checked": true
+       },
+       {
+        "offset": 187,
+        "raw": "[ ] Sharpen pencils @repeat(weekly)",
+        "checked": false
+       }
+      ]
+     },
+     {
+      "path": "notes/Same.md",
+      "kind": "note",
+      "day": null,
+      "title": "Same",
+      "preview": "First of the two.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "other/Same.md",
+      "kind": "note",
+      "day": null,
+      "title": "Same",
+      "preview": "Second of the two, Same points elsewhere.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "notes/points.md",
+      "kind": "note",
+      "day": null,
+      "title": "Points",
+      "preview": "Same, other/Same, other/Same.md, SAME, notes/nowhere/Same, Templates/Meeting, Meeting. [[Atlas]] in code does not count,…",
+      "isPrivate": false,
+      "isPinned": true,
+      "aliases": [],
+      "tags": [],
+      "properties": [
+       {
+        "key": "status",
+        "value": "in progress",
+        "kind": "string"
+       },
+       {
+        "key": "priority",
+        "value": "2",
+        "kind": "number"
+       },
+       {
+        "key": "done",
+        "value": "false",
+        "kind": "boolean"
+       },
+       {
+        "key": "labels",
+        "value": "[\"alpha\",\"Beta two\"]",
+        "kind": "list"
+       },
+       {
+        "key": "due",
+        "value": "2026-02-01",
+        "kind": "string"
+       }
+      ],
+      "tasks": []
+     },
+     {
+      "path": "notes/crème brûlée.md",
+      "kind": "note",
+      "day": null,
+      "title": "Crème Brûlée",
+      "preview": "Caramel, vanilla. straße",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "notes/strasse.md",
+      "kind": "note",
+      "day": null,
+      "title": "Straße",
+      "preview": "CRÈME BRÛLÉE",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/nested.md",
+      "kind": "note",
+      "day": null,
+      "title": "Nested",
+      "preview": "Text.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work/deep",
+        "isMember": true
+       },
+       {
+        "name": "Work/Deep/er",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/mention.md",
+      "kind": "note",
+      "day": null,
+      "title": "Mention",
+      "preview": "About #work and #Zebra in prose. End.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": false
+       },
+       {
+        "name": "Zebra",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/closing.md",
+      "kind": "note",
+      "day": null,
+      "title": "Closing",
+      "preview": "Text first.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "WORK",
+        "isMember": true
+       },
+       {
+        "name": "idea",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/broken.md",
+      "kind": "note",
+      "day": null,
+      "title": "Broken frontmatter",
+      "preview": "Still a note.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/private.md",
+      "kind": "note",
+      "day": null,
+      "title": "Private thoughts",
+      "preview": "A zebra nobody sees.",
+      "isPrivate": true,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "secret",
+        "isMember": true
+       },
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Tagged/duplicate.md",
+      "kind": "note",
+      "day": null,
+      "title": "Duplicate keys",
+      "preview": "What YAML refuses.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "tags/project.md",
+      "kind": "tag",
+      "day": null,
+      "title": "project",
+      "preview": "#work",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "tags/reading.md",
+      "kind": "note",
+      "day": null,
+      "title": "Reading list",
+      "preview": "Not a definition. #work",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "templates/Meeting.md",
+      "kind": "template",
+      "day": null,
+      "title": "Meeting",
+      "preview": "With Ada Lovelace. zebra Template task",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 64,
+        "raw": "[ ] Template task",
+        "checked": false
+       }
+      ]
+     },
+     {
+      "path": "notes/tasks.md",
+      "kind": "note",
+      "day": null,
+      "title": "Tasks",
+      "preview": "Plain Done star Round bold Atlas Numbered Text: item after the fence quoted [ ] Capital - dash",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 11,
+        "raw": "[ ] Plain",
+        "checked": false
+       },
+       {
+        "offset": 23,
+        "raw": "[x] Done star",
+        "checked": true
+       },
+       {
+        "offset": 39,
+        "raw": "[ ] Round **bold** [[Atlas]]",
+        "checked": false
+       },
+       {
+        "offset": 170,
+        "raw": "[ ] after the fence",
+        "checked": false
+       },
+       {
+        "offset": 233,
+        "raw": "[ ] quoted",
+        "checked": false
+       },
+       {
+        "offset": 253,
+        "raw": "[ ] ",
+        "checked": false
+       },
+       {
+        "offset": 260,
+        "raw": "[X] Capital",
+        "checked": true
+       }
+      ]
+     },
+     {
+      "path": "notes/crlf.md",
+      "kind": "note",
+      "day": null,
+      "title": "Windows",
+      "preview": "Pay rent @repeat(monthly) 2026-01-31 Done",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "work",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 24,
+        "raw": "[ ] Pay rent @repeat(monthly) [[2026-01-31]]\r",
+        "checked": false
+       },
+       {
+        "offset": 72,
+        "raw": "[x] Done\r",
+        "checked": true
+       }
+      ]
+     },
+     {
+      "path": "Search/zebra.md",
+      "kind": "note",
+      "day": null,
+      "title": "Zebra crossing",
+      "preview": "Stripes on the road.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Search/crossing.md",
+      "kind": "note",
+      "day": null,
+      "title": "Road notes",
+      "preview": "A zebra crossing is a crossing. The zebra waits: zebra zebra.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Search/zeb.md",
+      "kind": "note",
+      "day": null,
+      "title": "Zeb",
+      "preview": "A name that starts the same.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Search/quote.md",
+      "kind": "note",
+      "day": null,
+      "title": "Quotes",
+      "preview": "She said \"to be or not to be\" twice; c++ and a_b, e-mail, 50%.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Search/日本語のメモ.md",
+      "kind": "note",
+      "day": null,
+      "title": "日本語のメモ",
+      "preview": "東京で書いた。",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Search/emoji.md",
+      "kind": "note",
+      "day": null,
+      "title": "🚀 Launch",
+      "preview": "Lift off, naïve café.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     }
+    ],
+    "backlinks": {
+     "Journal/2026-01-05.md": [
+      {
+       "path": "Journal/2026-01-07.md",
+       "mentions": 1
+      }
+     ],
+     "People/ada.md": [
+      {
+       "path": "projects/atlas.md",
+       "mentions": 3
+      },
+      {
+       "path": "People/Grace Hopper.md",
+       "mentions": 2
+      },
+      {
+       "path": "Titles/subject.md",
+       "mentions": 1
+      },
+      {
+       "path": "Journal/2026-01-05.md",
+       "mentions": 1
+      }
+     ],
+     "People/Grace Hopper.md": [
+      {
+       "path": "projects/atlas.md",
+       "mentions": 1
+      }
+     ],
+     "projects/atlas.md": [
+      {
+       "path": "notes/tasks.md",
+       "mentions": 1
+      },
+      {
+       "path": "People/ada.md",
+       "mentions": 1
+      },
+      {
+       "path": "Journal/2026-01-06.md",
+       "mentions": 1
+      },
+      {
+       "path": "Journal/2026-01-05.md",
+       "mentions": 2
+      }
+     ],
+     "notes/Same.md": [
+      {
+       "path": "notes/points.md",
+       "mentions": 2
+      },
+      {
+       "path": "other/Same.md",
+       "mentions": 1
+      }
+     ],
+     "other/Same.md": [
+      {
+       "path": "notes/points.md",
+       "mentions": 2
+      }
+     ],
+     "notes/crème brûlée.md": [
+      {
+       "path": "notes/strasse.md",
+       "mentions": 1
+      }
+     ],
+     "notes/strasse.md": [
+      {
+       "path": "notes/crème brûlée.md",
+       "mentions": 1
+      }
+     ]
+    },
+    "tags": [
+     {
+      "tag": "friend",
+      "count": 1
+     },
+     {
+      "tag": "idea",
+      "count": 1
+     },
+     {
+      "tag": "person",
+      "count": 2
+     },
+     {
+      "tag": "person/scientist",
+      "count": 1
+     },
+     {
+      "tag": "Project",
+      "count": 1
+     },
+     {
+      "tag": "secret",
+      "count": 1
+     },
+     {
+      "tag": "WORK",
+      "count": 4
+     },
+     {
+      "tag": "Work/Deep",
+      "count": 1
+     },
+     {
+      "tag": "Work/Deep/er",
+      "count": 1
+     }
+    ],
+    "publicTags": [
+     {
+      "tag": "friend",
+      "count": 1
+     },
+     {
+      "tag": "idea",
+      "count": 1
+     },
+     {
+      "tag": "person",
+      "count": 2
+     },
+     {
+      "tag": "person/scientist",
+      "count": 1
+     },
+     {
+      "tag": "Project",
+      "count": 1
+     },
+     {
+      "tag": "WORK",
+      "count": 3
+     },
+     {
+      "tag": "Work/Deep",
+      "count": 1
+     },
+     {
+      "tag": "Work/Deep/er",
+      "count": 1
+     }
+    ],
+    "tagCounts": {
+     "friend": 1,
+     "idea": 1,
+     "person": 2,
+     "person/scientist": 1,
+     "project": 1,
+     "secret": 1,
+     "work": 4,
+     "work/deep": 1,
+     "work/deep/er": 1
+    },
+    "members": {
+     "friend": [
+      "People/ada.md"
+     ],
+     "idea": [
+      "Tagged/closing.md"
+     ],
+     "person": [
+      "People/Grace Hopper.md",
+      "People/ada.md"
+     ],
+     "person/scientist": [
+      "People/ada.md"
+     ],
+     "project": [
+      "projects/atlas.md"
+     ],
+     "secret": [
+      "Tagged/private.md"
+     ],
+     "work": [
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-05.md",
+      "Journal/2026-01-07.md",
+      "Tagged/closing.md",
+      "Tagged/nested.md",
+      "Tagged/private.md"
+     ],
+     "work/deep": [
+      "Tagged/nested.md"
+     ],
+     "work/deep/er": [
+      "Tagged/nested.md"
+     ]
+    },
+    "search": {
+     "2026": [
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-06.md",
+      "notes/crlf.md",
+      "Journal/2026-01-05.md",
+      "notes/points.md"
+     ],
+     "z": [
+      "Search/zeb.md",
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "ze": [
+      "Search/zeb.md",
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "zeb": [
+      "Search/zeb.md",
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "zebra": [
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "ZEBRA": [
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "zebra crossing": [
+      "Search/zebra.md",
+      "Search/crossing.md"
+     ],
+     "crossing zebra": [
+      "Search/zebra.md",
+      "Search/crossing.md"
+     ],
+     "road": [
+      "Search/crossing.md",
+      "Search/zebra.md"
+     ],
+     "ada": [
+      "People/ada.md",
+      "Titles/subject.md",
+      "People/Grace Hopper.md",
+      "projects/atlas.md",
+      "Journal/2026-01-05.md"
+     ],
+     "ada love": [
+      "People/ada.md",
+      "Titles/subject.md",
+      "Journal/2026-01-05.md",
+      "projects/atlas.md"
+     ],
+     "love": [
+      "People/ada.md",
+      "Titles/subject.md",
+      "Journal/2026-01-05.md",
+      "projects/atlas.md"
+     ],
+     "countess": [
+      "Titles/subject.md",
+      "People/Grace Hopper.md"
+     ],
+     "hexagons": [
+      "People/Grace Hopper.md"
+     ],
+     "engineer": [
+      "People/ada.md"
+     ],
+     "admiral": [
+      "People/Grace Hopper.md"
+     ],
+     "cafe": [
+      "Search/emoji.md"
+     ],
+     "café": [
+      "Search/emoji.md"
+     ],
+     "naive": [
+      "Search/emoji.md"
+     ],
+     "creme": [
+      "notes/crème brûlée.md",
+      "notes/strasse.md"
+     ],
+     "brulee": [
+      "notes/crème brûlée.md",
+      "notes/strasse.md"
+     ],
+     "strasse": [],
+     "straße": [
+      "notes/strasse.md",
+      "notes/crème brûlée.md"
+     ],
+     "日本": [
+      "Search/日本語のメモ.md"
+     ],
+     "語": [
+      "Search/日本語のメモ.md"
+     ],
+     "東京": [
+      "Search/日本語のメモ.md"
+     ],
+     "🚀": [
+      "Search/emoji.md"
+     ],
+     "launch": [
+      "Search/emoji.md",
+      "Journal/2026-01-06.md"
+     ],
+     "c++": [
+      "notes/crème brûlée.md",
+      "Tagged/closing.md",
+      "Search/zebra.md",
+      "Titles/escaped.md",
+      "Titles/subject.md",
+      "Search/crossing.md",
+      "notes/strasse.md",
+      "notes/tasks.md",
+      "Search/emoji.md",
+      "notes/points.md",
+      "Journal/2026-01-05.md",
+      "Search/quote.md",
+      "People/Grace Hopper.md"
+     ],
+     "a_b": [
+      "Search/quote.md"
+     ],
+     "e-mail": [
+      "Search/quote.md"
+     ],
+     "50%": [
+      "Search/quote.md",
+      "Titles/late.md"
+     ],
+     "*": [
+      "Titles/escaped.md"
+     ],
+     "\"": [],
+     "2026-01-05": [
+      "Journal/2026-01-07.md"
+     ],
+     "monday": [
+      "Journal/2026-01-05.md"
+     ],
+     "qapla": [
+      "Titles/apostrophe.md"
+     ],
+     "qapla'": [
+      "Titles/apostrophe.md"
+     ],
+     "same": [
+      "other/Same.md",
+      "notes/Same.md",
+      "notes/points.md",
+      "Search/zeb.md"
+     ],
+     "kilobytes": [
+      "Titles/late.md"
+     ],
+     "the": [
+      "Titles/frontmatter-wins.md",
+      "notes/Same.md",
+      "projects/atlas.md",
+      "Titles/quoted.md",
+      "Search/zeb.md",
+      "Search/zebra.md",
+      "other/Same.md",
+      "Journal/2026-01-06.md",
+      "People/ada.md",
+      "Search/crossing.md",
+      "Titles/subject.md",
+      "Journal/2026-01-05.md",
+      "People/Grace Hopper.md",
+      "notes/tasks.md",
+      "Titles/late.md"
+     ],
+     "meeting": [
+      "notes/points.md"
+     ],
+     "\"zebra crossing\"": [
+      "Search/zebra.md",
+      "Search/crossing.md"
+     ],
+     "\"to be\"": [
+      "Search/quote.md"
+     ],
+     "\"crossing zebra\"": [],
+     "zebra -road": [
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "zebra -\"zebra crossing\"": [
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "-zebra": [
+      "Search/emoji.md",
+      "Search/日本語のメモ.md",
+      "Search/quote.md",
+      "Search/zeb.md",
+      "notes/crlf.md",
+      "notes/tasks.md",
+      "tags/reading.md",
+      "Tagged/duplicate.md",
+      "Tagged/broken.md",
+      "Tagged/closing.md",
+      "Tagged/nested.md",
+      "notes/crème brûlée.md",
+      "notes/strasse.md",
+      "notes/points.md",
+      "notes/Same.md",
+      "other/Same.md",
+      "projects/atlas.md",
+      "People/Grace Hopper.md",
+      "People/ada.md",
+      "Titles/empty.md",
+      "Titles/numeric.md",
+      "Titles/subject.md",
+      "Titles/file name only.md",
+      "Titles/escaped.md",
+      "Titles/frontmatter-wins.md",
+      "Titles/apostrophe.md",
+      "Titles/quoted.md",
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-06.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "zebra #work": [
+      "Tagged/private.md",
+      "Tagged/mention.md"
+     ],
+     "#work": [
+      "notes/crlf.md",
+      "tags/reading.md",
+      "Tagged/private.md",
+      "Tagged/closing.md",
+      "Tagged/mention.md",
+      "Tagged/nested.md",
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "#Work": [
+      "notes/crlf.md",
+      "tags/reading.md",
+      "Tagged/private.md",
+      "Tagged/closing.md",
+      "Tagged/mention.md",
+      "Tagged/nested.md",
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "#work/deep": [
+      "Tagged/nested.md"
+     ],
+     "#wor": [],
+     "#zebra": [
+      "Tagged/mention.md"
+     ],
+     "-#work": [
+      "Search/emoji.md",
+      "Search/日本語のメモ.md",
+      "Search/quote.md",
+      "Search/zeb.md",
+      "Search/crossing.md",
+      "Search/zebra.md",
+      "notes/tasks.md",
+      "Tagged/duplicate.md",
+      "Tagged/broken.md",
+      "notes/crème brûlée.md",
+      "notes/strasse.md",
+      "notes/points.md",
+      "notes/Same.md",
+      "other/Same.md",
+      "projects/atlas.md",
+      "People/Grace Hopper.md",
+      "People/ada.md",
+      "Titles/empty.md",
+      "Titles/numeric.md",
+      "Titles/subject.md",
+      "Titles/file name only.md",
+      "Titles/escaped.md",
+      "Titles/frontmatter-wins.md",
+      "Titles/late.md",
+      "Titles/apostrophe.md",
+      "Titles/quoted.md",
+      "Journal/2026-01-06.md"
+     ],
+     "#work -#idea": [
+      "notes/crlf.md",
+      "tags/reading.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Tagged/nested.md",
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "tag:work": [
+      "notes/crlf.md",
+      "tags/reading.md",
+      "Tagged/private.md",
+      "Tagged/closing.md",
+      "Tagged/mention.md",
+      "Tagged/nested.md",
+      "Archive/2025-11-02.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "tag:#person": [
+      "People/Grace Hopper.md",
+      "People/ada.md"
+     ],
+     "path:notes": [
+      "notes/crlf.md",
+      "notes/tasks.md",
+      "notes/crème brûlée.md",
+      "notes/strasse.md",
+      "notes/points.md",
+      "notes/Same.md"
+     ],
+     "path:\"Archive\"": [
+      "Archive/2025-11-02.md"
+     ],
+     "-path:notes zebra": [
+      "Search/zebra.md",
+      "Search/crossing.md",
+      "Tagged/private.md",
+      "Tagged/mention.md",
+      "Titles/late.md"
+     ],
+     "file:same": [
+      "notes/Same.md",
+      "other/Same.md"
+     ],
+     "file:Same path:other": [
+      "other/Same.md"
+     ],
+     "-file:same same": [
+      "notes/points.md",
+      "Search/zeb.md"
+     ],
+     "prop:role": [
+      "People/Grace Hopper.md",
+      "People/ada.md"
+     ],
+     "prop:role=engineer": [
+      "People/ada.md"
+     ],
+     "prop:role=ENGINEER": [
+      "People/ada.md"
+     ],
+     "prop:status=\"in progress\"": [
+      "notes/points.md"
+     ],
+     "[status:in progress]": [
+      "notes/points.md"
+     ],
+     "prop:labels=alpha": [
+      "notes/points.md"
+     ],
+     "prop:labels=\"beta two\"": [
+      "notes/points.md"
+     ],
+     "prop:project=Atlas": [
+      "People/ada.md"
+     ],
+     "prop:project=atlas": [
+      "People/ada.md"
+     ],
+     "prop:priority=2": [
+      "notes/points.md"
+     ],
+     "prop:done=false": [
+      "notes/points.md"
+     ],
+     "prop:due=2026-02-01": [
+      "notes/points.md"
+     ],
+     "prop:nothing": [],
+     "prop:role ada": [
+      "People/ada.md",
+      "People/Grace Hopper.md"
+     ],
+     "links:Atlas": [
+      "notes/tasks.md",
+      "People/ada.md",
+      "Journal/2026-01-06.md",
+      "Journal/2026-01-05.md"
+     ],
+     "links:\"Ada Lovelace\"": [
+      "projects/atlas.md",
+      "People/Grace Hopper.md",
+      "Titles/subject.md",
+      "Journal/2026-01-05.md"
+     ],
+     "links:countess": [
+      "projects/atlas.md",
+      "People/Grace Hopper.md",
+      "Titles/subject.md",
+      "Journal/2026-01-05.md"
+     ],
+     "links:nobody": [],
+     "links:2026-01-05": [
+      "Journal/2026-01-07.md"
+     ],
+     "linked-from:Atlas": [
+      "People/Grace Hopper.md",
+      "People/ada.md"
+     ],
+     "linked-from:points": [
+      "notes/Same.md",
+      "other/Same.md"
+     ],
+     "links:Atlas map": [],
+     "is:daily": [
+      "Journal/2026-01-06.md",
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "is:daily ada": [
+      "Journal/2026-01-05.md"
+     ],
+     "is:pinned": [
+      "notes/points.md"
+     ],
+     "is:pinned zebra": [],
+     "is:daily #work": [
+      "Journal/2026-01-07.md",
+      "Journal/2026-01-05.md"
+     ],
+     "vanilla caramel": [
+      "notes/crème brûlée.md"
+     ],
+     "first program": [
+      "People/ada.md"
+     ],
+     "pro gram": [],
+     "prose": [
+      "Tagged/mention.md",
+      "Titles/file name only.md"
+     ]
+    },
+    "resolved": {
+     "2026": null,
+     "Ada Lovelace": "People/ada.md",
+     "ada lovelace": "People/ada.md",
+     "Ada": "People/ada.md",
+     "countess": "People/ada.md",
+     "The Enchantress": "People/ada.md",
+     "Grace Hopper": "People/Grace Hopper.md",
+     "Atlas": "projects/atlas.md",
+     "projects/atlas": "projects/atlas.md",
+     "projects/atlas.md": "projects/atlas.md",
+     "Same": "notes/Same.md",
+     "other/Same": "other/Same.md",
+     "notes/Same": "notes/Same.md",
+     "nowhere/Same": null,
+     "2026-01-05": "Journal/2026-01-05.md",
+     "Monday": "Journal/2026-01-05.md",
+     "Journal/2026-01-05": "Journal/2026-01-05.md",
+     "2025-11-02": "Archive/2025-11-02.md",
+     "Trailing space": "Titles/quoted.md",
+     "Qapla'": "Titles/apostrophe.md",
+     "Qapla": null,
+     "Found past four kilobytes": "Titles/late.md",
+     "C# notes": null,
+     "The real name": "Titles/frontmatter-wins.md",
+     "The heading": null,
+     "frontmatter-wins": "Titles/frontmatter-wins.md",
+     "file name only": "Titles/file name only.md",
+     "CRÈME BRÛLÉE": "notes/crème brûlée.md",
+     "creme brulee": null,
+     "straße": "notes/strasse.md",
+     "STRASSE": "notes/strasse.md",
+     "strasse": "notes/strasse.md",
+     "Meeting": null,
+     "templates/Meeting": null,
+     "project": "tags/project.md",
+     "Missing note": null,
+     "Ada L.": null,
+     "empty": "Titles/empty.md",
+     "日本語のメモ": "Search/日本語のメモ.md"
+    }
+   }
+  },
+  {
+   "name": "obsidian",
+   "files": {
+    ".obsidian/app.json": "{\"attachmentFolderPath\": \"Files\"}",
+    ".obsidian/templates.json": "{\"folder\": \"Meta/Templates\"}",
+    "Diary/2026/2026-02-01.md": "# Slow Sunday\n\n[[CV Adatum]]\n",
+    "Diary/2026/2026-02-02.md": "Work. #cv\n",
+    "Diary/2026/2026-02-03.md": "- [ ] Send [[Mario Miletta]]\n",
+    "CVs/CV Adatum.md": "# Mario Miletta\n\n#cv\n\nFor Adatum.\n",
+    "CVs/CV Acme.md": "# Mario Miletta\n\n#cv\n\nFor Acme, like [[CV Adatum]].\n",
+    "CVs/titled.md": "---\ntitle: Acme application\n---\n# Mario Miletta\n\n#cv/sent\n",
+    "Resources/HEART Framework.md": "# heart framework\n\n[[Meta/Templates/Project]] [[acme application]]\n",
+    "Meta/Templates/Project.md": "#cv\n\n[[CV Adatum]]\n",
+    "templates/kept.md": "# Not a template here\n\n#cv\n"
+   },
+   "expected": {
+    "daily": {
+     "folder": "Diary/2026",
+     "format": "YYYY-MM-DD"
+    },
+    "modified": {
+     "Diary/2026/2026-02-01.md": 1768046400000,
+     "Diary/2026/2026-02-02.md": 1768046460000,
+     "Diary/2026/2026-02-03.md": 1768046460000,
+     "CVs/CV Adatum.md": 1768046580000,
+     "CVs/CV Acme.md": 1768046640000,
+     "CVs/titled.md": 1768046640000,
+     "Resources/HEART Framework.md": 1768046760000,
+     "Meta/Templates/Project.md": 1768046820000,
+     "templates/kept.md": 1768046820000
+    },
+    "list": [
+     "CVs/CV Acme.md",
+     "CVs/CV Adatum.md",
+     "CVs/titled.md",
+     "Resources/HEART Framework.md",
+     "templates/kept.md"
+    ],
+    "notes": [
+     {
+      "path": "Diary/2026/2026-02-01.md",
+      "kind": "daily",
+      "day": "2026-02-01",
+      "title": "Slow Sunday",
+      "preview": "CV Adatum",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Diary/2026/2026-02-02.md",
+      "kind": "daily",
+      "day": "2026-02-02",
+      "title": "2026-02-02",
+      "preview": "Work. #cv",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Diary/2026/2026-02-03.md",
+      "kind": "daily",
+      "day": "2026-02-03",
+      "title": "2026-02-03",
+      "preview": "Send Mario Miletta",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": [
+       {
+        "offset": 2,
+        "raw": "[ ] Send [[Mario Miletta]]",
+        "checked": false
+       }
+      ]
+     },
+     {
+      "path": "CVs/CV Adatum.md",
+      "kind": "note",
+      "day": null,
+      "title": "CV Adatum",
+      "preview": "For Adatum.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "CVs/CV Acme.md",
+      "kind": "note",
+      "day": null,
+      "title": "CV Acme",
+      "preview": "For Acme, like CV Adatum.",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "CVs/titled.md",
+      "kind": "note",
+      "day": null,
+      "title": "Acme application",
+      "preview": "#cv/sent",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv/sent",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Resources/HEART Framework.md",
+      "kind": "note",
+      "day": null,
+      "title": "heart framework",
+      "preview": "Meta/Templates/Project acme application",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "Meta/Templates/Project.md",
+      "kind": "template",
+      "day": null,
+      "title": "Project",
+      "preview": "CV Adatum",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "templates/kept.md",
+      "kind": "note",
+      "day": null,
+      "title": "kept",
+      "preview": "#cv",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "cv",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     }
+    ],
+    "backlinks": {
+     "CVs/CV Adatum.md": [
+      {
+       "path": "Diary/2026/2026-02-01.md",
+       "mentions": 1
+      },
+      {
+       "path": "CVs/CV Acme.md",
+       "mentions": 1
+      }
+     ],
+     "CVs/CV Acme.md": [
+      {
+       "path": "Diary/2026/2026-02-03.md",
+       "mentions": 1
+      }
+     ],
+     "CVs/titled.md": [
+      {
+       "path": "Resources/HEART Framework.md",
+       "mentions": 1
+      }
+     ]
+    },
+    "tags": [
+     {
+      "tag": "cv",
+      "count": 4
+     },
+     {
+      "tag": "cv/sent",
+      "count": 1
+     }
+    ],
+    "publicTags": [
+     {
+      "tag": "cv",
+      "count": 4
+     },
+     {
+      "tag": "cv/sent",
+      "count": 1
+     }
+    ],
+    "tagCounts": {
+     "cv": 4,
+     "cv/sent": 1
+    },
+    "members": {
+     "cv": [
+      "CVs/CV Acme.md",
+      "CVs/CV Adatum.md",
+      "CVs/titled.md",
+      "templates/kept.md"
+     ],
+     "cv/sent": [
+      "CVs/titled.md"
+     ]
+    },
+    "search": {
+     "mario": [
+      "CVs/titled.md",
+      "Diary/2026/2026-02-03.md",
+      "CVs/CV Adatum.md",
+      "CVs/CV Acme.md"
+     ],
+     "cohere": [
+      "CVs/CV Adatum.md",
+      "Diary/2026/2026-02-01.md",
+      "CVs/CV Acme.md"
+     ],
+     "cv": [
+      "CVs/CV Adatum.md",
+      "CVs/CV Acme.md",
+      "Diary/2026/2026-02-02.md",
+      "templates/kept.md",
+      "CVs/titled.md",
+      "Diary/2026/2026-02-01.md"
+     ],
+     "#cv": [
+      "templates/kept.md",
+      "CVs/CV Acme.md",
+      "CVs/titled.md",
+      "CVs/CV Adatum.md",
+      "Diary/2026/2026-02-02.md"
+     ],
+     "sunday": [
+      "Diary/2026/2026-02-01.md"
+     ],
+     "is:daily": [
+      "Diary/2026/2026-02-02.md",
+      "Diary/2026/2026-02-03.md",
+      "Diary/2026/2026-02-01.md"
+     ],
+     "links:\"CV Adatum\"": [
+      "CVs/CV Acme.md",
+      "Diary/2026/2026-02-01.md"
+     ],
+     "path:templates": [
+      "templates/kept.md"
+     ],
+     "heart": [
+      "Resources/HEART Framework.md"
+     ]
+    },
+    "resolved": {
+     "Mario Miletta": "CVs/CV Acme.md",
+     "CV Adatum": "CVs/CV Adatum.md",
+     "cv acme": "CVs/CV Acme.md",
+     "Acme application": "CVs/titled.md",
+     "titled": "CVs/titled.md",
+     "2026-02-01": "Diary/2026/2026-02-01.md",
+     "Slow Sunday": "Diary/2026/2026-02-01.md",
+     "HEART Framework": "Resources/HEART Framework.md",
+     "Project": null,
+     "kept": "templates/kept.md"
+    }
+   }
+  },
+  {
+   "name": "standard",
+   "files": {
+    "daily/2026-03-01.md": "# 2026-03-01\n\n[[Plan]] #home\n",
+    "daily/2026-03-02.md": "#home\n",
+    "notes/plan.md": "---\nid: 01jf0zq4x8m2n3p4q5r6s7t8v9\n---\n# Plan\n\n#home\n\n[[2026-03-01]]\n"
+   },
+   "expected": {
+    "daily": {
+     "folder": "daily",
+     "format": "YYYY-MM-DD"
+    },
+    "modified": {
+     "daily/2026-03-01.md": 1768046400000,
+     "daily/2026-03-02.md": 1768046460000,
+     "notes/plan.md": 1768046460000
+    },
+    "list": [
+     "notes/plan.md"
+    ],
+    "notes": [
+     {
+      "path": "daily/2026-03-01.md",
+      "kind": "daily",
+      "day": "2026-03-01",
+      "title": "2026-03-01",
+      "preview": "Plan #home",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "home",
+        "isMember": false
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "daily/2026-03-02.md",
+      "kind": "daily",
+      "day": "2026-03-02",
+      "title": "2026-03-02",
+      "preview": "#home",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "home",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     },
+     {
+      "path": "notes/plan.md",
+      "kind": "note",
+      "day": null,
+      "title": "Plan",
+      "preview": "2026-03-01",
+      "isPrivate": false,
+      "isPinned": false,
+      "aliases": [],
+      "tags": [
+       {
+        "name": "home",
+        "isMember": true
+       }
+      ],
+      "properties": [],
+      "tasks": []
+     }
+    ],
+    "backlinks": {
+     "daily/2026-03-01.md": [
+      {
+       "path": "notes/plan.md",
+       "mentions": 1
+      }
+     ],
+     "notes/plan.md": [
+      {
+       "path": "daily/2026-03-01.md",
+       "mentions": 1
+      }
+     ]
+    },
+    "tags": [
+     {
+      "tag": "home",
+      "count": 1
+     }
+    ],
+    "publicTags": [
+     {
+      "tag": "home",
+      "count": 1
+     }
+    ],
+    "tagCounts": {
+     "home": 1
+    },
+    "members": {
+     "home": [
+      "daily/2026-03-02.md",
+      "notes/plan.md"
+     ]
+    },
+    "search": {
+     "plan": [
+      "notes/plan.md",
+      "daily/2026-03-01.md"
+     ],
+     "#home": [
+      "daily/2026-03-02.md",
+      "notes/plan.md",
+      "daily/2026-03-01.md"
+     ],
+     "is:daily": [
+      "daily/2026-03-02.md",
+      "daily/2026-03-01.md"
+     ]
+    },
+    "resolved": {
+     "Plan": "notes/plan.md",
+     "2026-03-01": "daily/2026-03-01.md",
+     "2026-03-09": null
+    }
+   }
+  }
+ ],
+ "today": "2026-01-10",
+ "repeats": [
+  {
+   "before": "- [ ] Water @repeat(weekly) [[2026-01-05]]\n",
+   "after": "- [x] Water @repeat(weekly) [[2026-01-05]]\n",
+   "expected": "- [x] Water @repeat(weekly) [[2026-01-05]]\n\n+ [ ] Water @repeat(weekly) [[2026-01-12]]\n"
+  },
+  {
+   "before": "- [ ] Water @repeat(daily)\n",
+   "after": "- [x] Water @repeat(daily)\n",
+   "expected": "- [x] Water @repeat(daily)\n\n+ [ ] Water @repeat(daily) [[2026-01-11]]\n"
+  },
+  {
+   "before": "+ [ ] Rent @repeat(monthly) [[2026-01-31]] 09:00\n\nMore text\n\n\n",
+   "after": "+ [x] Rent @repeat(monthly) [[2026-01-31]] 09:00\n\nMore text\n\n\n",
+   "expected": "+ [x] Rent @repeat(monthly) [[2026-01-31]] 09:00\n\nMore text\n\n+ [ ] Rent @repeat(monthly) [[2026-01-31]] 09:00 [[2026-02-10]]\n"
+  },
+  {
+   "before": "# A\r\n\r\n- [ ] Pay @repeat(2w)\r\n",
+   "after": "# A\r\n\r\n- [x] Pay @repeat(2w)\r\n",
+   "expected": "# A\r\n\r\n- [x] Pay @repeat(2w)\r\n\r\n+ [ ] Pay @repeat(2w) [[2026-01-24]]\r\n"
+  },
+  {
+   "before": "- [x] Water @repeat(weekly)\n",
+   "after": "- [ ] Water @repeat(weekly)\n",
+   "expected": "- [ ] Water @repeat(weekly)\n"
+  },
+  {
+   "before": "- [ ] Once\n- [x] Water @repeat(weekly)\n",
+   "after": "- [x] Once\n- [x] Water @repeat(weekly)\n",
+   "expected": "- [x] Once\n- [x] Water @repeat(weekly)\n"
+  },
+  {
+   "before": "```\n- [ ] Water @repeat(weekly)\n```\n",
+   "after": "```\n- [x] Water @repeat(weekly)\n```\n",
+   "expected": "```\n- [x] Water @repeat(weekly)\n```\n"
+  },
+  {
+   "before": "- [ ] a @repeat(daily)\n- [ ] b @repeat(yearly) [[2024-02-29]]\n",
+   "after": "- [x] a @repeat(daily)\n- [x] b @repeat(yearly) [[2024-02-29]]\n",
+   "expected": "- [x] a @repeat(daily)\n- [x] b @repeat(yearly) [[2024-02-29]]\n\n+ [ ] a @repeat(daily) [[2026-01-11]]\n\n+ [ ] b @repeat(yearly) [[2026-02-28]]\n"
+  },
+  {
+   "before": "- [ ] Water @repeat(weekly)\n",
+   "after": "- [x] Waters @repeat(weekly)\n",
+   "expected": "- [x] Waters @repeat(weekly)\n"
+  },
+  {
+   "before": "- [ ] Water @repeat(sometimes)\n",
+   "after": "- [x] Water @repeat(sometimes)\n",
+   "expected": "- [x] Water @repeat(sometimes)\n"
+  }
+ ]
+}

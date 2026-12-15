@@ -175,6 +175,7 @@ enum VaultLibrary {
         } catch {
             try FileManager.default.removeItem(at: root)
         }
+        VaultIndex.forget(root)
     }
 }
 

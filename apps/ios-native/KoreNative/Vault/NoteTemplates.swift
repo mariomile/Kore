@@ -65,7 +65,7 @@ enum NoteTemplates {
         for case let url as URL in walker where url.pathExtension == "md" {
             let path = layout.folder + "/" + url.resolvingSymlinksInPath().path.dropFirst(base.resolvingSymlinksInPath().path.count + 1)
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            found.append(Entry(path: path, title: NoteText.summarize(text, fileName: url.deletingPathExtension().lastPathComponent).title))
+            found.append(Entry(path: path, title: NoteText.summarize(text, path: path).title))
         }
         return found.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }

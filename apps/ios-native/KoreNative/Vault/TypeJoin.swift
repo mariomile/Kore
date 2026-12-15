@@ -63,7 +63,7 @@ extension Vault {
 
     private func members(of tag: String) -> [String] {
         let key = NoteType.fold(tag)
-        return frontmatterTags(of: notePaths()).filter { $0.value.contains { $0 == key || $0.hasPrefix(key + "/") } }.map(\.key)
+        return memberTags().filter { $0.value.contains { $0 == key || $0.hasPrefix(key + "/") } }.map(\.key)
     }
 
     private func highestNumbers(in paths: [String]) -> [String: Double] {

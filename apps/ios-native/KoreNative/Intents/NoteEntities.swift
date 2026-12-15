@@ -55,7 +55,7 @@ struct NoteEntityQuery: EntityStringQuery {
     }
 
     func suggestedEntities() async throws -> [NoteEntity] {
-        Vault.resolve().listNotes().notes.prefix(20).map { NoteEntity($0) }
+        Vault.resolve().listNotes().prefix(20).map { NoteEntity($0) }
     }
 }
 
@@ -90,7 +90,7 @@ struct FolderEntityQuery: EntityStringQuery {
     }
 
     func suggestedEntities() async throws -> [FolderEntity] {
-        Set(Vault.resolve().listNotes().notes.map(\.folder)).filter { !$0.isEmpty }.sorted().map { FolderEntity(path: $0) }
+        Set(Vault.resolve().listNotes().map(\.folder)).filter { !$0.isEmpty }.sorted().map { FolderEntity(path: $0) }
     }
 }
 
@@ -162,7 +162,7 @@ struct TaskEntityQuery: EntityStringQuery {
     }
 
     func entities(matching string: String) async throws -> [TaskEntity] {
-        Vault.resolve().openTasks(fresh: []).filter { $0.text.localizedStandardContains(string) }.prefix(20).map(TaskEntity.init)
+        Vault.resolve().openTasks().filter { $0.text.localizedStandardContains(string) }.prefix(20).map(TaskEntity.init)
     }
 
     /// Today's tasks first, then the newest elsewhere.

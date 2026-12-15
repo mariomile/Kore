@@ -1,0 +1,269 @@
+import XCTest
+@testable import Kore_Native
+
+/// The index answers as Kore's own does. `Fixtures/vault-index.json` holds
+/// three made-up vaults and what packages/core says of them, written by
+/// `ci/index-fixture.ts`.
+final class VaultIndexParityTests: XCTestCase {
+    private struct Fixture: Decodable {
+        let vaults: [Vault]
+        let today: String
+        let repeats: [Repeat]
+
+        struct Repeat: Decodable { let before, after, expected: String }
+        struct Vault: Decodable {
+            let name: String
+            let files: [String: String]
+            let expected: Expected
+        }
+        struct Expected: Decodable {
+            struct Daily: Decodable { let folder, format: String }
+            struct Link: Decodable, Equatable { let path: String, mentions: Int }
+            struct Tag: Decodable { let tag: String, count: Int }
+            let daily: Daily
+            let modified: [String: Int]
+            let list: [String]
+            let notes: [Note]
+            let backlinks: [String: [Link]]
+            let tags, publicTags: [Tag]
+            let tagCounts: [String: Int]
+            let members, search: [String: [String]]
+            let resolved: [String: String?]
+        }
+        struct Note: Decodable, Equatable {
+            struct Tag: Decodable, Equatable { let name: String, isMember: Bool }
+            struct Property: Decodable, Equatable { let key, value, kind: String }
+            struct Task: Decodable, Equatable { let offset: Int, raw: String, checked: Bool }
+            let path, kind: String
+            let day: String?
+            let title, preview: String
+            let isPrivate, isPinned: Bool
+            let aliases: [String]
+            let tags: [Tag]
+            let properties: [Property]
+            let tasks: [Task]
+        }
+    }
+
+    private static let fixture = Result {
+        let file = try XCTUnwrap(Bundle(for: VaultIndexParityTests.self).url(forResource: "vault-index", withExtension: "json"))
+        return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+    }
+
+    /// Runs `check` on each vault, written to a folder of its own.
+    private func eachVault(_ check: (Vault, Fixture.Expected) throws -> Void) throws {
+        for made in try Self.fixture.get().vaults {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("index-\(made.name)-\(UUID().uuidString)", isDirectory: true)
+            defer {
+                VaultIndex.forget(root)
+                try? FileManager.default.removeItem(at: root)
+            }
+            for (path, text) in made.files {
+                let url = root.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: url)
+                if let modified = made.expected.modified[path] {
+                    try FileManager.default.setAttributes([.modificationDate: Date(milliseconds: Int64(modified))], ofItemAtPath: url.path)
+                }
+            }
+            try XCTContext.runActivity(named: made.name) { _ in try check(Vault(root: root), made.expected) }
+        }
+    }
+
+    func testEveryNoteReadsAsOnTheMac() throws {
+        try eachVault { vault, expected in
+            XCTAssertEqual(vault.listNotes().map(\.path).sorted(), expected.list)
+            let daily = DailyLayout.load(root: vault.root)
+            XCTAssertEqual(daily.folder, expected.daily.folder)
+            XCTAssertEqual(daily.format, expected.daily.format)
+            let index = try XCTUnwrap(vault.index)
+            for note in expected.notes {
+                let found = index.rows("SELECT kind, daily_date, title, preview, is_private, is_pinned FROM notes WHERE path = ?", [.text(note.path)]) { row in
+                    Fixture.Note(
+                        path: note.path, kind: row.text(0), day: row.optional(1), title: row.text(2), preview: row.text(3), isPrivate: row.bool(4), isPinned: row.bool(5),
+                        aliases: index.rows("SELECT alias FROM aliases WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { $0.text(0) },
+                        tags: index.rows("SELECT tag, member FROM tags WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { .init(name: $0.text(0), isMember: $0.bool(1)) },
+                        properties: index.rows("SELECT key, value, value_type FROM note_properties WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { .init(key: $0.text(0), value: $0.text(1), kind: $0.text(2)) },
+                        tasks: index.rows("SELECT marker_offset, raw, checked FROM tasks WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { .init(offset: Int($0.int(0)), raw: $0.text(1), checked: $0.bool(2)) })
+                }
+                XCTAssertEqual(found, [note])
+            }
+        }
+    }
+
+    func testBacklinks() throws {
+        try eachVault { vault, expected in
+            for note in expected.notes {
+                let found = vault.backlinks(to: note.path).map { Fixture.Expected.Link(path: $0.note.path, mentions: $0.mentions) }
+                XCTAssertEqual(found, expected.backlinks[note.path] ?? [], note.path)
+            }
+            for (target, path) in expected.resolved { XCTAssertEqual(vault.resolve(link: target), path, target) }
+        }
+    }
+
+    func testTagsAndTheirMembers() throws {
+        try eachVault { vault, expected in
+            func counts(_ tags: [Fixture.Expected.Tag]) -> [String: Int] { Dictionary(uniqueKeysWithValues: tags.map { ($0.tag, $0.count) }) }
+            func counts(_ tags: [TagCount]) -> [String: Int] { Dictionary(uniqueKeysWithValues: tags.map { ($0.tag, $0.count) }) }
+            XCTAssertEqual(counts(vault.tags()), counts(expected.tags))
+            XCTAssertEqual(counts(vault.tags(excludingPrivate: true)), counts(expected.publicTags))
+            for (tag, paths) in expected.members { XCTAssertEqual(vault.notes(tagged: tag).map(\.path).sorted(), paths, tag) }
+        }
+    }
+
+    /// The Notes home counts a type's notes as the Mac's Types shelf does.
+    @MainActor
+    func testTypeCounts() async throws {
+        var made: [(Vault, Fixture.Expected)] = []
+        try eachVault { vault, expected in
+            let copy = vault.root.appendingPathExtension("store")
+            try FileManager.default.copyItem(at: vault.root, to: copy)
+            made.append((Vault(root: copy), expected))
+        }
+        for (vault, expected) in made {
+            defer {
+                VaultIndex.forget(vault.root)
+                try? FileManager.default.removeItem(at: vault.root)
+            }
+            let store = VaultStore(vault: vault, id: UUID().uuidString)
+            await store.load()
+            for (tag, count) in expected.tagCounts {
+                XCTAssertEqual(store.noteCount(ofType: tag), count, tag)
+                XCTAssertEqual(store.notes(ofType: tag).count, count, tag)
+            }
+        }
+    }
+
+    func testSearch() throws {
+        try eachVault { vault, expected in
+            for (query, paths) in expected.search {
+                XCTAssertEqual(vault.search(query, limit: 100).map(\.path), paths, query)
+            }
+        }
+    }
+
+    func testOpenTasks() throws {
+        try eachVault { vault, expected in
+            let wanted = expected.notes.filter { $0.kind != "template" }.flatMap { note in note.tasks.filter { !$0.checked }.map { "\(note.path)#\($0.offset)" } }
+            XCTAssertEqual(vault.openTasks().map(\.id).sorted(), wanted.sorted())
+        }
+    }
+
+    func testATickedRepeatLeavesTheNextOccurrence() throws {
+        let fixture = try Self.fixture.get()
+        for tick in fixture.repeats {
+            let added = TaskRepeats.occurrences(from: tick.before, to: tick.after, today: fixture.today)
+            let found = added.map { (tick.after as NSString).replacingCharacters(in: $0.range, with: $0.text) } ?? tick.after
+            XCTAssertEqual(found, tick.expected)
+        }
+    }
+}
+
+/// The index follows the files, whoever wrote them.
+final class VaultIndexTests: XCTestCase {
+    private var root: URL!
+    private var vault: Vault { Vault(root: root) }
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("index-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        VaultIndex.forget(root)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// A write that tells nobody, as another app's is.
+    private func put(_ path: String, _ text: String) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    func testASaveIsFoundByTheNextQuestion() throws {
+        try put("a.md", "# Alpha\n")
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Alpha"])
+        let path = try vault.createNote(named: "Beta", body: "About [[Alpha]] and zebras #animals")
+        XCTAssertEqual(vault.search("zebra").map(\.path), [path])
+        XCTAssertEqual(vault.backlinks(to: "a.md").map(\.context), ["About [[Alpha]] and zebras #animals"])
+        _ = try vault.save("# Beta\n\nNothing left.\n", to: path, base: try vault.read(path))
+        XCTAssertEqual(vault.search("zebra"), [])
+        XCTAssertEqual(vault.backlinks(to: "a.md"), [])
+    }
+
+    func testWhatSyncWritesIsReadWhenItSaysSo() throws {
+        XCTAssertEqual(vault.listNotes(), [])
+        try put("new.md", "# From the Mac\n\nzebra\n")
+        vault.index?.wrote(["new.md"])
+        XCTAssertEqual(vault.search("zebra").map(\.title), ["From the Mac"])
+        try FileManager.default.removeItem(at: root.appendingPathComponent("new.md"))
+        vault.index?.wrote(["new.md"])
+        XCTAssertEqual(vault.search("zebra"), [])
+    }
+
+    func testEditsMadeOutsideAreFoundOnTheNextListing() throws {
+        try put("a.md", "# One\n")
+        XCTAssertEqual(vault.listNotes().map(\.title), ["One"])
+        try put("a.md", "# Another\n")
+        try put("b.md", "# Two\n")
+        XCTAssertEqual(Set(vault.listNotes().map(\.title)), ["Another", "Two"])
+    }
+
+    func testAFolderMoveAndTrash() throws {
+        try put("Work/Plan.md", "# Plan\n\nzebra\n")
+        try put("link.md", "[[Work/Plan]]\n")
+        _ = vault.listNotes()
+        XCTAssertEqual(try vault.moveFolder("Work", to: "Archive"), ["link.md"])
+        XCTAssertEqual(vault.search("zebra").map(\.path), ["Archive/Plan.md"])
+        XCTAssertEqual(vault.backlinks(to: "Archive/Plan.md").map(\.note.path), ["link.md"])
+        _ = try vault.trashFolder("Archive")
+        XCTAssertEqual(vault.search("zebra"), [])
+        _ = try vault.trash("link.md")
+        XCTAssertEqual(vault.listNotes(), [])
+    }
+
+    /// Another daily folder makes other notes the daily ones.
+    func testADailyFolderChangeReadsTheVaultAgain() throws {
+        try put("Log/2026-01-05.md", "#work\n")
+        XCTAssertEqual(vault.listNotes().count, 1)
+        XCTAssertEqual(vault.tags().map(\.count), [1])
+        try put(".kore.json", #"{"daily": {"folder": "Log", "format": "YYYY-MM-DD"}}"#)
+        Vault.wrote(root.appendingPathComponent(".kore.json"))
+        XCTAssertEqual(vault.tags(), [])
+        XCTAssertEqual(vault.listNotes(), [])
+    }
+
+    func testADamagedFileIsBuiltAgain() throws {
+        try put("a.md", "# Alpha\n")
+        _ = vault.listNotes()
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        try Data("not a database, long enough to be read as one".utf8).write(to: file)
+        let index = VaultIndex(root: root, file: file)
+        XCTAssertEqual(index.rows("SELECT title FROM notes", [], { $0.text(0) }), ["Alpha"])
+    }
+
+    /// The first build and one note's update on a big vault (`KORE_PERF_VAULT`).
+    func testTimings() throws {
+        guard let path = ProcessInfo.processInfo.environment["KORE_PERF_VAULT"] else { throw XCTSkip("set KORE_PERF_VAULT to time the index") }
+        let vault = Vault(root: URL(fileURLWithPath: path))
+        VaultIndex.forget(vault.root)
+        func ms(_ body: () throws -> Void) rethrows -> Double {
+            let start = ContinuousClock.now
+            try body()
+            return Double((ContinuousClock.now - start) / .microseconds(1)) / 1000
+        }
+        var notes: [NoteSummary] = []
+        let build = ms { notes = vault.listNotes() }
+        let again = ms { _ = vault.listNotes() }
+        let note = try XCTUnwrap(notes.first).path
+        let text = try vault.read(note)
+        defer { try? text.write(to: vault.url(for: note), atomically: true, encoding: .utf8) }
+        let updates = try (0..<20).map { i in
+            try (text + "\nEdit \(i).\n").write(to: vault.url(for: note), atomically: true, encoding: .utf8)
+            return ms { Vault.wrote(vault.url(for: note)); _ = vault.index?.rows("SELECT 1", [], { _ in }) }
+        }.sorted()
+        let searches = ["a", "an", "project", "weekly review", "#work"].map { query in "\(query) \(Int(ms { _ = vault.search(query, limit: 100) }))" }
+        print("[index-perf] notes \(notes.count), first build \(Int(build)) ms, listing again \(Int(again)) ms, one note \(updates[10]) ms, search (ms): \(searches.joined(separator: ", "))")
+    }
+}

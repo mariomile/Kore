@@ -2,7 +2,7 @@ import Foundation
 
 // Vault v2: Note, Folder, Type. The same rules the Tauri app keeps in
 // packages/core/src/tags (tag-type.ts, type-folder.ts), read straight from the
-// vault so they hold without an index:
+// vault so they hold where there is no index (a widget, the share sheet):
 //
 // - A type is a tag with a definition note at `tags/<name>.md` whose
 //   frontmatter says `kore: tag` (the older `lore: tag` still reads). Its
@@ -10,8 +10,8 @@ import Foundation
 //   `icon:<symbol>`), `folder:` its home: new notes of the type are born
 //   there, `…/{title}` giving each note a folder of its own. Existing notes
 //   never move by themselves.
-// - A note's type is a typed tag in its frontmatter `tags:` (the top field).
-//   A `#tag` in the body stays a tag.
+// - A note's type is a typed tag it is a member of (`TagMembership`). A
+//   `#tag` in its prose stays a tag.
 
 /// A type: a tag with a definition note.
 struct NoteType: Identifiable, Hashable, Sendable {
@@ -148,31 +148,21 @@ extension Vault {
         }
     }
 
-    /// The folded member tags of each note (frontmatter `tags:` and a
-    /// tags-only first or last paragraph, as Kore counts a type's notes).
-    /// Only notes with member tags are in the map.
-    func frontmatterTags(of paths: [String]) -> [String: [String]] {
-        var out = [[String]?](repeating: nil, count: paths.count)
-        out.withUnsafeMutableBufferPointer { buffer in
-            let buffer = buffer
-            DispatchQueue.concurrentPerform(iterations: paths.count) { i in
-                guard let data = try? Data(contentsOf: url(for: paths[i])) else { return }
-                let tags = Self.typedTags(String(decoding: data, as: UTF8.self))
-                if !tags.isEmpty { buffer[i] = tags }
-            }
+    /// What each tag among `tags` declares, in order. One with no definition
+    /// of its own takes its nearest defined ancestor's, as core does.
+    func tagSchemas(for tags: [String]) -> [TagSchema] {
+        guard !tags.isEmpty else { return [] }
+        let types = Dictionary(noteTypes().map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        return tags.compactMap { tag in
+            TagCount.prefixes(NoteType.fold(tag)).reversed().lazy.compactMap { types[$0] }.first
+                .map { TagSchema(tag: tag, icon: $0.icon, properties: $0.properties) }
         }
-        var map: [String: [String]] = [:]
-        for (i, tags) in out.enumerated() { if let tags { map[paths[i]] = tags } }
-        return map
     }
 
-    /// A note's member tags, folded, in order: its frontmatter `tags:`, then
-    /// those of a tags-only first or last paragraph.
+    /// The tags a note is a member of, folded, in order: its frontmatter
+    /// `tags:`, then those of a tags-only first or last paragraph.
     static func typedTags(_ text: String) -> [String] {
-        let frontmatter = (NoteText.frontmatterValues(text).first { $0.key == "tags" }?.value.items ?? [])
-            .map(NoteType.fold)
-            .filter { !$0.isEmpty }
-        return TagMembership.memberTags(frontmatter: frontmatter, body: String(NoteText.splitFrontmatter(text).1))
+        IndexedNote(path: "", source: text, layout: .standard).tags.filter(\.isMember).map(\.key)
     }
 
     /// A new note of `type` titled `title`: `tags: [type]` in the frontmatter,

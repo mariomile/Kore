@@ -35,12 +35,12 @@ extension Vault {
         } else {
             try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
         }
-        Vault.wrote(url(for: path))
-        Vault.wrote(url(for: next))
         // The note's own `# Title` follows when it matched the old name.
         if let text = try? read(next), text.hasPrefix("# \(old)\n") || text == "# \(old)" {
             try? ("# \(name)" + text.dropFirst(2 + old.count)).write(to: url(for: next), atomically: true, encoding: .utf8)
         }
+        Vault.wrote(url(for: path))
+        Vault.wrote(url(for: next))
         return (next, rewriteLinks(to: old, inFolder: folder, as: name, bare: true))
     }
 
@@ -76,6 +76,7 @@ extension Vault {
             n += 1
         }
         try FileManager.default.moveItem(at: url(for: path), to: trash.appendingPathComponent(name))
+        Vault.wrote(url(for: path))
         return ".trash/" + name
     }
 

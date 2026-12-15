@@ -124,11 +124,9 @@ extension VaultTools {
         guard let schema = vault.tagSchemas(for: [tag]).first else {
             throw ToolError.noMatch("This type has no definition yet, so it has no collection. Use list_recent_notes with the type to list its notes instead.")
         }
-        let key = tag.lowercased()
-        let paths = vault.tagPaths().filter { $0.key.lowercased() == key || $0.key.lowercased().hasPrefix(key + "/") }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         var rows: [(summary: NoteSummary, values: [String: FrontmatterValue])] = []
-        for path in paths.sorted() where !hidden(path) {
-            guard let summary = vault.summary(of: path), let text = try? vault.read(path) else { continue }
+        for summary in vault.notes(tagged: tag) where !hidden(summary.path) {
+            guard let text = try? vault.read(summary.path) else { continue }
             rows.append((summary, Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })))
             if rows.count >= 500 { break }
         }
@@ -243,7 +241,7 @@ extension VaultTools {
 
     /// The text of every private note, for a cloud model's privacy check on an attachment.
     private func privateNotesText() -> [String] {
-        vault.listNotes().notes.compactMap { note in
+        vault.listNotes().compactMap { note in
             guard let text = try? vault.read(note.path) else { return note.path }
             return NoteText.isPrivate(text) ? text : nil
         }

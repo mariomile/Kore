@@ -44,6 +44,8 @@ struct IndexedNote {
         var dueTime: String?
         var section: String?
         var tags: [String]
+        /// How many list items it sits under.
+        var depth: Int
     }
 
     struct Property: Equatable {
@@ -274,6 +276,7 @@ private struct BodyReader {
         var to: Int
         /// The lines of the items it is nested in, outermost first.
         var leads: [TextSpan]
+        var depth: Int
     }
 
     private var taskNodes: [TaskNode] = []
@@ -396,7 +399,8 @@ private struct BodyReader {
             guard let lead = item.children.first(where: { $0.kind != .listMark }), lead.kind == .paragraph || lead.kind == .task else { return nil }
             return TextSpan(from: lead.from, to: lead.to)
         }
-        taskNodes.append(TaskNode(from: node.from, to: node.to, leads: leads))
+        let depth = ancestors.dropLast().reduce(0) { $0 + ($1.kind == .listItem ? 1 : 0) }
+        taskNodes.append(TaskNode(from: node.from, to: node.to, leads: leads, depth: depth))
     }
 
     private static let dueTail = UnitPattern(
@@ -419,7 +423,7 @@ private struct BodyReader {
                 offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
                 breadcrumbs: node.leads.map { plain.string($0.from, $0.to) }.filter { !$0.isEmpty },
                 checked: marker != "[ ]", dueDate: due?.date, dueTime: due?.time,
-                section: heading.flatMap { $0.level == 1 || $0.text.isEmpty ? nil : $0.text }, tags: tags)
+                section: heading.flatMap { $0.level == 1 || $0.text.isEmpty ? nil : $0.text }, tags: tags, depth: node.depth)
         }
     }
 

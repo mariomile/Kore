@@ -694,7 +694,7 @@ struct NoteEditor: UIViewRepresentable {
             // Decided on load, never per keystroke: typing a new title would
             // otherwise flash the old name above it until the rename settles.
             let naming = vault.naming
-            let summary = NoteText.summarize(String(stored.prefix(4096)), fileName: NoteNaming.stem(path), path: path, naming: naming)
+            let summary = NoteText.summarize(stored, path: path, naming: naming)
             var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
             // A daily note opened as a page (from its folder, a search) has
             // no Daily header above it: its date is its title, as on Tauri.
@@ -2423,7 +2423,9 @@ struct NoteEditor: UIViewRepresentable {
             case .toggleDone:
                 let parts = lineParts(view)
                 guard parts.marker.contains("[") else { cycleTask(in: view); break }
+                let before = view.textStorage.string
                 setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
+                addOccurrences(since: before, in: view)
             case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
             case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
             case .moveUp: moveBlock(up: true, in: view)
@@ -3087,8 +3089,7 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             guard let box = checkbox(at: point, in: view) else { return }
-            let checked = (view.textStorage.string as NSString).substring(with: box) != " "
-            view.edit(box, checked ? " " : "x")
+            let checked = setDone(box, in: view)
             (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
             if checked {
                 Haptics.impact(.light)
@@ -3096,6 +3097,25 @@ struct NoteEditor: UIViewRepresentable {
                 Haptics.notify(.success)
             }
             scheduleSave()
+        }
+
+        /// Ticks the box at `box`, or clears it. Returns whether it was ticked.
+        func setDone(_ box: NSRange, in view: UITextView) -> Bool {
+            let before = view.textStorage.string
+            let checked = (before as NSString).substring(with: box) != " "
+            view.edit(box, checked ? " " : "x")
+            addOccurrences(since: before, in: view)
+            return checked
+        }
+
+        /// A `@repeat` task just ticked leaves its next occurrence at the end
+        /// of the note; one Undo takes back both.
+        private func addOccurrences(since before: String, in view: UITextView) {
+            guard let added = TaskRepeats.occurrences(from: before, to: view.textStorage.string) else { return }
+            let selection = view.selectedRange
+            view.edit(added.range, added.text)
+            view.selectedRange = NSRange(location: min(selection.location, added.range.location), length: 0)
+            blocksEdited()
         }
 
         // MARK: Tag actions
@@ -3302,12 +3322,15 @@ struct NoteEditor: UIViewRepresentable {
             WritingToolsGuard.ignored(in: textView.textStorage.string as NSString, within: enclosingRange).map { NSValue(range: $0) }
         }
 
+        /// After the last keystroke (editor-autosave.ts).
+        private static let saveDelay = 0.8
+
         private func scheduleSave() {
             guard !rewriting else { return }
             pendingSave?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.flush() }
             pendingSave = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: work)
         }
 
         func flush() {
@@ -3333,7 +3356,8 @@ struct NoteEditor: UIViewRepresentable {
                 let start = DispatchTime.now().uptimeNanoseconds
                 var failure: Error?
                 let outcome: Vault.EditOutcome?
-                do { outcome = try vault.saveEdit(text, to: path, base: base) } catch { failure = error; outcome = nil }
+                // Once more at once when it fails: most failures pass.
+                do { outcome = try (try? vault.saveEdit(text, to: path, base: base)) ?? vault.saveEdit(text, to: path, base: base) } catch { failure = error; outcome = nil }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
@@ -3414,9 +3438,7 @@ extension NoteEditor.Coordinator: BlockEditing {
 
     func notes(matching query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let all = vault.listNotes().notes.filter { $0.path != path }
-        let found = q.isEmpty ? all.sorted { $0.modified > $1.modified } : all.filter { $0.matches(q) }
-        return Array(found.prefix(60))
+        return vault.titled(q, limit: 60).filter { $0.path != path }
     }
 
     func hideCaretLine() {
@@ -3452,11 +3474,11 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard !ids.isEmpty else { Haptics.notify(.success); return }
         let from = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let to = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        for other in vault.listNotes().notes {
-            guard let text = try? vault.read(other.path) else { continue }
+        for other in vault.linkSources(of: path) {
+            guard let text = try? vault.read(other) else { continue }
             var next = text
             for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
-            if next != text { _ = try? vault.save(next, to: other.path, base: text) }
+            if next != text { _ = try? vault.save(next, to: other, base: text) }
         }
         Haptics.notify(.success)
     }

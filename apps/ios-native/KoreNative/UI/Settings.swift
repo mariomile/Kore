@@ -573,7 +573,7 @@ struct AboutGroup: View {
             } sheet: { WhatsNewView() }
             .buttonStyle(KorePressStyle())
             .accessibilityIdentifier("settings-whats-new")
-            KoreLinkRow(row: KoreRow(title: "Timings", accessory: .chevron)) { PerfSheet(source: store.source, count: store.notes.count) }
+            KoreLinkRow(row: KoreRow(title: "Timings", accessory: .chevron)) { PerfSheet(count: store.notes.count) }
         }
     }
 }

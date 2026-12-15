@@ -1,15 +1,15 @@
 import Foundation
 
 /// A frontmatter value, typed as the `yaml` package types it.
-enum YAMLValue: Equatable {
+enum FrontmatterNode: Equatable {
     case null
     case bool(Bool)
     case number(Double)
     case string(String)
-    case list([YAMLValue])
-    case map([(key: String, value: YAMLValue)])
+    case list([FrontmatterNode])
+    case map([(key: String, value: FrontmatterNode)])
 
-    static func == (a: YAMLValue, b: YAMLValue) -> Bool {
+    static func == (a: FrontmatterNode, b: FrontmatterNode) -> Bool {
         switch (a, b) {
         case (.null, .null): true
         case (.bool(let x), .bool(let y)): x == y
@@ -64,7 +64,7 @@ enum YAMLValue: Equatable {
 /// with broken properties has no type, tag or title from them on either side.
 enum FrontmatterYAML {
     /// The block's keys, or nil when it is not valid YAML or not a mapping.
-    static func parse(_ text: String) -> [(key: String, value: YAMLValue)]? {
+    static func parse(_ text: String) -> [(key: String, value: FrontmatterNode)]? {
         var reader = Reader(text)
         guard let value = try? reader.document(), case .map(let entries) = value else { return nil }
         return entries
@@ -76,7 +76,7 @@ private struct Invalid: Error {}
 private struct Reader {
     private let text: [UInt16]
     private var pos = 0
-    private var anchors: [String: YAMLValue] = [:]
+    private var anchors: [String: FrontmatterNode] = [:]
 
     init(_ source: String) { text = Array(source.utf16) }
 
@@ -139,7 +139,7 @@ private struct Reader {
         throw Invalid()
     }
 
-    mutating func document() throws -> YAMLValue {
+    mutating func document() throws -> FrontmatterNode {
         try skipToContent()
         if atEnd { return .null }
         let value = try block(parent: -1)
@@ -149,7 +149,7 @@ private struct Reader {
     }
 
     /// A value that starts on a line of its own, indented past `parent`.
-    private mutating func block(parent: Int) throws -> YAMLValue {
+    private mutating func block(parent: Int) throws -> FrontmatterNode {
         let column = column(pos)
         if next == 45, isGap(pos + 1) { return try sequence(column) }
         if keyEnd(pos) != nil { return try mapping(column) }
@@ -159,8 +159,8 @@ private struct Reader {
 
     // MARK: Block collections
 
-    private mutating func sequence(_ column: Int) throws -> YAMLValue {
-        var items: [YAMLValue] = []
+    private mutating func sequence(_ column: Int) throws -> FrontmatterNode {
+        var items: [FrontmatterNode] = []
         while !atEnd, self.column(pos) == column, next == 45, isGap(pos + 1) {
             pos += 1
             items.append(try entry(column, isSequence: true))
@@ -171,7 +171,7 @@ private struct Reader {
     }
 
     /// The value after a `-`, which may open a collection on the same line.
-    private mutating func entry(_ column: Int, isSequence: Bool) throws -> YAMLValue {
+    private mutating func entry(_ column: Int, isSequence: Bool) throws -> FrontmatterNode {
         var i = pos
         while Self.isBlank(char(i)) { i += 1 }
         if isLineEnd(i) || (char(i) == 35 && i > pos) {
@@ -188,8 +188,8 @@ private struct Reader {
         return try scalarOrFlow(parent: column, inMapping: false)
     }
 
-    private mutating func mapping(_ column: Int) throws -> YAMLValue {
-        var entries: [(key: String, value: YAMLValue)] = []
+    private mutating func mapping(_ column: Int) throws -> FrontmatterNode {
+        var entries: [(key: String, value: FrontmatterNode)] = []
         while !atEnd, self.column(pos) == column {
             // The package reads `[[Note]]:` as a key only where a mapping opens.
             if !entries.isEmpty, next == 91 || next == 123 { throw Invalid() }
@@ -204,7 +204,7 @@ private struct Reader {
         return .map(entries)
     }
 
-    private mutating func mapValue(_ column: Int) throws -> YAMLValue {
+    private mutating func mapValue(_ column: Int) throws -> FrontmatterNode {
         var i = pos
         while Self.isBlank(char(i)) { i += 1 }
         if isLineEnd(i) || (char(i) == 35 && i > pos) {
@@ -284,7 +284,7 @@ private struct Reader {
 
     private mutating func mapKey(until colon: Int) throws -> String {
         let anchor = try properties()
-        let value: YAMLValue
+        let value: FrontmatterNode
         switch next {
         case 34, 39: value = try quoted(parent: -1)
         case 91, 123: value = try flow(parent: -1)
@@ -301,10 +301,10 @@ private struct Reader {
         return Self.keyText(value)
     }
 
-    private static func keyText(_ value: YAMLValue) -> String {
+    private static func keyText(_ value: FrontmatterNode) -> String {
         switch value {
         case .null: ""
-        case .number(let number): YAMLValue.text(of: number)
+        case .number(let number): FrontmatterNode.text(of: number)
         case .list(let items): "[ " + items.map(keyText).joined(separator: ", ") + " ]"
         case .map(let entries): "{ " + entries.map { $0.value == .null ? $0.key : $0.key + ": " + keyText($0.value) }.joined(separator: ", ") + " }"
         default: value.scalarText ?? ""
@@ -333,7 +333,7 @@ private struct Reader {
         return (anchor, tag)
     }
 
-    private mutating func alias() throws -> YAMLValue {
+    private mutating func alias() throws -> FrontmatterNode {
         let start = pos + 1
         pos = start
         while !isGap(pos), !Self.isFlowMark(next) { pos += 1 }
@@ -348,9 +348,9 @@ private struct Reader {
         }
     }
 
-    private mutating func scalarOrFlow(parent: Int, inMapping: Bool) throws -> YAMLValue {
+    private mutating func scalarOrFlow(parent: Int, inMapping: Bool) throws -> FrontmatterNode {
         let (anchor, tag) = try properties()
-        var value: YAMLValue
+        var value: FrontmatterNode
         if anchor != nil || tag != nil, isLineEnd(pos) || next == 35 {
             // The value the properties belong to is on the next line.
             try skipToContent()
@@ -382,7 +382,7 @@ private struct Reader {
         return value
     }
 
-    private static func tagged(_ value: YAMLValue, _ tag: String) -> YAMLValue {
+    private static func tagged(_ value: FrontmatterNode, _ tag: String) -> FrontmatterNode {
         guard let raw = value.string else { return value }
         switch tag {
         case "!int", "!float", "!bool", "!null": return plain(raw)
@@ -441,7 +441,7 @@ private struct Reader {
     private static let float = UnitPattern("[-+]?(?:\\.[0-9]+|[0-9]+\\.[0-9]*)\\z")
     private static let exponent = UnitPattern("[-+]?(?:\\.[0-9]+|[0-9]+(?:\\.[0-9]*)?)[eE][-+]?[0-9]+\\z")
 
-    static func plain(_ raw: String) -> YAMLValue {
+    static func plain(_ raw: String) -> FrontmatterNode {
         switch raw {
         case "", "~", "null", "Null", "NULL": return .null
         case "true", "True", "TRUE": return .bool(true)
@@ -464,7 +464,7 @@ private struct Reader {
         return .string(raw)
     }
 
-    private mutating func quoted(parent: Int) throws -> YAMLValue {
+    private mutating func quoted(parent: Int) throws -> FrontmatterNode {
         let quote = next
         pos += 1
         var units: [UInt16] = []
@@ -537,7 +537,7 @@ private struct Reader {
     }
 
     /// `|` keeps its line breaks, `>` folds them.
-    private mutating func blockScalar(parent: Int) throws -> YAMLValue {
+    private mutating func blockScalar(parent: Int) throws -> FrontmatterNode {
         let folds = next == 62
         pos += 1
         var chomp: UInt16 = 0
@@ -615,12 +615,12 @@ private struct Reader {
 
     // MARK: Flow collections
 
-    private mutating func flow(parent: Int) throws -> YAMLValue {
+    private mutating func flow(parent: Int) throws -> FrontmatterNode {
         let isList = next == 91
         let close: UInt16 = isList ? 93 : 125
         pos += 1
-        var items: [YAMLValue] = []
-        var entries: [(key: String, value: YAMLValue)] = []
+        var items: [FrontmatterNode] = []
+        var entries: [(key: String, value: FrontmatterNode)] = []
         var needsComma = false
         while true {
             try skipFlowSpace(parent: parent)
@@ -637,7 +637,7 @@ private struct Reader {
             }
             if needsComma { throw Invalid() }
             let keyStart = pos
-            let key: YAMLValue = next == 58 && (isGap(pos + 1) || Self.isFlowMark(char(pos + 1))) ? .null : try flowValue(parent: parent)
+            let key: FrontmatterNode = next == 58 && (isGap(pos + 1) || Self.isFlowMark(char(pos + 1))) ? .null : try flowValue(parent: parent)
             let keyClosed = pos
             try skipFlowSpace(parent: parent)
             let isJSONKey = [34, 39, 91, 123].contains(char(keyStart))
@@ -646,7 +646,7 @@ private struct Reader {
                 if isList, string(keyStart..<pos).contains("\n") { throw Invalid() }
                 pos += 1
                 try skipFlowSpace(parent: parent)
-                let value: YAMLValue = next == 44 || next == close ? .null : try flowValue(parent: parent)
+                let value: FrontmatterNode = next == 44 || next == close ? .null : try flowValue(parent: parent)
                 let name = Self.keyText(key)
                 if isList {
                     items.append(.map([(name, value)]))
@@ -665,9 +665,9 @@ private struct Reader {
         }
     }
 
-    private mutating func flowValue(parent: Int) throws -> YAMLValue {
+    private mutating func flowValue(parent: Int) throws -> FrontmatterNode {
         let (anchor, tag) = try properties()
-        var value: YAMLValue
+        var value: FrontmatterNode
         switch next {
         case 34, 39: value = try quoted(parent: parent)
         case 91, 123: value = try flow(parent: parent)

@@ -106,7 +106,7 @@ final class ShareModel {
 
     func load() async {
         let vault = Vault.resolve()
-        let list = Task.detached(priority: .userInitiated) { vault.listNotes().notes.sorted { $0.modified > $1.modified } }
+        let list = Task.detached(priority: .userInitiated) { vault.listNotes() }
         let items = context?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari names the page in the item's title or content text.

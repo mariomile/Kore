@@ -124,7 +124,7 @@ struct VaultTools: Sendable {
     }
 
     func recent(limit: Int) -> Output {
-        let notes = vault.listNotes().notes.sorted { $0.modified > $1.modified }.filter(visible).prefix(limit)
+        let notes = vault.listNotes().filter(visible).prefix(limit)
         let text = notes.map { "- \($0.displayTitle) (path: \($0.path), edited \($0.modified.formatted(date: .abbreviated, time: .shortened)))" }.joined(separator: "\n")
         return Output(text: text.isEmpty ? "The vault is empty." : text, activity: ToolActivity(tool: "list_recent_notes", summary: "Looked at recent notes", paths: notes.map(\.path)))
     }
@@ -145,19 +145,7 @@ struct VaultTools: Sendable {
 
     func tags() -> Output {
         // A cloud model must not learn tags that live only in private notes.
-        let found = allowPrivate ? (vault.tags() ?? []) : {
-            var hiddenByPath: [String: Bool] = [:]
-            return vault.tagPaths().compactMap { tag, paths -> TagCount? in
-                let count = paths.filter { path in
-                    if let known = hiddenByPath[path] { return !known }
-                    let isHidden = hidden(path)
-                    hiddenByPath[path] = isHidden
-                    return !isHidden
-                }.count
-                return count > 0 ? TagCount(tag: tag, count: count) : nil
-            }
-            .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
-        }()
+        let found = vault.tags(excludingPrivate: !allowPrivate)
         let text = tagListing(found)
         return Output(text: text.isEmpty ? "No tags yet." : text, activity: ToolActivity(tool: "list_tags", summary: "Listed tags"))
     }
@@ -231,8 +219,8 @@ struct VaultTools: Sendable {
         NoteChange(path: path, before: before, after: (try? vault.read(path)) ?? "")
     }
 
-    /// A path as given, the same with `.md`, or a note whose title or file
-    /// name matches (case-insensitive). Paths never climb out of the vault.
+    /// A path as given, the same with `.md`, or the note a `[[link]]`
+    /// of that name opens. Paths never climb out of the vault.
     func resolve(_ ref: String) -> String? {
         let r = ref.trimmingCharacters(in: CharacterSet(charactersIn: " []"))
         guard !r.isEmpty, !r.contains("..") else { return nil }
@@ -240,10 +228,7 @@ struct VaultTools: Sendable {
         for candidate in [r, r + ".md"] where fm.fileExists(atPath: vault.url(for: candidate).path) && candidate.hasSuffix(".md") {
             return candidate
         }
-        let key = r.lowercased()
-        let notes = vault.listNotes().notes
-        return notes.first { $0.title.lowercased() == key }?.path
-            ?? notes.first { (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == key }?.path
+        return vault.resolve(name: r) ?? vault.resolve(link: r)
     }
 
     func writable(_ ref: String) throws -> String {

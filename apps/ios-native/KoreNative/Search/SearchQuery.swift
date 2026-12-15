@@ -317,19 +317,3 @@ struct ParsedSearchQuery: Equatable, Sendable {
         return PendingTag(rest: String(query[..<hash]).trimmingCharacters(in: .whitespaces), partial: String(partial))
     }
 }
-
-private extension Unicode.GeneralCategory {
-    var isLetter: Bool {
-        switch self {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
-        default: false
-        }
-    }
-
-    var isNumber: Bool {
-        switch self {
-        case .decimalNumber, .letterNumber, .otherNumber: true
-        default: false
-        }
-    }
-}

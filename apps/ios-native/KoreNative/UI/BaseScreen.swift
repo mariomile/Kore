@@ -269,16 +269,7 @@ final class BasePage {
     /// Every note as the engine reads it: frontmatter, tags (frontmatter
     /// and inline), resolved outgoing links, and the file's dates and size.
     nonisolated static func inputs(vault: Vault, notes: [NoteSummary]) -> [BaseNote] {
-        var byName: [String: String] = [:]
-        for note in notes {
-            let withoutExt = note.path.lowercased().hasSuffix(".md") ? String(note.path.dropLast(3)).lowercased() : note.path.lowercased()
-            byName[withoutExt] = byName[withoutExt] ?? note.path
-            let stem = (withoutExt as NSString).lastPathComponent
-            byName[stem] = byName[stem] ?? note.path
-        }
-        var tags: [String: [String]] = [:]
-        for (tag, paths) in vault.tagPaths() { for path in paths { tags[path, default: []].append(tag) } }
-        let pattern = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
+        let tags = vault.tagsByNote(), links = vault.outgoingLinks()
         var out = [BaseNote?](repeating: nil, count: notes.count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: notes.count) { i in
@@ -286,15 +277,9 @@ final class BasePage {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
             let attributes = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
             let frontmatter = Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
-            let ns = text as NSString
-            var links: [String] = []
-            for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let target = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased()
-                if let path = byName[target], path != note.path, !links.contains(path) { links.append(path) }
-            }
             let row = BaseNote(path: note.path, modified: note.modified, created: attributes?.creationDate ?? note.modified,
                                size: attributes?.fileSize ?? text.utf8.count, frontmatter: frontmatter,
-                               tags: tags[note.path] ?? [], links: links)
+                               tags: tags[note.path] ?? [], links: (links[note.path] ?? []).filter { $0 != note.path })
             lock.lock(); out[i] = row; lock.unlock()
         }
         return out.compactMap { $0 }

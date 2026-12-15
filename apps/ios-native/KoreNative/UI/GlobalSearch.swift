@@ -204,7 +204,7 @@ struct GlobalSearchSheet: View {
             Perf.shared.begin("search_results")
             // Straight away, as All notes' search: a newer keystroke cancels
             // this task and interrupts its query inside SQLite.
-            let found = await store.lookup(typed).notes
+            let found = await store.lookup(typed)
             guard !Task.isCancelled else { return }
             PerfBench.lap("looked_up", of: "search_results")
             results = found

@@ -404,8 +404,7 @@ final class AudioMemos {
     /// The `Audio memos` note the daily section links to: the existing one, else a new one.
     private func ensureTarget(_ vault: Vault) throws -> String {
         let title = AudioMemoText.memosTitle
-        let existing = vault.listNotes().notes.first { $0.displayTitle.caseInsensitiveCompare(title) == .orderedSame }
-        if let existing { return existing.displayTitle }
+        if let existing = vault.resolve(name: title).flatMap(vault.summary(of:)) { return existing.displayTitle }
         let path = try vault.createNote(named: title)
         Self.announce(path)
         return title

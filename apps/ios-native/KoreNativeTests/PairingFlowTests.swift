@@ -18,6 +18,9 @@ final class FakeWorker: @unchecked Sendable {
     /// Every write a device pushed, and whether it was a deletion.
     var pushed: [(path: String, deleted: Bool)] { lock.withLock { _pushed } }
     let selfRevoke: Bool
+    private var _failing = false
+    /// Every sync call answers 500, as a Kore Cloud in trouble.
+    var failing: Bool { get { lock.withLock { _failing } } set { lock.withLock { _failing = newValue } } }
     /// The notes a first pull brings down.
     let notes: [String: String]
 
@@ -112,6 +115,8 @@ final class FakeWorker: @unchecked Sendable {
             return (200, json(["version": selfRevoke ? "0.8.8" : "0.8.7"]))
         case _ where caller == nil:
             return (401, json(["error": "unauthorized"]))
+        case _ where failing && path.hasPrefix("/sync/"):
+            return (500, json(["error": "down"]))
         case ("GET", "/devices"):
             let list = devices.map { ["id": $0.id, "name": $0.name, "kind": $0.kind, "createdAt": "2026-12-13T00:00:00Z", "lastSeenAt": "2026-12-13T00:00:00Z"] }
             return (200, json(["devices": list, "storage": NSNull(), "files": NSNull()]))

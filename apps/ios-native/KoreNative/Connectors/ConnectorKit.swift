@@ -551,6 +551,7 @@ enum ConnectorEngine {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: url, atomically: true, encoding: .utf8)
+            Vault.wrote(url)
         } catch { throw ConnectorError(kind: .io, message: error.localizedDescription) }
     }
 
@@ -559,6 +560,7 @@ enum ConnectorEngine {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            Vault.wrote(url)
             return true
         } catch let error as CocoaError where error.code == .fileWriteFileExists { return false } catch {
             throw ConnectorError(kind: .io, message: error.localizedDescription)

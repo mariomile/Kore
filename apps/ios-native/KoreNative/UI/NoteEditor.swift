@@ -3120,6 +3120,7 @@ struct NoteEditor: UIViewRepresentable {
             if let source = try? vault.read(created) {
                 let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
                 try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
+                Vault.wrote(vault.url(for: created))
             }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
             // A name already taken got a numbered file: the link names the file.

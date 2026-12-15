@@ -132,7 +132,7 @@ struct TemplatesControls: View {
     private func create() {
         do {
             let path = try NoteTemplates.create(named: newName, in: store.vault)
-            store.onLocalChange?()
+            store.onLocalChange?(nil)
             reload()
             open(path)
         } catch { failure = error.localizedDescription }
@@ -141,7 +141,7 @@ struct TemplatesControls: View {
     private func rename(_ template: NoteTemplates.Entry) {
         do {
             try NoteTemplates.rename(template.path, to: renamed, in: store.vault)
-            store.onLocalChange?()
+            store.onLocalChange?(nil)
             reload()
         } catch { failure = error.localizedDescription }
     }
@@ -149,7 +149,7 @@ struct TemplatesControls: View {
     private func trash(_ template: NoteTemplates.Entry) {
         do {
             try NoteTemplates.trash(template.path, in: store.vault)
-            store.onLocalChange?()
+            store.onLocalChange?(nil)
             reload()
         } catch { failure = error.localizedDescription }
     }

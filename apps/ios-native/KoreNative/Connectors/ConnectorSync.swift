@@ -141,7 +141,7 @@ final class ConnectorSync {
                 if let at = done.syncedAt { update(id) { $0.lastSyncedAt = at } }
                 if done.created + done.updated > 0 {
                     await store.load()
-                    store.onLocalChange?()
+                    store.onLocalChange?(nil)
                 }
             case let .failure(error):
                 outcome[id] = .failed(error.localizedDescription)

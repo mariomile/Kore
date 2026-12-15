@@ -35,6 +35,8 @@ extension Vault {
         } else {
             try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
         }
+        Vault.wrote(url(for: path))
+        Vault.wrote(url(for: next))
         // The note's own `# Title` follows when it matched the old name.
         if let text = try? read(next), text.hasPrefix("# \(old)\n") || text == "# \(old)" {
             try? ("# \(name)" + text.dropFirst(2 + old.count)).write(to: url(for: next), atomically: true, encoding: .utf8)
@@ -53,6 +55,8 @@ extension Vault {
         guard !FileManager.default.fileExists(atPath: url(for: next).path) else { throw FileError.taken((file as NSString).deletingPathExtension) }
         try FileManager.default.createDirectory(at: url(for: next).deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        Vault.wrote(url(for: path))
+        Vault.wrote(url(for: next))
         let stem = (file as NSString).deletingPathExtension
         let from = (path as NSString).deletingLastPathComponent
         if !from.isEmpty { _ = rewriteLinks(to: stem, inFolder: from, as: (clean.isEmpty ? "" : clean + "/") + stem, bare: false) }
@@ -79,6 +83,7 @@ extension Vault {
     func restore(_ trashed: String, to path: String) throws {
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: url(for: trashed), to: url(for: path))
+        Vault.wrote(url(for: path))
     }
 
     /// Every folder in the vault that holds notes, hidden ones left out.

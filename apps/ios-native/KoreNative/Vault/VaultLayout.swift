@@ -32,6 +32,7 @@ extension Vault {
             n += 1
         }
         try data.write(to: dir.appendingPathComponent(file), options: .atomic)
+        Vault.wrote(dir.appendingPathComponent(file))
         return folder + "/" + file
     }
 
@@ -58,6 +59,7 @@ extension Vault {
         }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try "# \(title.trimmingCharacters(in: .whitespaces))\n".write(to: url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: path))
         return path
     }
 

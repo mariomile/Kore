@@ -208,7 +208,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var base = ""
     private var pending: DispatchWorkItem?
     private var dirty = false
-    private var watch: Timer?
+    private var watch: NSObjectProtocol?
     private var modified: Date?
 
     private var revealWatch: NSObjectProtocol?
@@ -391,9 +391,23 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             let r = raw.range(of: from)
             guard r.location != NSNotFound else { continue }
             let target = NSRange(location: line.location + r.location, length: 3)
+            // Completing a `@repeat(...)` task appends its next occurrence to
+            // the note, in the same undo step (Tauri's createRepeatSpawner).
+            let task = raw.substring(from: r.location).trimmingCharacters(in: .newlines)
+            let spawned = from == "[ ]" ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
             if view.shouldChangeText(in: target, replacementString: to) {
                 storage.replaceCharacters(in: target, with: to)
                 view.didChangeText()
+            }
+            if let spawned {
+                let end = NSRange(location: storage.length, length: 0)
+                let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+                if view.shouldChangeText(in: end, replacementString: block) {
+                    storage.replaceCharacters(in: end, with: block)
+                    view.didChangeText()
+                }
             }
             return
         }
@@ -568,11 +582,22 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         (try? FileManager.default.attributesOfItem(atPath: vault.url(for: path).path))?[.modificationDate] as? Date
     }
 
+    /// The vault's one watcher (App/VaultWatcher.swift) and Kore Cloud say
+    /// which note changed on disk; no timer per open note.
     private func startWatching() {
-        watch = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.checkDisk() }
+        guard watch == nil else { return }
+        watch = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, (note.object as? String) == self.path else { return }
+                self.checkDisk()
+            }
+        }
     }
 
-    func stopWatching() { watch?.invalidate(); watch = nil }
+    func stopWatching() {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        watch = nil
+    }
 
     private func checkDisk() {
         guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }

@@ -25,7 +25,7 @@ final class DayDigestTests: XCTestCase {
                      NoteSummary(path: "Projects/Old.md", title: "Old", preview: "", modified: .now, folder: "Projects"),
                      NoteSummary(path: layout.path(for: today), title: "Today", preview: "", modified: .now, folder: "")]
         let d = vault.dayDigests([today, tomorrow], layout: layout, openTasks: [due], notes: notes)
-        XCTAssertEqual(d[today]?.preview, "Coffee with Ada.")
+        XCTAssertEqual(d[today]?.preview, "Coffee with Ada. Budget Brief")
         XCTAssertEqual(d[today]?.tasksDone, 1)
         XCTAssertEqual(d[today]?.tasksTotal, 2)
         XCTAssertEqual(d[today]?.notesMade, 1, "a daily note is not a note made")

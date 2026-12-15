@@ -32,6 +32,7 @@ struct KoreNativeApp: App {
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var chatAskAbout: String?
+    @State private var chatDraft: String?
     @State private var recentChats: [(id: UUID, title: String)] = []
     /// The capture sheet's Task with nothing typed: a new task once it closes.
     @State private var newTaskAsked = false
@@ -180,7 +181,7 @@ struct KoreNativeApp: App {
                     ChatScreen(openNote: { path in
                         showChat = false
                         openNote(at: path)
-                    }, conversation: $chatToOpen, askAbout: $chatAskAbout)
+                    }, conversation: $chatToOpen, askAbout: $chatAskAbout, draftRequest: $chatDraft)
                     .environment(store)
                     .environment(cloud)
                     .environment(github)
@@ -314,6 +315,15 @@ struct KoreNativeApp: App {
                     guard let path = note.object as? String else { return }
                     chatToOpen = nil
                     chatAskAbout = path
+                    chatDraft = nil
+                    showChat = true
+                }
+                // A type's "Suggest with AI": a new chat with the request drafted.
+                .onReceive(NotificationCenter.default.publisher(for: .koreDraftInChat)) { note in
+                    guard let request = note.object as? String else { return }
+                    chatToOpen = nil
+                    chatAskAbout = nil
+                    chatDraft = request
                     showChat = true
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
@@ -395,9 +405,9 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; showChat = true }
+                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
@@ -609,7 +619,8 @@ struct KoreNativeApp: App {
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
     /// the way a tap does; `korenative://today`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
-    /// prints the timing summary.
+    /// prints the timing summary; `korenative://search?q=` opens global search on
+    /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // Tauri's `kore://` grammar (lib/deep-links/parse.ts): a link from
@@ -637,6 +648,7 @@ struct KoreNativeApp: App {
             allPath = NavigationPath()
             allPath.append(FileRoute.recentlyDeleted)
         case "chat":
+            chatDraft = nil
             showChat = true
         case "pair":
             // The same link twice (a double tap) must not restart a claim

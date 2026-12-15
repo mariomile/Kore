@@ -473,10 +473,15 @@ final class VaultStore {
         return note
     }
 
+    /// The notes of the type `key` and of the tags nested under it.
+    func members(of key: String) -> [String] {
+        noteTags.filter { $0.value.contains { $0 == key || $0.hasPrefix(key + "/") } }.map(\.key)
+    }
+
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
-        guard let path = try? vault.createNote(of: type, titled: title, in: folder) else { return nil }
+        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key)) else { return nil }
         if !values.isEmpty, let text = try? vault.read(path) {
             let next = values.keys.sorted().reduce(text) { NoteText.settingProperty($0, key: $1, value: values[$1]) }
             try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)

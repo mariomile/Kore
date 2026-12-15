@@ -44,8 +44,18 @@ final class PropertiesFoldTests: XCTestCase {
         p(0.6)
         shot("v313-properties-open")
 
-        app.buttons["properties-fold"].firstMatch.tap()
+        // The title's own chevron, just after its last word (Mario, 15 Dec):
+        // it folds the properties and leaves the note's text where it is.
+        // Drawn in the text, so it is tapped where it draws: the title is the
+        // line above the type pills.
+        let page = app.textViews.firstMatch.frame
+        let words = ("Atlas" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 28, weight: .semibold)]).width
+        let pills = app.buttons["Add a type or a tag"].firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: page.minX + 16 + words + 20, dy: pills.minY - 22)).tap()
         XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 3), "the panel folds back")
         XCTAssertFalse(app.buttons["add-property"].exists)
+        XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("A new onboarding"), "the text stays")
+        p(0.6)
+        shot("v323-title-chevron-folded")
     }
 }

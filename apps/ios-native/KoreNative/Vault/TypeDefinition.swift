@@ -41,12 +41,16 @@ struct TypeProperty: Equatable, Identifiable {
     /// step with `options`: a changed text is a rename the save carries to
     /// the notes (Tauri's OptionDraft.original).
     var storedOptions: [String?] = []
+    /// Stored options deleted while notes still use them (Tauri's
+    /// OptionDraft.removal): each waits, struck through, for where its
+    /// notes' values go on save, and can be put back.
+    var removedOptions: [RemovedOption] = []
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.key == b.key && a.type == b.type && a.options == b.options && a.colors == b.colors && a.target == b.target
             && a.reverseTag == b.reverseTag && a.reverseProperty == b.reverseProperty && a.rollupRelation == b.rollupRelation
             && a.rollupProperty == b.rollupProperty && a.rollupAggregation == b.rollupAggregation && a.formula == b.formula
-            && a.defaultValue == b.defaultValue
+            && a.defaultValue == b.defaultValue && a.removedOptions == b.removedOptions
     }
 
     var hasOptions: Bool { ["select", "multiselect", "status"].contains(type) }
@@ -64,6 +68,12 @@ struct TypeProperty: Equatable, Identifiable {
     mutating func renameOption(at i: Int, to text: String) {
         guard options.indices.contains(i) else { return }
         alignStoredOptions()
+        // An option added here carries its colour under its text: it follows.
+        let before = options[i].trimmingCharacters(in: .whitespaces), after = text.trimmingCharacters(in: .whitespaces)
+        if storedOptions[i] == nil, before != after, let color = colors[before], !options.indices.contains(where: { $0 != i && options[$0].trimmingCharacters(in: .whitespaces) == before }) {
+            colors[before] = nil
+            if !after.isEmpty { colors[after] = color }
+        }
         options[i] = text
     }
 
@@ -91,9 +101,88 @@ struct TypeProperty: Equatable, Identifiable {
         storedOptions.append(nil)
     }
 
+    // MARK: Colours (select-colors.ts, OptionDraft.color)
+
+    /// The colour key of option `i`: its stored text, else its text now.
+    private func colorKey(_ i: Int) -> String { storedOption(i) ?? options[i].trimmingCharacters(in: .whitespaces) }
+
+    /// The palette colour picked for option `i`, nil for the hashed one.
+    func color(at i: Int) -> OptionColor? {
+        guard options.indices.contains(i) else { return nil }
+        return colors[colorKey(i)].flatMap(OptionColor.init(rawValue:))
+    }
+
+    /// Paints option `i` (nil: back to Automatic, the hashed colour).
+    mutating func setColor(_ color: OptionColor?, at i: Int) {
+        guard options.indices.contains(i) else { return }
+        alignStoredOptions()
+        colors[colorKey(i)] = color?.rawValue
+    }
+
+    // MARK: Deleting an option (removeOption, RemovedOptionRow)
+
+    /// How a moving option names its target: the target's stored text, or
+    /// for one added here its text when picked. Survives a reorder and a
+    /// rename of a stored target (Tauri keys it by row id).
+    func optionRef(_ i: Int) -> String { colorKey(i) }
+
+    /// The kept option a reference names now, trimmed; nil when it is gone
+    /// or nameless (Tauri's removalTarget).
+    func optionNamed(by ref: String) -> String? {
+        guard let i = options.indices.first(where: { storedOption($0) == ref })
+                ?? options.indices.first(where: { storedOption($0) == nil && options[$0].trimmingCharacters(in: .whitespaces) == ref }) else { return nil }
+        let name = options[i].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Deletes option `i`. A stored option some note uses (`inUse`) waits,
+    /// struck through, for its notes' fate; any other just leaves. Whatever
+    /// was moving into it falls back to "remove".
+    mutating func deleteOption(at i: Int, inUse: Bool) {
+        guard options.indices.contains(i) else { return }
+        alignStoredOptions()
+        let ref = optionRef(i)
+        for r in removedOptions.indices where removedOptions[r].moveTo == ref { removedOptions[r].moveTo = nil }
+        if inUse, let original = storedOptions[i] {
+            removedOptions.append(RemovedOption(original: original, index: i))
+        }
+        removeOption(at: i)
+    }
+
+    /// Where a deleted option's notes go: `ref` names a kept option, nil
+    /// takes the value off them.
+    mutating func moveRemoved(_ original: String, to ref: String?) {
+        guard let r = removedOptions.firstIndex(where: { $0.original == original }) else { return }
+        removedOptions[r].moveTo = ref
+    }
+
+    /// Undo: the deleted option back where it was, with its stored text.
+    mutating func restoreOption(_ original: String) {
+        guard let r = removedOptions.firstIndex(where: { $0.original == original }) else { return }
+        alignStoredOptions()
+        let at = min(removedOptions[r].index, options.count)
+        options.insert(original, at: at)
+        storedOptions.insert(original, at: at)
+        removedOptions.remove(at: r)
+    }
+
+    /// What a save does to the notes' option values (draftOptionChanges):
+    /// renamed and merged options, then deleted ones, which move to the
+    /// picked option or come off the notes (`to: nil`) unless the list still
+    /// offers their text.
+    var optionChanges: [OptionRename] {
+        let kept = keptOptions
+        var changes = optionRenames.map { OptionRename(from: $0.from, to: $0.to) }
+        for removed in removedOptions {
+            let to = removed.moveTo.flatMap(optionNamed(by:))
+            if to != nil || !kept.contains(removed.original) { changes.append(OptionRename(from: removed.original, to: to)) }
+        }
+        return changes
+    }
+
     /// Stored options whose text changed, old to new (Tauri's
-    /// draftOptionChanges for renames and merges). A deleted option has no
-    /// entry: its notes keep their values.
+    /// draftOptionChanges for renames and merges). Deleted options are in
+    /// `optionChanges`.
     var optionRenames: [(from: String, to: String)] {
         options.indices.compactMap { i in
             guard let from = storedOption(i) else { return nil }
@@ -120,20 +209,94 @@ struct TypeProperty: Equatable, Identifiable {
         for (i, option) in options.enumerated() {
             let name = option.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty, !out.contains(where: { $0.option == name }) else { continue }
-            if let color = storedOption(i).flatMap({ colors[$0] }) ?? colors[name] { out.append((name, color)) }
+            // A colour name outside the palette reads as none (optionDraftsFrom).
+            if let color = storedOption(i).flatMap({ colors[$0] }) ?? colors[name], OptionColor(rawValue: color) != nil { out.append((name, color)) }
         }
         return out
     }
 
     /// `default:` after the option renames: a fixed starting value follows
     /// its option (Tauri's optionsPatch).
+    /// Followed past a delete too: the option its notes move to. Then only a
+    /// value the type can hold is kept (draftStartingValue, startingValueOf).
     var keptDefault: String? {
-        guard let d = defaultValue, hasOptions else { return defaultValue }
-        if let i = options.indices.first(where: { storedOption($0) == d }) {
-            let renamed = options[i].trimmingCharacters(in: .whitespaces)
-            return renamed.isEmpty ? d : renamed
+        guard var d = defaultValue?.trimmingCharacters(in: .whitespaces), !d.isEmpty else { return nil }
+        if hasOptions {
+            if let i = options.indices.first(where: { storedOption($0) == d }) {
+                let renamed = options[i].trimmingCharacters(in: .whitespaces)
+                if !renamed.isEmpty { d = renamed }
+            } else if let removed = removedOptions.first(where: { $0.original == d }), let to = removed.moveTo.flatMap(optionNamed(by:)) {
+                d = to
+            }
         }
-        return d
+        return StartingValue.stored(d, type: type, options: keptOptions)
+    }
+}
+
+/// A stored option deleted while notes use it, until Save or Undo.
+struct RemovedOption: Equatable {
+    /// Its stored text: the value its notes hold.
+    var original: String
+    /// Where it sat, for Undo.
+    var index: Int
+    /// The kept option its notes move to (an `optionRef`), nil to take the
+    /// value off them.
+    var moveTo: String? = nil
+}
+
+/// A field's starting value (core starting-values.ts, Plan 33 B4): what a
+/// note gets in it when it joins the type through Kore.
+enum StartingValue {
+    enum Kind: String, CaseIterable { case none, today, now, nextNumber = "next-number", fixed }
+
+    /// startingValueKinds: the kinds a field of `type` can take.
+    static func kinds(_ type: String) -> [Kind] {
+        switch type {
+        case "date": [.today, .fixed]
+        case "text": [.today, .now, .fixed]
+        case "number": [.nextNumber, .fixed]
+        case "rating", "checkbox", "select", "multiselect", "status", "url", "email", "phone": [.fixed]
+        default: []
+        }
+    }
+
+    /// The kind a stored `default` names (startingValueKind).
+    static func kind(_ value: String?) -> Kind {
+        guard let value else { return .none }
+        return Kind(rawValue: value).flatMap { [.today, .now, .nextNumber].contains($0) ? $0 : nil } ?? .fixed
+    }
+
+    /// The editor's labels (starting-value-field.tsx KIND_LABELS).
+    static func label(_ kind: Kind) -> String {
+        switch kind {
+        case .none: "None"
+        case .today: "Today"
+        case .now: "Now (day and time)"
+        case .nextNumber: "Next number"
+        case .fixed: "Fixed value"
+        }
+    }
+
+    /// `declared` as the definition stores it, or nil when the type can't
+    /// hold it (startingValueOf): an option field takes one of its options,
+    /// a number a finite number, a checkbox true or false, a date a
+    /// YYYY-MM-DD day; a keyword only where its kind is offered.
+    static func stored(_ declared: String, type: String, options: [String]) -> String? {
+        // A created field always starts as today: what it declares is kept as written.
+        if type == "created" { return declared }
+        if ["select", "multiselect", "status"].contains(type) { return options.contains(declared) ? declared : nil }
+        let kind = kind(declared)
+        guard kinds(type).contains(kind) else { return nil }
+        guard kind == .fixed else { return declared }
+        switch type {
+        case "number", "rating":
+            guard let n = Double(declared), n.isFinite else { return nil }
+            // As JavaScript prints the number it holds (`3.50` is 3.5).
+            return n.rounded() == n && abs(n) < 1e15 ? String(Int(n)) : String(n)
+        case "checkbox": return ["true", "false"].contains(declared) ? declared : nil
+        case "date": return declared.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil ? declared : nil
+        default: return declared
+        }
     }
 }
 
@@ -179,6 +342,10 @@ struct TypeDefinition: Equatable {
     var icon: String?
     /// `extends:`, the tags this one builds on (folded keys, in order).
     var parents: [String] = []
+    /// `template:`, the template path a new note of the type starts from.
+    var template: String?
+    /// `folder:` as stored (may end in `/{title}`): where its new notes are born.
+    var folder: String?
 
     var path: String { "tags/" + NoteType.fold(tag) + ".md" }
 }
@@ -210,7 +377,18 @@ extension TypeDefinition {
         let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0
         let map = yaml.map(TypeYAML.parse) ?? [:]
         let marker = (map["kore"] as? String) ?? (map["lore"] as? String)
-        return TypeDefinition(tag: tag, properties: properties(map["properties"]), needsConversion: marker != "tag", icon: storedIcon(map), parents: storedParents(map))
+        return TypeDefinition(tag: tag, properties: properties(map["properties"]), needsConversion: marker != "tag", icon: storedIcon(map), parents: storedParents(map),
+                              template: storedString(map, "template"), folder: storedFolder(map))
+    }
+
+    /// A string key as core's tag-type schema reads it: a non-empty string, else none.
+    static func storedString(_ map: [String: Any], _ key: String) -> String? {
+        (map[key] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+
+    /// `folder:` as core's parseTypeFolder reads it (a bad path reads as none).
+    static func storedFolder(_ map: [String: Any]) -> String? {
+        (map["folder"] as? String).flatMap(Vault.typeFolder)
     }
 
     static func storedIcon(_ map: [String: Any]) -> String? {
@@ -413,8 +591,15 @@ extension TypeDefinition {
         } else {
             lines += propertiesBlock()
         }
-        // Icon and parents are touched only when they changed, so a type's
-        // own spelling of them (quoted or not, a block list) is left alone.
+        // Template, folder, icon and parents are touched only when they
+        // changed, so a type's own spelling of them (quoted or not, a block
+        // list) is left alone. A new key lands in core's patch order.
+        if Self.storedString(stored, "template") != template {
+            Self.replace(&lines, key: "template", with: template.map { ["template: " + Self.scalar($0)] })
+        }
+        if Self.storedFolder(stored) != folder {
+            Self.replace(&lines, key: "folder", with: folder.map { ["folder: " + Self.scalar($0)] })
+        }
         if Self.storedIcon(stored) != icon {
             Self.replace(&lines, key: "icon", with: icon.map { ["icon: " + NoteText.quoted($0)] })
         }

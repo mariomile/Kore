@@ -176,8 +176,9 @@ extension Vault {
     }
 
     /// A new note of `type` titled `title`: `tags: [type]` in the frontmatter,
-    /// in the type's home (its own folder under a `{title}` home). Returns its path.
-    func createNote(of type: NoteType, titled title: String, in folder: String? = nil) throws -> String {
+    /// in the type's home (its own folder under a `{title}` home), with the
+    /// type's starting values and its template's text. Returns its path.
+    func createNote(of type: NoteType, titled title: String, in folder: String? = nil, members: [String]? = nil) throws -> String {
         let trimmed = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         var stem = trimmed.isEmpty ? "Untitled" : trimmed
         // A folder per note: the folder and the file take the next free name
@@ -194,7 +195,10 @@ extension Vault {
         let place = folder ?? type.folder(forNew: stem)
         let path = try createNote(named: stem, in: place)
         let text = (try? read(path)) ?? ""
-        let typed = NoteText.settingProperty(text, key: "tags", value: .list([type.tag]))
+        var typed = NoteText.settingProperty(text, key: "tags", value: .list([type.tag]))
+        for field in startingFields(for: type.tag, members: members) { typed = NoteText.settingProperty(typed, key: field.key, value: field.value) }
+        let body = startingBody(of: type, titled: trimmed == "Untitled" ? "" : trimmed)
+        if !body.isEmpty { typed += (typed.hasSuffix("\n") ? "\n" : "\n\n") + body + "\n" }
         try typed.write(to: url(for: path), atomically: true, encoding: .utf8)
         Vault.wrote(url(for: path))
         return path

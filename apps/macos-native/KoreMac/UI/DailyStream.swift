@@ -55,13 +55,7 @@ struct DailyStream: View {
                 .padding(.top, MacTokens.space3)
                 .padding(.trailing, MacTokens.space5)
         }
-        .overlay {
-            if session.showsMonth {
-                MonthZoom(origin: day) { session.showsMonth = false }
-                    .transition(.scale(scale: 1.04).combined(with: .opacity))
-            }
-        }
-        .animation(MacTokens.swift, value: session.showsMonth)
+        .overlay { MonthOverlay(day: day) }
     }
 
     static func window(around today: Date) -> [Date] {

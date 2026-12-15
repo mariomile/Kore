@@ -29,13 +29,7 @@ struct DailyPage: View {
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
-            .overlay {
-                if session.showsMonth {
-                    MonthZoom(origin: day) { session.showsMonth = false }
-                        .transition(.scale(scale: 1.04).combined(with: .opacity))
-                }
-            }
-            .animation(MacTokens.swift, value: session.showsMonth)
+            .overlay { MonthOverlay(day: day) }
             .overlay {
                 if let preview = session.versionPreview, preview.path == path {
                     NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }

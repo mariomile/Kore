@@ -1,3 +1,5 @@
+import AppKit
+import ImageIO
 import SwiftUI
 
 /// All notes, a folder, a type or a tag: Tauri's notes table
@@ -39,21 +41,26 @@ struct NotesPage: View {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()
             } else if layout == "cards" {
+                // Tauri's grid: cards one step above the sunken ground, dealt
+                // into columns so each is as tall as what it shows.
                 ScrollView {
-                    if case .folder(let folder) = scope { subfolders(of: folder).padding(.bottom, MacTokens.space4) }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
-                        ForEach(notes) { NoteCard(note: $0) }
+                    VStack(alignment: .leading, spacing: MacTokens.space4) {
+                        if case .folder(let folder) = scope { subfolders(of: folder) }
+                        CardColumns(notes: notes, files: folderFiles)
                     }
-                    .padding(.horizontal, NotesTable.inset)
-                    .padding(.vertical, MacTokens.space4)
+                    .padding(.leading, NotesTable.inset)
+                    .padding(.trailing, MacTokens.space6)
+                    .padding(.top, MacTokens.space2)
+                    .padding(.bottom, MacTokens.space10)
                 }
+                .background(MacTokens.surfaceApp)
             } else {
                 NotesTable(notes: notes, folders: subfolderList)
             }
         }
         .task(id: scope) {
             if case .tag(let tag) = scope { tagged = await store.notes(tagged: tag) }
-            if scope == .all {
+            if scope == .all || { if case .folder = scope { true } else { false } }() {
                 let vault = store.vault
                 files = await Task.detached(priority: .userInitiated) { vault.files() }.value
             }
@@ -128,6 +135,13 @@ struct NotesPage: View {
         return list.sorted { $0.modified > $1.modified }
     }
 
+    /// A folder's own files (a base, a PDF, a page), as cards after its notes.
+    private var folderFiles: [VaultFile] {
+        guard case .folder(let folder) = scope else { return [] }
+        let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        return files.filter { $0.folder == folder && (q.isEmpty || $0.name.lowercased().contains(q)) }
+    }
+
     private var subfolderList: [String] {
         if case .folder(let folder) = scope { return FolderTree.index(store.notes)[folder] ?? [] }
         return []
@@ -136,12 +150,14 @@ struct NotesPage: View {
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = FolderTree.index(store.notes)[folder] ?? []
         if !children.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: MacTokens.space3)], alignment: .leading, spacing: MacTokens.space3) {
+            let tree = FolderTree.index(store.notes)
+            // Tauri's card section: folders as folders, 13rem and up.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
-                    FolderTile(folder: child, count: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") }.count)
+                    FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
+                               subfolders: tree[child]?.count ?? 0)
                 }
             }
-            .padding(.horizontal, NotesTable.inset)
         }
     }
 }
@@ -438,32 +454,161 @@ struct ShowMenu: View {
 struct NoteCard: View {
     let note: NoteSummary
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @State private var hovering = false
 
     var body: some View {
         Button { session.openPath(note.path) } label: {
-            VStack(alignment: .leading, spacing: MacTokens.space2) {
-                Text(note.displayTitle)
-                    .font(MacTokens.font(MacTokens.textSm, .semibold))
-                    .foregroundStyle(MacTokens.text)
-                    .lineLimit(2)
-                Text(note.preview)
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .lineLimit(5)
-                Spacer(minLength: 0)
-                Text(RelativeDay.label(note.modified))
-                    .font(MacTokens.font(MacTokens.text2xs))
-                    .foregroundStyle(MacTokens.textMuted)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: MacTokens.space2) {
+                    Text(note.displayTitle)
+                        .font(MacTokens.font(MacTokens.textSm, .semibold))
+                        .foregroundStyle(MacTokens.text)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if note.pinned {
+                        KoreIcon(name: "Pin", size: 12).foregroundStyle(MacTokens.textMuted).padding(.top, 2)
+                    }
+                }
+                if !note.preview.isEmpty {
+                    Text(note.preview)
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .lineSpacing(2)
+                        .lineLimit(8)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 10)
+                }
+                HStack(spacing: 6) {
+                    TagChips(tags: store.noteTags[note.path] ?? [])
+                    Spacer(minLength: 0)
+                    Text(RelativeDay.recency(note.modified))
+                        .font(MacTokens.font(MacTokens.text2xs))
+                        .monospacedDigit()
+                        .foregroundStyle(MacTokens.textMuted)
+                }
+                .padding(.top, 14)
             }
             .padding(MacTokens.space4)
-            .frame(maxWidth: .infinity, minHeight: 148, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-            .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+            .modifier(GridCardSurface(hovering: hovering))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
+    }
+}
+
+/// A grid card's surface (grid-card-classes.ts): the page's surface one
+/// step above the sunken ground, no border, a soft shadow that lifts a tier
+/// on hover.
+struct GridCardSurface: ViewModifier {
+    let hovering: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(shape.fill(MacTokens.surface)
+                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
+            .clipShape(shape)
+            .contentShape(shape)
+            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
+    }
+}
+
+/// A file in a folder's grid (folder-files.tsx FileCard): its picture or its
+/// kind's glyph on a 16:10 cover, the name, then its kind and size.
+struct FileCard: View {
+    let file: VaultFile
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var hovering = false
+    @State private var picture: NSImage?
+
+    private var name: String {
+        switch file.kind {
+        case .base: BaseFile.displayName(file.path)
+        case .canvas: CanvasDocument.displayName(file.path)
+        default: file.name
+        }
+    }
+
+    private var kindLabel: String {
+        switch file.kind {
+        case .base: "Base"
+        case .canvas: "Canvas"
+        default: (file.path as NSString).pathExtension.isEmpty ? "File" : (file.path as NSString).pathExtension.uppercased()
+        }
+    }
+
+    var body: some View {
+        Button { session.openPath(file.path) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack {
+                    if let picture {
+                        Image(nsImage: picture).resizable().scaledToFill()
+                    } else {
+                        KoreIcon(name: file.kind.icon, size: 40).foregroundStyle(MacTokens.textMuted)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .aspectRatio(16 / 10, contentMode: .fit)
+                .background(picture == nil ? Color.clear : MacTokens.surfaceHover)
+                .clipped()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    Text("\(kindLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file))")
+                        .font(MacTokens.font(MacTokens.text2xs)).monospacedDigit().foregroundStyle(MacTokens.textSecondary)
+                }
+                .padding(.horizontal, MacTokens.space4)
+                .padding(.vertical, MacTokens.space3)
+            }
+            .modifier(GridCardSurface(hovering: hovering))
+        }
+        .buttonStyle(KorePress(scale: 0.99))
+        .onHover { hovering = $0 }
+        .task(id: file.path) {
+            guard file.kind == .image else { return }
+            let url = store.vault.url(for: file.path)
+            let thumb = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 640] as CFDictionary)
+            }.value
+            picture = thumb.map { NSImage(cgImage: $0, size: .zero) }
+        }
+    }
+}
+
+/// The notes, then the files, dealt left to right into as many columns as
+/// fit at 240 pt and up (all-notes-grid.tsx dealIntoColumns).
+struct CardColumns: View {
+    let notes: [NoteSummary]
+    var files: [VaultFile] = []
+    @State private var width: CGFloat = 900
+
+    private enum Item: Identifiable {
+        case note(NoteSummary), file(VaultFile)
+        var id: String { switch self { case .note(let n): "n" + n.path; case .file(let f): "f" + f.path } }
+    }
+
+    var body: some View {
+        let count = max(1, Int((width + MacTokens.space4) / (240 + MacTokens.space4)))
+        let items = notes.map(Item.note) + files.map(Item.file)
+        HStack(alignment: .top, spacing: MacTokens.space4) {
+            ForEach(0..<count, id: \.self) { column in
+                LazyVStack(spacing: MacTokens.space4) {
+                    ForEach(Array(stride(from: column, to: items.count, by: count)), id: \.self) { i in
+                        switch items[i] {
+                        case .note(let note): NoteCard(note: note)
+                        case .file(let file): FileCard(file: file)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

@@ -89,6 +89,22 @@ enum MacTokens {
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     })
 
+    /// The folder card's inks (colors.css `--folder-*`): the surface mixed
+    /// toward the text, the light block darkening toward the back and the
+    /// dark one lifting toward the front.
+    private static func folderInk(light lightShare: CGFloat, dark darkShare: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { a in
+            let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let base = MacAppearance.schemeInks ?? (isDark ? dark : light)
+            let surface = base[.surface] ?? (isDark ? dark : light)[.surface]!
+            let text = base[.text] ?? (isDark ? dark : light)[.text]!
+            return surface.blended(withFraction: isDark ? darkShare : lightShare, of: text) ?? surface
+        })
+    }
+    static let folderBack = folderInk(light: 0.10, dark: 0.05)
+    static let folderFront = folderInk(light: 0, dark: 0.09)
+    static let folderPaper = folderInk(light: 0, dark: 0.13)
+
     private static func dynamic(_ l: NSColor, _ d: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? d : l }
     }

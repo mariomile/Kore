@@ -201,13 +201,13 @@ extension MacSession {
                 showsSettings = true
                 try? await Task.sleep(for: .milliseconds(900))
                 UserDefaults.standard.set("teal", forKey: MacAppearance.accentKey)
-                MacAppearance.changed()
+                MacAppearance.accentChanged()
                 for ms in [30, 120] {
                     try? await Task.sleep(for: .milliseconds(ms == 30 ? 30 : 90))
                     Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-change-\(ms).png"))
                 }
                 UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey)
-                MacAppearance.changed()
+                MacAppearance.accentChanged()
                 showsSettings = false
                 try? await Task.sleep(for: .milliseconds(600))
             }

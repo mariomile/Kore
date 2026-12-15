@@ -19,6 +19,33 @@ struct TasksPage: View {
     @AppStorage("kore.mac.tasksDue") private var dueFilter = "any"
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
+    @State private var listing = Listing()
+
+    /// Every view's groups, worked out once per change of the tasks, the
+    /// pins or the filters: the chips' counts grouped all tasks once per
+    /// view in every draw.
+    private final class Listing {
+        struct Key: Equatable { let tasks: Int, notes: Int, filter: String, priority: String, due: String }
+        var key: Key?
+        var byView: [TaskView: [TaskGroup]] = [:]
+        var filtered: [TaskView: [TaskGroup]] = [:]
+        var open = 0
+    }
+
+    private var current: Listing {
+        let key = Listing.Key(tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter)
+        if listing.key != key {
+            listing.key = key
+            let pinned = Set(store.notes.filter(\.pinned).map(\.path))
+            let open = store.tasks ?? [], done = store.completedTasks ?? []
+            listing.byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
+                (v, v.groups(v == .done ? done : open, layout: store.daily, pinned: pinned))
+            })
+            listing.filtered = listing.byView.mapValues(narrowed)
+            listing.open = open.filter { !$0.checked }.count
+        }
+        return listing
+    }
 
     var body: some View {
         ScrollView {
@@ -67,13 +94,16 @@ struct TasksPage: View {
                     }
                     .scrollIndicators(.never)
                 } else {
-                    ForEach(groups) { group in
-                        GroupHeader(group: group) { adding = true }
-                            .padding(.top, MacTokens.space3)
-                        ForEach(group.tasks) { task in
-                            TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                    // Rows are built as they scroll in: All can hold thousands.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groups) { group in
+                            GroupHeader(group: group) { adding = true }
+                                .padding(.top, MacTokens.space3)
+                            ForEach(group.tasks) { task in
+                                TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                            }
+                            .padding(.bottom, 2)
                         }
-                        .padding(.bottom, 2)
                     }
                 }
             }
@@ -82,7 +112,7 @@ struct TasksPage: View {
             .padding(.bottom, MacTokens.space8)
             .frame(maxWidth: 880, alignment: .leading)
             // A ticked task leaves and the rows below close the gap.
-            .animation(MacTokens.snappy, value: (store.tasks ?? []).map(\.id))
+            .animation(MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -142,7 +172,7 @@ struct TasksPage: View {
     }
 
     /// Every open task, for the header's count.
-    private var openCount: Int { (store.tasks ?? []).filter { !$0.checked }.count }
+    private var openCount: Int { current.open }
 
     /// A new task lands at the end of today's daily note, as Tauri's quick add.
     private func addTask() {
@@ -158,8 +188,9 @@ struct TasksPage: View {
         }
     }
 
-    private var groups: [TaskGroup] {
-        let all = groups(for: view)
+    private var groups: [TaskGroup] { current.filtered[view] ?? [] }
+
+    private func narrowed(_ all: [TaskGroup]) -> [TaskGroup] {
         let q = filter.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty || priorityFilter != "any" || dueFilter != "any" else { return all }
         return all.compactMap { group in
@@ -171,10 +202,7 @@ struct TasksPage: View {
         }
     }
 
-    private func groups(for view: TaskView) -> [TaskGroup] {
-        let all = view == .done ? (store.completedTasks ?? []) : (store.tasks ?? [])
-        return view.groups(all, layout: store.daily, pinned: Set(store.notes.filter(\.pinned).map(\.path)))
-    }
+    private func groups(for view: TaskView) -> [TaskGroup] { current.byView[view] ?? [] }
 
     /// The motion demo's tick (`-KoreMotionDemo` only): the first open task.
     private func demoTick() {

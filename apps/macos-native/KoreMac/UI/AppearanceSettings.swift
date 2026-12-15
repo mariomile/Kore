@@ -47,7 +47,7 @@ struct AppearanceSettings: View {
             SettingsField("Accent color", "The highlight color for buttons, selection, and today’s date.") {
                 AccentGrid(selected: accent) {
                     accent = $0.rawValue
-                    MacAppearance.changed()
+                    MacAppearance.accentChanged()
                 }
             }
         }

@@ -26,6 +26,37 @@ struct NotesPage: View {
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
     @State private var files: [VaultFile] = []
+    /// Bumped when `tagged` or `files` load, so the listing below refreshes.
+    @State private var loads = 0
+    @State private var listing = Listing()
+
+    /// The page's lists, worked out once per change of what they read: on a
+    /// 5,000-note vault the filter and sort ran several times in every draw.
+    private final class Listing {
+        struct Key: Equatable {
+            let scope: Scope, show: String, filter: String, sort: String
+            let notes: Int, revision: Int, tags: Int, loads: Int
+        }
+        var key: Key?
+        var notes: [NoteSummary] = []
+        var files: [VaultFile] = []
+        var subfolders: [String] = []
+    }
+
+    private var current: Listing {
+        let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
+                              notes: store.notesVersion, revision: store.revision, tags: store.tagsRevision, loads: loads)
+        if listing.key != key {
+            listing.key = key
+            listing.notes = listedNotes
+            listing.files = listedFiles
+            listing.subfolders = listedSubfolders
+        }
+        return listing
+    }
+    private var notes: [NoteSummary] { current.notes }
+    private var folderFiles: [VaultFile] { current.files }
+    private var subfolderList: [String] { current.subfolders }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -64,6 +95,7 @@ struct NotesPage: View {
                 let vault = store.vault
                 files = await Task.detached(priority: .userInitiated) { vault.files() }.value
             }
+            loads += 1
         }
     }
 
@@ -128,7 +160,7 @@ struct NotesPage: View {
         }
     }
 
-    private var notes: [NoteSummary] {
+    private var listedNotes: [NoteSummary] {
         let q = filter.trimmingCharacters(in: .whitespaces)
         let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
         if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
@@ -136,19 +168,19 @@ struct NotesPage: View {
     }
 
     /// A folder's own files (a base, a PDF, a page), as cards after its notes.
-    private var folderFiles: [VaultFile] {
+    private var listedFiles: [VaultFile] {
         guard case .folder(let folder) = scope else { return [] }
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
         return files.filter { $0.folder == folder && (q.isEmpty || $0.name.lowercased().contains(q)) }
     }
 
-    private var subfolderList: [String] {
+    private var listedSubfolders: [String] {
         if case .folder(let folder) = scope { return FolderTree.index(store.notes)[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
-        let children = FolderTree.index(store.notes)[folder] ?? []
+        let children = subfolderList
         if !children.isEmpty {
             let tree = FolderTree.index(store.notes)
             // Tauri's card section: folders as folders, 13rem and up.

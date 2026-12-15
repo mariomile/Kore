@@ -164,15 +164,22 @@ enum MacAppearance {
         let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
         schemeInks = theme.inks
         NSApp.appearance = theme.isDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
-        NotificationCenter.default.post(name: .koreAppearanceChanged, object: nil)
+        MacInks.shared.changed()
     }
 
-    /// After an accent, size or width change the open pages draw again with
-    /// it (RootView keys its tree on this).
+    /// After an accent change: every view draws again in place (MacInks).
+    static func accentChanged() {
+        accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        MacInks.shared.changed()
+    }
+
+    /// After a size, width or writing change the open pages are built again
+    /// with it (RootView keys its tree on this): their text is laid out anew.
     static func changed() {
         accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
         textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
         resetNoteFonts()
+        MacInks.shared.changed()
         NotificationCenter.default.post(name: .koreAppearanceChanged, object: nil)
     }
 }

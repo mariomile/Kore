@@ -128,7 +128,7 @@ struct Bench {
                 session.showsSettings = true
                 let next = UserDefaults.standard.string(forKey: MacAppearance.accentKey) == "teal" ? "indigo" : "teal"
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
-                MacAppearance.changed()
+                MacAppearance.accentChanged()
             }, { session.showsSettings = false }),
         ]
         session.go(.today); await settle()
@@ -248,7 +248,7 @@ struct Bench {
         await scrollPasses(scroll, metric: "listScrollFrame", step: 400, turn: false)
     }
 
-    /// The key actions Mario feels, each five times: the time from asking to
+    /// The key actions Mario feels, each nine times: the time from asking to
     /// the drawn frame (`action.<name>`), and the longest main-thread turn
     /// while it settles, its animation included (`turn.<name>`). A turn over
     /// 8.3 ms is a frame missed at 120 Hz. ci/frame-budgets.json holds the
@@ -271,11 +271,11 @@ struct Bench {
             ("settingsAccent", {
                 let next = UserDefaults.standard.string(forKey: MacAppearance.accentKey) == "teal" ? "indigo" : "teal"
                 UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
-                MacAppearance.changed()
+                MacAppearance.accentChanged()
             }),
             ("settingsClose", { session.showsSettings = false }),
         ]
-        for _ in 0..<5 {
+        for _ in 0..<9 {
             for (name, step) in steps {
                 let (ms, turn) = await measured(step)
                 record("action." + name, ms)
@@ -283,7 +283,7 @@ struct Bench {
             }
         }
         if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }
-        MacAppearance.changed()
+        MacAppearance.accentChanged()
         await settle()
     }
 

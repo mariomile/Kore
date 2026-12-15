@@ -101,6 +101,17 @@ final class NoteChromeModel {
     /// The type, tags and fields sit under the note's own `#` title line
     /// rather than above the text.
     var fieldsBelowTitle = false
+    /// The properties as the person last left them on this page; until then a
+    /// typed note starts folded to its line of pills, a loose one open.
+    var propertiesFolded: Bool?
+    var propertiesOpen: Bool { !(propertiesFolded ?? !types.isEmpty) }
+    var hasProperties: Bool { !types.isEmpty || !fields.isEmpty }
+    /// The chevron in the text's own title line: whether the properties are
+    /// folded, nil when there are none or the title is drawn above the text.
+    var titleFold: Bool? { fieldsBelowTitle && week == nil && hasProperties ? !propertiesOpen : nil }
+    /// The title carries the chevron, so the properties need none of their own.
+    var foldsFromTitle: Bool { hasProperties && (titleFold != nil || inlineName != nil) }
+    @ObservationIgnored var titleFoldChanged: () -> Void = {}
 
     @ObservationIgnored var vault: Vault?
     /// The app's store, for the note's types and pins (nil on a bare editor).

@@ -15,8 +15,8 @@ struct TypedNoteHeader: View {
     let folder: String
     @Environment(VaultStore.self) private var store
     /// Tauri's phone folds a typed note's properties into one line of pills
-    /// (note-field-summary.tsx); its chevron opens the full panel.
-    @State private var open = false
+    /// (note-field-summary.tsx); the title's chevron, or a tap, opens the panel.
+    private var open: Bool { model.propertiesOpen }
 
     var body: some View {
         let types = model.types
@@ -33,12 +33,11 @@ struct TypedNoteHeader: View {
                 moveBar(misplaced)
             }
             if model.isPrivate { privateMark }
-            if types.isEmpty {
-                NoteFieldList(model: model)
-            } else if open {
-                TypedFieldsCard(model: model, types: types)
+            if open {
+                if types.isEmpty { NoteFieldList(model: model) } else { TypedFieldsCard(model: model, types: types) }
             }
         }
+        .onChange(of: model.titleFold, initial: true) { model.titleFoldChanged() }
     }
 
     // MARK: Folded summary
@@ -49,8 +48,7 @@ struct TypedNoteHeader: View {
         let tints = [Tokens.accentSoft, Tokens.optionWash(.green), Tokens.optionWash(.orange), Tokens.optionWash(.pink)]
         let previews = Self.previews(types: types, values: model.values)
         return Button {
-            Haptics.selection()
-            withAnimation(.easeOut(duration: 0.2)) { open = true }
+            model.toggleProperties()
         } label: {
             HStack(spacing: Tokens.space2) {
                 FlowLayout(spacing: 6) {
@@ -66,7 +64,9 @@ struct TypedNoteHeader: View {
                     ForEach(previews, id: \.key) { item in preview(item) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                KoreIcon(name: "ChevronDown", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                if !model.foldsFromTitle {
+                    KoreIcon(name: "ChevronDown", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                }
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -164,10 +164,9 @@ struct TypedNoteHeader: View {
                         .contentShape(Circle())
                 }
                 .accessibilityLabel("Add a type or a tag")
-                if open {
+                if open, !types.isEmpty, !model.foldsFromTitle {
                     Button {
-                        Haptics.selection()
-                        withAnimation(.easeOut(duration: 0.2)) { open = false }
+                        model.toggleProperties()
                     } label: {
                         KoreIcon(name: "ChevronDown", size: 16)
                             .rotationEffect(.degrees(180))
@@ -182,6 +181,7 @@ struct TypedNoteHeader: View {
             }
         }
         .scrollClipDisabled()
+        .accessibilityAction(named: "Hide properties") { if open { model.toggleProperties() } }
     }
 
     /// A type pill: search or add types, edit the type's fields, open all its notes, remove it.
@@ -396,7 +396,8 @@ struct TypePickerSheet: View {
                     Button {
                         guard !has else { return }
                         Haptics.impact(.light)
-                        model.edit { NoteText.addingTag($0, tag: type.tag) }
+                        let fields = store.vault.startingFields(for: type.tag, members: store.members(of: type.key))
+                        model.edit { NoteText.joining($0, tag: type.tag, fields: fields) }
                         dismiss()
                     } label: {
                         HStack(spacing: Tokens.space3) {
@@ -434,5 +435,13 @@ struct TypePickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension NoteChromeModel {
+    /// Folds the note's properties to their line of pills, or opens them.
+    func toggleProperties() {
+        Haptics.selection()
+        withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled)) { propertiesFolded = propertiesOpen }
     }
 }

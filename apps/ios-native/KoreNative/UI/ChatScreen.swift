@@ -16,6 +16,9 @@ struct ChatScreen: View {
     /// Read when Chat opens (a binding: the value set just before the cover
     /// presents, not the one its content was built with).
     var askAbout: Binding<String?> = .constant(nil)
+    /// A request to draft in a new chat's composer, unsent (a type's
+    /// "Suggest with AI"). Read when Chat opens, like `askAbout`.
+    var draftRequest: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -129,6 +132,12 @@ struct ChatScreen: View {
                 chat.newChat()
                 chat.attached = [note]
                 composing = true
+            }
+            if let request = draftRequest.wrappedValue {
+                // No keyboard: the request is there to read and send, and focus
+                // taken while the cover zooms in leaves the composer under it.
+                chat.newChat()
+                draft = request
             }
         }
         .sheet(isPresented: $pickingNote) {

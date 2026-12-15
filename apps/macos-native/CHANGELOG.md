@@ -5,6 +5,29 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.15 (2026-12-15)
+
+### New
+- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in Kore for Mac. With the sidebar closed, a slim rail keeps search, the pages and Settings.
+- Appearance redone: theme and colour scheme as small previews of the window, the accent as swatches, sizes as segmented pills.
+- Folders in cards look like Kore for Mac's: folder cards with their newest notes peeking out, then note and file cards in columns.
+- Graph laid out as in Kore for Mac: linked notes pull together, hubs are bigger and named first, labels never pile up. Drag to pan, pinch or ⌘-scroll to zoom, double-click to fit.
+- Notes, folders and pages change as other apps write to the vault (Claude Code, Obsidian, Kore for Mac, git), and notes made while Kore for Mac was closed show at launch.
+- Ticking a repeating task in a note adds its next occurrence, as in Kore for Mac.
+- Every button shows its press; a done task and a column snapping back knock the trackpad.
+
+### Faster
+- Changing the accent or colour scheme redraws in place: Settings no longer jumps, and the window is not rebuilt (about 70% faster).
+- All notes opens about 45% faster and Tasks about 40% faster on a 5,000-note vault.
+- The month view opens without the stutter: lighter tiles, months kept once read.
+- Every animation uses Kore Native's three springs, shared with the iPhone app.
+
+### Fixed
+- The sidebar opens and closes like Kore for Mac's: the column takes its width at once and its content slides in.
+- A folder whose notes are all in subfolders shows them instead of "No notes here yet".
+- Narrow month tiles show the day and its counts, never cut words.
+- The note's title no longer folds the whole note.
+
 ## 0.2.14 (2026-12-14)
 
 ### New

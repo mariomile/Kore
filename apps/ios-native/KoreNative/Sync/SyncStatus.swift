@@ -46,7 +46,8 @@ struct SyncStatusLine: Equatable {
         case .paused:
             self.init(.review, "Needs review", "Nothing has been deleted.")
         case .needsDeviceVault:
-            self.init(.review, "Needs review", "Move your notes to this iPhone to sync them.")
+            // Tauri's words (`PHONE_VAULT_IN_ICLOUD`): nothing syncs until the notes move.
+            self.init(.review, "Paused", "Kore Cloud keeps your notes on this iPhone, not in iCloud Drive. Move them here and Kore Cloud fills the vault again.")
         case .failed(let message):
             self.init(.error, "Needs attention", message)
         case .offline(let message):

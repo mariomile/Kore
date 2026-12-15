@@ -25,6 +25,7 @@ extension Vault {
         text = Self.appending(line, underHeading: Self.meetingsHeading, in: text)
         try FileManager.default.createDirectory(at: url(for: daily).deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url(for: daily), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: daily))
         var wrote = [daily]
 
         let meeting = try ensureNote(name, body: "- Type: #meeting", wrote: &wrote)

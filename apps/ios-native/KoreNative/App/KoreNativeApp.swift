@@ -240,7 +240,7 @@ struct KoreNativeApp: App {
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
                     await store.load()
-                    store.onLocalChange = { [cloud, github] in cloud.localChanged(); github.localChanged() }
+                    store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
                     startAgentFeed()
@@ -306,7 +306,8 @@ struct KoreNativeApp: App {
                     openNewNote()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
-                    if let path = note.object as? String { store.noteChangedOnDisk(path) }
+                    // Sync already put its batch in the list (notesChangedOnDisk).
+                    if let path = note.object as? String, note.userInfo?["listed"] == nil { store.noteChangedOnDisk(path) }
                 }
                 // A backlink from a daily note, a day of a weekly note: Daily at that date.
                 // About this note's "Ask about this note": Chat, focused on it.

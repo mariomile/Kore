@@ -468,6 +468,8 @@ extension Vault {
         guard !FileManager.default.fileExists(atPath: target.path) else { throw TagRenameError.occupied }
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: url(for: from), to: target)
+        Vault.wrote(url(for: from))
+        Vault.wrote(target)
     }
 
     /// Applies a plan: note rewrites first, then `.base` files, then the

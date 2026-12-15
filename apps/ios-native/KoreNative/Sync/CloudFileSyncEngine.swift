@@ -93,6 +93,8 @@ actor CloudFileSyncEngine {
     private let vault: Vault
     private let state: CloudFileState
     private var pending = Set<String>()
+    /// Whether this engine compared the whole disk with what was agreed.
+    private var scanned = false
     private var confirmed = false
     private var paused: CloudSyncEngine.Paused?
     /// Paths written or removed on disk since the caller last asked.
@@ -110,7 +112,9 @@ actor CloudFileSyncEngine {
 
     /// Pull Kore Cloud's file changes, find what changed here, push it.
     /// Returns nil when nothing is held back; `.off` callers ignore.
-    func sync(confirmDeletions: Bool = false) async throws -> CloudSyncEngine.Paused? {
+    /// `scan: false` leaves out the look at every file: only those
+    /// `localChanged` named go up.
+    func sync(confirmDeletions: Bool = false, scan scanning: Bool = true) async throws -> CloudSyncEngine.Paused? {
         confirmed = confirmDeletions
         if confirmDeletions { state.holdingDeletions = false }
         paused = nil
@@ -124,15 +128,37 @@ actor CloudFileSyncEngine {
         do {
             filesOn = try await pullAll()
         } catch {
-            scan()
+            if scanning || !scanned { scan() }
             try? await pushPending()
             throw error
         }
         guard filesOn else { return nil }
-        scan()
+        if scanning || !scanned {
+            scan()
+            scanned = true
+        }
         try await pushPending()
         return paused
     }
+
+    /// Files written or removed on this device: the next `flush` (or sync) pushes them.
+    func localChanged(_ paths: [String]) {
+        pending.formUnion(paths.filter(CloudFileRules.isSyncedFilePath))
+    }
+
+    /// Pushes the files `localChanged` named: no pull, no look at the others.
+    func flush() async throws -> CloudSyncEngine.Paused? {
+        guard scanned else { return try await sync() }
+        // Nothing goes up, and the question stays, while an incoming wipe waits for the user.
+        if case .incoming = paused { return paused }
+        paused = nil
+        defer { state.save() }
+        try await pushPending()
+        return paused
+    }
+
+    /// Whether `localChanged` left something for `flush` to send.
+    var hasPending: Bool { !pending.isEmpty }
 
     var trackedCount: Int { state.count }
 

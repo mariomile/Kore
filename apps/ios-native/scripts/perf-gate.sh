@@ -6,7 +6,7 @@
 # --app measures another Release build of the app; --no-build measures the
 # last build in build-perf. Budgets hold for the gate's own Release build.
 # Builds Release for the simulator, opens the synthetic 5k vault
-# (bench/make-bench-vault.py plus bench/make-search-index.py) and measures:
+# (bench/make-bench-vault.py) and measures:
 # cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
 # CPU. Fails when a median is over its budget in bench/perf-budgets.json.
@@ -77,14 +77,13 @@ app="${app:-$dd/Build/Products/Release-iphonesimulator/Kore Native.app}"
 [ -d "$app" ] || { echo "perf: no app at $app" >&2; exit 1; }
 
 # --- the vault: generated once per version of its scripts ---------------------
-key=$(cat "$here/bench/make-bench-vault.py" "$here/bench/make-search-index.py" "$repo"/crates/index-schema/migrations/*.sql | shasum | cut -c1-12)
+key=$(cat "$here/bench/make-bench-vault.py" | shasum | cut -c1-12)
 src="$work/vault-$key"
-if [ ! -f "$src/.kore/index.sqlite" ]; then
-  say "vault (5k notes, index)"
+if [ ! -d "$src" ]; then
+  say "vault (5k notes)"
   rm -rf "$work"/vault-*
   mkdir -p "$src"
   python3 "$here/bench/make-bench-vault.py" "$src" > /dev/null
-  python3 "$here/bench/make-search-index.py" "$src" > /dev/null || { echo "perf: index FAILED" >&2; exit 1; }
 fi
 small="Projects/$(cd "$src/Projects" && ls | sort | head -1)"
 

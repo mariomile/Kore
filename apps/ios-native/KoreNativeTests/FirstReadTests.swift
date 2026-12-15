@@ -38,7 +38,7 @@ final class FirstReadTests: XCTestCase {
         for i in 0..<300 { try "# n\(i)\n".write(to: root.appendingPathComponent("n\(i).md"), atomically: false, encoding: .utf8) }
         let heard = OSAllocatedUnfairLockBox()
         let listed = Vault(root: root).listNotes { heard.append($0) }
-        XCTAssertEqual(listed.notes.count, 300)
+        XCTAssertEqual(listed.count, 300)
         let ticks = heard.values
         XCTAssertEqual(ticks.first?.done, 0, "the start goes out")
         XCTAssertEqual(ticks.last?.done, 300, "the end goes out")
@@ -53,9 +53,10 @@ final class FirstReadTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["KORE_PERF_VAULT"] else { throw XCTSkip("set KORE_PERF_VAULT to time a first read") }
         let vault = Vault(root: URL(fileURLWithPath: path))
         func run(_ publish: Bool) async -> Double {
+            VaultIndex.forget(vault.root)
             let start = ContinuousClock.now
             let count = await Task.detached { () -> Int in
-                publish ? vault.listNotes { p in Task { @MainActor in _ = p.label } }.notes.count : vault.listNotes().notes.count
+                publish ? vault.listNotes { p in Task { @MainActor in _ = p.label } }.count : vault.listNotes().count
             }.value
             XCTAssertGreaterThan(count, 0)
             let d = ContinuousClock.now - start

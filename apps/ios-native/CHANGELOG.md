@@ -7,6 +7,23 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.25 (2026-12-15)
+
+### New
+- Search reads every word of every note on this iPhone, right from the first day. Filters such as `prop:status=open`, `links:Atlas` and `#work` work too, and Chat searches the same way.
+- Tick a repeating task while writing and its next date appears at the end of the note, as it does in Tasks.
+- Daily notes kept in another folder, or named another way, are recognized without setting anything up.
+
+### Faster
+- The first open reads your vault once and remembers it, so lists, backlinks, tags and tasks no longer go through every file.
+
+### Fixed
+- Backlinks find every link to a note: by title, by another name, by folder, or from its properties. With two notes of the same name, a link counts for one of them only.
+- Types and tags count the same notes as on the Mac. Templates, daily notes and simple mentions stay out of the counts.
+- Titles match the Mac, also when they end in an apostrophe, sit far down a long note or contain a `#`.
+- Checkboxes inside code no longer show up in Tasks.
+- A save that fails is tried again right away.
+
 ## 0.3.24 (2026-12-15)
 
 ### Faster

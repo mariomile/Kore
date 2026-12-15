@@ -27,14 +27,13 @@ final class NoteKindsTests: XCTestCase {
         try write("tags/project.md", "---\nkore: tag\n---\n# project\n")
         try write("Projects/Atlas.md")
         let listed = Vault(root: root).listNotes()
-        XCTAssertEqual(listed.source, .walk)
-        XCTAssertEqual(listed.notes.map(\.path), ["Projects/Atlas.md"])
-        XCTAssertEqual(noteCountLabel(listed.notes.count), "1 note")
+        XCTAssertEqual(listed.map(\.path), ["Projects/Atlas.md"])
+        XCTAssertEqual(noteCountLabel(listed.count), "1 note")
     }
 
     func testATagsNoteWithoutTheMarkerIsANote() throws {
         try write("tags/reading.md", "# Reading list\n")
-        XCTAssertEqual(Vault(root: root).listNotes().notes.map(\.path), ["tags/reading.md"])
+        XCTAssertEqual(Vault(root: root).listNotes().map(\.path), ["tags/reading.md"])
     }
 
     func testCountLabel() {

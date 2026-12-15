@@ -27,10 +27,10 @@ final class TagMembershipTests: XCTestCase {
         try write("notes/sarah.md", "# Sarah\n\n- Type: #person\n")
         try write("daily/2026-12-11.md", "Met #person Ada.\n\n#person\n")
         let vault = Vault(root: root)
-        let person = vault.tags()?.first { $0.tag == "person" }
+        let person = vault.tags().first { $0.tag == "person" }
         XCTAssertEqual(person?.count, 2)
         // The Types list reads the same members.
-        let typed = vault.frontmatterTags(of: ["People/Ada.md", "People/Grace.md", "notes/sarah.md"])
+        let typed = vault.memberTags()
         XCTAssertEqual(typed.filter { $0.value.contains("person") }.count, 2)
     }
 }

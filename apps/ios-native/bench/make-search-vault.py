@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The synthetic vault KoreNativeUITests/SearchTests uses: bench/make-page-vault.py
 plus a project folder with a folder note, notes that carry tags, properties and
-phrases the operators filter on, a pinned note, an old note, a daily line that
-links the project, and an index built with bench/make-search-index.py.
+phrases the operators filter on, a pinned note, an old note and a daily line
+that links the project.
 
     python3 bench/make-search-vault.py <empty dir>
 """
@@ -33,5 +33,3 @@ write("Pinned thing.md", "---\npinned: true\n---\n# Pinned thing\n\nAlways on to
 
 with open(os.path.join(V, f"daily/{today.isoformat()}.md"), "a") as f:
     f.write("\n- [ ] Call Ada about [[Kore]]\n")
-
-subprocess.run([sys.executable, os.path.join(here, "make-search-index.py"), V], check=True)

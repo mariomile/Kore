@@ -42,6 +42,7 @@ extension NoteTemplates {
         let path = availablePath(forTitle: title, in: vault)
         try FileManager.default.createDirectory(at: vault.url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try NoteText.settingProperty("", key: "title", value: .string(title)).write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(vault.url(for: path))
         return path
     }
 
@@ -64,10 +65,13 @@ extension NoteTemplates {
                 try FileManager.default.createDirectory(at: vault.url(for: target).deletingLastPathComponent(), withIntermediateDirectories: true)
                 try FileManager.default.moveItem(at: vault.url(for: path), to: vault.url(for: target))
             }
+            Vault.wrote(vault.url(for: path))
+            Vault.wrote(vault.url(for: target))
         }
         let source = try vault.read(target)
         if let retitled = retitled(source, to: title, fileName: ((target as NSString).lastPathComponent as NSString).deletingPathExtension) {
             try retitled.write(to: vault.url(for: target), atomically: true, encoding: .utf8)
+            Vault.wrote(vault.url(for: target))
         }
         return target
     }
@@ -75,7 +79,8 @@ extension NoteTemplates {
     /// The vault's trash (recoverable from there, as Kore's delete is).
     @discardableResult
     static func trash(_ path: String, in vault: Vault) throws -> String {
-        try vault.trash(path)
+        defer { Vault.wrote(vault.url(for: path)) }
+        return try vault.trash(path)
     }
 
     /// `source` with the title it authors set to `title`, or nil when there

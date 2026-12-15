@@ -200,6 +200,7 @@ extension Vault {
         let body = startingBody(of: type, titled: trimmed == "Untitled" ? "" : trimmed)
         if !body.isEmpty { typed += (typed.hasSuffix("\n") ? "\n" : "\n\n") + body + "\n" }
         try typed.write(to: url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: path))
         return path
     }
 }

@@ -160,6 +160,20 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(read("a.pdf"), "two")
     }
 
+    /// An incoming wipe waits for the user: a new photo doesn't clear the question.
+    func testANewFileKeepsAnIncomingWipesQuestion() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<30 { await cloud.put("attachments/\(n).png", Data("\(n)".utf8)) }
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        for n in 0..<30 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming = try await engine.sync(scan: false) else { return XCTFail("the wipe is held") }
+        try write("attachments/new.png", "new")
+        await engine.localChanged(["attachments/new.png"])
+        guard case .incoming = try await engine.flush() else { return XCTFail("the question stays") }
+        XCTAssertEqual(read("attachments/3.png"), "3")
+    }
+
     func testOffWorkerDoesNothing() async throws {
         let cloud = FakeFileCloud()
         await cloud.setOff(true)

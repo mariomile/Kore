@@ -88,9 +88,11 @@ enum AgentProfiles {
             guard !FileManager.default.fileExists(atPath: url.path) else { continue }
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try soul.write(to: url, atomically: true, encoding: .utf8)
+            Vault.wrote(url)
             let memory = vault.url(for: memoryPath(slug))
             if !FileManager.default.fileExists(atPath: memory.path) {
                 try? memorySeed(name: name).write(to: memory, atomically: true, encoding: .utf8)
+                Vault.wrote(memory)
             }
             return profile(slug, soul: soul)
         }
@@ -100,7 +102,10 @@ enum AgentProfiles {
     /// Deletes the soul and memory files (and the folder when it is left empty).
     static func remove(_ profile: AgentProfile, in vault: Vault) {
         let fm = FileManager.default
-        for path in [profile.soulPath, profile.memoryPath] { try? fm.removeItem(at: vault.url(for: path)) }
+        for path in [profile.soulPath, profile.memoryPath] {
+            try? fm.removeItem(at: vault.url(for: path))
+            Vault.wrote(vault.url(for: path))
+        }
         let folder = vault.url(for: "\(dir)/\(profile.slug)")
         if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
         if activeSlug == profile.slug { activeSlug = nil }

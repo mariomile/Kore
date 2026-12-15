@@ -125,7 +125,7 @@ enum ConnectorSettingsStore {
         file["integrations"] = integrations
         let text = JSONText.stringify(file) + "\n"
         let url = root.appendingPathComponent(vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text { try text.write(to: url, atomically: true, encoding: .utf8) }
+        if (try? String(contentsOf: url, encoding: .utf8)) != text { try text.write(to: url, atomically: true, encoding: .utf8); Vault.wrote(url) }
     }
 
     // MARK: Credential

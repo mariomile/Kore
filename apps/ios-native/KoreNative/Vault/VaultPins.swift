@@ -199,6 +199,6 @@ extension VaultStore {
                 pins = written
             }
         }
-        onLocalChange?()
+        onLocalChange?(nil)
     }
 }

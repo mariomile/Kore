@@ -17,6 +17,9 @@ final class ChatController {
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
+    /// Extra instructions for the whole conversation (Tauri's
+    /// setInstructions): a folder's "Ask about" names itself here.
+    var instructions = ""
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -24,6 +27,7 @@ final class ChatController {
     func newChat() {
         stop()
         current = Conversation(title: "New chat")
+        instructions = ""
         attached = []
         attachedImages = []
         attachedFiles = []
@@ -48,6 +52,7 @@ final class ChatController {
         guard let conversation = history.conversation(id) else { return }
         stop()
         current = conversation
+        instructions = ""
         attached = []
         attachedImages = []
         attachedFiles = []
@@ -99,6 +104,7 @@ final class ChatController {
         // (agents/). The on-device model's small window keeps only its brief.
         let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: true, memoryKit: memoryKit)
         if !agent.isEmpty { system += "\n" + agent.joined(separator: "\n") }
+        if !instructions.isEmpty { system += "\n" + instructions }
         if DemoEngine.on {
             engine = DemoEngine()
         } else if model.onDevice {

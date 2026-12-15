@@ -249,11 +249,7 @@ enum MacTokens {
     /// Where chrome starts after the traffic lights (`pl-21`).
     static let trafficLightClearance: CGFloat = 84
 
-    // MARK: Motion
-
-    /// `--duration-base` with `--ease-swift`: cubic-bezier(0.22, 1, 0.36, 1).
-    static let swift = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.15)
-    static let fast = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.1)
+    // Motion lives in Motion.swift, on the shared native springs.
 }
 
 extension MacTokens.Weight {

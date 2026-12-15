@@ -94,7 +94,7 @@ struct ChatMessages: View {
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: chat.current.messages.last?.text) { reader.scrollTo("end", anchor: .bottom) }
-            .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.swift) { reader.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
         }
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == "kore-note" else { return .systemAction }
@@ -312,7 +312,7 @@ private struct MacActivityFold<Row: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button {
-                withAnimation(MacTokens.swift) { toggled = !open }
+                withAnimation(MacTokens.snappy) { toggled = !open }
             } label: {
                 HStack(spacing: MacTokens.space2) {
                     if working { ProgressView().controlSize(.mini) }

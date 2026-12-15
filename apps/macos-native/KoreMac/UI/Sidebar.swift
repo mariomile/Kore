@@ -152,7 +152,7 @@ private struct NavRow: View {
             button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
             Spacer()
         }
-        .animation(MacTokens.swift, value: session.route)
+        .animation(MacTokens.snappy, value: session.route)
     }
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
@@ -192,7 +192,7 @@ struct Shelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
                     Text(title)
                         .font(MacTokens.secondary)
@@ -269,7 +269,7 @@ struct SidebarRow: View {
             .frame(height: MacTokens.sidebarRow)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
                 .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
-                .toneFade(hovering).animation(MacTokens.swift, value: active))
+                .toneFade(hovering).animation(MacTokens.snappy, value: active))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(KorePress(scale: 0.98))
@@ -330,7 +330,7 @@ private struct FolderBranch: View {
         SidebarRow(icon: open && hasChildren ? "FolderOpen" : "Folder", label: (folder as NSString).lastPathComponent,
                    depth: depth, active: session.route == .folder(folder)) {
             session.go(.folder(folder))
-            if hasChildren { withAnimation(MacTokens.swift) { open = true } }
+            if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
@@ -425,7 +425,7 @@ private struct VaultFooter: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .help("Open another vault")
-            StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.swift) { session.showsSettings = true } }
+            StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }
         }
     }
 }

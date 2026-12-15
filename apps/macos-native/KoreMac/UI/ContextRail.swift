@@ -486,7 +486,7 @@ struct FoldingRailSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
                     Text(title).font(MacTokens.secondary)
                     KoreIcon(name: "ChevronDown", size: 12)

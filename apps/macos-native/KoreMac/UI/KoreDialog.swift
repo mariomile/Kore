@@ -53,9 +53,9 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
         if shown {
             let close = self.close
             let body = content().environment(\.koreDismiss, KoreDismiss(action: close))
-            withAnimation(MacTokens.swift) { session.dialog = KoreDialogItem(id: id, view: AnyView(body), close: close) }
+            withAnimation(MacTokens.smooth) { session.dialog = KoreDialogItem(id: id, view: AnyView(body), close: close) }
         } else if session.dialog?.id == id {
-            withAnimation(MacTokens.swift) { session.dialog = nil }
+            withAnimation(MacTokens.smooth) { session.dialog = nil }
         }
     }
 }
@@ -82,7 +82,7 @@ struct KoreDialogLayer: View {
                 .opacity(shown ? 1 : 0)
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
+        .onAppear { withAnimation(MacTokens.smooth) { shown = true } }
         .background {
             Button("Close") { item.close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }

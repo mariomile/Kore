@@ -158,7 +158,7 @@ private struct LibraryFolder: View {
 
     var body: some View {
         SidebarRow(icon: icon ?? (open ? "FolderOpen" : "Folder"), label: name, depth: depth) {
-            withAnimation(MacTokens.swift) { open.toggle() }
+            withAnimation(MacTokens.snappy) { open.toggle() }
         }
         .help(dir.isEmpty ? root.url.path : dir)
         if open {

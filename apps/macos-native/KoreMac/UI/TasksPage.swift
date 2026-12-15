@@ -82,7 +82,7 @@ struct TasksPage: View {
             .padding(.bottom, MacTokens.space8)
             .frame(maxWidth: 880, alignment: .leading)
             // A ticked task leaves and the rows below close the gap.
-            .animation(MacTokens.swift, value: (store.tasks ?? []).map(\.id))
+            .animation(MacTokens.snappy, value: (store.tasks ?? []).map(\.id))
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -99,7 +99,7 @@ struct TasksPage: View {
             ForEach(TaskView.allCases) { v in
                 let count = v == .done ? 0 : groups(for: v).reduce(0) { $0 + $1.tasks.count }
                 let on = v == view
-                Button { withAnimation(MacTokens.swift) { viewName = v.rawValue } } label: {
+                Button { withAnimation(MacTokens.snappy) { viewName = v.rawValue } } label: {
                     HStack(spacing: MacTokens.space1) {
                         Text(v.title)
                         if count > 0 { Text("\(count)").opacity(0.7).monospacedDigit() }
@@ -183,7 +183,7 @@ struct TasksPage: View {
     }
 
     private func toggle(_ task: TaskItem) {
-        withAnimation(MacTokens.swift) { _ = ticking.insert(task.id) }
+        withAnimation(MacTokens.bouncy) { _ = ticking.insert(task.id) }
         Task {
             _ = await store.toggle(task)
             try? await Task.sleep(for: .milliseconds(450))

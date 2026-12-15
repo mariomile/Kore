@@ -6,7 +6,7 @@ struct KoreCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { withAnimation(MacTokens.swift) { session.showsSettings = true } }
+            Button("Settings…") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }
                 .keyboardShortcut(",", modifiers: .command)
         }
         CommandGroup(after: .appInfo) {

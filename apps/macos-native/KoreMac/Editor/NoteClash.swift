@@ -42,7 +42,7 @@ struct ClashBanner: View {
     }
 
     private func choice(_ title: String, _ value: ClashAnswer) -> some View {
-        Button { withAnimation(MacTokens.swift) { answer(value) } } label: {
+        Button { withAnimation(MacTokens.snappy) { answer(value) } } label: {
             Text(title)
                 .font(MacTokens.font(MacTokens.textSm, .semibold))
                 .foregroundStyle(MacTokens.text)

@@ -104,7 +104,7 @@ struct RootView: View {
                                 .transition(.opacity)
                         }
                     }
-                    .animation(MacTokens.swift, value: session.showsSettings)
+                    .animation(MacTokens.smooth, value: session.showsSettings)
             } else {
                 VaultChooser()
             }
@@ -112,7 +112,7 @@ struct RootView: View {
         .background(MacTokens.surface)
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
-        .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in look += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }
     }
 }
 

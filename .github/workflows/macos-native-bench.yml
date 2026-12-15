@@ -8,12 +8,15 @@ name: macOS native bench
 on:
   push:
     branches: [claude/project-thread-95ndvb]
+    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-bench.yml']
   workflow_dispatch:
 
-# A push without [bench] must not cancel a bench that is running.
+# Every push runs Kore Native's frame budgets (the native job); a push whose
+# message says [bench] also runs Tauri's gate beside it. A newer push cancels
+# an older frame-budget run, never a [bench] one.
 concurrency:
-  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'skip' }}
-  cancel-in-progress: false
+  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'frames' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[bench]') }}
 
 permissions:
   contents: read
@@ -49,7 +52,6 @@ jobs:
           path: apps/desktop/e2e/shots/perf.json
 
   native:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -84,6 +86,9 @@ jobs:
           for i in $(seq 1 600); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           echo "NATIVE-PERF-BEGIN"; cat native-perf.json; echo "NATIVE-PERF-END"
+      - name: Frame budgets (key actions, longest main-thread turn)
+        working-directory: apps/macos-native
+        run: node ci/frame-gate.mjs native-perf.json ci/frame-budgets.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

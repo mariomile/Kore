@@ -43,7 +43,7 @@ struct SidebarTabs: View {
                 .foregroundStyle(MacTokens.textMuted)
                 .help("New tab  ⇧⌘T")
         }
-        .animation(MacTokens.swift, value: session.tabs.map(\.id))
+        .animation(MacTokens.snappy, value: session.tabs.map(\.id))
     }
 }
 
@@ -81,7 +81,7 @@ private struct SidebarTabRow: View {
         .frame(height: MacTokens.sidebarRow)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
-            .toneFade(hovering).animation(MacTokens.swift, value: active))
+            .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
@@ -95,7 +95,7 @@ private struct SidebarTabRow: View {
         }
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return false }
-            withAnimation(MacTokens.swift) { session.moveTab(id, to: tab.id) }
+            withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         } isTargeted: { targeted = $0 }
         .contextMenu {
@@ -160,7 +160,7 @@ struct CollapsedRail: View {
             .buttonStyle(KorePress())
             .help("\(session.vaultName)  ⌘\\")
             RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) {
-                withAnimation(MacTokens.swift) { session.showsSettings = true }
+                withAnimation(MacTokens.smooth) { session.showsSettings = true }
             }
             .padding(.bottom, MacTokens.space3)
         }
@@ -205,7 +205,7 @@ struct RailIn: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .offset(x: shown || reduceMotion ? 0 : from)
-            .onAppear { withAnimation(MacTokens.swift) { shown = true } }
+            .onAppear { withAnimation(MacTokens.snappy) { shown = true } }
     }
 }
 

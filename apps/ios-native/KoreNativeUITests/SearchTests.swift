@@ -259,16 +259,17 @@ final class SearchTests: XCTestCase {
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         name.typeText("Kore Two")
+        p(1)  // the alert is still rising over the keyboard
         app.alerts.buttons["Rename"].firstMatch.tap()
         waitFor("the folder was renamed on disk") { exists("Projects/Kore Two/Roadmap.md") && !exists("Projects/Kore") }
         shot("folder-renamed")
 
         folderActions()
-        app.buttons["Move"].firstMatch.tap()
+        app.buttons["Move to…"].firstMatch.tap()
         p(1.2)
         shot("folder-move")
-        let find = app.textFields["Find a folder"].firstMatch
-        if find.waitForExistence(timeout: 2) { find.tap(); find.typeText("Knowl"); p(0.8) }
+        let find = app.searchFields["Find a folder"].firstMatch
+        if find.waitForExistence(timeout: 2) { find.tap(); find.typeText("Knowl"); p(2) }  // the sheet grows to full height
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'Knowledge'")).firstMatch.tap()
         p(0.8)
         let confirm = app.buttons["Move here"].firstMatch

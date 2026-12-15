@@ -56,13 +56,28 @@ struct NoteHeader: View {
                     // The note's name, when the text has no title line of its
                     // own or one that says something else (#872).
                     if let name = model.inlineName {
-                        Text(name)
-                            .font(Font(Tokens.prose(Tokens.subjectSize, .semibold)))
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, Tokens.space1)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("note-inline-title")
+                        HStack(spacing: 0) {
+                            Text(name)
+                                .font(Font(Tokens.prose(Tokens.subjectSize, .semibold)))
+                                .foregroundStyle(Color(token: Tokens.text))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, Tokens.space1)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("note-inline-title")
+                            if model.foldsFromTitle {
+                                Button { model.toggleProperties() } label: {
+                                    KoreIcon(name: "ChevronDown", size: 16)
+                                        .rotationEffect(.degrees(model.propertiesOpen ? 0 : -90))
+                                        .foregroundStyle(Color(token: Tokens.textMuted))
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(PressScaleStyle())
+                                .padding(.vertical, -Tokens.space1)
+                                .accessibilityIdentifier("properties-title-fold")
+                                .accessibilityLabel(model.propertiesOpen ? "Hide properties" : "Show properties")
+                            }
+                        }
                     }
                     if !model.fieldsBelowTitle { fields }
                 }

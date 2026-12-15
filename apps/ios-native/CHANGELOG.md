@@ -7,18 +7,27 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.23 (2026-12-14)
+## 0.3.23 (2026-12-15)
 
 ### New
 - Instinct shows its own logo in Connect Agents, in its row and at the top of its sheet.
 - Create a type from any tag page: the gear opens the type editor, and Save writes the tag's definition note as the Mac does.
+- Rename a tag everywhere at once, from its settings: see how many notes change before you confirm, and undo it after.
+- The type editor does what the Mac's does: start from a ready-made type, let Chat suggest properties, pick the folder and template for new notes, build on another tag.
+- New notes of a type start with its template, its starting values and the day they were created. Adding a type to a note fills in only what is missing.
+- A tag's page wears its name and icon and counts its own notes.
 - Note templates in Settings, Writing: make, rename and delete the templates the / menu inserts.
 - Date & time in Settings, Writing: date format, first day of the week and 12 or 24 hour time, used across Today, the calendar, tasks, events and note lists.
 - Due-task reminders can be turned on and off in Settings, Writing. They start off, as on the Mac.
 - Automations in Settings, AI in Kore: add the Memory curator and Weekly review, or write your own. They run from the Mac app.
 - Convert to Kore layout in Settings, Vault, for vaults that come from Obsidian: preview which folders become daily notes, attachments and templates.
 
+### Faster
+- Search answers in a blink, even with thousands of notes.
+- Notes open and type more quickly, and Kore starts sooner.
+
 ### Fixed
+- The arrow next to a note's title now folds its properties instead of hiding the whole note.
 - Saving a type no longer wipes its option colours, and leaves every line you did not change exactly as it was.
 - Renaming an option updates that value in every note of the type.
 - Renaming a property offers to move its values to the new name, as the Mac does.

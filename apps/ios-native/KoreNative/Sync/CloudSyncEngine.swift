@@ -349,7 +349,7 @@ actor CloudSyncEngine {
         // Cloud has held some, stays here until the user says yes.
         var hold = DeletionHold(holding: state.holdingDeletions)
         let tracked = state.count
-        let (going, held) = hold.split(writes, isDeletion: isLoss, tracked: tracked)
+        let (going, held) = hold.split(writes, isDeletion: isLoss)
         state.holdingDeletions = hold.holding
         if !held.isEmpty {
             paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.path).sorted())
@@ -546,7 +546,7 @@ actor CloudSyncEngine {
             // away: it is applied, never counted.
             let removing = changes.filter { $0.movedTo == nil && wouldTrash($0) }
             let untracked = removing.filter { state.entry($0.path) == nil }.count
-            if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count, tracked + untracked) {
+            if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count) {
                 paused = .incoming(deleted: removed + removing.count, tracked: tracked + untracked)
                 return false
             }
@@ -631,9 +631,9 @@ actor CloudSyncEngine {
             && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != ".." && !$0.hasPrefix(".") }
     }
 
-    /// Kore's mass-deletion rule (sync/mass-deletion.ts): 100 notes, or a
-    /// quarter of the vault once it is at least 20.
-    static func isMassDeletion(_ deleted: Int, _ tracked: Int) -> Bool {
-        deleted >= 100 || (deleted >= 20 && Double(deleted) >= Double(tracked) * 0.25)
-    }
+    /// Deleting this many files at once waits for the user's yes, whatever the
+    /// vault's size (Mario, 2026-12-15). Kore's sync/mass-deletion.ts.
+    static let massDeletionFiles = 20
+
+    static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }
 }

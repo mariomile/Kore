@@ -311,7 +311,7 @@ actor CloudFileSyncEngine {
         if !confirmed {
             var hold = DeletionHold(holding: state.holdingDeletions)
             let tracked = state.count
-            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil }, tracked: tracked)
+            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil })
             state.holdingDeletions = hold.holding
             if !held.isEmpty {
                 paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
@@ -386,7 +386,7 @@ actor CloudFileSyncEngine {
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
             let removing = page.changes.filter { $0.hash == nil && $0.movedTo == nil && state.synced($0.path) != nil }.count
-            if !confirmed, CloudSyncEngine.isMassDeletion(removing, state.count) {
+            if !confirmed, CloudSyncEngine.isMassDeletion(removing) {
                 paused = .incoming(deleted: removing, tracked: state.count)
                 return true
             }

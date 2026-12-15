@@ -11,7 +11,9 @@
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
 # CPU. Fails when a median is over its budget in bench/perf-budgets.json.
 # Over budget once, it measures once more and keeps the better median, as the
-# Tauri gate does. --lower sets each budget from the measured median: the
+# Tauri gate does. Still over, it measures the last build that passed the gate
+# in the same run: a timing over budget there too, and no slower here, is the
+# Mac and not the build, and passes with both numbers logged. --lower sets each budget from the measured median: the
 # target where the median meets it, else the median plus the noise allowance
 # the budget file names (a rerun on the same build lands within it), and
 # writes it only where that is lower: budgets only go down.
@@ -35,6 +37,7 @@ D="${1:-9C39DD6E-A4E2-4167-AF0B-FF90F3026110}"
 ID=app.kore.native.proto
 work="${TMPDIR:-/tmp}/kore-native-perf"
 budgets="$here/bench/perf-budgets.json"
+previous="$here/build-previous/Kore Native.app" # kept by release-gate.sh when green
 dd="$here/build-perf"
 mkdir -p "$work"
 
@@ -261,6 +264,29 @@ sys.exit(1 if over else 0)
 PY
 }
 
+# Every metric over its budget is a timing, is over it in the last green build
+# too, and is no slower here than there: the Mac is slow, not this build.
+beside() { # beside <new 1> <new 2> <previous 1> <previous 2>
+  python3 - "$budgets" "$@" <<'PY'
+import json, sys
+metrics = json.load(open(sys.argv[1]))["metrics"]
+runs = [json.load(open(p))["metrics"] for p in sys.argv[2:]]
+def best(pair, name):
+    vals = [m[name] for m in pair if m.get(name) is not None]
+    return min(vals) if vals else None
+failed = False
+for name, b in metrics.items():
+    new, old, budget = best(runs[:2], name), best(runs[2:], name), b["budget"]
+    if new is not None and new <= budget:
+        continue
+    ok = not name.startswith("memory") and None not in (new, old) and old > budget and new <= old
+    failed |= not ok
+    show = lambda v: "none" if v is None else f"{v:.1f}"
+    print(f"| {b['label']} | new {show(new)}, last green {show(old)} | {budget} | {'slow Mac, no regression' if ok else '**REGRESSION**'} |")
+sys.exit(1 if failed else 0)
+PY
+}
+
 started=$(now)
 # measure_clean <out.json>: measure, again (twice at most) when the run was not clean.
 measure_clean() {
@@ -276,6 +302,15 @@ else
   measure_clean "$work/attempt2.json"
   compare "$work/attempt1.json" "$work/attempt2.json" > "$work/table.txt"; status=$?
   cat "$work/table.txt"
+  if [ "$status" != 0 ] && [ -d "$previous" ]; then
+    # Is it this build, or this Mac today? The last build that passed the
+    # gate, measured right here, twice as well.
+    say "measuring the last green build beside it"
+    new=$app app=$previous
+    measure_clean "$work/previous1.json"; measure_clean "$work/previous2.json"
+    app=$new
+    beside "$work/attempt1.json" "$work/attempt2.json" "$work/previous1.json" "$work/previous2.json"; status=$?
+  fi
   [ "$status" = 0 ] || { say "FAILED ($(python3 -c "print(round($(now)-$started))") s, raw in $work)"; exit 1; }
 fi
 say "green in $(python3 -c "print(round($(now)-$started))") s (raw in $work)"

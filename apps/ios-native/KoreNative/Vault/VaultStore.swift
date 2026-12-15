@@ -99,7 +99,7 @@ final class VaultStore {
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
         firstRead = nil
-        Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
+        Task.detached(priority: .background) { await NoteSearchIndex.refresh(with: listed, root: vault.root) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(listed.count)")
         await loadOrganization()

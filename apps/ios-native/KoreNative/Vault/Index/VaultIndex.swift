@@ -122,7 +122,7 @@ final class VaultIndex: @unchecked Sendable {
     /// query, as the search field opens. Returns at once; the first 64 MB
     /// at most.
     func warm() {
-        let handle = open(file.path, O_RDONLY)
+        let handle = Darwin.open(file.path, O_RDONLY)
         guard handle >= 0 else { return }
         defer { close(handle) }
         var info = stat()

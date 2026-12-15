@@ -86,7 +86,7 @@ struct CollectionEmbedCard: View {
                     KoreIcon(name: "Code", size: 14).foregroundStyle(MacTokens.textMuted)
                         .frame(width: 28, height: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .help("Edit the embed as typed")
             }
             .frame(height: MacEmbedBlock.headerHeight)
@@ -105,7 +105,7 @@ struct CollectionEmbedCard: View {
                     Text(rows.count > MacEmbedBlock.preview ? "Open all \(rows.count)" : "Open")
                         .font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .disabled(source.type == nil)
                 Spacer(minLength: 0)
             }

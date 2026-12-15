@@ -69,14 +69,14 @@ struct MacTypeEditor: View {
                     dismiss()
                     DispatchQueue.main.async { TagRename.run(tag, store: store, session: session) }
                 }
-                .buttonStyle(.plain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                .buttonStyle(.korePlain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                 .padding(.trailing, MacTokens.space2)
             }
             Button { dismiss() } label: {
                 KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28).background(Circle().fill(MacTokens.surfaceHover))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, MacTokens.space5)
@@ -100,7 +100,7 @@ struct MacTypeEditor: View {
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help("Icon")
             .popover(isPresented: $pickingIcon) {
                 NoteIconPicker(current: draft.icon) { draft.icon = $0; pickingIcon = false }
@@ -132,7 +132,7 @@ struct MacTypeEditor: View {
                     Button { draft.parents.removeAll { $0 == parent } } label: {
                         KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.textMuted)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
                 .padding(.horizontal, MacTokens.space2).frame(height: 22)
                 .background(Capsule().fill(MacTokens.surfaceHover))
@@ -186,7 +186,7 @@ struct MacTypeEditor: View {
                     .padding(.horizontal, MacTokens.space3)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
             .padding(MacTokens.space1)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
@@ -203,14 +203,14 @@ struct MacTypeEditor: View {
             }
             Spacer()
             Button("Cancel") { dismiss() }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .font(MacTokens.control)
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space4)
                 .frame(height: 32)
                 .background(Capsule().fill(MacTokens.surfaceHover))
             Button(isNew ? "Create type" : "Save", action: save)
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .font(MacTokens.control)
                 .foregroundStyle(MacTokens.textOnAccent)
                 .padding(.horizontal, MacTokens.space4)
@@ -398,7 +398,7 @@ private struct PropertyRow: View {
                     } label: {
                         KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.optionInk(color))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: 22)
@@ -528,7 +528,7 @@ private struct PropertyRow: View {
             KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help(help)
     }
 }

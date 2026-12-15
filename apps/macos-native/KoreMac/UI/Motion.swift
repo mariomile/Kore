@@ -32,6 +32,21 @@ struct KorePress: ButtonStyle {
     }
 }
 
+/// The plain button of Kore's own controls (rows, chips, links, cards):
+/// no chrome, and a press you can see, its content dimming while held and
+/// coming back on the snappy spring. Icon buttons sink instead (KorePress).
+struct KorePlain: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(configuration.isPressed ? nil : MacTokens.snappy, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == KorePlain {
+    static var korePlain: KorePlain { KorePlain() }
+}
+
 extension View {
     /// A hover or selection tone that fades instead of snapping.
     func toneFade<V: Equatable>(_ value: V) -> some View {

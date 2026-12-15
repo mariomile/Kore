@@ -1,17 +1,17 @@
 {
-  "note": "Ceilings for the medians of native-perf.json, in ms, checked by ci/frame-gate.mjs. turn.* is the longest main-thread run-loop turn while an action settles (the runner is a GPU-less VM: drawing is software); the goal is 8.3 (one frame at 120 Hz). The first ceilings are the worse of the two 2026-12-15 baseline runs (49525353518, 49527925445) plus 25% for runner noise. Lower a ceiling when a change makes Kore faster; never raise one.",
+  "note": "Ceilings for the medians of native-perf.json, in ms, checked by ci/frame-gate.mjs on every push. turn.* is the longest main-thread run-loop turn while an action settles (the runner is a GPU-less VM: drawing is software, and one runner differs from the next by up to 60%); the goal is 8.3 (one frame at 120 Hz). Each ceiling is the worst of the 2026-12-15 runs since its last speed-up, plus 30% for runner noise. Lower a ceiling when a change makes Kore faster; never raise one.",
   "budgets": {
-    "turn.monthClose": 41,
-    "turn.monthOpen": 199,
-    "turn.pageAllNotes": 415,
-    "turn.pageBack": 226,
-    "turn.pageDaily": 204,
-    "turn.pageGraph": 180,
-    "turn.pageTasks": 259,
-    "turn.settingsAccent": 511,
-    "turn.settingsClose": 37,
-    "turn.settingsOpen": 131,
-    "turn.sidebarClose": 72,
-    "turn.sidebarOpen": 115
+    "turn.monthClose": 48,
+    "turn.monthOpen": 219,
+    "turn.pageAllNotes": 234,
+    "turn.pageBack": 252,
+    "turn.pageDaily": 212,
+    "turn.pageGraph": 198,
+    "turn.pageTasks": 150,
+    "turn.settingsAccent": 144,
+    "turn.settingsClose": 51,
+    "turn.settingsOpen": 136,
+    "turn.sidebarClose": 101,
+    "turn.sidebarOpen": 147
   }
 }

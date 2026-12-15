@@ -30,7 +30,7 @@ struct ChatPage: View {
             Button { showsChats.toggle() } label: {
                 KoreIcon(name: "List").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help("Chats")
             .popover(isPresented: $showsChats, arrowEdge: .bottom) {
                 ChatList(chat: chat) { showsChats = false }
@@ -128,7 +128,7 @@ struct ChatComposer: View {
                             .background(Circle().fill(MacTokens.surfaceHover))
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                     .help("Add a note to the chat")
                     .popover(isPresented: $picking, arrowEdge: .top) {
                         ChatNotePicker { note in
@@ -174,7 +174,7 @@ struct ChatComposer: View {
                     Button { chat.attached.removeAll { $0.path == note.path } } label: {
                         KoreIcon(name: "Close", size: 12)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space2)
@@ -196,7 +196,7 @@ struct ChatComposer: View {
                 .opacity(empty && !chat.streaming ? 0.5 : 1)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .disabled(empty && !chat.streaming)
         .help(chat.streaming ? "Stop" : "Send")
     }
@@ -257,7 +257,7 @@ private struct ChatMessageView: View {
                         Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
                         Spacer(minLength: 0)
                         Button("Retry", action: retry)
-                            .buttonStyle(.plain)
+                            .buttonStyle(.korePlain)
                             .font(MacTokens.font(MacTokens.textXs, .semibold))
                             .foregroundStyle(MacTokens.accent)
                     }
@@ -283,7 +283,7 @@ private struct ChatMessageView: View {
             .frame(minHeight: 22)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .disabled(line.paths.count != 1)
     }
 
@@ -323,7 +323,7 @@ private struct MacActivityFold<Row: View>: View {
                 .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             if open {
                 VStack(alignment: .leading, spacing: 2) { ForEach(lines) { row($0) } }
                     .padding(.leading, MacTokens.space1)
@@ -596,7 +596,7 @@ private struct ChatList: View {
                     .frame(height: 28)
                     .background(Capsule().fill(MacTokens.accentSoft))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -664,7 +664,7 @@ private struct ChatListRow: View {
                 .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }

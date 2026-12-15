@@ -90,7 +90,7 @@ struct ConnectedAppsSettings: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.2), lineWidth: 1))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { on in withAnimation(MacTokens.fade) { hovering = on } }
         }
     }

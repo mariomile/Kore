@@ -82,7 +82,7 @@ struct MemoryPage: View {
                     .background(Capsule().fill(lit ? MacTokens.surface : .clear).shadow(color: .black.opacity(lit ? 0.08 : 0), radius: 1, y: 1))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
         }
         .padding(2)
@@ -127,7 +127,7 @@ struct MemoryPage: View {
                                                 }
                                                 .foregroundStyle(MacTokens.textSecondary)
                                             }
-                                            .buttonStyle(.plain)
+                                            .buttonStyle(.korePlain)
                                         }
                                         MemoryEpisodeDetail(entry: entry).id(entry.path)
                                     }
@@ -201,7 +201,7 @@ private struct MemoryRow<Label: View>: View {
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -258,7 +258,7 @@ private struct MemoryEpisodeList: View {
                     .fill(lit ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
         }
 
@@ -363,7 +363,7 @@ private struct NoteChip: View {
             .padding(.horizontal, 10).frame(height: 26)
             .background(Capsule().fill(MacTokens.surfaceHover))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .disabled(path == nil)
     }
 }
@@ -381,7 +381,7 @@ private struct FileChangeCard: View {
                     Text(change.path).font(MacTokens.secondary).foregroundStyle(MacTokens.text)
                         .lineLimit(1).truncationMode(.middle)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     if change.added > 0 { Text("+\(change.added)").foregroundStyle(MacTokens.success) }

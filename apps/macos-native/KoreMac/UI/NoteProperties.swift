@@ -283,7 +283,7 @@ private struct AddPropertyPill: View {
             .frame(height: 26)
             .background(Capsule().fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }

@@ -51,6 +51,6 @@ struct ClashBanner: View {
                 .frame(height: 28)
                 .background(Capsule().fill(MacTokens.surface))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 }

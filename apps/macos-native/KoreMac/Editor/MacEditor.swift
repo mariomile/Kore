@@ -395,6 +395,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             // the note, in the same undo step (Tauri's createRepeatSpawner).
             let task = raw.substring(from: r.location).trimmingCharacters(in: .newlines)
             let spawned = from == "[ ]" ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+            if from == "[ ]" { MainActor.assumeIsolated { MacAppearance.knock() } }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
             if view.shouldChangeText(in: target, replacementString: to) {

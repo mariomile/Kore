@@ -253,7 +253,7 @@ private struct ViewTab: View {
                 Button(action: close) {
                     KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .help("Delete view")
             }
         }
@@ -610,7 +610,7 @@ private struct CollectionTable: View {
                     .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 line {
                     Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
                         .padding(.leading, NotesTable.inset)
@@ -821,7 +821,7 @@ private struct CollectionLane: View {
                 } label: {
                     KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .help("New note in \(column.label)")
             }
             .padding(.horizontal, MacTokens.space2)

@@ -84,11 +84,13 @@ struct NotesPage: View {
                     .padding(.top, MacTokens.space2)
                     .padding(.bottom, MacTokens.space10)
                 }
-                .background(MacTokens.surfaceApp)
             } else {
                 NotesTable(notes: notes, folders: subfolderList)
             }
         }
+        // Cards sit one step above a sunken ground, the toolbar on it too,
+        // so the page reads as one surface (Tauri's grid).
+        .background(layout == "cards" ? MacTokens.surfaceApp : .clear)
         .task(id: scope) {
             if case .tag(let tag) = scope { tagged = await store.notes(tagged: tag) }
             if scope == .all || { if case .folder = scope { true } else { false } }() {
@@ -670,7 +672,7 @@ struct FolderTile: View {
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -749,7 +751,7 @@ struct LayoutToggle: View {
                 .background(Capsule().fill(layout == value ? MacTokens.surface : .clear))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help(help)
     }
 }

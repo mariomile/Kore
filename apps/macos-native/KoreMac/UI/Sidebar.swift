@@ -206,7 +206,7 @@ struct Shelf<Content: View>: View {
                             KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
                                 .frame(width: 20, height: 20).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.korePlain)
                         .help(addHelp)
                         .opacity(hovering ? 1 : 0)
                     }
@@ -215,7 +215,7 @@ struct Shelf<Content: View>: View {
                 .frame(height: MacTokens.rowSingle)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             if open { content }
         }
@@ -392,7 +392,7 @@ struct SearchPill: View {
             .koreGlass(Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .help("Search  ⌘K")
     }
@@ -422,7 +422,7 @@ private struct VaultFooter: View {
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .help("Open another vault")
             StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }

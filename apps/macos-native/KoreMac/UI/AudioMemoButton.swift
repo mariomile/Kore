@@ -99,7 +99,7 @@ struct AudioMemoButton: View {
                 .background(Circle().fill(hovering || recorder.recording ? MacTokens.surfaceHover : .clear))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .help(recorder.recording ? "Stop and save the memo" : "Record audio memo")
         .popover(isPresented: .constant(recorder.recording || recorder.denied || busy), arrowEdge: .bottom) {

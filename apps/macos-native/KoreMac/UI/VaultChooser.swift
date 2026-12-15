@@ -30,7 +30,7 @@ struct VaultChooser: View {
                 .background(Capsule().fill(MacTokens.accentFill))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

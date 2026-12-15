@@ -86,7 +86,7 @@ struct AppearanceSettings: View {
         SettingsSection("Window") {
             SettingsSwitch("Tabs in sidebar", "Show open tabs as a list in the sidebar and drop the tab bar, so pages use the full height. With the sidebar collapsed the bar comes back.",
                            isOn: Bindable(session).sidebarTabs)
-            SettingsSwitch("Haptic feedback", "Trackpad knocks when a switch flips. Needs a Force Touch trackpad.", isOn: $haptics)
+            SettingsSwitch("Haptic feedback", "Trackpad knocks when a switch flips, a task is done or a column snaps back. Needs a Force Touch trackpad.", isOn: $haptics)
         }
     }
 }
@@ -122,7 +122,7 @@ private struct AccentGrid: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .help(accent.label)
             .accessibilityLabel(accent.label)

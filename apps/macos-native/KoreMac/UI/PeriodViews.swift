@@ -25,7 +25,7 @@ struct PeriodPill: View {
                     .frame(height: MacTokens.rowSingle)
                     .background(Capsule().fill(MacTokens.surfaceHover))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .disabled(labelDisabled)
             .help(labelDisabled ? "" : labelHelp)
             chevron("ChevronRight", nextHelp, onNext)
@@ -39,7 +39,7 @@ struct PeriodPill: View {
                 .frame(width: 26, height: 26)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help(help)
     }
 }
@@ -102,7 +102,7 @@ struct MacWeekHeader: View {
                 .fill(isToday ? MacTokens.accentSoft : MacTokens.surfaceHover))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help(day.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasNote ? ", has daily note" : ""))
     }
 }
@@ -350,7 +350,7 @@ private struct DayTile: View {
             .opacity(inMonth ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .help(Self.longDay.string(from: day))
     }

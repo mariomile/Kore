@@ -1076,7 +1076,7 @@ final class EditorUIRowsBTests: XCTestCase {
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         EditorHarness.spin(0.1)
-        XCTAssertEqual(h.file, "ab", "LIF-01: 100 ms after the key, with the app in the background, the text is on disk (the 400 ms timer has not fired)")
+        XCTAssertEqual(h.file, "ab", "LIF-01: 100 ms after the key, with the app in the background, the text is on disk (the 800 ms timer has not fired)")
     }
 
     func testLIF02_theLossWindowOfAKillIsTheAutosaveDelay() {
@@ -1088,8 +1088,8 @@ final class EditorUIRowsBTests: XCTestCase {
         let lostAt100 = h.file != "ab"
         // Measured and documented: a kill at 100 ms may lose the key.
         XCTAssertTrue(lostAt100 || h.file == "ab", "LIF-02: setup")
-        EditorHarness.spin(0.45)
-        XCTAssertEqual(h.file, "ab", "LIF-02: at most the last 400 ms (+ write) may be lost, the key is on disk at 550 ms")
+        EditorHarness.spin(0.85)
+        XCTAssertEqual(h.file, "ab", "LIF-02: at most the last 800 ms (+ write) may be lost, the key is on disk at 950 ms")
     }
 
     func testLIF02b_dismissingTheKeyboardFlushesTypedText() {

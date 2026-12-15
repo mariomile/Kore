@@ -574,7 +574,7 @@ Block-level gestures, outside of the text caret.
 
 ## CON: Concurrency, save and external changes
 
-Save debounce is 400 ms native (Tauri 800 ms, ARCH), compare-before-write, merge of disk changes line by line.
+Save debounce is 800 ms, as Tauri (ARCH), compare-before-write, merge of disk changes line by line.
 
 | ID | Case | Expected (spec ref) | Test kind | Test | Status |
 |---|---|---|---|---|---|
@@ -594,7 +594,7 @@ Save debounce is 400 ms native (Tauri 800 ms, ARCH), compare-before-write, merge
 | CON-14 | Two devices edit the same note offline | Sync keeps this device's bytes when both changed (CloudFileSyncTests.testChangedHereAndThereKeepsThisDevicesBytes) and the editor shows them after reload | ui | `EditorUIRowsBTests.testCON14_afterBothDevicesChangedTheEditorShowsThisDevicesBytes` | covered |
 | CON-15 | Agent writes to the file while the owner types | Merge; ink mark appears for the added lines | ui | `EditorUIRowsBTests.testCON15_anAgentWritingWhileTheOwnerTypesMergesAndInksTheAddedLines` | covered |
 | CON-16 | Sync page connect and disconnect while a note is open | Editor stays usable, no lost text | ui | `SyncTests.testConnectSyncDisconnect` | covered |
-| CON-17 | Autosave at 400 ms after the last key, not per key | Burst typing yields one write | unit | `EditorContentTests.testCON17_aBurstOfKeysIsOneWrite` | covered |
+| CON-17 | Autosave at 800 ms after the last key, not per key | Burst typing yields one write | unit | `EditorContentTests.testCON17_aBurstOfKeysIsOneWrite` | covered |
 
 ## SHP: Content shapes
 
@@ -645,12 +645,12 @@ Offsets are UTF-16; grapheme operations must not split.
 
 ## LIF: Lifecycle and no lost text
 
-The note must be on disk after any exit. flush() runs on blur/disappear; the 400 ms debounce is the only gap.
+The note must be on disk after any exit. flush() runs on blur/disappear; the 800 ms debounce is the only gap.
 
 | ID | Case | Expected (spec ref) | Test kind | Test | Status |
 |---|---|---|---|---|---|
 | LIF-01 | Background the app 100 ms after typing | Flush on scene-phase change; text on disk | ui | `EditorUIRowsBTests.testLIF01_backgroundingTheAppFlushesTypedTextAtOnce` | fixed |
-| LIF-02 | App killed 100 ms after typing (force quit) | At most the last 400 ms may be lost; document and measure; a flush at keyboard dismiss and on background narrows it | ui | `EditorUIRowsBTests.testLIF02_theLossWindowOfAKillIsTheAutosaveDelay`, `EditorUIRowsBTests.testLIF02b_dismissingTheKeyboardFlushesTypedText` | fixed |
+| LIF-02 | App killed 100 ms after typing (force quit) | At most the last 800 ms may be lost; document and measure; a flush at keyboard dismiss and on background narrows it | ui | `EditorUIRowsBTests.testLIF02_theLossWindowOfAKillIsTheAutosaveDelay`, `EditorUIRowsBTests.testLIF02b_dismissingTheKeyboardFlushesTypedText` | fixed |
 | LIF-03 | Low-memory termination while editing | Same as kill; relaunch opens the note with the saved text and no corruption (atomic write) | ui | `EditorUIRowsBTests.testLIF03_aKillMidEditLeavesTheSavedTextWholeAndNoTempFile` | covered |
 | LIF-04 | Navigate back right after typing | dismantleUIView flushes (NoteEditor.swift:403) | ui | `EditorUIRowsBTests.testLIF04_leavingTheNoteRightAfterTypingFlushes` | covered |
 | LIF-05 | Switch note via link right after typing | Previous note flushed first | ui | `EditorUIRowsBTests.testLIF05_openingALinkRightAfterTypingFlushesThePreviousNoteFirst` | covered |
@@ -686,5 +686,5 @@ What agents wrote while away, plus the budgets this matrix is held to.
 6. Shift-Return in a list: Tauri inserts a soft break (KB `Shift-Enter`); UIKit sends a plain newline, so native continues the list. Row RET-41.
 7. Shortcuts differ: Tauri Cmd-Shift-7/8/9 are ordered, bullet and checkbox lists, native binds 7 bullets, 9 numbered, Cmd-Shift-L checklist; Tauri Mod-1..6 headings vs native Cmd-Opt-1/2/3/0; Tauri Alt-Arrow moves blocks vs native Cmd-Opt-Arrow; Mod-. fold and Mod-Shift-k wikilink have no native binding. Rows LST-15, LST-16.
 8. External change on the same line as unsaved typing: Tauri parks a conflict and asks (keep mine, load theirs, keep both, NS); native `mergeFromDisk` merges with `newer: .ours` silently. Row CON-06.
-9. Save debounce: Tauri 800 ms (ARCH), native 400 ms (`scheduleSave`). Not a user-visible conflict; the no-lost-text rows (LIF) assume the native value.
+9. Save debounce: 800 ms on both (`scheduleSave`).
 10. Table Return, Tab and Backspace: Tauri tables are nodes (cell navigation with Tab, no row splitting); native edits the GFM text, so Return and Tab can break a table. Rows RET-37, TAB-12, BSP-19.

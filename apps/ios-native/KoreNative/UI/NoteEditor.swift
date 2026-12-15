@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// The note page: a TextKit 2 text view over the note's Markdown, styled live
-/// by `MarkdownStyler`, saved to the vault 400 ms after the last keystroke and
+/// by `MarkdownStyler`, saved to the vault 800 ms after the last keystroke and
 /// again when the page goes away.
 struct NoteEditorScreen: View {
     let note: NoteSummary
@@ -694,7 +694,7 @@ struct NoteEditor: UIViewRepresentable {
             // Decided on load, never per keystroke: typing a new title would
             // otherwise flash the old name above it until the rename settles.
             let naming = vault.naming
-            let summary = NoteText.summarize(stored, path: path, naming: naming)
+            let summary = NoteText.summarize(head: String(stored.prefix(NoteText.headLength)), path: path, naming: naming) { stored }
             var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
             // A daily note opened as a page (from its folder, a search) has
             // no Daily header above it: its date is its title, as on Tauri.
@@ -814,7 +814,7 @@ struct NoteEditor: UIViewRepresentable {
             NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.keyboard = .null
             }
-            // Leaving the app saves what is typed now, not 400 ms later: the
+            // Leaving the app saves what is typed now, not 800 ms later: the
             // system may suspend or kill it before the timer fires.
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 CaretMemory.flush()

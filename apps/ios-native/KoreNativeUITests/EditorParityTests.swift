@@ -46,7 +46,7 @@ final class EditorParityTests: XCTestCase {
         return text.replacingOccurrences(of: "# Parity\n", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The file's body once it has saved (400 ms after the last change).
+    /// The file's body once it has saved (800 ms after the last change).
     private func expect(_ wanted: String, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         for _ in 0..<20 where body() != wanted { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertEqual(body(), wanted, message, file: file, line: line)

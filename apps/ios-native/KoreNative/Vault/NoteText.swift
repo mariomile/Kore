@@ -26,8 +26,21 @@ enum NoteText {
         let lines = String(head[..<(head.utf8.lastIndex(of: 10) ?? head.endIndex)])
         let isCut = head.utf8.starts(with: "---".utf8) && NoteFrontmatter.split(lines) == nil
         let found = isCut ? nil : summarize(lines, path: path, naming: naming)
-        guard let found, found.heading != nil || NoteFrontmatter(lines).title != nil else { return summarize(whole(), path: path, naming: naming) }
-        return found
+        if let found, found.heading != nil || NoteFrontmatter(lines).title != nil { return found }
+        let text = whole()
+        if let found, !mayHoldHeading(text) { return found }
+        return summarize(text, path: path, naming: naming)
+    }
+
+    /// Could a line be a title heading? One needs a `#` with a space after
+    /// it, or an underline of `=`. Spares a long note without one its parse.
+    private static func mayHoldHeading(_ text: String) -> Bool {
+        var previous: UInt8 = 0
+        for byte in text.utf8 {
+            if byte == UInt8(ascii: "=") || (previous == UInt8(ascii: "#") && [9, 10, 13, 32].contains(byte)) { return true }
+            previous = byte
+        }
+        return previous == UInt8(ascii: "#")
     }
 
     static let headLength = 4096

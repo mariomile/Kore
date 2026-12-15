@@ -3,7 +3,8 @@
 ## 2026-12-15 (later): Kore Native's own index, for 0.3.25 (local branch `kn-index`, on top of `kn-sync`, not merged)
 
 - Landed: the iPhone app indexes the vault itself (`apps/ios-native/KoreNative/Vault/Index/`), since Kore Cloud never syncs `.kore/`. Search, filters, backlinks, tag and type counts, titles and tasks come from it, with Kore's rules. Kept in Application Support per vault, read again from `Vault.wrote` and the paths sync writes. Also: ticking an `@repeat` task in the editor adds the next one (`TaskRepeats.occurrences`), saves wait 0.8 s as on the Mac, and daily folder and format are found from the files. The old list, search and tag fallbacks are gone.
-- Verified: PENDING
+- Verified: `VaultIndexParityTests` holds the app to what `packages/core` says of three made-up vaults (`ci/index-fixture.ts`, written from master a625c3b), and 100,000 random notes read the same in both. 25 unit suites green on the simulator, plus 2,000 random edit sequences. On 4,625 synthetic notes (Mac, optimized build): first build about 0.6 s, one small note 0.4 ms, a 300 KB note about 12 ms.
+- Not verified: any screen by hand, the UI tests, the perf gate, a real iPhone.
 - Known gaps: a backlink shows the line of the link, not the whole block; frontmatter with a list or map as a key, or a block text indented with tabs; pinned order is not read.
 - Next: by-hand pass on the simulator, the perf gate, then merge. The Mac app must adopt the new `Vault` signatures.
 

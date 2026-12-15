@@ -473,7 +473,7 @@ final class EditorUIRowsATests: XCTestCase {
         defer { h.tearDown() }
         h.type("hello")
         XCTAssertEqual(h.marked, "hello|", "TYP-01: caret at the end")
-        EditorHarness.spin(0.8)
+        EditorHarness.spin(1.2)
         XCTAssertEqual(h.file, "hello", "TYP-01: the file reads `hello` after the debounce")
     }
 

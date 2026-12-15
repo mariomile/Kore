@@ -17,15 +17,14 @@ struct TypeArranged: View {
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
+    @State private var keptOnce = Once<TypeRowsKey, TypeRows>()
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var loaded = false
 
     var body: some View {
-        let notes = source?.notes ?? store.notes(ofType: type.key)
         let properties = type.properties
-        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
-        let rows = TypeLens.search(kept, query, properties: properties)
+        let typeRows = keptOnce(TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        let rows = TypeLens.search(typeRows.kept, query, properties: properties)
         let shownType = type.showing(properties.filter { !hidden.contains($0.key) })
         Group {
             switch layout {
@@ -43,8 +42,8 @@ struct TypeArranged: View {
                 TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
             }
         }
-        .task(id: notes.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
-            let vault = store.vault, paths = notes.map(\.path)
+        .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
+            let vault = store.vault, paths = typeRows.paths
             values = TypeSource.merged(await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value, source)
             loaded = true
         }

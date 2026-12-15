@@ -256,7 +256,7 @@ final class VaultIndexTests: XCTestCase {
         var notes: [NoteSummary] = []
         let build = ms { notes = vault.listNotes() }
         let again = ms { _ = vault.listNotes() }
-        let note = try XCTUnwrap(notes.first).path
+        let note = try XCTUnwrap(notes.first { $0.path.hasPrefix("Projects/") }).path
         let text = try vault.read(note)
         defer { try? text.write(to: vault.url(for: note), atomically: true, encoding: .utf8) }
         let updates = try (0..<20).map { i in

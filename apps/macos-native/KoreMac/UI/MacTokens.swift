@@ -48,18 +48,18 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
-    static let surface = color(.surface)
-    static let surfaceApp = color(.surfaceApp)
-    static let surfaceHover = color(.surfaceHover)
-    static let surfaceActive = color(.surfaceActive)
-    static let text = color(.text)
-    static let textSecondary = color(.textSecondary)
-    static let textMuted = color(.textMuted)
-    static let accent = color(.accent)
-    static let accentFill = color(.accentFill)
-    static let accentSoft = color(.accentSoft)
-    static let accentSoftText = color(.accentSoftText)
-    static let textOnAccent = color(.textOnAccent)
+    static var surface: Color { MacInks.shared.tone(.surface) }
+    static var surfaceApp: Color { MacInks.shared.tone(.surfaceApp) }
+    static var surfaceHover: Color { MacInks.shared.tone(.surfaceHover) }
+    static var surfaceActive: Color { MacInks.shared.tone(.surfaceActive) }
+    static var text: Color { MacInks.shared.tone(.text) }
+    static var textSecondary: Color { MacInks.shared.tone(.textSecondary) }
+    static var textMuted: Color { MacInks.shared.tone(.textMuted) }
+    static var accent: Color { MacInks.shared.tone(.accent) }
+    static var accentFill: Color { MacInks.shared.tone(.accentFill) }
+    static var accentSoft: Color { MacInks.shared.tone(.accentSoft) }
+    static var accentSoftText: Color { MacInks.shared.tone(.accentSoftText) }
+    static var textOnAccent: Color { MacInks.shared.tone(.textOnAccent) }
 
     /// `--destructive`, `--warning`, `--success`.
     static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
@@ -92,7 +92,7 @@ enum MacTokens {
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the
     /// dark one lifting toward the front.
-    private static func folderInk(light lightShare: CGFloat, dark darkShare: CGFloat) -> Color {
+    fileprivate static func folderInk(light lightShare: CGFloat, dark darkShare: CGFloat) -> Color {
         Color(nsColor: NSColor(name: nil) { a in
             let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let base = MacAppearance.schemeInks ?? (isDark ? dark : light)
@@ -101,9 +101,9 @@ enum MacTokens {
             return surface.blended(withFraction: isDark ? darkShare : lightShare, of: text) ?? surface
         })
     }
-    static let folderBack = folderInk(light: 0.10, dark: 0.05)
-    static let folderFront = folderInk(light: 0, dark: 0.09)
-    static let folderPaper = folderInk(light: 0, dark: 0.13)
+    static var folderBack: Color { MacInks.shared.folder(0) { folderInk(light: 0.10, dark: 0.05) } }
+    static var folderFront: Color { MacInks.shared.folder(1) { folderInk(light: 0, dark: 0.09) } }
+    static var folderPaper: Color { MacInks.shared.folder(2) { folderInk(light: 0, dark: 0.13) } }
 
     private static func dynamic(_ l: NSColor, _ d: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? d : l }
@@ -327,5 +327,53 @@ struct PageTitle: View {
             if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit().layoutPriority(-1) }
         }
         .lineLimit(1)
+    }
+}
+
+/// The scheme's and accent's inks as SwiftUI reads them. A view that draws
+/// a token reads `version`, so a new accent or colour scheme redraws exactly
+/// the views that use one, in place: no page is rebuilt, no state is lost,
+/// nothing moves (a rebuild of the window was the 250 ms "bounce" of a
+/// settings change). Each version hands out new `Color` values, which is
+/// what tells SwiftUI the old ones are stale.
+@Observable
+final class MacInks: @unchecked Sendable {
+    static let shared = MacInks()
+    private(set) var version = 0
+    @ObservationIgnored private var tones: [MacTokens.Ink: Color] = [:]
+    @ObservationIgnored private var folders: [Int: Color] = [:]
+
+    func tone(_ ink: MacTokens.Ink) -> Color {
+        _ = version
+        if let known = tones[ink] { return known }
+        let made = MacTokens.color(ink)
+        tones[ink] = made
+        return made
+    }
+
+    func folder(_ slot: Int, _ make: () -> Color) -> Color {
+        _ = version
+        if let known = folders[slot] { return known }
+        let made = make()
+        folders[slot] = made
+        return made
+    }
+
+    /// The accent or colour scheme changed: SwiftUI redraws what reads a
+    /// token; AppKit views (the editor) draw again with the new inks.
+    @MainActor func changed() {
+        ActionSignpost.begin("inksChange")
+        tones = [:]; folders = [:]
+        version &+= 1
+        for window in NSApp.windows { Self.redraw(window.contentView) }
+    }
+
+    @MainActor private static func redraw(_ view: NSView?) {
+        guard let view else { return }
+        view.needsDisplay = true
+        if let text = view as? NSTextView, let manager = text.textLayoutManager {
+            manager.invalidateRenderingAttributes(for: manager.documentRange)
+        }
+        view.subviews.forEach(redraw)
     }
 }

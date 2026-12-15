@@ -236,7 +236,7 @@ export async function applyPush<
     const { live, recentlyDeleted, held } = await options.pressure()
     const deleted = recentlyDeleted + deletions
     const tracked = live + recentlyDeleted
-    if (held || isMassDeletion(deleted, tracked)) {
+    if (held || isMassDeletion(deleted)) {
       paused = { deleted, tracked }
       for (const [index, write] of writes.entries()) {
         if (isLoss(write, index)) {

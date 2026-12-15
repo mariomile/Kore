@@ -12,21 +12,15 @@ struct NoteNaming: Sendable {
     let byFileName: Bool
     let daily: DailyLayout
 
-    static func load(root: URL) -> NoteNaming {
-        NoteNaming(byFileName: namesFilesByTitle(root: root), daily: DailyLayout.load(root: root))
-    }
+    static let standard = NoteNaming(byFileName: false, daily: .standard)
 
-    /// Kore adopts Obsidian's file naming when `.obsidian/app.json` reads as
-    /// JSON settings (`vaultLayoutFromObsidian`).
-    static func namesFilesByTitle(root: URL) -> Bool {
-        guard let data = try? Data(contentsOf: root.appendingPathComponent(".obsidian/app.json")) else { return false }
-        return (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+    static func load(root: URL) -> NoteNaming {
+        NoteNaming(byFileName: ObsidianSettings(root: root).namesFilesByTitle, daily: DailyLayout.load(root: root))
     }
 
     /// Is the file name this note's name, rather than the heading it opens with?
     func fileNameNamesNote(heading: String, frontmatterTitle: String?, path: String) -> Bool {
-        guard byFileName, daily.date(of: path) == nil, !Self.hasPlaceholderFileName(path) else { return false }
-        if let title = frontmatterTitle, !title.trimmingCharacters(in: .whitespaces).isEmpty { return false }
+        guard byFileName, frontmatterTitle == nil, daily.day(of: path) == nil, !Self.hasPlaceholderFileName(path) else { return false }
         // Compared as read: `# [[Resources/HEART Framework|HEART Framework]]`
         // in `HEART Framework.md` already says the file name.
         return Self.fold(Self.display(heading)) != Self.fold(Self.stem(path))
@@ -46,7 +40,7 @@ struct NoteNaming: Sendable {
     /// title line is still being typed, for a daily note and for a note
     /// still on its placeholder file name.
     func inlineTitle(text: String, name: String, path: String) -> String? {
-        guard daily.date(of: path) == nil, !Self.hasPlaceholderFileName(path) else { return nil }
+        guard daily.day(of: path) == nil, !Self.hasPlaceholderFileName(path) else { return nil }
         let body = NoteText.splitFrontmatter(text).1
         guard let line = body.split(separator: "\n").first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return name }
         let first = line.trimmingCharacters(in: .whitespaces)
@@ -57,24 +51,42 @@ struct NoteNaming: Sendable {
 
     // MARK: Keys
 
-    /// `foldKey`: NFC, trimmed, lowercased.
-    static func fold(_ value: String) -> String {
-        value.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespaces).lowercased()
-    }
+    static func fold(_ value: String) -> String { TextRules.fold(value) }
 
     /// A title as read (`displayNoteTitle`): a wiki link shows its alias or
-    /// target, a Markdown link its text.
+    /// target, a Markdown link its text, an address itself.
     static func display(_ title: String) -> String {
-        var s = title
-        s = s.replacingOccurrences(of: #"\[\[([^\]|]+)\|([^\]]+)\]\]"#, with: "$2", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-        return s
+        guard title.utf8.contains(where: { $0 == 91 || $0 == 60 }) else { return title }
+        let units = Array(title.utf16)
+        var shown = ""
+        var cursor = 0
+        func show(_ node: MarkdownNode, _ text: String) {
+            if node.from > cursor { shown += TextRules.string(units[cursor..<node.from]) }
+            shown += text
+            cursor = node.to
+        }
+        func visit(_ node: MarkdownNode) {
+            switch node.kind {
+            case .wikilink, .wikiEmbed:
+                var node = node
+                if node.kind == .wikiEmbed { node.from += 1 }
+                let parts = TextRules.string(units[(node.from + 2)..<(node.to - 2)])
+                    .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map { TextRules.trim(String($0)) }
+                show(node, parts.last.flatMap { $0.isEmpty ? nil : $0 } ?? parts[0])
+            case .url, .autolink:
+                show(node, TextRules.string(units[node.from..<node.to].filter { $0 != 60 && $0 != 62 }))
+            case .link, .image:
+                let raw = NSString(units: units[node.from..<node.to])
+                guard let match = MarkdownNode.inlineLink.first(raw) else { return node.children.forEach(visit) }
+                show(node, raw.substring(with: match.range(at: 2)))
+            default: node.children.forEach(visit)
+            }
+        }
+        visit(MarkdownNode.parse(units))
+        return shown + TextRules.string(units[cursor...])
     }
 
-    static func stem(_ path: String) -> String {
-        ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-    }
+    static func stem(_ path: String) -> String { TextRules.stem(path) }
 
     /// A 26-character ULID stem: a note born untitled, before its rename (Plan 17).
     static func hasPlaceholderFileName(_ path: String) -> Bool {

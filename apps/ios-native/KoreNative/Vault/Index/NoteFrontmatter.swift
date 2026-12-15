@@ -1,0 +1,181 @@
+import Foundation
+
+/// A note split and typed as Kore reads it (`splitFrontmatter`,
+/// `parseFrontmatter` in packages/core/src/markdown): the one reader behind
+/// titles, types, tags and properties, on the list and in the index.
+struct NoteFrontmatter {
+    /// Where the body starts, in UTF-16 units.
+    let bodyOffset: Int
+    /// The keys in the order written; none when the YAML has a mistake.
+    let entries: [(key: String, value: YAMLValue)]
+
+    init(_ source: String) {
+        guard let (yaml, body) = Self.split(source) else {
+            (bodyOffset, entries) = (0, [])
+            return
+        }
+        bodyOffset = source.utf16.distance(from: source.startIndex, to: body)
+        entries = FrontmatterYAML.parse(String(source[yaml])) ?? []
+    }
+
+    /// The YAML between the fences and where the body starts; nil without both fences.
+    static func split(_ source: String) -> (yaml: Range<String.Index>, body: String.Index)? {
+        let text = source.utf8
+        guard let open = fence(text, text.startIndex), open < text.endIndex else { return nil }
+        var line = open
+        while line < text.endIndex {
+            if let after = fence(text, line) {
+                // The line break before the closing fence belongs to neither side.
+                var end = line
+                if end > open { end = text.index(before: end) }
+                if end > open, end < line, text[text.index(before: end)] == 13 { end = text.index(before: end) }
+                return (open..<end, after)
+            }
+            guard let newline = text[line...].firstIndex(of: 10) else { return nil }
+            line = text.index(after: newline)
+        }
+        return nil
+    }
+
+    /// Past a `---` line that starts at `start`.
+    private static func fence(_ text: String.UTF8View, _ start: String.Index) -> String.Index? {
+        guard text[start...].starts(with: "---".utf8) else { return nil }
+        var i = text.index(start, offsetBy: 3)
+        while i < text.endIndex, text[i] == 32 || text[i] == 9 { i = text.index(after: i) }
+        if i == text.endIndex { return i }
+        if text[i] == 13 { i = text.index(after: i) }
+        return i < text.endIndex && text[i] == 10 ? text.index(after: i) : nil
+    }
+
+    subscript(key: String) -> YAMLValue? { entries.first { $0.key == key }?.value }
+
+    /// `title:` when it is text (a bare number or date of another type is not).
+    var title: String? {
+        guard let title = self["title"]?.string.map(TextRules.trim), !title.isEmpty else { return nil }
+        return title
+    }
+
+    /// `aliases:` as a list of texts, all of them or none.
+    var aliases: [String] {
+        guard case .list(let items) = self["aliases"] else { return [] }
+        let names = items.compactMap(\.string)
+        return names.count == items.count ? names : []
+    }
+
+    var isPrivate: Bool {
+        if case .number(let value) = self["private"], value == 1 { return true }
+        return Self.isOn(self["private"]) || self["sensitivity"]?.string.map { TextRules.lowercase(TextRules.trim($0)) } == "private"
+    }
+
+    /// Pinned, and its place among the pinned notes when it is a number.
+    var pin: (isPinned: Bool, order: Double?) {
+        if case .number(let order) = self["pinned"] { return order.isFinite ? (true, order) : (false, nil) }
+        return (Self.isOn(self["pinned"]), nil)
+    }
+
+    private static func isOn(_ value: YAMLValue?) -> Bool {
+        switch value {
+        case .bool(let on): on
+        case .string(let text): ["true", "yes", "on", "1"].contains(TextRules.lowercase(TextRules.trim(text)))
+        default: false
+        }
+    }
+
+    /// `tags:` as a list or one text, without their `#` (`frontmatterTagNames`).
+    var tags: [String] {
+        let names: [String] = switch self["tags"] {
+        case .string(let text): text.unicodeScalars.split { TextRules.isWhite($0) || $0 == "," }.map { String($0) }
+        case .list(let items): items.compactMap(\.string)
+        default: []
+        }
+        return names.map { String(TextRules.trim($0).unicodeScalars.drop { $0 == "#" }) }.filter(TextRules.isTagName)
+    }
+
+    /// Marked `kore: tag`: the definition of a type.
+    var definesTag: Bool { self["kore"]?.string == "tag" || self["lore"]?.string == "tag" }
+
+    /// Keys with a meaning of their own, never a property.
+    private static let reserved: Set<String> = [
+        "id", "title", "aliases", "private", "pinned", "gist", "ignoredContacts", "lore", "properties", "template",
+        "cover", "cover_y", "icon", "kore", "tags",
+    ]
+
+    /// What filters and collections read (`extractNoteProperties`).
+    var properties: [IndexedNote.Property] {
+        entries.compactMap { key, value in
+            if Self.reserved.contains(key) { return nil }
+            switch value {
+            case .string(let text): return .init(key: key, value: text, kind: "string")
+            case .bool: return .init(key: key, value: value.scalarText ?? "", kind: "boolean")
+            case .number: return value.scalarText.map { .init(key: key, value: $0, kind: "number") }
+            case .list(let items):
+                let texts = items.compactMap(\.scalarText)
+                guard !items.isEmpty, texts.count == items.count else { return nil }
+                return .init(key: key, value: Self.json(texts), kind: "list")
+            default: return nil
+            }
+        }
+    }
+
+    /// `JSON.stringify` of a list of texts.
+    static func json(_ texts: [String]) -> String {
+        "[" + texts.map { text in
+            var out = "\""
+            for scalar in text.unicodeScalars {
+                switch scalar {
+                case "\"": out += "\\\""
+                case "\\": out += "\\\\"
+                case "\n": out += "\\n"
+                case "\r": out += "\\r"
+                case "\t": out += "\\t"
+                case "\u{8}": out += "\\b"
+                case "\u{C}": out += "\\f"
+                case _ where scalar.value < 32: out += String(format: "\\u%04x", scalar.value)
+                default: out.unicodeScalars.append(scalar)
+                }
+            }
+            return out + "\""
+        }.joined(separator: ",") + "]"
+    }
+
+    /// The image `cover:` names in the vault (`noteCoverAssetPath`).
+    var coverAttachment: String? {
+        guard let raw = self["cover"]?.string else { return nil }
+        var target = TextRules.trim(raw)
+        let text = target as NSString
+        if let match = Self.coverLink.first(text) { target = TextRules.trim(text.substring(with: match.range(at: 1))) }
+        guard !target.contains("://"), let path = NoteReference.embeddedAttachment(target),
+              Self.images.contains((path as NSString).pathExtension.lowercased()) else { return nil }
+        return path
+    }
+
+    private static let coverLink = UnitPattern("^!?\\[\\[([^\\]|#\\n]+)(?:#[^\\]|\\n]*)?(?:\\|[^\\]]*)?\\]\\]\\z")
+    private static let images: Set<String> = ["avif", "bmp", "gif", "heic", "jpeg", "jpg", "png", "svg", "tif", "tiff", "webp"]
+}
+
+/// The part of a vault's settings a note's meaning depends on.
+struct NoteLayout: Sendable {
+    let daily: DailyLayout
+    let templates: String
+    let byFileName: Bool
+
+    static func load(root: URL) -> NoteLayout {
+        let obsidian = ObsidianSettings(root: root)
+        return NoteLayout(daily: DailyLayout.load(root: root), templates: obsidian.templates ?? "templates", byFileName: obsidian.namesFilesByTitle)
+    }
+
+    var naming: NoteNaming { NoteNaming(byFileName: byFileName, daily: daily) }
+
+    func isTemplate(_ path: String) -> Bool { path.utf8.starts(with: (templates + "/").utf8) && VaultPath.isNote(path) }
+
+    func kind(of path: String, definesTag: Bool) -> IndexedNote.Kind {
+        if daily.day(of: path) != nil { return .daily }
+        if isTemplate(path) { return .template }
+        if definesTag, path.utf8.starts(with: "tags/".utf8), path.utf8.reversed().starts(with: "dm.".utf8),
+           TextRules.isTagName(String(path.unicodeScalars.dropFirst(5).dropLast(3))) { return .tag }
+        return .note
+    }
+
+    /// Changes whenever the same files would read differently.
+    var key: String { "daily=\(daily.folder)/\(daily.format);templates=\(templates);files=\(byFileName)" }
+}

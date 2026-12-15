@@ -120,6 +120,8 @@ private struct Reader {
                 continue
             }
             if startsLine, text[pos..<i].contains(9) { throw Invalid() }
+            // `---` and `...` end a document: two in one block is a mistake.
+            if startsLine, i == pos, text[i] == 45 || text[i] == 46, isGap(i + 3), char(i + 1) == text[i], char(i + 2) == text[i] { throw Invalid() }
             pos = i
             return
         }

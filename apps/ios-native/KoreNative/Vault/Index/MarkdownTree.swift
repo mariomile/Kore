@@ -145,7 +145,8 @@ struct UnitPattern: @unchecked Sendable {
 }
 
 extension NSString {
-    convenience init(units: [UInt16]) {
+    convenience init(units: some Sequence<UInt16>) {
+        let units = Array(units)
         self.init(characters: units, length: units.count)
     }
 }

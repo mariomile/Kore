@@ -6,40 +6,58 @@ import Foundation
 /// opens the body (or follows its leading H1) or closes it. Collections, the
 /// Types counts and the tag list read members; a `#tag` in prose is a mention.
 enum TagMembership {
-    /// Kore's TAG_RE: `#` after the start or a space, a letter, then letters,
-    /// digits, `/`, `_` or `-`.
-    private static let tagPattern = try! NSRegularExpression(pattern: #"(^|\s)#(\p{L}[\p{L}\p{N}/_-]*)"#)
-
-    static func fold(_ tag: String) -> String { tag.precomposedStringWithCanonicalMapping.lowercased() }
+    static func fold(_ tag: String) -> String { TextRules.lowercase(tag) }
 
     /// The folded tags of the body's membership lines.
     static func lineTags(_ body: String) -> [String] {
-        let blocks = body.split(separator: #/\n[ \t]*\n/#, omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        var candidates: [String] = []
+        let blocks = paragraphs(Array(body.utf16))
+        var candidates: [ArraySlice<UInt16>] = []
         if let first = blocks.first {
-            let lines = first.components(separatedBy: "\n")
-            if let head = lines.first, head.range(of: #"^#\s"#, options: .regularExpression) != nil {
-                let rest = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                candidates.append(!rest.isEmpty ? rest : (blocks.count > 1 ? blocks[1] : ""))
+            if first.count > 1, first.first == 35, first[first.startIndex + 1] != 10, Unit.isWhite(Int(first[first.startIndex + 1])) {
+                let rest = first.firstIndex(of: 10).map { trim(first[$0...]) } ?? []
+                candidates.append(!rest.isEmpty ? rest : (blocks.count > 1 ? blocks[1] : []))
             } else {
                 candidates.append(first)
             }
         }
         if blocks.count > 1, let last = blocks.last { candidates.append(last) }
         var keys: [String] = []
-        for candidate in candidates where !candidate.isEmpty {
-            let ns = candidate as NSString
-            let range = NSRange(location: 0, length: ns.length)
-            guard tagPattern.stringByReplacingMatches(in: candidate, range: range, withTemplate: "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            for match in tagPattern.matches(in: candidate, range: range) {
-                let key = fold(ns.substring(with: match.range(at: 2)))
-                if !keys.contains(key) { keys.append(key) }
-            }
+        for candidate in candidates where candidate.contains(35) {
+            let tags = TextRules.tags(in: candidate)
+            var pos = candidate.startIndex
+            let gaps = tags.map { tag in
+                defer { pos = tag.to }
+                return candidate[pos..<tag.from]
+            } + [candidate[pos...]]
+            guard gaps.allSatisfy({ $0.allSatisfy { Unit.isWhite(Int($0)) } }) else { continue }
+            for tag in tags where !keys.contains(fold(tag.name)) { keys.append(fold(tag.name)) }
         }
         return keys
+    }
+
+    /// The blocks between blank lines, trimmed, none empty.
+    private static func paragraphs(_ text: [UInt16]) -> [ArraySlice<UInt16>] {
+        var blocks: [ArraySlice<UInt16>] = []
+        var start = 0, i = 0
+        while i < text.count {
+            guard text[i] == 10 else { i += 1; continue }
+            var next = i + 1
+            while next < text.count, text[next] == 32 || text[next] == 9 { next += 1 }
+            if next < text.count, text[next] == 10 {
+                blocks.append(trim(text[start..<i]))
+                i = next + 1
+                start = i
+            } else {
+                i = next
+            }
+        }
+        blocks.append(trim(text[start...]))
+        return blocks.filter { !$0.isEmpty }
+    }
+
+    private static func trim(_ text: ArraySlice<UInt16>) -> ArraySlice<UInt16> {
+        guard let first = text.firstIndex(where: { !Unit.isWhite(Int($0)) }), let last = text.lastIndex(where: { !Unit.isWhite(Int($0)) }) else { return [] }
+        return text[first...last]
     }
 
     /// A note's member tags, folded: frontmatter first, then membership lines.

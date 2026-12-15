@@ -226,6 +226,7 @@ struct Bench {
     /// 8.3 ms is a frame missed at 120 Hz. ci/frame-budgets.json holds the
     /// ceilings, which only ever go down.
     private mutating func actions() async {
+        let session = session
         session.go(.today); await settle()
         let accent = UserDefaults.standard.string(forKey: MacAppearance.accentKey)
         let steps: [(String, () -> Void)] = [

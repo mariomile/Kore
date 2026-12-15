@@ -242,7 +242,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         while true {
             let line = text.paragraphRange(for: NSRange(location: at, length: 0))
             let raw = text.substring(with: Self.trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
-            if Self.headingLevel(raw) != nil {
+            if let level = Self.headingLevel(raw) {
+                // The note's title heads the whole body: folding it would hide
+                // the note. Only the headings under it fold (Mario 2026-12-15).
+                let start = Self.frontmatterRange(text).map(NSMaxRange) ?? 0
+                if titleFromFirstHeading, level == 1, line.location == start { return }
                 let shut = foldedHeadings.contains(raw)
                 if open == true || (open == nil && shut) { foldedHeadings.remove(raw) } else { foldedHeadings.insert(raw) }
                 break

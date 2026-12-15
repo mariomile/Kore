@@ -1,5 +1,14 @@
 # Kore working state
 
+## 2026-12-15: Kore Native towards 0.3.23 (branch claude/project-thread-8mb9ds, not master, NOT shipped)
+
+- Landed: types keep colours and untouched bytes, option and property renames reach the notes (7c5c690df, 3780d9632); note templates, Date and time, task reminders, Automations, Convert layout (610e32545); first speed round with perf budgets in the release gate (3a5c3c07c); motion tokens shared with the Mac app (5df0caa45).
+- Verified: types by hand on a synthetic vault with the files read back, plus 38 tests; settings 47 tests; speed round 343 unit tests, 0 failures, and `perf-gate.sh` green. Numbers against Tauri in `apps/ios-native/bench/instant.md`. Motion tokens: typecheck and `gen-tokens --check` only, no screen uses them yet. The two UI tests changed in 53a529345 have not been run.
+- In progress, uncommitted: full type editor and tag rename (`UI/TypeEditor.swift`, `Vault/TypeEditing.swift`, `Vault/TagRename.swift`, `UI/TagRenameSheet.swift` and their tests). `TagRenameTests` was reported as not compiling.
+- Decision: native motion is three springs (snappy, smooth, bouncy) and a fade, from `design-system/tokens/spacing.css`. The web views keep "no bounces, no springs" (`docs/design.md`, Motion).
+- Discoveries: the simulator runs at 60 Hz and refuses Animation Hitches, so 120 Hz needs a real iPhone. For the 300 KB note, estimating the end in characters and deferring the full layout by a frame were both undone: the page height moved while scrolling. `EditorScrollTests` fails on a height swing (7603 to 8044) that predates this work.
+- Next: review the type editor and tag rename, run the gate, ship 0.3.23; cherry-pick the Mac's `ChatController.instructions` (9da44842); then sliced layout for big notes, smoothness measures in the gate, micro-animations with videos, re-audit of the unverified areas.
+
 ## 2026-12-14 (later): Kore Native 0.3.22, Craft-style block selection, design system on every page (branch claude/project-thread-8mb9ds)
 
 - Shipped to TestFlight 0.3.22 (202612141139). Block selection: cards from the TextKit 2 layout fragments that follow every relayout (the cause of "2 selected, 1 highlighted": an edit while selecting reflowed the text and left the cards behind), syntax stays hidden while selecting, select circles in the gutter, tap toggles, hold-drag carries every selected block in order with one undo, count and Done in the action bar. Settings subpages, Memory, Versions, Recently deleted, Vaults, type and base pages, collection cards, canvases, chat drawer and onboarding on KorePage and KoreSection.

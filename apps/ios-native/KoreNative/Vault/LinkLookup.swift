@@ -1,7 +1,7 @@
 import Foundation
 
-/// A `[[link]]` the note list has no claim for, answered from the files on
-/// disk (Tauri #968): while a vault is first read the list is still empty
+/// A `[[link]]` the index has no claim for, answered from the files on
+/// disk (Tauri #968): while a vault is first read the index is still empty
 /// or partial, and a miss then must never make an empty copy of a note
 /// that is already there.
 enum LinkLookup: Equatable {
@@ -71,7 +71,7 @@ enum LinkOpening: Equatable {
     case notYet
     case create
 
-    /// `listed` is the note list's own answer; `onDisk` the file listing's.
+    /// `listed` is the index's own answer; `onDisk` the file listing's.
     static func plan(listed: String?, onDisk: LinkLookup, firstReadDone: Bool) -> LinkOpening {
         if let listed { return .open(listed) }
         switch onDisk {

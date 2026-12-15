@@ -21,6 +21,8 @@ extension Vault {
             try FileManager.default.createDirectory(at: url(for: clean).deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: url(for: folder), to: url(for: clean))
         }
+        Vault.wrote(url(for: folder))
+        Vault.wrote(url(for: clean))
         return rewriteFolderLinks(from: folder, to: clean)
     }
 
@@ -35,6 +37,7 @@ extension Vault {
             n += 1
         }
         try FileManager.default.moveItem(at: url(for: folder), to: trash.appendingPathComponent(name))
+        Vault.wrote(url(for: folder))
         return ".trash/" + name
     }
 

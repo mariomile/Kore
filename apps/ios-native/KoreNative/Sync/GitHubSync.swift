@@ -165,6 +165,7 @@ final class GitHubSync {
     /// Tells the lists and an open editor what sync wrote.
     private func show(_ disk: (changed: [String], removed: [String])) async {
         let changed = disk.changed.filter { $0.hasSuffix(".md") }, removed = disk.removed.filter { $0.hasSuffix(".md") }
+        store.vault.index?.wrote(disk.changed + disk.removed)
         applying = true
         defer { applying = false }
         if changed.count + removed.count > 50 {

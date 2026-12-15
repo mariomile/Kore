@@ -46,7 +46,7 @@ extension Vault {
             let path = layout.path(for: day)
             guard let text = try? read(path) else { continue }
             out[day]?.hasNote = true
-            let summary = NoteText.summarize(text, fileName: (path as NSString).lastPathComponent, path: path)
+            let summary = NoteText.summarize(text, path: path)
             out[day]?.preview = summary.preview
             let tasks = TaskText.extract(text, path: path, title: summary.title, modified: .now, openOnly: false)
             out[day]?.tasksTotal = tasks.count

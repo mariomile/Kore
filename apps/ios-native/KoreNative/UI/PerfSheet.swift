@@ -2,12 +2,10 @@ import SwiftUI
 
 /// The prototype's own timings, live: median and p95 per measurement.
 struct PerfSheet: View {
-    let source: Vault.ListSource
     let count: Int
     private var perf = Perf.shared
 
-    init(source: Vault.ListSource, count: Int) {
-        self.source = source
+    init(count: Int) {
         self.count = count
     }
 
@@ -15,7 +13,6 @@ struct PerfSheet: View {
         List {
             Section {
                 LabeledContent("Notes", value: "\(count)")
-                LabeledContent("List from", value: source == .index ? "Kore index" : "Folder walk")
                 LabeledContent("Memory", value: String(format: "%.0f MB", Perf.footprintMB()))
             }
             Section("Timings (ms)") {

@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 
 /// One open checkbox somewhere in the vault: a row of the Tasks tab.
 /// Located the way Kore locates it (packages/core markdown/edit.ts): the
@@ -23,74 +22,18 @@ struct TaskItem: Identifiable, Hashable, Sendable {
 }
 
 enum TaskText {
-    /// `- [ ] text`, `* [x] text`, `1. [ ] text`: the bullet, then the marker.
-    private static let line = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(\[[ xX]\])(?=[ \t]|$)"#)
-    /// Any list item, task or not: its indent decides the nesting.
-    private static let item = try! NSRegularExpression(pattern: #"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]"#)
-
-    /// Every task in `source`, outside frontmatter and fenced code, with the
-    /// same offset and `raw` Kore's indexer stores.
+    /// Every task in `source` as the index keeps them: code and frontmatter
+    /// hold none.
     static func extract(_ source: String, path: String, title: String, modified: Date, openOnly: Bool) -> [TaskItem] {
-        let ns = source as NSString
-        var tasks: [TaskItem] = []
-        var fence: String?
-        var start = 0
-        var first = true
-        var inFrontmatter = false
-        /// Indent widths of the list items open above the current line.
-        var indents: [Int] = []
-        // `<`, not `<=`: at the very end of a file with no final newline,
-        // lineRange hands back the last line again and the loop never ends.
-        while start < ns.length {
-            let lineRange = ns.lineRange(for: NSRange(location: start, length: 0))
-            var content = ns.substring(with: lineRange)
-            while content.hasSuffix("\n") || content.hasSuffix("\r") { content.removeLast() }
-            defer {
-                first = false
-                start = lineRange.location + max(lineRange.length, 1)
-            }
-            let trimmed = content.trimmingCharacters(in: .whitespaces)
-            if first, trimmed == "---" { inFrontmatter = true; continue }
-            if inFrontmatter { if trimmed == "---" { inFrontmatter = false }; continue }
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-                continue
-            }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fence = String(trimmed.prefix(3)); continue }
-            let range = NSRange(location: 0, length: (content as NSString).length)
-            var depth = 0
-            if let listItem = item.firstMatch(in: content, range: range) {
-                let width = (content as NSString).substring(with: listItem.range(at: 1)).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-                while let last = indents.last, last >= width { indents.removeLast() }
-                depth = indents.count
-                indents.append(width)
-            } else if !trimmed.isEmpty, !content.hasPrefix(" "), !content.hasPrefix("\t") {
-                indents.removeAll()
-            }
-            guard let match = line.firstMatch(in: content, range: range) else { continue }
-            let marker = match.range(at: 1)
-            let checked = (content as NSString).substring(with: marker) != "[ ]"
-            if openOnly, checked { continue }
-            let raw = (content as NSString).substring(from: marker.location)
-            tasks.append(TaskItem(
-                notePath: path,
-                offset: lineRange.location + marker.location,
-                raw: raw,
-                text: plain(String(raw.dropFirst(3))),
-                noteTitle: title,
-                noteModified: modified,
-                depth: depth,
-                checked: checked
-            ))
-        }
-        return tasks
+        guard source.utf8.contains(91) else { return [] }
+        return items(IndexedNote(path: path, source: source, layout: .standard), title: title, modified: modified, openOnly: openOnly)
     }
 
-    /// The index's task text, without a leading marker if it kept one.
-    static func words(_ text: String) -> String {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("["), t.count >= 3, ["[ ]", "[x]", "[X]"].contains(String(t.prefix(3))) else { return t }
-        return String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+    static func items(_ note: IndexedNote, title: String, modified: Date, openOnly: Bool) -> [TaskItem] {
+        note.tasks.filter { !openOnly || !$0.checked }.map { task in
+            TaskItem(notePath: note.path, offset: task.offset, raw: task.raw, text: task.text, noteTitle: title, noteModified: modified,
+                     depth: task.depth, checked: task.checked)
+        }
     }
 
     /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t.
@@ -114,59 +57,38 @@ extension Vault {
 
     /// `openTasks`, refusing when the vault folder itself cannot be read
     /// (an empty list would then pass for a vault with nothing to do).
-    func scanTasks(fresh: Set<String>) throws -> [TaskItem] {
+    func scanTasks() throws -> [TaskItem] {
         guard FileManager.default.isReadableFile(atPath: root.path) else { throw TaskError.unreadable }
-        return openTasks(fresh: fresh)
+        return openTasks()
     }
 
-    /// Open tasks, newest note first. From the index's `tasks` table
-    /// (migration 0011) when there is one; notes saved since the index was
-    /// built (`fresh`) are read from disk instead, as is every note without
-    /// an index.
-    func openTasks(fresh: Set<String>) -> [TaskItem] {
-        var tasks: [TaskItem]
-        var reread = fresh
-        if let (indexed, known) = openTasksFromIndex() {
-            // Notes the index has not caught up with (sync, another app, a
-            // note born after the build) are read from disk too: unknown to
-            // the index, or changed on disk since their indexed version. The
-            // index file's own date says nothing here: any later write to it
-            // bumps it without indexing those notes.
-            reread.formUnion(markdownPaths().filter { path, modified in
-                guard let seen = known[path] else { return true }
-                return modified.timeIntervalSince(seen) > 1
-            }.map(\.path))
-            tasks = withDepth(indexed.filter { !reread.contains($0.notePath) })
-        } else {
-            tasks = []
-            reread = Set(markdownPaths().map(\.path))
-        }
-        for path in reread { tasks += self.tasks(in: path) }
-        return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
-    }
+    /// Open tasks, newest note first.
+    func openTasks() -> [TaskItem] { tasks(checked: false) }
 
-    /// Ticked tasks, most recently edited note first: Kore's "Show
-    /// archived". Read from the files, newest first, up to `limit`.
-    func completedTasks(limit: Int = 300) -> [TaskItem] {
-        var found: [TaskItem] = []
-        let naming = naming
-        for file in markdownPaths().sorted(by: { $0.modified > $1.modified }) {
-            guard let source = try? read(file.path), source.contains("[x]") || source.contains("[X]") else { continue }
-            let stem = ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem, path: file.path, naming: naming).title
-            found += TaskText.extract(source, path: file.path, title: title, modified: file.modified, openOnly: false).filter(\.checked)
-            if found.count >= limit { break }
+    /// Ticked tasks, most recently edited note first: Kore's "Show archived".
+    func completedTasks(limit: Int = 300) -> [TaskItem] { tasks(checked: true, limit: limit) }
+
+    private func tasks(checked: Bool, limit: Int = -1) -> [TaskItem] {
+        guard let index else {
+            return markdownPaths().sorted { $0.modified > $1.modified }.flatMap { tasks(in: $0.path) }
         }
-        return found
+        return index.rows("""
+            SELECT t.note_path, t.marker_offset, t.raw, t.text, n.title, n.mtime, t.depth
+            FROM tasks t JOIN notes n ON n.path = t.note_path
+            WHERE t.checked = \(checked ? 1 : 0) AND n.kind != 'template'
+            ORDER BY n.mtime DESC, t.note_path, t.marker_offset LIMIT \(limit)
+            """) { row in
+            TaskItem(notePath: row.text(0), offset: Int(row.int(1)), raw: row.text(2), text: row.text(3), noteTitle: row.text(4),
+                     noteModified: Date(milliseconds: row.int(5)), depth: Int(row.int(6)), checked: checked)
+        }
     }
 
     /// One note's open tasks, read from its file.
     func tasks(in path: String) -> [TaskItem] {
         guard let source = try? read(path) else { return [] }
         let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem, path: path, naming: naming).title
-        return TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
+        let note = IndexedNote(path: path, source: source, layout: NoteLayout.load(root: root))
+        return TaskText.items(note, title: note.title, modified: modified, openOnly: true)
     }
 
     /// Today's open tasks, then the newest from the rest of the vault: what
@@ -174,70 +96,8 @@ extension Vault {
     func todayFirstTasks(limit: Int) -> [TaskItem] {
         let today = todayPath()
         let first = tasks(in: today)
-        let rest = openTasks(fresh: [today]).filter { $0.notePath != today }
+        let rest = openTasks().filter { $0.notePath != today }
         return Array((first + rest).prefix(limit))
-    }
-
-    /// The index keeps no nesting, so read each note with open tasks once
-    /// and take every task's depth from the file (offset and `raw` agree).
-    private func withDepth(_ tasks: [TaskItem]) -> [TaskItem] {
-        var depths: [String: Int] = [:]
-        for path in Set(tasks.map(\.notePath)) {
-            guard let source = try? read(path) else { continue }
-            for task in TaskText.extract(source, path: path, title: "", modified: .distantPast, openOnly: true) where task.depth > 0 {
-                depths[task.id] = task.depth
-            }
-        }
-        return tasks.map { task in
-            var copy = task
-            copy.depth = depths[task.id] ?? 0
-            return copy
-        }
-    }
-
-    /// Open tasks from the index, and every indexed note's `mtime`.
-    private func openTasksFromIndex() -> ([TaskItem], [String: Date])? {
-        let dbURL = root.appendingPathComponent(".kore/index.sqlite")
-        var db: OpaquePointer?
-        guard FileManager.default.fileExists(atPath: dbURL.path),
-              sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
-            sqlite3_close(db)
-            return nil
-        }
-        defer { sqlite3_close(db) }
-        let sql = """
-            SELECT t.note_path, t.marker_offset, t.raw, t.text, n.title, n.mtime
-            FROM tasks t JOIN notes n ON n.path = t.note_path
-            WHERE t.checked = 0
-            """
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        var tasks: [TaskItem] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let raw = Double(sqlite3_column_int64(stmt, 5))
-            tasks.append(TaskItem(
-                notePath: String(cString: sqlite3_column_text(stmt, 0)),
-                offset: Int(sqlite3_column_int64(stmt, 1)),
-                raw: String(cString: sqlite3_column_text(stmt, 2)),
-                text: TaskText.words(String(cString: sqlite3_column_text(stmt, 3))),
-                noteTitle: String(cString: sqlite3_column_text(stmt, 4)),
-                noteModified: Self.indexDate(raw)
-            ))
-        }
-        var known: [String: Date] = [:]
-        var notesStmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT path, mtime FROM notes", -1, &notesStmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(notesStmt) }
-        while sqlite3_step(notesStmt) == SQLITE_ROW {
-            known[String(cString: sqlite3_column_text(notesStmt, 0))] = Self.indexDate(Double(sqlite3_column_int64(notesStmt, 1)))
-        }
-        return (tasks, known)
-    }
-
-    /// The index stores `mtime` in milliseconds (older builds: seconds).
-    private static func indexDate(_ raw: Double) -> Date {
-        Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
     }
 
     /// Every Markdown file in the vault with its modification date.
@@ -284,10 +144,8 @@ extension Vault {
         if onlyComplete, !open { return source }
         let next = open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
-        // Completing a `@repeat(...)` task appends its next occurrence.
-        if open, let raw = found.first(where: { $0.offset == offset })?.raw, let spawned = TaskRepeats.spawnLine(afterCompleting: raw) {
-            if !text.hasSuffix("\n") { text += "\n" }
-            text += spawned + "\n"
+        if open, let added = TaskRepeats.occurrences(from: source, to: text) {
+            text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
         Vault.wrote(url(for: task.notePath))

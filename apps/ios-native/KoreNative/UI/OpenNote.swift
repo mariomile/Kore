@@ -32,7 +32,7 @@ struct OpenNoteAction: Equatable {
         }
         guard !target.isEmpty else { Haptics.notify(.warning); return }
         let listed = store.resolve(link)
-        // The list has no claim: the files on disk answer before anything is
+        // The index has no claim: the files on disk answer before anything is
         // created, so the first read of a vault never makes an empty copy (Tauri #968).
         let onDisk: LinkLookup = listed == nil
             ? store.vault.lookupNoteFile(named: (target as NSString).lastPathComponent, templates: NoteTemplates.Layout.load(root: store.vault.root).folder)
@@ -77,34 +77,6 @@ extension EnvironmentValues {
 }
 
 extension VaultStore {
-    /// A `[[target]]` as Kore and Obsidian resolve it: a path, a file name or
-    /// a title, case-insensitive; `#heading` and `^block` suffixes ignored.
-    func resolve(_ link: String) -> NoteSummary? {
-        let target = Self.linkTarget(link)
-        guard !target.isEmpty else { return nil }
-        let key = target.lowercased()
-        let pathKey = key.hasSuffix(".md") ? key : key + ".md"
-        func stem(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() }
-        if let hit = notes.first(where: { $0.path.lowercased() == pathKey })
-            ?? notes.first(where: { stem($0.path) == key })
-            ?? notes.first(where: { $0.title.lowercased() == key })
-            ?? notes.first(where: { $0.aliases.contains { $0.lowercased() == key } }) {
-            return hit
-        }
-        // Notes the list leaves out (daily notes): by file, at the root or in the daily folder.
-        for path in [target + ".md", (daily.folder.isEmpty ? "" : daily.folder + "/") + target + ".md"] where exists(path) {
-            let folder = (path as NSString).deletingLastPathComponent
-            return NoteSummary(path: path, title: target, preview: "", modified: Date(), folder: folder)
-        }
-        return nil
-    }
-
-    /// A note at `path`: the list's entry, else one read from its file name.
-    func summary(at path: String) -> NoteSummary {
-        notes.first { $0.path == path } ?? vault.summary(of: path)
-            ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-    }
-
     /// The `.canvas` or `.base` file a link names: by vault path, else by file name.
     func filePath(_ target: String) -> String? {
         if exists(target) { return target }

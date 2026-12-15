@@ -199,7 +199,8 @@ extension Vault {
     func memberFolders(ofType tag: String, among paths: [String], limit: Int = 3) -> [(folder: String, count: Int)] {
         let folded = NoteType.fold(tag)
         var counts: [String: Int] = [:]
-        for (path, tags) in frontmatterTags(of: paths) where tags.contains(folded) {
+        let paths = Set(paths)
+        for (path, tags) in memberTags() where paths.contains(path) && tags.contains(folded) {
             counts[(path as NSString).deletingLastPathComponent, default: 0] += 1
         }
         return counts

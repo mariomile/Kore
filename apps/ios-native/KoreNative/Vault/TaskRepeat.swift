@@ -139,6 +139,28 @@ enum TaskRepeats {
         guard let rule = parse(content) else { return nil }
         return "+ [ ] " + nextContent(content, rule: rule, today: today)
     }
+
+    /// The edit that adds the next occurrence of every `@repeat` task ticked
+    /// between `previous` and `text`, at the end of the note after a blank
+    /// line; nil when none was (`nextOccurrenceAppends`, `appendBlock`). A
+    /// tick moves nothing, so a task is the same one while its offset and
+    /// words are. Every place that ticks a task applies it: the Tasks tab,
+    /// and the editors on iPhone and Mac.
+    static func occurrences(from previous: String, to text: String, today: String = TaskDates.iso.string(from: .now)) -> (range: NSRange, text: String)? {
+        guard previous != text, previous.range(of: "@repeat(", options: .caseInsensitive) != nil else { return nil }
+        let before = Dictionary(uniqueKeysWithValues: IndexedNote(path: "", source: previous, layout: .standard).tasks.map { ($0.offset, $0) })
+        let added = IndexedNote(path: "", source: text, layout: .standard).tasks.compactMap { task -> String? in
+            guard task.checked, let old = before[task.offset], !old.checked, old.raw.dropFirst(3) == task.raw.dropFirst(3) else { return nil }
+            return spawnLine(afterCompleting: task.raw, today: today)
+        }
+        guard !added.isEmpty else { return nil }
+        let ns = text as NSString
+        let first = ns.range(of: "\n").location
+        let newline = first != NSNotFound && first > 0 && ns.character(at: first - 1) == 13 ? "\r\n" : "\n"
+        var end = ns.length
+        while end > 0, Unit.isWhite(Int(ns.character(at: end - 1))) { end -= 1 }
+        return (NSRange(location: end, length: ns.length - end), added.map { newline + newline + $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined() + newline)
+    }
 }
 
 extension TaskItem {

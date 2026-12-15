@@ -1,58 +1,124 @@
 import Foundation
-import SQLite3
 
-/// Runs a parsed search query (`ParsedSearchQuery`) over Kore's index, as
-/// `packages/core/src/indexing/filtered-search.ts` does: the free text and
-/// quoted phrases go to full-text search, every other token becomes a
-/// predicate on `notes`, `tags`, `note_properties` and the `backlinks` view.
-extension SearchIndex {
-    private enum Arg { case text(String), int(Int64) }
-
-    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-
-    /// Folds `value` like the index does for paths: NFC, ASCII lower case.
-    private static func foldedPath(_ value: String) -> String {
-        String(value.precomposedStringWithCanonicalMapping.map { $0.isASCII ? Character($0.lowercased()) : $0 })
+/// Runs a search over the vault's index, as
+/// `packages/core/src/indexing/filtered-search.ts` does: words and quoted
+/// phrases go to full-text search (every word may be the start of one), every
+/// other token becomes a predicate on the notes, their tags, properties and
+/// links. A title that says the words comes before a body that does.
+extension Vault {
+    /// The notes `query` finds, best first.
+    func search(_ query: String, limit: Int = 20) -> [NoteSummary] {
+        let parsed = ParsedSearchQuery.parse(query)
+        while true {
+            if let found = search(parsed, limit: limit) { return found }
+        }
     }
 
-    /// Wraps `term` as an FTS5 string literal.
-    private static func literal(_ term: String) -> String {
-        "\"" + term.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    /// Nil when it was stopped (`VaultIndex.cancelSearch`).
+    func search(_ query: ParsedSearchQuery, limit: Int = 100) -> [NoteSummary]? {
+        guard !query.text.isEmpty || query.filtered else { return [] }
+        // A widget's note picker has no index: names and first lines do.
+        guard let index else { return Array(listNotes().filter { $0.matches(query.text) }.prefix(limit)) }
+        do {
+            return try index.search { db in
+                var search = VaultSearch(query, limit: limit)
+                return try search.run(in: db)
+            }
+        } catch {
+            print("[kore-native] search_failed \(error)")
+            return []
+        }
+    }
+}
+
+/// One search, worded for SQLite.
+private struct VaultSearch {
+    private let query: ParsedSearchQuery
+    private let limit: Int
+    private var values: [SQLite.Value] = []
+
+    init(_ query: ParsedSearchQuery, limit: Int) {
+        self.query = query
+        self.limit = limit
     }
 
-    /// Nil when the index failed (interrupted, no such table): the caller
-    /// falls back to the in-memory filter.
-    func filtered(_ parsed: ParsedSearchQuery, limit: Int = 100) -> [NoteSummary]? {
-        let filters = parsed.filters
-        var args: [Arg] = []
-        func bind(_ value: String) -> String { args.append(.text(value)); return "?\(args.count)" }
-        func bind(_ value: Int64) -> String { args.append(.int(value)); return "?\(args.count)" }
+    private mutating func bind(_ value: String) -> String { values.append(.text(value)); return "?\(values.count)" }
+    private mutating func bind(_ value: Int64) -> String { values.append(.int(value)); return "?\(values.count)" }
 
+    mutating func run(in db: SQLite) throws -> [NoteSummary] {
+        guard let conditions = try conditions(in: db) else { return [] }
+        let notes = "SELECT \(NoteSummary.columns), n.title_key FROM notes n WHERE \(conditions.joined(separator: " AND "))"
+        let terms = Self.terms(query.text), phrases = query.filters.phrases
+        guard let match = Self.joined([Self.match(terms), Self.match(phrases: phrases)], "AND") else {
+            // No words: what the filters leave, newest first.
+            return try db.rows("\(notes) ORDER BY n.mtime DESC, n.path LIMIT \(limit)", values) { NoteSummary($0) }
+        }
+        let body = Self.joined([Self.bodyMatch(terms), phrases.isEmpty ? nil : "body : (\(phrases.map(Self.quoted).joined(separator: " OR ")))"], "OR") ?? match
+        let titleText = query.text.isEmpty ? phrases.joined(separator: " ") : query.text
+        let matched = bind(match), matchedBody = bind(body), titleKey = bind(TextRules.fold(titleText))
+        let needles = Self.terms(titleText).map { term in
+            let key = TextRules.fold(term)
+            return "instr(' ' || f.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
+        }
+        let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
+        let found = try db.rows("""
+            WITH lexical AS MATERIALIZED (SELECT rowid AS id, path, bm25(search_fts, 0, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
+              body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
+              f AS (\(notes))
+            SELECT f.path, f.title, f.preview, f.mtime, f.is_pinned, lexical.id
+            FROM f LEFT JOIN lexical ON lexical.path = f.path LEFT JOIN body_hits ON body_hits.id = lexical.id
+            WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
+            ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2 ELSE 3 END,
+              CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
+              f.is_pinned DESC, f.mtime DESC, f.path
+            LIMIT \(limit)
+            """, values) { (note: NoteSummary($0), id: $0.int(5)) }
+
+        // The words around the match, for the rows shown alone: asked of
+        // every match, it would read each of their notes whole.
+        let ids = found.map(\.id).filter { $0 != 0 }
+        guard !ids.isEmpty else { return found.map(\.note) }
+        let snippets = try db.rows("""
+            SELECT rowid, snippet(search_fts, 2, char(1), '', '…', 16) FROM search_fts
+            WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
+            """, [.text(match)]) { ($0.int(0), $0.text(1)) }
+        let byID = Dictionary(uniqueKeysWithValues: snippets)
+        return found.map { note, id in
+            guard let snippet = byID[id], snippet.contains("\u{1}") else { return note }
+            var note = note
+            note.preview = Self.withoutTitle(snippet.replacingOccurrences(of: "\u{1}", with: ""), note.title)
+            return note
+        }
+    }
+
+    /// The body starts with the note's H1, already the row's title: the
+    /// snippet starts with new words.
+    private static func withoutTitle(_ snippet: String, _ title: String) -> String {
+        guard !title.isEmpty, snippet.hasPrefix(title) else { return snippet }
+        return String(snippet.dropFirst(title.count)).trimmingCharacters(in: .whitespaces)
+    }
+
+    // MARK: Filters
+
+    /// Nil when a link filter names no note: it matches nothing.
+    private mutating func conditions(in db: SQLite) throws -> [String]? {
+        let filters = query.filters
         var conditions = ["n.kind NOT IN ('template', 'tag')"]
 
-        // Link filters name a note; one that resolves to nothing matches nothing.
         if let target = filters.linksTo {
-            guard let path = resolve(target) else { return [] }
+            guard let path = try Self.note(named: target, in: db) else { return nil }
             conditions.append("EXISTS (SELECT 1 FROM backlinks b WHERE b.source_path = n.path AND b.target_path = \(bind(path)))")
         }
         if let source = filters.linkedFrom {
-            guard let path = resolve(source) else { return [] }
+            guard let path = try Self.note(named: source, in: db) else { return nil }
             conditions.append("EXISTS (SELECT 1 FROM backlinks b WHERE b.target_path = n.path AND b.source_path = \(bind(path)))")
         }
-
-        for tag in filters.tags {
-            conditions.append("EXISTS (SELECT 1 FROM tags t WHERE t.note_path = n.path AND \(tagMatch("t.tag_key", tag, bind)))")
-        }
-        for tag in filters.excludedTags {
-            conditions.append("NOT EXISTS (SELECT 1 FROM tags t WHERE t.note_path = n.path AND \(tagMatch("t.tag_key", tag, bind)))")
-        }
+        for tag in filters.tags { conditions.append("EXISTS \(carrying(tag))") }
+        for tag in filters.excludedTags { conditions.append("NOT EXISTS \(carrying(tag))") }
         if filters.dailyOnly { conditions.append("n.daily_date IS NOT NULL") }
         if filters.pinnedOnly { conditions.append("n.is_pinned = 1") }
-
-        // The index stores seconds or milliseconds; compare in milliseconds.
-        let modified = "(CASE WHEN n.mtime > 100000000000 THEN n.mtime ELSE n.mtime * 1000 END)"
-        if let after = filters.updatedAfter { conditions.append("\(modified) >= \(bind(Int64(after.timeIntervalSince1970 * 1000)))") }
-        if let before = filters.updatedBefore { conditions.append("\(modified) < \(bind(Int64(before.timeIntervalSince1970 * 1000)))") }
+        if let after = filters.updatedAfter { conditions.append("n.mtime >= \(bind(Int64(after.timeIntervalSince1970 * 1000)))") }
+        if let before = filters.updatedBefore { conditions.append("n.mtime < \(bind(Int64(before.timeIntervalSince1970 * 1000)))") }
 
         for property in filters.properties {
             guard let value = property.value else {
@@ -71,138 +137,73 @@ extension SearchIndex {
         }
 
         let fileName = "replace(n.path_key, rtrim(n.path_key, replace(n.path_key, '/', '')), '')"
-        for path in filters.paths { conditions.append("instr(n.path_key, \(bind(Self.foldedPath(path)))) > 0") }
-        for path in filters.excludedPaths { conditions.append("instr(n.path_key, \(bind(Self.foldedPath(path)))) = 0") }
-        for file in filters.files { conditions.append("instr(\(fileName), \(bind(Self.foldedPath(file)))) > 0") }
-        for file in filters.excludedFiles { conditions.append("instr(\(fileName), \(bind(Self.foldedPath(file)))) = 0") }
+        for path in filters.paths { conditions.append("instr(n.path_key, \(bind(TextRules.foldPath(path)))) > 0") }
+        for path in filters.excludedPaths { conditions.append("instr(n.path_key, \(bind(TextRules.foldPath(path)))) = 0") }
+        for file in filters.files { conditions.append("instr(\(fileName), \(bind(TextRules.foldPath(file)))) > 0") }
+        for file in filters.excludedFiles { conditions.append("instr(\(fileName), \(bind(TextRules.foldPath(file)))) = 0") }
 
-        // Exclusions: notes whose title or body holds the word (as a prefix) or phrase.
-        let excluded = filters.excludedTerms.filter(ParsedSearchQuery.isTokenizable).map { Self.literal($0) + "*" }
-            + filters.excludedPhrases.map(Self.literal)
+        if let phrases = Self.match(phrases: filters.phrases) {
+            conditions.append("n.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind(phrases)))")
+        }
+        let excluded = filters.excludedTerms.filter(ParsedSearchQuery.isTokenizable).map { Self.quoted($0) + "*" }
+            + filters.excludedPhrases.filter(ParsedSearchQuery.isTokenizable).map(Self.quoted)
         if !excluded.isEmpty {
             let any = excluded.joined(separator: " OR ")
-            conditions.append("n.path NOT IN (SELECT path FROM search_fts WHERE search_fts MATCH \(bind("title : (\(any)) OR body : (\(any))")))")
+            conditions.append("n.id NOT IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind("title : (\(any)) OR body : (\(any))")))")
         }
-
-        var match = [Self.matchExpression(parsed.text)].compactMap { $0 }
-        if !filters.phrases.isEmpty {
-            match.append(filters.phrases.map { "(title : \(Self.literal($0)) OR body : \(Self.literal($0)))" }.joined(separator: " AND "))
-        }
-
-        let sql: String
-        if match.isEmpty {
-            // No words: the filtered list, newest first.
-            sql = "SELECT n.path, n.title, n.preview, n.mtime, n.is_pinned FROM notes n WHERE \(conditions.joined(separator: " AND ")) ORDER BY n.mtime DESC, n.path LIMIT \(limit)"
-        } else {
-            let expression = match.count == 1 ? match[0] : match.map { "(\($0))" }.joined(separator: " AND ")
-            sql = """
-                SELECT f.path, n.title, snippet(search_fts, 2, '', '', '…', 16), n.mtime, n.is_pinned
-                FROM search_fts f JOIN notes n ON n.path = f.path
-                WHERE search_fts MATCH \(bind(expression)) AND rank MATCH 'bm25(0.0, 8.0, 1.0)' AND \(conditions.joined(separator: " AND "))
-                ORDER BY rank LIMIT \(limit)
-                """
-        }
-
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        for (index, arg) in args.enumerated() {
-            switch arg {
-            case .text(let value): sqlite3_bind_text(stmt, Int32(index + 1), value, -1, Self.transient)
-            case .int(let value): sqlite3_bind_int64(stmt, Int32(index + 1), value)
-            }
-        }
-        var notes: [NoteSummary] = []
-        while true {
-            let step = sqlite3_step(stmt)
-            if step == SQLITE_DONE { return notes }
-            guard step == SQLITE_ROW else { return nil }
-            let path = String(cString: sqlite3_column_text(stmt, 0))
-            let title = String(cString: sqlite3_column_text(stmt, 1))
-            let preview = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-            let raw = Double(sqlite3_column_int64(stmt, 3))
-            notes.append(NoteSummary(
-                path: path,
-                title: title,
-                preview: match.isEmpty ? preview : Self.preview(preview, title: title),
-                modified: Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw),
-                folder: (path as NSString).deletingLastPathComponent,
-                pinned: sqlite3_column_int(stmt, 4) != 0
-            ))
-        }
+        return conditions
     }
 
-    /// The tag itself or one nested under it (`type` also finds `type/person`):
-    /// every `type/…` key sorts between `type/` and `type0`.
-    private func tagMatch(_ column: String, _ tag: String, _ bind: (String) -> String) -> String {
-        "(\(column) = \(bind(tag)) OR (\(column) >= \(bind(tag + "/")) AND \(column) < \(bind(tag + "0"))))"
+    /// The tag itself or one nested under it: every `type/…` key sorts
+    /// between `type/` and `type0`.
+    private mutating func carrying(_ tag: String) -> String {
+        "(SELECT 1 FROM tags t WHERE t.note_path = n.path AND (t.tag_key = \(bind(tag)) OR (t.tag_key >= \(bind(tag + "/")) AND t.tag_key < \(bind(tag + "0")))))"
     }
 
-    /// The note a `links:` or `linked-from:` target names: a title, an
-    /// alias, a file name or a day, folded like the index's note keys.
-    private func resolve(_ target: String) -> String? {
-        let key = target.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        var stmt: OpaquePointer?
-        guard !key.isEmpty, sqlite3_prepare_v2(db, "SELECT note_path FROM note_keys WHERE key = ?1", -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, key, -1, Self.transient)
-        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
-        return String(cString: sqlite3_column_text(stmt, 0))
+    private static func note(named target: String, in db: SQLite) throws -> String? {
+        guard let key = NoteReference.wiki(target)?.key, !key.isEmpty else { return nil }
+        return try db.rows("SELECT note_path FROM note_keys WHERE key = ?", [.text(key)]) { $0.text(0) }.first
     }
-}
 
-extension VaultStore {
-    /// The same filters over the notes in memory, for a vault without an
-    /// index. Words match a note's title, opening lines and folder; a
-    /// `prop:` filter needs the index and matches nothing here.
-    func filteredWithoutIndex(_ parsed: ParsedSearchQuery) async -> [NoteSummary] {
-        let f = parsed.filters
-        guard f.properties.isEmpty else { return [] }
-        let vault = self.vault, layout = daily
+    // MARK: Words (search-query.ts)
 
-        var tagged: [String: Set<String>] = [:]
-        if !f.tags.isEmpty || !f.excludedTags.isEmpty {
-            let raw = await Task.detached(priority: .userInitiated) { vault.tagPaths() }.value
-            tagged = Dictionary(raw.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $0.union($1) })
-        }
-        func carrying(_ tag: String) -> Set<String> {
-            tagged.filter { $0.key == tag || $0.key.hasPrefix(tag + "/") }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        }
+    /// The words full-text search can see, or all of them when it sees none.
+    private static func terms(_ text: String) -> [String] {
+        let terms = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let seen = terms.filter(ParsedSearchQuery.isTokenizable)
+        return seen.isEmpty ? terms : seen
+    }
 
-        func note(named target: String) -> NoteSummary? {
-            notes.first { $0.title.caseInsensitiveCompare(target) == .orderedSame || (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.caseInsensitiveCompare(target) == .orderedSame }
-        }
-        var linkedTo: Set<String>?, linkedFrom: Set<String>?
-        if let target = f.linksTo {
-            guard let found = note(named: target) else { return [] }
-            linkedTo = Set(await backlinks(to: found).map(\.note.path))
-        }
-        if let source = f.linkedFrom {
-            guard let found = note(named: source) else { return [] }
-            let path = found.path
-            linkedFrom = await Task.detached(priority: .userInitiated) { vault.outgoingLinks(of: path) }.value
-        }
+    private static func quoted(_ term: String) -> String { "\"" + term.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
 
-        let words = parsed.text.split(separator: " ").map(String.init)
-        let required = f.tags.map(carrying), banned = f.excludedTags.map(carrying)
-        return notes.filter { note in
-            let path = note.path.lowercased(), name = (path as NSString).lastPathComponent
-            return words.allSatisfy { note.matches($0) }
-                && f.phrases.allSatisfy { note.matches($0) }
-                && !f.excludedTerms.contains { note.matches($0) }
-                && !f.excludedPhrases.contains { note.matches($0) }
-                && required.allSatisfy { $0.contains(note.path) }
-                && !banned.contains { $0.contains(note.path) }
-                && (!f.dailyOnly || TaskDates.daily(note.path, layout: layout) != nil)
-                && (!f.pinnedOnly || note.pinned)
-                && (linkedTo.map { $0.contains(note.path) } ?? true)
-                && (linkedFrom.map { $0.contains(note.path) } ?? true)
-                && (f.updatedAfter.map { note.modified >= $0 } ?? true)
-                && (f.updatedBefore.map { note.modified < $0 } ?? true)
-                && f.paths.allSatisfy { path.contains($0.lowercased()) }
-                && !f.excludedPaths.contains { path.contains($0.lowercased()) }
-                && f.files.allSatisfy { name.contains($0.lowercased()) }
-                && !f.excludedFiles.contains { name.contains($0.lowercased()) }
+    private static func match(_ terms: [String]) -> String? {
+        if terms.isEmpty { return nil }
+        guard terms.contains(where: ParsedSearchQuery.isTokenizable) else { return terms.map(quoted).joined(separator: " ") }
+        return terms.map { "(title : \(quoted($0))* OR body : \(quoted($0))*)" }.joined(separator: " AND ")
+    }
+
+    private static func bodyMatch(_ terms: [String]) -> String? {
+        if terms.isEmpty { return nil }
+        guard terms.contains(where: ParsedSearchQuery.isTokenizable) else { return "body : (\(terms.map(quoted).joined(separator: " ")))" }
+        return "body : (\(terms.map { quoted($0) + "*" }.joined(separator: " OR ")))"
+    }
+
+    private static func match(phrases: [String]) -> String? {
+        phrases.isEmpty ? nil : phrases.map { "(title : \(quoted($0)) OR body : \(quoted($0)))" }.joined(separator: " AND ")
+    }
+
+    private static func joined(_ parts: [String?], _ operation: String) -> String? {
+        let parts = parts.compactMap { $0 }
+        return parts.count < 2 ? parts.first : parts.map { "(\($0))" }.joined(separator: " \(operation) ")
+    }
+
+    /// Thai, Japanese, Chinese, Korean and their neighbours write no spaces
+    /// between words, so a title is searched anywhere in it.
+    private static func isUnsegmented(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1100...0x11FF, 0x1780...0x17FF, 0x3005...0x3007, 0x3040...0x30FF, 0x3130...0x318F,
+             0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true
+        default: false
         }
     }
 }

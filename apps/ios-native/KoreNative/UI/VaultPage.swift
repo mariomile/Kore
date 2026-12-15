@@ -34,7 +34,6 @@ struct VaultStoredGroup: View {
             KoreSection {
                 KoreValueRow(title: "Notes", value: "\(store.notes.count)")
                 KoreValueRow(title: "Stored in", value: entry?.storageLabel ?? "")
-                KoreValueRow(title: "List from", value: store.source == .index ? "Kore index" : "Folder walk")
             }
 
             if let icloud = session.icloud { ICloudSection(icloud: icloud) }

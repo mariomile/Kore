@@ -358,7 +358,7 @@ struct NoteListScreen: View {
         // Typing `#` offers the vault's tags, so they are read when it starts.
         .task(id: ParsedSearchQuery.pendingTag(in: query) != nil) {
             guard ParsedSearchQuery.pendingTag(in: query) != nil else { return }
-            tagFacets = await store.tags() ?? []
+            tagFacets = await store.tags()
         }
         .task(id: linkedTo?.path) { await loadLinked() }
         .task(id: linkedBy?.path) {
@@ -1109,7 +1109,7 @@ struct NoteListScreen: View {
         }
         switch show {
         case .noType: notes = notes.filter { store.types(of: $0.path).isEmpty }
-        case .type(let key): notes = notes.filter { store.noteTags[$0.path]?.contains(key) == true }
+        case .type(let key): notes = notes.filter { store.isMember($0.path, of: key) }
         default: break
         }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
@@ -1500,7 +1500,7 @@ struct TagPicker: View {
                 if tags == nil { ProgressView() }
                 else if tags?.isEmpty == true { EmptyState(title: "No tags yet", icon: "Hash", message: "Add #tags to your notes to filter by them.") }
             }
-            .task { tags = await store.tags() ?? [] }
+            .task { tags = await store.tags() }
     }
 }
 
@@ -1517,7 +1517,7 @@ struct AddTagSheet: View {
         FilterPicker(title: "Add tag", icon: "Hash", items: offered.map { .init(value: $0.tag, count: $0.count) }, selected: nil, create: add) { value in
             if let value { add(value) }
         }
-        .task { tags = await store.tags() ?? [] }
+        .task { tags = await store.tags() }
     }
 
     private func add(_ tag: String) {

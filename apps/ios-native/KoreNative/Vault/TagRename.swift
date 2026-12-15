@@ -439,7 +439,7 @@ extension Vault {
         for file in files() where file.kind == .base {
             if let text = try? read(file.path), text.lowercased().contains(needle) { bases.append((file.path, text)) }
         }
-        let used = (tags(members: false) ?? []).map(\.tag)
+        let used = tags(members: false).map(\.tag)
         return TagRename.plan(rename, notes: notes, definitions: types.map { ($0.key, $0.path) }, tags: used, bases: bases)
     }
 

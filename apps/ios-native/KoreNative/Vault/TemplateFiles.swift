@@ -79,14 +79,13 @@ extension NoteTemplates {
     /// The vault's trash (recoverable from there, as Kore's delete is).
     @discardableResult
     static func trash(_ path: String, in vault: Vault) throws -> String {
-        defer { Vault.wrote(vault.url(for: path)) }
-        return try vault.trash(path)
+        try vault.trash(path)
     }
 
     /// `source` with the title it authors set to `title`, or nil when there
     /// is nothing to change.
     static func retitled(_ source: String, to title: String, fileName: String) -> String? {
-        let summary = NoteText.summarize(source, fileName: fileName)
+        let summary = NoteText.summarize(source, path: fileName + ".md")
         if let heading = summary.heading, heading == summary.title {
             guard heading != title else { return nil }
             return replacingFirstHeading(in: source, with: title)

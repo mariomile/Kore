@@ -67,6 +67,9 @@ struct DailyLayout: Sendable {
         file[vaultKey] = ["folder": found.folder, "format": found.format, "detected": true] as [String: Any]
         do {
             try write(file, root: root)
+            // Not from here: sync hears of writes on the main thread, which
+            // may be waiting for this very answer.
+            DispatchQueue.global().async { Vault.wrote(url(root)) }
         } catch {
             print("[kore-native] daily_setup_not_saved \(error.localizedDescription)")
         }
@@ -125,12 +128,12 @@ struct DailyLayout: Sendable {
             file[vaultKey] = nil
         }
         try write(file, root: root)
+        Vault.wrote(url(root))
     }
 
     private static func write(_ file: [String: Any], root: URL) throws {
         let data = try JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try (data + Data("\n".utf8)).write(to: url(root), options: .atomic)
-        Vault.wrote(url(root))
     }
 
     private static func url(_ root: URL) -> URL { root.appendingPathComponent(".kore.json") }

@@ -70,7 +70,10 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         file[fileKey] = next.map(\.json)
         let text = JSONText.stringify(file) + "\n"
         let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text { try text.write(to: url, atomically: true, encoding: .utf8) }
+        if (try? String(contentsOf: url, encoding: .utf8)) != text {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            Vault.wrote(url)
+        }
         return next
     }
 
@@ -90,13 +93,11 @@ struct VaultPin: Hashable, Identifiable, Sendable {
 // MARK: Types and pins on the store
 
 extension VaultStore {
-    /// Reads the types, every note's frontmatter tags and the pins. Cheap
-    /// enough to rerun after a sync: `tags/` is small and only note heads are read.
+    /// Reads the types, every note's member tags and the pins.
     func loadOrganization() async {
         let vault = self.vault
-        let paths = notes.map(\.path)
         let (types, tags, pins) = await Task.detached(priority: .userInitiated) {
-            (vault.noteTypes(), vault.frontmatterTags(of: paths), VaultPin.load(root: vault.root))
+            (vault.noteTypes(), vault.memberTags(), VaultPin.load(root: vault.root))
         }.value
         self.types = types
         noteTags = tags
@@ -105,14 +106,17 @@ extension VaultStore {
 
     func type(_ key: String) -> NoteType? { types.first { $0.key == key } }
 
-    /// The note's types: its typed frontmatter tags, in the order it lists them.
+    /// The note's types: its typed member tags, in the order it lists them.
     func types(of path: String) -> [NoteType] {
         (noteTags[path] ?? []).compactMap { key in types.first { $0.key == key } }
     }
 
-    /// Every note of a type, in the list's order.
-    func notes(ofType key: String) -> [NoteSummary] {
-        notes.filter { noteTags[$0.path]?.contains(key) == true }
+    /// Every note of a type or of one nested under it (`work` takes
+    /// `work/deep`), in the list's order.
+    func notes(ofType key: String) -> [NoteSummary] { notes.filter { isMember($0.path, of: key) } }
+
+    func isMember(_ path: String, of key: String) -> Bool {
+        noteTags[path]?.contains { $0 == key || $0.hasPrefix(key + "/") } == true
     }
 
     /// `notes(ofType:).count`, from one pass over the list for every type:
@@ -123,7 +127,7 @@ extension VaultStore {
         if let typeCounts { return typeCounts[key] ?? 0 }
         var counts: [String: Int] = [:]
         for note in notes {
-            for type in Set(noteTags[note.path] ?? []) { counts[type, default: 0] += 1 }
+            for type in Set((noteTags[note.path] ?? []).flatMap(TagCount.prefixes)) { counts[type, default: 0] += 1 }
         }
         typeCounts = counts
         return counts[key] ?? 0
@@ -133,13 +137,6 @@ extension VaultStore {
     func type(homedIn folder: String) -> NoteType? {
         let wanted = NoteType.fold(folder)
         return types.first { $0.homeFolder.map(NoteType.fold) == wanted }
-    }
-
-    /// A saved note's tags may have changed: its row in the map follows.
-    func noteTagsChanged(path: String, text: String) {
-        let tags = Vault.typedTags(String(text.prefix(4096)))
-        if noteTags[path] != (tags.isEmpty ? nil : tags) { noteTags[path] = tags.isEmpty ? nil : tags }
-        if path.hasPrefix("tags/") { Task { await reloadTypes() } }
     }
 
     func reloadTypes() async {

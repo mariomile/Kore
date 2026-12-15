@@ -68,24 +68,6 @@ extension Vault {
         return found.sorted { $0.modified > $1.modified }
     }
 
-    /// The notes `path` links to, resolved the way Kore resolves `[[Name]]`:
-    /// by file name, or by vault path for `[[Folder/Name]]`.
-    func outgoingLinks(of path: String) -> Set<String> {
-        guard let text = try? read(path) else { return [] }
-        let pattern = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
-        let ns = text as NSString
-        let targets = Set(pattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            .map { ns.substring(with: $0.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased() })
-        guard !targets.isEmpty else { return [] }
-        var found = Set<String>()
-        for file in markdownPaths() where file.path != path {
-            let withoutExt = String(file.path.dropLast(3)).lowercased()
-            let stem = (withoutExt as NSString).lastPathComponent
-            if targets.contains(stem) || targets.contains(withoutExt) { found.insert(file.path) }
-        }
-        return found
-    }
-
     /// Makes `folder` (and its parents). Returns its vault path.
     func createFolder(_ name: String, in parent: String) throws -> String {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")

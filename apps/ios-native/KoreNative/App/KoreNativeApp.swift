@@ -154,7 +154,7 @@ struct KoreNativeApp: App {
                 .background(WindowBackground(revision: appearance.revision))
                 .preferredColorScheme(appearance.scheme)
                 .sheet(isPresented: $showPerf) {
-                    NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
+                    NavigationStack { PerfSheet(count: store.notes.count) }
                         .presentationDetents([.medium, .large])
                 }
                 .sheet(isPresented: $showCapture, onDismiss: {

@@ -35,10 +35,7 @@ extension Vault {
 
     /// The note a `[[name]]` resolves to, created at the vault's root when none does.
     private func ensureNote(_ name: String, body: String, wrote: inout [String]) throws -> String {
-        let key = name.lowercased()
-        if let hit = listNotes().notes.first(where: { $0.title.lowercased() == key || (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == key }) {
-            return hit.path
-        }
+        if let hit = resolve(link: name) { return hit }
         let path = try createNote(named: name, body: body)
         wrote.append(path)
         return path

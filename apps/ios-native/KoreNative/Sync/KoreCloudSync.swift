@@ -510,6 +510,7 @@ final class KoreCloudSync {
         settleFiles()
         guard fileEngine === files else { return }
         let touched = await files.takeTouched()
+        store.vault.index?.wrote(touched)
         if !touched.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched) }
     }
 

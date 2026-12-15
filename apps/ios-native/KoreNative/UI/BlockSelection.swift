@@ -45,6 +45,7 @@ enum BlockKind: Hashable {
     func moveBranches(_ ranges: [NSRange], to note: NoteSummary)
     /// The text changed under the editor: restyle, save, refresh.
     func blocksEdited()
+    func setDone(_ box: NSRange, in view: UITextView) -> Bool
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)
@@ -243,8 +244,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if let box = lineText.range(of: #"^\s*[-*+] \[([ xX])\] "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
-            let done = text.substring(with: mark) != " "
-            view.edit(mark, done ? " " : "x")
+            let done = editor.setDone(mark, in: view)
             view.animateTick(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()

@@ -238,7 +238,7 @@ extension VaultTools {
         var moved: [String] = []
         // A renamed key takes each note's stored value along, one more change to undo per note.
         if !resolved.renames.isEmpty {
-            for note in vault.listNotes().notes where note.path != path && !hidden(note.path) {
+            for note in vault.listNotes() where note.path != path && !hidden(note.path) {
                 guard let before = try? vault.read(note.path), let after = TagToolRules.moving(before, renames: resolved.renames), after != before else { continue }
                 _ = try vault.save(after, to: note.path, base: before)
                 changes.append(change(note.path, before: before))

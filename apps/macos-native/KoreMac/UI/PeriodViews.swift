@@ -111,6 +111,25 @@ struct MacWeekHeader: View {
 /// it holds, from the files: the daily note's first lines, tasks done there,
 /// open tasks due that day, notes made that day. Click a tile (or pinch open
 /// over it) to read that day; Esc or pinch open elsewhere goes back.
+/// The month over the day page, on its own so that zooming out never makes
+/// the page (and its editor) draw again: only this view reads `showsMonth`.
+struct MonthOverlay: View {
+    let day: Date
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        ZStack {
+            if session.showsMonth {
+                MonthZoom(origin: day) { session.showsMonth = false }
+                    .compositingGroup()
+                    // Tauri's kore-month-zoom-in: the month grows out of the day, 1.12 to 1.
+                    .transition(.scale(scale: 1.12).combined(with: .opacity))
+            }
+        }
+        .animation(MacTokens.swift, value: session.showsMonth)
+    }
+}
+
 struct MonthZoom: View {
     let origin: Date
     let close: () -> Void
@@ -122,10 +141,17 @@ struct MonthZoom: View {
     init(origin: Date, close: @escaping () -> Void) {
         self.origin = origin
         self.close = close
-        _month = State(initialValue: Calendar.current.dateInterval(of: .month, for: origin)?.start ?? origin)
+        let month = Calendar.current.dateInterval(of: .month, for: origin)?.start ?? origin
+        _month = State(initialValue: month)
+        // The month seen last time shows at once; the fresh read only
+        // replaces it when something changed, so the grid never pops while
+        // it zooms in.
+        _digests = State(initialValue: Self.cache[month] ?? [:])
     }
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 7)
+    /// The last digests of each month opened this session.
+    @MainActor private static var cache: [Date: [Date: DayDigest]] = [:]
+
 
     var body: some View {
         let calendar = DateDisplay.calendar
@@ -142,12 +168,12 @@ struct MonthZoom: View {
                 Spacer()
                 PeriodPill(label: thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))),
                            labelHelp: "Jump to this month", labelDisabled: thisMonth,
-                           onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month },
+                           onLabel: { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month; digests = Self.cache[month] ?? [:] },
                            previousHelp: "Previous month", nextHelp: "Next month",
                            onPrevious: { step(-1) }, onNext: { step(1) })
             }
             .padding(.bottom, MacTokens.space5)
-            LazyVGrid(columns: columns, spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space2) {
                 ForEach(weekdays, id: \.self) { weekday in
                     Text(weekday).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textMuted)
                         .lineLimit(1).fixedSize()
@@ -155,11 +181,14 @@ struct MonthZoom: View {
                 }
             }
             .padding(.bottom, MacTokens.space2)
-            GeometryReader { geo in
-                let rowHeight = max(52, (geo.size.height - CGFloat(weeks.count - 1) * MacTokens.space2) / CGFloat(max(1, weeks.count)))
-                LazyVGrid(columns: columns, spacing: MacTokens.space2) {
-                    ForEach(weeks.flatMap { $0 }, id: \.self) { day in
-                        tile(day).frame(height: rowHeight)
+            // Six plain rows that share the height: no lazy grid to measure
+            // while the month zooms in.
+            VStack(spacing: MacTokens.space2) {
+                ForEach(weeks, id: \.first) { week in
+                    HStack(spacing: MacTokens.space2) {
+                        ForEach(week, id: \.self) { day in
+                            tile(day).frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+                        }
                     }
                 }
             }
@@ -198,6 +227,7 @@ struct MonthZoom: View {
 
     private func step(_ delta: Int) {
         month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month
+        digests = Self.cache[month] ?? [:]
     }
 
     private func tile(_ day: Date) -> some View {
@@ -221,23 +251,42 @@ struct MonthZoom: View {
         let days = MonthGrid.weeks(of: month, calendar: DateDisplay.calendar).flatMap { $0 }
         if store.tasks == nil { await store.loadTasks() }
         let vault = store.vault, layout = store.daily, tasks = store.tasks ?? [], notes = store.notes
-        digests = await Task.detached(priority: .userInitiated) {
+        let month = self.month
+        let fresh = await Task.detached(priority: .userInitiated) {
             vault.dayDigests(days, layout: layout, openTasks: tasks, notes: notes)
         }.value
+        Self.cache[month] = fresh
+        if fresh != digests, month == self.month { digests = fresh }
     }
 }
 
 private struct DayTile: View {
+    /// Built once: a formatter per tile per draw was most of the grid's cost.
+    private static let monthName: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.setLocalizedDateFormatFromTemplate("MMM")
+        return f
+    }()
+    private static let longDay: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
+        return f
+    }()
+
     private func dayLabel(withMonth: Bool, number: Int, isToday: Bool) -> some View {
         HStack(spacing: 4) {
             Text("\(number)").font(MacTokens.font(MacTokens.textSm, .semibold)).monospacedDigit()
                 .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
+                .fixedSize()
             if withMonth {
-                Text(day.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))))
+                // A narrow tile drops the month name rather than wrap.
+                Text(Self.monthName.string(from: day))
                     .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                    .truncationMode(.tail)
             }
         }
-        .lineLimit(1).fixedSize()
+        .lineLimit(1)
     }
 
     let day: Date
@@ -254,10 +303,7 @@ private struct DayTile: View {
         let marks = Self.marks(digest)
         Button(action: open) {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                ViewThatFits(in: .horizontal) {
-                    dayLabel(withMonth: number == 1 || !inMonth, number: number, isToday: isToday)
-                    dayLabel(withMonth: false, number: number, isToday: isToday)
-                }
+                dayLabel(withMonth: number == 1 || !inMonth, number: number, isToday: isToday)
                 if let preview = digest?.preview, !preview.isEmpty {
                     Text(preview).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                         .lineLimit(marks.isEmpty ? 3 : 2).multilineTextAlignment(.leading)
@@ -297,7 +343,7 @@ private struct DayTile: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .help(Self.longDay.string(from: day))
     }
 
     static func marks(_ digest: DayDigest?) -> [(icon: String, text: String)] {

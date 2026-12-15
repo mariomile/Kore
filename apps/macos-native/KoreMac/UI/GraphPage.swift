@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The vault as a map (Tauri's graph-map-screen.tsx): every note a dot in
@@ -12,11 +13,15 @@ struct GraphPage: View {
     @AppStorage("kore.mac.graphDaily") private var daily = false
     @State private var highlight = ""
     @State private var map: GraphMap?
+    /// Where each note is, in layout units; moves while the map settles.
+    @State private var points: [CGPoint] = []
+    @State private var settling = false
+    @State private var view = GraphViewport()
     @State private var hovered: Int?
-    @State private var offset: CGSize = .zero
-    @State private var dragStart: CGSize = .zero
-    @State private var zoom: CGFloat = 1
-    @State private var zoomStart: CGFloat = 1
+    @State private var dragFrom: CGPoint?
+    @State private var pinchFrom: GraphViewport?
+    @State private var size: CGSize = .zero
+    @State private var paint = GraphPaint()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,15 +32,16 @@ struct GraphPage: View {
                 .frame(height: 56)
                 .clipped()
             GeometryReader { geo in
-                canvas(in: geo.size)
+                canvas
+                    .onAppear { size = geo.size }
+                    .onChange(of: geo.size) { _, new in
+                        size = new
+                        if !view.touched { view.fit(points, in: new) }
+                    }
             }
+            .clipped()
         }
-        .task(id: "\(store.revision)-\(daily)-\(store.notes.count)") {
-            let notes = store.notes.filter { daily || store.daily.date(of: $0.path) == nil }
-            let tags = store.noteTags
-            let vault = store.vault
-            map = await Task.detached(priority: .userInitiated) { GraphMap.build(notes: notes, tags: tags, vault: vault) }.value
-        }
+        .task(id: "\(store.revision)-\(daily)-\(store.notes.count)") { await load() }
     }
 
     private var header: some View {
@@ -67,50 +73,347 @@ struct GraphPage: View {
         }
     }
 
+    // MARK: Layout
+
+    /// Reads the links, then lets the map settle where you can see it, as
+    /// Tauri's does: the force layout runs off the main thread and hands a
+    /// frame over about thirty times a second, the view fitting the map
+    /// until you pan or zoom.
+    private func load() async {
+        let notes = store.notes.filter { daily || store.daily.date(of: $0.path) == nil }
+        let tags = store.noteTags, vault = store.vault, layout = store.daily
+        var built = await Task.detached(priority: .userInitiated) {
+            GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
+        }.value
+        for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
+        let radii = built.incoming.map(GraphReadability.radius)
+        let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
+        paint = GraphPaint(map: built)
+        map = built
+        hovered = nil
+        view = GraphViewport()
+        points = Self.points(start)
+        view.fit(points, in: size)
+        settling = true
+        let frames = AsyncStream<[CGPoint]> { out in
+            let work = Task.detached(priority: .userInitiated) {
+                var force = start
+                var shown = Date()
+                while !force.settled && !Task.isCancelled {
+                    force.tick()
+                    if Date().timeIntervalSince(shown) > 1.0 / 30 {
+                        out.yield(Self.points(force))
+                        shown = Date()
+                    }
+                }
+                out.yield(Self.points(force))
+                out.finish()
+            }
+            out.onTermination = { _ in work.cancel() }
+        }
+        for await frame in frames {
+            points = frame
+            if !view.touched { view.fit(frame, in: size) }
+        }
+        settling = false
+    }
+
+    nonisolated private static func points(_ force: ForceLayout) -> [CGPoint] {
+        zip(force.x, force.y).map { CGPoint(x: $0, y: $1) }
+    }
+
     // MARK: Drawing
 
-    @ViewBuilder private func canvas(in size: CGSize) -> some View {
-        if let map {
-            let fit = fitting(map, in: size)
+    @ViewBuilder private var canvas: some View {
+        if let map, points.count == map.nodes.count {
             let query = highlight.trimmingCharacters(in: .whitespaces).lowercased()
-            Canvas { context, _ in
-                GraphDrawing.draw(map, in: &context, place: { place($0, fit) }, zoom: zoom, hovered: hovered, query: query)
+            let state = GraphPaint.State(points: points, view: view, hovered: hovered, query: query)
+            Canvas { context, canvasSize in
+                paint.draw(state, in: &context, size: canvasSize)
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                if case .active(let at) = phase { hovered = nearest(map, to: at, fit) } else { hovered = nil }
+                if case .active(let at) = phase { hovered = paint.hit(at, points: points, view: view) } else { hovered = nil }
             }
+            .onTapGesture(count: 2) { withAnimation(MacTokens.swift) { view.touched = false; view.fit(points, in: size) } }
             .onTapGesture { at in
-                if let i = nearest(map, to: at, fit) { session.go(.note(map.nodes[i].path)) }
+                if let i = paint.hit(at, points: points, view: view) { session.go(.note(map.nodes[i].path)) }
             }
             .gesture(DragGesture(minimumDistance: 3)
-                .onChanged { offset = CGSize(width: dragStart.width + $0.translation.width, height: dragStart.height + $0.translation.height) }
-                .onEnded { _ in dragStart = offset })
+                .onChanged { drag in
+                    let from = dragFrom ?? view.offset
+                    dragFrom = from
+                    view.offset = CGPoint(x: from.x + drag.translation.width, y: from.y + drag.translation.height)
+                    view.touched = true
+                }
+                .onEnded { _ in dragFrom = nil })
             .gesture(MagnifyGesture()
-                .onChanged { zoom = min(6, max(0.3, zoomStart * $0.magnification)) }
-                .onEnded { _ in zoomStart = zoom })
-            .onTapGesture(count: 2) { withAnimation(MacTokens.swift) { zoom = 1; zoomStart = 1; offset = .zero; dragStart = .zero } }
+                .onChanged { pinch in
+                    let from = pinchFrom ?? view
+                    pinchFrom = from
+                    view = from.zoomed(by: pinch.magnification, about: pinch.startLocation)
+                }
+                .onEnded { _ in pinchFrom = nil })
+            // Two fingers pan, ⌘ with the wheel zooms about the pointer (Tauri's map).
+            .background(ScrollWheel { delta, at, zooms in
+                if zooms {
+                    view = view.zoomed(by: exp(delta.height / 200), about: at)
+                } else {
+                    view.offset.x += delta.width
+                    view.offset.y += delta.height
+                    view.touched = true
+                }
+            })
+            .overlay(alignment: .bottomTrailing) {
+                RoundIconButton(icon: "Locate", help: "Fit the whole map  double-click") {
+                    withAnimation(MacTokens.swift) { view.touched = false; view.fit(points, in: size) }
+                }
+                .padding(MacTokens.space4)
+            }
         } else {
             Color.clear
         }
     }
+}
 
-    /// The layout's unit square onto the canvas, with room for labels.
-    private struct Fit { let scale: CGFloat; let origin: CGPoint }
+/// Where the map sits on screen: a scale (points per layout unit) and the
+/// screen position of the layout's origin. `touched` once you pan or zoom,
+/// after which the settling map stops refitting under your hand.
+struct GraphViewport: Equatable {
+    var scale: CGFloat = 1
+    var offset: CGPoint = .zero
+    var minScale: CGFloat = 0.15
+    var touched = false
+    static let maxScale: CGFloat = 4
 
-    private func fitting(_ map: GraphMap, in size: CGSize) -> Fit {
-        // Room for the widest labels on the sides, a dot and a line on top and bottom.
-        let side = max(1, min(size.width - 200, size.height - 96))
-        let scale = side * zoom
-        return Fit(scale: scale, origin: CGPoint(x: size.width / 2 + offset.width, y: size.height / 2 + offset.height))
+    func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * scale + offset.x, y: p.y * scale + offset.y) }
+    func world(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - offset.x) / scale, y: (p.y - offset.y) / scale) }
+
+    /// Frames every note in 85% of the canvas, never closer than 1.4.
+    mutating func fit(_ points: [CGPoint], in size: CGSize) {
+        guard !points.isEmpty, size.width > 0, size.height > 0 else { return }
+        var minX = CGFloat.infinity, minY = CGFloat.infinity, maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
+        for p in points { minX = min(minX, p.x); maxX = max(maxX, p.x); minY = min(minY, p.y); maxY = max(maxY, p.y) }
+        let fitted = min(Self.maxScale, size.width * 0.85 / max(maxX - minX, 1), size.height * 0.85 / max(maxY - minY, 1), 1.4)
+        minScale = min(0.15, fitted)
+        scale = fitted
+        offset = CGPoint(x: size.width / 2 - (minX + maxX) / 2 * fitted, y: size.height / 2 - (minY + maxY) / 2 * fitted)
     }
 
-    private func place(_ p: CGPoint, _ fit: Fit) -> CGPoint {
-        CGPoint(x: fit.origin.x + (p.x - 0.5) * fit.scale, y: fit.origin.y + (p.y - 0.5) * fit.scale)
+    /// Zoomed by `factor` keeping the layout point under `at` where it is.
+    func zoomed(by factor: CGFloat, about at: CGPoint) -> GraphViewport {
+        var next = self
+        let anchor = world(at)
+        next.scale = min(Self.maxScale, max(minScale, scale * factor))
+        next.offset = CGPoint(x: at.x - anchor.x * next.scale, y: at.y - anchor.y * next.scale)
+        next.touched = true
+        return next
+    }
+}
+
+/// The full Graph's painter (Tauri's graph-map-canvas draw()): links under
+/// the notes, faint on a dense map; notes in their tag's colour, hubs on
+/// top; hovering lights a note's links and neighbours and lets the rest
+/// recede; names in screen space at one size, offered most-linked first and
+/// placed only where they clear the names already placed, so a dense map
+/// shows its hubs instead of ink soup, and zooming in reveals the rest.
+struct GraphPaint {
+    struct State {
+        let points: [CGPoint]
+        let view: GraphViewport
+        let hovered: Int?
+        let query: String
     }
 
-    private func nearest(_ map: GraphMap, to at: CGPoint, _ fit: Fit) -> Int? {
-        GraphDrawing.nearest(map, to: at) { place($0, fit) }
+    private(set) var radii: [CGFloat] = []
+    private var neighbours: [Set<Int>] = []
+    private var labelOrder: [Int] = []
+    private var always: Set<Int> = []
+    private var hubFrom = Int.max
+    private var inbound: [Int] = []
+    private var titles: [String] = []
+    private var lowered: [String] = []
+    private var colors: [Color] = []
+    private var isDaily: [Bool] = []
+    private var emphasis: [Bool] = []
+    private var edges: [(Int, Int)] = []
+    private var edgeAlpha = 1.0
+
+    init() {}
+
+    init(map: GraphMap) {
+        inbound = map.incoming
+        radii = inbound.map { CGFloat(GraphReadability.radius($0)) }
+        titles = map.nodes.map(\.title)
+        lowered = titles.map { $0.lowercased() }
+        isDaily = map.nodes.map(\.isDaily)
+        emphasis = map.nodes.map(\.emphasis)
+        colors = map.nodes.map { node in
+            node.tag.map { MacTokens.optionDot(OptionColor.hashed($0)) } ?? (node.isDaily ? MacTokens.textMuted : MacTokens.textSecondary)
+        }
+        edges = map.edges
+        neighbours = Array(repeating: [], count: map.nodes.count)
+        for (a, b) in map.edges { neighbours[a].insert(b); neighbours[b].insert(a) }
+        hubFrom = GraphReadability.hubThreshold(inbound)
+        labelOrder = inbound.indices.sorted { inbound[$0] > inbound[$1] }
+        always = Set(labelOrder.prefix(GraphReadability.alwaysLabeledHubs).filter { inbound[$0] > 0 })
+        edgeAlpha = GraphReadability.edgeAlpha(map.edges.count)
+    }
+
+    private func isHub(_ i: Int) -> Bool { inbound[i] >= hubFrom }
+
+    func hit(_ at: CGPoint, points: [CGPoint], view: GraphViewport) -> Int? {
+        let p = view.world(at)
+        let slop = 6 / view.scale
+        var best: (Int, CGFloat)?
+        for (i, q) in points.enumerated() {
+            let d = hypot(q.x - p.x, q.y - p.y)
+            if d <= radii[i] + slop, d < (best?.1 ?? .infinity) { best = (i, d) }
+        }
+        return best?.0
+    }
+
+    func draw(_ state: State, in context: inout GraphicsContext, size: CGSize) {
+        let view = state.view, points = state.points
+        let spot = state.hovered
+        let near = spot.map { neighbours[$0] }
+        let searching = !state.query.isEmpty
+        let match = { (i: Int) -> Bool in searching && lowered[i].contains(state.query) }
+        let screen = points.map(view.screen)
+        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
+
+        // Links: resting, receded, lit.
+        var base = Path(), receded = Path(), lit = Path()
+        for (a, b) in edges {
+            let p = screen[a], q = screen[b]
+            guard visible.contains(p) || visible.contains(q) || CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y)).intersects(visible) else { continue }
+            if let spot {
+                if a == spot || b == spot { lit.move(to: p); lit.addLine(to: q) } else { receded.move(to: p); receded.addLine(to: q) }
+            } else if searching && !(match(a) && match(b)) {
+                receded.move(to: p); receded.addLine(to: q)
+            } else {
+                base.move(to: p); base.addLine(to: q)
+            }
+        }
+        context.stroke(base, with: .color(MacTokens.text.opacity(0.13 * edgeAlpha)), lineWidth: 1)
+        context.stroke(receded, with: .color(MacTokens.text.opacity(0.13 * (spot == nil ? 0.2 : 0.35) * edgeAlpha)), lineWidth: 1)
+        context.stroke(lit, with: .color(MacTokens.accent.opacity(0.9)), lineWidth: 1.6)
+
+        // Notes, ordinary ones first and hubs on top, each ringed in the
+        // surface so a cluster reads as separate dots.
+        func circle(_ i: Int) {
+            let p = screen[i]
+            let r = max(1.5, radii[i] * view.scale)
+            guard visible.contains(p) else { return }
+            let lit = i == spot || emphasis[i] || match(i)
+            let recede = (spot != nil && i != spot && !(near?.contains(i) ?? false)) || (searching && !match(i))
+            let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+            context.fill(dot, with: .color((lit ? MacTokens.accent : colors[i]).opacity(recede ? 0.3 : 1)))
+            if r > 3 { context.stroke(dot, with: .color(MacTokens.surface), lineWidth: 1) }
+        }
+        for i in screen.indices where !isHub(i) { circle(i) }
+        for i in screen.indices where isHub(i) { circle(i) }
+
+        // Names.
+        var placed = LabelIndex()
+        var tried = Set<Int>()
+        let labelAll = titles.count <= GraphReadability.labelAllBelow
+        func offer(_ i: Int, forced: Bool) {
+            guard tried.insert(i).inserted else { return }
+            let p = screen[i]
+            let r = radii[i] * view.scale
+            let spotlit = i == spot || emphasis[i]
+            let dimmed = spot != nil && !spotlit && !(near?.contains(i) ?? false)
+            let miss = searching && !match(i)
+            if !forced {
+                if dimmed || miss { return }
+                if !labelAll && !always.contains(i) && r < GraphReadability.labelMinScreenRadius { return }
+            }
+            guard p.x > -200, p.x < size.width + 200, p.y > -40, p.y < size.height + 40 else { return }
+            let strong = spotlit || isHub(i)
+            let font = MacTokens.font(strong ? 12 : 11, strong ? .semibold : .medium)
+            let ink = context.resolve(Text(titles[i]).font(font).foregroundStyle(strong ? MacTokens.text : MacTokens.textSecondary))
+            let measured = ink.measure(in: CGSize(width: 400, height: 40))
+            let w = min(measured.width, 400), h = measured.height
+            let below = CGRect(x: p.x - w / 2, y: p.y + r + 3, width: w, height: h)
+            let above = CGRect(x: p.x - w / 2, y: p.y - r - 3 - h, width: w, height: h)
+            let slots = below.maxY > size.height && above.minY >= 0 ? [above, below] : [below, above]
+            guard let rect = slots.first(where: { placed.fits($0) }) ?? (spotlit ? slots[0] : nil) else { return }
+            placed.add(rect)
+            // A halo in the canvas colour lifts the name off the links under it.
+            let halo = context.resolve(Text(titles[i]).font(font).foregroundStyle(MacTokens.surface))
+            var layer = context
+            layer.opacity = dimmed || miss ? 0.3 : 1
+            for (dx, dy) in [(-1.0, 0.0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                layer.draw(halo, in: rect.offsetBy(dx: dx, dy: dy))
+            }
+            layer.draw(ink, in: rect)
+        }
+        if let spot { offer(spot, forced: true) }
+        for i in emphasis.indices where emphasis[i] { offer(i, forced: true) }
+        if let near { for i in labelOrder where near.contains(i) { offer(i, forced: true) } }
+        if searching { for i in labelOrder where match(i) { offer(i, forced: spot == nil || (near?.contains(i) ?? false)) } }
+        for i in labelOrder { offer(i, forced: false) }
+    }
+}
+
+/// Screen-space label collisions in a grid of buckets (graph-readability's
+/// createLabelIndex): a name checks its few neighbours, not every name.
+private struct LabelIndex {
+    private var buckets: [Int: [CGRect]] = [:]
+    private let cell: CGFloat = 96
+
+    private func keys(_ r: CGRect) -> [Int] {
+        var out: [Int] = []
+        for cx in Int(floor(r.minX / cell))...Int(floor(r.maxX / cell)) {
+            for cy in Int(floor(r.minY / cell))...Int(floor(r.maxY / cell)) { out.append(cx &* 73_856_093 ^ cy &* 19_349_663) }
+        }
+        return out
+    }
+
+    func fits(_ r: CGRect) -> Bool {
+        let padded = r.insetBy(dx: -6, dy: -3)
+        return keys(padded).allSatisfy { key in !(buckets[key] ?? []).contains { $0.intersects(padded) } }
+    }
+
+    mutating func add(_ r: CGRect) {
+        for key in keys(r) { buckets[key, default: []].append(r) }
+    }
+}
+
+/// The scroll wheel over a view, as a local monitor so SwiftUI's own hover
+/// and clicks keep working: the delta, where the pointer is (in the view),
+/// and whether ⌘ is held (zoom rather than pan).
+struct ScrollWheel: NSViewRepresentable {
+    let action: (CGSize, CGPoint, Bool) -> Void
+
+    func makeNSView(context: Context) -> WheelView {
+        let view = WheelView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: WheelView, context: Context) { view.action = action }
+
+    final class WheelView: NSView {
+        var action: ((CGSize, CGPoint, Bool) -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, event.window === self.window else { return event }
+                let local = self.convert(event.locationInWindow, from: nil)
+                guard self.bounds.contains(local) else { return event }
+                // SwiftUI's y runs down; AppKit's up unless flipped.
+                let at = CGPoint(x: local.x, y: self.isFlipped ? local.y : self.bounds.height - local.y)
+                let zooms = event.modifierFlags.contains(.command)
+                self.action?(CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY), at, zooms)
+                return nil
+            }
+        }
     }
 }
 
@@ -171,6 +474,7 @@ struct GraphMap: Sendable {
         var degree = 0
         /// The local graph's centre note, ringed and named in full ink.
         var emphasis = false
+        var isDaily = false
         var position = CGPoint.zero
         var radius: CGFloat { 3.5 + min(4, CGFloat(degree).squareRoot() * 1.6) }
     }
@@ -180,6 +484,8 @@ struct GraphMap: Sendable {
     var links = 0
     /// How many notes link to each node (Insights' most linked).
     var incoming: [Int] = []
+    /// 2 for a pair that links both ways, keyed `a << 32 | b` for edge (a, b).
+    var weights: [Int64: Int] = [:]
 
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
     private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)"#)
@@ -222,63 +528,23 @@ struct GraphMap: Sendable {
         for (a, b) in edges { nodes[a].degree += 1; nodes[b].degree += 1 }
         var incoming = Array(repeating: 0, count: nodes.count)
         for pair in directed { incoming[Int(pair & 0xFFFF_FFFF)] += 1 }
+        var weights: [Int64: Int] = [:]
+        for (a, b) in edges where directed.contains(Int64(a) << 32 | Int64(b)) && directed.contains(Int64(b) << 32 | Int64(a)) {
+            weights[Int64(a) << 32 | Int64(b)] = 2
+        }
         if laysOut { layout(&nodes, edges) }
-        return GraphMap(nodes: nodes, edges: edges, links: directed.count, incoming: incoming)
+        return GraphMap(nodes: nodes, edges: edges, links: directed.count, incoming: incoming, weights: weights)
     }
 
-    /// Fruchterman–Reingold from a sunflower start, in the unit square; a
-    /// big vault keeps the sunflower and only lets its links pull.
+    /// Tauri's force layout (ForceLayout) settled at once, then put in the
+    /// unit square: the rail's local graph draws from this.
     static func layout(_ nodes: inout [Node], _ edges: [(Int, Int)]) {
         let n = nodes.count
         guard n > 0 else { return }
-        let golden = CGFloat.pi * (3 - 5.0.squareRoot())
-        for i in 0..<n {
-            let r = (CGFloat(i) + 0.5).squareRoot() / CGFloat(n).squareRoot() * 0.5
-            let a = CGFloat(i) * golden
-            nodes[i].position = CGPoint(x: 0.5 + r * cos(a), y: 0.5 + r * sin(a))
-        }
-        guard n > 1 else { return }
-        let k = (1 / CGFloat(n)).squareRoot() * 0.9
-        let repel = n <= 900
-        let rounds = n <= 300 ? 300 : n <= 900 ? 120 : 60
-        var temperature: CGFloat = 0.1
-        var move = [CGPoint](repeating: .zero, count: n)
-        for _ in 0..<rounds {
-            for i in 0..<n { move[i] = .zero }
-            if repel {
-                for i in 0..<n {
-                    for j in (i + 1)..<n {
-                        var dx = nodes[i].position.x - nodes[j].position.x
-                        var dy = nodes[i].position.y - nodes[j].position.y
-                        var d = (dx * dx + dy * dy).squareRoot()
-                        if d < 1e-4 { dx = 1e-3; dy = 0; d = 1e-3 }
-                        let f = k * k / d
-                        move[i].x += dx / d * f; move[i].y += dy / d * f
-                        move[j].x -= dx / d * f; move[j].y -= dy / d * f
-                    }
-                }
-            }
-            for (a, b) in edges {
-                let dx = nodes[a].position.x - nodes[b].position.x
-                let dy = nodes[a].position.y - nodes[b].position.y
-                let d = max(1e-4, (dx * dx + dy * dy).squareRoot())
-                // A spring with a rest length twice the repulsion's reach, so
-                // linked notes sit apart enough to read both names (Tauri's map).
-                let f = (d - 2 * k) * 0.5
-                move[a].x -= dx / d * f; move[a].y -= dy / d * f
-                move[b].x += dx / d * f; move[b].y += dy / d * f
-            }
-            for i in 0..<n {
-                // A gentle pull to the centre keeps unlinked notes on the page.
-                move[i].x += (0.5 - nodes[i].position.x) * k * 0.6
-                move[i].y += (0.5 - nodes[i].position.y) * k * 0.6
-                let d = max(1e-4, (move[i].x * move[i].x + move[i].y * move[i].y).squareRoot())
-                let step = min(d, temperature)
-                nodes[i].position.x += move[i].x / d * step
-                nodes[i].position.y += move[i].y / d * step
-            }
-            temperature *= 0.98
-        }
+        var force = ForceLayout(radii: nodes.map { 3 + 1.5 * Double(min($0.degree, 100)).squareRoot() },
+                                edges: edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: 1) })
+        force.settle()
+        for i in 0..<n { nodes[i].position = CGPoint(x: force.x[i], y: force.y[i]) }
         // Back into the unit square.
         let xs = nodes.map(\.position.x), ys = nodes.map(\.position.y)
         let minX = xs.min()!, maxX = xs.max()!, minY = ys.min()!, maxY = ys.max()!

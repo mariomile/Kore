@@ -183,6 +183,17 @@ extension MacSession {
                 showsSettings = false
                 try? await Task.sleep(for: .milliseconds(500))
             }
+            // A folder in cards: its subfolders as folder cards (Tauri's folder-card).
+            if let window, let store {
+                let tree = FolderTree.index(store.notes)
+                if let parent = tree.keys.sorted().first(where: { !$0.isEmpty && !(tree[$0] ?? []).isEmpty }) ?? tree[""]?.first {
+                    UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+                    go(.folder(parent))
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-folder-cards.png"))
+                    UserDefaults.standard.set("list", forKey: "kore.mac.notesLayout")
+                }
+            }
             // A setting changed with Settings open: the card must hold still
             // (no bounce), only the page redraws.
             if let window {

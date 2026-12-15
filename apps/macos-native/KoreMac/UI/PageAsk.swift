@@ -119,7 +119,7 @@ struct PageAskPanel: View {
     }
 }
 
-private struct RoundIconButton: View {
+struct RoundIconButton: View {
     let icon: String
     let help: String
     let action: () -> Void

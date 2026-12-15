@@ -76,6 +76,18 @@
   --duration-fast: 100ms; /* @kind other */
   --duration-base: 150ms; /* @kind other */
   --duration-slow: 300ms; /* @kind other */
+
+  /* Native apps only (iPhone and Mac, through gen-tokens.mjs): three springs,
+     each a duration and a damping ratio (1 = no overshoot), and one fade,
+     which also replaces every spring under Reduce Motion. The web views keep
+     the curves above. */
+  --spring-snappy-duration: 300ms; /* @kind other */
+  --spring-snappy-damping: 0.9; /* @kind other */
+  --spring-smooth-duration: 400ms; /* @kind other */
+  --spring-smooth-damping: 1; /* @kind other */
+  --spring-bouncy-duration: 350ms; /* @kind other */
+  --spring-bouncy-damping: 0.7; /* @kind other */
+  --fade-duration: 150ms; /* @kind other */
 }
 
 /* ============================================================

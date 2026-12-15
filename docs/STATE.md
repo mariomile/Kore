@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-15 (later): Kore Native's own index, for 0.3.25 (local branch `kn-index`, on top of `kn-sync`, not merged)
+
+- Landed: the iPhone app indexes the vault itself (`apps/ios-native/KoreNative/Vault/Index/`), since Kore Cloud never syncs `.kore/`. Search, filters, backlinks, tag and type counts, titles and tasks come from it, with Kore's rules. Kept in Application Support per vault, read again from `Vault.wrote` and the paths sync writes. Also: ticking an `@repeat` task in the editor adds the next one (`TaskRepeats.occurrences`), saves wait 0.8 s as on the Mac, and daily folder and format are found from the files. The old list, search and tag fallbacks are gone.
+- Verified: PENDING
+- Known gaps: a backlink shows the line of the link, not the whole block; frontmatter with a list or map as a key, or a block text indented with tabs; pinned order is not read.
+- Next: by-hand pass on the simulator, the perf gate, then merge. The Mac app must adopt the new `Vault` signatures.
+
 ## 2026-12-15: Kore Native towards 0.3.23 (branch claude/project-thread-8mb9ds, not master, NOT shipped)
 
 - Landed: types keep colours and untouched bytes, option and property renames reach the notes (7c5c690df, 3780d9632); note templates, Date and time, task reminders, Automations, Convert layout (610e32545); first speed round with perf budgets in the release gate (3a5c3c07c); motion tokens shared with the Mac app (5df0caa45).

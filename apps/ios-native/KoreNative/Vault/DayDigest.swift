@@ -1,8 +1,8 @@
 import Foundation
 
 /// What a day holds, for the month a pinch zooms out to (core's
-/// indexing/day-digests.ts, read here from the files): the daily note's first
-/// line, its tasks, open tasks anywhere due that day, notes made that day.
+/// indexing/day-digests.ts, read here from the files): the daily note's
+/// preview, its tasks, open tasks anywhere due that day, notes made that day.
 struct DayDigest: Equatable, Sendable {
     let date: Date
     var preview = ""

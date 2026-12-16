@@ -91,14 +91,20 @@ enum NoteText {
     /// line that says so counts (frontmatter.ts, `privacyOfUnreadable`).
     static func isPrivate(_ text: String) -> Bool {
         guard text.hasPrefix("---") else { return false }
-        var isMarked = false
-        for (i, line) in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).lazy.enumerated() {
+        // Stops at the closing fence: the body, however long, is never read.
+        var first = true, isMarked = false, isClosed = false
+        text.enumerateLines { line, stop in
             let isFence = line.hasPrefix("---") && line.dropFirst(3).allSatisfy { $0 == " " || $0 == "\t" }
-            if i == 0 { guard isFence else { return false }; continue }
-            if isFence { return isMarked }
-            isMarked = isMarked || marksPrivate(line)
+            if first {
+                first = false
+                stop = !isFence
+            } else if isFence {
+                (isClosed, stop) = (true, true)
+            } else {
+                isMarked = isMarked || marksPrivate(line[...])
+            }
         }
-        return false
+        return isClosed && isMarked
     }
 
     private static func marksPrivate(_ line: Substring) -> Bool {

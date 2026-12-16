@@ -398,10 +398,14 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// Centres a `readingWidth` column, with at least `space8` either side.
+    /// The text column's width, each time the column is laid out.
+    var onColumnWidth: ((CGFloat) -> Void)?
+
     func layoutColumn() {
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)
+        onColumnWidth?(width)
         // The text's own height, from the inset in place now (view = text + 2 × inset).
         let textHeight = max(0, bounds.height - 2 * textContainerInset.height)
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in

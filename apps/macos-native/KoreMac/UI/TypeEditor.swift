@@ -2,11 +2,11 @@ import SwiftUI
 
 /// Which type the editor sheet is open on. A new type has no tag until it is
 /// named, so the sheet asks for the name first (Tauri's New type).
-struct TypeEditing: Identifiable, Equatable {
+struct EditingType: Identifiable, Equatable {
     /// The tag; empty for a type still to be named.
     var tag: String
     var id: String { tag.isEmpty ? "new" : tag }
-    static let new = TypeEditing(tag: "")
+    static let new = EditingType(tag: "")
 }
 
 /// A type's settings on Mac (Tauri's TagConfigDialog): its name and icon, then
@@ -14,7 +14,7 @@ struct TypeEditing: Identifiable, Equatable {
 /// options and for a relation the type it points at. Nothing is written until
 /// Save; the shared TypeDefinition writes only the keys it manages.
 struct MacTypeEditor: View {
-    let editing: TypeEditing
+    let editing: EditingType
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @Environment(\.koreDismiss) private var dismiss

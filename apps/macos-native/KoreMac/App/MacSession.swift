@@ -111,7 +111,7 @@ final class MacSession {
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
-    var editingType: TypeEditing?
+    var editingType: EditingType?
     /// The tag being renamed across the vault, nil when that dialog is closed.
     var renamingTag: RenamingTag?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).

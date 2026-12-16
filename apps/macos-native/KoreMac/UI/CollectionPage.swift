@@ -291,7 +291,7 @@ private struct CollectionTools: View {
             groupMenu(view)
             filterMenu(view)
             sortMenu(view)
-            StripButton(icon: "Settings", help: "Edit the type") { session.editingType = TypeEditing(tag: type.tag) }
+            StripButton(icon: "Settings", help: "Edit the type") { session.editingType = EditingType(tag: type.tag) }
             moreMenu(view)
             StripButton(icon: "Plus", help: "New \(type.name.lowercased())", action: create)
         }

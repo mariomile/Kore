@@ -194,7 +194,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     func zoom(into range: NSRange) {
         guard let view = textView as? NoteTextView else { return }
         view.endEditing(true)
-        if zoomOffset == nil { zoomOffset = view.contentOffset }
+        if beforeZoom == nil { beforeZoom = view.place() }
         styler.setZoom(range, in: view.textStorage)
         let text = view.textStorage.string as NSString
         let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
@@ -224,8 +224,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         styler.setZoom(nil, in: view.textStorage)
         view.zoomBar = nil
         view.webEmbeds?.textChanged()
-        if let offset = zoomOffset { view.setContentOffset(offset, animated: false) }
-        zoomOffset = nil
+        if let beforeZoom { view.go(to: beforeZoom) }
+        beforeZoom = nil
         Haptics.selection()
         view.chromeChanged()
     }

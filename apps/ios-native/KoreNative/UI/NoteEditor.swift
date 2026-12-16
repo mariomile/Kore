@@ -266,6 +266,10 @@ struct NoteEditorScreen: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var editorTabActive: Bool = true
+}
+
 struct NoteEditor: UIViewRepresentable {
     let path: String
     let vault: Vault
@@ -324,30 +328,42 @@ struct NoteEditor: UIViewRepresentable {
         view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space4 - 5, bottom: 120, right: Tokens.space4 - 5)
         view.textContainerInset = view.baseInsets
         if folder != nil || withBacklinks {
-            // Pinned to the top of its frame, and measured again whenever its
-            // height changes (a section folding, "On this day" arriving):
-            // otherwise SwiftUI centres shorter content in the old frame, and
-            // the sections drift down into empty room.
-            let footer = UIHostingController(rootView: VStack(spacing: 0) {
-                BacklinksFooter(model: c.chrome)
-                OnThisDayFooter(model: c.chrome)
+            // Below the text, and its links arrive later anyway: made once
+            // the note is on screen, not before its first frame.
+            c.addFooter = { [weak c, weak view] in
+                guard let c, let view else { return }
+                // Pinned to the top of its frame, and measured again whenever its
+                // height changes (a section folding, "On this day" arriving):
+                // otherwise SwiftUI centres shorter content in the old frame, and
+                // the sections drift down into empty room.
+                let footer = UIHostingController(rootView: VStack(spacing: 0) {
+                    BacklinksFooter(model: c.chrome)
+                    OnThisDayFooter(model: c.chrome)
+                }
+                // Its own height, whatever room the frame gives it: that is what is measured.
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
+                    DispatchQueue.main.async { view?.chromeChanged() }
+                }
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .repaintsWithAppearance().ignoresSafeArea(.keyboard))
+                footer.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                footer.safeAreaRegions = []
+                c.hosts.append(footer)
+                view.footer = footer.view
             }
-            // Its own height, whatever room the frame gives it: that is what is measured.
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
-                DispatchQueue.main.async { view?.chromeChanged() }
-            }
-            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .repaintsWithAppearance().ignoresSafeArea(.keyboard))
-            footer.view.backgroundColor = .clear
-            // Laid in the text, not the screen: the keyboard must not push it up.
-            footer.safeAreaRegions = []
-            c.hosts = [footer]
-            view.footer = footer.view
             // Tauri's note screen and day slide: `min-h-[30dvh]` on the editor.
             view.bodyMinHeight = UIScreen.main.bounds.height * 0.3
             if folder == nil, let pageHeader {
-                let header = UIHostingController(rootView: pageHeader.repaintsWithAppearance().ignoresSafeArea(.keyboard))
+                // Measured again when its height changes, as the footer.
+                let header = UIHostingController(rootView: pageHeader
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
+                        DispatchQueue.main.async { view?.chromeChanged() }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                    .repaintsWithAppearance().ignoresSafeArea(.keyboard))
                 header.view.backgroundColor = .clear
                 // Laid in the text, not the screen: the keyboard must not push it up.
                 header.safeAreaRegions = []
@@ -384,6 +400,10 @@ struct NoteEditor: UIViewRepresentable {
                     DispatchQueue.main.async {
                         guard let c, let view else { return }
                         c.styler.setTitleRoom(height, in: view.textStorage)
+                        // Settle the body after the title spacing changes, before
+                        // the next interaction asks TextKit for line positions.
+                        view.setNeedsLayout()
+                        view.layoutIfNeeded()
                     }
                 }
             }
@@ -397,6 +417,8 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        view.fill = PageFill(view: view, styler: c.styler)
+        view.fill?.isActive = context.environment.editorTabActive
         c.observers.append(NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { [weak c, weak view] _ in
             MainActor.assumeIsolated {
                 Tokens.bodySize = Tokens.scaledBody()
@@ -540,6 +562,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
+        view.fill?.isActive = context.environment.editorTabActive
         guard folder != nil || withBacklinks else { return }
         // Read here so a day's "On this day" arriving lays the footer out again.
         let onThisDay = context.coordinator.chrome.onThisDay
@@ -596,6 +619,8 @@ struct NoteEditor: UIViewRepresentable {
         let chrome: NoteChromeModel
         /// The header's and footer's hosting controllers, kept alive here.
         var hosts: [UIViewController] = []
+        /// Puts the backlinks and "On this day" under the note, once.
+        var addFooter: (() -> Void)?
         /// The "On this day" the footer was last laid out with.
         var shownOnThisDay: OnThisDay?
         weak var textView: UITextView?
@@ -627,7 +652,7 @@ struct NoteEditor: UIViewRepresentable {
         var web: WebEmbeds?
         var shown: Set<String> = []
         var noteCache: [String: EmbedBlock.NoteContent] = [:]
-        var zoomOffset: CGPoint?
+        var beforeZoom: NoteTextView.Place?
         /// The templates `/query` can pick, read when the menu opens.
         private var slashTemplates: [NoteTemplates.Entry]?
         /// Where "Image from Photos" puts the embed once a photo is picked.
@@ -681,8 +706,9 @@ struct NoteEditor: UIViewRepresentable {
             io.async { DispatchQueue.main.async { onTitleSettled(title) } }
         }
 
-        func load() {
-            guard let view = textView else { return }
+        @discardableResult
+        func load() -> TextChange? {
+            guard let view = textView else { return nil }
             ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
             let disk = (try? vault.read(path)) ?? ""
             PerfBench.lap("read")
@@ -706,20 +732,14 @@ struct NoteEditor: UIViewRepresentable {
             if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
             styler.demotesTitleLine = inlineName != nil
             let storage = view.textStorage
-            let page = view as? NoteTextView
-            page?.holdsHeight = storage.length > 0
-            storage.beginEditing()
-            storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
-            styler.restyleAll(storage)
+            // Only the lines that changed are replaced: on a reload the page
+            // keeps its layout, and its place. The styler styles the edit.
+            let change = TextChange(from: storage.string, to: text)
+            // Appending lines below the reader is a local edit. Restyling
+            // the viewport here discards TextKit's anchor during a sync.
+            if storage.length == 0 || change.range.location < storage.length { styler.needsFullRestyle = true }
+            storage.replaceCharacters(in: change.range, with: NSAttributedString(string: change.string, attributes: styler.baseAttributes))
             PerfBench.lap("styled")
-            storage.endEditing()
-            PerfBench.lap("edited")
-            if page?.holdsHeight == true, let layout = view.textLayoutManager, let content = layout.textContentManager {
-                // A reload, the page scrolled: the real height, not an estimate.
-                layout.ensureLayout(for: content.documentRange)
-                page?.holdsHeight = false
-                view.setNeedsLayout()
-            }
             // A new text from disk: nothing typed before it can be undone into it.
             view.undoManager?.removeAllActions()
             placeTitleLine()
@@ -764,9 +784,15 @@ struct NoteEditor: UIViewRepresentable {
                     PerfBench.afterNextFrame { Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000) }
                 }
                 PerfBench.launchMark("launch_first_note")
+                PerfBench.afterNextFrame {
+                    (view as? NoteTextView)?.fill?.start()
+                    self?.addFooter?()
+                    self?.addFooter = nil
+                }
                 self?.revealAnchor(in: view)
                 self?.liveMarks?.appeared()
             }
+            return change
         }
 
         /// A link into this note named a heading or a block: scroll to it, once.
@@ -914,7 +940,8 @@ struct NoteEditor: UIViewRepresentable {
                 let caret = view.selectedRange.location
                 styler.needsFullRestyle = true
                 view.undoManager?.removeAllActions()
-                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: both)
+                let change = TextChange(from: view.textStorage.string, to: both)
+                view.textStorage.replaceCharacters(in: change.range, with: change.string)
                 view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
                 textViewDidChange(view)
             }
@@ -951,13 +978,18 @@ struct NoteEditor: UIViewRepresentable {
         /// new text where the reader was, not back at the top.
         private func reloadKeepingPlace(caret: NSRange) {
             guard let view = textView as? NoteTextView else { return }
-            let offset = view.contentOffset
-            load()
-            view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+            let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
+            let length = view.textStorage.length
+            guard let change = load() else { return }
+            let selection = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+            if view.selectedRange != selection { view.selectedRange = selection }
+            if length > 0, change.range.location == length { return }
             view.chromeChanged()
             view.layoutIfNeeded()
-            let most = max(-view.adjustedContentInset.top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
-            view.setContentOffset(CGPoint(x: offset.x, y: min(max(-view.adjustedContentInset.top, offset.y), most)), animated: false)
+            if var place {
+                place.offset = change.moved(place.offset)
+                view.go(to: place)
+            }
         }
 
         /// The file changed under typing not saved yet (a task added from
@@ -982,7 +1014,8 @@ struct NoteEditor: UIViewRepresentable {
             styler.needsFullRestyle = true
             // Another writer's lines are not this page's typing: Undo starts over.
             view.undoManager?.removeAllActions()
-            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: merged)
+            let change = TextChange(from: mine, to: merged)
+            view.textStorage.replaceCharacters(in: change.range, with: change.string)
             view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
             textViewDidChange(view)
         }
@@ -999,6 +1032,9 @@ struct NoteEditor: UIViewRepresentable {
             // a restored newline is not a Return, a restored character not a
             // Backspace. Continuing the list there wrote `- ` twice.
             if let undo = textView.undoManager, undo.isUndoing || undo.isRedoing {
+                // Styling offscreen suppresses UIKit's automatic scroll. Once
+                // undo has restored the selection, reveal that edit explicitly.
+                DispatchQueue.main.async { [weak textView] in (textView as? NoteTextView)?.revealCaret() }
                 if text.contains("\n") || (textView.textStorage.string as NSString).substring(with: range).contains("\n") { styler.needsFullRestyle = true }
                 return true
             }
@@ -1539,7 +1575,7 @@ struct NoteEditor: UIViewRepresentable {
             let values = NoteTemplates.values(title: chrome.title, root: vault.root)
             let result = NoteTemplates.inserting(source, into: view.textStorage.string, at: view.selectedRange.location, values: values)
             styler.needsFullRestyle = true
-            view.edit(NSRange(location: 0, length: view.textStorage.length), result.text)
+            view.editWhole(result.text)
             view.selectedRange = NSRange(location: min(result.caret, view.textStorage.length), length: 0)
             placeTitleLine()
             revealCaret(in: view)
@@ -2352,7 +2388,7 @@ struct NoteEditor: UIViewRepresentable {
             let caret = view.selectedRange.location
             let grown = (next as NSString).length - view.textStorage.length
             styler.needsFullRestyle = true
-            view.edit(NSRange(location: 0, length: view.textStorage.length), next)
+            view.editWhole(next)
             view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
             textViewDidChange(view)
             // Changed from outside the keyboard (a restore, a property

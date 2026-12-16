@@ -19,13 +19,19 @@ final class EditorImages {
     private var missing: Set<String> = []
     private var loading: Set<String> = []
     private var pdfMissing: Set<String> = []
+    var displayScale: CGFloat = 1
     private let pixels = NSCache<NSString, UIImage>()
+    private var memoryObserver: NSObjectProtocol?
     private var namesObserver: NSObjectProtocol?
     private static let queue = DispatchQueue(label: "app.kore.native.images", qos: .userInitiated, attributes: .concurrent)
 
     init(vault: Vault, folder: String) {
         self.vault = vault
         self.folder = folder
+        pixels.totalCostLimit = 32 * 1024 * 1024
+        memoryObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pixels.removeAllObjects()
+        }
         // A file found once the vault's names are listed: show it.
         namesObserver = NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.missing.isEmpty else { return }
@@ -35,7 +41,13 @@ final class EditorImages {
     }
 
     deinit {
+        if let memoryObserver { NotificationCenter.default.removeObserver(memoryObserver) }
         if let namesObserver { NotificationCenter.default.removeObserver(namesObserver) }
+    }
+
+    private func cache(_ image: UIImage, forKey key: NSString) {
+        let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        pixels.setObject(image, forKey: key, cost: bytes)
     }
 
     static func isWeb(_ source: String) -> Bool {
@@ -85,13 +97,13 @@ final class EditorImages {
         }
         guard !loading.contains(source), let url = fileURL(source) else { return nil }
         loading.insert(source)
-        let maxPixels = width * UIScreen.main.scale * 1.5
+        let maxPixels = width * displayScale * 1.5
         Self.queue.async { [weak self] in
             let image = Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: maxPixels)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(source)
-                if let image { self.pixels.setObject(image, forKey: key) } else { self.missing.insert(source) }
+                if let image { self.cache(image, forKey: key) } else { self.missing.insert(source) }
                 self.onChange?()
             }
         }
@@ -105,7 +117,7 @@ final class EditorImages {
         if let image = pixels.object(forKey: key as NSString) { return image }
         guard !pdfMissing.contains(source), !loading.contains(key), let url = fileURL(source) else { return nil }
         loading.insert(key)
-        let pixelWidth = width * UIScreen.main.scale
+        let pixelWidth = width * displayScale
         Self.queue.async { [weak self] in
             var image: UIImage?
             if let document = PDFDocument(url: url), !document.isLocked, let page = document.page(at: 0) {
@@ -115,7 +127,7 @@ final class EditorImages {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(key)
-                if let image { self.pixels.setObject(image, forKey: key as NSString) } else { self.pdfMissing.insert(source) }
+                if let image { self.cache(image, forKey: key as NSString) } else { self.pdfMissing.insert(source) }
                 self.onChange?()
             }
         }
@@ -171,26 +183,27 @@ final class EditorImages {
     private func fetch(_ source: String) {
         guard !loading.contains(source), let url = URL(string: source) else { return }
         loading.insert(source)
-        let file = Self.diskFile(source)
-        if let data = try? Data(contentsOf: file) {
-            Self.queue.async { [weak self] in
+        Self.queue.async { [weak self] in
+            let file = Self.diskFile(source)
+            if let data = try? Data(contentsOf: file) {
                 let image = Self.decode(CGImageSourceCreateWithData(data as CFData, nil), maxPixels: 2048)
                 DispatchQueue.main.async { self?.arrived(source, image) }
+                return
             }
-            return
+            guard self != nil else { return }
+            URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+                let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+                let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
+                if ok, image != nil, let data { try? data.write(to: file, options: .atomic) }
+                DispatchQueue.main.async { self?.arrived(source, image) }
+            }.resume()
         }
-        URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
-            let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
-            let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
-            if ok, image != nil, let data { try? data.write(to: file, options: .atomic) }
-            DispatchQueue.main.async { self?.arrived(source, image) }
-        }.resume()
     }
 
     private func arrived(_ source: String, _ image: UIImage?) {
         loading.remove(source)
         if let image {
-            pixels.setObject(image, forKey: source as NSString)
+            cache(image, forKey: source as NSString)
             sizes[source] = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         } else {
             missing.insert(source)

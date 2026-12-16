@@ -1,0 +1,182 @@
+import UIKit
+
+/// How tall each paragraph of a note draws, so the page knows its own height
+/// without laying the whole note out. TextKit only guesses the text it has
+/// not laid out, and guesses again after every edit: the page swung by tens
+/// of screens on a long note. Laying everything out instead makes TextKit
+/// move every paragraph below the caret on each key.
+///
+/// A paragraph starts with a guess from its length and is measured once its
+/// style is known (`PageFill`).
+struct PageHeights {
+    struct Row {
+        var length: Int
+        var height: CGFloat
+        var measured = false
+    }
+
+    private(set) var rows: [Row] = []
+    /// Resume measuring here instead of summing the same prefix each frame.
+    private var next = (index: 0, offset: 0)
+    var hasUnmeasured: Bool { next.index < rows.count }
+
+    private mutating func advance() {
+        while next.index < rows.count, rows[next.index].measured {
+            next.offset += rows[next.index].length
+            next.index += 1
+        }
+    }
+
+    /// The characters the rows cover: the whole text.
+    private(set) var length = 0
+    /// Every row's height together.
+    private(set) var total: CGFloat = 0
+    /// A paragraph's height from its length, until it is measured.
+    var guess: (Int) -> CGFloat = { _ in 0 }
+
+    /// Starts over on a new text.
+    mutating func reset(_ text: NSString) {
+        next = (0, 0)
+        rows = Self.paragraphs(text, in: NSRange(location: 0, length: text.length)).map { Row(length: $0, height: guess($0)) }
+        length = text.length
+        total = rows.reduce(0) { $0 + $1.height }
+    }
+
+    /// An edit left `range` new characters, `delta` more than it replaced.
+    mutating func edited(_ range: NSRange, delta: Int, in text: NSString) {
+        guard length + delta == text.length, !rows.isEmpty else { reset(text); return }
+        var lines = text.paragraphRange(for: range)
+        var (first, start) = row(at: min(lines.location, max(0, length - 1)))
+        // A paragraph that joined the one above begins before its old row.
+        if start > lines.location { (first, start) = (0, 0) }
+        lines = NSRange(location: start, length: NSMaxRange(lines) - start)
+        // The old rows the edit covered, to the end of a whole one.
+        var last = first, end = start
+        while last < rows.count, end + delta < NSMaxRange(lines) { end += rows[last].length; last += 1 }
+        let new = Self.paragraphs(text, in: NSRange(location: start, length: end + delta - start))
+        let old = rows[first..<last]
+        // The same paragraphs, some longer or shorter: their height stands until measured.
+        let keeps = new.count == old.count
+        let replaced = zip(new.indices, new).map { i, count in
+            Row(length: count, height: keeps ? old[old.startIndex + i].height : guess(count))
+        }
+        total += replaced.reduce(0) { $0 + $1.height } - old.reduce(0) { $0 + $1.height }
+        rows.replaceSubrange(first..<last, with: replaced)
+        if first <= next.index {
+            next = (first, start)
+            advance()
+        }
+        length = text.length
+    }
+
+    /// The style of `range` changed: its paragraphs are measured again.
+    mutating func restyled(_ range: NSRange) {
+        guard range.length > 0, range.location < length else { return }
+        var (i, at) = row(at: range.location)
+        if i < next.index { next = (i, at) }
+        while i < rows.count, at < NSMaxRange(range) {
+            rows[i].measured = false
+            at += rows[i].length
+            i += 1
+        }
+    }
+
+    /// Every line wraps anew (the width changed).
+    mutating func invalidate() {
+        next = (0, 0)
+        for i in rows.indices { rows[i].measured = false }
+    }
+
+    /// The height of the paragraphs that start before `offset`.
+    func above(_ offset: Int) -> CGFloat {
+        if offset >= length { return total }
+        var sum: CGFloat = 0, at = 0
+        rows.withUnsafeBufferPointer { rows in
+            var i = 0
+            while i < rows.count, at < offset {
+                sum += rows[i].height
+                at += rows[i].length
+                i += 1
+            }
+        }
+        return sum
+    }
+
+    /// The first paragraphs not measured yet, about `limit` characters of them.
+    func unmeasured(_ limit: Int) -> (rows: Range<Int>, characters: NSRange)? {
+        guard hasUnmeasured else { return nil }
+        let (first, start) = next
+        var last = first, count = 0
+        while last < rows.count, !rows[last].measured, count < limit { count += rows[last].length; last += 1 }
+        return (first..<last, NSRange(location: start, length: count))
+    }
+
+    mutating func measured(_ range: Range<Int>, _ heights: [CGFloat]) {
+        for (i, height) in zip(range, heights) {
+            total += height - rows[i].height
+            rows[i].height = height
+        }
+        for i in range { rows[i].measured = true }
+        advance()
+    }
+
+    /// The row holding the character at `offset`, and where it starts.
+    private func row(at offset: Int) -> (index: Int, start: Int) {
+        var start = 0
+        for (i, row) in rows.enumerated() {
+            if offset < start + row.length || i == rows.count - 1 { return (i, start) }
+            start += row.length
+        }
+        return (0, 0)
+    }
+
+    /// The lengths of the paragraphs in `range`, as TextKit splits them.
+    private static func paragraphs(_ text: NSString, in range: NSRange) -> [Int] {
+        guard range.length > 0 else { return [] }
+        var characters = [unichar](repeating: 0, count: range.length)
+        text.getCharacters(&characters, range: range)
+        var lengths: [Int] = []
+        var start = 0
+        for (i, c) in characters.enumerated() {
+            let ends = c == 10 || c == 0x2029 || (c == 13 && !(i + 1 < characters.count && characters[i + 1] == 10))
+            if ends { lengths.append(i + 1 - start); start = i + 1 }
+        }
+        if start < characters.count { lengths.append(characters.count - start) }
+        return lengths
+    }
+}
+
+/// Measures styled paragraphs away from the page, with the text system the
+/// page itself draws with, so the heights are the ones it will have.
+final class ParagraphRuler {
+    private let content = NSTextContentStorage()
+    private let layout = NSTextLayoutManager()
+    private let container = NSTextContainer(size: .zero)
+
+    init() {
+        content.addTextLayoutManager(layout)
+        layout.textContainer = container
+    }
+
+    /// The heights of the `count` paragraphs in `range` of `text`.
+    func heights(of range: NSRange, count: Int, in text: NSTextStorage, width: CGFloat, padding: CGFloat) -> [CGFloat] {
+        let ns = text.string as NSString
+        // With a neighbour on each side: a first paragraph leaves out the
+        // room above it, a last one adds the empty line after its newline.
+        var around = range
+        if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
+        if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        container.size = CGSize(width: width, height: 0)
+        container.lineFragmentPadding = padding
+        content.attributedString = text.attributedSubstring(from: around)
+        layout.ensureLayout(for: content.documentRange)
+        var heights: [CGFloat] = []
+        let start = range.location - around.location
+        layout.enumerateTextLayoutFragments(from: content.documentRange.location, options: []) { fragment in
+            let at = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            if at >= start { heights.append(NoteTextView.bottom(of: fragment)) }
+            return heights.count < count
+        }
+        return heights
+    }
+}

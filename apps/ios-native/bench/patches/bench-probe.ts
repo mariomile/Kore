@@ -22,9 +22,9 @@ export function installBenchProbe(): void {
       const start = now()
       afterPaint(() => emit('keystroke', now() - start))
     },
-    true,
+    { capture: true },
   )
-  document.addEventListener('click', watchNoteOpen, true)
+  document.addEventListener('click', watchNoteOpen, { capture: true })
 }
 
 // A `kore://note/...` deep link (xcrun simctl openurl) starts the same timer;
@@ -38,7 +38,12 @@ export function watchNoteOpen(): void {
     if (key !== null && key !== before && key.length > 2) {
       observer.disconnect()
       clearTimeout(timer)
-      afterPaint(() => emit(`note_open#${id} chars=${document.querySelector('.ProseMirror')?.textContent?.length ?? 0}`, now() - start))
+      afterPaint(() =>
+        emit(
+          `note_open#${id} chars=${document.querySelector('.ProseMirror')?.textContent?.length ?? 0}`,
+          now() - start,
+        ),
+      )
     }
   })
   observer.observe(document.body, { childList: true, subtree: true, characterData: true })

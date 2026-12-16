@@ -30,5 +30,6 @@
         "eslint/max-lines": "off"
       }
     }
-  ]
+  ],
+  "ignorePatterns": ["apps/ios-native/KoreNative/Web/pele.global.js"]
 }

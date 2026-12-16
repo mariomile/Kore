@@ -222,7 +222,6 @@ private struct StyledSnippet: UIViewRepresentable {
         c.styler.images = images
         view.images = images
         c.styler.plainHeadings = true
-        view.solidCards = true
         view.textStorage.delegate = c.styler
         c.layout.host = view
         view.textLayoutManager?.delegate = c.layout

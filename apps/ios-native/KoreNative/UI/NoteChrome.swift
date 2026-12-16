@@ -198,9 +198,6 @@ final class NoteTextView: UITextView {
         return hit
     }
 
-    /// Cards drawn in one solid tone over the page, slices overlapping:
-    /// a scaled copy (a backlink's snippet) shows no seams between lines.
-    var solidCards = false
     /// After the header and footer were measured and placed.
     var onChromeLaidOut: (() -> Void)?
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }

@@ -560,41 +560,61 @@ final class VaultStore {
         didSave(path: path, text: text)
     }
 
+    /// What the rest of the app shows of each note saved since launch.
+    @ObservationIgnored private var shapes: [String: Int] = [:]
+    /// Long notes being read after a save: the next save of one replaces it.
+    @ObservationIgnored private var readings: [String: Task<Void, Never>] = [:]
+
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
         onLocalChange?([path])
-        revision += 1
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
-        // Today's tasks may have changed: the widget redraws from the file.
-        WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)
-
-        let known = notes.firstIndex { $0.path == path }
-        guard let known, text.utf8.count > NoteText.headLength else {
-            let read = IndexedNote(path: path, source: text, layout: layout)
-            guard read.kind == .note else { return show(nil, tags: [], at: path) }
-            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
-            note.aliases = read.aliases
-            return show(note, tags: read.tags.filter(\.isMember).map(\.key), at: path)
+        readings.removeValue(forKey: path)?.cancel()
+        let layout = self.layout
+        guard text.utf8.count > NoteText.headLength else {
+            return show(IndexedNote(path: path, source: text, layout: layout))
         }
-        // A long note is read once, by the index: its row moves up now and
-        // takes its new words when that is done.
-        var note = notes.remove(at: known)
-        note.modified = Date()
-        notes.insert(note, at: 0)
-        let vault = self.vault
-        Task {
-            let found = await Task.detached(priority: .userInitiated) { vault.indexed(path) }.value
-            show(found?.note, tags: found?.tags ?? [], at: path)
+        // A long note's row moves up now, and takes its new words once read.
+        if let known = notes.firstIndex(where: { $0.path == path }), known > 0 {
+            var note = notes[known]
+            note.modified = Date()
+            notes.remove(at: known)
+            notes.insert(note, at: 0)
+        }
+        readings[path] = Task {
+            let read = await Task.detached(priority: .userInitiated) { IndexedNote(path: path, source: text, layout: layout) }.value
+            if !Task.isCancelled { show(read) }
         }
     }
 
-    /// A saved note's row as it reads now, on top; nil when it is no note
-    /// of the list (a daily note, a template, a type's definition).
-    private func show(_ note: NoteSummary?, tags: [String], at path: String) {
-        if let at = notes.firstIndex(where: { $0.path == path }) { notes.remove(at: at) }
-        if noteTags[path] != (tags.isEmpty ? nil : tags) { noteTags[path] = tags.isEmpty ? nil : tags }
-        guard let note else { return }
-        notes.insert(note, at: 0)
-        Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+    /// A saved note's row as it reads now, on top; none when it is no note of
+    /// the list (a daily note, a template, a type's definition). Typing words
+    /// nothing else shows changes nothing here, so the lists and every kept
+    /// tab stay as they are: the top row's time moves once a minute, the
+    /// list's own precision.
+    private func show(_ read: IndexedNote) {
+        let path = read.path, shape = read.shape
+        if shapes[path] == shape {
+            guard read.kind == .note else { return }
+            if let top = notes.first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }
+        }
+        shapes[path] = shape
+        revision += 1
+        // Today's tasks may have changed: the widget redraws from the file.
+        WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)
+
+        var next = notes
+        next.removeAll { $0.path == path }
+        var tags: [String]?
+        if read.kind == .note {
+            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
+            note.aliases = read.aliases
+            next.insert(note, at: 0)
+            let members = read.tags.filter(\.isMember).map(\.key)
+            tags = members.isEmpty ? nil : members
+            Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+        }
+        if next != notes { notes = next }
+        if noteTags[path] != tags { noteTags[path] = tags }
     }
 }

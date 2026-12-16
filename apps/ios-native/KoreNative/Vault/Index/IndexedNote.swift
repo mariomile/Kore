@@ -81,6 +81,22 @@ struct IndexedNote {
     /// The note's first `# ` heading, named or not.
     var heading: String? { headings.first { $0.level == 1 && !$0.text.isEmpty }?.text }
 
+    /// What lists, tasks, links and properties show of the note, all but its
+    /// words: two reads with the same shape look the same everywhere else.
+    var shape: Int {
+        var hasher = Hasher()
+        hasher.combine(title)
+        hasher.combine(preview)
+        hasher.combine(frontmatter.pin.isPinned)
+        hasher.combine(aliases)
+        hasher.combine(attachments)
+        for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
+        for task in tasks { hasher.combine(task.raw); hasher.combine(task.section); hasher.combine(task.breadcrumbs) }
+        for link in links { hasher.combine(link.target); hasher.combine(link.alias); hasher.combine(link.relation) }
+        for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
+        return hasher.finalize()
+    }
+
     init(path: String, source: String, layout: NoteLayout) {
         let units = Array(source.utf16)
         let frontmatter = NoteFrontmatter(source)

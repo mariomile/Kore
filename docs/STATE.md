@@ -8,15 +8,18 @@
 - Known gaps: a backlink shows the line of the link, not the whole block; frontmatter with a list or map as a key, or a block text indented with tabs; pinned order is not read.
 - Next: by-hand pass on the simulator, the perf gate, then merge. The Mac app must adopt the new `Vault` signatures.
 
-## 2026-12-15: Kore Native towards 0.3.23 (branch claude/project-thread-8mb9ds, not master, NOT shipped)
+## 2026-12-15: Kore Native 0.3.23 on TestFlight (branch claude/project-thread-8mb9ds, not master)
 
 - Landed: types keep colours and untouched bytes, option and property renames reach the notes (7c5c690df, 3780d9632); note templates, Date and time, task reminders, Automations, Convert layout (610e32545); first speed round with perf budgets in the release gate (3a5c3c07c); motion tokens shared with the Mac app (5df0caa45).
 - Verified: types by hand on a synthetic vault with the files read back, plus 38 tests; settings 47 tests; speed round 343 unit tests, 0 failures, and `perf-gate.sh` green. Numbers against Tauri in `apps/ios-native/bench/instant.md`. Motion tokens: typecheck and `gen-tokens --check` only, no screen uses them yet.
 - Landed next: the full type editor, tag rename across the vault with undo, the title arrow folding only the properties, and notes that join a type starting with its template, starting values and created day (`Vault/TypeJoin.swift`). 84 type and tag tests and the title UI test pass, checked by hand in light and dark on a synthetic vault with the files read back.
-- Ready on the local branch `kn-sync` (229feae02), not merged: Kore Cloud sync as on the Mac, for the build after 0.3.23. An edit sends only its own path; 62 sync tests pass; 5 ms against 273 ms on 5,000 notes. The Mac app must adopt `onLocalChange([String]?)` and `.koreVaultWrote`.
+- Shipped: 0.3.23 (202612151538), 510 unit tests, settings reach in light and dark, perf gate green. One timing (CPU seconds while typing, 6.2 against 6.1) passed on the new same-run comparison with the last green build (6.5); budgets unchanged.
+- 0.3.24: Kore Cloud sync as on the Mac, merged from `kn-sync`, in its release gate. An edit sends only its own path; 5 ms against 273 ms on 5,000 notes. The Mac app must adopt `onLocalChange([String]?)` and `.koreVaultWrote`.
+- Decision (Mario, 2026-12-15): 20 deletions or more at once wait for the user's yes on both native apps, whatever the vault's size (`CloudSyncEngine.massDeletionFiles`, also used by GitHub sync). It replaces 100 files or a quarter of the vault. Tauri and the Worker (0.9.1) get the same rule in PR #1022, still open. Attachments now add up over the whole pull and count files never tracked here, as the notes did. 57 sync tests pass.
+- 0.3.25: on-disk SQLite index as on Tauri, on the local branch `kn-index`; needs the hand check, UI tests and the perf gate. 0.3.26: 300 KB note, on `kn-longnote`.
 - Decision: native motion is three springs (snappy, smooth, bouncy) and a fade, from `design-system/tokens/spacing.css`. The web views keep "no bounces, no springs" (`docs/design.md`, Motion).
 - Discoveries: the simulator runs at 60 Hz and refuses Animation Hitches, so 120 Hz needs a real iPhone. For the 300 KB note, estimating the end in characters and deferring the full layout by a frame were both undone: the page height moved while scrolling. `EditorScrollTests` fails on a height swing (7603 to 8044) that predates this work.
-- Next: run the gate, ship 0.3.23, then the sync build; cherry-pick the Mac's `ChatController.instructions` (9da44842); then sliced layout for big notes, smoothness measures in the gate, micro-animations with videos, re-audit of the unverified areas.
+- Next: ship 0.3.24, hand-check and ship 0.3.25, then 0.3.26; then smoothness measures in the gate and micro-animations with videos; cherry-pick the Mac's `ChatController.instructions` (9da44842).
 
 ## 2026-12-14 (later): Kore Native 0.3.22, Craft-style block selection, design system on every page (branch claude/project-thread-8mb9ds)
 

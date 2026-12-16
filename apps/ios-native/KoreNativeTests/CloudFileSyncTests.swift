@@ -10,6 +10,19 @@ private actor FakeFileCloud: CloudFileAPI {
     var seq = 0
     var off = false
     var uploads = 0
+    var pageSize = Int.max
+    /// Deletions Kore Cloud marked as half of a move: path → where it went.
+    var moved: [String: String] = [:]
+
+    func setPageSize(_ size: Int) { pageSize = size }
+
+    /// Another device moving a file.
+    func move(_ path: String, to target: String) {
+        let bytes = rows[path]?.hash.flatMap { blobs[$0] }
+        put(path, nil)
+        put(target, bytes)
+        moved[path] = target
+    }
 
     func setOff(_ value: Bool) { off = value }
 
@@ -23,9 +36,11 @@ private actor FakeFileCloud: CloudFileAPI {
 
     func fileChanges(since: Int, limit: Int) async throws -> CloudFileChangePage? {
         if off { return nil }
-        let changes = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
-            .map { CloudFileChange(path: $0.key, hash: $0.value.hash, size: $0.value.size, version: $0.value.version) }
-        return CloudFileChangePage(changes: changes, cursor: seq, more: false)
+        let after = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
+        let page = after.prefix(min(limit, pageSize))
+        let changes = page.map { CloudFileChange(path: $0.key, hash: $0.value.hash, size: $0.value.size, version: $0.value.version, movedTo: moved[$0.key]) }
+        let more = page.count < after.count
+        return CloudFileChangePage(changes: changes, cursor: more ? page.last!.value.seq : seq, more: more)
     }
 
     func pushFiles(_ writes: [CloudFileWrite], confirmDeletions: Bool) async throws -> CloudFilePushResult {
@@ -158,6 +173,52 @@ final class CloudFileSyncTests: XCTestCase {
         await cloud.put("a.pdf", Data("two".utf8))
         _ = try await sync.sync()
         XCTAssertEqual(read("a.pdf"), "two")
+    }
+
+    /// Deletions split over feed pages are one wipe: the guard adds them up.
+    func testDeletionsOverManyPagesAddUpForTheGuard() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<40 { await cloud.put("attachments/\(n).png", Data("\(n)".utf8)) }
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        for n in 0..<30 { await cloud.put("attachments/\(n).png", nil) }
+        await cloud.setPageSize(10)
+        guard case .incoming(let deleted, let tracked) = try await engine.sync() else { return XCTFail("the wipe is held") }
+        XCTAssertEqual(deleted, 20)
+        XCTAssertEqual(tracked, 40)
+        XCTAssertEqual((0..<30).filter { read("attachments/\($0).png") != nil }.count, 20, "only the first page landed")
+    }
+
+    /// Joining trashes a file Kore Cloud deleted even with no agreed bytes, so
+    /// files this device never tracked count too.
+    func testFilesNeverTrackedHereCountForTheGuard() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<20 {
+            await cloud.put("attachments/\(n).png", Data("\(n)".utf8))
+            await cloud.put("attachments/\(n).png", nil)
+            try write("attachments/\(n).png", "still here")
+        }
+        guard case .incoming(let deleted, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        XCTAssertEqual(deleted, 20)
+        XCTAssertEqual(read("attachments/3.png"), "still here")
+    }
+
+    /// Moving a folder takes nothing away, whichever device does it.
+    func testMovingAFolderOfFilesNeverPauses() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<30 { try write("attachments/\(n).png", "\(n)") }
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        try FileManager.default.moveItem(at: root.appendingPathComponent("attachments"), to: root.appendingPathComponent("photos"))
+        let outgoing = try await sync.sync()
+        XCTAssertNil(outgoing)
+        let gone = await cloud.rows["attachments/3.png"]
+        XCTAssertNil(gone?.hash)
+        for n in 0..<30 { await cloud.move("photos/\(n).png", to: "media/\(n).png") }
+        let incoming = try await sync.sync()
+        XCTAssertNil(incoming)
+        XCTAssertEqual(read("media/3.png"), "3")
+        XCTAssertNil(read("photos/3.png"))
     }
 
     /// An incoming wipe waits for the user: a new photo doesn't clear the question.

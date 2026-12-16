@@ -42,7 +42,7 @@ private actor SafeCloud: CloudNotesAPI {
                 results.append(.conflict(version: current, source: row?.source))
                 continue
             }
-            if write.source == nil, !confirmDeletions, CloudSyncEngine.isMassDeletion(deleted.count + held + 1, live.count) {
+            if write.source == nil, !confirmDeletions, CloudSyncEngine.isMassDeletion(deleted.count + held + 1) {
                 held += 1
                 results.append(.rejected(reason: CloudClient.massDeletion))
                 continue

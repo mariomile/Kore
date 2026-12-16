@@ -311,7 +311,7 @@ actor CloudFileSyncEngine {
         if !confirmed {
             var hold = DeletionHold(holding: state.holdingDeletions)
             let tracked = state.count
-            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil }, tracked: tracked)
+            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil })
             state.holdingDeletions = hold.holding
             if !held.isEmpty {
                 paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
@@ -383,11 +383,23 @@ actor CloudFileSyncEngine {
     /// False while the Worker has no files.
     private func pullAll() async throws -> Bool {
         var cursor = state.cursor
+        // A wipe split over many pages is still one wipe (path-sync.ts): what
+        // leaves this disk adds up over the whole pull, with the files here
+        // Kore Cloud deleted before this device ever agreed on them.
+        var removed = 0
+        var tracked = state.count
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
-            let removing = page.changes.filter { $0.hash == nil && $0.movedTo == nil && state.synced($0.path) != nil }.count
-            if !confirmed, CloudSyncEngine.isMassDeletion(removing, state.count) {
-                paused = .incoming(deleted: removing, tracked: state.count)
+            for change in page.changes where change.hash == nil && change.movedTo == nil && CloudFileRules.isSyncedFilePath(change.path) {
+                if state.synced(change.path) != nil {
+                    removed += 1
+                } else if stat(change.path) != nil {
+                    removed += 1
+                    tracked += 1
+                }
+            }
+            if !confirmed, CloudSyncEngine.isMassDeletion(removed) {
+                paused = .incoming(deleted: removed, tracked: tracked)
                 return true
             }
             for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) { try await apply(change) }

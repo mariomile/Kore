@@ -37,6 +37,7 @@ words for the person using the app: what they can now do, what works better.
 - What you type while a note is being sent is kept when another device changed the same note.
 - A slow photo upload no longer holds your notes back, and a photo that can't be sent now shows in the sync status.
 - Moving blocks to another note syncs both notes together.
+- Deleting 20 or more notes or files at once now always waits for your yes before it reaches your other devices, however big your vault is.
 
 ## 0.3.23 (2026-12-15)
 

@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-16 (late): long notes on the iPhone, for 0.3.26 (detached from `kn-scroll`, not merged)
+
+- Landed: the iPhone half of PR 1033 on the 0.3.25 code. A note is styled where it shows and fills in behind the reader (`UI/PageFill.swift`, `PageHeights.swift`, `NoteScan.swift`), a reload replaces only the lines that differ and keeps the reading position, a table is measured once per pass. It replaces `kn-longnote` (0468dd71f), which the PR grew from: do not merge both.
+- Added on top: the days Daily gets ready take turns filling in, one note a frame, and learn when another tab is on screen.
+- Verified: app and test sources typecheck. Not run: unit tests (`LongNoteTests` is in the release gate's list), the UI tests, the perf gate, any screen by hand.
+- Next: run the gate, then by hand: a far jump and a reload in a long note, the tap that places the caret, swiping between long days.
+
 ## 2026-12-16 (evening): Kore Native 0.3.25, the seven bugs Mario reported (branch claude/project-thread-8mb9ds, not master)
 
 - Landed, with the cause found for each: properties wider than the page (a long value set the panel's width); the caret shown high and then moved (UIKit focuses the note before it places the tap, then places it up to twice more); the saved X post card drawn about 450 pt past its text, with "On this day" inside it, which also read as a long note that never ends (reproduced on the old code); `###` raw in a quoted card; pictures decoded again by each note at the moment they came on screen (now one shared cache, 48 MB, the next two ready ahead); the dots under the week cut by the page below; a day page built from nothing in the middle of every swipe (`UI/DayPager.swift` now keeps two days ready on each side, built at rest).

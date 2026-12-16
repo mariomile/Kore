@@ -9,7 +9,7 @@ import WebKit
 /// with the app, so it needs no network; HTML and pages run in a view with
 /// no access to the app, and a link in them opens in the browser.
 final class WebEmbeds: NSObject {
-    weak var host: UITextView?
+    weak var host: NoteTextView?
     /// Main thread: a diagram reported its height; the editor lays out again.
     var onHeight: ((String, CGFloat) -> Void)?
 
@@ -23,11 +23,12 @@ final class WebEmbeds: NSObject {
     var makeBase: ((String, String?, @escaping (CGFloat) -> Void) -> any LiveCard)?
 
     private var cards: [String: any LiveCard] = [:]
-    /// The live cards of the text, found again when `dirty`.
+    /// The live cards of the text on screen and around it (`searched`),
+    /// found again when the text changes or the page scrolls past them.
     private var specs: [(location: Int, block: EmbedBlock)] = []
-    private var dirty = true
+    private var searched: NSRange?
 
-    func textChanged() { dirty = true }
+    func textChanged() { searched = nil }
 
     /// True when `point` (in the text view) is on a live card.
     func contains(_ point: CGPoint) -> Bool {
@@ -37,11 +38,12 @@ final class WebEmbeds: NSObject {
     /// Puts each live card where its paragraph draws it; makes the cards
     /// near the page and drops the ones whose text is gone.
     func place() {
-        guard let host, let layout = host.textLayoutManager, let content = layout.textContentManager else { return }
-        if dirty {
-            dirty = false
+        guard let host, let layout = host.textLayoutManager, let content = layout.textContentManager,
+              let near = host.textOnScreen(around: MarkdownStyler.slice) else { return }
+        if near != searched {
+            searched = near
             specs = []
-            host.textStorage.enumerateAttribute(.koreBlock, in: NSRange(location: 0, length: host.textStorage.length)) { value, range, _ in
+            host.textStorage.enumerateAttribute(.koreBlock, in: near) { value, range, _ in
                 if let block = value as? EmbedBlock, block.web != nil { self.specs.append((range.location, block)) }
             }
         }

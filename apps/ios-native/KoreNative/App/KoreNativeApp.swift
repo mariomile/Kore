@@ -40,6 +40,9 @@ struct KoreNativeApp: App {
     @State private var capturedTask: TaskItem?
     @State private var dayJump: DayJump?
     @State private var tab = AppTab.daily
+    /// The tabs not on screen are built once the notes are loaded, so the
+    /// first frame draws only the one you see.
+    @State private var otherTabsBuilt = false
     /// Bumped by New, Daily: brings the Daily tab back to today.
     @State private var toToday = 0
     /// The calendar day the app was last in front on (wake to today).
@@ -240,6 +243,7 @@ struct KoreNativeApp: App {
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
                     await store.load()
+                    otherTabsBuilt = true
                     store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
@@ -399,8 +403,8 @@ struct KoreNativeApp: App {
     private var stacks: some View {
         ZStack {
             stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
-            notesStack { NoteListScreen(path: $allPath) }
-            stack(.tasks, path: $tasksPath) { TasksScreen().equatable() }
+            if otherTabsBuilt || tab == .all { notesStack { NoteListScreen(path: $allPath) } }
+            if otherTabsBuilt || tab == .tasks { stack(.tasks, path: $tasksPath) { TasksScreen().equatable() } }
         }
     }
 
@@ -463,6 +467,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.editorTabActive, tab == item && scenePhase != .background)
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)
@@ -476,6 +481,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.editorTabActive, tab == .all && scenePhase != .background)
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
             .accessibilityHidden(tab != .all)

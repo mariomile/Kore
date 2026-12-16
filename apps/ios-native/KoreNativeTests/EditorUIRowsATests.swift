@@ -986,20 +986,22 @@ final class EditorUIRowsATests: XCTestCase {
     }
 
     func testKBD25_zoomIntoABlockKeepsTheWholeNote() {
-        let text = "# T\n## A\nbody\n## B\nother\n"
+        let prefix = "# T\n" + String(repeating: "Before the block.\n", count: 300)
+        let text = prefix + "## A\nbody\n## B\nother\n"
         let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
         defer { h.tearDown() }
         let ns = text as NSString
         h.coordinator.zoomBlock(at: ns.range(of: "## A").location)
+        XCTAssertTrue(isHidden(h, at: 3100), "KBD-25: the preceding text is hidden before the first frame")
         EditorHarness.spin(0.1)
         XCTAssertTrue(isHidden(h, at: ns.range(of: "other").location), "KBD-25: lines outside the block are hidden")
         XCTAssertFalse(isHidden(h, at: ns.range(of: "body").location), "KBD-25: the block's lines show")
         _ = h.view.becomeFirstResponder()
         h.caret(ns.range(of: "body").location + 4)
         h.type("X")
-        XCTAssertEqual(h.text, "# T\n## A\nbodyX\n## B\nother\n", "KBD-25: an edit inside keeps the Markdown of the whole note")
+        XCTAssertEqual(h.text, prefix + "## A\nbodyX\n## B\nother\n", "KBD-25: an edit inside keeps the Markdown of the whole note")
         h.save()
-        XCTAssertEqual(h.file, "# T\n## A\nbodyX\n## B\nother\n", "KBD-25: the file has the whole note")
+        XCTAssertEqual(h.file, prefix + "## A\nbodyX\n## B\nother\n", "KBD-25: the file has the whole note")
     }
 }
 

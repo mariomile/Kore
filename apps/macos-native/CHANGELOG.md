@@ -5,6 +5,14 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.20 (2026-12-16)
+
+### Faster
+- Going back to a page you just left is instant: Back, Forward, Daily and All notes come back already built, scrolled where you were, with the cursor where you left it.
+- Opening and closing the month takes one frame.
+- Tasks and Daily open up to three times faster and Graph nearly twice as fast, and the right sidebar fills in without holding up the page.
+- Pages you are not looking at do no work: the graph stops laying itself out until you come back to it.
+
 ## 0.2.19 (2026-12-16)
 
 ### New

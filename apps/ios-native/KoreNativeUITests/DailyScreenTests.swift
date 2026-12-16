@@ -75,6 +75,10 @@ final class DailyScreenTests: XCTestCase {
 
     func testALongSavedPostScrollsToItsEnd() throws {
         let header = app.buttons.matching(NSPredicate(format: "label == 'On this day'"))
+        app.swipeUp(velocity: .slow)
+        p(1)
+        let middle = shot("post-middle")
+        XCTAssertEqual(color(middle, 24, app.frame.maxY - 8), color(middle, 24, app.frame.midY), "the page runs on to the bottom edge of the screen")
         for _ in 0..<40 {
             app.swipeUp(velocity: .fast)
             if let found = shown(header), found.frame.maxY < tabBarTop { break }

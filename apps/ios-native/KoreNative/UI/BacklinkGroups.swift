@@ -232,6 +232,7 @@ private struct StyledSnippet: UIViewRepresentable {
             c.styler.restyleAll(view.textStorage)
             view.textStorage.endEditing()
         }
+        images.onPixels = { [weak view] in view?.redrawText() }
         view.text = markdown
         return host
     }

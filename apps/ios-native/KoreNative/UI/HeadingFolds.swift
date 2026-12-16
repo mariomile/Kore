@@ -146,7 +146,7 @@ final class XByline: NSObject {
         // The face, or the author's initials until (or unless) its picture is on disk.
         let face = CGRect(x: x, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
         let disc = UIBezierPath(ovalIn: face)
-        if let avatar, images?.size(avatar) != nil, let image = images?.image(avatar, width: Self.face) {
+        if let avatar, images?.size(avatar) != nil, let image = images?.image(avatar, filling: CGSize(width: Self.face, height: Self.face)) {
             UIGraphicsGetCurrentContext()?.saveGState()
             disc.addClip()
             let scale = max(face.width / image.size.width, face.height / image.size.height)

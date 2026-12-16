@@ -5,21 +5,43 @@ import UIKit
 
 /// The pictures a note's `![[x.png]]` and `![](path)` embeds show, by the
 /// source as written. Sizes come from the file's header (cheap, so layout
-/// can reserve the room at once); pixels are decoded off the main thread at
-/// the width they draw at, and web images are fetched. When something new
-/// arrives, `onChange` asks the editor to lay the embeds out again.
+/// reserves the room at once); pixels are decoded off the main thread at the
+/// size they draw at, the next ones down the page ahead of the scroll, and
+/// kept for every note that shows them. Web pictures are fetched once.
 final class EditorImages {
     private let vault: Vault
     /// The note's folder: a relative embed is looked for there first.
     private let folder: String
-    /// Main thread: an image's size or pixels just became known.
+    /// Main thread: a picture's size just became known (or that it has
+    /// none): the embeds are laid out again.
     var onChange: (() -> Void)?
+    /// Main thread: pixels arrived for a picture whose room was kept: the
+    /// page only draws.
+    var onPixels: (() -> Void)?
 
-    private var sizes: [String: CGSize] = [:]
+    /// A picture's file, and what its pixels are kept under: an edited file
+    /// is another picture.
+    private struct File { let url: URL; let key: String; let size: CGSize }
+    private var files: [String: File] = [:]
     private var missing: Set<String> = []
-    private var loading: Set<String> = []
+    private var fetching: Set<String> = []
+    /// Web pictures on their way that the page has no room for yet.
+    private var unsized: Set<String> = []
     private var pdfMissing: Set<String> = []
-    private let pixels = NSCache<NSString, UIImage>()
+    /// The note's pictures in the order they were laid out, with the room
+    /// each fills: drawing one gets the next ones ready.
+    private var order: [(source: String, room: CGSize)] = []
+    private var redrawing = false
+
+    /// Decoded pictures, shared by every note, so a day swiped back to, or
+    /// one waiting beside the screen, has them at once.
+    private static let pixels: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 << 20
+        return cache
+    }()
+    /// Who waits for a decode under way. Main thread.
+    private static var waiting: [String: [(UIImage?) -> Void]] = [:]
     private static let queue = DispatchQueue(label: "app.kore.native.images", qos: .userInitiated, attributes: .concurrent)
 
     init(vault: Vault, folder: String) {
@@ -50,71 +72,105 @@ final class EditorImages {
     /// The image's size in pixels; nil while unknown (a web image loading)
     /// or when there is no such image.
     func size(_ source: String) -> CGSize? {
-        if let size = sizes[source] { return size }
-        if missing.contains(source) { return nil }
-        if Self.isWeb(source) { fetch(source); return nil }
-        guard let url = fileURL(source),
-              let image = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
-              var width = props[kCGImagePropertyPixelWidth] as? CGFloat,
-              var height = props[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0 else {
+        if let file = file(source) { return file.size }
+        if fetching.contains(source) { unsized.insert(source) }
+        return nil
+    }
+
+    private func file(_ source: String) -> File? {
+        if let file = files[source] { return file }
+        if missing.contains(source) || fetching.contains(source) { return nil }
+        let web = Self.isWeb(source)
+        guard let url = web ? Self.diskFile(source) : fileURL(source), let size = Self.headerSize(url) else {
+            if web { fetch(source); return nil }
             missing.insert(source)
             if let url = fileURL(source) { download(source, url) }
             return nil
         }
-        // EXIF orientations 5 to 8 turn the picture a quarter.
-        if let orientation = props[kCGImagePropertyOrientation] as? Int, orientation >= 5 { swap(&width, &height) }
-        let size = CGSize(width: width, height: height)
-        sizes[source] = size
-        return size
+        let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let file = File(url: url, key: "\(url.path)|\(changed?.timeIntervalSince1970 ?? 0)", size: size)
+        files[source] = file
+        return file
     }
 
-    /// The pixels to draw at `width` points, or nil while they decode (the
-    /// decode starts here; `onChange` follows).
-    func image(_ source: String, width: CGFloat) -> UIImage? {
-        let key = source as NSString
-        if let image = pixels.object(forKey: key) { return image }
-        if Self.isWeb(source) {
-            if !missing.contains(source) { fetch(source) }
-            return nil
+    private static func headerSize(_ url: URL) -> CGSize? {
+        guard let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+              var width = props[kCGImagePropertyPixelWidth] as? CGFloat,
+              var height = props[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0 else { return nil }
+        // EXIF orientations 5 to 8 turn the picture a quarter.
+        if let orientation = props[kCGImagePropertyOrientation] as? Int, orientation >= 5 { swap(&width, &height) }
+        return CGSize(width: width, height: height)
+    }
+
+    /// The pixels to fill `room` with, or nil while they decode (the
+    /// decode starts here; `onPixels` follows).
+    func image(_ source: String, filling room: CGSize) -> UIImage? {
+        if let at = order.firstIndex(where: { $0.source == source }) {
+            for next in order[(at + 1)...].prefix(2) { _ = pixels(next.source, filling: next.room) }
         }
-        guard !loading.contains(source), let url = fileURL(source) else { return nil }
-        loading.insert(source)
-        let maxPixels = width * UIScreen.main.scale * 1.5
-        Self.queue.async { [weak self] in
-            let image = Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: maxPixels)
+        return pixels(source, filling: room)
+    }
+
+    /// The page keeps `room` for `source`: the first ones
+    /// down it are decoded now, the rest as the scroll nears them.
+    func reserve(_ source: String, _ room: CGSize) {
+        guard !order.contains(where: { $0.source == source }) else { return }
+        order.append((source, room))
+        if order.count <= 3 { _ = pixels(source, filling: room) }
+    }
+
+    private func pixels(_ source: String, filling room: CGSize) -> UIImage? {
+        guard let file = file(source) else { return nil }
+        // Its longest side as drawn, never past its own.
+        let scale = min(1, max(room.width / file.size.width, room.height / file.size.height) * UIScreen.main.scale)
+        let side = (max(file.size.width, file.size.height) * scale).rounded(.up)
+        return Self.cached("\(file.key)|\(Int(side))", make: { Self.decode(file.url, maxPixels: side) }) { [weak self] image in
+            guard let self else { return }
+            if image == nil { self.files[source] = nil; self.missing.insert(source); self.onChange?() } else { self.redraw() }
+        }
+    }
+
+    /// The picture kept under `key`, or nil while `make` draws it off the
+    /// main thread, once however many notes ask.
+    private static func cached(_ key: String, make: @escaping () -> UIImage?, then: @escaping (UIImage?) -> Void) -> UIImage? {
+        if let image = pixels.object(forKey: key as NSString) { return image }
+        if waiting[key] != nil { waiting[key]?.append(then); return nil }
+        waiting[key] = [then]
+        queue.async {
+            let image = make()
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.loading.remove(source)
-                if let image { self.pixels.setObject(image, forKey: key) } else { self.missing.insert(source) }
-                self.onChange?()
+                if let image { pixels.setObject(image, forKey: key as NSString, cost: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0)) }
+                for done in waiting.removeValue(forKey: key) ?? [] { done(image) }
             }
         }
         return nil
+    }
+
+    /// Pictures that land together draw together.
+    private func redraw() {
+        guard !redrawing else { return }
+        redrawing = true
+        DispatchQueue.main.async { [weak self] in
+            self?.redrawing = false
+            self?.onPixels?()
+        }
     }
 
     /// A PDF's first page to draw `width` points wide, or nil while it
-    /// renders (`onChange` follows) or when the file can't be drawn.
+    /// renders (`onPixels` follows) or when the file can't be drawn.
     func pdfPage(_ source: String, width: CGFloat) -> UIImage? {
-        let key = "pdf:" + source
-        if let image = pixels.object(forKey: key as NSString) { return image }
-        guard !pdfMissing.contains(source), !loading.contains(key), let url = fileURL(source) else { return nil }
-        loading.insert(key)
+        guard !pdfMissing.contains(source), let url = fileURL(source) else { return nil }
         let pixelWidth = width * UIScreen.main.scale
-        Self.queue.async { [weak self] in
-            var image: UIImage?
-            if let document = PDFDocument(url: url), !document.isLocked, let page = document.page(at: 0) {
-                let box = page.bounds(for: .mediaBox)
-                if box.width > 0 { image = page.thumbnail(of: CGSize(width: pixelWidth, height: pixelWidth * box.height / box.width), for: .mediaBox) }
-            }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.loading.remove(key)
-                if let image { self.pixels.setObject(image, forKey: key as NSString) } else { self.pdfMissing.insert(source) }
-                self.onChange?()
-            }
+        return Self.cached("pdf:\(url.path)|\(Int(pixelWidth))", make: {
+            guard let document = PDFDocument(url: url), !document.isLocked, let page = document.page(at: 0) else { return nil }
+            let box = page.bounds(for: .mediaBox)
+            guard box.width > 0 else { return nil }
+            return page.thumbnail(of: CGSize(width: pixelWidth, height: pixelWidth * box.height / box.width), for: .mediaBox)
+        }) { [weak self] image in
+            guard let self else { return }
+            if image == nil { self.pdfMissing.insert(source); self.onChange?() } else { self.redraw() }
         }
-        return nil
     }
 
     /// A PDF whose first page can't be drawn (locked, damaged): its card folds to the name row.
@@ -122,13 +178,10 @@ final class EditorImages {
 
     /// The whole picture, for the lightbox.
     func fullImage(_ source: String) -> UIImage? {
-        if Self.isWeb(source) { return pixels.object(forKey: source as NSString) }
-        guard let url = fileURL(source) else { return nil }
-        return Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: 4096)
+        file(source).flatMap { Self.decode($0.url, maxPixels: 4096) }
     }
 
-    /// A picture still in iCloud (an X avatar saved on the Mac, not yet on
-    /// this phone): ask for it, and look again until it lands.
+    /// Pictures still in iCloud, by how often each was looked for.
     private var downloads: [String: Int] = [:]
     /// A picture still in iCloud: asked for, then looked at every 2 s (for a
     /// minute) until it lands, when the embed draws. Before, a picture not on
@@ -164,37 +217,24 @@ final class EditorImages {
     }
 
     private func fetch(_ source: String) {
-        guard !loading.contains(source), let url = URL(string: source) else { return }
-        loading.insert(source)
+        guard !fetching.contains(source), let url = URL(string: source) else { return }
+        fetching.insert(source)
         let file = Self.diskFile(source)
-        if let data = try? Data(contentsOf: file) {
-            Self.queue.async { [weak self] in
-                let image = Self.decode(CGImageSourceCreateWithData(data as CFData, nil), maxPixels: 2048)
-                DispatchQueue.main.async { self?.arrived(source, image) }
-            }
-            return
-        }
         URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
             let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
-            let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
-            if ok, image != nil, let data { try? data.write(to: file, options: .atomic) }
-            DispatchQueue.main.async { self?.arrived(source, image) }
+            if ok, let data { try? data.write(to: file, options: .atomic) }
+            let drawable = ok && Self.headerSize(file) != nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.fetching.remove(source)
+                if !drawable { self.missing.insert(source) }
+                if self.unsized.remove(source) != nil { self.onChange?() } else { self.redraw() }
+            }
         }.resume()
     }
 
-    private func arrived(_ source: String, _ image: UIImage?) {
-        loading.remove(source)
-        if let image {
-            pixels.setObject(image, forKey: source as NSString)
-            sizes[source] = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        } else {
-            missing.insert(source)
-        }
-        onChange?()
-    }
-
-    private static func decode(_ source: CGImageSource?, maxPixels: CGFloat) -> UIImage? {
-        guard let source else { return nil }
+    private static func decode(_ url: URL, maxPixels: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

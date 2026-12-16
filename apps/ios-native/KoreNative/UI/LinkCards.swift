@@ -215,7 +215,7 @@ final class LinkCard: NSObject {
         let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
         func picture(_ source: String?, in frame: CGRect, round: Bool, initials: String? = nil) {
             let path = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: Tokens.radiusLg)
-            guard let source, let image = images?.image(source, width: frame.width) else {
+            guard let source, let image = images?.image(source, filling: frame.size) else {
                 // No picture yet (or none at all): the author's initials, never an empty circle.
                 if round, let initials, !initials.isEmpty {
                     Initials.drawDisc(initials, in: frame, traits: traits)
@@ -327,7 +327,7 @@ final class LinkCard: NSObject {
             if URL(string: url).map(LinkPreviews.isLinkedIn) == true, let logo = UIImage(named: "Brand-linkedin") {
                 logo.draw(in: markRect)
                 x += mark + 7
-            } else if let icon = preview.iconURL, let image = images?.image(icon, width: mark) {
+            } else if let icon = preview.iconURL, let image = images?.image(icon, filling: markRect.size) {
                 UIGraphicsGetCurrentContext()?.saveGState()
                 UIBezierPath(roundedRect: markRect, cornerRadius: 3).addClip()
                 image.draw(in: markRect)

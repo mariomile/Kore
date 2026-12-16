@@ -16,8 +16,15 @@ words for the person using the app: what they can now do, what works better.
 
 ### Faster
 - The first open reads your vault once and remembers it, so lists, backlinks, tags and tasks no longer go through every file.
+- Swiping from day to day is smooth, also when the days are full of saved posts and tasks: the days beside are ready before you get there.
+- Pictures are there when you reach them, and stay ready when you come back to a note.
 
 ### Fixed
+- The properties of a note stay inside the page, however long a value is.
+- Tap anywhere in a note and the cursor appears there once, instead of showing up higher and then moving.
+- A saved X post is one neat card: its headings read as headings, it ends right after its last line or picture, and "On this day" sits below it.
+- Long notes scroll all the way to their end.
+- The dots under the days of the week are no longer cut.
 - Backlinks find every link to a note: by title, by another name, by folder, or from its properties. With two notes of the same name, a link counts for one of them only.
 - Types and tags count the same notes as on the Mac. Templates, daily notes and simple mentions stay out of the counts.
 - Titles match the Mac, also when they end in an apostrophe, sit far down a long note or contain a `#`.

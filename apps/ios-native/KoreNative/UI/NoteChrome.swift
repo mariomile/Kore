@@ -692,6 +692,21 @@ final class NoteTextView: UITextView {
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
 
+    /// The app's own moves always count.
+    override var selectedRange: NSRange {
+        get { super.selectedRange }
+        set {
+            caretHeld = 0
+            super.selectedRange = newValue
+        }
+    }
+
+    /// So do a hardware keyboard's.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        caretHeld = 0
+        super.pressesBegan(presses, with: event)
+    }
+
     /// UIKit places the caret again once the keyboard's focus is taken, up
     /// to twice, the second time at the end of the note whatever was tapped.
     override var selectedTextRange: UITextRange? {
@@ -706,7 +721,7 @@ final class NoteTextView: UITextView {
         // UIKit focuses the note on the tap and moves the selection to it
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
-        if !isFirstResponder, let place = tapPosition() {
+        if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 0.6
         }

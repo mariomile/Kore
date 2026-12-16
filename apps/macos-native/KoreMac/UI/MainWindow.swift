@@ -37,7 +37,7 @@ struct MainWindow: View {
                     TabStrip()
                         .frame(height: MacTokens.titleBar)
                 }
-                TabPages { PageView(route: $0) }
+                TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -47,7 +47,7 @@ struct MainWindow: View {
             }
             .frame(minWidth: 360)
             if session.railShown {
-                TabPages(buildsLate: true) { ContextRail(route: $0) }
+                ContextRail(route: session.route)
                     .frame(width: session.railWidth)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -146,42 +146,29 @@ struct TrafficLights: NSViewRepresentable {
     }
 }
 
-/// The pages of the tabs, each tab's current page kept for the last few
-/// tabs: a tab switch shows a page that is already built (Tauri keeps its
-/// recent tabs mounted the same way). The pages a tab just left stay built
-/// too, so Back, Forward and a return to Daily or All notes show a page
-/// that is already there, scrolled where it was. The right rail keeps its
-/// content per page the same way.
-struct TabPages<Content: View>: View {
-    /// A page not built yet comes a frame after the page change (the rail:
-    /// the page draws first, the rail's rebuild never holds that frame
-    /// back); a kept one always shows at once.
-    var buildsLate = false
-    @ViewBuilder let content: (MacRoute) -> Content
+/// The page for a route.
+/// The pages of the last few tabs stay built, only the front one shown: a
+/// tab switch flips which one is visible instead of building its page
+/// again (Tauri keeps its recent tabs mounted the same way). The pages a tab
+/// just left stay built too, so Back, Forward and a return to Daily or All
+/// notes show a page that is already there, scrolled where it was.
+private struct TabPages: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     /// Most recent first; the tabs whose pages are kept.
     @State private var kept: [MacTab.ID] = []
-    private static var keep: Int { 4 }
+    private static let keep = 4
 
     var body: some View {
-        let tab = session.tabs[session.active]
+        let front = session.tabs[session.active].id
         let pages = session.tabs
-            .filter { $0.id == tab.id || kept.contains($0.id) }
+            .filter { $0.id == front || kept.contains($0.id) }
             .map { KeptPages.Key(tab: $0.id, route: $0.route) }
-        KeptPages(pages: pages, front: KeptPages.Key(tab: tab.id, route: tab.route), tabs: Set(session.tabs.map(\.id)),
-                  buildsLate: buildsLate, make: root)
-            .onChange(of: tab.id, initial: true) { _, id in
+        KeptPages(pages: pages, front: KeptPages.Key(tab: front, route: session.tabs[session.active].route),
+                  session: session, store: store)
+            .onChange(of: front, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
-    }
-
-    private func root(_ route: MacRoute, _ visibility: PageVisibility) -> AnyView {
-        AnyView(content(route)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.pageVisibility, visibility)
-            .environment(session)
-            .environment(store))
     }
 }
 
@@ -201,9 +188,8 @@ extension EnvironmentValues {
 /// window: a page out of the window takes no part in SwiftUI's updates
 /// (an accent change or a vault edit re-renders the page on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
-/// kept page puts its view back with its graph already built. A page is
-/// built the first time it comes to the front. The swap runs with layer
-/// actions off, so it is never animated.
+/// kept page puts its view back with its graph already built. The swap runs
+/// with layer actions off, so it is never animated.
 private struct KeptPages: NSViewRepresentable {
     /// A page: one route in one tab.
     struct Key: Hashable {
@@ -211,16 +197,15 @@ private struct KeptPages: NSViewRepresentable {
         let route: MacRoute
     }
 
-    /// The current page of each kept tab, which stay built once built.
+    /// The current page of each kept tab, which always stay built.
     let pages: [Key]
     let front: Key
-    let tabs: Set<MacTab.ID>
-    let buildsLate: Bool
-    let make: (MacRoute, PageVisibility) -> AnyView
+    let session: MacSession
+    let store: VaultStore
     /// Pages a tab has left that stay built, most recent first.
-    private static var left: Int { 6 }
+    private static let left = 6
 
-    @MainActor final class Coordinator {
+    final class Coordinator {
         final class Host {
             let view: NSHostingView<AnyView>
             let visibility: PageVisibility
@@ -235,72 +220,6 @@ private struct KeptPages: NSViewRepresentable {
         /// The pages tabs have left, most recent first.
         var recent: [Key] = []
         var front: Key?
-        /// The page change waiting a frame for its page to be built.
-        var late: Key?
-
-        func show(_ page: KeptPages, in container: NSView) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-            let current = Set(page.pages)
-            if let old = front, old != page.front, !current.contains(old) { recent.insert(old, at: 0) }
-            recent = Array(recent.filter { !current.contains($0) && page.tabs.contains($0.tab) }
-                .reduce(into: [Key]()) { if !$0.contains($1) { $0.append($1) } }
-                .prefix(KeptPages.left))
-            let keep = current.union(recent)
-            for (key, host) in hosts where !keep.contains(key) {
-                host.view.removeFromSuperview()
-                hosts[key] = nil
-            }
-            if hosts[page.front] == nil {
-                if page.buildsLate, let shown = front, hosts[shown] != nil {
-                    guard late != page.front else { return }
-                    late = page.front
-                    DispatchQueue.main.async { [weak self, weak container] in
-                        guard let self, let container, self.late == page.front else { return }
-                        self.late = nil
-                        self.build(page)
-                        self.show(page, in: container)
-                    }
-                    return
-                }
-                build(page)
-            }
-            late = nil
-            let window = container.window
-            if front != page.front, let window, let responder = window.firstResponder as? NSView,
-               responder.isDescendant(of: container) {
-                // Keys never go on into a page that is out of sight; the
-                // page keeps what had them for when it comes back.
-                if let old = front, let host = hosts[old], responder.isDescendant(of: host.view) { host.focus = responder }
-                window.makeFirstResponder(nil)
-            }
-            let changed = front != page.front
-            front = page.front
-            for (key, host) in hosts where key != page.front && host.view.superview != nil {
-                host.view.removeFromSuperview()
-                host.visibility.front = false
-            }
-            guard let host = hosts[page.front] else { return }
-            if host.view.superview !== container {
-                host.view.frame = container.bounds
-                container.addSubview(host.view)
-                host.visibility.front = true
-            }
-            if changed, let focus = host.focus, focus.isDescendant(of: host.view) {
-                window?.makeFirstResponder(focus)
-                host.focus = nil
-            }
-        }
-
-        private func build(_ page: KeptPages) {
-            let visibility = PageVisibility(front: false)
-            let view = NSHostingView(rootView: page.make(page.front.route, visibility))
-            view.sizingOptions = []
-            view.safeAreaRegions = []
-            view.autoresizingMask = [.width, .height]
-            hosts[page.front] = Host(view: view, visibility: visibility)
-        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -312,7 +231,60 @@ private struct KeptPages: NSViewRepresentable {
     }
 
     func updateNSView(_ container: NSView, context: Context) {
-        context.coordinator.show(self, in: container)
+        let hosts = context.coordinator
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let current = Set(pages)
+        let tabs = Set(session.tabs.map(\.id))
+        if let old = hosts.front, !current.contains(old) { hosts.recent.insert(old, at: 0) }
+        hosts.recent = Array(hosts.recent.filter { !current.contains($0) && tabs.contains($0.tab) }
+            .reduce(into: [Key]()) { if !$0.contains($1) { $0.append($1) } }
+            .prefix(Self.left))
+        let keep = current.union(hosts.recent)
+        for (key, host) in hosts.hosts where !keep.contains(key) {
+            host.view.removeFromSuperview()
+            hosts.hosts[key] = nil
+        }
+        for key in pages where hosts.hosts[key] == nil {
+            let visibility = PageVisibility(front: key == front)
+            let view = NSHostingView(rootView: root(key.route, visibility))
+            view.sizingOptions = []
+            view.safeAreaRegions = []
+            view.autoresizingMask = [.width, .height]
+            hosts.hosts[key] = Coordinator.Host(view: view, visibility: visibility)
+        }
+        let window = container.window
+        if hosts.front != front, let window, let responder = window.firstResponder as? NSView,
+           responder.isDescendant(of: container) {
+            // Keys never go on into a page that is out of sight; the page
+            // keeps what had them for when it comes back.
+            if let old = hosts.front, let host = hosts.hosts[old], responder.isDescendant(of: host.view) { host.focus = responder }
+            window.makeFirstResponder(nil)
+        }
+        let changed = hosts.front != front
+        hosts.front = front
+        for (key, host) in hosts.hosts where key != front && host.view.superview != nil {
+            host.view.removeFromSuperview()
+            host.visibility.front = false
+        }
+        if let host = hosts.hosts[front], host.view.superview !== container {
+            host.view.frame = container.bounds
+            container.addSubview(host.view)
+            host.visibility.front = true
+        }
+        if changed, let host = hosts.hosts[front], let focus = host.focus, focus.isDescendant(of: host.view) {
+            window?.makeFirstResponder(focus)
+            host.focus = nil
+        }
+    }
+
+    private func root(_ route: MacRoute, _ visibility: PageVisibility) -> AnyView {
+        AnyView(PageView(route: route)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.pageVisibility, visibility)
+            .environment(session)
+            .environment(store))
     }
 }
 
@@ -326,7 +298,6 @@ struct DailyView: View {
     }
 }
 
-/// The page for a route.
 struct PageView: View {
     let route: MacRoute
 

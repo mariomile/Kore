@@ -184,11 +184,12 @@ extension EnvironmentValues {
     @Entry var pageVisibility = PageVisibility(front: true)
 }
 
-/// The kept pages, each in its own hosting view, the hidden ones
-/// `isHidden` rather than transparent: a hidden view leaves AppKit's layout
-/// and display passes, so a page change to a kept page is two flags and one
-/// frame, with no SwiftUI graph built (an `.opacity(0)` page still lays out
-/// and draws). The swap runs with layer actions off, so it is never animated.
+/// The kept pages, each in its own hosting view, only the front one in the
+/// window: a page out of the window takes no part in SwiftUI's updates
+/// (an accent change or a vault edit re-renders the page on screen, not all
+/// the kept ones) nor in AppKit's layout and display, and a page change to a
+/// kept page puts its view back with its graph already built. The swap runs
+/// with layer actions off, so it is never animated.
 private struct KeptPages: NSViewRepresentable {
     /// A page: one route in one tab.
     struct Key: Hashable {
@@ -250,9 +251,7 @@ private struct KeptPages: NSViewRepresentable {
             let view = NSHostingView(rootView: root(key.route, visibility))
             view.sizingOptions = []
             view.safeAreaRegions = []
-            view.frame = container.bounds
             view.autoresizingMask = [.width, .height]
-            container.addSubview(view)
             hosts.hosts[key] = Coordinator.Host(view: view, visibility: visibility)
         }
         let window = container.window
@@ -265,10 +264,14 @@ private struct KeptPages: NSViewRepresentable {
         }
         let changed = hosts.front != front
         hosts.front = front
-        for (key, host) in hosts.hosts {
-            let shown = key == front
-            host.view.isHidden = !shown
-            if host.visibility.front != shown { host.visibility.front = shown }
+        for (key, host) in hosts.hosts where key != front && host.view.superview != nil {
+            host.view.removeFromSuperview()
+            host.visibility.front = false
+        }
+        if let host = hosts.hosts[front], host.view.superview !== container {
+            host.view.frame = container.bounds
+            container.addSubview(host.view)
+            host.visibility.front = true
         }
         if changed, let host = hosts.hosts[front], let focus = host.focus, focus.isDescendant(of: host.view) {
             window?.makeFirstResponder(focus)

@@ -229,20 +229,5 @@ enum EmbedSyntax {
     // MARK: YouTube
 
     /// The video a link plays (core embed-player.ts `youtubeId`).
-    static func youtubeId(_ link: String) -> String? {
-        guard let url = URL(string: link), let host = url.host?.lowercased() else { return nil }
-        let parts = url.path.split(separator: "/").map(String.init)
-        var id: String?
-        if host == "youtu.be" {
-            id = parts.first
-        } else if host == "youtube.com" || host.hasSuffix(".youtube.com") || host == "youtube-nocookie.com" {
-            if parts.first == "watch" {
-                id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v" }?.value
-            } else if let first = parts.first, ["shorts", "embed", "live", "v"].contains(first), parts.count > 1 {
-                id = parts[1]
-            }
-        }
-        guard let id, id.count >= 6, id.range(of: #"^[\w-]+$"#, options: .regularExpression) != nil else { return nil }
-        return id
-    }
+    static func youtubeId(_ link: String) -> String? { LinkIDs.youtube(link) }
 }

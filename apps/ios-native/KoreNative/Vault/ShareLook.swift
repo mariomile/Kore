@@ -1,10 +1,10 @@
-import SwiftUI
+import Foundation
 
 /// How a shared link is written, as Tauri's share sheet offers it
 /// (ShareExtension/ShareChoices.swift): the looks each kind of link has, the
 /// one a first share starts on, and the last one picked, remembered per kind.
 /// The Markdown is the shape Kore's link looks read (UI/LinkLooks.swift).
-enum ShareLook: String, CaseIterable {
+enum ShareLook: String, Codable {
     /// `[Title](url)`: a pill inside the line.
     case link
     /// The bare URL on its own line: title, site and picture.
@@ -13,7 +13,8 @@ enum ShareLook: String, CaseIterable {
     case large
     /// `![](url)`: the real post, the playable video.
     case embed
-    /// The bare URL with the selected text (else the page's description) quoted under it.
+    /// The bare URL with the selected text (else the page's description) quoted
+    /// under it; for a post in a folder, its Markdown card.
     case text
 
     enum Kind: String {
@@ -29,20 +30,29 @@ enum ShareLook: String, CaseIterable {
         }
 
         /// The looks offered, in the order the sheet lists them. Text needs
-        /// words from the page to quote.
-        func looks(quoting: Bool) -> [ShareLook] {
+        /// words from the page to quote. A page or a video in a folder always
+        /// keeps its whole text there, so Text is not offered; a post there
+        /// can be its Markdown card.
+        func looks(quoting: Bool, inFolder: Bool) -> [ShareLook] {
             switch self {
-            case .post: [.link, .embed]
+            case .post: inFolder ? [.link, .text, .embed] : [.link, .embed]
             case .video: [.link, .embed, .card]
-            case .page: [.link, .card, .large] + (quoting ? [.text] : [])
+            case .page: [.link, .card, .large] + (quoting && !inFolder ? [.text] : [])
             }
         }
 
-        var defaultLook: ShareLook {
+        /// A post in a folder starts as its card: readable in any Markdown
+        /// app and by any agent, where the embed is a bare URL outside Kore.
+        fileprivate func defaultLook(inFolder: Bool) -> ShareLook {
             switch self {
-            case .post, .video: .embed
+            case .post: inFolder ? .text : .embed
+            case .video: .embed
             case .page: .card
             }
+        }
+
+        fileprivate func key(inFolder: Bool) -> String {
+            "share.look." + (self == .post && inFolder ? "post-card" : rawValue)
         }
     }
 
@@ -52,18 +62,19 @@ enum ShareLook: String, CaseIterable {
         case .card: "Card"
         case .large: "Large"
         case .embed: kind == .video ? "Video" : "Embed"
-        case .text: "Text"
+        case .text: kind == .post ? "Post" : "Text"
         }
     }
 
-    /// The last look picked for `kind`, else its default.
-    static func remembered(for kind: Kind, quoting: Bool) -> ShareLook {
-        UserDefaults.standard.string(forKey: "share.look." + kind.rawValue).flatMap(ShareLook.init)
-            .flatMap { kind.looks(quoting: quoting).contains($0) ? $0 : nil } ?? kind.defaultLook
+    /// The last look picked for `kind`, else its default: a remembered Text
+    /// is the page's card in a folder.
+    static func remembered(for kind: Kind, quoting: Bool, inFolder: Bool, defaults: UserDefaults = .standard) -> ShareLook {
+        defaults.string(forKey: kind.key(inFolder: inFolder)).flatMap(ShareLook.init)
+            .flatMap { kind.looks(quoting: quoting, inFolder: inFolder).contains($0) ? $0 : nil } ?? kind.defaultLook(inFolder: inFolder)
     }
 
-    static func remember(_ look: ShareLook, for kind: Kind) {
-        UserDefaults.standard.set(look.rawValue, forKey: "share.look." + kind.rawValue)
+    static func remember(_ look: ShareLook, for kind: Kind, inFolder: Bool) {
+        UserDefaults.standard.set(look.rawValue, forKey: kind.key(inFolder: inFolder))
     }
 
     /// The lines that write `address` this way, a thought after it. A list
@@ -83,43 +94,6 @@ enum ShareLook: String, CaseIterable {
             return "- \(address)" + (quote == nil ? "" : "\n" + lines.joined(separator: "\n")) + (thought.isEmpty ? "" : "\n  " + thought)
         case .large:
             return "```embed\n\(address)\nlayout: large\n```" + (thought.isEmpty ? "" : "\n" + thought)
-        }
-    }
-}
-
-/// The "How" chips under a shared link.
-struct ShareHow: View {
-    let model: ShareModel
-    let url: URL
-
-    var body: some View {
-        let kind = ShareLook.Kind.of(url)
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text("How")
-                .font(.inter(13, .medium))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .padding(.horizontal, Tokens.space2)
-            HStack(spacing: Tokens.space2) {
-                ForEach(kind.looks(quoting: model.page?.quotable != nil), id: \.self) { look in
-                    let active = model.look == look
-                    Button {
-                        model.look = look
-                        ShareLook.remember(look, for: kind)
-                    } label: {
-                        Text(look.label(for: kind))
-                            .font(.inter(14, .medium))
-                            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(height: 36)
-                            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surface)))
-                            .frame(minHeight: 44)
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .accessibilityIdentifier("share-how-\(look.rawValue)")
-                }
-            }
         }
     }
 }

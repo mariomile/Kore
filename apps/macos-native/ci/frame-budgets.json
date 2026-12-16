@@ -2,17 +2,17 @@
   "note": "Ceilings for the medians of native-perf.json, in ms, checked by ci/frame-gate.mjs on every push. turn.* is the longest main-thread run-loop turn while an action settles (the runner is a GPU-less VM: drawing is software, and one runner differs from the next by up to 60%); the goal is 8.3 (one frame at 120 Hz). Each ceiling is the worst of the runs since its last speed-up, plus 30% for runner noise. The ceilings hold on a runner whose runner.reference (a fixed off-screen SwiftUI page, Bench.reference()) takes `reference` ms, the mean of the 2026-12-16 runs; the gate scales every ceiling by the runner's own reference against it. Lower a ceiling when a change makes Kore faster; never raise one.",
   "reference": 95,
   "budgets": {
-    "turn.monthClose": 48,
-    "turn.monthOpen": 219,
-    "turn.pageAllNotes": 234,
-    "turn.pageBack": 252,
-    "turn.pageDaily": 212,
-    "turn.pageGraph": 182,
-    "turn.pageTasks": 150,
+    "turn.monthClose": 12,
+    "turn.monthOpen": 12,
+    "turn.pageAllNotes": 156,
+    "turn.pageBack": 154,
+    "turn.pageDaily": 97,
+    "turn.pageGraph": 92,
+    "turn.pageTasks": 43,
     "turn.settingsAccent": 144,
-    "turn.settingsClose": 51,
-    "turn.settingsOpen": 136,
-    "turn.sidebarClose": 101,
-    "turn.sidebarOpen": 147
+    "turn.settingsClose": 36,
+    "turn.settingsOpen": 111,
+    "turn.sidebarClose": 83,
+    "turn.sidebarOpen": 115
   }
 }

@@ -897,7 +897,7 @@ describe('drainCaptureInbox: placed captures (iOS share sheet)', () => {
     expect(files.get(DAILY)).toBe('## [[Links]]\n\n[[bitter-lesson|Bitter lesson]]\n')
   })
 
-  it('keeps a video transcript under Transcript, the channel as author', async () => {
+  it('keeps a video transcript under Transcript, the channel as author, the plain watch link', async () => {
     linkTextMock.mockResolvedValue({
       kind: 'transcript',
       title: 'Claude Code + Obsidian',
@@ -907,7 +907,7 @@ describe('drainCaptureInbox: placed captures (iOS share sheet)', () => {
     })
     addSpool(
       shared({
-        url: 'https://www.youtube.com/watch?v=pW3wlkPoFZs',
+        url: 'https://m.youtube.com/watch?v=pW3wlkPoFZs&ra=m',
         look: 'embed',
         destination: { kind: 'new', title: 'Claude Code + Obsidian', folder: 'Input/Videos' },
       }),
@@ -917,7 +917,9 @@ describe('drainCaptureInbox: placed captures (iOS share sheet)', () => {
     await drain()
 
     const created = files.get('Input/Videos/claude-code-obsidian.md') ?? ''
-    expect(created).toContain('source: YouTube\nauthor: Some Channel\ncaptured: 2026-06-11\n')
+    expect(created).toContain(
+      'url: https://www.youtube.com/watch?v=pW3wlkPoFZs\nsource: YouTube\nauthor: Some Channel\ncaptured: 2026-06-11\n',
+    )
     expect(created).not.toContain('published:')
     expect(created).toContain(
       '![](https://www.youtube.com/watch?v=pW3wlkPoFZs)\n\n## Transcript\n\n*Captions: English*\n\n**0:00** Hello\n',

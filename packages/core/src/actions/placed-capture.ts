@@ -298,6 +298,16 @@ function publishedDay(published: string | null): string | undefined {
   return /^\d{4}-\d{2}-\d{2}/.exec(published)?.[0] ?? published
 }
 
+/**
+ * The address a source note keeps: a YouTube video as its plain watch link,
+ * whatever page it was shared from (`m.youtube.com/…&ra=m`, `youtu.be`), so
+ * every note of the same video names it the same way. Any other link as shared.
+ */
+function canonicalSourceUrl(url: string): string {
+  const videoId = youtubeVideoId(new URL(url))
+  return videoId === null ? url : `https://www.youtube.com/watch?v=${videoId}`
+}
+
 /** The text a source note keeps, or `null` offline, for a page with none, or for an X post. */
 async function sourceText(url: string): Promise<LinkText | null> {
   try {
@@ -324,11 +334,12 @@ export async function sourceNoteSource(
   const look = effectiveLook(envelope.url, envelope.look ?? 'card')
   const isPost = xPostId(envelope.url) !== null
   const text = isPost ? null : await sourceText(envelope.url)
+  const url = canonicalSourceUrl(envelope.url)
   const parts: string[] = []
   if (isPost && look === 'text') {
     parts.push(await postCard(envelope, generation))
   } else {
-    parts.push(linkInLook(envelope, look === 'text' ? 'card' : look))
+    parts.push(linkInLook({ ...envelope, url }, look === 'text' ? 'card' : look))
     const selection = envelope.selection?.trim()
     if (selection) {
       parts.push(quoted(selection))
@@ -345,7 +356,7 @@ export async function sourceNoteSource(
   const author = text?.author ?? (isPost ? `@${urlHandle(envelope.url) ?? ''}` : null)
   return upsertFrontmatter(`# ${title.trim()}\n\n${parts.join('\n\n')}\n`, {
     id: newNoteId(),
-    url: envelope.url,
+    url,
     source: sourceSite(envelope.url),
     author: author === '@' ? undefined : (author ?? undefined),
     published: publishedDay(text?.published ?? null),

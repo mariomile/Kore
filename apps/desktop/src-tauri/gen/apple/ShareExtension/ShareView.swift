@@ -73,6 +73,9 @@ private struct ShareForm: View {
                 if state.hasDestination {
                     SectionLabel("Where")
                     WhereGroup()
+                    if case .new = state.destination, let kind = state.kind {
+                        Footnote(keepsHint(kind))
+                    }
                 }
                 if let kind = state.kind {
                     SectionLabel("How")
@@ -81,9 +84,6 @@ private struct ShareForm: View {
                         looks: state.looks,
                         selection: Binding(get: { state.shownLook }, set: { state.look = $0 })
                     )
-                    if case .new = state.destination {
-                        Footnote(keepsHint(kind))
-                    }
                 }
             }
             .padding(.horizontal, 16)

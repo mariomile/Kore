@@ -172,7 +172,11 @@ final class ShareState: ObservableObject {
     var pageTitle: String {
         switch capture {
         case let .link(url, title, _, _):
-            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            var trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // YouTube's page title ends with the site's name; the note is the video's.
+            if ShareContentKind.of(url: url) == .video, trimmed.hasSuffix(" - YouTube") {
+                trimmed = String(trimmed.dropLast(" - YouTube".count))
+            }
             return trimmed.isEmpty ? (URL(string: url)?.host ?? url) : trimmed
         case let .files(files):
             return files.first?.title ?? ""

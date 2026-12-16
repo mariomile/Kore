@@ -157,9 +157,12 @@ private struct FolderGroup: View {
     private func detailLine(_ path: String) -> String {
         if path == itself { return "The folder itself" }
         if path.isEmpty { return "The vault\u{2019}s top folder" }
-        let notes = Self.count(state.targets.noteCount(in: path), "note")
+        let count = state.targets.noteCount(in: path)
+        let notes = count == 0 ? "No notes yet" : Self.count(count, "note")
         switch detail {
         case .breadcrumb:
+            // A top-level folder's breadcrumb is its own name, already the title.
+            guard path.contains("/") else { return notes }
             return "\(ShareTargets.breadcrumb(path)) \u{00B7} \(notes)"
         case .contents:
             let folders = state.targets.subfolderCount(of: path)

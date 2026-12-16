@@ -43,12 +43,16 @@ private struct KoreGlass<S: Shape>: ViewModifier {
 /// blurred behind the window under that same tone.
 struct WindowGround: View {
     @AppStorage(MacGlass.key) private var on = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if on {
             ZStack {
                 BehindWindow()
-                MacTokens.surfaceApp.opacity(0.42)
+                // The ground stays a step below the page card: in dark a
+                // light veil would lift the sidebar above the page and leave
+                // the card reading as a hole (Midnight's card is #0a0a0a).
+                MacTokens.surfaceApp.opacity(scheme == .dark ? 0.86 : 0.42)
             }
         } else {
             MacTokens.surfaceApp

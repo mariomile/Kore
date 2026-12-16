@@ -532,40 +532,28 @@ struct KoreNativeApp: App {
     }
 
     /// `kore://daily/<date>`, `search?q=`, `note/<target>` and the write
-    /// links `append`, `checkbox`, `task?text=`; false hands the link to the
-    /// verbs both schemes share (`today`, `tasks`, `pair`).
-    private func openKoreLink(_ url: URL, _ items: [URLQueryItem]) -> Bool {
-        let argument = String(url.path.drop(while: { $0 == "/" }))
-        switch url.host?.lowercased() {
-        case "daily":
-            guard let day = Self.isoDay(argument) else { return true }
+    /// links `append`, `checkbox`, `task?text=` (the shared KoreLink); false
+    /// hands the link to the verbs both schemes share (`today`, `tasks`, `pair`).
+    private func openKoreLink(_ url: URL) -> Bool {
+        guard KoreLink.owns(url) else { return false }
+        switch KoreLink.parse(url) {
+        case .daily(let day):
             tab = .daily
             dailyPath = NavigationPath()
             dayJump = DayJump(day: day)
-        case "search":
-            guard argument.isEmpty, let query = items.first(where: { $0.name == "q" })?.value else { return true }
+        case .search(let query):
             searchSeed = query
             showSearch = true
-        case "note":
-            guard !argument.isEmpty else { return true }
-            if let day = Self.isoDay(argument) {
-                tab = .daily
-                dailyPath = NavigationPath()
-                dayJump = DayJump(day: day)
-            } else if let note = store.resolve(argument) {
+        case .note(let target):
+            if let note = store.resolve(target) {
                 openNote(at: note.path)
             } else {
-                inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(argument)\u{201D}"
+                inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
             }
-        case "append", "checkbox", "task":
-            // One line, folded: a link can never add headings or frontmatter.
-            let text = (items.first(where: { $0.name == "text" })?.value ?? "")
-                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            guard argument.isEmpty, !text.isEmpty, text.count <= 10_000 else { return true }
-            let marker = ["append": "- ", "checkbox": "- [ ] ", "task": "+ [ ] "][url.host!.lowercased()]!
+        case .capture(let line):
             let path = store.daily.path(for: .now)
             do {
-                try store.vault.append(marker + text, to: path)
+                try store.vault.append(line, to: path)
                 NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
                 noteChanged(path)
                 Haptics.notify(.success)
@@ -573,22 +561,10 @@ struct KoreNativeApp: App {
             } catch {
                 inbox.notice = error.localizedDescription
             }
-        default:
-            return false
+        case nil:
+            break
         }
         return true
-    }
-
-    /// A strict `YYYY-MM-DD` (Tauri's isIsoDate): a real calendar day, nothing else.
-    private static func isoDay(_ text: String) -> Date? {
-        guard text.count == 10 else { return nil }
-        let format = DateFormatter()
-        format.calendar = Calendar(identifier: .gregorian)
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "yyyy-MM-dd"
-        format.isLenient = false
-        guard let day = format.date(from: text), format.string(from: day) == text else { return nil }
-        return day
     }
 
     private func popToRoot(_ item: AppTab) {
@@ -625,7 +601,7 @@ struct KoreNativeApp: App {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // Tauri's `kore://` grammar (lib/deep-links/parse.ts): a link from
         // outside is untrusted, so anything it doesn't name does nothing.
-        if url.scheme?.lowercased() == "kore", openKoreLink(url, items) { return }
+        if url.scheme?.lowercased() == "kore", openKoreLink(url) { return }
         switch url.host?.lowercased() {
         case "open":
             guard let target = items.first(where: { $0.name == "path" })?.value else { return }

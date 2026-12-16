@@ -106,6 +106,8 @@ final class MacSession {
         if railShown { railOpenedOn = nil } else { railOpenedOn = route; showsInspector = true }
     }
     var showsQuickOpen = false
+    /// What ⌘K opens with typed in (a `search?q=` link), taken once.
+    var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
     /// Help > Keyboard Shortcuts, and the palette's command.
@@ -465,9 +467,11 @@ final class MacSession {
         return f
     }()
 
-    // MARK: URLs (korenativemac://open?path=…, //today, //all, //tasks)
+    // MARK: URLs (korenativemac://open?path=…, //today, //all, //tasks, and Kore's
+    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=)
 
     func handle(_ url: URL) {
+        if KoreLink.owns(url) { return open(KoreLink.parse(url)) }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host {
         case "today": go(.today)
@@ -482,6 +486,25 @@ final class MacSession {
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break
+        }
+    }
+
+    private func open(_ link: KoreLink?) {
+        switch link {
+        case .daily(let day): go(.day(day))
+        case .search(let query):
+            quickOpenSeed = query
+            showsQuickOpen = true
+        case .note(let target):
+            if let note = linkedNote(target) { go(.note(note.path)) }
+        case .capture(let line):
+            // The line lands at the end of today's daily, as a typed edit would.
+            guard let store else { return }
+            let path = store.daily.path(for: .now)
+            guard (try? store.vault.append(line, to: path)) != nil else { return }
+            store.noteChangedOnDisk(path)
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        case nil: break
         }
     }
 }

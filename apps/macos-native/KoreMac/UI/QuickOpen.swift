@@ -31,7 +31,9 @@ struct QuickOpen: View {
                     .padding(.top, geo.size.height * 0.12)
             }
         }
-        .onAppear { focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
+        .onAppear {
+            if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
+            focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
         .onChange(of: query) { _, _ in selected = 0; refresh() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }

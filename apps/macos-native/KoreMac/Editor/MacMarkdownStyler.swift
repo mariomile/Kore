@@ -35,6 +35,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
+    /// The text column's width as laid out now: tables and images fit it.
+    private(set) var columnWidth: CGFloat = MacTokens.readingWidth
 
     /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
@@ -145,6 +147,24 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let start = frontmatter.map(NSMaxRange) ?? 0
         guard start < text.length else { return }
         style(storage, in: text.paragraphRange(for: NSRange(location: start, length: 0)))
+    }
+
+    /// The column changed width (the window, the rail, Full width): the
+    /// lines sized to it, tables and images, style again; the rest reflows.
+    func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
+        guard abs(width - columnWidth) >= 0.5, width > 0 else { return }
+        columnWidth = width
+        let text = storage.string as NSString
+        var lines = IndexSet()
+        for key in [NSAttributedString.Key.macTable, .macImage] {
+            storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
+            }
+        }
+        guard !lines.isEmpty else { return }
+        storage.beginEditing()
+        lines.rangeView.forEach { style(storage, in: NSRange($0)) }
+        storage.endEditing()
     }
 
     func restyleAll(_ storage: NSTextStorage) {
@@ -402,7 +422,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         let natural = widths.reduce(0, +)
-        let room = MacTokens.readingWidth - 2 * pad * CGFloat(widths.count)
+        let room = columnWidth - 2 * pad * CGFloat(widths.count)
         guard natural > 0, natural <= room else { muted(); return }
         widths = widths.map { $0 + (room - natural) * $0 / natural }
         var edges: [CGFloat] = [0]
@@ -644,8 +664,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // image node); the caret on it shows the embed as typed.
         if !active, let embed = MacImages.embed(raw), let url = imageURL?(embed.source),
            let natural = MacImages.shared.size(url) {
-            let column = MacTokens.readingWidth
-            let size = MacImages.fitted(natural, width: embed.width, column: column)
+            let size = MacImages.fitted(natural, width: embed.width, column: columnWidth)
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = size.height; p.maximumLineHeight = size.height
             p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap

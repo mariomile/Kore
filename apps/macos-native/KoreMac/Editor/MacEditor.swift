@@ -100,6 +100,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.selectionBar.view = text
         text.onLinkMenu = { session.selectionBar.showLinkPicker() }
 
+        text.onColumnWidth = { [weak session, weak text] width in
+            guard let session, let storage = text?.textStorage else { return }
+            session.styler.setColumnWidth(width, in: storage)
+        }
         let host = ColumnHost(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]
         // An icon or a cover changes the header's height after SwiftUI lays it

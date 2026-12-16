@@ -291,6 +291,22 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(index.rows("SELECT title FROM notes", [], { $0.text(0) }), ["Alpha"])
     }
 
+    /// Damage past the first page shows only once something reads it.
+    func testAFileDamagedInsideIsBuiltAgain() throws {
+        for n in 0..<50 { try put("\(n).md", "# Note \(n)\n\nzebra \(n)\n") }
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        func titles(_ index: VaultIndex) -> Int { index.rows("SELECT title FROM notes", [], { $0.text(0) }).count }
+        autoreleasepool { XCTAssertEqual(titles(VaultIndex(root: root, file: file)), 50) }
+        let handle = try FileHandle(forUpdating: file)
+        let size = try handle.seekToEnd()
+        try handle.seek(toOffset: 4096)
+        try handle.write(contentsOf: Data(repeating: 0xA5, count: Int(size) - 4096))
+        try handle.close()
+        let index = VaultIndex(root: root, file: file)
+        _ = titles(index)
+        XCTAssertEqual(titles(index), 50)
+    }
+
     /// The first build and one note's update on a big vault (`KORE_PERF_VAULT`).
     func testTimings() throws {
         guard let path = ProcessInfo.processInfo.environment["KORE_PERF_VAULT"] else { throw XCTSkip("set KORE_PERF_VAULT to time the index") }

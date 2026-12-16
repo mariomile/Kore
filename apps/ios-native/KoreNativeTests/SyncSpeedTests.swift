@@ -56,7 +56,9 @@ final class SyncSpeedTests: XCTestCase {
     private var vault: Vault { Vault(root: temp.appendingPathComponent("vault", isDirectory: true)) }
 
     private func write(_ path: String, _ text: String) throws {
-        try text.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        let url = vault.url(for: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
     private func engine(_ cloud: CountingCloud) -> CloudSyncEngine {
@@ -196,6 +198,38 @@ final class SyncSpeedTests: XCTestCase {
         cloud.disconnect()
     }
 
+    /// Moving a folder whose links are rewritten is one change: sync never
+    /// sees the old paths gone before it knows the new ones.
+    @MainActor
+    func testMovingALinkedFolderNeverAsksAboutDeletions() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")
+        defer { CloudAccess.saved = saved; UserDefaults.standard.set(paired, forKey: "cloud.vault") }
+        for n in 0..<25 {
+            try write("Old/N\(n).md", "# N\(n)\n")
+            try write("Link \(n).md", "See [[Old/N\(n)]]\n")
+        }
+        let store = VaultStore(vault: vault, id: "device:Vaults/Move-\(UUID().uuidString.prefix(6))")
+        await store.load()
+        let cloud = KoreCloudSync(store: store)
+        store.onLocalChange = { cloud.localChanged($0) }
+        try await cloud.connect(link: "kore://pair?url=\(url)&code=\(worker.startPairing())")
+        for _ in 0..<100 { if case .synced = cloud.status { break }; try await Task.sleep(for: .milliseconds(50)) }
+        guard case .synced = cloud.status else { return XCTFail("first sync: \(cloud.status)") }
+
+        try await store.moveFolder("Old", to: "New")
+        let start = ContinuousClock.now
+        func landed() -> Bool { (0..<25).allSatisfy { n in worker.pushed.contains { $0.path == "New/N\(n).md" && !$0.deleted } && worker.pushed.contains { $0.path == "Old/N\(n).md" && $0.deleted } } }
+        while !landed(), ContinuousClock.now - start < .seconds(10) {
+            if case .paused = cloud.status { return XCTFail("a move asked about deletions") }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(landed())
+        cloud.disconnect()
+    }
+
     /// Many notes from Kore Cloud land in the list without reading the vault again.
     @MainActor
     func testABigBatchUpdatesOnlyItsRows() async throws {
@@ -206,7 +240,8 @@ final class SyncSpeedTests: XCTestCase {
         for path in paths { try write(path, "# New \(path)\n") }
         try write("N79.md", "# Not told\n")
         try FileManager.default.removeItem(at: vault.url(for: "N70.md"))
-        await store.notesChangedOnDisk(paths, removed: ["N70.md"])
+        try write("daily/2026-12-01.md", "A day\n")
+        await store.notesChangedOnDisk(paths + ["daily/2026-12-01.md"], removed: ["N70.md"])
         XCTAssertEqual(store.notes.count, 79)
         XCTAssertEqual(store.notes.first { $0.path == "N5.md" }?.title, "New N5.md")
         XCTAssertEqual(store.notes.first { $0.path == "N79.md" }?.title, "Old 79")

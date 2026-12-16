@@ -238,7 +238,72 @@ final class SyncSafetyTests: XCTestCase {
         guard case .incoming(let deleted, let tracked) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
         XCTAssertEqual(deleted, 20)
         XCTAssertEqual(tracked, 40)
-        XCTAssertEqual(vault.markdownPaths().count, 30, "only the first page landed")
+        XCTAssertEqual(vault.markdownPaths().count, 40, "not one lands before the yes")
+    }
+
+    /// Deletions among edits over many pages: the edits land, no deletion
+    /// does, and the pause repeats, after a restart too, until the yes.
+    func testARetryWithoutAYesNeverLetsTheRestOfAWipeThrough() async throws {
+        let cloud = SafeCloud()
+        for n in 1...40 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
+        await cloud.put("Early.md", "# Early\n")
+        await cloud.setPageSize(10)
+        for _ in 0..<3 {
+            guard case .incoming(20, 40) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+            XCTAssertEqual(vault.markdownPaths().count, 40)
+        }
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual(vault.markdownPaths().count, 16)
+    }
+
+    func testAFewDeletionsOverManyPagesGoThrough() async throws {
+        let cloud = SafeCloud()
+        for n in 1...60 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...60 { await cloud.put("Note \(n).md", n % 6 == 0 ? nil : "# Note \(n)\n\nedited\n") }
+        await cloud.setPageSize(10)
+        let paused = try await engine(cloud).sync()
+        XCTAssertNil(paused)
+        XCTAssertEqual(vault.markdownPaths().count, 50)
+        XCTAssertEqual(read("Note 1.md"), "# Note 1\n\nedited\n")
+    }
+
+    /// The cases of frontmatter.test.ts "keeps a note private when the rest
+    /// of its frontmatter does not parse", and the plain ones.
+    func testAMistakeInTheFrontmatterNeverMakesANotePublic() {
+        func isPrivate(_ yaml: String) -> Bool { NoteText.isPrivate("---\n" + yaml + "\n---\n# N\n") }
+        for yaml in ["title: Plan: v2\nprivate: true", "private: yes # keep it here\ntags: [a", "sensitivity: private\nfoo: [unclosed",
+                     "private: false\nprivate: true", "private: 1", "private: \"on\"", "private : true", "Private: true",
+                     "title: x\r\nprivate: true\r"] {
+            XCTAssertTrue(isPrivate(yaml), yaml)
+        }
+        for yaml in ["title: Plan: v2\nprivate: false", "title: Plan: v2\n  private: true", "title: Plan: v2", "sensitivity: personal", "private:", "privately: true"] {
+            XCTAssertFalse(isPrivate(yaml), yaml)
+        }
+        XCTAssertTrue(NoteText.isPrivate("--- \nprivate: true\n---"))
+        XCTAssertFalse(NoteText.isPrivate("---\nprivate: true\n"), "never closed: it is the body")
+        XCTAssertFalse(NoteText.isPrivate("# N\n---\nprivate: true\n---\n"))
+    }
+
+    /// Deleted, sent, then undone before the feed brings the deletion back.
+    func testUndoingADeletionSurvivesItsOwnEcho() async throws {
+        let cloud = SafeCloud()
+        try write("Draft.md", "# Draft\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        try FileManager.default.removeItem(at: vault.url(for: "Draft.md"))
+        await engine.localChanged(["Draft.md"])
+        _ = try await engine.flush()
+        let gone = await cloud.text("Draft.md")
+        XCTAssertNil(gone)
+        try write("Draft.md", "# Draft\n")
+        _ = try await engine.sync()
+        XCTAssertEqual(read("Draft.md"), "# Draft\n")
+        let back = await cloud.text("Draft.md")
+        XCTAssertEqual(back, "# Draft\n")
     }
 
     func testKoreCloudHearsWhichAppSyncs() {

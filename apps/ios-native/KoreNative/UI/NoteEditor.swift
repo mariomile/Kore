@@ -3474,13 +3474,16 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard !ids.isEmpty else { Haptics.notify(.success); return }
         let from = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let to = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        for other in vault.linkSources(of: path) {
-            guard let text = try? vault.read(other) else { continue }
-            var next = text
-            for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
-            if next != text { _ = try? vault.save(next, to: other, base: text) }
-        }
         Haptics.notify(.success)
+        let vault = self.vault, path = self.path
+        Task.detached(priority: .userInitiated) {
+            for other in vault.linkSources(of: path) {
+                guard let text = try? vault.read(other) else { continue }
+                var next = text
+                for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
+                if next != text { _ = try? vault.save(next, to: other, base: text) }
+            }
+        }
     }
 }
 

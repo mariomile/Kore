@@ -284,6 +284,8 @@ struct NoteListScreen: View {
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
         .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
+        // Until the first read ends a search finds what is read so far.
+        .onChange(of: store.loaded) { store.search(searchText(query), chips: chipFilters) }
         .onAppear {
             guard !placed else { return }
             placed = true

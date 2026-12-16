@@ -180,6 +180,11 @@ struct GlobalSearchSheet: View {
         var notes: [NoteSummary]
     }
 
+    private struct Asked: Equatable {
+        let words: String
+        let isReading: Bool
+    }
+
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
@@ -223,7 +228,8 @@ struct GlobalSearchSheet: View {
         .onChange(of: seed) { _, next in
             if !next.isEmpty { query = next; seed = "" }
         }
-        .task(id: typed) {
+        // Asked again once the first read ends: until then it finds what is read.
+        .task(id: Asked(words: typed, isReading: !store.loaded)) {
             store.cancelSearch()
             guard !typed.isEmpty else { results = nil; return }
             // From the words changing to the first frame showing their results.

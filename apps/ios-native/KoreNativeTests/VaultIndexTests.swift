@@ -223,6 +223,54 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.listNotes(), [])
     }
 
+    /// A folder with a dot in its name is still a folder.
+    func testAFolderNamedLikeAFileLeavesTheIndexWithItsNotes() throws {
+        try put("Kore 2.0/Plan.md", "# Plan\n\nzebra\n")
+        _ = vault.listNotes()
+        _ = try vault.moveFolder("Kore 2.0", to: "Kore 3.0")
+        XCTAssertEqual(vault.search("zebra").map(\.path), ["Kore 3.0/Plan.md"])
+        _ = try vault.trashFolder("Kore 3.0")
+        XCTAssertEqual(vault.search("zebra"), [])
+    }
+
+    /// iOS spells its folders with `/private` in front, and Foundation drops
+    /// it only from files still there: a deleted one must be recognised too.
+    func testADeletedFileIsTheSameVaultsWithOrWithoutPrivate() throws {
+        let long = URL(fileURLWithPath: "/private/tmp/kore-index-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: long, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: long); VaultIndex.forget(long) }
+        let vault = Vault(root: long)
+        try "# Plan\n\nzebra\n".write(to: long.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(vault.search("zebra").map(\.path), ["Plan.md"])
+        try FileManager.default.removeItem(at: long.appendingPathComponent("Plan.md"))
+        Vault.wrote(long.appendingPathComponent("Plan.md"))
+        XCTAssertEqual(vault.search("zebra"), [])
+    }
+
+    /// A note nested beyond reason is read as far as it makes sense; it used
+    /// to fill the stack, and the app with it, on every launch.
+    func testNestingWithoutEndIsPlainText() throws {
+        let deep = [
+            String(repeating: "> ", count: 3000) + "zebra", String(repeating: "- ", count: 3000) + "zebra",
+            (0..<1000).map { String(repeating: "  ", count: $0) + "- zebra" }.joined(separator: "\n"),
+            "---\na: " + String(repeating: "[", count: 3000) + "\n---\nzebra",
+            String(repeating: "![", count: 3000) + "zebra" + String(repeating: "](b)", count: 3000),
+            String(repeating: "*a _b ", count: 1500) + "zebra" + String(repeating: "_ *", count: 1500),
+        ]
+        for (n, text) in deep.enumerated() { try put("\(n).md", text + "\n") }
+        XCTAssertEqual(vault.search("zebra").count, deep.count)
+    }
+
+    /// The note with a mistake in its properties is as private as it says.
+    func testAMistakeInThePropertiesKeepsANotePrivate() throws {
+        for (n, yaml) in ["title: Plan: v2\nprivate: true", "private: yes # here\ntags: [a", "sensitivity: private\nfoo: [x", "private: false\nprivate: true"].enumerated() {
+            try put("\(n).md", "---\n\(yaml)\n---\n#secret\n")
+        }
+        XCTAssertEqual(vault.tags().map(\.count), [4])
+        XCTAssertEqual(vault.tags(excludingPrivate: true), [])
+        XCTAssertFalse(NoteFrontmatter("---\ntitle: Plan: v2\n  private: true\n---\n").isPrivate)
+    }
+
     /// Another daily folder makes other notes the daily ones.
     func testADailyFolderChangeReadsTheVaultAgain() throws {
         try put("Log/2026-01-05.md", "#work\n")

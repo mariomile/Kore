@@ -379,7 +379,7 @@ final class AudioMemos {
         } else {
             body = ""
         }
-        let target = try ensureTarget(vault)
+        let target = try await ensureTarget(vault)
         // The transcript first: it carries the result, so a failure between
         // the two writes leaves an unlinked note, never a lost transcript.
         let notePath = Self.notePath(memo, vault: vault)
@@ -402,9 +402,10 @@ final class AudioMemos {
     }
 
     /// The `Audio memos` note the daily section links to: the existing one, else a new one.
-    private func ensureTarget(_ vault: Vault) throws -> String {
+    private func ensureTarget(_ vault: Vault) async throws -> String {
         let title = AudioMemoText.memosTitle
-        if let existing = vault.resolve(name: title).flatMap(vault.summary(of:)) { return existing.displayTitle }
+        let existing = await Task.detached { vault.resolve(name: title).flatMap(vault.summary(of:)) }.value
+        if let existing { return existing.displayTitle }
         let path = try vault.createNote(named: title)
         Self.announce(path)
         return title

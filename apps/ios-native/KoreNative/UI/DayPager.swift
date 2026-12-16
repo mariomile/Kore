@@ -19,17 +19,24 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> DayPagerController {
         let controller = DayPagerController(day: day)
-        update(controller)
+        update(controller, context)
         return controller
     }
 
     func updateUIViewController(_ controller: DayPagerController, context: Context) {
-        update(controller)
+        update(controller, context)
         controller.show(day, slides: slides)
     }
 
-    private func update(_ controller: DayPagerController) {
-        controller.makePage = { AnyView(page($0)) }
+    private func update(_ controller: DayPagerController, _ context: Context) {
+        // Each page is hosted on its own: what it reads of the screen around
+        // it goes along, again when it changes (the tab bar leaves for the
+        // keyboard). It runs on to the bottom edge, under the bar.
+        let clearance = context.environment.tabBarClearance
+        controller.makePage = { day in
+            AnyView(page(day).environment(\.tabBarClearance, clearance).ignoresSafeArea(.container, edges: .bottom))
+        }
+        controller.clearance = clearance
         controller.onHeading = onHeading
         controller.onRest = onRest
     }
@@ -37,6 +44,12 @@ struct DayPager<Page: View>: UIViewControllerRepresentable {
 
 final class DayPagerController: UIViewController, UIScrollViewDelegate {
     var makePage: (Date) -> AnyView = { _ in AnyView(EmptyView()) }
+    var clearance: CGFloat = 0 {
+        didSet {
+            guard clearance != oldValue else { return }
+            for (index, host) in pages { host.rootView = makePage(day(index)) }
+        }
+    }
     var onHeading: (Date) -> Void = { _ in }
     var onRest: (Date) -> Void = { _ in }
 

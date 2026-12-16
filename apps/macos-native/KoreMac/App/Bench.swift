@@ -277,6 +277,8 @@ struct Bench {
         ]
         for _ in 0..<9 {
             record("runner.reference", reference())
+            // Its pages freed and the window quiet before the round is timed.
+            await settle()
             for (name, step) in steps {
                 let (ms, turn) = await measured(step)
                 record("action." + name, ms)
@@ -288,14 +290,14 @@ struct Bench {
         await settle()
     }
 
-    /// How fast this runner is right now: a fixed SwiftUI page (300 rows)
+    /// How fast this runner is right now: a fixed SwiftUI page (150 rows)
     /// laid out and drawn into a bitmap off screen, the kind of work every
     /// key action is made of. Runners differ by up to 60% and the gate
     /// scales its ceilings by this (ci/frame-gate.mjs), so a slow machine
     /// does not read as Kore getting slower, nor a fast one hide a slowdown.
     private func reference() -> Double {
         let rows = VStack(alignment: .leading, spacing: 4) {
-            ForEach(0..<300, id: \.self) { i in
+            ForEach(0..<150, id: \.self) { i in
                 HStack(spacing: 8) {
                     Circle().fill(Color.gray.opacity(0.3)).frame(width: 16, height: 16)
                     Text("Reference row \(i) with a little text to shape").font(.system(size: 14))
@@ -306,16 +308,21 @@ struct Bench {
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.08)))
             }
         }
-        let t0 = CACurrentMediaTime()
-        for _ in 0..<3 {
-            let host = NSHostingView(rootView: rows.frame(width: 800))
-            host.frame = NSRect(x: 0, y: 0, width: 800, height: 12_000)
-            host.layoutSubtreeIfNeeded()
-            if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-                host.cacheDisplay(in: host.bounds, to: bitmap)
+        // The fastest of five: a pause from elsewhere on the machine only ever adds.
+        var best = Double.infinity
+        for _ in 0..<5 {
+            let t0 = CACurrentMediaTime()
+            autoreleasepool {
+                let host = NSHostingView(rootView: rows.frame(width: 800))
+                host.frame = NSRect(x: 0, y: 0, width: 800, height: 6_000)
+                host.layoutSubtreeIfNeeded()
+                if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: bitmap)
+                }
             }
+            best = min(best, (CACurrentMediaTime() - t0) * 1000)
         }
-        return (CACurrentMediaTime() - t0) * 1000
+        return best
     }
 
     /// `action` to its drawn frame, then the longest run-loop turn of the

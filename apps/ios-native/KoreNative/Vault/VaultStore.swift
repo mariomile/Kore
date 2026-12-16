@@ -101,6 +101,7 @@ final class VaultStore {
             return (notes, NoteLayout.load(root: vault.root))
         }.value
         notes = listed
+        shapes = [:]
         self.layout = layout
         loadFailed = listed.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
@@ -607,7 +608,7 @@ final class VaultStore {
     private func show(_ read: IndexedNote) {
         let path = read.path, shape = read.shape
         // The Today widget shows more of the day than a row does.
-        if path == vault.todayPath() { WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name) }
+        if path == layout.daily.path(for: Date()) { WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name) }
         if shapes[path] == shape {
             guard read.kind == .note else { return }
             if let top = notes.first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }

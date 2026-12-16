@@ -69,8 +69,7 @@ struct Vault: Sendable {
 
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
-        guard let index else { return listByWalking() }
-        let notes = index.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) })
+        guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }
         var aliases: [String: [String]] = [:]
         for (path, alias) in index.rows("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
         return notes.map { note in
@@ -81,8 +80,8 @@ struct Vault: Sendable {
         }
     }
 
-    /// A widget or the share sheet has no index: the folder, and the first
-    /// 4 KB of each note, in parallel.
+    /// A widget or the share sheet has no index, and the app's may fail (a
+    /// full disk): the folder, and the first 4 KB of each note, in parallel.
     private func listByWalking() -> [NoteSummary] {
         let layout = NoteLayout.load(root: root)
         let files = markdownPaths()

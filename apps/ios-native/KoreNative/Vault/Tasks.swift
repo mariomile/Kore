@@ -55,24 +55,25 @@ enum TaskText {
 extension Vault {
     enum TaskError: Error { case stale, unreadable }
 
-    /// `openTasks`, refusing when the vault folder itself cannot be read
-    /// (an empty list would then pass for a vault with nothing to do).
+    /// `openTasks`, refusing when the folder or the index cannot be read (an
+    /// empty list would then pass for a vault with nothing to do).
     func scanTasks() throws -> [TaskItem] {
         guard FileManager.default.isReadableFile(atPath: root.path) else { throw TaskError.unreadable }
-        return openTasks()
+        return try tasks(checked: false)
     }
 
     /// Open tasks, newest note first.
-    func openTasks() -> [TaskItem] { tasks(checked: false) }
+    func openTasks() -> [TaskItem] { (try? tasks(checked: false)) ?? [] }
 
     /// Ticked tasks, most recently edited note first: Kore's "Show archived".
-    func completedTasks(limit: Int = 300) -> [TaskItem] { tasks(checked: true, limit: limit) }
+    func completedTasks(limit: Int = 300) -> [TaskItem] { (try? tasks(checked: true, limit: limit)) ?? [] }
 
-    private func tasks(checked: Bool, limit: Int = -1) -> [TaskItem] {
+    private func tasks(checked: Bool, limit: Int = -1) throws -> [TaskItem] {
         guard let index else {
+            // A widget: it asks for open ones only.
             return markdownPaths().sorted { $0.modified > $1.modified }.flatMap { tasks(in: $0.path) }
         }
-        return index.rows("""
+        return try index.current("""
             SELECT t.note_path, t.marker_offset, t.raw, t.text, n.title, n.mtime, t.depth
             FROM tasks t JOIN notes n ON n.path = t.note_path
             WHERE t.checked = \(checked ? 1 : 0) AND n.kind != 'template'

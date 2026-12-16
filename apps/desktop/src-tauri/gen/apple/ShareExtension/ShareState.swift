@@ -107,6 +107,50 @@ final class ShareState: ObservableObject {
         }
     }
 
+    /// The looks offered now. A page or a video saved as a note of its own
+    /// always keeps its whole text there, so the Text look is not offered.
+    var looks: [ShareLook] {
+        guard let kind else {
+            return []
+        }
+        if case .new = destination, kind != .post {
+            return kind.looks.filter { $0 != .text }
+        }
+        return kind.looks
+    }
+
+    /// The look shown chosen and saved: a remembered Text look reads as the
+    /// card in a note of its own, where the text comes anyway.
+    var shownLook: ShareLook {
+        looks.contains(look) ? look : .card
+    }
+
+    /// What a note of its own keeps beyond the link, for the Where row.
+    var newNoteKeeps: String {
+        switch kind {
+        case .video: return "New note \u{00B7} transcript saved"
+        case .page: return "New note \u{00B7} full text saved"
+        case .post: return "New note \u{00B7} post saved"
+        case nil: return "New note"
+        }
+    }
+
+    /// The folders a new note went in last, for the top of the folder page.
+    var recentFolders: [String] {
+        preferences.recentFolders(targets: targets)
+    }
+
+    /// Choose the folder a new note goes in, keeping its title.
+    func choose(folder: String) {
+        let title: String
+        if case let .new(current, _) = destination {
+            title = current
+        } else {
+            title = pageTitle
+        }
+        destination = .new(title: title, folder: folder)
+    }
+
     /// The page's title, or the first file's name: the default name of a new note.
     var pageTitle: String {
         switch capture {
@@ -170,7 +214,7 @@ final class ShareState: ObservableObject {
                     selection: selection,
                     metaDescription: metaDescription,
                     note: note.isEmpty ? nil : note,
-                    look: look,
+                    look: shownLook,
                     destination: destination
                 )
                 if let kind {

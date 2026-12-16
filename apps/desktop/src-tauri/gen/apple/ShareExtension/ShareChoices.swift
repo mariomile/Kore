@@ -208,6 +208,96 @@ struct ShareTargets: Decodable {
     }
 }
 
+// MARK: - the folder tree
+
+/// The vault's folders as the sheet browses them: one level at a time from
+/// the top, or searched by name at any depth. A mirror of the app's folder
+/// pickers (`apps/desktop/src/lib/folders/folder-options.ts`): set-aside
+/// folders (archives, `_system`, `.obsidian`) sink below the rest, never hidden.
+extension ShareTargets {
+    /// The last part of a folder path (`Videos` for `Input/Videos`).
+    static func folderName(_ path: String) -> String {
+        path.split(separator: "/").last.map(String.init) ?? path
+    }
+
+    /// A folder path as a breadcrumb (`Input › Videos`); the root is "Vault".
+    static func breadcrumb(_ path: String) -> String {
+        path.isEmpty ? "Vault" : path.split(separator: "/").joined(separator: " \u{203A} ")
+    }
+
+    /// Names that hold what is set aside rather than worked in.
+    private static let setAsideNames: Set<String> = ["archive", "archives", "archived", "archivio", "old", "trash"]
+
+    static func isSetAside(name: String) -> Bool {
+        name.hasPrefix("_") || name.hasPrefix(".") || setAsideNames.contains(name.lowercased())
+    }
+
+    static func isInsideSetAside(_ path: String) -> Bool {
+        path.split(separator: "/").contains { isSetAside(name: String($0)) }
+    }
+
+    private static func parent(of path: String) -> String {
+        path.split(separator: "/").dropLast().joined(separator: "/")
+    }
+
+    /// The folders right under `parent` (`""` is the vault's top), set-aside
+    /// ones last, alphabetical otherwise.
+    func subfolders(of parent: String) -> [Folder] {
+        folders
+            .filter { Self.parent(of: $0.path) == parent && !$0.path.isEmpty }
+            .sorted { first, second in
+                let firstAside = Self.isSetAside(name: Self.folderName(first.path))
+                let secondAside = Self.isSetAside(name: Self.folderName(second.path))
+                if firstAside != secondAside { return !firstAside }
+                return first.path.localizedStandardCompare(second.path) == .orderedAscending
+            }
+    }
+
+    /// How many folders sit right under `path`.
+    func subfolderCount(of path: String) -> Int {
+        folders.reduce(0) { $0 + (Self.parent(of: $1.path) == path && !$1.path.isEmpty ? 1 : 0) }
+    }
+
+    /// How many notes sit in `path` and under it (0 for a folder the list does not know).
+    func noteCount(in path: String) -> Int {
+        folders.first(where: { $0.path == path })?.count ?? 0
+    }
+
+    /// Folders whose path holds every word of `query`, best first: the name
+    /// is the last word, starts with it, holds it, or only a parent matched;
+    /// shallower before deeper; anything inside a set-aside folder last.
+    func searchFolders(_ query: String, limit: Int = 60) -> [Folder] {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let last = words.last else {
+            return []
+        }
+        func score(_ folder: Folder) -> Int {
+            let name = Self.folderName(folder.path)
+            let fit: Int
+            if name.compare(last, options: options) == .orderedSame {
+                fit = 0
+            } else if name.range(of: last, options: options.union(.anchored)) != nil {
+                fit = 1
+            } else if name.range(of: last, options: options) != nil {
+                fit = 2
+            } else {
+                fit = 3
+            }
+            let depth = folder.path.split(separator: "/").count
+            return (Self.isInsideSetAside(folder.path) ? 1000 : 0) + fit * 100 + min(depth, 99)
+        }
+        return folders
+            .filter { folder in
+                !folder.path.isEmpty && words.allSatisfy { folder.path.range(of: $0, options: options) != nil }
+            }
+            .map { (folder: $0, score: score($0)) }
+            .sorted { $0.score < $1.score || ($0.score == $1.score && $0.folder.path < $1.folder.path) }
+            .prefix(limit)
+            .map(\.folder)
+    }
+}
+
 // MARK: - what the sheet remembers
 
 /// The last choices, so a repeat share is one tap. Kept in the App Group's
@@ -255,7 +345,28 @@ struct SharePreferences {
         defaults.string(forKey: "share.folder") ?? targets.newNoteFolder
     }
 
+    /// How many recent folders the folder page lists on top.
+    static let recentFolderLimit = 3
+    /// The folders new notes went in, newest first (kept up to ten).
+    private static let recentFoldersKey = "share.folders.recent"
+
+    /// The folders new notes went in last, newest first, that the vault still
+    /// has; the vault's own new-note folder fills in when there are few.
+    func recentFolders(targets: ShareTargets) -> [String] {
+        let known = Set(targets.folders.map(\.path)).union([""])
+        var ordered: [String] = []
+        for folder in (defaults.stringArray(forKey: Self.recentFoldersKey) ?? []) + [targets.newNoteFolder]
+        where known.contains(folder) && !ordered.contains(folder) {
+            ordered.append(folder)
+        }
+        return Array(ordered.prefix(Self.recentFolderLimit))
+    }
+
     func remember(destination: ShareDestination) {
+        if case let .new(_, folder) = destination {
+            let recent = defaults.stringArray(forKey: Self.recentFoldersKey) ?? []
+            defaults.set(Array(([folder] + recent.filter { $0 != folder }).prefix(10)), forKey: Self.recentFoldersKey)
+        }
         switch destination {
         case .daily:
             defaults.set("daily", forKey: "share.where")

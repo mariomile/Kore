@@ -27,6 +27,7 @@ const ensureBacklinkTargetMock = vi.hoisted(() => vi.fn())
 const importSpoolMock = vi.hoisted(() => vi.fn())
 const importImageMock = vi.hoisted(() => vi.fn())
 const xPostMock = vi.hoisted(() => vi.fn())
+const linkTextMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../graph/commands', () => ({
   createNoteIfAbsent: vi.fn(),
@@ -66,11 +67,16 @@ vi.mock('../graph/assets', () => ({
 vi.mock('./post-embed', () => ({
   resolveXPostEmbed: xPostMock,
 }))
+vi.mock('./link-text', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./link-text')>()),
+  fetchLinkText: linkTextMock,
+}))
 
 beforeEach(() => {
   wireCaptureMocks()
   ensureBacklinkTargetMock.mockImplementation((title: string) => Promise.resolve(title))
   xPostMock.mockResolvedValue(undefined)
+  linkTextMock.mockResolvedValue(null)
   // The vault's attachment folder: the spooled copy lands under its
   // desired name, `-2` on a collision, as Rust's `persist_unique` does.
   importImageMock.mockImplementation((_url: string, name: string) =>
@@ -859,6 +865,98 @@ describe('drainCaptureInbox: placed captures (iOS share sheet)', () => {
     const created = files.get('Input/Clippings/bitter-lesson.md') ?? ''
     expect(created).toContain('# Bitter lesson\n\nhttps://example.com/article\n')
     expect(files.get(DAILY)).toBe('## [[Links]]\n\n[[bitter-lesson|Bitter lesson]]\n')
+  })
+
+  it('saves a link in a folder as a source note: properties, link, thought, full text', async () => {
+    linkTextMock.mockResolvedValue({
+      kind: 'article',
+      title: 'The Bitter Lesson',
+      author: 'Rich Sutton',
+      published: '2019-03-13T00:00:00Z',
+      markdown: 'The biggest lesson…\n\nSecond paragraph.',
+    })
+    addSpool(
+      shared({
+        look: 'text',
+        note: 'For the ingest',
+        destination: { kind: 'new', title: 'Bitter lesson', folder: 'Input/Clippings/2026' },
+      }),
+      { screenshot: false },
+    )
+
+    await drain()
+
+    const created = files.get('Input/Clippings/2026/bitter-lesson.md') ?? ''
+    expect(created).toMatch(/^---\nid: [0-9a-z]{26}\n/)
+    expect(created).toContain(
+      'url: https://example.com/article\nsource: example.com\nauthor: Rich Sutton\npublished: 2019-03-13\ncaptured: 2026-06-11\n---\n',
+    )
+    expect(created).toContain(
+      '# Bitter lesson\n\nhttps://example.com/article\n\nFor the ingest\n\n## Page Text\n\nThe biggest lesson…\n\nSecond paragraph.\n',
+    )
+    expect(files.get(DAILY)).toBe('## [[Links]]\n\n[[bitter-lesson|Bitter lesson]]\n')
+  })
+
+  it('keeps a video transcript under Transcript, the channel as author', async () => {
+    linkTextMock.mockResolvedValue({
+      kind: 'transcript',
+      title: 'Claude Code + Obsidian',
+      author: 'Some Channel',
+      published: null,
+      markdown: '*Captions: English*\n\n**0:00** Hello',
+    })
+    addSpool(
+      shared({
+        url: 'https://www.youtube.com/watch?v=pW3wlkPoFZs',
+        look: 'embed',
+        destination: { kind: 'new', title: 'Claude Code + Obsidian', folder: 'Input/Videos' },
+      }),
+      { screenshot: false },
+    )
+
+    await drain()
+
+    const created = files.get('Input/Videos/claude-code-obsidian.md') ?? ''
+    expect(created).toContain('source: YouTube\nauthor: Some Channel\ncaptured: 2026-06-11\n')
+    expect(created).not.toContain('published:')
+    expect(created).toContain(
+      '![](https://www.youtube.com/watch?v=pW3wlkPoFZs)\n\n## Transcript\n\n*Captions: English*\n\n**0:00** Hello\n',
+    )
+  })
+
+  it('files an X post in a folder as its Markdown card, never fetching a page', async () => {
+    addSpool(
+      shared({
+        url: 'https://x.com/karpathy/status/1234567890',
+        look: 'text',
+        destination: { kind: 'new', title: 'Karpathy post', folder: 'Input/Tweets' },
+      }),
+      { screenshot: false },
+    )
+
+    await drain()
+
+    const created = files.get('Input/Tweets/karpathy-post.md') ?? ''
+    expect(created).toContain('source: X\nauthor: "@karpathy"\n')
+    expect(created).toContain(
+      '# Karpathy post\n\n- [@karpathy](https://x.com/karpathy/status/1234567890) [[X posts]]\n',
+    )
+    expect(linkTextMock).not.toHaveBeenCalled()
+  })
+
+  it('saves the link alone when the page cannot be read now', async () => {
+    linkTextMock.mockRejectedValue({ kind: 'network', message: 'offline' })
+    addSpool(shared({ destination: { kind: 'new', title: 'Offline', folder: 'Input' } }), {
+      screenshot: false,
+    })
+
+    await drain()
+
+    const created = files.get('Input/offline.md') ?? ''
+    expect(created).toContain(
+      'source: example.com\ncaptured: 2026-06-11\n---\n# Offline\n\nhttps://example.com/article\n',
+    )
+    expect(created).not.toContain('## Page Text')
   })
 
   it('quotes the selected text, and skips a link the destination already holds', async () => {

@@ -1,6 +1,6 @@
 import { importRemoteImage } from '../graph/assets'
 import { writeNote } from '../graph/commands'
-import { createNoteWithSource, newNoteSource } from '../graph/create-note'
+import { createNoteWithSource, newNoteId, newNoteSource } from '../graph/create-note'
 import { dailyPath, isNotePath, isSafeVisibleGraphPath, noteFileStem } from '../graph/paths'
 import {
   appendBlock,
@@ -9,14 +9,16 @@ import {
   wikiLinkSafe,
 } from '../markdown/edit'
 import { formatEmbedBlock } from '../markdown/embed-block'
+import { upsertFrontmatter } from '../markdown/frontmatter'
 import { markdownLinkDestination } from '../markdown/link-destination'
 import { linkKind } from '../markdown/link-kind'
 import { ensureBacklinkTarget } from './backlink-target'
 import { captureLocalDate } from './capture-identity'
 import type { CaptureDestination, CaptureEnvelope, CaptureLook } from './capture-envelope'
 import { displayTitle, localNoteSource, readNoteUnlessMissing } from './capture-note'
-import { fetchLinkText } from './link-text'
+import { fetchLinkText, PAGE_TEXT_HEADING, TRANSCRIPT_HEADING, type LinkText } from './link-text'
 import { xPostId } from './link-preview-providers'
+import { youtubeVideoId } from './oembed'
 import { resolveXPostEmbed } from './post-embed'
 import type { XPost } from '@post-embed/types'
 
@@ -232,6 +234,26 @@ async function capturedWords(envelope: CaptureEnvelope): Promise<string | null> 
   return envelope.metaDescription?.trim() || null
 }
 
+/** The link itself in one of its looks (`text` draws as the card; its words come apart). */
+function linkInLook(envelope: CaptureEnvelope, look: Exclude<CaptureLook, 'text'>): string {
+  switch (look) {
+    case 'link':
+      return markdownLink(envelope.url, displayTitle(envelope))
+    case 'card':
+      return envelope.url
+    case 'compact':
+    case 'large':
+      return formatEmbedBlock({
+        kind: 'url',
+        url: envelope.url,
+        linkKind: linkKind(envelope.url),
+        layout: look,
+      })
+    case 'embed':
+      return `![](${envelope.url})`
+  }
+}
+
 /**
  * The Markdown block one placed capture writes: the link in its look, then
  * the user's own note (the share sheet's "add a thought") as a paragraph.
@@ -241,47 +263,94 @@ export async function placedCaptureBlock(
   generation: number,
 ): Promise<string> {
   const look = effectiveLook(envelope.url, envelope.look ?? 'card')
-  const title = displayTitle(envelope)
   const parts: string[] = []
-  switch (look) {
-    case 'link':
-      parts.push(markdownLink(envelope.url, title))
-      break
-    case 'card':
-      parts.push(envelope.url)
-      break
-    case 'compact':
-    case 'large':
-      parts.push(
-        formatEmbedBlock({
-          kind: 'url',
-          url: envelope.url,
-          linkKind: linkKind(envelope.url),
-          layout: look,
-        }),
-      )
-      break
-    case 'embed':
-      parts.push(`![](${envelope.url})`)
-      break
-    case 'text': {
-      if (xPostId(envelope.url) !== null) {
-        // The card carries the user's note inside its own list item.
-        return await postCard(envelope, generation)
-      }
-      parts.push(envelope.url)
-      const words = await capturedWords(envelope)
-      if (words !== null) {
-        parts.push(quoted(words))
-      }
-      break
+  if (look === 'text') {
+    if (xPostId(envelope.url) !== null) {
+      // The card carries the user's note inside its own list item.
+      return await postCard(envelope, generation)
     }
+    parts.push(envelope.url)
+    const words = await capturedWords(envelope)
+    if (words !== null) {
+      parts.push(quoted(words))
+    }
+  } else {
+    parts.push(linkInLook(envelope, look))
   }
   const note = envelope.note?.trim()
   if (note) {
     parts.push(note)
   }
   return parts.join('\n\n')
+}
+
+/** The site a source note names under `source:`: the service for the ones Kore knows, else the host. */
+export function sourceSite(url: string): string {
+  if (xPostId(url) !== null) return 'X'
+  const parsed = new URL(url)
+  if (youtubeVideoId(parsed) !== null) return 'YouTube'
+  return parsed.hostname.replace(/^www\./, '')
+}
+
+/** A published date as the page states it, kept to its day when it is an ISO timestamp. */
+function publishedDay(published: string | null): string | undefined {
+  if (published === null) return undefined
+  return /^\d{4}-\d{2}-\d{2}/.exec(published)?.[0] ?? published
+}
+
+/** The text a source note keeps, or `null` offline, for a page with none, or for an X post. */
+async function sourceText(url: string): Promise<LinkText | null> {
+  try {
+    return await fetchLinkText(url)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A shared link saved as its own note in a folder, one note per source, the
+ * way a clipper files it for a later ingest: what it is in the properties
+ * (`url`, `source`, `author`, `published`, `captured`), then the link in its
+ * look, the user's thought, and the whole content under its own section: an
+ * article's text under Page Text, a video's transcript under Transcript (the
+ * sections a pasted link's card keeps too). An X post is its Markdown card.
+ * Offline the note keeps the link alone; the save never waits on the page.
+ */
+export async function sourceNoteSource(
+  envelope: CaptureEnvelope,
+  title: string,
+  generation: number,
+): Promise<string> {
+  const look = effectiveLook(envelope.url, envelope.look ?? 'card')
+  const isPost = xPostId(envelope.url) !== null
+  const text = isPost ? null : await sourceText(envelope.url)
+  const parts: string[] = []
+  if (isPost && look === 'text') {
+    parts.push(await postCard(envelope, generation))
+  } else {
+    parts.push(linkInLook(envelope, look === 'text' ? 'card' : look))
+    const selection = envelope.selection?.trim()
+    if (selection) {
+      parts.push(quoted(selection))
+    }
+    const note = envelope.note?.trim()
+    if (note) {
+      parts.push(note)
+    }
+  }
+  if (text !== null) {
+    const heading = text.kind === 'transcript' ? TRANSCRIPT_HEADING : PAGE_TEXT_HEADING
+    parts.push(`## ${heading}`, text.markdown.trim())
+  }
+  const author = text?.author ?? (isPost ? `@${urlHandle(envelope.url) ?? ''}` : null)
+  return upsertFrontmatter(`# ${title.trim()}\n\n${parts.join('\n\n')}\n`, {
+    id: newNoteId(),
+    url: envelope.url,
+    source: sourceSite(envelope.url),
+    author: author === '@' ? undefined : (author ?? undefined),
+    published: publishedDay(text?.published ?? null),
+    captured: captureLocalDate(new Date(envelope.capturedAt)),
+  })
 }
 
 /** A graph-relative folder the drain may create a note in, or `null` for the vault's default. */
@@ -320,6 +389,12 @@ export interface Placement {
   readonly identity?: string
   /** The block itself, built only once the capture is known to be written. */
   readonly block: () => Promise<string>
+  /**
+   * The whole source of a new note, for a capture that is a note of its own
+   * there (a shared link: {@link sourceNoteSource}); else a new note is its
+   * title over {@link block}.
+   */
+  readonly newNote?: (title: string) => Promise<string>
 }
 
 function writeIntoDaily(
@@ -372,7 +447,9 @@ export async function placeCapture(
     const title = wikiLinkSafe(destination.title) || placement.title
     const path = await createNoteWithSource(
       title,
-      newNoteSource(title, await placement.block()),
+      placement.newNote === undefined
+        ? newNoteSource(title, await placement.block())
+        : await placement.newNote(title),
       generation,
       safeFolder(destination.folder),
     )
@@ -398,7 +475,8 @@ export async function placeCapture(
 
 /**
  * Write one shared link where the share sheet said: in the daily, under its
- * Links section, posts included.
+ * Links section, posts included; in a note; or as a note of its own in a
+ * folder ({@link sourceNoteSource}).
  */
 export async function drainPlacedCapture(
   envelope: CaptureEnvelope,
@@ -412,6 +490,7 @@ export async function drainPlacedCapture(
       dailySpot: 'links',
       identity: envelope.url,
       block: async () => await placedCaptureBlock(envelope, generation),
+      newNote: async (title) => await sourceNoteSource(envelope, title, generation),
     },
     generation,
   )

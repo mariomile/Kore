@@ -113,6 +113,7 @@ struct Bench {
         await profileOpen(huge, away: plain.first ?? long)
         await profileTabs(Array(plain.prefix(2)))
         await profileActions()
+        await profileBack()
     }
 
     /// Where the main thread's time goes in the slowest key actions, each
@@ -139,6 +140,22 @@ struct Bench {
                 back(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
             }
             Self.printMain(await Self.finish(sampler), label: label)
+        }
+    }
+
+    /// Where the main thread's time goes on Back to a kept Daily, as the
+    /// timed round does it: a fresh tab, three pages built, then Back.
+    private func profileBack() async {
+        let session = session
+        for _ in 0..<2 {
+            session.newTab(.today); await settle()
+            for route in [MacRoute.allNotes, .graph, .tasks] { session.go(route); await settle() }
+            let sampler = Self.startSample(seconds: 1)
+            // The sampler attached before the action.
+            try? await Task.sleep(for: .milliseconds(300))
+            session.go(.today)
+            Self.printMain(await Self.finish(sampler), label: "page back", minimum: 3)
+            session.closeActiveTab(); await settle()
         }
     }
 
@@ -480,7 +497,7 @@ struct Bench {
     /// The main thread's call graph, frames seen in 20+ samples: depth,
     /// count and symbol, SwiftUI's own layout plumbing left out so the
     /// frames that are ours (or the leaf doing the work) show.
-    private static func printMain(_ text: String, label: String) {
+    private static func printMain(_ text: String, label: String, minimum: Int = 20) {
         print("[kore-sample] ==== \(label)")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread"); return }
@@ -492,7 +509,7 @@ struct Bench {
             guard let digit = line.firstIndex(where: \.isNumber) else { continue }
             let depth = line.distance(from: line.startIndex, to: digit)
             let rest = line[digit...]
-            guard let count = Int(rest.prefix { $0.isNumber }), count >= 20 else { continue }
+            guard let count = Int(rest.prefix { $0.isNumber }), count >= minimum else { continue }
             let symbol = rest.drop { $0.isNumber || $0 == " " }
             guard !noise.contains(where: { symbol.contains($0) }) else { continue }
             print("[kore-sample] \(depth / 2) \(count) \(symbol.prefix(150))")

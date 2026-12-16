@@ -1,5 +1,13 @@
 # Kore working state
 
+## 2026-12-16 (evening): Kore Native 0.3.25, the seven bugs Mario reported (branch claude/project-thread-8mb9ds, not master)
+
+- Landed, with the cause found for each: properties wider than the page (a long value set the panel's width); the caret shown high and then moved (UIKit focuses the note before it places the tap, then places it up to twice more); the saved X post card drawn about 450 pt past its text, with "On this day" inside it, which also read as a long note that never ends (reproduced on the old code); `###` raw in a quoted card; pictures decoded again by each note at the moment they came on screen (now one shared cache, 48 MB, the next two ready ahead); the dots under the week cut by the page below; a day page built from nothing in the middle of every swipe (`UI/DayPager.swift` now keeps two days ready on each side, built at rest).
+- Measured on the simulator (60 Hz) with eight days full of posts and tasks: a day change went from a 50 to 118 ms stop, frames up to 146 ms, to no missed frame in 48 changes; scrolling such a day from frames of 39 to 48 ms to 16.7. Building a page at rest still takes 43 to 48 ms.
+- 120 Hz (Mario, 2026-12-16: "Sia macOS che iPhone devono girare a 120hrz pieni"): the release gate now counts missed frames swiping, scrolling and typing in Daily, budget 0 (`bench/make-days-vault.py`, `perf-gate.sh`). Not proven at 120 on a real iPhone, and typing in the 300 KB note still misses frames (0.3.26).
+- The gate's screens, in light and dark: Settings reach, `DailyScreenTests`, the caret, the properties' width.
+- Queued for editor parity: `KoreNative/Vault/TypingRules.swift` from claude/project-thread-95ndvb (3c70fce1), shared with the Mac, is wired in through the editor rules layer.
+
 ## 2026-12-15 (later): Kore Native's own index, for 0.3.25 (local branch `kn-index`, on top of `kn-sync`, not merged)
 
 - Landed: the iPhone app indexes the vault itself (`apps/ios-native/KoreNative/Vault/Index/`), since Kore Cloud never syncs `.kore/`. Search, filters, backlinks, tag and type counts, titles and tasks come from it, with Kore's rules. Kept in Application Support per vault, read again from `Vault.wrote` and the paths sync writes. Also: ticking an `@repeat` task in the editor adds the next one (`TaskRepeats.occurrences`), saves wait 0.8 s as on the Mac, and daily folder and format are found from the files. The old list, search and tag fallbacks are gone.

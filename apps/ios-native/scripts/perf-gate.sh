@@ -10,10 +10,11 @@
 # cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
 # CPU. Fails when a median is over its budget in bench/perf-budgets.json.
-# Over budget once, it measures once more and keeps the better median, as the
-# Tauri gate does. Still over, it measures the last build that passed the gate
-# in the same run: a timing over budget there too, and at most 5% slower here, is the
-# Mac and not the build, and passes with both numbers logged. --lower sets each budget from the measured median: the
+# Over budget once, it measures the last build that passed the gate, then this
+# one again, and keeps the better median. Still over, it measures that last
+# build a second time: a timing over budget there too, and at most 5% slower
+# here, is the Mac and not the build, and passes with both numbers logged.
+# --lower sets each budget from the measured median: the
 # target where the median meets it, else the median plus the noise allowance
 # the budget file names (a rerun on the same build lands within it), and
 # writes it only where that is lower: budgets only go down.
@@ -307,17 +308,21 @@ measure_clean "$work/attempt1.json"
 if compare "$work/attempt1.json" > "$work/table.txt"; then
   cat "$work/table.txt"
 else
+  # The last build that passed the gate takes turns with this one, so a Mac
+  # that speeds up or slows down meanwhile does it to both.
+  new=$app
+  beside_previous() { # beside_previous <out.json>
+    [ -d "$previous" ] || return 0
+    say "measuring the last green build beside it"
+    app=$previous; measure_clean "$1"; app=$new
+  }
+  beside_previous "$work/previous1.json"
   say "over budget; measuring once more"
   measure_clean "$work/attempt2.json"
   compare "$work/attempt1.json" "$work/attempt2.json" > "$work/table.txt"; status=$?
   cat "$work/table.txt"
   if [ "$status" != 0 ] && [ -d "$previous" ]; then
-    # Is it this build, or this Mac today? The last build that passed the
-    # gate, measured right here, twice as well.
-    say "measuring the last green build beside it"
-    new=$app app=$previous
-    measure_clean "$work/previous1.json"; measure_clean "$work/previous2.json"
-    app=$new
+    beside_previous "$work/previous2.json"
     beside "$work/attempt1.json" "$work/attempt2.json" "$work/previous1.json" "$work/previous2.json"; status=$?
   fi
   [ "$status" = 0 ] || { say "FAILED ($(python3 -c "print(round($(now)-$started))") s, raw in $work)"; exit 1; }

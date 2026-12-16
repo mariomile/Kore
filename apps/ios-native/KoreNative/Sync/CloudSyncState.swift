@@ -109,12 +109,15 @@ final class CloudSyncState {
         dirty = true
     }
 
-    /// The deferred changes, oldest first, removed: each is applied or deferred again.
-    func takeDeferred() -> [CloudChange] {
-        guard let deferred = index.deferred, !deferred.isEmpty else { return [] }
-        index.deferred = nil
+    /// The deferred changes, oldest first.
+    var deferred: [CloudChange] { (index.deferred ?? [:]).values.sorted { $0.seq < $1.seq } }
+
+    /// Lets go of `change` as it is applied. False when it was not kept.
+    func takeDeferred(_ change: CloudChange) -> Bool {
+        guard index.deferred?[change.path]?.seq == change.seq else { return false }
+        index.deferred?[change.path] = nil
         dirty = true
-        return deferred.values.sorted { $0.seq < $1.seq }
+        return true
     }
 
     /// The same agreed text, now at this mtime: launch scans skip the file.

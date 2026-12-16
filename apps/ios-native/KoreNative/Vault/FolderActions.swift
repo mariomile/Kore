@@ -21,6 +21,9 @@ extension Vault {
             try FileManager.default.createDirectory(at: url(for: clean).deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: url(for: folder), to: url(for: clean))
         }
+        // Said before any link is rewritten: sync has to see the whole move,
+        // or the old paths read as notes deleted.
+        Vault.wrote(url(for: clean))
         return rewriteFolderLinks(from: folder, to: clean)
     }
 

@@ -65,6 +65,10 @@ actor CloudSyncEngine {
     private var background = false
     /// This push's moves (deleted path → created path), kept for its batches.
     private var moves: [String: String] = [:]
+    /// Notes this engine deleted in Kore Cloud, at the version it answered:
+    /// the feed brings those deletions back, and a note restored here in the
+    /// meantime (Undo) is not theirs to trash.
+    private var deletedHere: [String: Int] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
     /// Whether this engine compared the whole disk with what was agreed: the
@@ -248,6 +252,7 @@ actor CloudSyncEngine {
                 try state.remember(write.path, version: version, source: source, modifiedMs: modifiedMs)
             } else {
                 state.forget(write.path)
+                deletedHere[write.path] = version
             }
             return nil
         case .rejected(let reason):
@@ -452,6 +457,8 @@ actor CloudSyncEngine {
     private func apply(_ change: CloudChange) throws {
         let base = state.synced(change.path)
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
+        if isOwnDeletion(change) { return }
+        deletedHere[change.path] = nil
         if background, change.movedTo == nil, wouldTrash(change) {
             state.deferChange(change)
             return
@@ -533,35 +540,45 @@ actor CloudSyncEngine {
         if !NoteMerge.same(merged, theirs) { pending[change.path] = .merged(merged) }
     }
 
+    /// Applies `change`. One kept from an earlier pull is behind the cursor:
+    /// it stays kept when it can't land (the disk is full).
+    private func land(_ change: CloudChange) throws {
+        let wasKept = state.takeDeferred(change)
+        do { try apply(change) } catch {
+            if wasKept { state.deferChange(change) }
+            throw error
+        }
+    }
+
     private func pullAll() async throws {
         // A wipe split over many pages is still one wipe (path-sync.ts):
         // what would leave this disk adds up over the whole pull, against
         // what this device tracked when it began plus the untracked notes
-        // here that the pull would trash.
-        var removed = 0
+        // here that the pull would trash. None of it lands before the last
+        // page shows the pull is no wipe, and the saved cursor stays before
+        // the first one, so a pause repeats until the yes.
+        var removals: [CloudChange] = []
+        var losing = Set<String>()
         var tracked = state.count
-        /// False when `changes` make a mass deletion with what came before.
-        func passes(_ changes: [CloudChange]) -> Bool {
-            // A removal Kore Cloud marked as half of a move takes nothing
-            // away: it is applied, never counted.
-            let removing = changes.filter { $0.movedTo == nil && wouldTrash($0) }
-            let untracked = removing.filter { state.entry($0.path) == nil }.count
-            if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count) {
-                paused = .incoming(deleted: removed + removing.count, tracked: tracked + untracked)
+        /// Applies what takes nothing off this iPhone and keeps the rest for
+        /// last. False when the whole pull so far is a mass deletion.
+        func take(_ changes: [CloudChange]) throws -> Bool {
+            var updates: [CloudChange] = []
+            for change in changes {
+                guard wouldTrash(change) else { updates.append(change); continue }
+                removals.append(change)
+                // Half of a move takes nothing away: never counted.
+                if change.movedTo != nil || !losing.insert(change.path).inserted { continue }
+                if state.entry(change.path) == nil { tracked += 1 }
+            }
+            if !background, !confirmIncoming, Self.isMassDeletion(losing.count) {
+                paused = .incoming(deleted: losing.count, tracked: tracked)
                 return false
             }
-            removed += removing.count
-            tracked += untracked
+            for change in updates { try land(change) }
             return true
         }
-        let deferred = state.takeDeferred()
-        if !deferred.isEmpty {
-            guard passes(deferred) else {
-                for change in deferred { state.deferChange(change) }
-                return
-            }
-            for change in deferred { try apply(change) }
-        }
+        guard try take(state.deferred) else { return }
         var cursor = state.cursor
         var limit = Self.page
         while true {
@@ -582,13 +599,21 @@ actor CloudSyncEngine {
                 continue
             }
             limit = min(Self.page, limit * 2)
-            guard passes(page.changes) else { return }
-            for change in page.changes { try apply(change) }
+            guard try take(page.changes) else { return }
             cursor = page.cursor
-            state.setCursor(cursor)
-            state.save() // a first sync of thousands of notes keeps its place if the app is closed
-            if !page.more { return }
+            if removals.isEmpty {
+                state.setCursor(cursor)
+                state.save() // a first sync of thousands of notes keeps its place if the app is closed
+            }
+            if !page.more { break }
         }
+        for change in removals { try land(change) }
+        state.setCursor(cursor)
+        state.save()
+    }
+
+    private func isOwnDeletion(_ change: CloudChange) -> Bool {
+        change.source == nil && deletedHere[change.path].map { change.version <= $0 } ?? false
     }
 
     /// Whether applying `change` would take a note off this iPhone: a
@@ -596,6 +621,7 @@ actor CloudSyncEngine {
     /// is here (a fresh record after a reconnect), or joining's swap of a
     /// copy here for Kore Cloud's. Private notes are never touched.
     private func wouldTrash(_ change: CloudChange) -> Bool {
+        if isOwnDeletion(change) { return false }
         if change.source == nil, state.entry(change.path) != nil { return true }
         guard state.entry(change.path) == nil, FileManager.default.fileExists(atPath: vault.url(for: change.path).path),
               case .text(let mine, _) = read(change.path), !NoteText.isPrivate(mine) else { return false }

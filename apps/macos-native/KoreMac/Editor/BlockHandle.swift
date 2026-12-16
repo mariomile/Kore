@@ -219,7 +219,7 @@ extension EditorSession {
 
     /// One undoable replacement; false when the view refused it.
     @discardableResult
-    private func replace(_ range: NSRange, with string: String) -> Bool {
+    func replace(_ range: NSRange, with string: String) -> Bool {
         guard let view = textView, let storage = view.textStorage,
               view.shouldChangeText(in: range, replacementString: string) else { return false }
         storage.replaceCharacters(in: range, with: string)
@@ -228,7 +228,7 @@ extension EditorSession {
     }
 
     /// Numbered lists around `location` count on by position again.
-    private func renumber(around location: Int) {
+    func renumber(around location: Int) {
         guard let storage = textView?.textStorage else { return }
         for edit in BlockLines.renumbered(around: location, in: storage.string as NSString).reversed() {
             replace(edit.range, with: edit.number)
@@ -358,25 +358,29 @@ extension EditorSession {
     /// Nests every line of `block` one step deeper (1) or shallower (-1).
     private func indent(_ block: NSRange, by step: Int) {
         let first = (textView?.string as NSString?)?.lineRange(for: NSRange(location: block.location, length: 0)) ?? block
-        onBlock(first) { _, text in
-            var lines: [NSRange] = []
-            var at = block.location
-            while at < NSMaxRange(block) {
-                let line = text.lineRange(for: NSRange(location: at, length: 0))
-                lines.append(line)
-                at = NSMaxRange(line)
+        onBlock(first) { _, _ in nest(block, by: step) }
+    }
+
+    /// One step deeper (a tab) or shallower (a tab or two spaces) for every
+    /// line of `block`, numbered lists counted again. The characters each
+    /// line gained (or lost, negative), from the first line on.
+    @discardableResult
+    func nest(_ block: NSRange, by step: Int) -> [Int] {
+        guard let view = textView else { return [] }
+        let text = view.string as NSString
+        let lines = self.lines(of: block, in: text)
+        var deltas: [Int] = []
+        for line in lines.reversed() {
+            if step > 0 {
+                deltas.append(replace(NSRange(location: line.location, length: 0), with: "\t") ? 1 : 0)
+            } else {
+                let raw = text.substring(with: line)
+                let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
+                deltas.append(remove > 0 && replace(NSRange(location: line.location, length: remove), with: "") ? -remove : 0)
             }
-            for line in lines.reversed() {
-                if step > 0 {
-                    replace(NSRange(location: line.location, length: 0), with: "\t")
-                } else {
-                    let raw = text.substring(with: line)
-                    let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
-                    if remove > 0 { replace(NSRange(location: line.location, length: remove), with: "") }
-                }
-            }
-            renumber(around: block.location)
         }
+        renumber(around: block.location)
+        return deltas.reversed()
     }
 
     /// A grip drag reached `point` (nil: it ended): shows the landing line,

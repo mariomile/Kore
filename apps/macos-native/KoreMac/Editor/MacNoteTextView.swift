@@ -20,7 +20,12 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
             if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
                 let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
                 image.embed = embed
+                image.host = host
                 return image
+            }
+            if string.attribute(.macEmbed, at: 0, effectiveRange: nil) != nil {
+                // A lazy styling pass may have added a card after the last scroll.
+                DispatchQueue.main.async { [weak host] in (host as? MacNoteTextView)?.placeEmbedsSoon(updateTitle: false) }
             }
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
             var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
@@ -301,36 +306,70 @@ final class MacNoteTextView: NSTextView {
     var makeEmbed: ((MacEmbedBlock, @escaping () -> Void) -> NSView)?
     private var embedViews: [ObjectIdentifier: NSView] = [:]
     private var placing = false
+    private var needsTitlePlacement = false
     private var scrollWatch: NSObjectProtocol?
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = true
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
+        layoutColumn()
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
-        guard let clip = enclosingScrollView?.contentView else { return }
+        guard window != nil, let clip = enclosingScrollView?.contentView else { return }
         clip.postsBoundsChangedNotifications = true
+        placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
         scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.placeEmbeds() }
+            MainActor.assumeIsolated { self?.placeEmbedsSoon(updateTitle: false) }
         }
     }
 
     /// Places the cards once the edit or caret move in progress is laid out.
-    func placeEmbedsSoon() {
-        guard !placing else { return }
+    func placeEmbedsSoon(updateTitle: Bool = true) {
+        if updateTitle { needsTitlePlacement = true }
+        guard !placing, !isHiddenOrHasHiddenAncestor else { return }
         placing = true
         DispatchQueue.main.async { [weak self] in
-            self?.placing = false
-            self?.placeEmbeds()
+            guard let self else { return }
+            self.placing = false
+            if self.window != nil, !self.isHiddenOrHasHiddenAncestor { self.placeEmbeds() }
         }
     }
 
+    /// TextKit's viewport includes its overdraw. A daily stream row instead
+    /// lays out its entire text, with scrolling handled by the outer stream.
+    private var embedRange: NSRange? {
+        guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return nil }
+        if embedded { return NSRange(location: 0, length: storage.length) }
+        guard let viewport = manager.textViewportLayoutController.viewportRange else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        guard start >= 0, start <= end, end <= storage.length else { return nil }
+        return NSRange(location: start, length: end - start)
+    }
+
     /// Lays each collection card over the line its fence keeps for it.
-    func placeEmbeds() {
+    private func placeEmbeds() {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return }
         var seen = Set<ObjectIdentifier>()
         let padding = textContainer?.lineFragmentPadding ?? 0
         let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
-        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+        if needsTitlePlacement {
+            needsTitlePlacement = false
+            placeTitleAccessory(width: width, padding: padding)
+        }
+        guard let viewport = embedRange else { return }
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, _ in
             guard let block = value as? MacEmbedBlock, seen.insert(ObjectIdentifier(block)).inserted,
                   let location = content.location(content.documentRange.location, offsetBy: range.location) else { return }
             manager.ensureLayout(for: NSTextRange(location: location))
@@ -352,7 +391,6 @@ final class MacNoteTextView: NSTextView {
             view.removeFromSuperview()
             embedViews[id] = nil
         }
-        placeTitleAccessory(width: width, padding: padding)
     }
 
     /// Puts the properties under the title heading, and asks the title for
@@ -383,9 +421,9 @@ final class MacNoteTextView: NSTextView {
 
     /// Puts the caret on the fence's first field, which shows it as typed.
     private func editEmbed(_ block: MacEmbedBlock) {
-        guard let storage = textStorage else { return }
+        guard let storage = textStorage, let viewport = embedRange else { return }
         var start: Int?
-        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
             if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
         }
         guard let start else { return }
@@ -404,6 +442,7 @@ final class MacNoteTextView: NSTextView {
     var onColumnWidth: ((CGFloat) -> Void)?
 
     func layoutColumn() {
+        guard !isHiddenOrHasHiddenAncestor else { return }
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)

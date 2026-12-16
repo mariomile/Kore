@@ -12,7 +12,9 @@ options:
   bundleIdPrefix: app.kore
   deploymentTarget:
     macOS: '27.0'
-  createIntermediateGroups: true
+  # Shared sources already have an explicit group. Intermediate groups
+  # would give them a second parent, which Xcode 27 rejects.
+  createIntermediateGroups: false
 packages:
   # Updates: the DMG workflow publishes a signed appcast the app checks.
   Sparkle:
@@ -32,6 +34,8 @@ targets:
   KoreMac:
     type: application
     platform: macOS
+    scheme:
+      testTargets: [KoreMacTests]
     dependencies:
       - package: Sparkle
     sources:
@@ -132,3 +136,15 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
             CFBundleURLSchemes: [korenativemac]
+  KoreMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [KoreMacTests]
+    dependencies:
+      - target: KoreMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kore Native.app/Contents/MacOS/Kore Native
+        BUNDLE_LOADER: $(TEST_HOST)

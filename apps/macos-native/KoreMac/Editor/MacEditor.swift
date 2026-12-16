@@ -39,6 +39,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
+        text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }

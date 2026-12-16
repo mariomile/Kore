@@ -696,6 +696,7 @@ final class MacNoteTextView: NSTextView {
         guard window?.firstResponder === self, event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let block = BlockKey(event), onBlockKey?(block) == true { return true }
         if flags == .command {
             switch key {
             case "b": wrap("**"); return true
@@ -719,10 +720,23 @@ final class MacNoteTextView: NSTextView {
             case "x": wrap("~~"); return true
             case "h": wrap("=="); return true
             case "j": onAIMenu?(); return onAIMenu != nil
+            case "k": insertWikiLink(); return true
             default: break
             }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// ⌘1…6, ⌘0, ⌘⇧7/8/9, ⌘] and ⌘[: true when the key did its work.
+    var onBlockKey: ((BlockKey) -> Bool)?
+
+    /// ⌘⇧K: `[[` and `]]` around the selection, the caret inside, so the
+    /// note suggestions open (Tauri's insert wikilink).
+    private func insertWikiLink() {
+        let sel = selectedRange()
+        let inner = (string as NSString).substring(with: sel)
+        insertText("[[" + inner + "]]", replacementRange: sel)
+        setSelectedRange(NSRange(location: sel.location + 2, length: (inner as NSString).length))
     }
 
     /// Folds (false) or opens (true) the caret's heading section.

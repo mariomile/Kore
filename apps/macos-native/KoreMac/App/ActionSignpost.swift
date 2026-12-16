@@ -10,6 +10,7 @@ enum ActionSignpost {
     static func begin(_ name: String) {
         let key = "action." + name
         Perf.shared.begin(key)
+        FrameMeter.shared.watch(name)
         // Last of the turn's before-waiting observers, after Core Animation's
         // commit (order 2,000,000): the change has been laid out and drawn.
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in

@@ -709,10 +709,10 @@ struct NoteEditor: UIViewRepresentable {
             page?.holdsHeight = storage.length > 0
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
-            styler.restyleAll(storage)
-            PerfBench.lap("styled")
+            // Styled once, as the edit is processed.
+            styler.needsFullRestyle = true
             storage.endEditing()
-            PerfBench.lap("edited")
+            PerfBench.lap("styled")
             if page?.holdsHeight == true, let layout = view.textLayoutManager, let content = layout.textContentManager {
                 // A reload, the page scrolled: the real height, not an estimate.
                 layout.ensureLayout(for: content.documentRange)

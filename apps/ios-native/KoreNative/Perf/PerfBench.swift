@@ -63,13 +63,16 @@ enum PerfBench {
 
     /// The tallest scroll view on screen: the open note's text, or the list.
     static func mainScroller() -> UIScrollView? {
+        scroller { $0.contentSize.height > $0.bounds.height * 2 }
+    }
+
+    static func scroller(where fits: (UIScrollView) -> Bool) -> UIScrollView? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         var best: UIScrollView?
         func walk(_ view: UIView) {
             if view.isHidden || view.alpha < 0.01 { return }
             if let scroll = view as? UIScrollView, let window = scroll.window,
-               window.bounds.intersects(scroll.convert(scroll.bounds, to: window)),
-               scroll.contentSize.height > scroll.bounds.height * 2,
+               window.bounds.intersects(scroll.convert(scroll.bounds, to: window)), fits(scroll),
                scroll.bounds.height > (best?.bounds.height ?? 200) || (scroll is NoteTextView && !(best is NoteTextView)) {
                 best = scroll
             }
@@ -150,6 +153,9 @@ private final class FrameLog {
         last = link.timestamp
     }
 
+    /// The next tick starts a new stretch.
+    func pause() { last = 0 }
+
     func report(_ prefix: String) {
         let sorted = intervals.sorted()
         guard !sorted.isEmpty else { return }
@@ -214,34 +220,53 @@ private final class ScrollDriver: NSObject {
     }
 }
 
-/// Slides Daily to the day before, a day every 0.7 s, then back: the slide
-/// a swipe ends in, and the page built for the next day as it lands.
+/// Swipes Daily a day back every 0.7 s, then forward again, through the
+/// pager as a finger does: the strip moves as it lifts, the page slides for
+/// 0.35 s and rests. Frames count while the page moves; what is got ready at
+/// rest, between two swipes, shows only in the longest stall.
 @MainActor
 private final class DayDriver: NSObject {
     private let count: Int
     private var link: CADisplayLink?
     private var me: DayDriver?
     private let frames = FrameLog()
+    private var pager: UIScrollView?
     private var started: CFTimeInterval = 0
-    private var slides = 0
+    private var swipes = 0
+    private var from: CGFloat = 0
+    private var moving = false
 
     init(count: Int) { self.count = count }
 
     func start() {
+        pager = PerfBench.scroller { $0.isPagingEnabled }
+        guard pager != nil else { print("[kore-native] bench_error no_pager"); return }
         me = self
         MainThreadWatch.shared.reset()
         link = benchLink(self, #selector(tick))
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        if started == 0 { started = link.timestamp }
-        frames.tick(link)
-        guard link.timestamp - started >= Double(slides) * 0.7 else { return }
-        guard slides < count else { finish(); return }
-        slides += 1
-        let away = slides <= count / 2 ? slides : count - slides
-        let today = Calendar.current.startOfDay(for: .now)
-        NotificationCenter.default.post(name: .koreOpenDay, object: Calendar.current.date(byAdding: .day, value: -away, to: today))
+        guard let pager else { return }
+        if moving {
+            frames.tick(link)
+            let t = min(1, (link.timestamp - started) / 0.35), width = pager.bounds.width
+            let by = swipes <= count / 2 ? -width : width
+            pager.contentOffset.x = from + by * (1 - pow(1 - t, 3))
+            guard t == 1 else { return }
+            moving = false
+            frames.pause()
+            pager.delegate?.scrollViewDidEndDecelerating?(pager)
+        } else if link.timestamp - started >= 0.7 {
+            guard swipes < count else { finish(); return }
+            swipes += 1
+            started = link.timestamp
+            moving = true
+            from = pager.contentOffset.x
+            frames.tick(link)
+            var target = CGPoint(x: from + (swipes <= count / 2 ? -1 : 1) * pager.bounds.width, y: 0)
+            pager.delegate?.scrollViewWillEndDragging?(pager, withVelocity: .zero, targetContentOffset: &target)
+        }
     }
 
     private func finish() {

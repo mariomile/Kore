@@ -187,7 +187,10 @@ final class NoteTextView: UITextView {
             cardMenuButton.menu = found.menu
             return cardMenuButton
         }
-        return super.hitTest(point, with: event)
+        let hit = super.hitTest(point, with: event)
+        let onText = hit.map { $0 === self || String(describing: type(of: $0)).contains("TextContainer") } ?? false
+        touch = onText ? (point, CACurrentMediaTime()) : nil
+        return hit
     }
 
     /// Cards drawn in one solid tone over the page, slices overlapping:
@@ -570,7 +573,7 @@ final class NoteTextView: UITextView {
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
             // The title's line, without the room left under it.
-            bottom = frame.minY + (fragment.textLineFragments.last.map { $0.typographicBounds.maxY } ?? frame.height)
+            bottom = frame.minY + (fragment.ownLines.last.map { $0.typographicBounds.maxY } ?? frame.height)
             return false
         }
         return bottom
@@ -662,7 +665,26 @@ final class NoteTextView: UITextView {
         return rect
     }
 
+    /// Where a finger last came down on the text itself, and when.
+    private var touch: (point: CGPoint, time: CFTimeInterval)?
+
+    /// The place a tap at `point` puts the caret, as UIKit does: the nearer
+    /// end of the word under it, else the closest place to it.
+    func tapPosition(at point: CGPoint) -> UITextPosition? {
+        guard let closest = closestPosition(to: point) else { return nil }
+        guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
+            ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
+        let before = offset(from: word.start, to: closest), after = offset(from: closest, to: word.end)
+        return before < after ? word.start : word.end
+    }
+
     override func becomeFirstResponder() -> Bool {
+        // UIKit focuses the note on the tap and moves the selection to it
+        // only once no second tap came: the caret drew where the note was
+        // last left, then jumped under the finger. The selection goes there first.
+        if !isFirstResponder, let touch, CACurrentMediaTime() - touch.time < 0.5, let place = tapPosition(at: touch.point) {
+            selectedTextRange = textRange(from: place, to: place)
+        }
         let became = super.becomeFirstResponder()
         updateCaret()
         return became
@@ -688,11 +710,13 @@ final class NoteTextView: UITextView {
     /// picture's room below the note: it repeats the last paragraph's room
     /// above (an image paragraph's), which left a picture-tall gap before
     /// the footer. Where it belongs instead, in the fragment: right under
-    /// the last line.
+    /// the last line and the room its paragraph keeps after it (a card's
+    /// padding: the line is below the card, not in it).
     static func trailingLineTop(_ fragment: NSTextLayoutFragment) -> CGFloat? {
-        let lines = fragment.textLineFragments
-        guard lines.count >= 2, let extra = lines.last, extra.characterRange.length == 0 else { return nil }
-        let above = lines[lines.count - 2].typographicBounds.maxY
+        guard let extra = fragment.textLineFragments.last, extra.characterRange.length == 0, let last = fragment.ownLines.last, last !== extra else { return nil }
+        let paragraph = (fragment.textElement as? NSTextParagraph)?.attributedString
+        let after = paragraph.flatMap { $0.length > 0 ? ($0.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing : nil } ?? 0
+        let above = last.typographicBounds.maxY + after
         return extra.typographicBounds.minY > above + 1 ? above : nil
     }
 

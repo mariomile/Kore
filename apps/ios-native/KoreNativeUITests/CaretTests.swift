@@ -71,4 +71,73 @@ final class CaretTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rect.height, 17, "a full body-height caret, not a dot: \(rect)")
         XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
     }
+
+    /// Opens a note shaped like an agent's log (properties, a title, prose)
+    /// ending in `tail`, and taps it.
+    private func openEpisode(ending tail: String) throws {
+        let text = """
+        ---
+        type: episode
+        agent: grok-bot
+        started: 2026-12-16T08:32:41Z
+        ---
+        # Evening check
+
+        Lights off, windows closed, heating down to eighteen. The report went to the usual folder; nobody was told.\(tail)
+        """
+        try text.write(toFile: vault + "/Episode.md", atomically: true, encoding: .utf8)
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.open(URL(string: "korenative://open?path=Episode.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        p(2)
+    }
+
+    /// A tap shows the caret once, where it stays. It drew first where the
+    /// note was last left, then jumped under the finger.
+    func testATapPlacesTheCaretOnce() throws {
+        for tail in ["", "\n", "\n\n"] {
+            for (x, y) in [(200.0, 620.0), (60.0, 145.0), (330.0, 145.0), (200.0, 400.0), (120.0, 430.0), (300.0, 455.0)] {
+                try openEpisode(ending: tail)
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+                let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+                XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(x), \(y), ending \(tail.debugDescription)")
+                p(1.2)
+                XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(x), \(y), ending \(tail.debugDescription): now \(caret.frame)")
+                app.terminate()
+            }
+        }
+    }
+
+    func testTraceLongDay() throws {
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", scheme]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        p(2)
+        func save(_ n: String) { if let dir = env["KORE_SHOTS"] { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/long-\(n).png")) } }
+        save("top")
+        for _ in 0..<14 { app.swipeUp(velocity: .fast) }
+        p(1.5)
+        save("end")
+        app.swipeDown(); p(0.5); app.swipeUp(); p(1); save("end2")
+        app.terminate()
+    }
+
+    func testTracePostDay() throws {
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", scheme]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        p(2)
+        func save(_ n: String) { if let dir = env["KORE_SHOTS"] { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/post-\(n).png")) } }
+        save("top")
+        for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        p(1); save("end")
+        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'December 15'")).firstMatch.tap(); p(1.5); save("long-top")
+        for _ in 0..<60 { app.swipeUp(velocity: .fast) }
+        p(1); save("long-end")
+        app.terminate()
+    }
 }

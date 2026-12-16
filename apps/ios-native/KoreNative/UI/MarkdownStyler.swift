@@ -485,7 +485,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else if let fence = blocks.fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
                 colourCode(storage, text, fence: fence, line: line)
-            } else if let card = EditorSyntax.xCard(text, line) {
+            } else if let card = EditorSyntax.xCard(text, line, walks: walks) {
                 styleCardLine(storage, text, content, line, card, active: active)
             } else if var callout = EditorSyntax.callout(text, line) {
                 // A foldable callout's chevron, after its title; folded, the
@@ -547,14 +547,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            p.minimumLineHeight = XByline.height
-            p.maximumLineHeight = XByline.height
+            // TextKit keeps no room above a note's first line: a post that
+            // opens the day has its padding inside the line.
+            let height = XByline.height + (line.location == 0 ? Tokens.space4 : 0)
+            p.minimumLineHeight = height
+            p.maximumLineHeight = height
             s.addAttribute(.paragraphStyle, value: p, range: line)
             s.addAttributes(Self.hidden, range: content)
             s.addAttribute(.koreByline, value: byline, range: line)
             return
         }
-        if let m = lineText.range(of: #"^\s*> ?[-*+] "#, options: .regularExpression) {
+        let heading = styleQuotedHeading(s, lineText, content, p, active: active)
+        if heading != nil {
+            // Its marker is put away with the quote's.
+        } else if let m = lineText.range(of: #"^\s*> ?[-*+] "#, options: .regularExpression) {
             // A list in the post: a real bullet, its lines hanging under it.
             let length = (String(lineText[m]) as NSString).length
             s.addAttributes(Self.hidden, range: NSRange(location: content.location, length: length))
@@ -565,7 +571,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
         }
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        styleInline(s, lineText, content, active: active, inCard: true)
+        styleInline(s, lineText, content, active: active, inCard: true, linkFont: heading)
         // Links in a post read as links: underlined, as Tauri's card.
         s.enumerateAttribute(.koreURL, in: content) { value, range, _ in
             if value != nil { s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
@@ -629,8 +635,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // (space4) at the sides.
         if callout.first { p.paragraphSpacingBefore = Self.blockMargin * 2 }
         if callout.last { p.paragraphSpacing = Self.blockMargin * 2 }
-        s.addAttribute(.paragraphStyle, value: p, range: line)
         let lineText = text.substring(with: content)
+        let heading = callout.first ? nil : styleQuotedHeading(s, lineText, content, p, active: active)
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         let local = NSRange(location: 0, length: content.length)
         var label: String?
         if callout.first, let m = EditorSyntax.calloutHead.firstMatch(in: lineText, range: local) {
@@ -649,10 +656,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 label = callout.kind.prefix(1).uppercased() + callout.kind.dropFirst()
             }
         } else {
-            if let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
+            if heading == nil, let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
                 marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
             }
-            styleInline(s, lineText, content, active: active)
+            styleInline(s, lineText, content, active: active, linkFont: heading)
         }
         let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label)
         s.addAttribute(.koreCard, value: part, range: line)
@@ -790,6 +797,32 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return found.location == NSNotFound
     }
 
+    /// Tauri's section steps: H2 text-lg (18), H3 text-base (16), weight 650.
+    private static func headingSize(_ level: Int) -> CGFloat {
+        switch level {
+        case 1: Tokens.subjectSize
+        case 2: 18 + Tokens.bodySize - 17
+        case 3: 16 + Tokens.bodySize - 17
+        default: Tokens.bodySize
+        }
+    }
+
+    private static let quotedHeading = try! NSRegularExpression(pattern: #"^\s*> ?(#{1,6})\s+"#)
+
+    /// A heading inside a quote, a callout or a saved post (`> ### Words`):
+    /// its face and room, as outside one, and its marker put away with the
+    /// quote's. The face, nil when the line is not one.
+    private func styleQuotedHeading(_ s: NSTextStorage, _ lineText: String, _ content: NSRange, _ p: NSMutableParagraphStyle, active: Bool) -> UIFont? {
+        guard let m = Self.quotedHeading.firstMatch(in: lineText, range: NSRange(location: 0, length: content.length)) else { return nil }
+        let size = Self.headingSize(m.range(at: 1).length)
+        let font = Tokens.prose(size, .semibold)
+        p.paragraphSpacingBefore += size.rounded()
+        p.paragraphSpacing += (0.4 * size).rounded()
+        s.addAttributes([.font: font, .foregroundColor: Tokens.text, .kern: Tokens.trackingSnug * size], range: content)
+        marker(s, NSRange(location: content.location, length: m.range.length), active: active)
+        return font
+    }
+
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {
         let lineText = text.substring(with: line)
         let local = NSRange(location: 0, length: line.length)
@@ -802,13 +835,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 styleInline(s, lineText, line, active: active)
                 return
             }
-            let (size, weight): (CGFloat, Tokens.Weight) = switch level {
-            case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .semibold)
-            // Tauri's section steps: H2 text-lg (18), H3 text-base (16), weight 650.
-            case 2: (18 + Tokens.bodySize - 17, .semibold)
-            case 3: (16 + Tokens.bodySize - 17, .semibold)
-            default: (Tokens.bodySize, .semibold)
-            }
+            let size = level == 1 && demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Self.headingSize(level)
+            let weight = Tokens.Weight.semibold
             let p = NSMutableParagraphStyle()
             // Tauri's `1.25em 0 0.4em`, none above a heading that opens the
             // note (after its frontmatter, when it has one).
@@ -891,10 +919,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if first { p.paragraphSpacingBefore = Self.blockMargin }
             p.paragraphSpacing = last ? Self.blockMargin : 0
             s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: body], range: line)
+            let heading = styleQuotedHeading(s, lineText, line, p, active: active)
             s.addAttribute(.paragraphStyle, value: p, range: line)
             s.addAttribute(.koreCard, value: CardPart(first: first, last: last, rule: true), range: line)
-            marker(s, at(m.range), active: active)
-            styleInline(s, lineText, line, active: active)
+            if heading == nil { marker(s, at(m.range), active: active) }
+            styleInline(s, lineText, line, active: active, linkFont: heading)
             return
         }
 
@@ -1886,7 +1915,7 @@ final class MarkerFragment: NSTextLayoutFragment {
 
     /// The heading's fold chevron, just after its last word.
     var foldFrame: CGRect? {
-        guard fold != nil, let line = textLineFragments.last else { return nil }
+        guard fold != nil, let line = ownLines.last else { return nil }
         let text = line.attributedString.string as NSString
         var end = NSMaxRange(line.characterRange)
         while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
@@ -1978,8 +2007,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let byline, let line = textLineFragments.first {
             UIGraphicsPushContext(context)
             let bounds = line.typographicBounds
-            byline.draw(in: CGRect(x: point.x + columnLeft + Tokens.space4, y: point.y + bounds.minY,
-                                   width: textWidth - 2 * Tokens.space4, height: bounds.height),
+            byline.draw(in: CGRect(x: point.x + columnLeft + Tokens.space4, y: point.y + bounds.maxY - XByline.height,
+                                   width: textWidth - 2 * Tokens.space4, height: XByline.height),
                         images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
@@ -2084,29 +2113,30 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// This line's slice of a soft card (an X post, a table, a callout):
     /// rounded at its first and last line, one surface tone up from the
     /// page, or a wash of a callout's ink with its icon on the first line.
+    /// How far down this paragraph's slice of `card` reaches.
+    func cardHeight(_ card: CardPart) -> CGFloat {
+        // The note's last paragraph carries the page's empty end in its
+        // frame, or no room at all after it with no final newline: a card
+        // ends its padding under its last line either way.
+        guard card.last, let line = ownLines.last else { return layoutFragmentFrame.height }
+        return line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
+    }
+
     private func drawCard(_ card: CardPart, at point: CGPoint) {
         let traits = host?.traitCollection ?? UITraitCollection.current
         // From the text column's left edge, whatever this fragment's own indent.
-        var height = layoutFragmentFrame.height
+        let height = cardHeight(card)
         if card.rule {
             // A quote's rule runs the height of its lines, joined across them.
             // On whole pixels, so one line's rule meets the next one's.
             let scale = host?.window?.screen.scale ?? traits.displayScale
             let snap = { (y: CGFloat) in ((self.layoutFragmentFrame.minY + y) * scale).rounded() / scale - self.layoutFragmentFrame.minY }
             let top = snap(card.first ? (textLineFragments.first?.typographicBounds.minY ?? 0) : 0)
-            let bottom = snap(card.last ? (textLineFragments.last?.typographicBounds.maxY ?? height) : height) + (card.last ? 0 : 1)
+            let bottom = snap(card.last ? (ownLines.last?.typographicBounds.maxY ?? height) : height) + (card.last ? 0 : 1)
             // Opaque, so the pixel two lines share draws once.
             Self.over(Tokens.accentSoft.resolvedColor(with: traits), Tokens.surfaceApp.resolvedColor(with: traits)).setFill()
             UIRectFill(CGRect(x: point.x + columnLeft, y: point.y + top, width: 2, height: bottom - top))
             return
-        }
-        // The note's last paragraph carries the page's empty end in its
-        // frame: a card that ends the note stops under its last line.
-        if card.last, let line = textLineFragments.last {
-            let padded = line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
-            // A snippet's last paragraph has no spacing in its frame: the
-            // card keeps its padding all the same.
-            height = (host as? NoteTextView)?.solidCards == true ? padded : min(height, padded)
         }
         // Each slice's edges on whole pixels, so the next slice's top meets
         // this one's bottom: no hairline where two translucent fills meet.
@@ -2194,9 +2224,24 @@ final class MarkerFragment: NSTextLayoutFragment {
 final class LazyWalks {
     struct Item { let depth: Int; let steps: Int }
     var found: [Int: Item?] = [:]
+    /// The X post last met, and the indented lines last found to be in none:
+    /// each of a post's lines asks which post it is in, and a post can be
+    /// hundreds of lines long.
+    var post: NSRange?
+    var noPost: NSRange?
 }
 
-
+extension NSTextLayoutFragment {
+    /// The paragraph's own lines. After a note's final newline TextKit hangs
+    /// the empty last line on the last paragraph's fragment, set down by that
+    /// paragraph's room above (a whole picture's, under a picture): a card,
+    /// a rule or a chevron that counts it draws far below its paragraph.
+    var ownLines: ArraySlice<NSTextLineFragment> {
+        let lines = textLineFragments
+        guard lines.count > 1, lines.last?.characterRange.length == 0 else { return lines[...] }
+        return lines.dropLast()
+    }
+}
 
 /// The note icon at the start of the title line: the glyph and the room its
 /// line keeps for it.

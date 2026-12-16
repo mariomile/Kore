@@ -205,22 +205,32 @@ enum EditorSyntax {
     /// The X post item holding `line`, as Tauri's link-cards.css finds it: a
     /// byline item with a quoted post under it. Its lines (blank ones
     /// between them too) draw as one soft card.
-    static func xCard(_ text: NSString, _ line: NSRange) -> (item: NSRange, first: Bool, last: Bool)? {
+    /// With `walks`, a styling pass looks for each post's ends once.
+    static func xCard(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> (item: NSRange, first: Bool, last: Bool)? {
         guard text.length > 0 else { return nil }
+        let part = { (item: NSRange) in (item, line.location == item.location, NSMaxRange(line) >= NSMaxRange(item)) }
+        if let post = walks?.post, NSLocationInRange(line.location, post) { return part(post) }
         let isBlank = { (r: NSRange) in text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let indented = { (r: NSRange) in r.length > 0 && (text.character(at: r.location) == 32 || text.character(at: r.location) == 9) }
         // Up to the nearest unindented line: the item's head.
         var head = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
-        var steps = 0
-        while isBlank(head) || indented(head) {
-            guard head.location > 0, steps < 200 else { return nil }
-            head = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
-            steps += 1
+        func none() -> (item: NSRange, first: Bool, last: Bool)? {
+            walks?.noPost = NSRange(location: head.location, length: max(0, NSMaxRange(line) - head.location))
+            return nil
         }
-        guard isXByline(text.substring(with: head)) else { return nil }
+        while isBlank(head) || indented(head) {
+            guard head.location > 0 else { return none() }
+            head = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
+            // Up into lines already looked at: a post ends above this line.
+            if let seen = [walks?.post, walks?.noPost].compactMap({ $0 }).first(where: { NSLocationInRange(head.location, $0) }) {
+                head = seen
+                return none()
+            }
+        }
+        guard isXByline(text.substring(with: head)) else { return none() }
         // Down over its children to its last non-blank line.
         var last = head, cursor = NSMaxRange(head), quoted = false
-        while cursor < text.length, steps < 600 {
+        while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
             if !isBlank(next) {
                 guard indented(next) else { break }
@@ -229,9 +239,10 @@ enum EditorSyntax {
                 if xChildQuote.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil { quoted = true }
             }
             cursor = NSMaxRange(next)
-            steps += 1
         }
-        guard quoted, line.location <= last.location else { return nil }
-        return (NSRange(location: head.location, length: NSMaxRange(last) - head.location), line.location == head.location, line.location >= last.location)
+        guard quoted, line.location <= last.location else { return none() }
+        let item = NSRange(location: head.location, length: NSMaxRange(last) - head.location)
+        walks?.post = item
+        return part(item)
     }
 }

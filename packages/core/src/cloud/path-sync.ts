@@ -12,7 +12,8 @@ import { PUSH_BATCH } from './upload'
  *   never mistakes this device's own write for someone else's.
  * - **No mass deletions**, in either direction, without the user's yes. An
  *   outgoing wipe is decided as one set by the deletion hold; an incoming one
- *   stops the pull before a single path is touched.
+ *   is counted over the whole pull, and no removal lands before the last
+ *   page shows it is no wipe.
  * - **Nothing is dropped.** A push that fails keeps every path queued, a lost
  *   race retries up to {@link MAX_PUSH_ROUNDS} times, and a deletion Kore
  *   Cloud held back stays queued until the user says yes.
@@ -383,8 +384,12 @@ export function createPathSync<
   async function pullAll(): Promise<boolean> {
     let cursor = await state.cursor()
     // A wipe split over many pages is still one wipe: removals add up over
-    // the whole pull, against what this device tracked when it began.
-    let removed = 0
+    // the whole pull, against what this device tracked when it began, and
+    // none lands until the last page shows the pull is no wipe. Applying them
+    // page by page let the rest of a wipe through after the pause: the
+    // cursor had moved past the pages already applied (found 2026-12-16).
+    const removals: Change[] = []
+    const losing: string[] = []
     let trackedAtStart: number | null = null
     for (;;) {
       const page = await kind.changes(cursor, PAGE)
@@ -394,42 +399,53 @@ export function createPathSync<
       }
       offUntil = null
       const records = await known()
-      const removing: string[] = []
+      const updates: Change[] = []
       let untracked = 0
       for (const change of page.changes) {
-        if (!kind.isRemoval(change) || kind.isMove(change)) {
+        if (!kind.isRemoval(change)) {
+          updates.push(change)
+          continue
+        }
+        removals.push(change)
+        if (kind.isMove(change)) {
           continue
         }
         if (records.has(change.path)) {
-          removing.push(change.path)
+          losing.push(change.path)
         } else if ((await kind.removesUntracked?.(change)) === true) {
-          removing.push(change.path)
+          losing.push(change.path)
           untracked += 1
         }
       }
       // Files this disk holds but never agreed on count as tracked too.
       trackedAtStart ??= records.size
       trackedAtStart += untracked
-      if (confirmed !== 'incoming' && isMassDeletion(removed + removing.length)) {
+      if (confirmed !== 'incoming' && isMassDeletion(losing.length)) {
         paused = {
           state: 'paused',
           direction: 'incoming',
-          deleted: removed + removing.length,
+          deleted: losing.length,
           tracked: trackedAtStart,
-          paths: removing,
+          paths: losing,
         }
         return true
       }
-      removed += removing.length
       await kind.beforeApply?.(page.changes)
       // A feed holds one entry per path, so its changes apply in any order.
-      await eachParallel(page.changes, parallel, (change) => kind.apply(change))
+      await eachParallel(updates, parallel, (change) => kind.apply(change))
+      // Past a removal still waiting, the saved cursor stays put, so a pull
+      // that pauses later reads that removal again (updates reapply as no-ops).
+      if (removals.length === 0) {
+        await state.setCursor(page.cursor)
+      }
       cursor = page.cursor
-      await state.setCursor(cursor)
       if (!page.more) {
-        return true
+        break
       }
     }
+    await eachParallel(removals, parallel, (change) => kind.apply(change))
+    await state.setCursor(cursor)
+    return true
   }
 
   async function scan(): Promise<void> {

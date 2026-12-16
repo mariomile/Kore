@@ -343,7 +343,7 @@ final class VaultIndexTests: XCTestCase {
         _ = vault.listNotes()
         _ = try vault.rename("Plan.md", to: "plan")
         XCTAssertEqual(vault.search("zebra").map(\.path), ["plan.md"])
-        XCTAssertEqual(vault.tags().map(\.count), [1])
+        XCTAssertEqual(vault.tags(members: false).map(\.count), [1])
     }
 
     /// A cloud model cannot ask what a private note names.

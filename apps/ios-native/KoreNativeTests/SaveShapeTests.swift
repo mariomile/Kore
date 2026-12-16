@@ -1,0 +1,66 @@
+import XCTest
+@testable import Kore_Native
+
+/// Typing words nothing else shows leaves lists and kept tabs alone.
+@MainActor
+final class SaveShapeTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("shape-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        VaultIndex.forget(root)
+        try FileManager.default.removeItem(at: root)
+    }
+
+    private func store(_ notes: [String: String]) async throws -> VaultStore {
+        for (path, text) in notes { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+        let store = VaultStore(vault: Vault(root: root), id: root.lastPathComponent)
+        await store.load()
+        return store
+    }
+
+    func testTypingWordsLeavesListsAlone() async throws {
+        let first = "# A\n\nOpening line.\n\n"
+        let store = try await store(["A.md": first, "B.md": "# B\n"])
+        store.didSave(path: "A.md", text: first + String(repeating: "Words. ", count: 60))
+        let seen = (store.revision, store.notesVersion)
+        store.didSave(path: "A.md", text: first + String(repeating: "Words. ", count: 60) + "More")
+        XCTAssertEqual(store.revision, seen.0)
+        XCTAssertEqual(store.notesVersion, seen.1)
+        XCTAssertEqual(store.notes.first?.path, "A.md")
+    }
+
+    func testWhatOtherPagesShowCounts() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n"])
+        var text = "# A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)
+        store.didSave(path: "A.md", text: text)
+        for added in ["\n- [ ] Call Ada\n", "\nSee [[B]].\n", "\n#book\n"] {
+            let before = store.revision
+            text += added
+            store.didSave(path: "A.md", text: text)
+            XCTAssertEqual(store.revision, before + 1, added)
+        }
+        let before = store.revision
+        text = text.replacingOccurrences(of: "[ ]", with: "[x]")
+        store.didSave(path: "A.md", text: text)
+        XCTAssertEqual(store.revision, before + 1, "a ticked task")
+        store.didSave(path: "B.md", text: "# B\n")
+        XCTAssertEqual(store.notes.map(\.path), ["B.md", "A.md"])
+    }
+
+    /// Only the last of two quick saves of a long note gives it its row.
+    func testALongNoteTakesItsLastTitle() async throws {
+        let body = String(repeating: "A line of words.\n\n", count: 2_000)
+        let store = try await store(["A.md": "# A\n\n" + body, "B.md": "# B\n"])
+        store.didSave(path: "A.md", text: "# First\n\n" + body)
+        store.didSave(path: "A.md", text: "# Last\n\n" + body)
+        XCTAssertEqual(store.notes.first?.path, "A.md", "the row moves up at once")
+        for _ in 0..<200 where store.notes.first?.title != "Last" { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(store.notes.first?.title, "Last")
+    }
+}

@@ -44,7 +44,7 @@ private actor MoveCloud: CloudNotesAPI {
                 continue
             }
             let movedTo = write.source == nil ? moves[write.path] : nil
-            if write.source == nil, movedTo == nil, !confirmDeletions, CloudSyncEngine.isMassDeletion(lost + held + 1, live.count) {
+            if write.source == nil, movedTo == nil, !confirmDeletions, CloudSyncEngine.isMassDeletion(lost + held + 1) {
                 held += 1
                 results.append(.rejected(reason: CloudClient.massDeletion))
                 continue

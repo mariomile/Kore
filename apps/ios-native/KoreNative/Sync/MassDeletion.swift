@@ -16,9 +16,9 @@ struct DeletionHold: Equatable, Sendable {
     init(holding: Bool = false) { self.holding = holding }
 
     /// Split `writes` into what may go now and the deletions kept back.
-    mutating func split<Write>(_ writes: [Write], isDeletion: (Write) -> Bool, tracked: Int) -> (send: [Write], held: [Write]) {
+    mutating func split<Write>(_ writes: [Write], isDeletion: (Write) -> Bool) -> (send: [Write], held: [Write]) {
         let held = writes.filter(isDeletion)
-        if held.isEmpty || (!holding && !CloudSyncEngine.isMassDeletion(held.count, tracked)) {
+        if held.isEmpty || (!holding && !CloudSyncEngine.isMassDeletion(held.count)) {
             return (writes, [])
         }
         holding = true

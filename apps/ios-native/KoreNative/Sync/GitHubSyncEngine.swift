@@ -161,13 +161,13 @@ actor GitHubSyncEngine {
             let (local, tooLarge, unreadable) = scan()
             var plan = makePlan(remote: remote.files, local: local, leaving: unreadable)
 
-            if !confirmed, Self.isMassDeletion(plan.incomingDeletes, max(state.count, remote.files.count)) {
+            if !confirmed, Self.isMassDeletion(plan.incomingDeletes) {
                 return Outcome(paused: .incoming(deleted: plan.incomingDeletes, tracked: max(state.count, remote.files.count)), tooLarge: tooLarge)
             }
             try await apply(&plan, remote: remote.files)
 
             step(.uploading)
-            if !confirmed, Self.isMassDeletion(plan.deletes.count, max(state.count, remote.files.count)) {
+            if !confirmed, Self.isMassDeletion(plan.deletes.count) {
                 return Outcome(paused: .outgoing(deleted: plan.deletes.count, tracked: max(state.count, remote.files.count)), tooLarge: tooLarge)
             }
             guard !plan.uploads.isEmpty || !plan.deletes.isEmpty else {
@@ -463,7 +463,7 @@ actor GitHubSyncEngine {
     // MARK: Rules shared with the Mac
 
     /// Kore's mass-deletion rule (sync/mass-deletion.ts), the one Kore Cloud uses.
-    static func isMassDeletion(_ deleted: Int, _ tracked: Int) -> Bool { CloudSyncEngine.isMassDeletion(deleted, tracked) }
+    static func isMassDeletion(_ deleted: Int) -> Bool { CloudSyncEngine.isMassDeletion(deleted) }
 
     /// A folder worth looking into: not git's own, Kore's runtime folder (its
     /// `proposals/` apart) or this vault's trash.

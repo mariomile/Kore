@@ -23,6 +23,10 @@ export default defineESLintConfig(
       '**/.output/',
       '**/.wrangler/',
       '**/src-tauri/gen/',
+      // The native Safari preprocessor runs in the same extension context.
+      './apps/ios-native/KoreShare/ExtensionClass.js',
+      // Third-party Pele distribution, checked in as shipped.
+      './apps/ios-native/KoreNative/Web/pele.global.js',
     ],
   },
   {

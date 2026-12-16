@@ -5,7 +5,12 @@ name: macOS native prototype build
 on:
   push:
     branches: [claude/project-thread-95ndvb]
-    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
+    paths:
+      [
+        'apps/macos-native/**',
+        'apps/ios-native/KoreNative/**',
+        '.github/workflows/macos-native-proto.yml',
+      ]
   workflow_dispatch:
 
 concurrency:

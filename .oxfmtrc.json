@@ -5,7 +5,13 @@
     "**/*.gen.*",
     "**/schema.json",
     "crates/kit-script/kit/**",
-    "crates/vendor/**"
+    "crates/vendor/**",
+    "apps/ios-native/KoreNative/Web/pele.global.js",
+    "apps/*-native/**/Resources/*.xcassets/**/Contents.json",
+    "apps/ios-native/bench/raw/**/*.json",
+    "apps/ios-native/bench/sync/fixtures.json",
+    "apps/ios-native/bench/spec/signature-2026-12-09/*.html",
+    "apps/ios-native/bench/spec/vault-v2/mock.html"
   ],
   "singleQuote": true,
   "semi": false

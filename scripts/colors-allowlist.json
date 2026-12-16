@@ -95,6 +95,26 @@
     "count": 1,
     "reason": "LinkedIn's brand blue on its logo in link cards; third-party logos keep their real colors (CLAUDE.md)."
   },
+  "apps/ios-native/KoreNative/Web/pele.global.js": {
+    "count": 24,
+    "reason": "Vendored Pele 1.13.0 distribution used by the native web view. Its embedded styles ship with the library."
+  },
+  "apps/ios-native/bench/spec/signature-2026-12-09/links-full.html": {
+    "count": 58,
+    "reason": "Standalone visual reference for the native prototype. The archived HTML preserves its original palette without loading app styles."
+  },
+  "apps/ios-native/bench/spec/signature-2026-12-09/mocks2.html": {
+    "count": 84,
+    "reason": "Standalone visual reference for the native prototype. The archived HTML preserves its original palette without loading app styles."
+  },
+  "apps/ios-native/bench/spec/vault-v2/mock.html": {
+    "count": 53,
+    "reason": "Standalone visual reference for the native prototype. The archived HTML preserves its original palette without loading app styles."
+  },
+  "apps/ios-native/scripts/generate-icons.mjs": {
+    "count": 4,
+    "reason": "Black template SVG strokes provide the alpha mask for native icons. The system applies the foreground color at display time."
+  },
   "packages/core/src/settings/schema-appearance.ts": {
     "count": 17,
     "reason": "Accent picker swatch hexes and the default custom accent: settings data the picker draws; theme-tokens.test.ts keeps them distinct and matched to their scopes."

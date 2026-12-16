@@ -1,6 +1,12 @@
 {
   "extends": "@ocavue/tsconfig/dom/root.json",
-  "include": ["*", "scripts/*.mjs"],
+  "include": [
+    "*",
+    "scripts/*.mjs",
+    "apps/ios-native/bench/patches/*.ts",
+    "apps/ios-native/scripts/*.mjs",
+    "apps/macos-native/ci/*.mjs"
+  ],
   "references": [
     {
       "path": "./apps/cloud/tsconfig.json"

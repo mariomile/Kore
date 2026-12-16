@@ -8,7 +8,12 @@ name: macOS native bench
 on:
   push:
     branches: [claude/project-thread-95ndvb]
-    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-bench.yml']
+    paths:
+      [
+        'apps/macos-native/**',
+        'apps/ios-native/KoreNative/**',
+        '.github/workflows/macos-native-bench.yml',
+      ]
   workflow_dispatch:
 
 # Every push runs Kore Native's frame budgets (the native job); a push whose

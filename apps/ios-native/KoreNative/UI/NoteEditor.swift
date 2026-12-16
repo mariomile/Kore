@@ -437,9 +437,11 @@ struct NoteEditor: UIViewRepresentable {
         c.linkTap = tap
         c.linkDoubleTap = linkDoubleTap
 
-        let bar = FormatBar { [weak c] action in c?.apply(action) }
-        view.inputAccessoryView = bar
-        c.bar = bar
+        view.makeBar = { [weak c] in
+            let bar = FormatBar { [weak c] action in c?.apply(action) }
+            c?.bar = bar
+            return bar
+        }
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         view.onCommand = { [weak c] command in c?.run(command) }
         // ⌘F, and Find in Note from the page's menu: UIKit's find bar, with replace.

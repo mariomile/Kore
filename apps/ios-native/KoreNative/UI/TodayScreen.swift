@@ -455,10 +455,13 @@ struct WeekStrip: View {
         let start = calendar.dateInterval(of: .weekOfYear, for: shown)?.start ?? shown
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
         HStack(spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.element) { index, day in
+            // By place, not by day: a swipe into another week only changes
+            // what the seven cells say.
+            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
                 let isToday = calendar.isDateInToday(day)
                 let isHovered = drop.active && drop.hover == day
+                let written = hasNote(day)
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
@@ -467,7 +470,7 @@ struct WeekStrip: View {
                         Text(day.formatted(.dateTime.day()))
                             .font(.kore(.row, isSelected || isToday ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected || isHovered ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
-                            .contentTransition(.numericText())
+                            .contentTransition(.identity)
                             .frame(width: 36, height: 36)
                             .background {
                                 // Awake under a held block: every day a soft disc
@@ -492,8 +495,8 @@ struct WeekStrip: View {
                         // A daily note takes the marker; otherwise today keeps
                         // its accent dot while another day is selected (Tauri's week row).
                         Circle()
-                            .fill(Color(token: hasNote(day) ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
-                            .opacity(hasNote(day) ? 0.5 : 1)
+                            .fill(Color(token: written ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
+                            .opacity(written ? 0.5 : 1)
                             .frame(width: 4, height: 4)
                     }
                     .scaleEffect(isHovered && !reduceMotion ? 1.1 : 1)

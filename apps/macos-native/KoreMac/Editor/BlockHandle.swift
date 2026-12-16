@@ -122,8 +122,14 @@ extension MacNoteTextView {
     func placeGrip(at point: NSPoint) {
         guard !gripDragging else { return }
         guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
-        let paragraph = textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle
-        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + (paragraph?.firstLineHeadIndent ?? 0)
+        // The block's left edge: a list item's marker column, else where its text starts.
+        var indent = (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
+        textStorage?.enumerateAttribute(.macMarker, in: line) { value, _, stop in
+            guard let marker = value as? MacListMarker, let step = onGripStep?() else { return }
+            indent = marker.center - step / 2
+            stop.pointee = true
+        }
+        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + indent
         let size = BlockGrip.size
         let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
         grip.line = line

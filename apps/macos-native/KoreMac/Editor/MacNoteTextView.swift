@@ -621,6 +621,8 @@ final class MacNoteTextView: NSTextView {
     var onMoveBlock: ((Bool) -> Bool)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
+    /// A list level's width (the styler's listStep), for the marker column.
+    var onGripStep: (() -> CGFloat)?
     private(set) lazy var grip: BlockGrip = {
         let g = BlockGrip(frame: .zero)
         g.isHidden = true

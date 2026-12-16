@@ -268,6 +268,8 @@ extension MacSession {
                     }
                     // The block grip by a list item, and a drag's landing line two lines down.
                     if item.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: item.location + 1, in: string)) {
+                        text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 160)))
+                        try? await Task.sleep(for: .milliseconds(300))
                         text.placeGrip(at: NSPoint(x: rect.minX + 4, y: rect.midY))
                         let below = NSMaxRange(BlockLines.line(at: item.location + 1, in: string))
                         let target = below < string.length ? NSMaxRange(string.lineRange(for: NSRange(location: below, length: 0))) : nil

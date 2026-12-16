@@ -346,6 +346,23 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertNotEqual(wash, page, "SYN-26b: the block is tinted")
     }
 
+    func testTablePassMeasuresEachCellOnceIncludingTheWidestActiveRow() {
+        let text = "|a|b|\n|---|---|\n|wide|x|\n|y|z|" as NSString
+        var layout = EditorSyntax.TableLayout()
+        var calls = 0, offset = 0
+        while offset < text.length {
+            let line = text.lineRange(for: NSRange(location: offset, length: 0))
+            let active = text.substring(with: line).contains("wide")
+            XCTAssertTrue(layout.advance(text, line, active: active, width: 50, pad: 0) { raw, _ in
+                calls += 1
+                return CGFloat(raw.count)
+            })
+            offset = NSMaxRange(line)
+        }
+        XCTAssertEqual(calls, 6)
+        XCTAssertEqual(layout.edges, [0, 40, 50])
+    }
+
     func testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine() {
         let h = opened("| a | bbb |\n|---|---|\n| 1111 | 2 |\nlast")
         defer { h.tearDown() }

@@ -122,6 +122,23 @@ enum BlockLines {
         return Move(range: whole, replacement: out, caret: whole.location + at, firstNumber: nil)
     }
 
+    /// What Move to note carries from `line` (move-branch.ts): a heading
+    /// with its whole section (up to the next heading as high or higher),
+    /// else the block.
+    static func branch(at line: NSRange, in text: NSString) -> NSRange {
+        let head = text.substring(with: line)
+        guard let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { return block(at: line, in: text) }
+        let level = head[hashes].count
+        var end = NSMaxRange(line)
+        while end < text.length {
+            let next = text.lineRange(for: NSRange(location: end, length: 0))
+            let t = text.substring(with: next)
+            if let h = t.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), t[h].count <= level { break }
+            end = NSMaxRange(next)
+        }
+        return NSRange(location: line.location, length: end - line.location)
+    }
+
     /// The span deleting `block` removes: on the note's last block, which has
     /// no newline of its own, the newline before it too, so no empty line stays.
     static func removal(of block: NSRange, in text: NSString) -> NSRange {

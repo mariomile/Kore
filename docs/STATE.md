@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-16 — 0.228.0
+
+- Shipped #1030 iPhone share sheet saves full article/transcript to any folder; #1029 privacy keys case-insensitive, Worker 0.9.3.
+
 ## 2026-12-16 — 0.227.0
 
 - Shipped #1026 Worker 0.9.2 carries the fail-closed privacy check to installed Workers.

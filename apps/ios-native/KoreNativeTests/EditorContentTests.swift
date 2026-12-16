@@ -1253,13 +1253,13 @@ final class EditorUndoRegressionTests: XCTestCase {
         XCTAssertEqual(NoteEditor.Coordinator.unseeded(h.text), "- abc", "UND-30: undo all gives the original, got \(h.text.debugDescription)")
     }
 
-    /// Ticking a `@repeat` task leaves the next one at the end, and one Undo takes back both.
+    /// Ticking a `@repeat` task leaves the next one at the end, as a `+` task (task-repeat.ts), and one Undo takes back both.
     func testTickingARepeatAddsTheNextOccurrence() {
         let before = "- [ ] Water @repeat(weekly) [[2030-01-07]]|\n\nMore"
         let h = EditorHarness(before)
         defer { h.tearDown() }
         h.command(.toggleDone)
-        let ticked = "- [x] Water @repeat(weekly) [[2030-01-07]]\n\nMore\n\n- [ ] Water @repeat(weekly) [[2030-01-14]]\n"
+        let ticked = "- [x] Water @repeat(weekly) [[2030-01-07]]\n\nMore\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n"
         XCTAssertEqual(h.text, ticked)
         h.undo()
         XCTAssertEqual(h.marked, before)

@@ -69,7 +69,8 @@ final class KoreCloudSync {
     /// When a full cycle last compared the whole disk.
     @ObservationIgnored private var comparedAt: ContinuousClock.Instant?
     @ObservationIgnored private var attachmentWatch: NSObjectProtocol?
-    @ObservationIgnored private var confirmNext = false
+    /// The question the user said yes to, until a sync takes the answer.
+    @ObservationIgnored private var confirmed: ShownPause?
     /// Which engine's held deletion the user was shown: a yes confirms only that one.
     @ObservationIgnored private var shownPause: ShownPause?
     private enum ShownPause { case notes, files }
@@ -172,7 +173,10 @@ final class KoreCloudSync {
             let root = store.vault.root.path + "/"
             attachmentWatch = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { [weak self] note in
                 guard let path = (note.object as? URL)?.path, path.hasPrefix(root) else { return }
-                MainActor.assumeIsolated { self?.localChanged([String(path.dropFirst(root.count))]) }
+                // A folder: everything in it moved.
+                var isFolder: ObjCBool = false
+                let all = FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
+                MainActor.assumeIsolated { self?.localChanged(all ? nil : [String(path.dropFirst(root.count))]) }
             }
         }
         syncSoon(force: true)
@@ -375,7 +379,7 @@ final class KoreCloudSync {
 
     /// The user's yes to a paused mass deletion.
     func confirmDeletions() {
-        confirmNext = true
+        confirmed = shownPause
         syncSoon(force: true)
     }
 
@@ -389,8 +393,6 @@ final class KoreCloudSync {
         var work = work
         if all { work.cycle = .full }
         await handOverEdits()
-        let confirm = confirmNext
-        confirmNext = false
         // An edit going up, or a quiet check, changes nothing worth telling:
         // the pill stays on Synced instead of flipping after every pause.
         let quiet = if case .synced = status { !work.shown } else { !work.shown && shownPause == .files }
@@ -402,7 +404,9 @@ final class KoreCloudSync {
                 if cycle == .full { runs.fulls += 1 } else { runs.pulls += 1 }
                 // Notes edited here go up even when the pull fails.
                 if work.flush { _ = try? await engine.flush() }
-                paused = try await engine.sync(confirmDeletions: confirm && shownPause == .notes, scan: cycle == .full) { [weak self] step in
+                let yes = confirmed == .notes
+                if yes { confirmed = nil }
+                paused = try await engine.sync(confirmDeletions: yes, scan: cycle == .full) { [weak self] step in
                     Task { @MainActor in self?.step = step }
                 }
                 if cycle == .full {
@@ -428,7 +432,7 @@ final class KoreCloudSync {
         }
         // Attachments sync even when the notes could not (Kore: "attachments
         // reconcile even when the note reconcile fails").
-        runFiles(work, confirm: confirm && shownPause == .files)
+        runFiles(work)
         if case .failed = outcome {
             // A failed edit is sent again by the next poll: it doesn't push
             // that poll further away.
@@ -467,8 +471,7 @@ final class KoreCloudSync {
     }
 
     /// Attachments, beside the notes and never in their way.
-    private func runFiles(_ work: Work, confirm: Bool = false) {
-        if confirm { confirmFiles = true }
+    private func runFiles(_ work: Work) {
         guard runningFiles == nil else {
             queuedFiles = Self.merged(queuedFiles, work)
             return
@@ -483,8 +486,6 @@ final class KoreCloudSync {
         }
     }
 
-    @ObservationIgnored private var confirmFiles = false
-
     private func runFilesOnce(_ work: Work) async {
         guard let access, let files = fileEngine else { return }
         // A typed line has no file to send: not even a question to the Worker.
@@ -496,10 +497,15 @@ final class KoreCloudSync {
             (filesHeld, filesProblem) = (nil, nil)
             return settleFiles()
         }
-        let confirm = confirmFiles
-        confirmFiles = false
         do {
-            let held = work.cycle == nil ? try await files.flush() : try await files.sync(confirmDeletions: confirm, scan: work.cycle == .full)
+            let held: CloudSyncEngine.Paused?
+            if let cycle = work.cycle {
+                let yes = confirmed == .files
+                if yes { confirmed = nil }
+                held = try await files.sync(confirmDeletions: yes, scan: cycle == .full)
+            } else {
+                held = try await files.flush()
+            }
             guard fileEngine === files else { return }
             (filesHeld, filesProblem) = (held, nil)
         } catch {

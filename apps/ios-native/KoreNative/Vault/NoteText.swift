@@ -86,14 +86,38 @@ enum NoteText {
 
     /// `private: true` in the frontmatter: the note never leaves the device,
     /// so only the on-device model may read it (Kore's chat rule).
+    /// Read line by line, never as YAML: a mistake elsewhere in the block must
+    /// not send the note out, so any top-level `private:` or `sensitivity:`
+    /// line that says so counts (frontmatter.ts, `privacyOfUnreadable`).
     static func isPrivate(_ text: String) -> Bool {
-        // CRLF files split into "\r\n" graphemes: normalise first.
-        guard let yaml = splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { return false }
-        for line in yaml.split(separator: "\n") where line.lowercased().hasPrefix("private:") {
-            let value = line.dropFirst(8).trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))).lowercased()
-            return ["true", "yes", "on", "1"].contains(value)
+        guard text.hasPrefix("---") else { return false }
+        // Stops at the closing fence: the body, however long, is never read.
+        var first = true, isMarked = false, isClosed = false
+        text.enumerateLines { line, stop in
+            let isFence = line.hasPrefix("---") && line.dropFirst(3).allSatisfy { $0 == " " || $0 == "\t" }
+            if first {
+                first = false
+                stop = !isFence
+            } else if isFence {
+                (isClosed, stop) = (true, true)
+            } else {
+                isMarked = isMarked || marksPrivate(line[...])
+            }
         }
-        return false
+        return isClosed && isMarked
+    }
+
+    private static func marksPrivate(_ line: Substring) -> Bool {
+        guard let colon = line.firstIndex(of: ":"), let first = line.first, first != " ", first != "\t" else { return false }
+        let around = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))
+        var value = line[line.index(after: colon)...]
+        if let comment = value.range(of: "[ \\t]#", options: .regularExpression) { value = value[..<comment.lowerBound] }
+        let word = value.trimmingCharacters(in: around).lowercased()
+        switch line[..<colon].trimmingCharacters(in: around).lowercased() {
+        case "private": return ["true", "yes", "on", "1"].contains(word)
+        case "sensitivity": return word == "private"
+        default: return false
+        }
     }
 
     /// Sets `key: value` in the frontmatter (nil removes it), keeping every

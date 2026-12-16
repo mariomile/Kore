@@ -625,10 +625,12 @@ final class VaultStore {
     func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
         let vault = self.vault
         let naming = NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily)
+        let kinds = NoteKinds(daily: daily, templates: NoteTemplates.Layout.load(root: vault.root).folder)
         let read = await Task.detached(priority: .userInitiated) {
             changed.compactMap { path -> (note: NoteSummary, tags: [String])? in
                 guard let text = try? vault.read(path) else { return nil }
                 let head = String(text.prefix(4096))
+                guard kinds.isNote(path, head: head) else { return nil }
                 let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
                 let found = NoteText.summarize(head, fileName: fileName, path: path, naming: naming)
                 let modified = (try? vault.url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
@@ -637,16 +639,16 @@ final class VaultStore {
                 return (note, Vault.typedTags(head))
             }
         }.value
-        let gone = Set(removed).union(read.map(\.note.path))
+        let gone = Set(removed).union(changed)
         var next = notes.filter { !gone.contains($0.path) }
         next.append(contentsOf: read.map(\.note))
         next.sort { $0.modified > $1.modified }
         var tags = noteTags
-        for path in removed { tags[path] = nil }
+        for path in gone { tags[path] = nil }
         for (note, found) in read { tags[note.path] = found.isEmpty ? nil : found }
         notes = next
         noteTags = tags
-        written.formUnion(read.map(\.note.path))
+        written.formUnion(changed)
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
         Task.detached(priority: .background) {

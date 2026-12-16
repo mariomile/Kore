@@ -371,7 +371,7 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -421,20 +421,30 @@ struct MacMarkdownText: View {
             }
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+        case .collection(let fence):
+            CollectionPreview(fence: fence)
         case .paragraph(let text):
             Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
         }
     }
 
     static func blocks(_ source: String) -> [Block] {
-        var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
+        var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         }
         for raw in source.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") {
-                if let open = code { blocks.append(.code(open.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
+                if let open = code {
+                    let body = open.joined(separator: "\n")
+                    // A collection fence reads as its card, as in the editor.
+                    if language == "collection", let fence = CollectionFence.parse(body) { blocks.append(.collection(fence)) } else { blocks.append(.code(body)) }
+                    code = nil
+                } else {
+                    flush(); code = []
+                    language = line.dropFirst(3).trimmingCharacters(in: .whitespaces).lowercased()
+                }
                 continue
             }
             if code != nil { code?.append(raw); continue }
@@ -700,5 +710,31 @@ private struct ChatNotePicker: View {
         }
         .padding(MacTokens.space3)
         .frame(width: 272)
+    }
+}
+
+/// A collection fence in a preview: the editor card's head (the type, its
+/// count) and its first notes, read only.
+private struct CollectionPreview: View {
+    let fence: CollectionFence
+
+    var body: some View {
+        if let session = MacSession.current, let store = session.store {
+            let source = CollectionEmbedSource.resolve(fence, in: store, session: session)
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                HStack(spacing: MacTokens.space2) {
+                    if let type = source.type { TypeGlyph(type: type, size: 16) } else { KoreIcon(name: "Sym-database", size: 16).foregroundStyle(MacTokens.textSecondary) }
+                    Text(source.title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
+                    Text("\(source.notes.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).monospacedDigit()
+                }
+                ForEach(source.notes.prefix(3), id: \.path) { note in
+                    Text(note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, MacTokens.space3)
+            .padding(.vertical, MacTokens.space2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+        }
     }
 }

@@ -54,8 +54,8 @@ function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value)
 }
 
-/** A top-level `private:` or `sensitivity:` line, and its value. */
-const PRIVACY_LINE = /^(private|sensitivity)[ \t]*:(.*)$/gm
+/** A top-level `private:` or `sensitivity:` line (any case), and its value. */
+const PRIVACY_LINE = /^(private|sensitivity)[ \t]*:(.*)$/gim
 
 /**
  * Defaults for frontmatter that doesn't parse, except privacy, which fails
@@ -74,7 +74,7 @@ function privacyOfUnreadable(raw: string): Frontmatter {
     }
     // Any line that marks it private wins over one that doesn't.
     if (!frontmatterSchema.parse(flags).private) {
-      flags[key] = read
+      flags[key.toLowerCase()] = read
     }
   }
   return frontmatterSchema.parse(flags)

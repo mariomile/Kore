@@ -29,3 +29,7 @@ Build 0.3.15 shipped with two bugs:
 - A pasted pairing link was refused.
 
 No test opened those pages or pasted a link. The gate opens and pastes them on every build.
+
+## One-time overrides
+
+- **0.3.24, 2026-12-16: check 6 (speed) skipped once.** Mario chose "Sì, carica ora" for "Carico la 0.3.24 adesso, saltando il controllo di velocità per questa volta?". Checks 1 to 5 passed on this app code (commit 2a09fd6d5: 532 unit tests, settings reach in light and dark). The last speed run failed on one timing: typing in the 300 KB note, 95th percentile frame, 45.7 ms against a budget of 45.0, with 0.3.23 at 43.8 in the same run. Four earlier runs each stopped on timings that moved from run to run. Measured in turns, the two builds are level: typing 24 runs each, search 264 searches each (median about 24 ms). The next build passes all six checks.

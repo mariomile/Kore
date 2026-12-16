@@ -349,6 +349,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// Keywords, strings, comments and numbers in a code line, by the
+    /// language its fence names (the shared CodeHighlight, as the iPhone).
+    private func colourCode(_ s: NSTextStorage, _ text: NSString, fence: NSRange, line: NSRange, raw: String) {
+        let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
+        let language = CodeHighlight.language(ofOpener: text.substring(with: opener))
+        for span in CodeHighlight.spans(raw, language: language) {
+            let ink: NSColor
+            switch span.kind {
+            case .keyword: ink = MacTokens.ns(.accent)
+            case .string: ink = NSColor(MacTokens.success)
+            case .comment: ink = MacTokens.ns(.textMuted)
+            case .number: ink = NSColor(MacTokens.warning)
+            }
+            s.addAttribute(.foregroundColor, value: ink, range: NSRange(location: line.location + span.range.location, length: span.range.length))
+        }
+    }
+
     /// An Obsidian `^id` stays in the file, out of sight (block-id-plugin):
     /// the end of a line, or a whole line when the id stands alone.
     private func hideBlockId(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
@@ -506,12 +523,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Code fences: monospaced, the fence lines muted.
-        if fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) {
+        if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
             let isFence = trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
             s.addAttributes([.font: MacTokens.mono(MacTokens.textSm), .paragraphStyle: paragraph(after: 0, spacing: 5),
                              .foregroundColor: MacTokens.ns(isFence ? .textMuted : .textSecondary),
                              .backgroundColor: MacTokens.chipNS], range: line)
+            if !isFence { colourCode(s, text, fence: fence, line: line, raw: raw) }
             return
         }
 

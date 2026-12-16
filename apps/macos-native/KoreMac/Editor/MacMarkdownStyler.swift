@@ -45,8 +45,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private let blockGap: CGFloat = 6
 
     private let marks = MacAppearance.marks
-    private var fences: [NSRange] = []
-    private var frontmatter: NSRange?
+    private(set) var fences: [NSRange] = []
+    private(set) var frontmatter: NSRange?
     /// Where the unstyled rest of the note starts, while slices remain.
     private var tail: Int?
     private weak var tailStorage: NSTextStorage?

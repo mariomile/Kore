@@ -1,0 +1,441 @@
+import AppKit
+
+// The block grip (Tauri's block handle and block-action-toolbar.tsx): a
+// pointer resting on a block shows a grip left of it; a click opens the
+// block menu, a drag carries the block (with what is nested under it) to
+// another line. The edits come from the shared `BlockLines`.
+
+/// The six-dot grip left of the hovered block.
+final class BlockGrip: NSView {
+    static let size = NSSize(width: 18, height: 24)
+    /// The hovered block's first line.
+    var line = NSRange(location: 0, length: 0)
+    var onClick: ((BlockGrip) -> Void)?
+    /// A drag moved to a point, in the text view; nil: it ended there.
+    var onDrag: ((NSPoint?, NSEvent) -> Void)?
+
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    private var pressed: NSPoint?
+    private var dragging = false
+    private var area: NSTrackingArea?
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .cursorUpdate], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func cursorUpdate(with event: NSEvent) { (dragging ? NSCursor.closedHand : NSCursor.openHand).set() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if hovering || dragging {
+            MacTokens.ns(.surfaceHover).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: MacTokens.radiusMd, yRadius: MacTokens.radiusMd).fill()
+        }
+        MacTokens.ns(hovering || dragging ? .textSecondary : .textMuted).setFill()
+        let dot: CGFloat = 2.5, gap: CGFloat = 5
+        for column in 0..<2 {
+            for row in 0..<3 {
+                let x = bounds.midX + (CGFloat(column) - 0.5) * gap - dot / 2
+                let y = bounds.midY + CGFloat(row - 1) * gap - dot / 2
+                NSBezierPath(ovalIn: NSRect(x: x, y: y, width: dot, height: dot)).fill()
+            }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressed = event.locationInWindow
+        dragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let pressed else { return }
+        // block-action-toolbar's HANDLE_CLICK_PX: past 5 pt a press is a drag.
+        if !dragging, hypot(event.locationInWindow.x - pressed.x, event.locationInWindow.y - pressed.y) > 5 {
+            dragging = true
+            NSCursor.closedHand.set()
+            needsDisplay = true
+        }
+        guard dragging, let host = superview else { return }
+        onDrag?(host.convert(event.locationInWindow, from: nil), event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressed = nil; dragging = false; needsDisplay = true }
+        if dragging { onDrag?(nil, event); NSCursor.openHand.set(); return }
+        onClick?(self)
+    }
+}
+
+/// Where a dragged block lands: an accent line across the column.
+final class BlockDropLine: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 1
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func updateLayer() { layer?.backgroundColor = MacTokens.ns(.accent).cgColor }
+    override var wantsUpdateLayer: Bool { true }
+}
+
+extension MacMarkdownStyler {
+    /// The block the grip on `line` carries: a whole code fence, a whole
+    /// quote or callout, else the line and the deeper lines under it. Nil
+    /// for the frontmatter, the title heading and blank lines.
+    func gripBlock(at line: NSRange, in text: NSString) -> NSRange? {
+        guard line.length > 0, !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
+        let start = frontmatter.map(NSMaxRange) ?? 0
+        if titleFromFirstHeading, line.location == start, text.substring(with: line).hasPrefix("# ") { return nil }
+        if let fence = fences.first(where: { NSLocationInRange(line.location, $0) }) { return fence }
+        let isQuote = { (range: NSRange) in text.substring(with: range).hasPrefix(">") }
+        guard isQuote(line) else { return BlockLines.block(at: line, in: text) }
+        var quote = line
+        while quote.location > 0 {
+            let above = text.lineRange(for: NSRange(location: quote.location - 1, length: 0))
+            guard isQuote(above) else { break }
+            quote = NSUnionRange(above, quote)
+        }
+        while NSMaxRange(quote) < text.length {
+            let below = text.lineRange(for: NSRange(location: NSMaxRange(quote), length: 0))
+            guard isQuote(below) else { break }
+            quote = NSUnionRange(quote, below)
+        }
+        return quote
+    }
+}
+
+// MARK: The grip in the text view
+
+extension MacNoteTextView {
+    /// Puts the grip by the block under `point`, or hides it.
+    func placeGrip(at point: NSPoint) {
+        guard !gripDragging else { return }
+        guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
+        let paragraph = textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle
+        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + (paragraph?.firstLineHeadIndent ?? 0)
+        let size = BlockGrip.size
+        let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
+        grip.line = line
+        if grip.superview == nil { addSubview(grip) }
+        if grip.frame.origin != origin {
+            grip.frame = NSRect(origin: origin, size: size)
+        }
+        if grip.isHidden {
+            grip.isHidden = false
+            grip.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                grip.animator().alphaValue = 1
+            }
+        }
+    }
+
+    func hideGrip() {
+        guard !gripDragging, !grip.isHidden else { return }
+        grip.isHidden = true
+    }
+
+    /// The first laid-out line of the paragraph at `line`, in this view.
+    func firstLineFrame(_ line: NSRange) -> NSRect? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: line.location) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        var frame = fragment.layoutFragmentFrame
+        if let first = fragment.textLineFragments.first {
+            let bounds = first.typographicBounds
+            frame = NSRect(x: frame.minX, y: frame.minY + bounds.minY, width: frame.width, height: bounds.height)
+        }
+        return frame.height > 0 ? frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y) : nil
+    }
+
+    /// The line a point beside or on the text is level with.
+    func lineLevel(with point: NSPoint) -> NSRange? {
+        guard let storage = textStorage, storage.length > 0, point.y >= textContainerOrigin.y else { return nil }
+        let column = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
+        guard index != NSNotFound else { return nil }
+        let text = storage.string as NSString
+        let line = BlockLines.line(at: index, in: text)
+        guard line.length > 0, let rect = firstRectForLine(line), point.y <= rect.maxY + MacTokens.space1 else { return nil }
+        return line
+    }
+
+    /// Shows where a drop at `target` (a line start) lands; nil hides it.
+    func showDrop(at target: Int?) {
+        guard let target, let storage = textStorage else { dropLine.removeFromSuperview(); return }
+        let text = storage.string as NSString
+        let y: CGFloat
+        if target < text.length, let rect = firstRectForLine(text.lineRange(for: NSRange(location: target, length: 0))) {
+            y = rect.minY
+        } else if text.length > 0, let rect = firstRectForLine(text.lineRange(for: NSRange(location: text.length - 1, length: 0))) {
+            y = rect.maxY
+        } else { dropLine.removeFromSuperview(); return }
+        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let width = (textContainer?.size.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 0)
+        if dropLine.superview == nil { addSubview(dropLine) }
+        dropLine.frame = NSRect(x: left, y: (y - 1).rounded(), width: width, height: 2)
+    }
+
+    /// Scrolls whichever scroll view can while a drag nears an edge: this
+    /// editor's own, or the page around an embedded one.
+    func autoscrollDrag(_ event: NSEvent) {
+        var view: NSView? = self
+        while let current = view {
+            if let clip = current as? NSClipView, clip.autoscroll(with: event) { return }
+            view = current.superview
+        }
+    }
+}
+
+// MARK: The block menu and the drop
+
+extension EditorSession {
+    /// The line the grip should sit by for a pointer at `point`.
+    func gripLine(at point: NSPoint) -> NSRange? {
+        guard let view = textView, let line = view.lineLevel(with: point) else { return nil }
+        let text = view.string as NSString
+        guard let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }
+        // A fence or a quote has one grip, on its first line.
+        return text.lineRange(for: NSRange(location: block.location, length: 0))
+    }
+
+    /// One undoable replacement; false when the view refused it.
+    @discardableResult
+    private func replace(_ range: NSRange, with string: String) -> Bool {
+        guard let view = textView, let storage = view.textStorage,
+              view.shouldChangeText(in: range, replacementString: string) else { return false }
+        storage.replaceCharacters(in: range, with: string)
+        view.didChangeText()
+        return true
+    }
+
+    /// Numbered lists around `location` count on by position again.
+    private func renumber(around location: Int) {
+        guard let storage = textView?.textStorage else { return }
+        for edit in BlockLines.renumbered(around: location, in: storage.string as NSString).reversed() {
+            replace(edit.range, with: edit.number)
+        }
+    }
+
+    /// Runs `change` as one undo step with the caret on `line`.
+    private func onBlock(_ line: NSRange, _ change: (NSTextView, NSString) -> Void) {
+        guard let view = textView else { return }
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: line.location, length: 0))
+        view.undoManager?.beginUndoGrouping()
+        change(view, view.string as NSString)
+        view.undoManager?.endUndoGrouping()
+        view.hideGrip()
+    }
+
+    /// The grip's menu (block-action-toolbar's BlockActionMenuItems), under it.
+    func showBlockMenu(from grip: BlockGrip) {
+        guard let view = textView else { return }
+        let text = view.string as NSString
+        let line = text.lineRange(for: NSRange(location: min(grip.line.location, text.length), length: 0))
+        guard let block = styler.gripBlock(at: line, in: text) else { return }
+        let raw = text.substring(with: line)
+        let item = ListItem.parse(raw)
+        let isFence = text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            || text.substring(with: line).trimmingCharacters(in: .whitespaces).hasPrefix("~~~")
+        let menu = NSMenu()
+
+        if !NoteText.isPrivate(view.string), !text.substring(with: block).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            menu.addItem(BlockMenuItem("Ask AI", icon: "Sparkles") { [weak self] in
+                guard let self, let view = self.textView else { return }
+                view.window?.makeFirstResponder(view)
+                view.setSelectedRange(block)
+                view.onAIMenu?()
+            })
+        }
+
+        if !isFence {
+            let turn = NSMenuItem(title: "Turn into", action: nil, keyEquivalent: "")
+            turn.image = NSImage.kore("Replace", size: 16, color: MacTokens.ns(.textSecondary))
+            let kinds = NSMenu()
+            let choices: [(String, String, Bool)] = [
+                ("Text", "", false), ("Heading 1", "# ", false), ("Heading 2", "## ", false), ("Heading 3", "### ", false),
+                ("Bullet list", "- ", true), ("Ordered list", "1. ", true), ("To-do", "- [ ] ", true), ("Quote", "> ", false),
+            ]
+            for (title, prefix, keep) in choices {
+                kinds.addItem(BlockMenuItem(title) { [weak self] in
+                    self?.onBlock(line) { _, text in
+                        let edit = BlockLines.retyped(line, prefix: prefix, keepIndent: keep, in: text)
+                        guard edit.replacement != text.substring(with: edit.range) else { return }
+                        self?.replace(edit.range, with: edit.replacement)
+                        self?.renumber(around: line.location)
+                    }
+                })
+            }
+            kinds.addItem(BlockMenuItem("Code") { [weak self] in
+                self?.onBlock(line) { _, text in
+                    let edit = BlockLines.fenced(block, in: text)
+                    self?.replace(edit.range, with: edit.replacement)
+                }
+            })
+            turn.submenu = kinds
+            menu.addItem(turn)
+        }
+
+        if let item, item.kind == .bullet || item.kind == .ordered {
+            menu.addItem(BlockMenuItem("Change list style", icon: "List") { [weak self] in
+                self?.onBlock(line) { _, text in
+                    let edit = BlockLines.retyped(line, prefix: item.kind == .ordered ? "- " : "1. ", in: text)
+                    self?.replace(edit.range, with: edit.replacement)
+                    self?.renumber(around: line.location)
+                }
+            })
+        }
+        if item != nil {
+            if item.map({ $0.depth > 0 }) == true {
+                menu.addItem(BlockMenuItem("Outdent", icon: "IndentDecrease") { [weak self] in self?.indent(block, by: -1) })
+            }
+            if BlockLines.sibling(of: line, up: true, in: text) != nil {
+                menu.addItem(BlockMenuItem("Indent", icon: "IndentIncrease") { [weak self] in self?.indent(block, by: 1) })
+            }
+        }
+        for up in [true, false] where BlockLines.canMove(at: line.location, up: up, in: text) {
+            menu.addItem(BlockMenuItem(up ? "Move up" : "Move down", icon: up ? "ArrowUp" : "ArrowDown") { [weak self] in
+                self?.onBlock(line) { _, _ in _ = self?.moveBlock(up: up) }
+            })
+        }
+        menu.addItem(.separator())
+        if BlockZoomPath.zoomRange(in: text, at: line.location).map({ $0 != styler.zoom }) == true {
+            menu.addItem(BlockMenuItem("Zoom in", icon: "Locate") { [weak self] in
+                guard let self, let range = BlockZoomPath.zoomRange(in: (self.textView?.string ?? "") as NSString, at: line.location) else { return }
+                self.zoom(into: range)
+            })
+        }
+        menu.addItem(BlockMenuItem("Duplicate", icon: "Copy") { [weak self] in
+            self?.onBlock(line) { view, text in
+                let copy = BlockLines.duplicate(block, in: text)
+                guard self?.replace(NSRange(location: copy.at, length: 0), with: copy.text) == true else { return }
+                let lead = copy.text.hasPrefix("\n") ? 1 : 0
+                view.setSelectedRange(NSRange(location: copy.at + lead, length: 0))
+                self?.renumber(around: copy.at + lead)
+            }
+        })
+        menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
+            self?.onBlock(line) { view, text in
+                let gone = BlockLines.removal(of: block, in: text)
+                guard self?.replace(gone, with: "") == true else { return }
+                let length = (view.string as NSString).length
+                view.setSelectedRange(NSRange(location: min(gone.location, length), length: 0))
+                if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
+            }
+        })
+        menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
+    }
+
+    /// Nests every line of `block` one step deeper (1) or shallower (-1).
+    private func indent(_ block: NSRange, by step: Int) {
+        let first = (textView?.string as NSString?)?.lineRange(for: NSRange(location: block.location, length: 0)) ?? block
+        onBlock(first) { _, text in
+            var lines: [NSRange] = []
+            var at = block.location
+            while at < NSMaxRange(block) {
+                let line = text.lineRange(for: NSRange(location: at, length: 0))
+                lines.append(line)
+                at = NSMaxRange(line)
+            }
+            for line in lines.reversed() {
+                if step > 0 {
+                    replace(NSRange(location: line.location, length: 0), with: "\t")
+                } else {
+                    let raw = text.substring(with: line)
+                    let remove = raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : 0
+                    if remove > 0 { replace(NSRange(location: line.location, length: remove), with: "") }
+                }
+            }
+            renumber(around: block.location)
+        }
+    }
+
+    /// A grip drag reached `point` (nil: it ended): shows the landing line,
+    /// and on release moves the block there, one undo step.
+    func dragBlock(from line: NSRange, to point: NSPoint?, event: NSEvent) {
+        guard let view = textView else { return }
+        let text = view.string as NSString
+        guard line.location < text.length, let block = styler.gripBlock(at: text.lineRange(for: NSRange(location: line.location, length: 0)), in: text) else {
+            view.gripDragging = false; view.showDrop(at: nil); return
+        }
+        guard let point else {
+            let target = dropTarget
+            view.gripDragging = false
+            view.showDrop(at: nil)
+            dropTarget = nil
+            guard let target, let move = BlockLines.relocate(block, to: target, in: text),
+                  editStaysInZoom(move.range) else { return }
+            onBlock(line) { view, _ in
+                guard self.replace(move.range, with: move.replacement) else { return }
+                view.setSelectedRange(NSRange(location: move.caret, length: 0))
+                self.renumber(around: move.caret)
+                // The list the block left counts on too.
+                let left = target > block.location ? block.location : NSMaxRange(block)
+                if left < (view.string as NSString).length { self.renumber(around: left) }
+            }
+            return
+        }
+        view.gripDragging = true
+        view.autoscrollDrag(event)
+        dropTarget = dropLocation(for: point, moving: block)
+        view.showDrop(at: dropTarget)
+    }
+
+    /// The line start a drop at `point` lands on: before the block level
+    /// with it when above its middle, else after it. Nil inside `moving`.
+    private func dropLocation(for point: NSPoint, moving: NSRange) -> Int? {
+        guard let view = textView else { return nil }
+        let text = view.string as NSString
+        guard let line = view.lineLevel(with: point) ?? lastLine(in: text, below: point, view: view) else { return nil }
+        let block = styler.gripBlock(at: line, in: text) ?? BlockLines.block(at: line, in: text)
+        let blockStart = text.lineRange(for: NSRange(location: block.location, length: 0))
+        let rect = view.firstRectForLine(blockStart) ?? .zero
+        let target = point.y < rect.midY ? block.location : NSMaxRange(block)
+        if styler.gripBlock(at: blockStart, in: text) == nil, target == block.location { return nil }
+        guard target < moving.location || target > NSMaxRange(moving) else { return nil }
+        if let frontmatter = styler.frontmatter, target < NSMaxRange(frontmatter) { return nil }
+        if let zoomed = styler.zoom, target < zoomed.location || target > NSMaxRange(zoomed) { return nil }
+        return target
+    }
+
+    /// Past the end of the text: its last line.
+    private func lastLine(in text: NSString, below point: NSPoint, view: MacNoteTextView) -> NSRange? {
+        guard text.length > 0 else { return nil }
+        let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
+        guard let rect = view.firstRectForLine(last), point.y > rect.maxY else { return nil }
+        return last
+    }
+}
+
+/// A menu item that runs a closure, with a Kore icon.
+final class BlockMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, icon: String? = nil, destructive: Bool = false, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        let ink = destructive ? NSColor(MacTokens.destructive) : MacTokens.ns(.textSecondary)
+        if let icon { image = NSImage.kore(icon, size: 16, color: ink) }
+        if destructive {
+            attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor(MacTokens.destructive), .font: NSFont.menuFont(ofSize: 0)])
+        }
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    @objc private func fire() { run() }
+}

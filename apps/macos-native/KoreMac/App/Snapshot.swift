@@ -266,6 +266,17 @@ extension MacSession {
                         session.zoom(into: nil)
                         try? await Task.sleep(for: .milliseconds(300))
                     }
+                    // The block grip by a list item, and a drag's landing line two lines down.
+                    if item.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: item.location + 1, in: string)) {
+                        text.placeGrip(at: NSPoint(x: rect.minX + 4, y: rect.midY))
+                        let below = NSMaxRange(BlockLines.line(at: item.location + 1, in: string))
+                        let target = below < string.length ? NSMaxRange(string.lineRange(for: NSRange(location: below, length: 0))) : nil
+                        text.showDrop(at: target)
+                        try? await Task.sleep(for: .milliseconds(400))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-grip.png"))
+                        text.showDrop(at: nil)
+                        text.hideGrip()
+                    }
                 }
             }
             // The link card: the note page, the card over its first [[link]].

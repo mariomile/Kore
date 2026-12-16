@@ -2,7 +2,7 @@ import XCTest
 @testable import Kore_Native
 
 /// The index answers as Kore's own does. `Fixtures/vault-index.json` holds
-/// three made-up vaults and what packages/core says of them, written by
+/// four made-up vaults and what packages/core says of them, written by
 /// `ci/index-fixture.ts`.
 final class VaultIndexParityTests: XCTestCase {
     private struct Fixture: Decodable {
@@ -137,7 +137,7 @@ final class VaultIndexParityTests: XCTestCase {
     func testSearch() throws {
         try eachVault { vault, expected in
             for (query, paths) in expected.search {
-                XCTAssertEqual(vault.search(query, limit: 100).map(\.path), paths, query)
+                XCTAssertEqual(vault.search(query, limit: 1000).map(\.path), paths, query)
             }
         }
     }

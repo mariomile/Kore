@@ -10,6 +10,7 @@ import SwiftUI
 struct GraphPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @AppStorage("kore.mac.graphDaily") private var daily = false
     @State private var highlight = ""
     @State private var map: GraphMap?
@@ -22,6 +23,9 @@ struct GraphPage: View {
     @State private var pinchFrom: GraphViewport?
     @State private var size: CGSize = .zero
     @State private var paint = GraphPaint()
+    /// The vault state the map was last laid out for; a kept page shown
+    /// again with nothing changed keeps its map as it was.
+    @State private var laidOut: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,8 +45,17 @@ struct GraphPage: View {
             }
             .clipped()
         }
-        .task(id: "\(store.revision)-\(daily)-\(store.notes.count)") { await load() }
+        // A page out of sight lays nothing out: hiding it cancels the
+        // settling, and showing it again picks up what changed meanwhile.
+        .task(id: "\(mapKey)-\(visibility.front)") {
+            guard visibility.front, laidOut != mapKey else { return }
+            let key = mapKey
+            await load()
+            if !Task.isCancelled { laidOut = key }
+        }
     }
+
+    private var mapKey: String { "\(store.revision)-\(daily)-\(store.notes.count)" }
 
     private var header: some View {
         HStack(spacing: MacTokens.space2) {

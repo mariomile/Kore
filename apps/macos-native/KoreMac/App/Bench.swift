@@ -106,8 +106,6 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
-        // The workflow samples the main thread from this line on.
-        print("[kore-bench] phase actions"); fflush(stdout)
         await actions()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
@@ -279,6 +277,10 @@ struct Bench {
         ]
         for _ in 0..<9 {
             record("runner.reference", reference())
+            // Each round in a tab of its own: All notes, Graph and Tasks are
+            // built fresh every time, Daily and Back return to the page the
+            // tab already holds (MainWindow's KeptPages).
+            session.newTab(.today)
             // Its pages freed and the window quiet before the round is timed.
             await settle()
             for (name, step) in steps {
@@ -289,6 +291,7 @@ struct Bench {
                 // Frames the display link saw missed (a VM's display, so a guide only).
                 record("drop." + name, Double(FrameMeter.shared.dropped - missed))
             }
+            session.closeActiveTab()
         }
         if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }
         MacAppearance.accentChanged()

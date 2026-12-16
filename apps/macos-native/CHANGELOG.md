@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.17 (2026-12-16)
+
+### New
+- Zoom into a block: ⌘⇧. shows only the heading's section, the list item with what sits under it, or the line under the caret, as a page of its own. A path above it leads back up; ⌘⇧, or Escape steps out one level. It is also in the right-click menu.
+- Kore links work on the Mac: a day (daily/2026-12-16), a note by name (note/Project Atlas), ⌘K opened on a search (search?q=), and append, checkbox and task?text= add a line to today's daily note.
+
+### Faster
+- All notes opens about a third faster, and Tasks, All notes and Graph come back with their last lists drawn at once.
+- The sidebar opens about a third faster: its folders and root notes are worked out once per change, not on every page change.
+
 ## 0.2.16 (2026-12-16)
 
 ### New

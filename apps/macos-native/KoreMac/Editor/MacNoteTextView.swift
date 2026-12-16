@@ -615,6 +615,18 @@ final class MacNoteTextView: NSTextView {
     var onUnfoldAll: (() -> Void)?
     /// Zooms into the caret's block (true) or out one level (false).
     var onZoom: ((Bool) -> Void)?
+    /// ⌥↑ / ⌥↓: swaps the caret's block with its sibling above (true) or below.
+    var onMoveBlock: ((Bool) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        // meowdown's Alt-ArrowUp / Alt-ArrowDown: "Move the block or list item".
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        if flags == .option, event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
+            if !move(event.keyCode == 126) { NSSound.beep() }
+            return
+        }
+        super.keyDown(with: event)
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
@@ -623,6 +635,12 @@ final class MacNoteTextView: NSTextView {
             let out = NSMenuItem(title: "Zoom Out", action: #selector(zoomOutAction), keyEquivalent: ",")
             out.keyEquivalentModifierMask = [.command, .shift]; out.target = self
             menu.insertItem(out, at: 0)
+        }
+        for (title, up) in [("Move Block Down", false), ("Move Block Up", true)] {
+            let move = NSMenuItem(title: title, action: up ? #selector(moveUpAction) : #selector(moveDownAction),
+                                  keyEquivalent: String(Character(UnicodeScalar(up ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!)))
+            move.keyEquivalentModifierMask = [.option]; move.target = self
+            menu.insertItem(move, at: 0)
         }
         let zoom = NSMenuItem(title: "Zoom Into Block", action: #selector(zoomInAction), keyEquivalent: ".")
         zoom.keyEquivalentModifierMask = [.command, .shift]; zoom.target = self
@@ -645,6 +663,8 @@ final class MacNoteTextView: NSTextView {
     @objc private func unfoldAllAction() { onUnfoldAll?() }
     @objc private func zoomInAction() { onZoom?(true) }
     @objc private func zoomOutAction() { onZoom?(false) }
+    @objc private func moveUpAction() { _ = onMoveBlock?(true) }
+    @objc private func moveDownAction() { _ = onMoveBlock?(false) }
 
     // MARK: Focus mode (focus-mode-plugin)
 

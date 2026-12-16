@@ -7,6 +7,11 @@ import UIKit
 /// steady while it moves, then blinks at the system's rhythm.
 final class SmoothCaretView: UIView {
     private var placed = false
+    #if DEBUG
+    /// The places it stood since it last showed, which UI tests read: more
+    /// than one after a tap, and the caret jumped.
+    private var places: [String] = [] { didSet { accessibilityValue = places.joined(separator: " > ") } }
+    #endif
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -39,6 +44,9 @@ final class SmoothCaretView: UIView {
         let first = !placed || isHidden
         placed = true
         isHidden = false
+        #if DEBUG
+        places = (first ? [] : places) + [String(format: "%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.height)]
+        #endif
         layer.cornerRadius = rect.width / 2
         layer.removeAnimation(forKey: "blink")
         layer.opacity = 1

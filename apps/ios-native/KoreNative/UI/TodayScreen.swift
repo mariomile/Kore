@@ -44,7 +44,8 @@ struct TodayScreen: View {
             WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { store.exists(store.daily.path(for: $0)) }
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space2)
-                .padding(.top, Tokens.space2)
+                // Room under the dots: the page scrolls under the strip.
+                .padding(.vertical, Tokens.space2)
             // The day's meetings sit here, above the pages, as on Tauri:
             // they stay put while the note scrolls.
             DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in

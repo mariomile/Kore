@@ -45,7 +45,7 @@ enum PerfBench {
         MainThreadWatch.shared.install()
     }
 
-    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`.
+    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`.
     static func run(_ items: [URLQueryItem]) {
         guard on else { return }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }
@@ -54,6 +54,8 @@ enum PerfBench {
             ScrollDriver(seconds: Double(value("secs") ?? "") ?? 4).start()
         case "type":
             TypeDriver(count: Int(value("n") ?? "") ?? 60).start()
+        case "days":
+            DayDriver(count: Int(value("n") ?? "") ?? 10).start()
         default:
             break
         }
@@ -208,6 +210,45 @@ private final class ScrollDriver: NSObject {
         link = nil
         frames.report("scroll")
         print("[kore-native] bench_done scroll")
+        me = nil
+    }
+}
+
+/// Slides Daily to the day before, a day every 0.7 s, then back: the slide
+/// a swipe ends in, and the page built for the next day as it lands.
+@MainActor
+private final class DayDriver: NSObject {
+    private let count: Int
+    private var link: CADisplayLink?
+    private var me: DayDriver?
+    private let frames = FrameLog()
+    private var started: CFTimeInterval = 0
+    private var slides = 0
+
+    init(count: Int) { self.count = count }
+
+    func start() {
+        me = self
+        MainThreadWatch.shared.reset()
+        link = benchLink(self, #selector(tick))
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if started == 0 { started = link.timestamp }
+        frames.tick(link)
+        guard link.timestamp - started >= Double(slides) * 0.7 else { return }
+        guard slides < count else { finish(); return }
+        slides += 1
+        let away = slides <= count / 2 ? slides : count - slides
+        let today = Calendar.current.startOfDay(for: .now)
+        NotificationCenter.default.post(name: .koreOpenDay, object: Calendar.current.date(byAdding: .day, value: -away, to: today))
+    }
+
+    private func finish() {
+        link?.invalidate()
+        link = nil
+        frames.report("days")
+        print("[kore-native] bench_done days")
         me = nil
     }
 }

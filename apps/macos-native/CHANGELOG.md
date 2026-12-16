@@ -5,6 +5,15 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.18 (2026-12-16)
+
+### New
+- A grip by each block: rest the pointer on a line and six dots show left of it. Click them for the block's menu (Ask AI, Turn into, Change list style, Outdent, Indent, Move up and down, Zoom in, Copy link to line, Move to note…, Duplicate, Delete), or drag them to carry the block, with what sits under it, to another line.
+- ⌥↑ and ⌥↓ move the block under the caret past its neighbour, and a numbered list counts on.
+- Links to a heading or a line: [[Note#Heading]] and [[Note#^id]] open the note on that line and light it up. Copy link to line makes such a link; the ^id stays in the file, out of sight.
+- Move to note… sends a block, or a heading with its whole section, to the end of another note, and links to it follow. Undo brings it back.
+- Callouts and collections read as themselves in previews and chat answers.
+
 ## 0.2.17 (2026-12-16)
 
 ### New

@@ -24,6 +24,7 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
             }
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
             var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
+                || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
             string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { chips = true; stop.pointee = true }
             }
@@ -106,10 +107,42 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// A table row's slice of Tauri's grid: the outline, a rule under every
+    /// row and the column edges, in the border ink, on whole pixels.
+    private func drawTable(_ row: MacTableRow, at point: CGPoint, in context: CGContext) {
+        var ink = NSColor.gray.cgColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            ink = MacTokens.borderNS.cgColor
+        }
+        let frame = layoutFragmentFrame
+        let scale = host?.window?.backingScaleFactor ?? 2
+        let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
+        let top = snap(point.y + (row.first ? MacTokens.space2 : 0))
+        let bottom = snap(point.y + frame.height - (row.last ? MacTokens.space2 : 0))
+        guard bottom - top > 1 else { return }
+        let left = point.x - frame.minX + padding
+        let width = columnWidth - 2 * padding
+        let w: CGFloat = 1
+        context.saveGState()
+        context.setFillColor(ink)
+        if row.first { context.fill(CGRect(x: left, y: top, width: width, height: w)) }
+        context.fill(CGRect(x: left, y: bottom - w, width: width, height: w))
+        context.fill(CGRect(x: left, y: top, width: w, height: bottom - top))
+        context.fill(CGRect(x: left + width - w, y: top, width: w, height: bottom - top))
+        for edge in row.edges.dropFirst().dropLast() {
+            context.fill(CGRect(x: left + edge - w / 2, y: top, width: w, height: bottom - top))
+        }
+        context.restoreGState()
+    }
+
     /// A callout line's slice of its tinted block, and the title's icon.
     private func drawBlock(at point: CGPoint, in context: CGContext) {
-        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
-              let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
+        if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
+            drawTable(row, at: point, in: context)
+            return
+        }
+        guard let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
         var tint = NSColor.gray
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray

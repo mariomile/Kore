@@ -132,6 +132,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        // A table's columns are as wide as its widest cells: its rows restyle together.
+        if touched.contains("|"), let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) {
+            range = NSUnionRange(range, table.block)
+        }
         style(textStorage, in: range)
     }
 
@@ -349,6 +353,93 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
+    /// the table one grid spanning the column, each cell padded, the
+    /// separator row out of sight. The caret's row shows its Markdown; a
+    /// table wider than the page keeps its pipes.
+    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
+                                _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+        let pad = MacTokens.space3
+        let p = NSMutableParagraphStyle()
+        p.firstLineHeadIndent = pad
+        p.headIndent = pad
+        p.tailIndent = -pad
+        p.lineHeightMultiple = 1.15
+        p.paragraphSpacingBefore = pad + (table.row == 0 ? MacTokens.space2 : 0)
+        p.paragraphSpacing = pad + (table.row == table.rows.count - 1 ? MacTokens.space2 : 0)
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        let row = { (edges: [CGFloat]) in MacTableRow(first: table.row == 0, last: table.row == table.rows.count - 1, edges: edges) }
+        s.addAttribute(.macTable, value: row([]), range: line)
+        let lineText = text.substring(with: content)
+        let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
+        let (cells, pipes) = EditorSyntax.tableCells(lineText)
+        if table.row == 1 {
+            if active {
+                s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: content)
+            } else {
+                var hide = Self.hidden
+                let collapsed = NSMutableParagraphStyle()
+                collapsed.minimumLineHeight = 0.01; collapsed.maximumLineHeight = 0.01; collapsed.paragraphSpacing = 0
+                hide[.paragraphStyle] = collapsed
+                s.addAttributes(hide, range: line)
+            }
+            return
+        }
+        let face = table.row == 0 ? MacAppearance.noteFont(Self.bodySize, .semibold) : body
+        s.addAttribute(.font, value: face, range: content)
+        styleInline(s, text, content, active: active, base: face)
+        let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
+        guard !active else { muted(); return }
+
+        // Every column as wide as its widest cell, the room left shared out
+        // in proportion, so the grid spans the column as Tauri's does.
+        var widths: [CGFloat] = []
+        for (index, range) in table.rows.enumerated() where index != 1 {
+            let rowText = text.substring(with: range).trimmingCharacters(in: .newlines)
+            for (column, cell) in EditorSyntax.tableCells(rowText).cells.enumerated() {
+                let width = cellWidth((rowText as NSString).substring(with: cell), header: index == 0)
+                if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
+            }
+        }
+        let natural = widths.reduce(0, +)
+        let room = MacTokens.readingWidth - 2 * pad * CGFloat(widths.count)
+        guard natural > 0, natural <= room else { muted(); return }
+        widths = widths.map { $0 + (room - natural) * $0 / natural }
+        var edges: [CGFloat] = [0]
+        for width in widths { edges.append(edges[edges.count - 1] + width + 2 * pad) }
+        s.addAttribute(.macTable, value: row(edges), range: line)
+        if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
+            s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
+        }
+        for pipe in pipes { s.addAttributes(Self.hidden, range: at(NSRange(location: pipe, length: 1))) }
+        let ns = lineText as NSString
+        for (column, cell) in cells.enumerated() {
+            let raw = ns.substring(with: cell)
+            // The cell's own spaces take no room; the padding does it.
+            let leading = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
+            let trailing = String(raw.reversed()).prefix { $0 == " " || $0 == "\t" }.utf16.count
+            if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
+            if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
+            // The last cell needs no padding: nothing lines up after it.
+            guard column < cells.count - 1, column < widths.count else { continue }
+            let room = widths[column] - cellWidth(raw, header: table.row == 0) + 2 * pad
+            // The padding rides on the hidden pipe that closes the cell.
+            let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
+            s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
+        }
+    }
+
+    /// A cell's width as it reads: its Markdown syntax left out.
+    private func cellWidth(_ raw: String, header: Bool) -> CGFloat {
+        var shown = raw.trimmingCharacters(in: .whitespaces)
+        shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
+        let font = header ? MacAppearance.noteFont(Self.bodySize, .semibold) : body
+        return ceil((shown as NSString).size(withAttributes: [.font: font, .kern: MacTokens.trackingSnug * Self.bodySize]).width)
+    }
+
     /// Keywords, strings, comments and numbers in a code line, by the
     /// language its fence names (the shared CodeHighlight, as the iPhone).
     private func colourCode(_ s: NSTextStorage, _ text: NSString, fence: NSRange, line: NSRange, raw: String) {
@@ -530,6 +621,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                              .foregroundColor: MacTokens.ns(isFence ? .textMuted : .textSecondary),
                              .backgroundColor: MacTokens.chipNS], range: line)
             if !isFence { colourCode(s, text, fence: fence, line: line, raw: raw) }
+            return
+        }
+
+        // A GFM table: one grid, its columns lined up.
+        if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"), let table = EditorSyntax.table(text, line) {
+            styleTableLine(s, text, content, line, table, active: active)
             return
         }
 
@@ -927,6 +1024,8 @@ extension NSAttributedString.Key {
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.
     static let macChipLabel = NSAttributedString.Key("app.kore.mac.chipLabel")
+    /// On a table row: the grid `MacMarkerFragment` draws around it.
+    static let macTable = NSAttributedString.Key("app.kore.mac.table")
     /// On a task's marker: the line's start, for a click on the box.
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
 }
@@ -939,6 +1038,15 @@ enum MacChip: Int {
 }
 
 /// A callout line's share of its tinted block.
+/// A table row's slice of the grid: whether it opens or closes the table,
+/// and the column edges from the column's left (empty: the outline only).
+final class MacTableRow: NSObject {
+    let first: Bool
+    let last: Bool
+    let edges: [CGFloat]
+    init(first: Bool, last: Bool, edges: [CGFloat]) { self.first = first; self.last = last; self.edges = edges }
+}
+
 final class MacBlock: NSObject {
     let kind: String
     let first: Bool

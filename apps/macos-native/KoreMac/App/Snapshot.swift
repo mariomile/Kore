@@ -279,6 +279,14 @@ extension MacSession {
                         text.showDrop(at: nil)
                         text.hideGrip()
                     }
+                    // The table grid and a coloured code block, the caret away from both.
+                    let table = string.range(of: "\n| Step")
+                    if table.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: table.location + 1, in: string)) {
+                        text.setSelectedRange(NSRange(location: 0, length: 0))
+                        text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 120)))
+                        try? await Task.sleep(for: .milliseconds(400))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-table.png"))
+                    }
                 }
             }
             // The link card: the note page, the card over its first [[link]].

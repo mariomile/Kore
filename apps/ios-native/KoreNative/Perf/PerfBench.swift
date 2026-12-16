@@ -147,9 +147,14 @@ final class MainThreadWatch {
 private final class FrameLog {
     private var last: CFTimeInterval = 0
     private(set) var intervals: [Double] = []
+    /// Refreshes the screen had and the app missed.
+    private var dropped = 0
 
     func tick(_ link: CADisplayLink) {
-        if last > 0 { intervals.append((link.timestamp - last) * 1000) }
+        if last > 0 {
+            intervals.append((link.timestamp - last) * 1000)
+            dropped += max(0, Int(((link.timestamp - last) / link.duration).rounded()) - 1)
+        }
         last = link.timestamp
     }
 
@@ -164,6 +169,7 @@ private final class FrameLog {
         Perf.shared.record("\(prefix)_fps", ms: Double(intervals.count) / (total / 1000))
         Perf.shared.record("\(prefix)_frame_p95", ms: p95)
         Perf.shared.record("\(prefix)_frame_max", ms: sorted.last!)
+        Perf.shared.record("\(prefix)_dropped", ms: Double(dropped))
         Perf.shared.record("\(prefix)_stall_max", ms: MainThreadWatch.shared.longest)
     }
 }

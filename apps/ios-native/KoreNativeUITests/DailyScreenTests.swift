@@ -117,4 +117,37 @@ final class DailyScreenTests: XCTestCase {
         XCTAssertEqual(last - first, 4, accuracy: 1, "a whole dot: \(first) to \(last)")
         XCTAssertEqual(color(image, day.frame.midX, last + 4), background, "with room under it")
     }
+
+    /// Swipes land on the day beside, however fast they come, and what was
+    /// typed before one is in its file.
+    func testSwipesMoveBetweenTheDays() throws {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+        func assertOn(_ offset: Int, _ message: String) {
+            let label = (calendar.date(byAdding: .day, value: offset, to: today) ?? today).formatted(date: .complete, time: .omitted)
+            let day = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            XCTAssertTrue(day.waitForExistence(timeout: 3), "\(message): the strip shows \(label)")
+            let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day)
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed, "\(message): \(label) is selected")
+        }
+        app.swipeLeft(velocity: .fast)
+        assertOn(1, "one swipe")
+        for _ in 0..<3 { app.swipeRight(velocity: .fast) }
+        assertOn(-2, "three swipes back in a row")
+        app.swipeRight(velocity: .fast)
+        assertOn(-3, "a day with no note")
+        app.swipeLeft(velocity: .fast)
+        assertOn(-2, "and forward")
+        p(1)
+        let text = try XCTUnwrap(shown(app.textViews), "the day's note shows")
+        XCTAssertTrue((text.value as? String ?? "").contains("A short day"), "its own note: \(text.value ?? "-")")
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        p(1)
+        app.typeText(" with words")
+        app.swipeLeft(velocity: .fast)
+        assertOn(-1, "a swipe while typing")
+        p(1.5)
+        XCTAssertFalse(app.keyboards.element.exists && app.keyboards.element.isHittable, "the keyboard goes with the page")
+        let name = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(calendar.date(byAdding: .day, value: -2, to: today) ?? today)
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("daily/\(name).md"), encoding: .utf8).contains("with words"), "what was typed is saved")
+    }
 }

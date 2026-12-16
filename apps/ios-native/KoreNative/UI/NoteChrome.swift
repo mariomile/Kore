@@ -181,6 +181,10 @@ final class NoteTextView: UITextView {
         return button
     }()
 
+    /// The keyboard's bar, made the first time the note takes the caret:
+    /// the days got ready beside this one mostly never do.
+    var makeBar: (() -> UIView)?
+
     /// What takes touches in this view beside its text.
     private var overText: [UIView] { [header, belowTitle, footer, zoomBar, outline].compactMap { $0 } }
 
@@ -706,6 +710,7 @@ final class NoteTextView: UITextView {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 0.6
         }
+        if inputAccessoryView == nil { inputAccessoryView = makeBar?() }
         let became = super.becomeFirstResponder()
         updateCaret()
         return became

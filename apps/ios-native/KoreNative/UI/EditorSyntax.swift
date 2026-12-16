@@ -84,8 +84,14 @@ enum EditorSyntax {
     }
 
     private static func day(_ target: String) -> Date? {
-        target.utf16.count == 10 ? dayFormat("yyyy-MM-dd").date(from: target) : nil
+        guard target.utf16.count == 10 else { return nil }
+        if let known = days[target] { return known }
+        let found = dayFormat("yyyy-MM-dd").date(from: target)
+        days[target] = .some(found)
+        return found
     }
+    /// The dates read so far: a note full of tasks names the same few days.
+    private static var days: [String: Date?] = [:]
 
     /// One formatter per pattern: chips are drawn on every restyle.
     private static var formatters: [String: DateFormatter] = [:]

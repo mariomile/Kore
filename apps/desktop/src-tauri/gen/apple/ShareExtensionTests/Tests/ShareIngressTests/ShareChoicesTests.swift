@@ -115,7 +115,7 @@ final class ShareChoicesTests: XCTestCase {
                 .init(path: "Archive", count: 7),
             ],
             newNoteFolder: "inbox")
-        XCTAssertEqual(targets.subfolders(of: "").map(\.path), ["Active", "Input", "Archive", "_system"])
+        XCTAssertEqual(targets.subfolders(of: "").map(\.path), ["Active", "Input", "_system", "Archive"])
         XCTAssertEqual(targets.subfolders(of: "Input").map(\.path), ["Input/Clippings", "Input/Videos"])
         XCTAssertEqual(targets.subfolderCount(of: "Input"), 2)
         XCTAssertEqual(targets.noteCount(in: "Input/Videos"), 3)

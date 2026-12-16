@@ -458,6 +458,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
+        var table = EditorSyntax.TableLayout()
         var location = range.location
         let end = NSMaxRange(range)
         while location < end {
@@ -497,7 +498,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if let section {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
                 }
-            } else if let table = EditorSyntax.table(text, line) {
+            } else if table.advance(text, line, active: active, width: contentWidth, pad: Tokens.space3, measure: Self.cellWidth) {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if content.length == 0 {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
@@ -658,7 +659,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// (pipes hidden, each cell padded to its column's width), the header
     /// row semibold, the `|---|` row folded away. On the caret's line the
     /// row shows its Markdown; a table wider than the page keeps its pipes.
-    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, active: Bool) {
         // Tauri's table: full width, a 1pt grid, each cell padded.
         let pad = Tokens.space3
         let p = NSMutableParagraphStyle()
@@ -669,10 +670,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = pad
         p.paragraphSpacing = pad
         if table.row == 0 { p.paragraphSpacingBefore += Tokens.space2 }
-        if table.row == table.rows.count - 1 { p.paragraphSpacing += Tokens.space2 }
+        if table.last { p.paragraphSpacing += Tokens.space2 }
         s.addAttribute(.paragraphStyle, value: p, range: line)
         let part = { (columns: [CGFloat]) in
-            CardPart(first: table.row == 0, last: table.row == table.rows.count - 1, grid: true, columns: columns)
+            CardPart(first: table.row == 0, last: table.last, grid: true, columns: columns)
         }
         s.addAttribute(.koreCard, value: part([]), range: line)
         let lineText = text.substring(with: content)
@@ -692,23 +693,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
         guard !active else { muted(); return }
 
-        // Every column as wide as its widest cell, the room left shared out
-        // in proportion, so the grid spans the page as Tauri's does.
-        var widths: [CGFloat] = []
-        for (index, row) in table.rows.enumerated() where index != 1 {
-            let rowText = text.substring(with: row).trimmingCharacters(in: .newlines)
-            for (column, cell) in EditorSyntax.tableCells(rowText).cells.enumerated() {
-                let width = Self.cellWidth((rowText as NSString).substring(with: cell), header: index == 0)
-                if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
-            }
-        }
-        let natural = widths.reduce(0, +)
-        let room = contentWidth - 2 * pad * CGFloat(widths.count)
-        guard natural > 0, natural <= room else { muted(); return }
-        widths = widths.map { $0 + (room - natural) * $0 / natural }
-        var edges: [CGFloat] = [0]
-        for width in widths { edges.append(edges[edges.count - 1] + width + 2 * pad) }
-        s.addAttribute(.koreCard, value: part(edges), range: line)
+        guard !table.edges.isEmpty else { muted(); return }
+        s.addAttribute(.koreCard, value: part(table.edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -722,8 +708,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < widths.count else { continue }
-            let room = widths[column] - Self.cellWidth(raw, header: table.row == 0) + 2 * pad
+            guard column < cells.count - 1, column < table.cellWidths.count else { continue }
+            let room = table.widths[column] - table.cellWidths[column] + 2 * pad
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))

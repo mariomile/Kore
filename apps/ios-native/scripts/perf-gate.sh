@@ -163,7 +163,7 @@ measure() { # measure <out.json>
   c1=$(cpu_s "$pid")
   echo "$c0 $c1" > "$work/cpu-type.txt"
   { for m in type_fps type_frame_p95 type_frame_max type_stall_max; do echo "$m $(values $m "$b" | head -1)"; done
-    values keystroke_work "$b" | sed 's/^/keystroke_work /'; } > "$work/type.txt"
+    for m in keystroke_work keystroke_handler; do values "$m" "$b" | sed "s/^/$m /"; done; } > "$work/type.txt"
   sleep 1.5
 
   # Global search: the first query opens the sheet and is not counted.
@@ -201,6 +201,7 @@ launch, opens, scroll, typ, search = (rows(n) for n in ("launch.txt", "open.txt"
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
 kw = sorted(typ.get("keystroke_work", []))
+handler = sorted(typ.get("keystroke_handler", []))
 after = [f - m for f, m in zip(launch.get("launch_first_frame", []), launch.get("launch_main", []))]
 m = {
     "launchFirstFrame": med(launch.get("launch_first_frame", [])),
@@ -222,7 +223,8 @@ m = {
     "cpuTypingSeconds": t1 - t0,
 }
 extra = {"scrollFps": med(scroll.get("scroll_fps", [])), "typeFps": med(typ.get("type_fps", [])),
-         "samples": {"launch": launch, "open": opens, "search": search}}
+         "keystrokeHandlerP95": handler[int(len(handler) * 0.95)] if handler else None,
+         "samples": {"launch": launch, "open": opens, "search": search, "typing": typ}}
 json.dump({"metrics": m, "extra": extra}, open(out, "w"), indent=1)
 PY
 }

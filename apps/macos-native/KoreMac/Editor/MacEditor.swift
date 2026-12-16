@@ -5,6 +5,7 @@ import SwiftUI
 /// saved as you type with Kore's compare-before-write rule (#437). A SwiftUI
 /// header (the title and properties) scrolls with the text.
 struct MacEditor<Header: View>: NSViewRepresentable {
+    @AppStorage(MacAppearance.spellKey) private var spellCheck = true
     let path: String
     let vault: Vault
     var focus = false
@@ -73,7 +74,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
         text.usesFindBar = true
-        text.isContinuousSpellCheckingEnabled = MacAppearance.spellCheck
+        text.isContinuousSpellCheckingEnabled = spellCheck
         text.isIncrementalSearchingEnabled = true
         text.drawsBackground = false
         text.isVerticallyResizable = true
@@ -168,6 +169,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let session = context.coordinator
+        if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
+            text.isContinuousSpellCheckingEnabled = spellCheck
+        }
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
@@ -228,7 +232,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
-    private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
@@ -251,11 +254,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
                 return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
-        }
-        // An image's thumbnail is ready: draw the lines that show it.
-        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.loaded, object: nil, queue: .main) { [weak self] note in
-            guard let url = note.object as? URL else { return }
-            MainActor.assumeIsolated { self?.relayout(.macImage) { ($0 as? MacImageEmbed)?.url == url } }
         }
         // The rail's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
@@ -297,7 +295,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
-        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
@@ -306,14 +303,24 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
+        // Let TextKit lay out the destination before aligning it. A distant
+        // fragment can still have an estimated vertical position.
         view.scrollRangeToVisible(line)
+        view.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        view.layoutSubtreeIfNeeded()
         if let scroll = view.enclosingScrollView, let rect = view.firstRectForLine(line) {
             let clip = scroll.contentView
-            let y = max(0, rect.minY - MacTokens.space8)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.3
-                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-                clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+            var target = clip.bounds
+            target.origin.y = rect.minY - MacTokens.space8
+            let origin = clip.constrainBoundsRect(target).origin
+            if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
+                clip.setBoundsOrigin(origin)
+            } else {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.3
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                    clip.animator().setBoundsOrigin(origin)
+                }
             }
             scroll.reflectScrolledClipView(clip)
         }

@@ -28,6 +28,7 @@ enum CaretMemory {
     }
 
     static func flush() {
+        guard pending != nil else { return }
         pending?.cancel()
         pending = nil
         guard let cache else { return }

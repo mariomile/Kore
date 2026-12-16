@@ -198,6 +198,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let snapshot = view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
         let cover = UIView(frame: rect)
         cover.backgroundColor = view.backgroundColor
+        cover.isUserInteractionEnabled = false
+        snapshot.isUserInteractionEnabled = false
         snapshot.frame = rect
         view.addSubview(cover)
         view.addSubview(snapshot)
@@ -212,6 +214,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let committed = current.committed ? travel > Self.uncommit : travel >= Self.commit
         if committed != current.committed {
             Haptics.impact(committed ? .medium : .light)
+            current.cover.backgroundColor = committed && dx < 0 ? Tokens.surfaceHover : view?.backgroundColor
             current.committed = committed
         }
         swipe = current
@@ -221,14 +224,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let current = swipe else { return }
         swipe = nil
         let selecting = commit && current.committed && dx < 0
-        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
-            current.snapshot.frame = current.rect
-        } completion: { _ in
+        // Selection already slides the gutter into place. Start that motion
+        // on release and uncover the whole card before the keyboard moves.
+        if selecting || UIAccessibility.isReduceMotionEnabled {
             current.snapshot.removeFromSuperview()
             current.cover.removeFromSuperview()
-            // Once the block is back in place, so its card shows whole at
-            // once: never as strips around a sliding copy of the line.
             if selecting { self.swiped(current.range.location) }
+        } else {
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
+                current.snapshot.frame = current.rect
+            } completion: { _ in
+                current.snapshot.removeFromSuperview()
+                current.cover.removeFromSuperview()
+            }
         }
         guard commit, current.committed, !selecting else { return }
         quickAction(at: current.range.location)

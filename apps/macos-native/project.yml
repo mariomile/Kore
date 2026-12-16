@@ -12,7 +12,9 @@ options:
   bundleIdPrefix: app.kore
   deploymentTarget:
     macOS: '27.0'
-  createIntermediateGroups: true
+  # Shared sources already have an explicit group. Intermediate groups
+  # would give them a second parent, which Xcode 27 rejects.
+  createIntermediateGroups: false
 packages:
   # Updates: the DMG workflow publishes a signed appcast the app checks.
   Sparkle:

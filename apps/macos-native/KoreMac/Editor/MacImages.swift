@@ -10,31 +10,35 @@ final class MacImageEmbed: NSObject {
 
 /// The vault's images as the editor draws them (Tauri's image node): the
 /// size read from the file's header at once, a screen-sized thumbnail made
-/// off the main thread and kept, a notice when it is ready.
+/// off the main thread, and a redraw of the fragments waiting for it.
 final class MacImages: @unchecked Sendable {
     static let shared = MacImages()
-    static let loaded = Notification.Name("app.kore.mac.imageLoaded")
     /// The tallest an embed is drawn (Tauri caps an image at the viewport).
     static let maxHeight: CGFloat = 560
 
     private let lock = NSLock()
-    private var sizes: [URL: CGSize] = [:]
-    private var thumbs: [URL: NSImage] = [:]
-    private var loading: Set<URL> = []
+    private let sizes = NSCache<NSURL, NSValue>()
+    private let thumbs = NSCache<NSURL, NSImage>()
+    private var loading: [URL: NSHashTable<MacImageFragment>] = [:]
     private let queue = DispatchQueue(label: "app.kore.mac.images", qos: .userInitiated)
+
+    private init() {
+        sizes.countLimit = 4096
+        thumbs.totalCostLimit = 64 * 1024 * 1024
+    }
 
     static let extensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
 
     /// The file's own size in points (pixels, turned upright), nil when it is not an image.
     func size(_ url: URL) -> CGSize? {
-        lock.lock(); if let known = sizes[url] { lock.unlock(); return known }; lock.unlock()
+        if let known = sizes.object(forKey: url as NSURL) { return known.sizeValue }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? CGFloat, let h = props[kCGImagePropertyPixelHeight] as? CGFloat,
               w > 0, h > 0 else { return nil }
         let turned = ((props[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5
         let size = turned ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
-        lock.lock(); sizes[url] = size; lock.unlock()
+        sizes.setObject(NSValue(size: size), forKey: url as NSURL)
         return size
     }
 
@@ -48,24 +52,29 @@ final class MacImages: @unchecked Sendable {
     }
 
     /// The thumbnail when it is ready; asks for it otherwise.
-    func image(_ url: URL) -> NSImage? {
+    func image(_ url: URL, for fragment: MacImageFragment) -> NSImage? {
         lock.lock(); defer { lock.unlock() }
-        if let thumb = thumbs[url] { return thumb }
-        guard loading.insert(url).inserted else { return nil }
+        if let thumb = thumbs.object(forKey: url as NSURL) { return thumb }
+        if let waiting = loading[url] { waiting.add(fragment); return nil }
+        let waiting = NSHashTable<MacImageFragment>.weakObjects()
+        waiting.add(fragment)
+        loading[url] = waiting
         queue.async { [weak self] in
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                             kCGImageSourceCreateThumbnailWithTransform: true,
+                                            kCGImageSourceShouldCacheImmediately: true,
                                             kCGImageSourceThumbnailMaxPixelSize: 2 * Int(MacTokens.readingWidth)]
-            let made: NSImage? = CGImageSourceCreateWithURL(url as CFURL, nil)
+            let made = CGImageSourceCreateWithURL(url as CFURL, nil)
                 .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
-                .map { NSImage(cgImage: $0, size: .zero) }
             guard let self else { return }
+            if let made {
+                self.thumbs.setObject(NSImage(cgImage: made, size: .zero), forKey: url as NSURL, cost: made.bytesPerRow * made.height)
+            }
             self.lock.lock()
-            if let made { self.thumbs[url] = made }
-            self.loading.remove(url)
+            let waiting = self.loading.removeValue(forKey: url)
             self.lock.unlock()
             if made != nil {
-                DispatchQueue.main.async { NotificationCenter.default.post(name: MacImages.loaded, object: url) }
+                DispatchQueue.main.async { waiting?.allObjects.forEach { $0.thumbnailReady() } }
             }
         }
         return nil
@@ -103,6 +112,15 @@ final class MacImages: @unchecked Sendable {
 /// An image embed's line, drawn as the picture on a rounded edge.
 final class MacImageFragment: NSTextLayoutFragment {
     var embed: MacImageEmbed?
+    weak var host: NSTextView?
+
+    @MainActor func thumbnailReady() {
+        guard let host, let manager = textLayoutManager,
+              manager.textLayoutFragment(for: rangeInElement.location) === self else { return }
+        let rect = layoutFragmentFrame.offsetBy(dx: host.textContainerOrigin.x, dy: host.textContainerOrigin.y)
+        manager.invalidateLayout(for: rangeInElement)
+        host.setNeedsDisplay(rect)
+    }
 
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame
@@ -119,7 +137,7 @@ final class MacImageFragment: NSTextLayoutFragment {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
         let path = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8)
-        guard let image = MacImages.shared.image(embed.url) else {
+        guard let image = MacImages.shared.image(embed.url, for: self) else {
             MacTokens.ns(.surfaceApp).setFill()
             path.fill()
             return

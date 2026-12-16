@@ -56,6 +56,15 @@ final class CloudFileState {
         set { if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) } }
     }
 
+    /// The pause the last sync ended on, which the user's yes answers (as the notes').
+    var lastPause: CloudSyncEngine.Paused? {
+        get { (try? Data(contentsOf: pauseFile)).flatMap { try? JSONDecoder().decode(CloudSyncEngine.Paused.self, from: $0) } }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) { try? data.write(to: pauseFile, options: .atomic) } else { try? FileManager.default.removeItem(at: pauseFile) }
+        }
+    }
+
+    private var pauseFile: URL { file.deletingPathExtension().appendingPathExtension("pause.json") }
     private var flag: URL { file.deletingLastPathComponent().appendingPathComponent(file.deletingPathExtension().lastPathComponent + "-holding-deletions") }
 }
 
@@ -95,7 +104,12 @@ actor CloudFileSyncEngine {
     private var pending = Set<String>()
     /// Whether this engine compared the whole disk with what was agreed.
     private var scanned = false
-    private var confirmed = false
+    /// The user's yes to the pause shown: to what would leave this device, or
+    /// to these paths leaving Kore Cloud. Never to both.
+    private var confirmIncoming = false
+    private var confirmedPaths = Set<String>()
+    /// Files this engine deleted in Kore Cloud (CloudSyncEngine.deletedHere).
+    private var deletedHere: [String: Int] = [:]
     private var paused: CloudSyncEngine.Paused?
     /// Paths written or removed on disk since the caller last asked.
     private var touched = Set<String>()
@@ -115,11 +129,19 @@ actor CloudFileSyncEngine {
     /// `scan: false` leaves out the look at every file: only those
     /// `localChanged` named go up.
     func sync(confirmDeletions: Bool = false, scan scanning: Bool = true) async throws -> CloudSyncEngine.Paused? {
-        confirmed = confirmDeletions
-        if confirmDeletions { state.holdingDeletions = false }
+        if confirmDeletions {
+            switch state.lastPause {
+            case .incoming: confirmIncoming = true
+            case .outgoing(_, _, let paths):
+                confirmedPaths = Set(paths)
+                state.holdingDeletions = false
+            case nil: break
+            }
+        }
         paused = nil
         defer {
-            confirmed = false
+            confirmIncoming = false
+            confirmedPaths = []
             state.save()
         }
         // A change that fails to download must not stop this iPhone's own
@@ -128,16 +150,24 @@ actor CloudFileSyncEngine {
         do {
             filesOn = try await pullAll()
         } catch {
+            if case .incoming = state.lastPause { throw error }
             if scanning || !scanned { scan() }
             try? await pushPending()
+            state.lastPause = paused
             throw error
         }
         guard filesOn else { return nil }
+        if case .incoming = paused {
+            // Nothing goes up while the user decides, as for notes.
+            state.lastPause = paused
+            return paused
+        }
         if scanning || !scanned {
             scan()
             scanned = true
         }
         try await pushPending()
+        state.lastPause = paused
         return paused
     }
 
@@ -150,10 +180,11 @@ actor CloudFileSyncEngine {
     func flush() async throws -> CloudSyncEngine.Paused? {
         guard scanned else { return try await sync() }
         // Nothing goes up, and the question stays, while an incoming wipe waits for the user.
-        if case .incoming = paused { return paused }
+        if case .incoming = state.lastPause { return state.lastPause }
         paused = nil
         defer { state.save() }
         try await pushPending()
+        state.lastPause = paused
         return paused
     }
 
@@ -252,6 +283,7 @@ actor CloudFileSyncEngine {
         switch result {
         case .ok(let version):
             state.remember(write.path, write.hash.map { .init(version: version, hash: $0, size: write.size, modifiedMs: sent.modifiedMs) })
+            if write.hash == nil { deletedHere[write.path] = version }
             return nil
         case .rejected(let reason):
             if reason == CloudClient.massDeletion { pending.insert(write.path) }
@@ -307,23 +339,29 @@ actor CloudFileSyncEngine {
             deleted: writes.filter { $0.write.hash == nil }.map(\.write.path),
             created: writes.filter { $0.write.hash != nil && $0.write.baseVersion == 0 }.map(\.write.path)
         )
-        // Every deletion decided as one set before anything goes (Kore's createDeletionHold).
-        if !confirmed {
-            var hold = DeletionHold(holding: state.holdingDeletions)
-            let tracked = state.count
-            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil })
-            state.holdingDeletions = hold.holding
-            if !held.isEmpty {
-                paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
-                for sent in held { pending.insert(sent.write.path) }
-            }
-            writes = send
+        // The deletions the user said yes to go alone, confirmed; the others
+        // are decided as one set before anything goes (Kore's createDeletionHold).
+        let approved = writes.filter { $0.write.hash == nil && confirmedPaths.contains($0.write.path) }
+        writes.removeAll { $0.write.hash == nil && confirmedPaths.contains($0.write.path) }
+        var hold = DeletionHold(holding: state.holdingDeletions)
+        let tracked = state.count
+        let (going, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil })
+        state.holdingDeletions = hold.holding
+        if !held.isEmpty {
+            paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
+            for sent in held { pending.insert(sent.write.path) }
         }
+        if !approved.isEmpty { try await send(approved, moves: moves, confirm: true) }
+        try await send(going, moves: moves, confirm: false)
+    }
+
+    private func send(_ first: [Outgoing], moves: [String: String], confirm: Bool) async throws {
+        var writes = first
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [Outgoing] = []
             for batch in CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.write.path, moves: moves) {
-                let response = try await cloud.pushFiles(batch.map(\.write), confirmDeletions: confirmed)
+                let response = try await cloud.pushFiles(batch.map(\.write), confirmDeletions: confirm)
                 if let held = response.paused {
                     state.holdingDeletions = true
                     let paths = zip(batch, response.results).compactMap { sent, result -> String? in
@@ -346,6 +384,8 @@ actor CloudFileSyncEngine {
     private func apply(_ change: CloudFileChange) async throws {
         let base = state.synced(change.path)
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
+        if isOwnDeletion(change) { return }
+        deletedHere[change.path] = nil
         let exists = stat(change.path) != nil
         let joining = base == nil
         let clean = exists && base.map { untouched(change.path, $0) } == true
@@ -380,34 +420,50 @@ actor CloudFileSyncEngine {
         pending.insert(change.path)
     }
 
+    private func isOwnDeletion(_ change: CloudFileChange) -> Bool {
+        change.hash == nil && deletedHere[change.path].map { change.version <= $0 } ?? false
+    }
+
     /// False while the Worker has no files.
     private func pullAll() async throws -> Bool {
         var cursor = state.cursor
         // A wipe split over many pages is still one wipe (path-sync.ts): what
         // leaves this disk adds up over the whole pull, with the files here
-        // Kore Cloud deleted before this device ever agreed on them.
-        var removed = 0
+        // Kore Cloud deleted before this device ever agreed on them. As for
+        // notes, it lands last and the saved cursor waits before it.
+        var removals: [CloudFileChange] = []
+        var losing = 0
         var tracked = state.count
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
-            for change in page.changes where change.hash == nil && change.movedTo == nil && CloudFileRules.isSyncedFilePath(change.path) {
-                if state.synced(change.path) != nil {
-                    removed += 1
-                } else if stat(change.path) != nil {
-                    removed += 1
-                    tracked += 1
+            var updates: [CloudFileChange] = []
+            for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) {
+                let isTracked = state.synced(change.path) != nil
+                guard change.hash == nil, !isOwnDeletion(change), isTracked || stat(change.path) != nil else {
+                    updates.append(change)
+                    continue
                 }
+                removals.append(change)
+                if change.movedTo != nil { continue }
+                losing += 1
+                if !isTracked { tracked += 1 }
             }
-            if !confirmed, CloudSyncEngine.isMassDeletion(removed) {
-                paused = .incoming(deleted: removed, tracked: tracked)
+            if !confirmIncoming, CloudSyncEngine.isMassDeletion(losing) {
+                paused = .incoming(deleted: losing, tracked: tracked)
                 return true
             }
-            for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) { try await apply(change) }
+            for change in updates { try await apply(change) }
             cursor = page.cursor
-            state.setCursor(cursor)
-            state.save()
-            if !page.more { return true }
+            if removals.isEmpty {
+                state.setCursor(cursor)
+                state.save()
+            }
+            if !page.more { break }
         }
+        for change in removals { try await apply(change) }
+        state.setCursor(cursor)
+        state.save()
+        return true
     }
 
     /// Every attachment whose file changed since it was last agreed, or that is gone.

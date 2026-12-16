@@ -24,12 +24,6 @@ struct DeletionHold: Equatable, Sendable {
         holding = true
         return (writes.filter { !isDeletion($0) }, held)
     }
-
-    /// Kore Cloud held deletions back: keep holding until `release`.
-    mutating func hold() { holding = true }
-
-    /// The user's yes.
-    mutating func release() { holding = false }
 }
 
 /// Moving or renaming a folder deletes every path in it and creates the

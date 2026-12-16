@@ -186,7 +186,7 @@ final class CloudFileSyncTests: XCTestCase {
         guard case .incoming(let deleted, let tracked) = try await engine.sync() else { return XCTFail("the wipe is held") }
         XCTAssertEqual(deleted, 20)
         XCTAssertEqual(tracked, 40)
-        XCTAssertEqual((0..<30).filter { read("attachments/\($0).png") != nil }.count, 20, "only the first page landed")
+        XCTAssertEqual((0..<30).filter { read("attachments/\($0).png") != nil }.count, 30, "not one lands before the yes")
     }
 
     /// Joining trashes a file Kore Cloud deleted even with no agreed bytes, so
@@ -233,6 +233,54 @@ final class CloudFileSyncTests: XCTestCase {
         await engine.localChanged(["attachments/new.png"])
         guard case .incoming = try await engine.flush() else { return XCTFail("the question stays") }
         XCTAssertEqual(read("attachments/3.png"), "3")
+    }
+
+    /// As for notes: the pause repeats, whole, until the yes.
+    func testARetryWithoutAYesNeverLetsTheRestOfAWipeThrough() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<40 { await cloud.put("attachments/\(n).png", Data("\(n)".utf8)) }
+        _ = try await engine(cloud).sync()
+        for n in 0..<25 { await cloud.put("attachments/\(n).png", nil) }
+        await cloud.setPageSize(10)
+        func here() -> Int { (0..<40).filter { read("attachments/\($0).png") != nil }.count }
+        for _ in 0..<3 {
+            guard case .incoming(20, 40) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+            XCTAssertEqual(here(), 40)
+        }
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual(here(), 15)
+    }
+
+    /// A yes to files leaving Kore Cloud says nothing about a wipe coming in.
+    func testAYesToDeletionsHereIsNotAYesToAWipeComingIn() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<60 { try write("attachments/\(n).png", "\(n)") }
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        for n in 0..<25 { try FileManager.default.removeItem(at: root.appendingPathComponent("attachments/\(n).png")) }
+        guard case .outgoing(let deleted, _, _) = try await engine.sync() else { return XCTFail("the deletions wait") }
+        XCTAssertEqual(deleted, 25)
+        for n in 30..<55 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming = try await engine.sync(confirmDeletions: true) else { return XCTFail("the wipe is asked on its own") }
+        XCTAssertEqual(read("attachments/40.png"), "40")
+    }
+
+    func testUndoingADeletionSurvivesItsOwnEcho() async throws {
+        let cloud = FakeFileCloud()
+        try write("attachments/a.png", "a")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        try FileManager.default.removeItem(at: root.appendingPathComponent("attachments/a.png"))
+        await engine.localChanged(["attachments/a.png"])
+        _ = try await engine.flush()
+        let gone = await cloud.rows["attachments/a.png"]
+        XCTAssertNil(gone?.hash)
+        try write("attachments/a.png", "a")
+        _ = try await engine.sync()
+        XCTAssertEqual(read("attachments/a.png"), "a")
+        let back = await cloud.rows["attachments/a.png"]
+        XCTAssertNotNil(back?.hash)
     }
 
     func testOffWorkerDoesNothing() async throws {

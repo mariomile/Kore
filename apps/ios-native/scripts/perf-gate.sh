@@ -103,8 +103,11 @@ measure() { # measure <out.json>
   # simulator leaves its choices behind (Tasks left on Projects made every
   # note open 300 ms slower), and the budgets hold for a fresh app. The
   # files go, and the simulator's preferences daemon forgets its copy.
-  local prefs
-  prefs="$(xcrun simctl get_app_container "$D" "$ID" data)/Library/Preferences"
+  local data prefs
+  data="$(xcrun simctl get_app_container "$D" "$ID" data)"
+  prefs="$data/Library/Preferences"
+  # Launch 0 reads the whole vault into a new index: the first open.
+  rm -rf "$data/Library/Application Support/Index"
   rm -f "$prefs/$ID.plist" "$prefs/app.kore.native.opens.plist"
   xcrun simctl spawn "$D" launchctl stop com.apple.cfprefsd.xpc.daemon > /dev/null 2>&1
   console="$work/console.log"
@@ -118,7 +121,9 @@ measure() { # measure <out.json>
     wait_for launch_to_list 40 0 && wait_for launch_first_note 10 0 || say "launch $i: no launch line"
     if [ "$i" = 0 ]; then wait_for semantic_index 600 0 || say "meaning index not done"; sleep 2; fi
     sleep 1
-    if [ "$i" != 0 ]; then
+    if [ "$i" = 0 ]; then
+      echo "first_open $(values launch_to_list 0 | head -1)" >> "$work/launch.txt"
+    else
       for m in launch_main launch_first_frame launch_first_note launch_to_list; do echo "$m $(values $m 0 | head -1)"; done >> "$work/launch.txt"
     fi
     pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
@@ -206,6 +211,7 @@ m = {
     "launchAfterMain": med(after),
     "launchInteractive": med(launch.get("launch_first_note", [])),
     "launchList": med(launch.get("launch_to_list", [])),
+    "firstOpen": med(launch.get("first_open", [])),
     "noteOpenSmall": med(opens.get("small", [])),
     "noteOpen20k": med(opens.get("20k", [])),
     "noteOpen300k": med(opens.get("300k", [])),

@@ -22,6 +22,10 @@
       "label": "Cold launch, process start to the note list loaded",
       "budget": 2173.6
     },
+    "firstOpen": {
+      "label": "First open of the vault: 5,000 notes read into the index, list on screen",
+      "budget": null
+    },
     "noteOpenSmall": {
       "label": "Note open, small note",
       "budget": 144.8,

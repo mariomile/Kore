@@ -19,6 +19,8 @@ enum MacRoute: Hashable {
     case canvas(String)
     case memory
     case insights
+    /// What you and your agents changed, from the vault's Git history.
+    case activity
     /// Notes deleted anywhere that Kore Cloud still keeps.
     case trash
     /// An Obsidian base (`.base`) and the view a link named.
@@ -44,6 +46,7 @@ enum MacRoute: Hashable {
         case .canvas: "open.canvas"
         case .memory: "open.memory"
         case .insights: "open.insights"
+        case .activity: "open.activity"
         case .trash: "open.trash"
         case .base: "open.base"
         case .file: "open.file"
@@ -63,7 +66,7 @@ enum MacRoute: Hashable {
     /// picked: the rail steps aside there by itself (design system 9).
     var railIsEmpty: Bool {
         switch self {
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .trash, .file, .library, .base: true
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base: true
         default: false
         }
     }
@@ -109,6 +112,8 @@ final class MacSession {
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
     var editingType: TypeEditing?
+    /// The tag being renamed across the vault, nil when that dialog is closed.
+    var renamingTag: RenamingTag?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
     /// Settings, a card over the window as in Tauri (⌘,).
@@ -278,6 +283,15 @@ final class MacSession {
         open(url)
     }
 
+    /// Settings > Vault > Search: the list read from the files again and
+    /// squared with the disk, then Spotlight told what moved. Notes are
+    /// never changed.
+    func rebuildIndex() async {
+        guard let store else { return }
+        await store.load()
+        await watcher?.reconcile(force: true)
+    }
+
     func closeVault() {
         watcher?.stop()
         watcher = nil
@@ -367,6 +381,7 @@ final class MacSession {
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
         case .insights: "Insights"
+        case .activity: "Activity"
         case .trash: "Recently deleted"
         case .base(let path, _): BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
@@ -463,6 +478,7 @@ final class MacSession {
         case "canvases": go(.canvases)
         case "memory": go(.memory)
         case "insights": go(.insights)
+        case "activity": go(.activity)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

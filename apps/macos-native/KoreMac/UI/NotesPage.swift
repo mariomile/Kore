@@ -116,7 +116,7 @@ struct NotesPage: View {
             if case .tag(let tag) = scope {
                 // Tauri's tag settings: give the tag properties and it becomes a type.
                 StripButton(icon: "Settings", help: "Make #\(tag) a type") { session.editingType = TypeEditing(tag: tag) }
-                StripButton(icon: "Pencil", help: "Rename #\(tag)") { TagRename.run(tag, store: store, session: session) }
+                StripButton(icon: "Pencil", help: "Rename #\(tag)") { session.renamingTag = RenamingTag(tag: tag) }
             }
             StripButton(icon: "Plus", help: "New note  ⌘N") {
                 if case .folder(let folder) = scope, let note = store.newNote(in: folder) { session.go(.note(note.path)) } else { session.newNote() }

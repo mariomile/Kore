@@ -67,7 +67,7 @@ struct MacTypeEditor: View {
                 Button("Rename…") {
                     let tag = editing.tag
                     dismiss()
-                    DispatchQueue.main.async { TagRename.run(tag, store: store, session: session) }
+                    DispatchQueue.main.async { session.renamingTag = RenamingTag(tag: tag) }
                 }
                 .buttonStyle(.korePlain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                 .padding(.trailing, MacTokens.space2)

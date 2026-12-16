@@ -92,6 +92,7 @@ struct MainWindow: View {
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .navigationTitle(session.vaultName)
     }
 }
@@ -270,6 +271,7 @@ struct PageView: View {
         case .canvas(let path): CanvasPage(path: path).id(path)
         case .memory: MemoryPage()
         case .insights: InsightsPage()
+        case .activity: ActivityPage()
         case .trash: TrashPage()
         case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
         case .file(let path): FilePage(path: path).id(path)

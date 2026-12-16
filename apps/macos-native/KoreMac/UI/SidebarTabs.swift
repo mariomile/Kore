@@ -17,6 +17,7 @@ extension MacRoute {
         case .canvases, .canvas: "Layers"
         case .memory: "Notebook"
         case .insights: "Sym-chart"
+        case .activity: "History"
         case .trash: "Trash"
         case .base: "LayoutGrid"
         case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"

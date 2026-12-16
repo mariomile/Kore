@@ -64,6 +64,46 @@ struct WritingSettings: View {
         DailyNotesSettings()
         TemplatesSettings()
         TaskRemindersSettings()
+        LinksSettings()
+    }
+}
+
+// MARK: Links
+
+/// Settings > Writing > Links (links-section.tsx): how a link pasted on its
+/// own line reads, per site. Applied at paste time, so changing it never
+/// restyles a note; one link changes from its own menu. The keys are the
+/// shared LinkLooks.defaultLook ones, the iPhone's too.
+private struct LinksSettings: View {
+    @AppStorage("links.youtube") private var youtube = LinkLook.preview.rawValue
+    @AppStorage("links.x") private var x = LinkLook.preview.rawValue
+    @AppStorage("links.other") private var other = LinkLook.card.rawValue
+
+    private static let looks = LinkLook.allCases.map { ($0.rawValue, $0.title) }
+
+    var body: some View {
+        SettingsSection("Links") {
+            SettingsNote("How a link you paste on its own line reads. Right-click any link to change it.")
+            site("YouTube videos", mark: Image("BrandYouTube"), look: $youtube)
+            site("X posts", mark: Image("BrandX"), look: $x)
+            site("Other links", mark: Image(KoreIcon.asset("Globe", size: 16)), look: $other)
+        }
+    }
+
+    private func site(_ label: String, mark: Image, look: Binding<String>) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            mark.renderingMode(.template).resizable().scaledToFit()
+                .frame(width: 16, height: 16)
+                .foregroundStyle(MacTokens.text)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(MacTokens.surfaceActive))
+                .accessibilityHidden(true)
+            Text(label).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Spacer(minLength: MacTokens.space4)
+            SettingsMenu(selection: look, options: Self.looks, width: 144)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.vertical, 6)
     }
 }
 

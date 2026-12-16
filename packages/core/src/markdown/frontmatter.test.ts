@@ -65,6 +65,14 @@ describe('parseFrontmatter', () => {
     })
   })
 
+  it('reads the privacy keys in any case, parsed or not', () => {
+    expect(parseFrontmatter('Private: true').data.private).toBe(true)
+    expect(parseFrontmatter('PRIVATE: yes').data.private).toBe(true)
+    expect(parseFrontmatter('Sensitivity: Private').data.private).toBe(true)
+    expect(parseFrontmatter('Private: false').data.private).toBe(false)
+    expect(parseFrontmatter('title: Plan: v2\nPrivate: true').data.private).toBe(true)
+  })
+
   it('treats non-mapping frontmatter as ignored + a warning', () => {
     const { warning } = parseFrontmatter('just a bare string')
     expect(warning).toMatch(/not a mapping/i)

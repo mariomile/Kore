@@ -10,6 +10,7 @@ this way. Plain words for the person using the app.
 ### New
 - Writing follows Tauri more closely: Return in a code block is only a new line, an empty nested item steps out a level, quotes and callouts go on to the next line, and Backspace right after a list, task, heading or quote marker takes it off whole. Shift-Return starts a new line inside the same item.
 - Code blocks are coloured: keywords, strings, comments and numbers, by the language the block names.
+- Code blocks read as one card, as in Tauri: the ``` lines show only while you write inside the block.
 - Tables read as a grid, as in Tauri, and always fit the page, with the right sidebar open too.
 - Tauri's editor keys: ⌘1 to ⌘6 for headings and ⌘0 for body text, ⇧⌘7, ⇧⌘8 and ⇧⌘9 for numbered, bulleted and checklist lines, ⌘] and ⌘[ to nest list items, ⇧⌘K to link a note.
 - Typing replaces as in Tauri: -> becomes →, -- becomes —, and (c), 1/2, != , << and >> become ©, ½, ≠, « and ». Backspace right after puts back what you typed. [] and + at the start of a line make a task.

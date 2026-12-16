@@ -194,6 +194,7 @@ measure() { # measure <out.json>
   cp "$console" "$work/session-console.log"
 
   # Daily, at full frame rate: three rounds, the median counts.
+  sleep 2
   : > "$console"; : > "$work/daily.txt"
   rm -rf "$V" && cp -Rpc "$days" "$V"
   (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)

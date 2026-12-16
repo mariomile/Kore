@@ -493,10 +493,24 @@ final class MacNoteTextView: NSTextView {
     // MARK: Markdown keys
 
     /// Return continues a list (an empty item ends it), as Kore's editor.
+    /// Whether an offset sits inside a ``` fence (the styler knows): text
+    /// rules for lists and quotes stay out of code.
+    var inFence: ((Int) -> Bool)?
+
+    /// One typed replacement, the caret at `caret` after it.
+    private func type(_ string: String, in range: NSRange, caret: Int) {
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return }
+        storage.replaceCharacters(in: range, with: string)
+        didChangeText()
+        setSelectedRange(NSRange(location: caret, length: 0))
+    }
+
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
         let text = storage.string as NSString
         let sel = selectedRange()
+        // In code, Return is a new line and nothing else.
+        if inFence?(sel.location) == true { return super.insertNewline(sender) }
         let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
         let content = MacMarkdownStyler.trimmingNewline(line, text)
         let raw = text.substring(with: content)
@@ -506,13 +520,25 @@ final class MacNoteTextView: NSTextView {
             insertText("\n- ", replacementRange: sel)
             return
         }
+        // A quote or a callout goes on; an empty quote line ends it.
+        if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
+            let marker = String(raw[quote])
+            if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
+                type("", in: content, caret: content.location)
+            } else {
+                let lead = marker.hasSuffix(" ") ? marker : marker + " "
+                insertText("\n" + lead, replacementRange: sel)
+            }
+            return
+        }
         guard let item = ListItem.parse(raw) else { return super.insertNewline(sender) }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
-            // An empty item: Return ends the list.
-            if shouldChangeText(in: content, replacementString: "") {
-                storage.replaceCharacters(in: content, with: "")
-                didChangeText()
+            // An empty nested item steps out a level; at the top, Return ends the list.
+            if item.depth > 0, let unit = Self.indentUnit(raw) {
+                type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
+            } else {
+                type("", in: content, caret: content.location)
             }
             return
         }
@@ -523,6 +549,56 @@ final class MacNoteTextView: NSTextView {
             next = "\(lead)\(n + 1)\(punct) "
         }
         insertText("\n" + next, replacementRange: sel)
+    }
+
+    /// The length of a line's first indent level: a tab, or two spaces.
+    private static func indentUnit(_ raw: String) -> Int? {
+        raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : nil
+    }
+
+    /// Shift-Return: a new line in the same block, never U+2028 in the file.
+    /// In a list item the line lines up under the item's text.
+    override func insertLineBreak(_ sender: Any?) {
+        guard let storage = textStorage else { return }
+        let text = storage.string as NSString
+        let sel = selectedRange()
+        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        var hang = ""
+        if inFence?(sel.location) != true, let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = marker.prefix { $0 == " " || $0 == "\t" }
+            hang = String(indent) + String(repeating: " ", count: (marker as NSString).length - (String(indent) as NSString).length)
+        }
+        insertText("\n" + hang, replacementRange: sel)
+    }
+
+    /// Backspace right after a block's marker (list, task, heading, quote)
+    /// takes the marker off whole and keeps the text; a nested item first
+    /// steps out a level (Meowdown's list keymap).
+    override func deleteBackward(_ sender: Any?) {
+        guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
+        let text = storage.string as NSString
+        let caret = selectedRange().location
+        guard caret > 0, inFence?(caret) != true else { return super.deleteBackward(sender) }
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        let offset = caret - line.location
+        if let item = ListItem.parse(raw), offset == item.markerLength {
+            if item.depth > 0, let unit = Self.indentUnit(raw) {
+                type("", in: NSRange(location: line.location, length: unit), caret: caret - unit)
+            } else {
+                let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
+                type("", in: NSRange(location: line.location + indent, length: item.markerLength - indent), caret: line.location + indent)
+            }
+            return
+        }
+        if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
+           offset == (String(raw[block]) as NSString).length {
+            type("", in: NSRange(location: line.location, length: offset), caret: line.location)
+            return
+        }
+        super.deleteBackward(sender)
     }
 
     /// Tab and Shift-Tab nest a list item.

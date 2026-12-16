@@ -63,6 +63,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/CodeHighlight.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift

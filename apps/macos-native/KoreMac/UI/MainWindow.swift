@@ -256,10 +256,7 @@ private struct KeptPages: NSViewRepresentable {
                 if page.buildsLate, let shown = front, hosts[shown] != nil {
                     guard late != page.front else { return }
                     late = page.front
-                    // After the page's frame is committed: a main-queue block
-                    // run at once would land before Core Animation's commit
-                    // and lay the rail out in the page's own frame.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(10)) { [weak self, weak container] in
+                    DispatchQueue.main.async { [weak self, weak container] in
                         guard let self, let container, self.late == page.front else { return }
                         self.late = nil
                         self.build(page)
@@ -288,7 +285,7 @@ private struct KeptPages: NSViewRepresentable {
             if host.view.superview !== container {
                 host.view.frame = container.bounds
                 container.addSubview(host.view)
-                if !host.visibility.front { host.visibility.front = true }
+                host.visibility.front = true
             }
             if changed, let focus = host.focus, focus.isDescendant(of: host.view) {
                 window?.makeFirstResponder(focus)
@@ -297,8 +294,7 @@ private struct KeptPages: NSViewRepresentable {
         }
 
         private func build(_ page: KeptPages) {
-            // Built only as it comes to the front.
-            let visibility = PageVisibility(front: true)
+            let visibility = PageVisibility(front: false)
             let view = NSHostingView(rootView: page.make(page.front.route, visibility))
             view.sizingOptions = []
             view.safeAreaRegions = []

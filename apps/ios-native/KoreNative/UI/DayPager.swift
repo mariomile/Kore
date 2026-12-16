@@ -96,17 +96,23 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         let index = index(of: target)
         guard index != current else { return }
         guard view.bounds.width > 0 else { anchor = target; current = 0; return }
-        let beside = abs(index - current) == 1
+        let beside = abs(index - current) == 1, far = abs(index) > Self.room / 2
         current = index
-        guard slides, beside else {
-            if abs(index) > Self.room / 2 { start(from: target) }
+        // A drag or a glide still under way ends here, and not where it was going.
+        sliding = true
+        scroll.panGestureRecognizer.isEnabled = false
+        scroll.panGestureRecognizer.isEnabled = true
+        guard slides, beside, !far else {
+            if far { start(from: target) }
             build(current)
-            scroll.contentOffset = CGPoint(x: x(current), y: 0)
+            scroll.setContentOffset(CGPoint(x: x(current), y: 0), animated: false)
+            sliding = false
+            front()
             tidyLater()
             return
         }
         build(index)
-        sliding = true
+        front()
         UIView.animate(springDuration: 0.35, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.scroll.contentOffset = CGPoint(x: self.x(index), y: 0)
         } completion: { _ in
@@ -139,6 +145,20 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         host.view.frame = frame(index)
         scroll.addSubview(host.view)
         host.didMove(toParent: self)
+        front()
+    }
+
+    /// Only the day on show is there for VoiceOver and for a tap on the
+    /// status bar, which scrolls to the top when one view answers.
+    private func front() {
+        func mark(_ view: UIView, _ shown: Bool) {
+            (view as? UIScrollView)?.scrollsToTop = shown
+            view.subviews.forEach { mark($0, shown) }
+        }
+        for (index, host) in pages {
+            host.view.accessibilityElementsHidden = index != current
+            mark(host.view, index == current)
+        }
     }
 
     private func drop(_ index: Int) {
@@ -168,6 +188,7 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
         if let next = wanted.first(where: { pages[$0] == nil }) {
             build(next)
             pages[next]?.view.layoutIfNeeded()
+            front()
         } else if let far = pages.keys.first(where: { abs($0 - current) > Self.reach }) {
             drop(far)
         } else {
@@ -179,7 +200,9 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     // MARK: Scrolling
 
     private func rest() {
+        guard !sliding else { return }
         current = Int((scroll.contentOffset.x / max(1, view.bounds.width)).rounded()) - Self.room
+        front()
         onRest(day(current))
         tidyLater()
     }
@@ -205,4 +228,10 @@ final class DayPagerController: UIViewController, UIScrollViewDelegate {
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest() }
+
+    /// VoiceOver's own page turn.
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { rest() }
+
+    /// A finger took over from the slide.
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { sliding = false }
 }

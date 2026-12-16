@@ -85,13 +85,14 @@ enum EditorSyntax {
 
     private static func day(_ target: String) -> Date? {
         guard target.utf16.count == 10 else { return nil }
-        if let known = days[target] { return known }
-        let found = dayFormat("yyyy-MM-dd").date(from: target)
-        days[target] = .some(found)
-        return found
+        // By hand: a note full of tasks reads dozens of these on every
+        // restyle, and a formatter takes 1 ms for each.
+        let parts = target.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.map(\.count) == [4, 2, 2], parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
+        let numbers = parts.compactMap { Int($0) }
+        let date = DateComponents(calendar: Calendar(identifier: .gregorian), year: numbers[0], month: numbers[1], day: numbers[2])
+        return date.isValidDate ? date.date : nil
     }
-    /// The dates read so far: a note full of tasks names the same few days.
-    private static var days: [String: Date?] = [:]
 
     /// One formatter per pattern: chips are drawn on every restyle.
     private static var formatters: [String: DateFormatter] = [:]

@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.19 (2026-12-16)
+
+### New
+- Writing follows Tauri more closely: Return in a code block is only a new line, an empty nested item steps out a level, quotes and callouts go on to the next line, and Backspace right after a list, task, heading or quote marker takes it off whole. Shift-Return starts a new line inside the same item.
+- Code blocks are coloured: keywords, strings, comments and numbers, by the language the block names.
+
+### Fixed
+- Kore Cloud sync is safer and quicker, as on the iPhone: a deletion coming from another device is held until the whole pull has arrived, so 20 or more of them always wait for your yes; edits go up at once.
+- A note with an odd line in its properties can no longer slip past `private: true`.
+
 ## 0.2.18 (2026-12-16)
 
 ### New

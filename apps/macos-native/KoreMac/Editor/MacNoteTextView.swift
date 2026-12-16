@@ -307,10 +307,23 @@ final class MacNoteTextView: NSTextView {
     private var needsTitlePlacement = false
     private var scrollWatch: NSObjectProtocol?
 
+    override func viewDidHide() {
+        super.viewDidHide()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = true
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
+        layoutColumn()
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
-        guard let clip = enclosingScrollView?.contentView else { return }
+        guard window != nil, let clip = enclosingScrollView?.contentView else { return }
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
@@ -322,11 +335,12 @@ final class MacNoteTextView: NSTextView {
     /// Places the cards once the edit or caret move in progress is laid out.
     func placeEmbedsSoon(updateTitle: Bool = true) {
         if updateTitle { needsTitlePlacement = true }
-        guard !placing else { return }
+        guard !placing, !isHiddenOrHasHiddenAncestor else { return }
         placing = true
         DispatchQueue.main.async { [weak self] in
-            self?.placing = false
-            self?.placeEmbeds()
+            guard let self else { return }
+            self.placing = false
+            if self.window != nil, !self.isHiddenOrHasHiddenAncestor { self.placeEmbeds() }
         }
     }
 
@@ -426,6 +440,7 @@ final class MacNoteTextView: NSTextView {
     var onColumnWidth: ((CGFloat) -> Void)?
 
     func layoutColumn() {
+        guard !isHiddenOrHasHiddenAncestor else { return }
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)

@@ -200,7 +200,7 @@ final class NoteTextView: UITextView {
     /// (`titleLine`) with the text after it flowing below them.
     var belowTitle: UIView? { didSet { oldValue?.removeFromSuperview(); belowTitle.map(addSubview) } }
     var titleLine: NSRange? { didSet { chromeChanged() } }
-    var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview) } }
+    var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview); chromeChanged() } }
     /// The least room the text takes before the footer, as Tauri's note
     /// screen (`min-h-[30dvh]`): backlinks never sit right under the title.
     var bodyMinHeight: CGFloat = 0
@@ -326,6 +326,17 @@ final class NoteTextView: UITextView {
     /// the end of the room below the text (its tail and the footer), which
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+        guard !styledAway else { return }
+        // UIKit wants the caret in view, and it is screens away (an undo):
+        // where is only a guess until the page is there.
+        if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {
+            DispatchQueue.main.async { [weak self] in self?.revealCaret() }
+            return
+        }
+        bring(rect, animated: animated)
+    }
+
+    private func bring(_ rect: CGRect, animated: Bool) {
         var visible = bounds.height - adjustedContentInset.top
         if let keyboard = Self.keyboard.frame, window != nil {
             visible -= max(0, bounds.maxY - convert(keyboard, from: nil).minY)
@@ -333,11 +344,10 @@ final class NoteTextView: UITextView {
         var target = rect.insetBy(dx: 0, dy: -Tokens.space2)
         // UIKit asks for the caret's line down to the end of the bottom
         // inset; only the text is worth bringing into view.
-        // Only a rect reaching past the text laid out so far can reach its
-        // end: measuring the end lays out the whole note, too much per key.
+        // Only a rect reaching past the text laid out so far can reach its end.
         let laidOut = (textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0) + textContainerInset.top
         if target.maxY > laidOut - Tokens.space4,
-           let end = laidOutTextEnd(top: textContainerInset.top).map({ $0 + Tokens.space4 }), target.maxY > end {
+           let end = lastLineBottom().map({ $0 + textContainerInset.top + Tokens.space4 }), target.maxY > end {
             target.size.height = max(0, end - target.minY)
         }
         let windowTop = contentOffset.y + adjustedContentInset.top
@@ -353,38 +363,129 @@ final class NoteTextView: UITextView {
     /// Where the keyboard sits on screen, nil while it is down.
     private static let keyboard = KeyboardFrame()
 
-    private struct MeasureKey: Equatable { let edits: Int; let width: CGFloat }
-    /// What the footer's place was last measured for.
-    private var measuredKey: MeasureKey?
-    /// Counts the text's edits and restyles, so the footer is measured again.
+    /// Counts the text's edits and restyles, so the footer is placed again.
     private var editGeneration = 0
     private var editObserver: NSObjectProtocol?
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard editObserver == nil, window != nil else { return }
+        fill?.updateVisibility()
+        if let editObserver {
+            NotificationCenter.default.removeObserver(editObserver)
+            self.editObserver = nil
+        }
+        guard window != nil else { return }
+        editGeneration += 1
         editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: textStorage, queue: .main) { [weak self] _ in
             self?.editGeneration += 1
             self?.setNeedsLayout()
         }
     }
 
-    /// The text's laid-out height changed (a card measured, a picture
-    /// arrived): the footer moves to the new end.
-    /// While a note reloads from disk the page keeps its height: TextKit
-    /// first estimates the new text short, and the page would jump up to
-    /// that end and back (Coordinator.load lays it all out at once).
-    var holdsHeight = false
+    // MARK: The page's height
 
+    /// Styles and measures the note beyond the screen; nil in a view that
+    /// shows a short text whole (a backlink's snippet).
+    var fill: PageFill?
+
+    /// The page is as tall as its text: what is laid out down to the last
+    /// line on screen, and the paragraphs' own heights after it. TextKit's
+    /// figure is a guess for all it has not laid out, and moves as it goes.
     override var contentSize: CGSize {
-        didSet {
-            if holdsHeight, contentSize.height < oldValue.height { contentSize.height = oldValue.height }
-            guard oldValue.height != contentSize.height else { return }
-            ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", oldValue.height, contentSize.height, contentOffset.y, isTracking || isDecelerating ? 1 : 0))
-            // The chrome key holds the content height: a new layout pass
-            // measures the footer again.
-            if footer != nil { setNeedsLayout() }
+        get { super.contentSize }
+        set {
+            var size = newValue
+            // UIKit sets the size first and then moves the offset with the
+            // text, when the text above changed height: a page cut short in
+            // between would stop that move. The layout pass after it (here
+            // asked for) gives the page its end.
+            if let height = pageHeight() {
+                let floor = contentOffset.y + bounds.height - adjustedContentInset.bottom
+                size.height = max(height, floor)
+                if height < floor { setNeedsLayout() }
+            }
+            resize(size)
         }
+    }
+
+    private func pageHeight() -> CGFloat? {
+        textEnd().map { ($0 + textContainerInset.top + textContainerInset.bottom).rounded(.up) }
+    }
+
+    private func resize(_ size: CGSize) {
+        let old = super.contentSize
+        guard size != old else { return }
+        super.contentSize = size
+        guard old.height != size.height else { return }
+        ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", old.height, size.height, contentOffset.y, isScrolling ? 1 : 0))
+        // The footer moves to the new end.
+        if footer != nil { setNeedsLayout() }
+    }
+
+    var isScrolling: Bool { isTracking || isDecelerating || isScrollAnimating }
+
+    /// The page takes its height: paragraphs were measured, or UIKit's own
+    /// moves are done.
+    func heightsChanged() {
+        if let height = pageHeight() { resize(CGSize(width: super.contentSize.width, height: height)) }
+    }
+
+    /// The characters on screen, and about `margin` more on each side; nil
+    /// before the first layout.
+    func textOnScreen(around margin: Int) -> NSRange? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let viewport = layout.textViewportLayoutController.viewportRange else { return nil }
+        let length = textStorage.length
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        guard start != NSNotFound, end != NSNotFound else { return nil }
+        let from = min(max(0, start - margin), length)
+        return NSRange(location: from, length: min(length, max(from, end + margin)) - from)
+    }
+
+    /// Where the text ends, in the text container. TextKit places a screen
+    /// it jumped to by its own guess of what is above it: `drift` is how far
+    /// that is from the paragraphs' heights, and the end moves with it.
+    private func textEnd() -> CGFloat? {
+        guard let fill, textStorage.length > 0 else { return nil }
+        if let shown = textOnScreen(around: 0), shown.length > 0 {
+            let end = NSMaxRange(shown)
+            if let bottom = end >= textStorage.length ? lastLineBottom() : laidOutBottom(before: end) {
+                drift = bottom - fill.heights.above(end)
+            }
+        }
+        return fill.heights.total + drift
+    }
+
+    private var drift: CGFloat = 0
+
+    /// Text was styled off screen. UIKit takes any change of the text as
+    /// typing and scrolls to the caret in the next layout: not for that one.
+    var styledAway = false
+
+    /// The bottom of the paragraph that ends at `offset`, nil while it waits
+    /// for its layout (its place reads zero until then).
+    private func laidOutBottom(before offset: Int) -> CGFloat? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let last = content.location(content.documentRange.location, offsetBy: offset - 1),
+              let fragment = layout.textLayoutFragment(for: last), fragment.state == .layoutAvailable else { return nil }
+        return fragment.layoutFragmentFrame.maxY
+    }
+
+    /// The bottom of the last line (an empty last line included), in the text container.
+    private func lastLineBottom() -> CGFloat? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        var end: CGFloat?
+        layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            end = fragment.layoutFragmentFrame.minY + Self.bottom(of: fragment)
+            return false
+        }
+        return end
+    }
+
+    /// A paragraph's height, its misplaced empty last line put right.
+    static func bottom(of fragment: NSTextLayoutFragment) -> CGFloat {
+        trailingLineTop(fragment).map { $0 + Tokens.prose(Tokens.bodySize).lineHeight } ?? fragment.layoutFragmentFrame.height
     }
 
     override var contentOffset: CGPoint {
@@ -403,15 +504,19 @@ final class NoteTextView: UITextView {
         didSet { if oldValue != textContainerInset { ScrollProbe.log(String(format: "inset top %.0f -> %.0f bottom %.0f -> %.0f", oldValue.top, textContainerInset.top, oldValue.bottom, textContainerInset.bottom)) } }
     }
 
-    /// What the header, footer and room under the title were last measured
-    /// for. A frame of scrolling changes none of it: UIKit lays a scroll view
-    /// out on every frame of a scroll, and measuring the SwiftUI header and
-    /// footer there (and setting the exclusion again) dropped frames on a
-    /// phone, so the lines below the viewport were drawn late, at TextKit's
-    /// estimate, and snapped into place (bench/feedback/2026-12-09/scroll-jump).
-    private struct ChromeKey: Equatable { let size: CGSize; let edits: Int; let chrome: Int; let content: CGFloat }
+    /// What the header, footer and fields were last measured for, and what
+    /// they were last placed for. A frame of scrolling changes neither, and a
+    /// key only the second: measuring SwiftUI views on each of them dropped
+    /// frames on a phone (bench/feedback/2026-12-09/scroll-jump).
+    private struct ChromeKey: Equatable { let size: CGSize; let revision: Int }
+    private struct PlaceKey: Equatable { let edits: Int; let content: CGFloat }
     private var chromeKey: ChromeKey?
+    private var placeKey: PlaceKey?
     private var chromeRevision = 0
+    /// The measured heights.
+    private var headerHeight: CGFloat = 0
+    private var fieldsHeight: CGFloat = 0
+    private var footerHeight: CGFloat = 0
 
     /// Something above or below the text may have changed size (the header's
     /// fields, the backlinks, a picture, the title line): measure again on
@@ -434,19 +539,25 @@ final class NoteTextView: UITextView {
     }
 
     override func layoutSubviews() {
+        images?.displayScale = max(1, traitCollection.displayScale)
+        if !going { fill?.styleNear() }
         super.layoutSubviews()
+        styledAway = false
+        heightsChanged()
         placePlaceholder()
-        // Scrolled up from a held page end: the held room goes as it leaves the screen.
-        if footerHold > 0, contentOffset.y + bounds.height - adjustedContentInset.bottom < footerHoldBase + footerHold - 1 { chromeRevision += 1 }
         let width = bounds.width
-        if footerStale, let layout = textLayoutManager, nearTextEnd(layout, top: textContainerInset.top) {
-            footerStale = false
-            chromeRevision += 1
-        }
-        let key = ChromeKey(size: bounds.size, edits: editGeneration, chrome: chromeRevision, content: contentSize.height)
-        if key != chromeKey {
+        let key = ChromeKey(size: bounds.size, revision: chromeRevision)
+        let measures = key != chromeKey
+        if measures {
             chromeKey = key
-            layOutChrome(width: width)
+            measureChrome(width: width)
+        }
+        // Scrolled up from a held page end: the held room goes as it leaves the screen.
+        let released = footerHold > 0 && contentOffset.y + bounds.height - adjustedContentInset.bottom < footerHoldBase + footerHold - 1
+        let place = PlaceKey(edits: editGeneration, content: contentSize.height)
+        if measures || released || place != placeKey {
+            placeKey = place
+            placeChrome(width: width)
         }
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
@@ -460,65 +571,59 @@ final class NoteTextView: UITextView {
         updateCaret()
     }
 
-    /// The header and footer measured and placed, the text's insets made
-    /// room for them, and the fields' room under the title.
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
     private var footerHoldBase: CGFloat = 0
 
-    private func layOutChrome(width: CGFloat) {
+    /// The header, the fields and the footer measured, and the text's width.
+    private func measureChrome(width: CGFloat) {
         let text = textContainer.size.width - 2 * textContainer.lineFragmentPadding
         if text > 0, text != textWidth {
             let resized = textWidth != nil
             textWidth = text
             onTextWidth?(text)
-            if resized, caretOnScreenBeforeResize || isFirstResponder {
-                caretOnScreenBeforeResize = false
-                DispatchQueue.main.async { [weak self] in
-                    // Every line wrapped anew: measured, not estimated, before
-                    // the caret is scrolled to (a partial layout left the
-                    // caret's place off by the lines still estimated). Only on
-                    // a resize, which relays out the note anyway.
-                    guard let self, let layout = self.textLayoutManager else { return }
-                    layout.ensureLayout(for: layout.documentRange)
-                    self.layoutIfNeeded()
-                    self.revealCaret()
+            if resized {
+                fill?.widthChanged()
+                // Every line wrapped anew: the caret's line has moved.
+                if caretOnScreenBeforeResize || isFirstResponder {
+                    caretOnScreenBeforeResize = false
+                    DispatchQueue.main.async { [weak self] in self?.revealCaret(afterResize: true) }
                 }
             }
         }
+        let room = CGSize(width: width, height: .greatestFiniteMagnitude)
+        headerHeight = header?.sizeThatFits(room).height ?? 0
+        footerHeight = footer?.sizeThatFits(room).height ?? 0
+        fieldsHeight = belowTitle?.sizeThatFits(room).height ?? 0
+        guard header != nil else { return }
+        // The header and the fields under the title can settle late, and the
+        // text starts below them.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let late = [(self.header, self.headerHeight), (self.belowTitle, self.fieldsHeight)].contains { view, height in
+                view.map { abs($0.sizeThatFits(room).height - height) > 0.5 } ?? false
+            }
+            if late { self.chromeChanged() }
+        }
+    }
+
+    /// The header and footer placed, the text's insets made room for them,
+    /// and the fields' room under the title.
+    private func placeChrome(width: CGFloat) {
         var insets = baseInsets
         if let header {
-            let height = header.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: height)
-            insets.top += height
+            header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
+            insets.top += headerHeight
         }
         if let footer {
-            let height = footer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            // Where the text ends now, from the laid-out lines: the content
-            // size lags an edit, and the footer must never sit over a new
-            // last line.
-            let laidOut = laidOutTextEnd(top: insets.top)
+            let laidOut = textEnd().map { $0 + insets.top }
             let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
-            footer.frame = CGRect(x: 0, y: textEnd, width: width, height: height)
-            // The text can finish laying out after this pass (a card, a
-            // byline measured): look again once it has, and move if it grew.
-            let top = insets.top
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let footer = self.footer else { return }
-                // The header (title, properties) can also settle late, and the
-                // text, and the footer with it, starts below it.
-                if let header = self.header, abs(header.sizeThatFits(CGSize(width: self.bounds.width, height: .greatestFiniteMagnitude)).height - header.frame.height) > 0.5 {
-                    self.chromeChanged()
-                    return
-                }
-                guard let end = self.laidOutTextEnd(top: top) else { return }
-                if abs(max(end + Tokens.space4, top + self.bodyMinHeight) - footer.frame.minY) > 0.5 { self.chromeChanged() }
-            }
+            footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays
             // under the finger instead of the page clamping down by the
             // folded rows (as Tauri's page does). Scrolling up gives it back.
-            let contentEnd = textEnd + height + insets.bottom
+            let contentEnd = textEnd + footerHeight + insets.bottom
             footerHoldBase = contentEnd
             footerHold = max(0, contentOffset.y + bounds.height - adjustedContentInset.bottom - contentEnd)
             // The page ends below the footer: the room between the last line
@@ -526,7 +631,7 @@ final class NoteTextView: UITextView {
             // day) counts too, or the end of "On this day" stayed under the
             // tab bar by that much.
             let gap = laidOut.map { max(0, textEnd - $0) } ?? 0
-            insets.bottom += gap + height + footerHold
+            insets.bottom += gap + footerHeight + footerHold
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)
@@ -538,22 +643,17 @@ final class NoteTextView: UITextView {
     private func placeBelowTitle(width: CGFloat) {
         guard let belowTitle else { return }
         var room: CGFloat = 0
-        if let titleLine, let bottom = lineBottom(titleLine) {
-            let height = belowTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            if height > 0 {
-                // On whole pixels: a fraction off each pass would restyle the
-                // title and move the note under it every time.
-                let scale = max(1, traitCollection.displayScale)
-                room = (height * scale).rounded() / scale
-                belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: room)
-            }
+        if let titleLine, fieldsHeight > 0, let bottom = lineBottom(titleLine) {
+            // On whole pixels: a fraction off each pass would restyle the
+            // title and move the note under it every time.
+            let scale = max(1, traitCollection.displayScale)
+            room = (fieldsHeight * scale).rounded() / scale
+            belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: room)
         }
         belowTitle.isHidden = room == 0
         if room != titleRoom {
             titleRoom = room
             onTitleRoom?(room)
-            // The text below moved: the footer's place is measured again.
-            measuredKey = nil
             chromeChanged()
         }
     }
@@ -663,6 +763,8 @@ final class NoteTextView: UITextView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        // The page scrolls to the caret: that text has its style first.
+        fill?.style(around: selectedRange)
         let became = super.becomeFirstResponder()
         updateCaret()
         return became
@@ -674,16 +776,6 @@ final class NoteTextView: UITextView {
         return resigned
     }
 
-    /// The footer's place was left at TextKit's estimate after an edit.
-    private var footerStale = false
-
-    /// The viewport is within two screens of where the text ends.
-    private func nearTextEnd(_ layout: NSTextLayoutManager, top: CGFloat) -> Bool {
-        contentOffset.y + bounds.height * 3 > layout.usageBoundsForTextContainer.maxY + top
-    }
-
-    /// The bottom of the last line (an empty last line included), in this
-    /// view's coordinates.
     /// The empty line after the final newline, when TextKit set it a whole
     /// picture's room below the note: it repeats the last paragraph's room
     /// above (an image paragraph's), which left a picture-tall gap before
@@ -707,57 +799,116 @@ final class NoteTextView: UITextView {
         return top
     }
 
-    private func laidOutTextEnd(top: CGFloat) -> CGFloat? {
-        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        // TextKit only estimates the lines it has not laid out: a card's
-        // tall lines read short, and the footer would land over the text.
-        // Once per edit (or new width), everything above the end is laid out.
-        let key = MeasureKey(edits: editGeneration, width: textContainer.size.width)
-        // Far above the end (a long note just opened, or typing in it): the
-        // footer is nowhere near the screen, and laying out the whole note
-        // makes TextKit keep every paragraph, which it then renumbers on
-        // each key (4 ms a key on a 200 KB note). It is measured once the
-        // page scrolls within reach of it.
-        if measuredKey != key, !nearTextEnd(layout, top: top) {
-            footerStale = true
-            return max(layout.usageBoundsForTextContainer.maxY + top, footer.map { $0.frame.minY - Tokens.space4 } ?? 0)
-        } else if measuredKey != key {
-            footerStale = false
-            ScrollProbe.log(String(format: "ensure_layout edits=%d usage_before=%.0f", editGeneration, layout.usageBoundsForTextContainer.maxY))
-            PerfBench.lap("ensure_layout")
-            layout.ensureLayout(for: content.documentRange)
-            PerfBench.lap("ensured_layout")
-            measuredKey = key
-        }
-        var end: CGFloat?
-        var moved = false
-        layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            end = fragment.layoutFragmentFrame.maxY
-            if let top = Self.trailingLineTop(fragment) {
-                end = fragment.layoutFragmentFrame.minY + top + Tokens.prose(Tokens.bodySize).lineHeight
-                moved = true
-            }
-            return false
-        }
-        // The text's own extent counts the misplaced empty line too.
-        if moved, let end { return end + top }
-        // The reverse walk can land on a fragment still placed by estimate;
-        // the laid-out text's own extent never reads short.
-        let used = layout.usageBoundsForTextContainer.maxY
-        return end.map { max($0, used) + top }
-    }
+    // MARK: Going to a place
 
     /// Scrolls just enough that the caret's line, with a little room around
     /// it, sits in the visible page. Edits that replace the text themselves
     /// (a list carried on with Return, a removed marker) skip UIKit's own
     /// caret scrolling, which also measures before the new line is laid out.
-    func revealCaret() {
-        chromeChanged()
+    func revealCaret(afterResize: Bool = false) {
+        setNeedsLayout()
         layoutIfNeeded()
         guard let end = selectedTextRange?.end else { return }
-        scrollRectToVisible(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
+        let at = offset(from: beginningOfDocument, to: end)
+        // After a reflow, settle the short stretch above a nearby caret
+        // before scrolling. For a distant one keep the work viewport-sized.
+        if afterResize, at <= 2 * MarkdownStyler.slice,
+           let layout = textLayoutManager, let content = layout.textContentManager,
+           let to = content.location(content.documentRange.location, offsetBy: at),
+           let prefix = NSTextRange(location: content.documentRange.location, end: to) {
+            fill?.style(around: NSRange(location: 0, length: at))
+            layout.ensureLayout(for: prefix)
+        }
+        _ = goNear(at)
+        bring(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
     }
 
+    /// The first paragraph on screen, and where its top sits in the page.
+    struct Place { var offset: Int; let y: CGFloat }
+
+    func place() -> Place? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager, let shown = textOnScreen(around: 0),
+              let start = content.location(content.documentRange.location, offsetBy: shown.location) else { return nil }
+        let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top
+        var place: Place?
+        layout.enumerateTextLayoutFragments(from: start, options: []) { fragment in
+            guard fragment.layoutFragmentFrame.maxY > top else { return true }
+            place = Place(offset: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location), y: fragment.layoutFragmentFrame.minY - top)
+            return false
+        }
+        return place
+    }
+
+    /// Scrolls so the paragraph at `place` sits where it did. Text far away
+    /// is only guessed at until the page is there: each round lays out where
+    /// it landed and corrects, and two or three are enough.
+    func go(to place: Place) {
+        let offset = min(place.offset, textStorage.length)
+        fill?.style(around: NSRange(location: offset, length: 0))
+        // A caret just placed asks for its own scroll: that one first.
+        layoutIfNeeded()
+        going = true
+        defer { going = false }
+        for _ in 0..<6 {
+            guard let top = paragraphTop(offset) else { return }
+            let y = clamped(top - place.y - adjustedContentInset.top)
+            if abs(y - contentOffset.y) < 0.5 { return }
+            setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+    }
+
+    /// Makes the way to `offset` safe to scroll. A screen or two away, the
+    /// text in between is laid out, so it holds still under a smooth scroll.
+    /// Further, the page goes straight there, its paragraph `y` from the top:
+    /// true then, with nothing left to animate.
+    private func goNear(_ offset: Int, y: CGFloat? = nil) -> Bool {
+        fill?.style(around: NSRange(location: offset, length: 0))
+        layoutIfNeeded()
+        guard let shown = textOnScreen(around: 0), let layout = textLayoutManager, let content = layout.textContentManager,
+              let top = paragraphTop(offset) else { return false }
+        let visible = bounds.height - adjustedContentInset.top
+        let distance = top - contentOffset.y - adjustedContentInset.top
+        guard distance < -visible || distance > 2 * visible else {
+            let way = NSUnionRange(shown, NSRange(location: min(offset, textStorage.length), length: 0))
+            if let start = content.location(content.documentRange.location, offsetBy: way.location),
+               let end = content.location(start, offsetBy: way.length), let range = NSTextRange(location: start, end: end) {
+                layout.ensureLayout(for: range)
+            }
+            return false
+        }
+        go(to: Place(offset: offset, y: y ?? visible / 3))
+        return true
+    }
+
+    /// The page is on its way to a place (`go`): what it passes keeps its
+    /// style for now, as each change of height there moves the place too.
+    private var going = false
+
+    private func paragraphTop(_ offset: Int) -> CGFloat? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: min(offset, max(0, textStorage.length - 1))) else { return nil }
+        var top: CGFloat?
+        layout.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            top = fragment.layoutFragmentFrame.minY + textContainerInset.top
+            return false
+        }
+        return top
+    }
+
+    private func clamped(_ y: CGFloat) -> CGFloat {
+        min(max(-adjustedContentInset.top, y), max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height))
+    }
+
+    /// UIKit's own works the place out before it has laid the text there
+    /// out, and stopped a line or more short far down a long note.
+    override func scrollRangeToVisible(_ range: NSRange) {
+        let there = goNear(range.location)
+        guard let start = position(from: beginningOfDocument, offset: range.location),
+              let end = position(from: start, offset: range.length) else { return }
+        bring(caretRect(for: start).union(caretRect(for: end)), animated: !there)
+    }
 
     // MARK: Outline rail
 
@@ -802,10 +953,14 @@ final class NoteTextView: UITextView {
 
     /// Scrolls so the heading at `location` sits near the top of the page.
     func reveal(_ location: Int) {
-        guard let start = position(from: beginningOfDocument, offset: location) else { return }
-        let top = caretRect(for: start).minY - adjustedContentInset.top - Tokens.space4
-        let most = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
-        setContentOffset(CGPoint(x: contentOffset.x, y: min(max(-adjustedContentInset.top, top), most)), animated: true)
+        let there = goNear(location, y: Tokens.space4)
+        // Past the marker: hidden, it stands at the foot of its line.
+        let text = textStorage.mutableString
+        guard location <= text.length else { return }
+        let marker = text.substring(with: text.lineRange(for: NSRange(location: location, length: 0))).prefix { $0 == "#" || $0 == " " }.utf16.count
+        guard let start = position(from: beginningOfDocument, offset: location + marker) else { return }
+        let top = caretRect(for: start).minY
+        setContentOffset(CGPoint(x: contentOffset.x, y: clamped(top - adjustedContentInset.top - Tokens.space4)), animated: !there)
     }
 
     // MARK: Task ticks
@@ -1046,6 +1201,8 @@ final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
     /// Every visible match of `query`, first to last.
     func matches(_ query: String, options: UITextSearchOptions) -> [NSRange] {
         guard let view, !query.isEmpty else { return [] }
+        // Whether a match is hidden is in its style.
+        view.fill?.styleAll()
         let text = view.textStorage.string as NSString
         var compare = options.stringCompareOptions
         compare.remove(.backwards)
@@ -1114,7 +1271,8 @@ final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
     }
 
     func scrollRangeToVisible(_ range: UITextRange, inDocument document: AnyHashable??) {
-        view?.scrollRangeToVisible(range, inDocument: document)
+        guard let view else { return }
+        view.scrollRangeToVisible(NSRange(location: view.offset(from: view.beginningOfDocument, to: range.start), length: view.offset(from: range.start, to: range.end)))
     }
 
     static func wordMatches(_ found: NSRange, in text: NSString, method: UITextSearchOptions.WordMatchMethod) -> Bool {

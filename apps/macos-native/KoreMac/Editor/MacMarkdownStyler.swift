@@ -53,6 +53,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private var tail: Int?
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
+    /// Kept tabs retain their editing session. Invalidate any queued slice
+    /// when hidden and resume at the same paragraph when shown again.
+    var tailPaused = false {
+        didSet {
+            guard oldValue != tailPaused, tail != nil else { return }
+            tailRun += 1
+            if !tailPaused { scheduleTail(tailRun) }
+        }
+    }
     /// Characters styled at once on a whole-note style, then per slice.
     static let firstChars = 5_000, sliceChars = 3_000
 
@@ -122,6 +131,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         let text = textStorage.string as NSString
+        // A first load without a fence or frontmatter would otherwise take
+        // the local-edit path, styling the entire document synchronously.
+        if delta == text.length, delta > Self.firstChars {
+            textStorage.setAttributes(baseAttributes, range: editedRange)
+            restyleAll(textStorage)
+            return
+        }
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
@@ -186,6 +202,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func scheduleTail(_ run: Int) {
+        guard !tailPaused else { return }
         DispatchQueue.main.async { [weak self] in self?.styleTail(run) }
     }
 
@@ -335,6 +352,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static func fenceRanges(_ text: NSString, from start: Int) -> [NSRange] {
+        guard text.range(of: "```", options: .literal).location != NSNotFound ||
+              text.range(of: "~~~", options: .literal).location != NSNotFound else { return [] }
         var ranges: [NSRange] = []
         var open: Int?
         var i = start

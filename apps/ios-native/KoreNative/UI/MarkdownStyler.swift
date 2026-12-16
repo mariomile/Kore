@@ -2139,17 +2139,15 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIRectFill(CGRect(x: point.x + columnLeft, y: point.y + top, width: 2, height: bottom - top))
             return
         }
-        // Each slice's edges on whole pixels, so the next slice's top meets
-        // this one's bottom: no hairline where two translucent fills meet.
+        // Each slice's edges on whole pixels, opaque and a point over the next
+        // slice: no hairline between lines, wherever the page has scrolled to.
         let scale = host?.window?.screen.scale ?? host?.traitCollection.displayScale ?? 3
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        let solid = (host as? NoteTextView)?.solidCards == true
         // A callout keeps its 0.6em margin above, outside the tint.
         let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
-        // A callout's slices are opaque and overlap a pixel: no seam between lines.
-        let overlap = (solid || card.tone != nil) && !card.last ? 1 : 0
+        let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft, y: point.y + top + margin, width: textWidth, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {
             // Tauri's table grid: the outline, a rule under every row, and
@@ -2177,7 +2175,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
         let radius = tone == nil ? Tokens.radiusXl : Tokens.radiusMd
         let wash = tone?.withAlphaComponent(0.09) ?? Tokens.surfaceHover.resolvedColor(with: traits)
-        (solid || tone != nil ? Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)) : wash).setFill()
+        Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)).setFill()
         UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius)).fill()
         guard let tone, card.icon != nil || card.label != nil, let line = textLineFragments.first else { return }
         let bounds = line.typographicBounds

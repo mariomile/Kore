@@ -149,7 +149,9 @@ struct TrafficLights: NSViewRepresentable {
 /// The page for a route.
 /// The pages of the last few tabs stay built, only the front one shown: a
 /// tab switch flips which one is visible instead of building its page
-/// again (Tauri keeps its recent tabs mounted the same way).
+/// again (Tauri keeps its recent tabs mounted the same way). The pages a tab
+/// just left stay built too, so Back, Forward and a return to Daily or All
+/// notes show a page that is already there, scrolled where it was.
 private struct TabPages: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
@@ -161,33 +163,62 @@ private struct TabPages: View {
         let front = session.tabs[session.active].id
         let pages = session.tabs
             .filter { $0.id == front || kept.contains($0.id) }
-            .map { KeptPages.Page(id: $0.id, route: $0.route) }
-        KeptPages(pages: pages, front: front, session: session, store: store)
+            .map { KeptPages.Key(tab: $0.id, route: $0.route) }
+        KeptPages(pages: pages, front: KeptPages.Key(tab: front, route: session.tabs[session.active].route),
+                  session: session, store: store)
             .onChange(of: front, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
     }
 }
 
-/// The kept tab pages, each in its own hosting view, the hidden ones
+/// Whether a kept page is the one on screen. Pages read it to hold work
+/// that only matters while they are seen (the graph's layout), and pick it
+/// up again when they come back to the front.
+@Observable final class PageVisibility {
+    var front: Bool
+    init(front: Bool) { self.front = front }
+}
+
+extension EnvironmentValues {
+    @Entry var pageVisibility = PageVisibility(front: true)
+}
+
+/// The kept pages, each in its own hosting view, the hidden ones
 /// `isHidden` rather than transparent: a hidden view leaves AppKit's layout
-/// and display passes, so a tab switch is two flags and one frame, with no
-/// SwiftUI diff over the other pages (an `.opacity(0)` page still lays out
+/// and display passes, so a page change to a kept page is two flags and one
+/// frame, with no SwiftUI graph built (an `.opacity(0)` page still lays out
 /// and draws). The swap runs with layer actions off, so it is never animated.
 private struct KeptPages: NSViewRepresentable {
-    struct Page: Equatable {
-        let id: MacTab.ID
+    /// A page: one route in one tab.
+    struct Key: Hashable {
+        let tab: MacTab.ID
         let route: MacRoute
     }
 
-    let pages: [Page]
-    let front: MacTab.ID
+    /// The current page of each kept tab, which always stay built.
+    let pages: [Key]
+    let front: Key
     let session: MacSession
     let store: VaultStore
+    /// Pages a tab has left that stay built, most recent first.
+    private static let left = 6
 
     final class Coordinator {
-        var hosts: [MacTab.ID: (route: MacRoute, view: NSHostingView<AnyView>)] = [:]
-        var front: MacTab.ID?
+        final class Host {
+            let view: NSHostingView<AnyView>
+            let visibility: PageVisibility
+            /// What had the keys when the page went out of sight.
+            weak var focus: NSView?
+            init(view: NSHostingView<AnyView>, visibility: PageVisibility) {
+                self.view = view
+                self.visibility = visibility
+            }
+        }
+        var hosts: [Key: Host] = [:]
+        /// The pages tabs have left, most recent first.
+        var recent: [Key] = []
+        var front: Key?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -203,40 +234,52 @@ private struct KeptPages: NSViewRepresentable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let ids = Set(pages.map(\.id))
-        for (id, host) in hosts.hosts where !ids.contains(id) {
+        let current = Set(pages)
+        let tabs = Set(session.tabs.map(\.id))
+        if let old = hosts.front, !current.contains(old) { hosts.recent.insert(old, at: 0) }
+        hosts.recent = Array(hosts.recent.filter { !current.contains($0) && tabs.contains($0.tab) }
+            .reduce(into: [Key]()) { if !$0.contains($1) { $0.append($1) } }
+            .prefix(Self.left))
+        let keep = current.union(hosts.recent)
+        for (key, host) in hosts.hosts where !keep.contains(key) {
             host.view.removeFromSuperview()
-            hosts.hosts[id] = nil
+            hosts.hosts[key] = nil
         }
-        for page in pages {
-            if let host = hosts.hosts[page.id] {
-                if host.route != page.route {
-                    host.view.rootView = root(page.route)
-                    hosts.hosts[page.id] = (page.route, host.view)
-                }
-            } else {
-                let view = NSHostingView(rootView: root(page.route))
-                view.sizingOptions = []
-                view.safeAreaRegions = []
-                view.frame = container.bounds
-                view.autoresizingMask = [.width, .height]
-                container.addSubview(view)
-                hosts.hosts[page.id] = (page.route, view)
-            }
+        for key in pages where hosts.hosts[key] == nil {
+            let visibility = PageVisibility(front: key == front)
+            let view = NSHostingView(rootView: root(key.route, visibility))
+            view.sizingOptions = []
+            view.safeAreaRegions = []
+            view.frame = container.bounds
+            view.autoresizingMask = [.width, .height]
+            container.addSubview(view)
+            hosts.hosts[key] = Coordinator.Host(view: view, visibility: visibility)
         }
-        if hosts.front != front, let window = container.window,
-           let responder = window.firstResponder as? NSView,
+        let window = container.window
+        if hosts.front != front, let window, let responder = window.firstResponder as? NSView,
            responder.isDescendant(of: container) {
-            // Keys never go on into a tab that is out of sight.
+            // Keys never go on into a page that is out of sight; the page
+            // keeps what had them for when it comes back.
+            if let old = hosts.front, let host = hosts.hosts[old], responder.isDescendant(of: host.view) { host.focus = responder }
             window.makeFirstResponder(nil)
         }
+        let changed = hosts.front != front
         hosts.front = front
-        for (id, host) in hosts.hosts { host.view.isHidden = id != front }
+        for (key, host) in hosts.hosts {
+            let shown = key == front
+            host.view.isHidden = !shown
+            if host.visibility.front != shown { host.visibility.front = shown }
+        }
+        if changed, let host = hosts.hosts[front], let focus = host.focus, focus.isDescendant(of: host.view) {
+            window?.makeFirstResponder(focus)
+            host.focus = nil
+        }
     }
 
-    private func root(_ route: MacRoute) -> AnyView {
+    private func root(_ route: MacRoute, _ visibility: PageVisibility) -> AnyView {
         AnyView(PageView(route: route)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.pageVisibility, visibility)
             .environment(session)
             .environment(store))
     }

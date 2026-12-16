@@ -82,25 +82,9 @@ jobs:
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" \
-              -ApplePersistenceIgnoreState YES > bench.log 2>&1 & echo $! > app.pid )
-          sampled=0
-          for i in $(seq 1 600); do
-            sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break
-            # The key actions' main thread, 30 s of it: where their frames go.
-            if [ $sampled = 0 ] && grep -q "phase actions" bench.log; then
-              sampled=1; sample $(cat app.pid) 30 1 -mayDie -file sample.txt >/dev/null 2>&1 &
-            fi
-          done
+              -ApplePersistenceIgnoreState YES & echo $! > app.pid )
+          for i in $(seq 1 600); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
-          wait || true
-          cat bench.log
-          if [ -f sample.txt ]; then
-            # The main thread's call tree, branches of 20+ samples (1 ms each).
-            echo "SAMPLE-MAIN-BEGIN"
-            awk '/com.apple.main-thread/{f=1; print; next} f && /^    [0-9]+ Thread_/{f=0} f' sample.txt \
-              | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { if ($i + 0 >= 20) print; break } }' | cut -c1-220 | head -400
-            echo "SAMPLE-MAIN-END"
-          fi
           echo "NATIVE-PERF-BEGIN"; cat native-perf.json; echo "NATIVE-PERF-END"
       - name: Frame budgets (key actions, longest main-thread turn)
         working-directory: apps/macos-native
@@ -111,6 +95,4 @@ jobs:
         if: always()
         with:
           name: native-perf
-          path: |
-            apps/macos-native/native-perf.json
-            apps/macos-native/sample.txt
+          path: apps/macos-native/native-perf.json

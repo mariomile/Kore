@@ -280,9 +280,12 @@ struct Bench {
             // Its pages freed and the window quiet before the round is timed.
             await settle()
             for (name, step) in steps {
+                let missed = FrameMeter.shared.dropped
                 let (ms, turn) = await measured(step)
                 record("action." + name, ms)
                 record("turn." + name, turn)
+                // Frames the display link saw missed (a VM's display, so a guide only).
+                record("drop." + name, Double(FrameMeter.shared.dropped - missed))
             }
         }
         if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }

@@ -262,6 +262,11 @@ struct Bench {
             ("sidebarOpen", { session.showsSidebar = true }),
             ("monthOpen", { session.showsMonth = true }),
             ("monthClose", { session.showsMonth = false }),
+            // The page changes, each round in a tab of its own: All notes,
+            // Graph and Tasks are built fresh every time, Daily and Back
+            // return to the page the tab already holds (MainWindow's
+            // KeptPages).
+            ("", { session.newTab(.today) }),
             ("pageAllNotes", { session.go(.allNotes) }),
             ("pageDaily", { session.go(.today) }),
             ("pageGraph", { session.go(.graph) }),
@@ -277,13 +282,10 @@ struct Bench {
         ]
         for _ in 0..<9 {
             record("runner.reference", reference())
-            // Each round in a tab of its own: All notes, Graph and Tasks are
-            // built fresh every time, Daily and Back return to the page the
-            // tab already holds (MainWindow's KeptPages).
-            session.newTab(.today)
             // Its pages freed and the window quiet before the round is timed.
             await settle()
             for (name, step) in steps {
+                guard !name.isEmpty else { step(); await settle(); continue }
                 let missed = FrameMeter.shared.dropped
                 let (ms, turn) = await measured(step)
                 record("action." + name, ms)

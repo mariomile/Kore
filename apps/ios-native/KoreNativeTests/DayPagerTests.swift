@@ -24,6 +24,7 @@ final class DayPagerTests: XCTestCase {
 
     private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: today) ?? today }
     private func wait(_ seconds: Double) { RunLoop.main.run(until: .now + seconds) }
+    private var shown: [CGFloat] { pager.children.filter { !$0.view.accessibilityElementsHidden }.map(\.view.frame.minX) }
     private var scroll: UIScrollView { pager.view.subviews.compactMap { $0 as? UIScrollView }[0] }
 
     override func setUp() async throws {
@@ -35,18 +36,18 @@ final class DayPagerTests: XCTestCase {
         window.rootViewController = pager
         window.isHidden = false
         window.layoutIfNeeded()
-        wait(1)
     }
 
     override func tearDown() async throws { window.isHidden = true; window = nil; pager = nil }
 
     func testTwoDaysEachSideAreReady() {
+        wait(1)
         XCTAssertEqual(Set(log.made), Set((-2...2).map(day)))
-        let open = scroll.subviews.filter { !$0.accessibilityElementsHidden && $0.frame.width == scroll.bounds.width }
-        XCTAssertEqual(open.map(\.frame.minX), [scroll.contentOffset.x], "only the day on show is there for VoiceOver")
+        XCTAssertEqual(shown, [scroll.contentOffset.x], "only the day on show is there for VoiceOver")
     }
 
     func testADayLeftBehindIsTornDown() {
+        wait(1)
         pager.show(day(10), slides: true)
         wait(1.5)
         XCTAssertEqual(Set(log.gone), Set((-2...2).map(day)), "each page left saves and goes")
@@ -54,17 +55,19 @@ final class DayPagerTests: XCTestCase {
     }
 
     func testAPageTurnedByVoiceOverIsTheDayOnShow() {
+        wait(1)
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x + scroll.bounds.width, y: 0), animated: true)
         wait(1)
         XCTAssertEqual(rested, [day(1)])
     }
 
     func testAJumpYearsAwayAndBack() {
+        wait(1)
         for offset in [1000, 1001, -900, 0] {
             pager.show(day(offset), slides: true)
             wait(1)
             XCTAssertTrue(log.made.contains(day(offset)))
-            XCTAssertTrue(scroll.subviews.contains { !$0.accessibilityElementsHidden && $0.frame.minX == scroll.contentOffset.x }, "day \(offset) is on screen")
+            XCTAssertEqual(shown, [scroll.contentOffset.x], "day \(offset) is on screen")
         }
         XCTAssertEqual(rested, [], "a day picked elsewhere is not a swipe")
     }

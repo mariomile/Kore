@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.227.0 (2026-12-16): #1026 Worker 0.9.2, fail-closed privacy on installed Workers.
 - 0.226.0 (2026-12-16): #1024 paged deletions held until wipe ruled out, private survives broken frontmatter.
 - 0.225.0 (2026-12-15): #1022 sync pauses before deleting 20+ files, Worker 0.9.1.
 - 0.224.0 (2026-12-15): #1020 Mac two-finger swipe back removed.

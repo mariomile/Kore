@@ -542,12 +542,48 @@ final class MacNoteTextView: NSTextView {
         setSelectedRange(NSRange(location: caret, length: 0))
     }
 
+    /// A typed space or tab runs Meowdown's typing rules (substitutions,
+    /// `[] ` tasks); Backspace right after a substitution undoes it.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        undoableTyping = nil
+        super.insertText(string, replacementRange: replacementRange)
+        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
+        guard typed == " " || typed == "\t", !hasMarkedText() else { return }
+        applyTypingRule(TypingRules.afterSpace)
+    }
+
+    /// The substitution just made, while the caret sits right after it.
+    private var undoableTyping: (range: NSRange, original: String)?
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+    }
+
+    /// Applies `rule` to the caret's line up to the caret; true when it changed it.
+    @discardableResult
+    private func applyTypingRule(_ rule: (String) -> TypingRules.Edit?) -> Bool {
+        guard let storage = textStorage, selectedRange().length == 0 else { return false }
+        let caret = selectedRange().location
+        guard inFence?(caret) != true else { return false }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        guard let edit = rule(text.substring(with: NSRange(location: line.location, length: caret - line.location))) else { return false }
+        let range = NSRange(location: line.location + edit.range.location, length: edit.range.length)
+        let length = (edit.replacement as NSString).length
+        type(edit.replacement, in: range, caret: caret + length - range.length)
+        undoableTyping = edit.undoable ? (NSRange(location: range.location, length: length), edit.original) : nil
+        return true
+    }
+
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
+        // In code, Return is a new line and nothing else.
+        if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
+        undoableTyping = nil
+        applyTypingRule(TypingRules.atReturn)
         let text = storage.string as NSString
         let sel = selectedRange()
-        // In code, Return is a new line and nothing else.
-        if inFence?(sel.location) == true { return super.insertNewline(sender) }
         let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
         let content = MacMarkdownStyler.trimmingNewline(line, text)
         let raw = text.substring(with: content)
@@ -617,6 +653,13 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
         let text = storage.string as NSString
         let caret = selectedRange().location
+        if let undo = undoableTyping {
+            undoableTyping = nil
+            if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {
+                type(undo.original, in: undo.range, caret: undo.range.location + (undo.original as NSString).length)
+                return
+            }
+        }
         guard caret > 0, inFence?(caret) != true else { return super.deleteBackward(sender) }
         let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
         let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))

@@ -20,24 +20,36 @@ struct NotesPage: View {
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.mac.notesLayout") private var layout = "list"
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
-    @State private var tagged: [NoteSummary] = []
+    @State private var tagged: [NoteSummary]
     @State private var filter = ""
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
-    @State private var files: [VaultFile] = []
-    /// Bumped when `tagged` or `files` load, so the listing below refreshes.
-    @State private var loads = 0
-    @State private var listing = Listing()
+    @State private var files: [VaultFile]
+
+    init(scope: Scope) {
+        self.scope = scope
+        // A page opened again starts from what it showed last time (its
+        // files, its tag's notes, its lists), so the first draw does no work.
+        let kept = Self.kept[scope]
+        _tagged = State(initialValue: kept?.tagged ?? [])
+        _files = State(initialValue: kept?.allFiles ?? [])
+    }
+
+    /// Each scope's last lists, shared by every page showing it.
+    @MainActor private static var kept: [Scope: Listing] = [:]
 
     /// The page's lists, worked out once per change of what they read: on a
     /// 5,000-note vault the filter and sort ran several times in every draw.
     private final class Listing {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
-            let notes: Int, revision: Int, tags: Int, loads: Int
+            let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
+            let files: [VaultFile], tagged: Int
         }
         var key: Key?
+        var tagged: [NoteSummary] = []
+        var allFiles: [VaultFile] = []
         var notes: [NoteSummary] = []
         var files: [VaultFile] = []
         var subfolders: [String] = []
@@ -45,8 +57,13 @@ struct NotesPage: View {
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
-                              notes: store.notesVersion, revision: store.revision, tags: store.tagsRevision, loads: loads)
+                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.tagsRevision,
+                              files: files, tagged: tagged.count)
+        let listing = Self.kept[scope] ?? Listing()
         if listing.key != key {
+            Self.kept[scope] = listing
+            listing.tagged = tagged
+            listing.allFiles = files
             listing.key = key
             listing.notes = listedNotes
             listing.files = listedFiles
@@ -97,7 +114,6 @@ struct NotesPage: View {
                 let vault = store.vault
                 files = await Task.detached(priority: .userInitiated) { vault.files() }.value
             }
-            loads += 1
         }
     }
 
@@ -145,7 +161,7 @@ struct NotesPage: View {
 
     /// All notes through the Show pill.
     private var shown: [NoteSummary] {
-        let notes = store.notes.filter { store.daily.date(of: $0.path) == nil }
+        let notes = store.undatedNotes
         let asRows = { (files: [VaultFile]) in
             files.map { NoteSummary(path: $0.path, title: $0.name, preview: "", modified: $0.modified, folder: $0.folder) }
         }

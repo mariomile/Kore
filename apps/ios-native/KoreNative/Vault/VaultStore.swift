@@ -42,7 +42,18 @@ final class VaultStore {
     @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
 
     /// Reads the daily folder and format again, after Settings changed them.
-    func reloadDaily() { daily = DailyLayout.load(root: vault.root); revision += 1 }
+    func reloadDaily() { daily = DailyLayout.load(root: vault.root); undated = nil; revision += 1 }
+
+    /// The notes that are not daily notes (All notes, the graph), worked out
+    /// once per change of the list: each test parses a file name.
+    var undatedNotes: [NoteSummary] {
+        if let undated, undated.version == notesVersion { return undated.notes }
+        let daily = self.daily
+        let found = notes.filter { daily.date(of: $0.path) == nil }
+        undated = (notesVersion, found)
+        return found
+    }
+    @ObservationIgnored private var undated: (version: Int, notes: [NoteSummary])?
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
     /// Bumped only when a save changed a note's tags or its links: tag counts

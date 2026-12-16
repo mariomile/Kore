@@ -80,12 +80,13 @@ struct GraphPage: View {
     /// frame over about thirty times a second, the view fitting the map
     /// until you pan or zoom.
     private func load() async {
-        let notes = store.notes.filter { daily || store.daily.date(of: $0.path) == nil }
+        let notes = daily ? store.notes : store.undatedNotes
         let tags = store.noteTags, vault = store.vault, layout = store.daily
-        var built = await Task.detached(priority: .userInitiated) {
-            GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
+        let built = await Task.detached(priority: .userInitiated) {
+            var built = GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
+            for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
+            return built
         }.value
-        for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
         let radii = built.incoming.map(GraphReadability.radius)
         let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
         paint = GraphPaint(map: built)

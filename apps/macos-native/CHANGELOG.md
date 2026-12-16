@@ -5,6 +5,22 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.16 (2026-12-16)
+
+### New
+- Activity: what you and your agents changed in the vault, by sitting and day, each agent named. Click a note to see its history at that change, or undo a whole sitting when nothing touched its notes since.
+- Renaming a tag shows what it will change before writing anything: notes, nested tags, bases, and a merge when the new name exists. Undo puts it all back.
+- Settings > Writing > Links: how a link pasted on its own line reads, for YouTube, X and other sites.
+- Settings > Vault > Search: Rebuild index, when results look stale.
+
+### Faster
+- Kore Cloud sends only the notes you changed, moments after you stop typing, instead of comparing the whole vault.
+- Spotlight gets only the notes changed since the last launch.
+
+### Fixed
+- Kore Cloud holds deletions only when 20 or more go at once, the same rule on every Kore app. Fewer go through as usual.
+- Attachments other apps change in the vault now reach Kore Cloud too.
+
 ## 0.2.15 (2026-12-15)
 
 ### New

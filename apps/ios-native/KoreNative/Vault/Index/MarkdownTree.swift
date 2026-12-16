@@ -49,6 +49,11 @@ struct MarkdownNode {
     var to: Int
     var children: [MarkdownNode] = []
 
+    /// Blocks, and pieces of a line, nested deeper than this are plain text:
+    /// every reader walks the tree by recursion, and a note must never be
+    /// able to fill the stack.
+    static let maxDepth = 100
+
     static func parse(_ body: [UInt16]) -> MarkdownNode {
         BlockParser(body).parse()
     }
@@ -457,6 +462,8 @@ private final class BlockParser {
         stack.append(Composite(kind: kind, value: value, from: lineStart + start, end: lineStart + line.count))
     }
 
+    private var canNest: Bool { stack.count < MarkdownNode.maxDepth }
+
     private func add(_ node: MarkdownNode) { stack[stack.count - 1].children.append(node) }
 
     private func add(_ kind: MarkdownNode.Kind, _ from: Int, _ to: Int, _ children: [MarkdownNode] = []) {
@@ -637,7 +644,7 @@ private final class BlockParser {
     }
 
     private func blockquote() -> Bool {
-        guard line.next == 62 else { return false }
+        guard line.next == 62, canNest else { return false }
         let size = line.char(line.pos + 1) == 32 ? 2 : 1
         open(.blockquote, line.pos)
         add(.quoteMark, lineStart + line.pos, lineStart + line.pos + 1)
@@ -655,14 +662,14 @@ private final class BlockParser {
 
     private func bulletList() -> Bool {
         let size = bulletSize(breaking: false)
-        if size < 0 { return false }
+        if size < 0 || !canNest { return false }
         list(.bulletList, size, value: line.next)
         return true
     }
 
     private func orderedList() -> Bool {
         let size = orderedSize(breaking: false)
-        if size < 0 { return false }
+        if size < 0 || !canNest { return false }
         list(.orderedList, size, value: line.char(line.pos + size - 1))
         return true
     }
@@ -1023,7 +1030,8 @@ private struct InlineParser {
 
     private enum Part {
         case none
-        case node(MarkdownNode)
+        /// `depth` counts the nodes inside each other, this one included.
+        case node(MarkdownNode, depth: Int)
         case delimiter(Delimiter, from: Int, to: Int, opens: Bool, closes: Bool)
     }
 
@@ -1034,7 +1042,7 @@ private struct InlineParser {
 
     static func parse(_ text: [UInt16], _ offset: Int) -> [MarkdownNode] {
         var parser = InlineParser(text: text, offset: offset)
-        return parser.run()
+        return parser.run().nodes
     }
 
     private init(text: [UInt16], offset: Int) {
@@ -1045,7 +1053,7 @@ private struct InlineParser {
     /// Positions below are inside `text`; nodes carry `offset`.
     @inline(__always) private func char(_ i: Int) -> Int { i >= 0 && i < text.count ? Int(text[i]) : -1 }
 
-    private mutating func run() -> [MarkdownNode] {
+    private mutating func run() -> (nodes: [MarkdownNode], depth: Int) {
         var pos = 0
         while pos < text.count {
             let next = Int(text[pos])
@@ -1071,7 +1079,7 @@ private struct InlineParser {
     }
 
     private mutating func add(_ kind: MarkdownNode.Kind, _ from: Int, _ to: Int, _ children: [MarkdownNode] = []) -> Int {
-        parts.append(.node(node(kind, from, to, children)))
+        parts.append(.node(node(kind, from, to, children), depth: 1))
         return to
     }
 
@@ -1442,7 +1450,8 @@ private struct InlineParser {
                 parts[i] = .none
                 return nil
             }
-            let content = resolve(i)
+            var (content, depth) = resolve(i)
+            if depth >= MarkdownNode.maxDepth { (content, depth) = ([], 0) }
             parts.removeSubrange(i...)
             let link = finishLink(content, type == .link ? .link : .image, from, start + 1)
             if type == .link {
@@ -1453,7 +1462,7 @@ private struct InlineParser {
                     }
                 }
             }
-            parts.append(.node(link))
+            parts.append(.node(link, depth: depth + 1))
             return link.to - offset
         }
         return nil
@@ -1487,8 +1496,9 @@ private struct InlineParser {
         return node(kind, start, end, children)
     }
 
-    /// Pairs the delimiters from `from` on, and gives the nodes they make.
-    private mutating func resolve(_ from: Int) -> [MarkdownNode] {
+    /// Pairs the delimiters from `from` on, and gives the nodes they make
+    /// and how deep those go.
+    private mutating func resolve(_ from: Int) -> (nodes: [MarkdownNode], depth: Int) {
         var i = from
         while i < parts.count {
             defer { i += 1 }
@@ -1522,22 +1532,31 @@ private struct InlineParser {
                 kind = size == 1 ? .emphasis : .strongEmphasis
                 mark = .emphasisMark
             }
-            var content = [node(mark, start, open.to)]
-            for k in (j + 1)..<i {
-                if case .node(let inner) = parts[k] { content.append(inner) }
-                parts[k] = .none
-            }
+            var (content, depth) = nodes(in: (j + 1)..<i)
+            if depth >= MarkdownNode.maxDepth { continue }
+            content.insert(node(mark, start, open.to), at: 0)
+            for k in (j + 1)..<i { parts[k] = .none }
+            depth += 1
             content.append(node(mark, closeFrom, end))
             let element = node(kind, start, end, content)
             parts[j] = isEmphasis && open.from != start
                 ? .delimiter(type, from: open.from, to: start, opens: true, closes: open.closes) : .none
             if isEmphasis, closeTo != end {
                 parts[i] = .delimiter(type, from: end, to: closeTo, opens: closeOpens, closes: true)
-                parts.insert(.node(element), at: i)
+                parts.insert(.node(element, depth: depth), at: i)
             } else {
-                parts[i] = .node(element)
+                parts[i] = .node(element, depth: depth)
             }
         }
-        return parts[from...].compactMap { if case .node(let node) = $0 { node } else { nil } }
+        return nodes(in: from..<parts.count)
+    }
+
+    private func nodes(in range: Range<Int>) -> (nodes: [MarkdownNode], depth: Int) {
+        var nodes: [MarkdownNode] = [], deepest = 0
+        for case .node(let node, let depth) in parts[range] {
+            nodes.append(node)
+            deepest = max(deepest, depth)
+        }
+        return (nodes, deepest)
     }
 }

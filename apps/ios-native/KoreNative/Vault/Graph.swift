@@ -105,9 +105,9 @@ extension Vault {
         return (found ?? []).map { Backlink(note: $0.note, context: line(at: $0.offset, in: $0.note.path), mentions: $0.mentions, date: $0.date) }
     }
 
-    /// The notes linking to `path`, as the index stands.
+    /// The notes linking to `path`: waits for the index, so off the main thread.
     func linkSources(of path: String) -> [String] {
-        index?.rowsNow("SELECT DISTINCT source_path FROM backlinks WHERE target_path = ?", [.path(path)]) { $0.text(0) } ?? []
+        index?.rows("SELECT DISTINCT source_path FROM backlinks WHERE target_path = ?", [.path(path)]) { $0.text(0) } ?? []
     }
 
     /// The line at a UTF-16 offset, as written: the snippet draws its task

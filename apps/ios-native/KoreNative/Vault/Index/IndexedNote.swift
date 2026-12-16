@@ -40,10 +40,7 @@ struct IndexedNote {
         var text: String
         var breadcrumbs: [String]
         var checked: Bool
-        var dueDate: String?
-        var dueTime: String?
         var section: String?
-        var tags: [String]
         /// How many list items it sits under.
         var depth: Int
     }
@@ -419,57 +416,18 @@ private struct BodyReader {
         taskNodes.append(TaskNode(from: node.from, to: node.to, leads: leads, depth: depth))
     }
 
-    private static let dueTail = UnitPattern(
-        "(?:[ \\t]*@[0-9]{1,2}:[0-9]{2})?(?:[ \\t]+(?:@repeat\\([^)\\n]*\\)|#" + UnitPattern.notSpace + "#]+|\\[\\[[^\\]\\n]+\\]\\]|\\^[A-Za-z0-9-]+))*[ \\t\\r]*\\z")
-    private static let dueLead = UnitPattern("(?:^|\\[[ xX]\\])[ \\t]*(?:!{1,2}[ \\t]+)?\\z")
-
-    func tasks(links: [IndexedNote.Link]) -> [IndexedNote.Task] {
+    func tasks() -> [IndexedNote.Task] {
         taskNodes.compactMap { node in
             let marker = slice(node.from, min(node.from + 3, units.count))
             guard ["[ ]", "[x]", "[X]"].contains(marker) else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
-            var tags: [String] = []
-            for tag in TextRules.tags(in: units[node.from..<end]) where !isTagless(tag.from) {
-                let key = TextRules.lowercase(tag.name)
-                if !tags.contains(key) { tags.append(key) }
-            }
-            let due = self.due(node, links)
             let heading = headings.last { $0.isTopLevel && $0.from < node.from + offset }
             return .init(
                 offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
                 breadcrumbs: node.leads.map { plain.string($0.from, $0.to) }.filter { !$0.isEmpty },
-                checked: marker != "[ ]", dueDate: due?.date, dueTime: due?.time,
-                section: heading.flatMap { $0.level == 1 || $0.text.isEmpty ? nil : $0.text }, tags: tags, depth: node.depth)
+                checked: marker != "[ ]",
+                section: heading.flatMap { $0.level == 1 || $0.text.isEmpty ? nil : $0.text }, depth: node.depth)
         }
-    }
-
-    /// The first day linked where a due date stands: after the checkbox, or
-    /// last on the line before only times, repeats, tags and block ids.
-    private func due(_ node: TaskNode, _ links: [IndexedNote.Link]) -> (date: String, time: String?)? {
-        for link in links where link.from >= node.from + offset && link.from < node.to + offset {
-            let date = TextRules.trim(link.target)
-            guard DailyLayout.isCalendarDay(date) else { continue }
-            let from = link.from - offset, to = link.to - offset
-            let lineStart = (units[..<from].lastIndex(of: 10) ?? -1) + 1
-            let lineEnd = units[to...].firstIndex(of: 10) ?? units.count
-            guard time(to, lineEnd) != nil || Self.dueTail.length(in: NSString(units: units[to..<lineEnd]), at: 0) != nil
-                || Self.dueLead.matches(NSString(units: units[lineStart..<from])) else { continue }
-            return (date, time(to, min(units.count, max(to, node.to))))
-        }
-        return nil
-    }
-
-    /// ` @9:30` at `start`, as `09:30`.
-    private func time(_ start: Int, _ end: Int) -> String? {
-        var i = start
-        while i < end, units[i] == 32 || units[i] == 9 { i += 1 }
-        guard i < end, units[i] == 64 else { return nil }
-        let digits = { (from: Int) in units[from..<end].prefix { Unit.isDigit(Int($0)) } }
-        let hour = digits(i + 1)
-        guard (1...2).contains(hour.count), hour.endIndex < end, units[hour.endIndex] == 58 else { return nil }
-        let minute = digits(hour.endIndex + 1)
-        guard minute.count == 2, let h = Int(TextRules.string(hour)), let m = Int(TextRules.string(minute)), h < 24, m < 60 else { return nil }
-        return String(format: "%02d:%02d", h, m)
     }
 
     // MARK: Words

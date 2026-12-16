@@ -8,14 +8,37 @@ struct NoteFrontmatter {
     let bodyOffset: Int
     /// The keys in the order written; none when the YAML has a mistake.
     let entries: [(key: String, value: FrontmatterNode)]
+    /// `private: true` or `sensitivity: private`: the note never leaves the
+    /// device. A mistake elsewhere in the YAML must not send it out, so a
+    /// block that can't be read is private when any line of it says so.
+    let isPrivate: Bool
 
     init(_ source: String) {
         guard let (yaml, body) = Self.split(source) else {
-            (bodyOffset, entries) = (0, [])
+            (bodyOffset, entries, isPrivate) = (0, [], false)
             return
         }
         bodyOffset = source.utf16.distance(from: source.startIndex, to: body)
-        entries = FrontmatterYAML.parse(String(source[yaml])) ?? []
+        let read = FrontmatterYAML.parse(String(source[yaml]))
+        entries = read ?? []
+        isPrivate = read.map(Self.isPrivate) ?? source[yaml].split(whereSeparator: \.isNewline).contains { line in
+            let halves = line.split(separator: ":", maxSplits: 1)
+            guard halves.count == 2 else { return false }
+            let value = halves[1].split(separator: "#", omittingEmptySubsequences: false)[0].trimmingCharacters(in: Self.aroundValue)
+            return Self.isPrivate([(halves[0].trimmingCharacters(in: Self.aroundValue), .string(value))])
+        }
+    }
+
+    private static let aroundValue = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))
+
+    private static func isPrivate(_ entries: [(key: String, value: FrontmatterNode)]) -> Bool {
+        entries.contains { key, value in
+            switch key.lowercased() {
+            case "private": if case .number(1) = value { true } else { isOn(value) }
+            case "sensitivity": value.string.map { TextRules.lowercase(TextRules.trim($0)) } == "private"
+            default: false
+            }
+        }
     }
 
     /// The YAML between the fences and where the body starts; nil without both fences.
@@ -60,11 +83,6 @@ struct NoteFrontmatter {
         guard case .list(let items) = self["aliases"] else { return [] }
         let names = items.compactMap(\.string)
         return names.count == items.count ? names : []
-    }
-
-    var isPrivate: Bool {
-        if case .number(let value) = self["private"], value == 1 { return true }
-        return Self.isOn(self["private"]) || self["sensitivity"]?.string.map { TextRules.lowercase(TextRules.trim($0)) } == "private"
     }
 
     /// Pinned, and its place among the pinned notes when it is a number.

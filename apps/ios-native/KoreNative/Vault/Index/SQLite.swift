@@ -16,6 +16,8 @@ final class SQLite: @unchecked Sendable {
         let code: Int32
         let description: String
         var wasInterrupted: Bool { code == SQLITE_INTERRUPT }
+        /// The file itself is broken, rather than busy or the disk full.
+        var isDamage: Bool { [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xFF) }
     }
 
     /// The row a statement stands on.

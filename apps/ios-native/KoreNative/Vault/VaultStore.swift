@@ -362,6 +362,7 @@ final class VaultStore {
     /// A note left the vault (deleted here, or by sync): its row goes.
     func noteRemovedOnDisk(_ path: String) {
         vault.index?.wrote([path])
+        forgetShapes { $0 == path }
         notes.removeAll { $0.path == path }
         noteTags[path] = nil
         revision += 1
@@ -387,6 +388,7 @@ final class VaultStore {
         let vault = self.vault
         let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
         let prefix = folder + "/"
+        forgetShapes { $0.hasPrefix(prefix) }
         var moved: [NoteSummary] = []
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
@@ -418,6 +420,7 @@ final class VaultStore {
         _ = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
+        forgetShapes { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
         onLocalChange?(nil)
@@ -433,6 +436,7 @@ final class VaultStore {
             next[new] = at
             saveOpens(next)
         }
+        forgetShapes { $0 == old }
         notes.removeAll { $0.path == old }
         noteTags[old] = nil
         // Both halves of the move in one push, so Kore Cloud sees a move.
@@ -536,6 +540,7 @@ final class VaultStore {
             return changed.compactMap { vault.indexed($0) }
         }.value
         let gone = Set(removed).union(changed)
+        forgetShapes(where: gone.contains)
         var next = notes.filter { !gone.contains($0.path) }
         next.append(contentsOf: read.map(\.note))
         next.sort { $0.modified > $1.modified }
@@ -564,6 +569,13 @@ final class VaultStore {
     @ObservationIgnored private var shapes: [String: Int] = [:]
     /// Long notes being read after a save: the next save of one replaces it.
     @ObservationIgnored private var readings: [String: Task<Void, Never>] = [:]
+
+    /// Notes gone from their path, or replaced there: whatever is saved at it
+    /// next is new, and a read still under way is no longer theirs.
+    private func forgetShapes(where gone: (String) -> Bool) {
+        shapes = shapes.filter { !gone($0.key) }
+        for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
+    }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
@@ -594,13 +606,15 @@ final class VaultStore {
     /// list's own precision.
     private func show(_ read: IndexedNote) {
         let path = read.path, shape = read.shape
+        // The Today widget shows more of the day than a row does.
+        if path == vault.todayPath() { WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name) }
         if shapes[path] == shape {
             guard read.kind == .note else { return }
             if let top = notes.first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }
         }
         shapes[path] = shape
         revision += 1
-        // Today's tasks may have changed: the widget redraws from the file.
+        // Its tasks may be today's: the widget redraws from the file.
         WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)
 
         var next = notes

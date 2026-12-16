@@ -19,13 +19,14 @@ struct TasksPage: View {
     @AppStorage("kore.mac.tasksDue") private var dueFilter = "any"
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
-    @State private var listing = Listing()
+    /// Shared by every Tasks page: opening it again draws from the last lists.
+    @MainActor private static let listing = Listing()
 
     /// Every view's groups, worked out once per change of the tasks, the
     /// pins or the filters: the chips' counts grouped all tasks once per
     /// view in every draw.
     private final class Listing {
-        struct Key: Equatable { let tasks: Int, notes: Int, filter: String, priority: String, due: String }
+        struct Key: Equatable { let store: ObjectIdentifier, tasks: Int, notes: Int, filter: String, priority: String, due: String }
         var key: Key?
         var byView: [TaskView: [TaskGroup]] = [:]
         var filtered: [TaskView: [TaskGroup]] = [:]
@@ -33,7 +34,8 @@ struct TasksPage: View {
     }
 
     private var current: Listing {
-        let key = Listing.Key(tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter)
+        let key = Listing.Key(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter)
+        let listing = Self.listing
         if listing.key != key {
             listing.key = key
             let pinned = Set(store.notes.filter(\.pinned).map(\.path))

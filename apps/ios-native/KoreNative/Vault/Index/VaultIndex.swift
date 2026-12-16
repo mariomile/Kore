@@ -13,7 +13,7 @@ import os
 /// background; a question asked before that is done waits for it.
 final class VaultIndex: @unchecked Sendable {
     /// Raise when the tables change: the file starts over.
-    private static let schema = 1
+    private static let schema = 2
     /// Notes read and saved together. An interrupted first read resumes
     /// after the last batch.
     private static let batch = 256
@@ -423,7 +423,7 @@ final class VaultIndex: @unchecked Sendable {
           depth INTEGER NOT NULL);
         CREATE INDEX tasks_note ON tasks(note_path);
         CREATE INDEX tasks_open ON tasks(checked) WHERE checked = 0;
-        CREATE VIRTUAL TABLE search_fts USING fts5(path UNINDEXED, title, body);
+        CREATE VIRTUAL TABLE search_fts USING fts5(title, body);
         CREATE VIEW note_keys AS
           SELECT winner.note_path, winner.key FROM note_claims winner
           WHERE winner.tier = (SELECT min(best.tier) FROM note_claims best WHERE best.key = winner.key)
@@ -460,7 +460,7 @@ final class VaultIndex: @unchecked Sendable {
             .optional(note.day), .int(note.frontmatter.isPrivate ? 1 : 0), .int(note.frontmatter.pin.isPinned ? 1 : 0), .int(file.modified), .int(file.size))
         let properties = note.properties.map { "\($0.key) \($0.value)" }
         let body = ([note.text, assets] + properties).filter { !$0.isEmpty }.joined(separator: "\n")
-        try db.run("INSERT INTO search_fts (rowid, path, title, body) VALUES (?, ?, ?, ?)", .int(db.lastInserted), path, .text(note.title), .text(body))
+        try db.run("INSERT INTO search_fts (rowid, title, body) VALUES (?, ?, ?)", .int(db.lastInserted), .text(note.title), .text(body))
         for claim in note.claims { try db.run("INSERT OR IGNORE INTO note_claims VALUES (?, ?, ?)", path, .text(claim.key), .int(Int64(claim.tier))) }
         for alias in note.aliases { try db.run("INSERT INTO aliases VALUES (?, ?)", path, .text(alias)) }
         for link in note.links {

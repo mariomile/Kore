@@ -53,6 +53,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private var tail: Int?
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
+    /// Kept tabs retain their editing session. Invalidate any queued slice
+    /// when hidden and resume at the same paragraph when shown again.
+    var tailPaused = false {
+        didSet {
+            guard oldValue != tailPaused, tail != nil else { return }
+            tailRun += 1
+            if !tailPaused { scheduleTail(tailRun) }
+        }
+    }
     /// Characters styled at once on a whole-note style, then per slice.
     static let firstChars = 5_000, sliceChars = 3_000
 
@@ -122,6 +131,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         let text = textStorage.string as NSString
+        // A first load without a fence or frontmatter would otherwise take
+        // the local-edit path, styling the entire document synchronously.
+        if delta == text.length, delta > Self.firstChars {
+            textStorage.setAttributes(baseAttributes, range: editedRange)
+            restyleAll(textStorage)
+            return
+        }
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
@@ -186,6 +202,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func scheduleTail(_ run: Int) {
+        guard !tailPaused else { return }
         DispatchQueue.main.async { [weak self] in self?.styleTail(run) }
     }
 
@@ -335,6 +352,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static func fenceRanges(_ text: NSString, from start: Int) -> [NSRange] {
+        guard text.range(of: "```", options: .literal).location != NSNotFound ||
+              text.range(of: "~~~", options: .literal).location != NSNotFound else { return [] }
         var ranges: [NSRange] = []
         var open: Int?
         var i = start
@@ -358,10 +377,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
+        var table = EditorSyntax.TableLayout()
         var i = whole.location
         while i < NSMaxRange(whole) {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
-            styleLine(s, text, line)
+            styleLine(s, text, line, table: &table)
             if zoom?.location == line.location { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
             i = NSMaxRange(line)
@@ -378,7 +398,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// separator row out of sight. The caret's row shows its Markdown; a
     /// table wider than the page keeps its pipes.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
-                                _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+                                _ table: EditorSyntax.TableLayout, active: Bool) {
         let pad = MacTokens.space3
         let p = NSMutableParagraphStyle()
         p.firstLineHeadIndent = pad
@@ -386,9 +406,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -pad
         p.lineHeightMultiple = 1.15
         p.paragraphSpacingBefore = pad + (table.row == 0 ? MacTokens.space2 : 0)
-        p.paragraphSpacing = pad + (table.row == table.rows.count - 1 ? MacTokens.space2 : 0)
+        p.paragraphSpacing = pad + (table.last ? MacTokens.space2 : 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        let row = { (edges: [CGFloat]) in MacTableRow(first: table.row == 0, last: table.row == table.rows.count - 1, edges: edges) }
+        let row = { (edges: [CGFloat]) in MacTableRow(first: table.row == 0, last: table.last, edges: edges) }
         s.addAttribute(.macTable, value: row([]), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
@@ -411,23 +431,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: at(NSRange(location: $0, length: 1))) } }
         guard !active else { muted(); return }
 
-        // Every column as wide as its widest cell, the room left shared out
-        // in proportion, so the grid spans the column as Tauri's does.
-        var widths: [CGFloat] = []
-        for (index, range) in table.rows.enumerated() where index != 1 {
-            let rowText = text.substring(with: range).trimmingCharacters(in: .newlines)
-            for (column, cell) in EditorSyntax.tableCells(rowText).cells.enumerated() {
-                let width = cellWidth((rowText as NSString).substring(with: cell), header: index == 0)
-                if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
-            }
-        }
-        let natural = widths.reduce(0, +)
-        let room = columnWidth - 2 * pad * CGFloat(widths.count)
-        guard natural > 0, natural <= room else { muted(); return }
-        widths = widths.map { $0 + (room - natural) * $0 / natural }
-        var edges: [CGFloat] = [0]
-        for width in widths { edges.append(edges[edges.count - 1] + width + 2 * pad) }
-        s.addAttribute(.macTable, value: row(edges), range: line)
+        guard !table.edges.isEmpty else { muted(); return }
+        s.addAttribute(.macTable, value: row(table.edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -441,8 +446,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < widths.count else { continue }
-            let room = widths[column] - cellWidth(raw, header: table.row == 0) + 2 * pad
+            guard column < cells.count - 1, column < table.cellWidths.count else { continue }
+            let room = table.widths[column] - table.cellWidths[column] + 2 * pad
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
@@ -610,7 +615,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         line.length > 0 && NSMaxRange(line) <= currentText.length && currentText.character(at: NSMaxRange(line) - 1) == 10
     }
 
-    private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+    private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, table: inout EditorSyntax.TableLayout) {
         currentText = text
         let active = isActive(line)
         let content = Self.trimmingNewline(line, text)
@@ -679,7 +684,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // A GFM table: one grid, its columns lined up.
-        if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"), let table = EditorSyntax.table(text, line) {
+        if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"),
+           table.advance(text, line, active: active, width: columnWidth, pad: MacTokens.space3, measure: cellWidth) {
             styleTableLine(s, text, content, line, table, active: active)
             return
         }

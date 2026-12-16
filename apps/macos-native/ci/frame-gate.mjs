@@ -17,19 +17,36 @@ const frame = 1000 / 120
 // not the machine it got.
 const measured = metrics['runner.reference']?.median
 const scale = reference && measured ? measured / reference : 1
-if (measured) console.log(`runner reference ${measured.toFixed(1)} ms${reference ? ` (ceilings set at ${reference} ms: x${scale.toFixed(2)})` : ', no reference set yet: ceilings as written'}\n`)
+if (measured)
+  console.log(
+    `runner reference ${measured.toFixed(1)} ms${reference ? ` (ceilings set at ${reference} ms: x${scale.toFixed(2)})` : ', no reference set yet: ceilings as written'}\n`,
+  )
 
-const names = [...new Set(Object.keys(metrics).filter((k) => k.startsWith('action.')).map((k) => k.slice(7)))].sort()
+const names = [
+  ...new Set(
+    Object.keys(metrics)
+      .filter((k) => k.startsWith('action.'))
+      .map((k) => k.slice(7)),
+  ),
+].sort()
 const fmt = (v) => (v === undefined ? '' : v.toFixed(1))
 const rows = [['action', 'to frame ms', 'longest turn ms (median)', 'p95', 'ceiling', '']]
 let failed = 0
 for (const name of names) {
   const action = metrics[`action.${name}`]
   const turn = metrics[`turn.${name}`]
-  const ceiling = budgets[`turn.${name}`] === undefined ? undefined : budgets[`turn.${name}`] * scale
+  const ceiling =
+    budgets[`turn.${name}`] === undefined ? undefined : budgets[`turn.${name}`] * scale
   const over = ceiling !== undefined && turn.median > ceiling
   if (over) failed++
-  rows.push([name, fmt(action?.median), fmt(turn?.median), fmt(turn?.p95), fmt(ceiling), over ? 'OVER' : turn.median <= frame ? 'in one frame' : ''])
+  rows.push([
+    name,
+    fmt(action?.median),
+    fmt(turn?.median),
+    fmt(turn?.p95),
+    fmt(ceiling),
+    over ? 'OVER' : turn.median <= frame ? 'in one frame' : '',
+  ])
 }
 for (let [key, ceiling] of Object.entries(budgets)) {
   if (key.startsWith('turn.')) continue

@@ -148,6 +148,52 @@ enum EditorSyntax {
         return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), rows, row)
     }
 
+    private static let lookBehind = 400
+
+    /// Local to one forward styling pass. Reuse the column and cell widths
+    /// until we leave the table. The next edit or resize starts a fresh pass.
+    struct TableLayout {
+        private var rows: [NSRange] = []
+        private var measurements: [[CGFloat]] = []
+        private(set) var row = 0
+        private(set) var widths: [CGFloat] = []
+        private(set) var edges: [CGFloat] = []
+        var last: Bool { row == rows.count - 1 }
+        var cellWidths: [CGFloat] { measurements[row] }
+
+        mutating func advance(_ text: NSString, _ line: NSRange, active: Bool, width: CGFloat,
+                              pad: CGFloat, measure: (String, Bool) -> CGFloat) -> Bool {
+            if row + 1 < rows.count, row < EditorSyntax.lookBehind, rows[row + 1].location == line.location {
+                row += 1
+            } else {
+                guard let table = EditorSyntax.table(text, line) else { return false }
+                self = TableLayout()
+                rows = table.rows
+                row = table.row
+            }
+            // A caret-only restyle needs no grid. The first displayed row
+            // measures even the active row, since it can be the widest.
+            guard !active, row != 1, measurements.isEmpty else { return true }
+            for (index, range) in rows.enumerated() {
+                if index == 1 { measurements.append([]); continue }
+                let raw = text.substring(with: range).trimmingCharacters(in: .newlines)
+                let ns = raw as NSString
+                let cells = EditorSyntax.tableCells(raw).cells.map { measure(ns.substring(with: $0), index == 0) }
+                measurements.append(cells)
+                for (column, size) in cells.enumerated() {
+                    if column < widths.count { widths[column] = max(widths[column], size) } else { widths.append(size) }
+                }
+            }
+            let natural = widths.reduce(0, +)
+            let room = width - 2 * pad * CGFloat(widths.count)
+            guard natural > 0, natural <= room else { return true }
+            widths = widths.map { $0 + (room - natural) * $0 / natural }
+            edges = [0]
+            for size in widths { edges.append(edges[edges.count - 1] + size + 2 * pad) }
+            return true
+        }
+    }
+
     /// A table row's cells, between its pipes (an escaped `\|` stays in
     /// its cell), from the start of the row; the pipes' offsets too.
     static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) {
@@ -176,7 +222,7 @@ enum EditorSyntax {
         let own = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
         guard isPart(text.substring(with: own)) else { return nil }
         var first = own, last = own, steps = 0
-        while first.location > 0, steps < 400 {
+        while first.location > 0, steps < lookBehind {
             let previous = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
             guard isPart(text.substring(with: previous)) else { break }
             first = previous

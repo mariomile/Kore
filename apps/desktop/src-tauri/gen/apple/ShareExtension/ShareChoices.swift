@@ -255,7 +255,7 @@ extension ShareTargets {
 
     /// How many folders sit right under `path`.
     func subfolderCount(of path: String) -> Int {
-        folders.reduce(0) { $0 + (Self.parent(of: $1.path) == path && !$1.path.isEmpty ? 1 : 0) }
+        folders.filter { !$0.path.isEmpty && Self.parent(of: $0.path) == path }.count
     }
 
     /// How many notes sit in `path` and under it (0 for a folder the list does not know).
@@ -284,17 +284,18 @@ extension ShareTargets {
             } else {
                 fit = 3
             }
-            let depth = folder.path.split(separator: "/").count
-            return (Self.isInsideSetAside(folder.path) ? 1000 : 0) + fit * 100 + min(depth, 99)
+            let depth: Int = min(folder.path.split(separator: "/").count, 99)
+            let setAside: Int = Self.isInsideSetAside(folder.path) ? 1000 : 0
+            return setAside + fit * 100 + depth
         }
-        return folders
-            .filter { folder in
-                !folder.path.isEmpty && words.allSatisfy { folder.path.range(of: $0, options: options) != nil }
-            }
-            .map { (folder: $0, score: score($0)) }
-            .sorted { $0.score < $1.score || ($0.score == $1.score && $0.folder.path < $1.folder.path) }
-            .prefix(limit)
-            .map(\.folder)
+        let matches: [Folder] = folders.filter { folder in
+            !folder.path.isEmpty && words.allSatisfy { folder.path.range(of: $0, options: options) != nil }
+        }
+        let scored: [(folder: Folder, score: Int)] = matches.map { (folder: $0, score: score($0)) }
+        let ranked = scored.sorted { first, second in
+            first.score != second.score ? first.score < second.score : first.folder.path < second.folder.path
+        }
+        return ranked.prefix(limit).map { $0.folder }
     }
 }
 

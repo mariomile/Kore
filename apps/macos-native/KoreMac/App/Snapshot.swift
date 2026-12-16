@@ -346,6 +346,20 @@ extension MacSession {
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
         }
+        // Mario's own look (2026-12-16): glass on Midnight, Types and
+        // Folders closed: the ground under the sidebar against the page card.
+        let shelves = ["kore.mac.shelf.Types", "kore.mac.shelf.Folders"]
+        shelves.forEach { UserDefaults.standard.set(false, forKey: $0) }
+        UserDefaults.standard.set(KoreTheme.midnight.rawValue, forKey: MacAppearance.themeKey)
+        MacAppearance.applyTheme()
+        go(.allNotes)
+        try? await Task.sleep(for: .milliseconds(400))
+        go(.today)
+        try? await Task.sleep(for: .milliseconds(1500))
+        if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-midnight-today.png")) }
+        shelves.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        UserDefaults.standard.removeObject(forKey: MacAppearance.themeKey)
+        MacAppearance.applyTheme()
         UserDefaults.standard.set(false, forKey: MacGlass.key)
         backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }

@@ -1,14 +1,10 @@
-// Regenerates graph-path-classification.json, the corpus pinned by BOTH
-// classifiers (crates/graph-paths and packages/core/src/graph/paths.ts).
+// Regenerates graph-path-classification.json for Rust, TypeScript and Swift.
 //
 //   node fixtures/gen-path-classification.mjs
 //
-// The `expected` function below is a third, deliberately naive expression of
-// the policy — the spec the two production classifiers must agree with. A
-// hand-picked seed list keeps the regression cases readable; the generated
-// matrix sweeps the mutations no one thinks to hand-pick (case variants,
-// Unicode confusables, separator garbage) so the corpus can't silently
-// under-cover what the implementations differ on.
+// The generator describes the policy independently of the classifiers.
+// Hand-picked seeds cover regressions. The matrix adds case variants,
+// Unicode confusables and malformed separators.
 
 // The one Markdown that is not a note: an asset's description (Plan 20),
 // written beside the asset under `assets/`.
@@ -196,11 +192,21 @@ for (const dir of DIRS) {
   }
 }
 
-const rows = [...paths].map((path) => ({ path, kind: expected(path) }))
+// Swift already follows #984. This branch's Rust and TypeScript still
+// reserve both trees. Keep the same cases for all three until they converge.
+const rows = [...paths].map((path) => {
+  const kind = expected(path)
+  const root = asciiLower(path.split('/')[0])
+  if (kind === 'note' && (root === 'assets' || root === 'audio-memos')) {
+    return { path, kind: null, swiftKind: kind }
+  }
+  return { path, kind }
+})
 const json = `[\n${rows
-  .map((row) => `  ${JSON.stringify(row.path)}`)
-  .map((p, i) => `{ "path": ${p.trim()}, "kind": ${JSON.stringify(rows[i].kind)} }`)
-  .map((line) => `  ${line}`)
+  .map(({ path, kind, swiftKind }) => {
+    const swift = swiftKind ? `, "swiftKind": ${JSON.stringify(swiftKind)}` : ''
+    return `  { "path": ${JSON.stringify(path)}, "kind": ${JSON.stringify(kind)}${swift} }`
+  })
   .join(',\n')}\n]\n`
 
 const { writeFileSync } = await import('node:fs')

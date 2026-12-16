@@ -337,9 +337,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
-        if !embedded, let fragment = MacSession.current?.takeLinkFragment(for: path) {
+        if !embedded, let fragment = MainActor.assumeIsolated({ MacSession.current?.takeLinkFragment(for: path) }) {
             // After the first layout, so the line has a place to scroll to.
-            DispatchQueue.main.async { [weak self] in self?.land(on: fragment) }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.land(on: fragment) } }
         }
     }
 

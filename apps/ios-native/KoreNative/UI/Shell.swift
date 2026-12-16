@@ -207,18 +207,9 @@ struct KoreTabBar: View {
     }
 }
 
-/// A round button that gives a little under the finger.
-struct PressScaleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
-    }
-}
-
 /// Quick capture, as Kore's capture drawer: New opens on a text field with
 /// the keyboard up. Type, pick where it goes (today's daily by default, a
-/// task, or a new note titled by the line), send. With nothing typed, Daily,
+/// task, or a new note titled by the line, in any folder), send. With nothing typed, Daily,
 /// Task and Note open their screens and the mic records a memo.
 struct CaptureSheet: View {
     enum Destination { case daily, task, note }
@@ -235,6 +226,8 @@ struct CaptureSheet: View {
     @State private var destination = Destination.daily
     @State private var recording = false
     @State private var error: String?
+    @State private var folder = FolderChoice()
+    @State private var choosingFolder = false
     @FocusState private var focused: Bool
 
     /// Kore's foldQuickCaptureText: one line, trimmed.
@@ -265,6 +258,11 @@ struct CaptureSheet: View {
                     .accessibilityLabel("Capture")
                 if let error {
                     Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                }
+                if destination == .note {
+                    KorePill(title: FolderTree.breadcrumb(folder.folder), icon: "Folder") { choosingFolder = true }
+                        .accessibilityLabel("Folder, \(FolderTree.breadcrumb(folder.folder))")
+                        .accessibilityIdentifier("capture-folder")
                 }
                 HStack(spacing: 6) {
                     chip("Daily", icon: "NoteEdit", .daily)
@@ -309,7 +307,15 @@ struct CaptureSheet: View {
         }
         // Siri, the widget or a quick action asked while the sheet was already open.
         .onChange(of: IntentInbox.shared.record) { startRecordingIfAsked() }
-        .koreFittedDetent(recording ? 250 : 150)
+        .sheet(isPresented: $choosingFolder) {
+            NavigationStack(path: $folder.pages) {
+                FolderPage(choice: folder, title: $text, done: { choosingFolder = false })
+                    .folderPages(folder, title: $text, done: { choosingFolder = false })
+            }
+            .task { await folder.load(store.vault) }
+        }
+        .onChange(of: choosingFolder) { if !choosingFolder { folder.pages = []; focused = true } }
+        .koreFittedDetent(recording ? 250 : destination == .note ? 150 + KoreLayout.target + Tokens.space2 : 150)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -372,7 +378,8 @@ struct CaptureSheet: View {
         guard !line.isEmpty else { openScreen(destination); return }
         do {
             if destination == .note {
-                let path = try store.vault.createNote(named: line)
+                let path = try store.vault.createNote(named: line, in: folder.folder)
+                RecentFolders().remember(folder.folder)
                 wrote(path)
                 Haptics.notify(.success)
                 dismiss()

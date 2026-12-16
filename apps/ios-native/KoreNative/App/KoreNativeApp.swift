@@ -22,6 +22,7 @@ struct KoreNativeApp: App {
     /// What's new, opened from that toast (`since`: the version before the update).
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
+    @State private var fillingSourceNotes = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -368,6 +369,7 @@ struct KoreNativeApp: App {
                     ConnectorSync.shared.pass()
                     // Memos recorded offline, or by the Mac, finish on the next foreground.
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
+                    fillSourceNotes()
                 } else if phase == .background {
                     cloud.suspend()
                     github.suspend()
@@ -389,6 +391,7 @@ struct KoreNativeApp: App {
             .onChange(of: tasksPath.count) { bar.show() }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
+                fillSourceNotes()
                 if inbox.newNote { openNewNote() }
                 if inbox.captureTask || inbox.record { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
@@ -447,6 +450,22 @@ struct KoreNativeApp: App {
     private func indexMeanings() {
         let notes = store.notes, root = store.vault.root
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(notes, root: root) }
+    }
+
+    /// What was shared into a folder gets its whole content, read here: the
+    /// share sheet saved the link alone rather than wait on the network.
+    private func fillSourceNotes() {
+        guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
+        fillingSourceNotes = true
+        let vault = store.vault
+        Task {
+            await Task.detached(priority: .utility) {
+                await pending.fill(in: vault) { path in
+                    await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+                }
+            }.value
+            fillingSourceNotes = false
+        }
     }
 
     /// The Chat button's long-press menu: the six latest chats.

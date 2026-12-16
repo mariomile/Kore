@@ -77,6 +77,10 @@ private struct Reader {
     private let text: [UInt16]
     private var pos = 0
     private var anchors: [String: FrontmatterNode] = [:]
+    /// Collections open around `pos`. A block nested past the limit is a
+    /// mistake like any other, not a full stack.
+    private var depth = 0
+    private static let maxDepth = 100
 
     init(_ source: String) { text = Array(source.utf16) }
 
@@ -150,6 +154,9 @@ private struct Reader {
 
     /// A value that starts on a line of its own, indented past `parent`.
     private mutating func block(parent: Int) throws -> FrontmatterNode {
+        depth += 1
+        defer { depth -= 1 }
+        if depth > Self.maxDepth { throw Invalid() }
         let column = column(pos)
         if next == 45, isGap(pos + 1) { return try sequence(column) }
         if keyEnd(pos) != nil { return try mapping(column) }
@@ -616,6 +623,9 @@ private struct Reader {
     // MARK: Flow collections
 
     private mutating func flow(parent: Int) throws -> FrontmatterNode {
+        depth += 1
+        defer { depth -= 1 }
+        if depth > Self.maxDepth { throw Invalid() }
         let isList = next == 91
         let close: UInt16 = isList ? 93 : 125
         pos += 1

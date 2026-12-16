@@ -24,25 +24,32 @@ final class VaultIndex: @unchecked Sendable {
     /// sheet, which cannot reach this app's files and read the vault's own.
     static func shared(for root: URL) -> VaultIndex? {
         guard Bundle.main.bundleURL.pathExtension != "appex" else { return nil }
-        let root = root.standardizedFileURL
+        let place = place(root)
         return open.withLock { known in
-            if let index = known[root.path] { return index }
+            if let index = known[place] { return index }
             let index = VaultIndex(root: root, file: file(for: root))
-            known[root.path] = index
+            known[place] = index
             return index
         }
     }
 
     /// Deletes what was kept of a vault that left this device.
     static func forget(_ root: URL) {
-        let root = root.standardizedFileURL
-        open.withLock { $0[root.path] = nil }
+        open.withLock { $0[place(root)] = nil }
         delete(file(for: root))
+    }
+
+    /// One spelling for a path: iOS hands out its folders both with and
+    /// without `/private`, and Foundation drops it only from files that exist,
+    /// so a file just deleted would look like one of another vault.
+    private static func place(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix("/private/var/") || path.hasPrefix("/private/tmp/") ? String(path.dropFirst("/private".count)) : path
     }
 
     /// Named after the vault's place, without the container id iOS changes.
     private static func file(for root: URL) -> URL {
-        let place = root.path.replacingOccurrences(
+        let place = place(root).replacingOccurrences(
             of: "/Containers/(Data/Application|Shared/AppGroup)/[^/]+", with: "/$1", options: .regularExpression)
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in place.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
@@ -64,11 +71,15 @@ final class VaultIndex: @unchecked Sendable {
     private struct State {
         var reader: SQLite?
         var searcher: SQLite?
+        /// The main thread's own: it never takes turns with a long question.
+        var glancer: SQLite?
         /// Files written since they were last read.
         var pending: Set<String> = []
         /// The whole folder has to be looked at: at first, and after a
         /// change that names no single note.
         var needsListing = true
+        /// Many notes are being read: what is saved so far can be searched.
+        var isReading = false
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
@@ -79,9 +90,9 @@ final class VaultIndex: @unchecked Sendable {
     init(root: URL, file: URL) {
         self.root = root
         self.file = file
-        let prefix = root.path + "/"
+        let prefix = Self.place(root) + "/"
         let observer = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: nil) { [weak self] note in
-            guard let path = (note.object as? URL)?.standardizedFileURL.path, path.hasPrefix(prefix) else { return }
+            guard let path = (note.object as? URL).map(Self.place), path.hasPrefix(prefix) else { return }
             self?.wrote([String(path.dropFirst(prefix.count))])
         }
         state.withLockUnchecked { $0.observer = observer }
@@ -93,16 +104,25 @@ final class VaultIndex: @unchecked Sendable {
 
     /// Files at `paths` were written, moved or removed: read them again.
     func wrote(_ paths: [String]) {
+        let files = paths.map(\.precomposedStringWithCanonicalMapping)
+        let isListing = files.contains(where: changesMany)
         let wakes = state.withLockUnchecked { state in
             let wasCurrent = state.isCurrent
-            for path in paths.map({ $0.precomposedStringWithCanonicalMapping }) {
-                if VaultPath.isNote(path) || Self.describedAsset(path) != nil { state.pending.insert(path) }
-                // The vault's settings, or a folder.
-                else if path == ".kore.json" || path.hasPrefix(".obsidian/") || (path as NSString).pathExtension.isEmpty { state.needsListing = true }
-            }
+            state.pending.formUnion(files.filter(Self.isRead))
+            if isListing { state.needsListing = true }
             return wasCurrent && !state.isCurrent
         }
         if wakes { queue.async { self.catchUp() } }
+    }
+
+    private static func isRead(_ path: String) -> Bool { VaultPath.isNote(path) || describedAsset(path) != nil }
+
+    /// The vault's settings, a folder, or something gone that may have been one.
+    private func changesMany(_ path: String) -> Bool {
+        if Self.isRead(path) { return false }
+        if path == ".kore.json" || path.hasPrefix(".obsidian/") { return true }
+        var isFolder: ObjCBool = false
+        return !FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isFolder) || isFolder.boolValue
     }
 
     /// The asset a description file beside it speaks of.
@@ -147,10 +167,18 @@ final class VaultIndex: @unchecked Sendable {
             let db = try opened()
             if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
         } catch {
+            if (error as? SQLite.Failure)?.isDamage == true { startOver() }
             // The next question tries again.
             state.withLockUnchecked { $0.needsListing = true }
             print("[kore-native] index_failed \(error)")
         }
+    }
+
+    /// Drops the file: the notes hold everything in it. On `queue`.
+    private func startOver() {
+        writer = nil
+        state.withLockUnchecked { ($0.reader, $0.searcher, $0.glancer, $0.needsListing) = (nil, nil, nil, true) }
+        Self.delete(file)
     }
 
     private struct Unreadable: Error {}
@@ -204,6 +232,8 @@ final class VaultIndex: @unchecked Sendable {
 
         // Newest first: what is likely asked for is there soonest.
         changed.sort { $0.modified > $1.modified }
+        state.withLockUnchecked { $0.isReading = changed.count > Self.batch }
+        defer { state.withLockUnchecked { $0.isReading = false } }
         try read(changed, into: db, layout: layout, of: notes.count, progress: progress)
         if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
     }
@@ -325,13 +355,13 @@ final class VaultIndex: @unchecked Sendable {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
-        do { writer = try create() } catch {
-            // Another schema, or a damaged file: the notes hold everything in it.
-            state.withLockUnchecked { ($0.reader, $0.searcher) = (nil, nil) }
-            Self.delete(file)
-            writer = try create()
+        let db: SQLite
+        do { db = try create() } catch where error is OtherSchema || (error as? SQLite.Failure)?.isDamage == true {
+            startOver()
+            db = try create()
         }
-        return writer!
+        writer = db
+        return db
     }
 
     private struct OtherSchema: Error {}
@@ -365,8 +395,7 @@ final class VaultIndex: @unchecked Sendable {
         CREATE TABLE aliases (note_path TEXT NOT NULL, alias TEXT NOT NULL);
         CREATE INDEX aliases_note ON aliases(note_path);
         CREATE TABLE links (
-          source_path TEXT NOT NULL, kind TEXT NOT NULL, target_raw TEXT NOT NULL, target_key TEXT NOT NULL, target_path_key TEXT,
-          alias TEXT, relation TEXT, pos_from INTEGER NOT NULL, pos_to INTEGER NOT NULL);
+          source_path TEXT NOT NULL, kind TEXT NOT NULL, target_key TEXT NOT NULL, target_path_key TEXT, pos_from INTEGER NOT NULL);
         CREATE INDEX links_source ON links(source_path);
         CREATE INDEX links_target ON links(target_key);
         CREATE INDEX links_target_path ON links(target_path_key) WHERE target_path_key IS NOT NULL;
@@ -424,8 +453,8 @@ final class VaultIndex: @unchecked Sendable {
         for claim in note.claims { try db.run("INSERT OR IGNORE INTO note_claims VALUES (?, ?, ?)", path, .text(claim.key), .int(Int64(claim.tier))) }
         for alias in note.aliases { try db.run("INSERT INTO aliases VALUES (?, ?)", path, .text(alias)) }
         for link in note.links {
-            try db.run("INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", path, .text(link.isWiki ? "wiki" : "markdown"), .text(link.target), .text(link.key),
-                       .optional(link.pathKey), .optional(link.alias), .optional(link.relation), .int(Int64(link.from)), .int(Int64(link.to)))
+            try db.run("INSERT INTO links VALUES (?, ?, ?, ?, ?)", path, .text(link.isWiki ? "wiki" : "markdown"), .text(link.key),
+                       .optional(link.pathKey), .int(Int64(link.from)))
         }
         for tag in note.tags { try db.run("INSERT INTO tags VALUES (?, ?, ?, ?)", path, .text(tag.name), .text(tag.key), .int(tag.isMember ? 1 : 0)) }
         for property in note.properties { try db.run("INSERT INTO note_properties VALUES (?, ?, ?, ?)", path, .text(property.key), .text(property.value), .text(property.kind)) }
@@ -441,26 +470,45 @@ final class VaultIndex: @unchecked Sendable {
     /// Rows of the index once it is current; none when it cannot be read.
     func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
         settle()
-        return rowsNow(sql, values, read)
+        return ask(\.reader, sql, values, read)
     }
 
     /// Rows as the index stands, without waiting for writes under way: for
     /// the main thread.
     func rowsNow<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
+        ask(\.glancer, sql, values, read)
+    }
+
+    private func ask<T>(_ which: WritableKeyPath<State, SQLite?>, _ sql: String, _ values: [SQLite.Value], _ read: (SQLite.Row) -> T) -> [T] {
         do {
-            return try connection(\.reader)?.rows(sql, values, read) ?? []
+            return try connection(which)?.rows(sql, values, read) ?? []
         } catch {
+            repair(after: error)
             print("[kore-native] index_query_failed \(error)")
             return []
         }
     }
 
+    /// A damaged file is made again in the background.
+    private func repair(after error: Error) {
+        guard (error as? SQLite.Failure)?.isDamage == true else { return }
+        queue.async {
+            self.startOver()
+            self.catchUp()
+        }
+    }
+
     /// Runs a search on a connection of its own, so `cancelSearch` stops that
-    /// and nothing else. Nil when it was stopped.
+    /// and nothing else. Nil when it was stopped. While many notes are being
+    /// read it answers from those saved so far, newest first.
     func search<T>(_ ask: (SQLite) throws -> T) throws -> T? {
-        settle()
+        if !state.withLockUnchecked({ $0.isReading }) { settle() }
         guard let searcher = try connection(\.searcher) else { throw Unreadable() }
-        do { return try ask(searcher) } catch let failure as SQLite.Failure where failure.wasInterrupted { return nil }
+        do { return try ask(searcher) } catch {
+            if (error as? SQLite.Failure)?.wasInterrupted == true { return nil }
+            repair(after: error)
+            throw error
+        }
     }
 
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }

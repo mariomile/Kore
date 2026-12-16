@@ -158,7 +158,7 @@ struct IndexedNote {
         var attachments: [String] = []
         for file in [frontmatter.coverAttachment].compactMap({ $0 }) + reader.attachments where !attachments.contains(file) { attachments.append(file) }
         self.attachments = attachments
-        tasks = reader.tasks(links: wiki)
+        tasks = reader.tasks()
         properties = frontmatter.properties
         text = reader.text
         preview = reader.preview

@@ -161,7 +161,7 @@ extension MacSession {
             }
             // Dialogs: the same card, from any page (type editor, shortcuts).
             if let window {
-                editingType = TypeEditing(tag: "project")
+                editingType = EditingType(tag: "project")
                 try? await Task.sleep(for: .milliseconds(60))
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-dialog-open-60.png"))
                 try? await Task.sleep(for: .milliseconds(900))

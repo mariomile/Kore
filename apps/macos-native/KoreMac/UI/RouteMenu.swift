@@ -12,7 +12,7 @@ struct RouteMenu: ViewModifier {
         content.contextMenu {
             Button("Open in New Tab") { session.newTab(route) }
             if case .type(let key) = route {
-                Button("Edit Type…") { session.editingType = TypeEditing(tag: key) }
+                Button("Edit Type…") { session.editingType = EditingType(tag: key) }
             }
             RouteFileItems(route: route)
         }

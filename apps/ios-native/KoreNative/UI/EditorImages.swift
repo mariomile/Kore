@@ -32,6 +32,7 @@ final class EditorImages {
     /// each fills: drawing one gets the next ones ready.
     private var order: [(source: String, room: CGSize)] = []
     private var redrawing = false
+    private var namesObserver: NSObjectProtocol?
 
     /// Decoded pictures, shared by every note, so a day swiped back to, or
     /// one waiting beside the screen, has them at once.
@@ -48,11 +49,15 @@ final class EditorImages {
         self.vault = vault
         self.folder = folder
         // A file found once the vault's names are listed: show it.
-        NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
+        namesObserver = NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.missing.isEmpty else { return }
             self.missing.removeAll()
             self.onChange?()
         }
+    }
+
+    deinit {
+        if let namesObserver { NotificationCenter.default.removeObserver(namesObserver) }
     }
 
     static func isWeb(_ source: String) -> Bool {

@@ -73,7 +73,7 @@ final class LinkPreviews {
             return await fetch(target)
         }
         if let id = xPostID(url) { return await fetchPost(id) }
-        if EmbedSyntax.youtubeId(url.absoluteString) != nil { return await fetchVideo(url) }
+        if LinkIDs.youtube(url.absoluteString) != nil { return await fetchVideo(url) }
         // A LinkedIn feed link goes to the sign-in wall; its embed page is public.
         let url = linkedInEmbed(url) ?? url
         guard var preview = await fetchPage(url) else { return nil }
@@ -118,8 +118,7 @@ final class LinkPreviews {
 
     /// LinkedIn, including its `lnkd.in` short links (Kore's isLinkedInUrl).
     static func isLinkedIn(_ url: URL) -> Bool {
-        let host = url.host?.lowercased() ?? ""
-        return host == "linkedin.com" || host.hasSuffix(".linkedin.com") || host == "lnkd.in"
+        LinkIDs.isLinkedIn(url)
     }
 
     /// The public embed page for a `/feed/update/urn:li:…` link.
@@ -162,7 +161,7 @@ final class LinkPreviews {
     }
 
     /// The post id an X (or twitter.com) status link addresses.
-    static func xPostID(_ url: URL) -> String? { LinkLooks.xPostID(url) }
+    static func xPostID(_ url: URL) -> String? { LinkIDs.xPost(url) }
 
     /// The page's touch icon or favicon, else the site's `/favicon.ico`.
     static func icon(_ html: String, url: URL) -> String? {
@@ -248,10 +247,15 @@ final class LinkPreviews {
                            imageURL: json["thumbnail_url"] as? String, handle: json["author_name"] as? String, avatarURL: nil, fetched: Date())
     }
 
-    private static func fetchPost(_ id: String) async -> LinkPreview? {
-        // The widget's own token derivation from the id, as Tauri's xSyndicationUrl.
+    /// Where X's own embeds read a post: the widget's token derived from the
+    /// id, as Tauri's xSyndicationUrl.
+    static func postURL(_ id: String) -> URL? {
         let token = base36((Double(id) ?? 0) / 1e15 * Double.pi).replacingOccurrences(of: #"0+|\."#, with: "", options: .regularExpression)
-        guard let url = URL(string: "https://cdn.syndication.twimg.com/tweet-result?id=\(id)&lang=en&token=\(token)"),
+        return URL(string: "https://cdn.syndication.twimg.com/tweet-result?id=\(id)&lang=en&token=\(token)")
+    }
+
+    private static func fetchPost(_ id: String) async -> LinkPreview? {
+        guard let url = postURL(id),
               let (data, _) = try? await URLSession.shared.data(from: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let text = json["text"] as? String, let user = json["user"] as? [String: Any],

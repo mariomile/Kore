@@ -43,13 +43,7 @@ enum LinkLooks {
     }
 
     /// The post id an X (or twitter.com) status link addresses.
-    static func xPostID(_ url: URL) -> String? {
-        guard let host = url.host?.lowercased(), ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].contains(host) else { return nil }
-        let path = url.path as NSString
-        guard let m = try! NSRegularExpression(pattern: #"^/(?:\w{1,15}|i(?:/web)?)/status(?:es)?/(\d{1,20})(?:/|$)"#)
-            .firstMatch(in: url.path, range: NSRange(location: 0, length: path.length)) else { return nil }
-        return path.substring(with: m.range(at: 1))
-    }
+    static func xPostID(_ url: URL) -> String? { LinkIDs.xPost(url) }
 
     /// `![](url)` of a video or a post, alone on its line, with the snapshot
     /// comment Tauri writes right after it (`<!-- {"snapshot":…} -->`).

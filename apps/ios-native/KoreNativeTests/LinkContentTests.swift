@@ -1,0 +1,118 @@
+import XCTest
+@testable import Kore_Native
+
+/// What is read behind a shared link: an article out of its page, captions
+/// into paragraphs, a post out of X's answer. Synthetic pages, no network.
+final class LinkContentTests: XCTestCase {
+    private let words = String(repeating: "General methods win in the end. ", count: 10)
+
+    private func article(_ html: String) throws -> ArticleText? {
+        ArticleText(html: Data(html.utf8), charset: "utf-8", url: try XCTUnwrap(URL(string: "https://example.com/posts/one")))
+    }
+
+    func testArticleWithoutThePageAroundIt() throws {
+        let page = try XCTUnwrap(article("""
+        <html><head><title>The lesson | Blog</title><meta property="og:title" content="The lesson">
+        <meta name="author" content="Rich Sutton"><meta property="article:published_time" content="2019-03-13T08:00:00Z"></head>
+        <body><nav><a href="/">Home</a></nav><article><h1>The lesson</h1><p>\(words)</p>
+        <h2>Two &amp; more</h2><p>A <strong>bold</strong> <a href="/next">link</a>, <code>a*b</code> and 2*3.</p>
+        <ul><li>One<ul><li>Inner</li></ul></li><li>Two<br></li><li> </li></ul><pre><code class="language-swift">let a = 1
+        </code></pre><blockquote><p>Said</p></blockquote><img src="pic one.png" alt="A pic">
+        <table><tr><th>A</th><th>B</th></tr><tr><td>1|2</td></tr></table>
+        <script>alert(1)</script><aside>Subscribe</aside></article><footer>Terms</footer></body></html>
+        """))
+        XCTAssertEqual(page.author, "Rich Sutton")
+        XCTAssertEqual(page.published, "2019-03-13T08:00:00Z")
+        XCTAssertEqual(page.markdown, """
+        \(words.trimmingCharacters(in: .whitespaces))
+
+        ## Two & more
+
+        A **bold** [link](https://example.com/next), `a*b` and 2\\*3.
+
+        - One
+          - Inner
+        - Two
+
+        ```swift
+        let a = 1
+        ```
+
+        > Said
+
+        ![A pic](https://example.com/posts/pic%20one.png)
+
+        | A | B |
+        | --- | --- |
+        | 1\\|2 |  |
+        """)
+    }
+
+    func testBylineFromJSONLD() throws {
+        let page = try XCTUnwrap(article("""
+        <html><head><meta property="article:author" content="https://facebook.com/someone"><script type="application/ld+json">
+        {"@graph":[{"@type":"WebSite"},{"@type":"Article","datePublished":"2026-01-02","author":[{"name":"Ann"},{"name":"Bo"}]}]}</script></head>
+        <body><main><p>\(words)</p></main></body></html>
+        """))
+        XCTAssertEqual(page.author, "Ann, Bo")
+        XCTAssertEqual(page.published, "2026-01-02")
+    }
+
+    func testAWallIsNotAnArticle() throws {
+        XCTAssertNil(try article("<html><body><p>Enable JavaScript to continue.</p></body></html>"))
+    }
+
+    func testLongTextIsCutAtAParagraph() {
+        let paragraph = String(repeating: "a", count: 150_000)
+        XCTAssertEqual(LinkContent.bounded(paragraph + "\n\n" + paragraph), paragraph + "\n\n*Text cut at 200000 characters.*")
+        XCTAssertEqual(LinkContent.bounded("short"), "short")
+    }
+
+    // MARK: Captions
+
+    func testCaptionsAreOneParagraphPerMinute() {
+        let xml = #"<transcript><text start="0.5" dur="2">Don&amp;#39;t</text><text start="30">go &amp;amp; stop</text><text start="61">Later</text><text start="3700"> </text><text start="3725">End</text></transcript>"#
+        XCTAssertEqual(Captions.markdown(Captions.lines(Data(xml.utf8))), "[0:00] Don't go & stop\n\n[1:01] Later\n\n[1:02:05] End")
+        XCTAssertEqual(Captions.lines(Data(#"<timedtext><body><p t="1500" d="10"><s>Hi</s><s> there</s></p></body></timedtext>"#.utf8)), [.init(start: 1.5, text: "Hi there")])
+    }
+
+    private func player(_ tracks: [(language: String, generated: Bool, name: String)], status: String = "OK") -> [String: Any] {
+        ["playabilityStatus": ["status": status], "captions": ["playerCaptionsTracklistRenderer": ["captionTracks": tracks.map { track -> [String: Any] in
+            var json: [String: Any] = ["baseUrl": "https://www.youtube.com/api/timedtext?lang=\(track.language)&fmt=srv3", "languageCode": track.language, "name": ["simpleText": track.name]]
+            if track.generated { json["kind"] = "asr" }
+            return json
+        }]]]
+    }
+
+    func testTheTrackClosestToWhatIsSaid() {
+        let both = CaptionTrack.best(in: player([("it", false, "Italian"), ("en", true, "English (auto-generated)"), ("en", false, "English")]))
+        XCTAssertEqual(both?.name, "English")
+        XCTAssertEqual(both?.url.absoluteString, "https://www.youtube.com/api/timedtext?lang=en")
+        XCTAssertEqual(CaptionTrack.best(in: player([("it", false, "Italian"), ("en", true, "English (auto-generated)")]))?.name, "English (auto-generated)")
+        XCTAssertEqual(CaptionTrack.best(in: player([("it", false, "Italian")]))?.name, "Italian")
+        XCTAssertNil(CaptionTrack.best(in: player([])))
+        XCTAssertNil(CaptionTrack.best(in: player([("en", false, "English")], status: "LOGIN_REQUIRED")))
+    }
+
+    // MARK: Post
+
+    func testPostOutOfXsAnswer() throws {
+        let post = try XCTUnwrap(XPostAnswer([
+            "text": "Q&amp;A see https://t.co/a https://t.co/pic", "display_text_range": [0, 26], "created_at": "2026-02-02T23:30:00.000Z",
+            "user": ["name": "Andrej Karpathy", "screen_name": "karpathy", "profile_image_url_https": "https://pbs.twimg.com/profile_images/1/face_normal.jpg"],
+            "entities": ["urls": [["url": "https://t.co/a", "display_url": "example.com/vibe", "expanded_url": "https://example.com/vibe"]]],
+            "mediaDetails": [["media_url_https": "https://pbs.twimg.com/media/a.jpg"]],
+        ]))
+        XCTAssertEqual(post.words, "Q&A see [example.com/vibe](https://example.com/vibe)")
+        XCTAssertEqual(post.images, ["https://pbs.twimg.com/media/a.jpg"])
+        XCTAssertEqual(post.posted, try Date("2026-02-02T23:30:00Z", strategy: .iso8601))
+        XCTAssertFalse(post.isCut)
+        XCTAssertNil(XPostAnswer(["tombstone": [:]]))
+    }
+
+    func testPictureTypes() throws {
+        XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b?format=png&name=large"))), "png")
+        XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b.JPG"))), "jpg")
+        XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b"))), "jpg")
+    }
+}

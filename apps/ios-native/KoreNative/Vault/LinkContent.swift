@@ -1,0 +1,272 @@
+import Foundation
+
+/// Reads what is behind a shared link: an article's text, a video's
+/// transcript, an X post with its photos, as Tauri's link-text.ts,
+/// youtube-transcript.ts and post-embed.ts. Only the link goes out.
+enum LinkContent {
+    /// The longest text a note keeps; a book-length page is cut at a paragraph.
+    static let longest = 200_000
+    /// The most read of one answer: an hour of captions is about 1 MB, a
+    /// photo well under this.
+    private static let largest = 20 * 1024 * 1024
+
+    /// Nil when there is nothing to keep (no captions, a sign-in wall, a post
+    /// that is gone). Throws when the network failed: worth trying again.
+    static func read(_ note: SourceNote, keepingImagesIn vault: Vault) async throws -> SourceNote.Content? {
+        if let id = LinkIDs.xPost(note.url) { return try await post(id, vault: vault) }
+        if let id = LinkIDs.youtube(note.url.absoluteString) { return try await transcript(id) }
+        return try await article(note.url)
+    }
+
+    /// `text` cut at the last paragraph that fits.
+    static func bounded(_ text: String) -> String {
+        guard let limit = text.index(text.startIndex, offsetBy: longest, limitedBy: text.endIndex), limit < text.endIndex else { return text }
+        let cut = text.range(of: "\n\n", options: .backwards, range: text.startIndex..<limit)?.lowerBound ?? limit
+        return text[..<cut] + "\n\n*Text cut at \(longest) characters.*"
+    }
+
+    // MARK: Network
+
+    private static func load(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)? {
+        var request = request
+        request.timeoutInterval = 15
+        // Pages answer a browser; a bare client often gets a wall.
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse else { return nil }
+        // The server's own trouble passes; a refusal does not.
+        if response.statusCode >= 500 || response.statusCode == 429 { throw URLError(.badServerResponse) }
+        return (200..<300).contains(response.statusCode) && data.count <= largest ? (data, response) : nil
+    }
+
+    private static func json(_ request: URLRequest) async throws -> [String: Any]? {
+        guard let (data, _) = try await load(request) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    // MARK: Article
+
+    private static func article(_ url: URL) async throws -> SourceNote.Content? {
+        // iOS refuses plain http; nearly every page answers over https too.
+        var secure = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        secure?.scheme = "https"
+        guard let (data, response) = try await load(URLRequest(url: secure?.url ?? url)),
+              response.mimeType.map({ $0.contains("html") }) ?? true,
+              let article = ArticleText(html: data, charset: response.textEncodingName, url: response.url ?? url) else { return nil }
+        return .init(body: .article(bounded(article.markdown)), author: article.author, published: article.published)
+    }
+
+    // MARK: Transcript
+
+    /// The Android player's answer names caption tracks that serve without a
+    /// browser session; the web player's own need a proof-of-origin token.
+    private static func transcript(_ id: String) async throws -> SourceNote.Content? {
+        guard let url = URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "context": ["client": ["clientName": "ANDROID", "clientVersion": "20.10.38"]], "videoId": id,
+        ])
+        guard let player = try await json(request), let track = CaptionTrack.best(in: player),
+              let (captions, _) = try await load(URLRequest(url: track.url)) else { return nil }
+        let text = Captions.markdown(Captions.lines(captions))
+        guard !text.isEmpty else { return nil }
+        let author = (player["videoDetails"] as? [String: Any])?["author"] as? String
+        return .init(body: .transcript(bounded("*Captions: \(track.name)*\n\n\(text)")), author: author.flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    // MARK: Post
+
+    private static func post(_ id: String, vault: Vault) async throws -> SourceNote.Content? {
+        guard let url = LinkPreviews.postURL(id), let answer = try await json(URLRequest(url: url)), var post = XPostAnswer(answer) else { return nil }
+        // X's endpoint cuts a long post at its first 280 characters; this one
+        // answers the whole text.
+        if post.isCut, let full = URL(string: "https://api.fxtwitter.com/status/\(id)"),
+           let tweet = try? await json(URLRequest(url: full))?["tweet"] as? [String: Any],
+           tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty { post.words = text }
+        var images: [String] = []
+        for (index, image) in post.images.enumerated() {
+            images.append(await keep(image, as: "x-\(id)-\(index + 1)", in: vault) ?? image)
+        }
+        let face = post.avatar?.replacing(/_normal(\.\w+)$/) { "_200x200\($0.output.1)" }
+        let avatar = if let face { await keep(face, as: "x-avatar-\(post.handle)", in: vault) } else { nil as String? }
+        return .init(body: .post(.init(name: post.name, handle: post.handle, avatar: avatar, posted: post.posted, words: post.words, images: images)),
+                     author: "@" + post.handle)
+    }
+
+    /// A picture kept in the vault's attachment folder, so the card reads
+    /// offline and after X drops it. Nil when it cannot be fetched now.
+    private static func keep(_ address: String, as name: String, in vault: Vault) async -> String? {
+        guard let url = URL(string: address), let (data, _) = try? await load(URLRequest(url: url)) else { return nil }
+        return try? vault.keepAsset(data, named: name + "." + XPostAnswer.imageExtension(url))
+    }
+}
+
+/// A video's caption track, from the player's answer.
+struct CaptionTrack: Equatable {
+    var url: URL
+    var name: String
+
+    /// The track closest to what is said: one written by a person in the
+    /// spoken language (the auto-generated track's), else the auto-generated
+    /// one, else the first written one.
+    static func best(in player: [String: Any]) -> CaptionTrack? {
+        if let status = (player["playabilityStatus"] as? [String: Any])?["status"] as? String, status != "OK" { return nil }
+        let list = (player["captions"] as? [String: Any])?["playerCaptionsTracklistRenderer"] as? [String: Any]
+        let tracks = list?["captionTracks"] as? [[String: Any]] ?? []
+        let generated = tracks.first { $0["kind"] as? String == "asr" }
+        let written = tracks.filter { $0["kind"] as? String != "asr" }
+        let spoken = generated.flatMap { asr in written.first { $0["languageCode"] as? String == asr["languageCode"] as? String } }
+        return (spoken ?? generated ?? written.first).flatMap(CaptionTrack.init)
+    }
+
+    private init?(_ track: [String: Any]) {
+        // Followed only to YouTube's own captions, as its plain XML.
+        guard var parts = (track["baseUrl"] as? String).flatMap(URLComponents.init(string:)), parts.scheme == "https", parts.host == "www.youtube.com" else { return nil }
+        parts.queryItems?.removeAll { $0.name == "fmt" }
+        guard let url = parts.url else { return nil }
+        self.url = url
+        let name = track["name"] as? [String: Any]
+        let label = name?["simpleText"] as? String ?? (name?["runs"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined() ?? ""
+        self.name = label.isEmpty ? track["languageCode"] as? String ?? "" : label
+    }
+}
+
+/// Timed captions into paragraphs, one per minute of speech.
+enum Captions {
+    struct Line: Equatable {
+        var start: Double
+        var text: String
+    }
+
+    /// `<text start dur>` in seconds, or srv3's `<p t d>` in milliseconds.
+    static func lines(_ xml: Data) -> [Line] {
+        let reader = Reader()
+        let parser = XMLParser(data: xml)
+        parser.delegate = reader
+        parser.parse()
+        return reader.lines
+    }
+
+    static func markdown(_ lines: [Line]) -> String {
+        var paragraphs: [(start: Double, words: [String])] = []
+        for line in lines {
+            if let current = paragraphs.last, line.start - current.start < 60 {
+                paragraphs[paragraphs.count - 1].words.append(line.text)
+            } else {
+                paragraphs.append((line.start, [line.text]))
+            }
+        }
+        return paragraphs.map { "[\(stamp($0.start))] \($0.words.joined(separator: " "))" }.joined(separator: "\n\n")
+    }
+
+    private static func stamp(_ seconds: Double) -> String {
+        let total = Int(seconds)
+        return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) : String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    private final class Reader: NSObject, XMLParserDelegate {
+        var lines: [Line] = []
+        private var start: Double?
+        private var words = ""
+
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+            switch name {
+            case "text": start = Double(attributes["start"] ?? "0")
+            case "p": start = attributes["t"].flatMap(Double.init).map { $0 / 1000 }
+            default: return
+            }
+            words = ""
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters text: String) { words += text }
+
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            guard name == "text" || name == "p", let start else { return }
+            // The words come escaped inside the XML (`&amp;#39;`): the inner layer.
+            let text = HTMLNode.unescaped(words).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if !text.isEmpty { lines.append(Line(start: start, text: text)) }
+            self.start = nil
+        }
+    }
+}
+
+/// An X post as X's syndication endpoint answers it.
+struct XPostAnswer {
+    var name: String
+    var handle: String
+    var avatar: String?
+    var posted: Date?
+    var words: String
+    /// Each photo, and a video's poster.
+    var images: [String]
+    /// A long post, answered with its first 280 characters.
+    var isCut: Bool
+
+    init?(_ json: [String: Any]) {
+        guard let text = json["text"] as? String, let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String else { return nil }
+        self.handle = handle
+        name = user["name"] as? String ?? ""
+        avatar = user["profile_image_url_https"] as? String
+        posted = (json["created_at"] as? String).flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: $0.contains("."))) }
+        isCut = json["note_tweet"] != nil
+        // The range leaves out the link X adds for the post's own photos.
+        var words = text
+        if let range = json["display_text_range"] as? [Int], range.count == 2 {
+            let points = Array(text.unicodeScalars)
+            let from = max(0, min(range[0], points.count)), to = max(from, min(range[1], points.count))
+            words = String(String.UnicodeScalarView(points[from..<to]))
+        }
+        words = HTMLNode.unescaped(words)
+        for link in ((json["entities"] as? [String: Any])?["urls"] as? [[String: Any]]) ?? [] {
+            guard let short = link["url"] as? String, let full = link["expanded_url"] as? String else { continue }
+            words = words.replacingOccurrences(of: short, with: SourceNote.link(link["display_url"] as? String ?? full, full))
+        }
+        self.words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        images = (json["mediaDetails"] as? [[String: Any]] ?? []).compactMap { $0["media_url_https"] as? String }
+    }
+
+    /// The type X serves a picture as: the address's own, else its `format`.
+    static func imageExtension(_ url: URL) -> String {
+        let own = url.pathExtension.lowercased()
+        if ["jpg", "jpeg", "png", "webp", "gif"].contains(own) { return own }
+        let format = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "format" }?.value
+        return format.flatMap { $0.allSatisfy(\.isLetter) ? $0.lowercased() : nil } ?? "jpg"
+    }
+}
+
+extension HTMLNode {
+    /// `&amp;`, `&#39;` and the like as their characters.
+    static func unescaped(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        // Only the entities are markup here; a "<" in the words stays a word.
+        return parse(Data("<pre>\(text.replacingOccurrences(of: "<", with: "&lt;"))</pre>".utf8), charset: "utf-8")?.rawText ?? text
+    }
+}
+
+extension PendingSourceNotes {
+    /// Reads the content of the notes waiting in `vault` and writes it into
+    /// them, merged with what was edited since. A note that moved or is in
+    /// another vault waits, as does one the network failed. `wrote` hears
+    /// each path, on the caller's task.
+    func fill(in vault: Vault, read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
+        for item in items() where holds(item, in: vault) {
+            guard !Task.isCancelled else { return }
+            do {
+                // The note may be gone by the time the page has answered.
+                if let content = try await read(item.note, vault), holds(item, in: vault) {
+                    _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                    await wrote(item.path)
+                }
+                remove(item)
+            } catch {
+                continue
+            }
+        }
+    }
+
+    private func holds(_ item: Item, in vault: Vault) -> Bool {
+        (try? vault.read(item.path))?.contains("\nid: \(item.note.id)\n") == true
+    }
+}

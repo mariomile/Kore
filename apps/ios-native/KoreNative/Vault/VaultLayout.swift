@@ -36,31 +36,55 @@ extension Vault {
         return folder + "/" + file
     }
 
-    /// The note an unresolved `[[title]]` creates, as Kore's
-    /// `resolveOrCreateNoteWithTitle`: `# title` in the new-note folder,
-    /// named by slug (or by title in an Obsidian vault), `-2` / ` 2` when
-    /// taken. Returns its vault path.
-    func createLinkedNote(titled title: String) throws -> String {
-        let app = obsidianApp
-        var folder = "notes"
-        if let app {
-            switch app["newFileLocation"] as? String {
-            case "root": folder = ""
-            case "folder": folder = ((app["newFileFolderPath"] as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-            default: break
-            }
+    /// Stores a file under its own name in the attachment folder, once: the
+    /// same bytes keep the file there is, others get `-2`. Returns the path.
+    func keepAsset(_ data: Data, named name: String) throws -> String {
+        let folder = attachmentFolder
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var path = folder + "/" + name, n = 2
+        while let there = try? Data(contentsOf: url(for: path)) {
+            if there == data { return path }
+            path = "\(folder)/\(stem)-\(n).\(ext)"
+            n += 1
         }
-        let stem = app == nil ? Self.slug(title) : Self.titleStem(title)
+        try FileManager.default.createDirectory(at: url(for: folder), withIntermediateDirectories: true)
+        try data.write(to: url(for: path), options: .atomic)
+        Vault.wrote(url(for: path))
+        return path
+    }
+
+    /// Where this vault keeps new notes: `notes`, or the Obsidian
+    /// `newFileLocation` ("" is the vault's top).
+    var newNoteFolder: String {
+        switch obsidianApp?["newFileLocation"] as? String {
+        case "root": ""
+        case "folder": ((obsidianApp?["newFileFolderPath"] as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        default: "notes"
+        }
+    }
+
+    /// Writes a new note with `text` as it is, in `folder`: named by the
+    /// title's slug (or by the title in an Obsidian vault), `-2` / ` 2` when
+    /// taken. Returns its vault path.
+    func createNote(titled title: String, in folder: String, text: String) throws -> String {
+        let slugged = obsidianApp == nil
+        let stem = slugged ? Self.slug(title) : Self.titleStem(title)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + stem + ".md", n = 2
         while FileManager.default.fileExists(atPath: url(for: path).path) {
-            path = dir + (app == nil ? "\(stem)-\(n)" : "\(stem) \(n)") + ".md"
+            path = dir + (slugged ? "\(stem)-\(n)" : "\(stem) \(n)") + ".md"
             n += 1
         }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "# \(title.trimmingCharacters(in: .whitespaces))\n".write(to: url(for: path), atomically: true, encoding: .utf8)
+        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
         Vault.wrote(url(for: path))
         return path
+    }
+
+    /// The note an unresolved `[[title]]` creates, as Kore's
+    /// `resolveOrCreateNoteWithTitle`: `# title` in the new-note folder.
+    func createLinkedNote(titled title: String) throws -> String {
+        try createNote(titled: title, in: newNoteFolder, text: "# \(title.trimmingCharacters(in: .whitespaces))\n")
     }
 
     /// Kore's `slugForTitle`: lower case, letters, digits and dashes.

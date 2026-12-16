@@ -7,7 +7,7 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.25 (2026-12-15)
+## 0.3.25 (2026-12-16)
 
 ### New
 - Search reads every word of every note on this iPhone, right from the first day. Filters such as `prop:status=open`, `links:Atlas` and `#work` work too, and Chat searches the same way.
@@ -24,7 +24,7 @@ words for the person using the app: what they can now do, what works better.
 - Checkboxes inside code no longer show up in Tasks.
 - A save that fails is tried again right away.
 
-## 0.3.24 (2026-12-15)
+## 0.3.24 (2026-12-16)
 
 ### Faster
 - What you write reaches Kore Cloud right away, as on the Mac: only the note you changed is sent, without checking the whole vault first.
@@ -37,7 +37,9 @@ words for the person using the app: what they can now do, what works better.
 - What you type while a note is being sent is kept when another device changed the same note.
 - A slow photo upload no longer holds your notes back, and a photo that can't be sent now shows in the sync status.
 - Moving blocks to another note syncs both notes together.
-- Deleting 20 or more notes or files at once now always waits for your yes before it reaches your other devices, however big your vault is.
+- Deleting 20 or more notes or files at once now always waits for your yes, in both directions and however big your vault is. Until you answer, not one of them is deleted.
+- A private note stays on this iPhone even when its properties have a mistake in them.
+- Undoing a deletion right after it synced no longer sends the note back to the trash.
 
 ## 0.3.23 (2026-12-15)
 

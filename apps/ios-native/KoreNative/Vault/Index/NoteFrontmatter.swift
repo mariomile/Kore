@@ -10,7 +10,7 @@ struct NoteFrontmatter {
     let entries: [(key: String, value: FrontmatterNode)]
     /// `private: true` or `sensitivity: private`: the note never leaves the
     /// device. A mistake elsewhere in the YAML must not send it out, so a
-    /// block that can't be read is private when any line of it says so.
+    /// block that can't be read is private when any top-level line says so.
     let isPrivate: Bool
 
     init(_ source: String) {
@@ -21,15 +21,18 @@ struct NoteFrontmatter {
         bodyOffset = source.utf16.distance(from: source.startIndex, to: body)
         let read = FrontmatterYAML.parse(String(source[yaml]))
         entries = read ?? []
-        isPrivate = read.map(Self.isPrivate) ?? source[yaml].split(whereSeparator: \.isNewline).contains { line in
-            let halves = line.split(separator: ":", maxSplits: 1)
-            guard halves.count == 2 else { return false }
-            let value = halves[1].split(separator: "#", omittingEmptySubsequences: false)[0].trimmingCharacters(in: Self.aroundValue)
-            return Self.isPrivate([(halves[0].trimmingCharacters(in: Self.aroundValue), .string(value))])
-        }
+        isPrivate = read.map(Self.isPrivate) ?? source[yaml].split(whereSeparator: \.isNewline).contains(where: Self.marksPrivate)
     }
 
-    private static let aroundValue = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))
+    /// A line with no indent that says `private: true` or `sensitivity:
+    /// private` (frontmatter.ts, `privacyOfUnreadable`).
+    private static func marksPrivate(_ line: Substring) -> Bool {
+        guard let colon = line.firstIndex(of: ":"), let first = line.first, first != " ", first != "\t" else { return false }
+        let around = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))
+        var value = line[line.index(after: colon)...]
+        if let comment = value.range(of: "[ \\t]#", options: .regularExpression) { value = value[..<comment.lowerBound] }
+        return isPrivate([(line[..<colon].trimmingCharacters(in: around), .string(value.trimmingCharacters(in: around)))])
+    }
 
     private static func isPrivate(_ entries: [(key: String, value: FrontmatterNode)]) -> Bool {
         entries.contains { key, value in

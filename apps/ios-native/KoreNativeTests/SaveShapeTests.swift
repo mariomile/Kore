@@ -63,4 +63,18 @@ final class SaveShapeTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(store.notes.first?.title, "Last")
     }
+
+    /// A note back from the trash is as it was when it left, and shows again.
+    func testARestoredNoteIsBackInTheList() async throws {
+        for text in ["# A\n\nOpening line.\n", "# A\n\n" + String(repeating: "A line of words.\n\n", count: 2_000)] {
+            let store = try await store(["A.md": text, "B.md": "# B\n"])
+            store.didSave(path: "A.md", text: text)
+            let note = try XCTUnwrap(store.notes.first { $0.path == "A.md" })
+            let trashed = try await store.trash(note)
+            XCTAssertEqual(store.notes.map(\.path), ["B.md"])
+            await store.restore(trashed, to: "A.md")
+            for _ in 0..<200 where store.notes.first?.path != "A.md" { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(store.notes.map(\.path), ["A.md", "B.md"], "\(text.utf8.count) bytes")
+        }
+    }
 }

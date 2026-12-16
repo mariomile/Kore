@@ -901,8 +901,10 @@ final class MacBlock: NSObject {
     static let radius: CGFloat = 6
     init(kind: String, first: Bool, last: Bool) { self.kind = kind; self.first = first; self.last = last }
 
+    var icon: String { Self.icon(for: kind) }
+
     /// The Solar glyph Tauri draws for the kind (callouts.css).
-    var icon: String {
+    static func icon(for kind: String) -> String {
         switch kind {
         case "abstract", "summary", "tldr": "Sym-clipboard-list"
         case "info": "Info"

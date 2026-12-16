@@ -371,7 +371,7 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), callout(String, String), code(String), paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -397,18 +397,24 @@ struct MacMarkdownText: View {
                 .padding(.vertical, MacTokens.space2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-        case .callout(let title, let text):
-            // An Obsidian callout (`> [!tip] Title`): its title over its words.
+        case .callout(let kind, let title, let text):
+            // An Obsidian callout (`> [!tip] Title`), as the editor draws it:
+            // the kind's tint, its icon and title in that ink, then its words.
+            let tint = Color(nsColor: MacTokens.calloutNS(kind))
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                Text(Self.inline(title)).font(MacTokens.font(size, .semibold)).foregroundStyle(MacTokens.text)
+                HStack(spacing: MacTokens.space2) {
+                    KoreIcon(name: MacBlock.icon(for: kind), size: 16)
+                    Text(Self.inline(title)).font(MacTokens.font(size, .semibold))
+                }
+                .foregroundStyle(tint)
                 if !text.isEmpty {
-                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.textSecondary)
+                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
             .padding(.vertical, MacTokens.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(tint.opacity(0.09)))
         case .code(let text):
             ScrollView(.horizontal) {
                 Text(text).font(Font(MacTokens.mono(12.5))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
@@ -448,11 +454,12 @@ struct MacMarkdownText: View {
                 let words = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
                 switch blocks.last {
                 case .quote(let open)?: blocks[blocks.count - 1] = .quote(open + "\n" + words)
-                case .callout(let title, let open)?: blocks[blocks.count - 1] = .callout(title, open.isEmpty ? words : open + "\n" + words)
+                case .callout(let kind, let title, let open)?: blocks[blocks.count - 1] = .callout(kind: kind, title: title, text: open.isEmpty ? words : open + "\n" + words)
                 default:
                     if let match = words.firstMatch(of: #/^\[!(\w+)\][+-]?\s*(.*)$/#) {
                         let title = String(match.2)
-                        blocks.append(.callout(title.isEmpty ? String(match.1).capitalized : title, ""))
+                        let kind = String(match.1).lowercased()
+                        blocks.append(.callout(kind: kind, title: title.isEmpty ? kind.capitalized : title, text: ""))
                     } else {
                         blocks.append(.quote(words))
                     }

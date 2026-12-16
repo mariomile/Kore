@@ -1345,6 +1345,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
+                images?.reserve(embed.source, size)
                 if alone || embed.width == nil {
                     blocks.append(EmbedImage(source: embed.source, size: size))
                     if !active { s.addAttributes(Self.hidden, range: at(m.range)); continue }
@@ -1978,7 +1979,7 @@ final class MarkerFragment: NSTextLayoutFragment {
                 guard chip.tone == .mention else { continue }
                 let tile = CGRect(x: pill.minX + 4, y: pill.midY - DateChip.faviconSize / 2, width: DateChip.faviconSize, height: DateChip.faviconSize)
                 let shape = UIBezierPath(roundedRect: tile, cornerRadius: 5)
-                if let source = chip.favicon, let icon = (host as? NoteTextView)?.images?.image(source, width: DateChip.faviconSize) {
+                if let source = chip.favicon, let icon = (host as? NoteTextView)?.images?.image(source, filling: CGSize(width: DateChip.faviconSize, height: DateChip.faviconSize)) {
                     UIGraphicsGetCurrentContext()?.saveGState()
                     shape.addClip()
                     icon.draw(in: tile)
@@ -2202,7 +2203,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         for (source, rect, round) in imageFrames {
             let frame = rect.offsetBy(dx: point.x, dy: point.y)
             let card = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: min(Tokens.radiusXl, frame.height / 4))
-            if let image = store?.image(source, width: frame.width) {
+            if let image = store?.image(source, filling: frame.size) {
                 UIGraphicsGetCurrentContext()?.saveGState()
                 card.addClip()
                 // Filled, not squeezed: a face cropped to its tile.

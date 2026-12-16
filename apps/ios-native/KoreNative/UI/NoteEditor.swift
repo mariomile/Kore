@@ -410,6 +410,7 @@ struct NoteEditor: UIViewRepresentable {
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
+        c.images.onPixels = { [weak c] in (c?.textView as? NoteTextView)?.redrawText() }
         c.setUpEmbeds(in: view)
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }

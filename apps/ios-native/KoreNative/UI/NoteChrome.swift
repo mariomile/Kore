@@ -181,6 +181,9 @@ final class NoteTextView: UITextView {
         return button
     }()
 
+    /// What takes touches in this view beside its text.
+    private var overText: [UIView] { [header, belowTitle, footer, zoomBar, outline].compactMap { $0 } }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let found = cardMenu?(point) {
             cardMenuButton.frame = found.rect
@@ -188,7 +191,9 @@ final class NoteTextView: UITextView {
             return cardMenuButton
         }
         let hit = super.hitTest(point, with: event)
-        let onText = hit.map { $0 === self || String(describing: type(of: $0)).contains("TextContainer") } ?? false
+        // The text itself, not a button or a view laid over it.
+        let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
+        caretHeld = 0
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
     }
@@ -368,6 +373,8 @@ final class NoteTextView: UITextView {
         guard editObserver == nil, window != nil else { return }
         editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: textStorage, queue: .main) { [weak self] _ in
             self?.editGeneration += 1
+            // Typed since the tap: the caret goes on with the words.
+            if self?.textStorage.editedMask.contains(.editedCharacters) == true { self?.caretHeld = 0 }
             self?.setNeedsLayout()
         }
     }
@@ -668,22 +675,37 @@ final class NoteTextView: UITextView {
     /// Where a finger last came down on the text itself, and when.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 
-    /// The place a tap at `point` puts the caret, as UIKit does: the nearer
-    /// end of the word under it, else the closest place to it.
-    func tapPosition(at point: CGPoint) -> UITextPosition? {
-        guard let closest = closestPosition(to: point) else { return nil }
+    /// The place the tap under way puts the caret, as UIKit does: the end of
+    /// the word under it (its start, on its first letter), else the closest
+    /// place to it.
+    private func tapPosition() -> UITextPosition? {
+        guard let touch, CACurrentMediaTime() - touch.time < 0.6, let closest = closestPosition(to: touch.point) else { return nil }
         guard let word = tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.forward))
             ?? tokenizer.rangeEnclosingPosition(closest, with: .word, inDirection: .storage(.backward)) else { return closest }
-        let before = offset(from: word.start, to: closest), after = offset(from: closest, to: word.end)
-        return before < after ? word.start : word.end
+        return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
+    }
+
+    /// Until when the caret stays where the tap that opened the note for
+    /// editing put it.
+    private var caretHeld: CFTimeInterval = 0
+
+    /// UIKit places the caret again once the keyboard's focus is taken, up
+    /// to twice, the second time at the end of the note whatever was tapped.
+    override var selectedTextRange: UITextRange? {
+        get { super.selectedTextRange }
+        set {
+            if newValue?.isEmpty == true, CACurrentMediaTime() < caretHeld { return }
+            super.selectedTextRange = newValue
+        }
     }
 
     override func becomeFirstResponder() -> Bool {
         // UIKit focuses the note on the tap and moves the selection to it
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
-        if !isFirstResponder, let touch, CACurrentMediaTime() - touch.time < 0.5, let place = tapPosition(at: touch.point) {
-            selectedTextRange = textRange(from: place, to: place)
+        if !isFirstResponder, let place = tapPosition() {
+            super.selectedTextRange = textRange(from: place, to: place)
+            caretHeld = CACurrentMediaTime() + 0.6
         }
         let became = super.becomeFirstResponder()
         updateCaret()
@@ -856,6 +878,16 @@ final class NoteTextView: UITextView {
         guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
         let offset = content.offset(from: content.documentRange.location, to: location)
         return ticks[offset].map { CACurrentMediaTime() - $0 }
+    }
+
+    /// Draws the lines on screen again where they are (a picture arrived in
+    /// the room kept for it): nothing is styled or laid out.
+    func redrawText() {
+        func draw(_ view: UIView) {
+            view.setNeedsDisplay()
+            view.subviews.forEach(draw)
+        }
+        subviews.filter { !overText.contains($0) }.forEach(draw)
     }
 
     @objc private func stepTicks() {

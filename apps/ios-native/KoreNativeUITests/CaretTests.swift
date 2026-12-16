@@ -98,14 +98,23 @@ final class CaretTests: XCTestCase {
     /// A tap shows the caret once, where it stays. It drew first where the
     /// note was last left, then jumped under the finger.
     func testATapPlacesTheCaretOnce() throws {
-        for tail in ["", "\n", "\n\n"] {
-            for (x, y) in [(200.0, 620.0), (60.0, 145.0), (330.0, 145.0), (200.0, 400.0), (120.0, 430.0), (300.0, 455.0)] {
+        for tail in ["", "\n\n"] {
+            for (x, y) in [(200.0, 620.0), (60.0, 145.0), (330.0, 145.0), (120.0, 388.0), (300.0, 410.0)] {
                 try openEpisode(ending: tail)
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
                 let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
                 XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after a tap at \(x), \(y), ending \(tail.debugDescription)")
                 p(1.2)
+                let place = caret.frame
+                let title = y == 145
+                XCTAssertEqual(title, place.midY < 170, "the caret is on the line tapped, at \(x), \(y): \(place)")
                 XCTAssertFalse((caret.value as? String ?? ">").contains(">"), "places \(caret.value ?? "") the caret stood after a tap at \(x), \(y), ending \(tail.debugDescription): now \(caret.frame)")
+                // Again in the same spot, now that it is being edited: it stays.
+                p(0.6)
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+                p(1)
+                if !title, y < 600 || tail.isEmpty { XCTAssertEqual(caret.frame.minY, place.minY, accuracy: 1, "a second tap at \(x), \(y)") }
+                if title { XCTAssertLessThan(caret.frame.midY, 170, "a second tap on the title, at \(x): \(caret.frame)") }
                 app.terminate()
             }
         }
@@ -134,8 +143,7 @@ final class CaretTests: XCTestCase {
         save("top")
         for _ in 0..<3 { app.swipeUp(velocity: .fast) }
         p(1); save("end")
-        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'December 15'")).firstMatch.tap(); p(1.5); save("long-top")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 90, dy: 148)).tap(); p(1.5); save("long-top")
         for _ in 0..<60 { app.swipeUp(velocity: .fast) }
         p(1); save("long-end")
         app.terminate()

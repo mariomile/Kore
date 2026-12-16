@@ -47,6 +47,24 @@ describe('parseFrontmatter', () => {
     expect(data).toEqual({ aliases: [], private: false, pinned: false, ignoredContacts: [] })
   })
 
+  it('keeps a note private when the rest of its frontmatter does not parse', () => {
+    const broken = (lines: string) => parseFrontmatter(lines)
+    // An unquoted colon in another value breaks the whole block.
+    expect(broken('title: Plan: v2\nprivate: true').data.private).toBe(true)
+    expect(broken('private: yes # keep it here\ntags: [a').data.private).toBe(true)
+    expect(broken('sensitivity: private\nfoo: [unclosed').data.private).toBe(true)
+    // A duplicate key also fails the parse.
+    expect(broken('private: false\nprivate: true').data.private).toBe(true)
+    expect(broken('title: Plan: v2\nprivate: false').data.private).toBe(false)
+    expect(broken('title: Plan: v2\n  private: true').data.private).toBe(false)
+    expect(broken('title: Plan: v2').data).toEqual({
+      aliases: [],
+      private: false,
+      pinned: false,
+      ignoredContacts: [],
+    })
+  })
+
   it('treats non-mapping frontmatter as ignored + a warning', () => {
     const { warning } = parseFrontmatter('just a bare string')
     expect(warning).toMatch(/not a mapping/i)

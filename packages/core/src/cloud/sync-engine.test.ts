@@ -476,13 +476,35 @@ describe('cloud sync', () => {
       sync.localChanged([`${n}.md`])
     }
     await sync.flush()
-    // 150 deletions, each page of 200 holding only a few among other edits.
+    // 50 deletions, 10 on each page of 200: no single page reaches the guard.
     for (let n = 0; n < 1000; n += 1) {
-      cloud.write(`${n}.md`, n % 6 === 0 && n < 900 ? null : `# ${n}\n\nedited\n`, 'Grok')
+      cloud.write(`${n}.md`, n % 20 === 0 ? null : `# ${n}\n\nedited\n`, 'Grok')
     }
     await sync.pull()
     expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming' })
-    expect(disk.notes.size).toBeGreaterThan(1000 - 100)
+    // Not one deletion lands before the yes, however many pages came first,
+    // and a later pull pauses again rather than letting the rest through.
+    expect(disk.notes.size).toBe(1000)
+    await sync.pull()
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming' })
+    expect(disk.notes.size).toBe(1000)
+    await sync.confirmDeletions()
+    expect(disk.notes.size).toBe(1000 - 50)
+    expect(disk.notes.get('1.md')?.source).toBe('# 1\n\nedited\n')
+  })
+
+  it('lets a few deletions through even when the pull runs over many pages', async () => {
+    for (let n = 0; n < 500; n += 1) {
+      disk.put(`${n}.md`, `# ${n}\n`)
+      sync.localChanged([`${n}.md`])
+    }
+    await sync.flush()
+    for (let n = 0; n < 500; n += 1) {
+      cloud.write(`${n}.md`, n % 50 === 0 ? null : `# ${n}\n\nedited\n`, 'Grok')
+    }
+    await sync.pull()
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+    expect(disk.notes.size).toBe(500 - 10)
   })
 
   it('takes a note made private out of Kore Cloud with its history, and never writes over it', async () => {

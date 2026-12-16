@@ -7,7 +7,8 @@ import SwiftUI
 struct Sidebar: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var tags: [TagCount] = []
+    /// Starts from the last read, so a column toggled back in shows its tags at once.
+    @State private var tags: [TagCount] = SidebarLists.tags
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -67,12 +68,16 @@ struct Sidebar: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
         }
-        .task(id: store.tagsRevision) { tags = await store.tags() ?? [] }
+        .task(id: store.tagsRevision) {
+            tags = await store.tags() ?? []
+            SidebarLists.tags = tags
+        }
     }
 
     // MARK: Shelves
 
-    private var pinnedNotes: [NoteSummary] { store.notes.filter(\.pinned) }
+    private var lists: SidebarLists { SidebarLists.of(store) }
+    private var pinnedNotes: [NoteSummary] { lists.pinned }
 
     @ViewBuilder private var pinned: some View {
         let pins = store.shownPins
@@ -116,8 +121,8 @@ struct Sidebar: View {
     /// under the folders, with no icon of their own).
     private var folders: some View {
         Shelf(title: "Folders") {
-            FolderTree(parent: "", depth: 0, children: FolderTree.index(store.notes))
-            ForEach(store.notes.filter { $0.folder.isEmpty }.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }) { note in
+            FolderTree(parent: "", depth: 0, children: lists.folders)
+            ForEach(lists.rootNotes) { note in
                 SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
                     .routeMenu(.note(note.path))
             }
@@ -125,7 +130,8 @@ struct Sidebar: View {
     }
 
     @ViewBuilder private var tagShelf: some View {
-        let shown = tags.filter { !store.types.map(\.tag).contains($0.tag.lowercased()) }.prefix(30)
+        let typeTags = Set(store.types.map(\.tag))
+        let shown = tags.lazy.filter { !typeTags.contains($0.tag.lowercased()) }.prefix(30)
         if !shown.isEmpty {
             Shelf(title: "Tags") {
                 ForEach(Array(shown)) { tag in
@@ -134,6 +140,35 @@ struct Sidebar: View {
                 }
             }
         }
+    }
+}
+
+/// What the shelves list, derived from the notes once per change of the
+/// list: the body runs on every route change and on every toggle of the
+/// column, and walking thousands of notes there each time was the cost of
+/// showing the sidebar.
+struct SidebarLists {
+    var version = -1
+    var pinned: [NoteSummary] = []
+    var folders: [String: [String]] = [:]
+    var rootNotes: [NoteSummary] = []
+
+    @MainActor private static var cached: (store: ObjectIdentifier, lists: SidebarLists)?
+    @MainActor static var tags: [TagCount] = []
+
+    @MainActor static func of(_ store: VaultStore) -> SidebarLists {
+        let id = ObjectIdentifier(store)
+        if let cached, cached.store == id, cached.lists.version == store.notesVersion { return cached.lists }
+        let notes = store.notes
+        let lists = SidebarLists(
+            version: store.notesVersion,
+            pinned: notes.filter(\.pinned),
+            folders: FolderTree.index(notes),
+            rootNotes: notes.filter { $0.folder.isEmpty }
+                .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
+        if cached?.store != id { tags = [] }
+        cached = (id, lists)
+        return lists
     }
 }
 

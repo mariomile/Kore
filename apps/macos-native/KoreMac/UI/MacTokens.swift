@@ -232,6 +232,7 @@ enum MacTokens {
     /// The radius ramp follows Settings > Appearance > Corners (Default:
     /// 8, 12, 16). Concentric: a row 8 sits 4 inside a tone card 12 (§11).
     static var radius: CGFloat { CGFloat(MacAppearance.corners.lg) }
+    static var radiusMd: CGFloat { CGFloat(MacAppearance.corners.md) }
     static var radiusLg: CGFloat { CGFloat(MacAppearance.corners.lg) }
     static var radiusXl: CGFloat { CGFloat(MacAppearance.corners.xl) }
     static var radius2xl: CGFloat { CGFloat(MacAppearance.corners.xl2) }

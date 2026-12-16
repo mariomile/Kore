@@ -59,6 +59,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift

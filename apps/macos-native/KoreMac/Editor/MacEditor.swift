@@ -38,6 +38,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
             text.placeEmbedsSoon()
         }
+        text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onUnfoldAll = { [weak session, weak text] in
             guard let session, let text, let storage = text.textStorage else { return }
             session.styler.unfoldAll(in: storage)
@@ -217,6 +218,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
+    /// Where the note was scrolled before a zoom, to come back to.
+    var zoomScroll: CGFloat?
 
     init(path: String, vault: Vault) {
         self.path = path
@@ -274,6 +277,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private func reveal(_ offset: Int) {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
+        if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
         view.scrollRangeToVisible(line)
@@ -318,10 +322,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
         let selection = view.selectedRange()
-        storage.beginEditing()
-        // The styler restyles the whole note as the edit is processed.
-        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
-        storage.endEditing()
+        keepingZoom {
+            storage.beginEditing()
+            // The styler restyles the whole note as the edit is processed.
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            storage.endEditing()
+        }
         let length = (text as NSString).length
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
@@ -357,6 +363,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textViewDidChangeSelection(_ notification: Notification) {
         guard let view = textView, let storage = view.textStorage else { return }
+        // The zoomed block was deleted whole: the note shows again.
+        if styler.zoom?.length == 0 { zoom(into: nil) }
         let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
@@ -378,7 +386,21 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        slash.handle(commandSelector) || links.handle(commandSelector)
+        if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
+            zoom(in: false)
+            return true
+        }
+        return false
+    }
+
+    func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
+        clampToZoom(new)
+    }
+
+    func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+        editStaysInZoom(range)
     }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.
@@ -526,16 +548,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let new = change(old)
         guard new != old else { return }
         let all = NSRange(location: 0, length: (old as NSString).length)
-        guard view.shouldChangeText(in: all, replacementString: new) else { return }
         // Replacing everything drops the caret at the start, inside the
         // frontmatter, which then unfolds as raw `---` text. Keep it where it
         // was: the rewrite (icon, cover, a property) changes the top only.
         let was = view.selectedRange()
-        let delta = (new as NSString).length - (old as NSString).length
-        storage.replaceCharacters(in: all, with: new)
-        view.didChangeText()
-        let at = min((new as NSString).length, max(0, was.location + delta))
-        view.setSelectedRange(NSRange(location: at, length: 0))
+        keepingZoom {
+            guard view.shouldChangeText(in: all, replacementString: new) else { return }
+            let delta = (new as NSString).length - (old as NSString).length
+            storage.replaceCharacters(in: all, with: new)
+            view.didChangeText()
+            let at = min((new as NSString).length, max(0, was.location + delta))
+            view.setSelectedRange(NSRange(location: at, length: 0))
+        }
         flush()
     }
 

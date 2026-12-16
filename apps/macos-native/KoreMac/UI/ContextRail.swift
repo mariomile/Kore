@@ -194,6 +194,12 @@ private struct DayRail: View {
     /// rail's rebuild after a page change is two short turns, not one long.
     @State private var below = false
 
+    /// The day's note: its path worked out once, not once per note checked.
+    static func dailyNote(for day: Date, in store: VaultStore) -> NoteSummary? {
+        let path = store.daily.path(for: day)
+        return store.notes.first { $0.path == path }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
@@ -204,7 +210,7 @@ private struct DayRail: View {
                 if below {
                     DayEventsSection(day: day)
                     OnThisDaySection(day: day)
-                    if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
+                    if let note = Self.dailyNote(for: day, in: store) {
                         NoteHistorySection(path: note.path)
                         NoteActions(note: note)
                     }

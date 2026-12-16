@@ -220,7 +220,10 @@ final class VaultStore {
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
         tasksFailed = loaded == nil
-        guard let loaded else { return }
+        // A scan that found what is already listed changes nothing: Tasks
+        // reloads each time it comes on screen, and a new array would regroup
+        // every view on the main thread for the same tasks.
+        guard let loaded, loaded != tasks else { return }
         tasks = loaded
         await TaskReminders.reschedule(loaded)
     }
@@ -258,7 +261,8 @@ final class VaultStore {
 
     func loadCompletedTasks() async {
         let vault = self.vault
-        completedTasks = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
+        let done = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
+        if done != completedTasks { completedTasks = done }
     }
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.

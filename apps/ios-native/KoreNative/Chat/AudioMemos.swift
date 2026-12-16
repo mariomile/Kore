@@ -246,6 +246,7 @@ final class AudioMemos {
         let target = vault.url(for: memo.audioPath)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: temporary, to: target)
+        Vault.wrote(target)
         return memo
     }
 
@@ -384,6 +385,7 @@ final class AudioMemos {
         let notePath = Self.notePath(memo, vault: vault)
         try FileManager.default.createDirectory(at: vault.url(for: notePath).deletingLastPathComponent(), withIntermediateDirectories: true)
         try AudioMemoText.note(memo, title: title, body: body).write(to: vault.url(for: notePath), atomically: true, encoding: .utf8)
+        Vault.wrote(vault.url(for: notePath))
         if let day = memo.day {
             let dailyPath = DailyLayout.load(root: vault.root).path(for: day)
             let source = (try? vault.read(dailyPath)) ?? ""

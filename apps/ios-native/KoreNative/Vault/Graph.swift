@@ -442,6 +442,7 @@ extension Vault {
         let text = try read(path)
         let next = NoteText.settingFrontmatter(text, key: "pinned", value: pinned ? "true" : nil)
         try next.write(to: url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: path))
         return next
     }
 }

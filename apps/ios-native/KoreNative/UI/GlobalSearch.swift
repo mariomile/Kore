@@ -127,6 +127,32 @@ private struct PullPan: UIGestureRecognizerRepresentable {
     }
 }
 
+/// The rows of global search, drawn again only when the notes or the words
+/// that found them change, not on every letter typed in the field above.
+private struct GlobalSearchRows: View, Equatable {
+    let notes: [NoteSummary]
+    let words: String
+    let zoom: Namespace.ID
+    let open: (NoteSummary) -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.words == b.words && a.notes == b.notes }
+
+    var body: some View {
+        let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
+        LazyVStack(spacing: 0) {
+            ForEach(notes) { note in
+                NoteRowButton(note: note, zoom: zoom, open: { note in
+                    // The note opens on the words that found it.
+                    IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
+                    open(note)
+                }) { NoteRow(note: note, highlight: words, folderHint: hints[note.path]) }
+            }
+        }
+        .padding(.horizontal, Tokens.screenMargin)
+        .padding(.bottom, Tokens.space4)
+    }
+}
+
 /// Global search, a full-screen sheet over whatever is showing: the field
 /// focused, the same ranked results and operators as All notes' search, and
 /// the notes changed last (pinned on top) while the field is empty. Opening
@@ -140,15 +166,23 @@ struct GlobalSearchSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var results: [NoteSummary]?
+    @State private var results: Found?
     /// The progress line shows under a miss only while the keyboard hides the pill.
     @State private var keyboard = KeyboardWatch()
     @FocusState private var focused: Bool
     @Namespace private var zoom
 
+    /// The notes found and the words that found them, set together: the rows
+    /// mark the words their results came from, so a keystroke redraws the
+    /// list once, when its results arrive.
+    private struct Found {
+        var words: String
+        var notes: [NoteSummary]
+    }
+
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
-        let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results ?? [])
+        let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results?.notes ?? [])
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: "Search anything…", text: $query, focused: $focused)
@@ -161,19 +195,9 @@ struct GlobalSearchSheet: View {
             .padding(.top, Tokens.space2)
             .padding(.bottom, Tokens.space3)
 
-            let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(notes) { note in
-                        NoteRowButton(note: note, zoom: zoom, open: { note in
-                            // The note opens on the words that found it.
-                            IntentInbox.shared.anchor = typed.isEmpty ? nil : NoteAnchor(path: note.path, target: typed, find: true)
-                            open(note)
-                        }) { NoteRow(note: note, highlight: typed, folderHint: hints[note.path]) }
-                    }
-                }
-                .padding(.horizontal, Tokens.screenMargin)
-                .padding(.bottom, Tokens.space4)
+                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, open: open)
+                    .equatable()
             }
             .scrollDismissesKeyboard(.immediately)
             .overlay {
@@ -192,6 +216,8 @@ struct GlobalSearchSheet: View {
         .onAppear {
             if !seed.isEmpty { query = seed; seed = "" }
             focused = true
+            let root = store.vault.root
+            Task.detached(priority: .userInitiated) { SearchIndex.warm(root: root) }
         }
         // Another `korenative://search?q=` while the sheet is open.
         .onChange(of: seed) { _, next in
@@ -207,7 +233,7 @@ struct GlobalSearchSheet: View {
             let found = await store.lookup(typed).notes
             guard !Task.isCancelled else { return }
             PerfBench.lap("looked_up", of: "search_results")
-            results = found
+            results = Found(words: typed, notes: found)
             PerfBench.afterNextFrame { Perf.shared.end("search_results") }
         }
     }

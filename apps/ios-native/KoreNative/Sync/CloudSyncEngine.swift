@@ -67,6 +67,9 @@ actor CloudSyncEngine {
     private var moves: [String: String] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
+    /// Whether this engine compared the whole disk with what was agreed: the
+    /// first cycle does, whatever was asked (path-sync.ts `scanned`).
+    private var scanned = false
     /// Agents' writes pulled since the caller last asked (agent ink).
     private var agentWrites: [AgentWrite] = []
 
@@ -86,7 +89,9 @@ actor CloudSyncEngine {
     /// edits go up through every guard, but no deletion goes up, none comes
     /// down (it waits, deferred, for the next sync in the app), and a held
     /// deletion stays held. Cancelling stops between pages and batches.
-    func sync(confirmDeletions: Bool = false, background: Bool = false, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
+    /// `scan: false`: pull, then push what `localChanged` named, without
+    /// looking at every file.
+    func sync(confirmDeletions: Bool = false, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         self.background = background
         if confirmDeletions, !background {
             switch state.lastPause {
@@ -111,10 +116,34 @@ actor CloudSyncEngine {
             state.lastPause = paused
             return paused
         }
-        scan()
+        if scanning || !scanned {
+            scan()
+            scanned = true
+        }
         step(.uploading)
         try await pushPending()
         if !background { state.lastPause = paused }
+        return paused
+    }
+
+    /// Notes changed on this device: the next `flush` (or sync) pushes them.
+    func localChanged(_ paths: [String]) {
+        for path in paths where Self.isNotePath(path) { pending[path] = .local }
+    }
+
+    /// Pushes the notes `localChanged` named, and nothing else: no pull and no
+    /// look at the other files, so an edit in a vault of thousands goes up as
+    /// fast as in a small one (path-sync.ts `flush`). Before the first full
+    /// cycle it is one.
+    func flush() async throws -> Paused? {
+        guard scanned else { return try await sync() }
+        // Nothing goes up while an incoming wipe waits for the user.
+        if case .incoming = state.lastPause { return state.lastPause }
+        background = false
+        paused = nil
+        defer { state.save() }
+        try await pushPending()
+        state.lastPause = paused
         return paused
     }
 
@@ -227,7 +256,7 @@ actor CloudSyncEngine {
             return nil
         case .conflict(let version, let theirs):
             // Lost a race: someone wrote after the version this iPhone last saw.
-            guard let mine = write.source else {
+            guard var mine = write.source else {
                 guard let theirs else { return nil }
                 if write.purge {
                     // Made private here, changed there: their text joins the
@@ -251,6 +280,20 @@ actor CloudSyncEngine {
                 try state.remember(write.path, version: version, source: theirs, modifiedMs: 0)
                 return nil
             }
+            // The person may have kept typing while this push was on its way:
+            // what the file says now is their text, not what was sent.
+            switch read(write.path) {
+            case .text(let now, _) where !NoteMerge.same(now, mine):
+                if NoteText.isPrivate(now) {
+                    pending[write.path] = .local
+                    return nil
+                }
+                mine = now
+            case .missing:
+                pending[write.path] = .local
+                return nil
+            default: break
+            }
             guard let theirs else {
                 // Changed here, deleted there: recreate it over the tombstone.
                 return CloudWrite(path: write.path, source: mine, baseVersion: version)
@@ -273,9 +316,10 @@ actor CloudSyncEngine {
         do {
             try await push(taken)
         } catch {
-            // Unreachable: keep everything queued. Re-sending a write that did
-            // land is harmless: it now matches the agreed text.
-            for (path, entry) in taken where pending[path] == nil { pending[path] = entry }
+            // Unreachable: keep everything queued, to be read again from disk
+            // (a merge is written there before it goes). Re-sending a write
+            // that did land is harmless: it now matches the agreed text.
+            for path in taken.keys where pending[path] == nil { pending[path] = .local }
             throw error
         }
     }
@@ -305,7 +349,7 @@ actor CloudSyncEngine {
         // Cloud has held some, stays here until the user says yes.
         var hold = DeletionHold(holding: state.holdingDeletions)
         let tracked = state.count
-        let (going, held) = hold.split(writes, isDeletion: isLoss, tracked: tracked)
+        let (going, held) = hold.split(writes, isDeletion: isLoss)
         state.holdingDeletions = hold.holding
         if !held.isEmpty {
             paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.path).sorted())
@@ -320,31 +364,73 @@ actor CloudSyncEngine {
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [CloudWrite] = []
-            for batch in CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.path, moves: moves).map({ batch in
+            let batches = CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.path, moves: moves).map { batch in
                 batch.map { write -> CloudWrite in
                     var write = write
                     if write.source != nil { write.why = reasons[write.path] }
                     return write
                 }
-            }) {
+            }
+            for group in Self.groups(batches) {
                 try Task.checkCancellation()
-                let response = try await cloud.push(batch, confirmDeletions: confirm)
-                if let held = response.paused {
-                    state.holdingDeletions = true
-                    let paths = zip(batch, response.results).compactMap { write, result -> String? in
-                        if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
+                // One push lost leaves the answers of the others true: they
+                // are settled first, or their notes would come back as changes.
+                var lost: Error?
+                for (batch, answer) in await pushTogether(group, confirm: confirm) {
+                    let response: CloudPushResult
+                    switch answer {
+                    case .success(let result): response = result
+                    case .failure(let error):
+                        lost = lost ?? error
+                        continue
                     }
-                    paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
+                    if let held = response.paused {
+                        state.holdingDeletions = true
+                        let paths = zip(batch, response.results).compactMap { write, result -> String? in
+                            if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
+                        }
+                        paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
+                    }
+                    for (write, result) in zip(batch, response.results) {
+                        if case .conflict = result {} else { reasons[write.path] = nil }
+                        if let retry = try settle(write, result) { retries.append(retry) }
+                    }
                 }
-                for (write, result) in zip(batch, response.results) {
-                    if case .conflict = result {} else { reasons[write.path] = nil }
-                    if let retry = try settle(write, result) { retries.append(retry) }
-                }
+                if let lost { throw lost }
             }
             writes = retries
             round += 1
         }
         for write in writes { pending[write.path] = .local }
+    }
+
+    /// Pushes sent side by side: 4 of 5 notes, the 20 a Mac sends at once.
+    /// The notes go without `meta`, which holds a push to 5 but has Kore
+    /// Cloud index them with its own parser. A push that deletes goes alone,
+    /// so the guard against a mass deletion counts them in order.
+    static func groups(_ batches: [[CloudWrite]]) -> [[[CloudWrite]]] {
+        var out: [[[CloudWrite]]] = []
+        var open = false
+        for batch in batches {
+            let deletes = batch.contains { $0.source == nil }
+            if open, !deletes, out[out.count - 1].count < 4 { out[out.count - 1].append(batch) } else { out.append([batch]) }
+            open = !deletes
+        }
+        return out
+    }
+
+    private func pushTogether(_ group: [[CloudWrite]], confirm: Bool) async -> [([CloudWrite], Result<CloudPushResult, Error>)] {
+        let cloud = self.cloud
+        return await withTaskGroup(of: (Int, Result<CloudPushResult, Error>).self) { tasks in
+            for (n, batch) in group.enumerated() {
+                tasks.addTask {
+                    do { return (n, .success(try await cloud.push(batch, confirmDeletions: confirm))) } catch { return (n, .failure(error)) }
+                }
+            }
+            var out: [(Int, Result<CloudPushResult, Error>)] = []
+            for await answer in tasks { out.append(answer) }
+            return out.sorted { $0.0 < $1.0 }.map { (group[$0.0], $0.1) }
+        }
     }
 
     /// Says why this app is about to write a note (a restore), before writing
@@ -460,7 +546,7 @@ actor CloudSyncEngine {
             // away: it is applied, never counted.
             let removing = changes.filter { $0.movedTo == nil && wouldTrash($0) }
             let untracked = removing.filter { state.entry($0.path) == nil }.count
-            if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count, tracked + untracked) {
+            if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count) {
                 paused = .incoming(deleted: removed + removing.count, tracked: tracked + untracked)
                 return false
             }
@@ -545,9 +631,9 @@ actor CloudSyncEngine {
             && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != ".." && !$0.hasPrefix(".") }
     }
 
-    /// Kore's mass-deletion rule (sync/mass-deletion.ts): 100 notes, or a
-    /// quarter of the vault once it is at least 20.
-    static func isMassDeletion(_ deleted: Int, _ tracked: Int) -> Bool {
-        deleted >= 100 || (deleted >= 20 && Double(deleted) >= Double(tracked) * 0.25)
-    }
+    /// Deleting this many files at once waits for the user's yes, whatever the
+    /// vault's size (Mario, 2026-12-15). Kore's sync/mass-deletion.ts.
+    static let massDeletionFiles = 20
+
+    static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }
 }

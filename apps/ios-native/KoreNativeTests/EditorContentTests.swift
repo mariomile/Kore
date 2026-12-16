@@ -1179,7 +1179,8 @@ final class EditorContentTests: XCTestCase {
         AgentInk.shared.record([write])
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()
-        EditorHarness.spin(0.1)
+        // The marks land after the layout pass (one main-queue hop), later on a loaded machine.
+        for _ in 0..<20 where h.coordinator.styler.inkRoom.isEmpty { EditorHarness.spin(0.05) }
         XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-04: setup, the agent line has room for its mark")
         let line = (h.text as NSString).range(of: "agent line\n")
         h.select(line)

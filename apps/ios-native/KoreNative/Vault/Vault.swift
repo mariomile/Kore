@@ -223,11 +223,13 @@ struct Vault: Sendable {
             let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
                 ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
             try merged.write(to: target, atomically: true, encoding: .utf8)
+            Vault.wrote(target)
             return .merged(merged)
         }
         // A daily note's folder may not exist yet: the first keystroke creates both.
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: target, atomically: true, encoding: .utf8)
+        Vault.wrote(target)
         return .saved
     }
 
@@ -240,6 +242,7 @@ struct Vault: Sendable {
         text += line + "\n"
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: target, atomically: true, encoding: .utf8)
+        Vault.wrote(target)
     }
 
     /// Lines moved here from another note: added at the end of `path`, which
@@ -251,6 +254,7 @@ struct Vault: Sendable {
         text += block.hasSuffix("\n") ? block : block + "\n"
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: target, atomically: true, encoding: .utf8)
+        Vault.wrote(target)
     }
 
     /// Takes back the last copy of `block` from `path` (an undone move).
@@ -263,6 +267,7 @@ struct Vault: Sendable {
         var next = text
         next.removeSubrange(found)
         try next.write(to: target, atomically: true, encoding: .utf8)
+        Vault.wrote(target)
         return true
     }
 
@@ -285,6 +290,7 @@ struct Vault: Sendable {
         if !body.isEmpty { text += "\n" + body + "\n" }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: path))
         return path
     }
 
@@ -300,6 +306,7 @@ struct Vault: Sendable {
             n += 1
         }
         try data.write(to: dir.appendingPathComponent(file), options: .atomic)
+        Vault.wrote(dir.appendingPathComponent(file))
         return file
     }
 
@@ -370,6 +377,7 @@ struct Vault: Sendable {
         }
         for (name, text) in Self.starterNotes {
             try? text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            Vault.wrote(root.appendingPathComponent(name))
         }
     }
 }

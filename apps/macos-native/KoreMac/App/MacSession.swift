@@ -206,8 +206,8 @@ final class MacSession {
         cloud?.suspend()
         let cloud = KoreCloudSync(store: store)
         self.cloud = cloud
-        store.onLocalChange = { [weak cloud] in
-            cloud?.localChanged()
+        store.onLocalChange = { [weak cloud] paths in
+            cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
         }
         watcher?.stop()

@@ -229,14 +229,14 @@ private struct TemplatesSettings: View {
             store.noteChangedOnDisk(template.path)
             store.noteChangedOnDisk(path)
         }
-        store.onLocalChange?()
+        store.onLocalChange?(nil)
         templates = NoteTemplates.list(in: store.vault)
     }
 
     private func remove(_ template: NoteTemplates.Entry) async {
         guard let store = session.store else { return }
         if (try? NoteTemplates.trash(template.path, in: store.vault)) != nil { store.noteChangedOnDisk(template.path) }
-        store.onLocalChange?()
+        store.onLocalChange?(nil)
         templates = NoteTemplates.list(in: store.vault)
     }
 }

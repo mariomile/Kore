@@ -164,7 +164,7 @@ struct CollectionEmbedView: View {
         HStack(spacing: Tokens.space2) {
             Group {
                 if let glyph = type?.glyph {
-                    Text(glyph).font(.system(size: 16))
+                    Text(glyph).font(.kore(.row))
                 } else {
                     KoreIcon(name: type?.symbol ?? "Sym-widget", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
@@ -176,16 +176,16 @@ struct CollectionEmbedView: View {
                 IntentInbox.shared.tag = tag
             } label: {
                 HStack(spacing: 6) {
-                    Text(title).font(.inter(16, .semibold)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                    Text("\(count)").font(.inter(14)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(title).font(.kore(.headline)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    Text("\(count)").font(.kore(.control)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
                     if typeTag != nil {
                         KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.target)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(KorePressStyle())
             .disabled(typeTag == nil)
             .accessibilityLabel("Open \(title)")
             Spacer(minLength: 0)
@@ -205,19 +205,10 @@ struct CollectionEmbedView: View {
     }
 
     private func iconButton(_ icon: String, label: String, lit: Bool, action: @escaping () -> Void) -> some View {
-        Button {
+        KoreIconButton(icon: icon, label: label, kind: .content, tint: lit ? Tokens.accent : Tokens.textSecondary) {
             Haptics.selection()
             action()
-        } label: {
-            KoreIcon(name: icon, size: 18)
-                .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Color(token: lit ? Tokens.accentSoft : .clear)))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(label)
     }
 
     /// Tauri's shape switcher: icons in one soft track, the chosen shape
@@ -231,39 +222,20 @@ struct CollectionEmbedView: View {
             default: true
             }
         }
-        return HStack(spacing: 2) {
-            ForEach(shapes, id: \.self) { layout in
-                let on = fence.view == layout
-                Button {
-                    guard !on else { return }
-                    Haptics.selection()
-                    var next = fence
-                    next.view = layout
-                    change(fence, next)
-                } label: {
-                    HStack(spacing: 6) {
-                        KoreIcon(name: layout.icon, size: 16)
-                        if on { Text(layout.label).font(.inter(14, .medium)) }
-                    }
-                    .foregroundStyle(Color(token: on ? Tokens.text : Tokens.textMuted))
-                    .padding(.horizontal, on ? 12 : 10)
-                    .frame(minWidth: 40, minHeight: 36)
-                    .background(Capsule().fill(Color(token: on ? Tokens.surface : .clear)))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel(layout.label)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-        .frame(minHeight: 44)
+        return KoreSegmented(
+            options: shapes.map { .init(value: $0, icon: $0.icon, label: $0.label) },
+            selection: Binding(get: { fence.view }, set: { layout in
+                guard fence.view != layout else { return }
+                Haptics.selection()
+                var next = fence
+                next.view = layout
+                change(fence, next)
+            }))
     }
 
     private func message(_ text: String) -> some View {
         Text(text)
-            .font(.inter(14))
+            .font(.kore(.control))
             .foregroundStyle(Color(token: Tokens.textMuted))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, Tokens.space2)
@@ -275,12 +247,12 @@ struct CollectionEmbedView: View {
             withAnimation(.easeOut(duration: 0.15)) { all = true }
         } label: {
             Text("Show all \(count)")
-                .font(.inter(14, .medium))
-                .foregroundStyle(Color(token: Tokens.accentSoftText))
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .font(.kore(.control, .medium))
+                .foregroundStyle(Color(token: Tokens.accent))
+                .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle())
     }
 
     private func options(_ type: NoteType) {
@@ -342,21 +314,21 @@ struct CollectionEmbedView: View {
                         if let lane = item.head {
                             HStack(spacing: Tokens.space2) {
                                 GroupPill(label: lane.label, color: lane.color)
-                                Text("\(lane.rows.count)").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                                Text("\(lane.rows.count)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
                             }
                             .padding(.horizontal, Tokens.space3)
-                            .frame(height: TypeTable.headerHeight)
+                            .frame(minHeight: TypeTable.headerHeight)
                             .gridLine(.bottom)
                         } else if let row = item.row {
                             Button { openRow(row.note) } label: {
                                 HStack(spacing: 0) {
                                     Text("\(item.number)")
-                                        .font(.inter(11)).monospacedDigit()
+                                        .font(.kore(.meta)).monospacedDigit()
                                         .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
                                         .frame(width: number, height: TypeTable.rowHeight)
                                         .gridLine(.trailing)
                                     Text(row.note.displayTitle)
-                                        .font(.inter(14, .medium))
+                                        .font(.kore(.control, .medium))
                                         .foregroundStyle(Color(token: Tokens.text))
                                         .lineLimit(1)
                                         .padding(.horizontal, 10)
@@ -372,7 +344,7 @@ struct CollectionEmbedView: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(PressScaleStyle())
+                            .buttonStyle(KorePressStyle())
                             .gridLine(.bottom)
                             .accessibilityLabel(row.note.displayTitle)
                         }
@@ -398,7 +370,7 @@ struct CollectionEmbedView: View {
                     .frame(width: number, height: TypeTable.rowHeight)
                     .gridLine(.trailing)
                 Text("New")
-                    .font(.inter(14))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, 10)
                     .frame(width: titleWidth, height: TypeTable.rowHeight, alignment: .leading)
@@ -406,7 +378,7 @@ struct CollectionEmbedView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle())
         .disabled(source.type == nil)
         .accessibilityLabel("New")
     }
@@ -415,7 +387,7 @@ struct CollectionEmbedView: View {
         HStack(spacing: 6) {
             if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted)) }
             Text(name)
-                .font(.inter(12, .medium))
+                .font(.kore(.meta, .medium))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
         }
@@ -439,7 +411,7 @@ struct CollectionEmbedView: View {
             }
         } else {
             Text(TypeTable.text(value, property.type))
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
@@ -459,17 +431,17 @@ struct CollectionEmbedView: View {
                                 if let color = lane.color {
                                     Circle().fill(Color(token: Tokens.optionDot(color))).frame(width: 8, height: 8)
                                 }
-                                Text(lane.label).font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                                Text("\(lane.rows.count)").font(.inter(13)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+                                Text(lane.label).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                                Text("\(lane.rows.count)").font(.kore(.secondary)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
                             }
                             .padding(.horizontal, Tokens.space1)
-                            .frame(minHeight: 28)
+                            .padding(.vertical, Tokens.space1)
                             ForEach(lane.rows.prefix(Self.laneCards)) { row in
                                 card(row, fields: shown.filter { $0.key != property.key })
                             }
                             if lane.rows.count > Self.laneCards {
                                 Text("+\(lane.rows.count - Self.laneCards) more")
-                                    .font(.inter(13))
+                                    .font(.kore(.secondary))
                                     .foregroundStyle(Color(token: Tokens.textMuted))
                                     .padding(.leading, Tokens.space1)
                             }
@@ -491,7 +463,7 @@ struct CollectionEmbedView: View {
         return Button { openRow(row.note) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)
-                    .font(.inter(14, .medium))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -502,7 +474,7 @@ struct CollectionEmbedView: View {
             .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surface)))
             .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle())
         .accessibilityLabel(row.note.displayTitle)
     }
 
@@ -523,20 +495,20 @@ struct CollectionEmbedView: View {
                         Button { openRow(item.row.note) } label: {
                             HStack(spacing: Tokens.space3) {
                                 Text(Self.dayLabel(item.day))
-                                    .font(.inter(13, .medium))
+                                    .font(.kore(.secondary, .medium))
                                     .monospacedDigit()
                                     .foregroundStyle(Color(token: item.day == today ? Tokens.accentSoftText : Tokens.textMuted))
                                     .frame(width: 92, alignment: .leading)
                                 Text(item.row.note.displayTitle)
-                                    .font(.inter(14, .medium))
+                                    .font(.kore(.control, .medium))
                                     .foregroundStyle(Color(token: Tokens.text))
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .frame(minHeight: 40)
+                            .frame(minHeight: KoreLayout.rowSingle)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressScaleStyle())
+                        .buttonStyle(KorePressStyle())
                         .accessibilityLabel(item.row.note.displayTitle)
                     }
                 }

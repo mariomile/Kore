@@ -93,6 +93,8 @@ actor CloudFileSyncEngine {
     private let vault: Vault
     private let state: CloudFileState
     private var pending = Set<String>()
+    /// Whether this engine compared the whole disk with what was agreed.
+    private var scanned = false
     private var confirmed = false
     private var paused: CloudSyncEngine.Paused?
     /// Paths written or removed on disk since the caller last asked.
@@ -110,7 +112,9 @@ actor CloudFileSyncEngine {
 
     /// Pull Kore Cloud's file changes, find what changed here, push it.
     /// Returns nil when nothing is held back; `.off` callers ignore.
-    func sync(confirmDeletions: Bool = false) async throws -> CloudSyncEngine.Paused? {
+    /// `scan: false` leaves out the look at every file: only those
+    /// `localChanged` named go up.
+    func sync(confirmDeletions: Bool = false, scan scanning: Bool = true) async throws -> CloudSyncEngine.Paused? {
         confirmed = confirmDeletions
         if confirmDeletions { state.holdingDeletions = false }
         paused = nil
@@ -124,15 +128,37 @@ actor CloudFileSyncEngine {
         do {
             filesOn = try await pullAll()
         } catch {
-            scan()
+            if scanning || !scanned { scan() }
             try? await pushPending()
             throw error
         }
         guard filesOn else { return nil }
-        scan()
+        if scanning || !scanned {
+            scan()
+            scanned = true
+        }
         try await pushPending()
         return paused
     }
+
+    /// Files written or removed on this device: the next `flush` (or sync) pushes them.
+    func localChanged(_ paths: [String]) {
+        pending.formUnion(paths.filter(CloudFileRules.isSyncedFilePath))
+    }
+
+    /// Pushes the files `localChanged` named: no pull, no look at the others.
+    func flush() async throws -> CloudSyncEngine.Paused? {
+        guard scanned else { return try await sync() }
+        // Nothing goes up, and the question stays, while an incoming wipe waits for the user.
+        if case .incoming = paused { return paused }
+        paused = nil
+        defer { state.save() }
+        try await pushPending()
+        return paused
+    }
+
+    /// Whether `localChanged` left something for `flush` to send.
+    var hasPending: Bool { !pending.isEmpty }
 
     var trackedCount: Int { state.count }
 
@@ -285,7 +311,7 @@ actor CloudFileSyncEngine {
         if !confirmed {
             var hold = DeletionHold(holding: state.holdingDeletions)
             let tracked = state.count
-            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil }, tracked: tracked)
+            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil })
             state.holdingDeletions = hold.holding
             if !held.isEmpty {
                 paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
@@ -357,11 +383,23 @@ actor CloudFileSyncEngine {
     /// False while the Worker has no files.
     private func pullAll() async throws -> Bool {
         var cursor = state.cursor
+        // A wipe split over many pages is still one wipe (path-sync.ts): what
+        // leaves this disk adds up over the whole pull, with the files here
+        // Kore Cloud deleted before this device ever agreed on them.
+        var removed = 0
+        var tracked = state.count
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
-            let removing = page.changes.filter { $0.hash == nil && $0.movedTo == nil && state.synced($0.path) != nil }.count
-            if !confirmed, CloudSyncEngine.isMassDeletion(removing, state.count) {
-                paused = .incoming(deleted: removing, tracked: state.count)
+            for change in page.changes where change.hash == nil && change.movedTo == nil && CloudFileRules.isSyncedFilePath(change.path) {
+                if state.synced(change.path) != nil {
+                    removed += 1
+                } else if stat(change.path) != nil {
+                    removed += 1
+                    tracked += 1
+                }
+            }
+            if !confirmed, CloudSyncEngine.isMassDeletion(removed) {
+                paused = .incoming(deleted: removed, tracked: tracked)
                 return true
             }
             for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) { try await apply(change) }

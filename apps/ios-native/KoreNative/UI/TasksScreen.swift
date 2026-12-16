@@ -92,20 +92,18 @@ struct TasksScreen: View, Equatable {
                         } label: {
                             // Tauri's group header: an icon per kind, the name, the count.
                             // The icon over the rings, the name on the tasks' text edge.
-                            HStack(spacing: Tokens.iconGap) {
+                            HStack(spacing: KoreLayout.glyphGap) {
                                 let style = Self.headerStyle(group)
-                                KoreIcon(name: style.icon, size: 16)
-                                    .foregroundStyle(Color(token: style.iconColor))
-                                    .frame(width: Tokens.iconColumn)
-                                HStack(spacing: Tokens.space2) {
-                                Text(group.notePath == nil ? group.title : Self.heading(group.title))
-                                    .font(.inter(14, .medium))
-                                    .lineLimit(1)
-                                    .foregroundStyle(Color(token: style.labelColor))
-                                Text("\(group.tasks.count)")
-                                    .font(.inter(12))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                KoreGlyph(name: style.icon, tint: style.iconColor)
+                                HStack(spacing: Tokens.space1) {
+                                    Text(group.notePath == nil ? group.title : Self.heading(group.title))
+                                        .font(.kore(.secondary))
+                                        .lineLimit(1)
+                                        .foregroundStyle(Color(token: style.labelColor))
+                                    Text("\(group.tasks.count)")
+                                        .font(.kore(.secondary))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color(token: Tokens.textMuted))
                                 }
                             }
                             .frame(minHeight: Tokens.rowMinHeight)
@@ -125,8 +123,8 @@ struct TasksScreen: View, Equatable {
                             .accessibilityLabel("Add a task to \(group.id == "today" || group.id == "current" ? "today" : Self.heading(group.title))")
                         }
                     }
-                    .font(.inter(13, .semibold))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
                     .textCase(nil)
                     // The header on the card content's edge (the group's icon column).
                     .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.rowPadding))
@@ -145,14 +143,14 @@ struct TasksScreen: View, Equatable {
                     SearchPill(placeholder: "Search tasks…", text: $query, focused: $searchFocused)
                     // This session's completed tasks, hidden at a tap.
                     if !ticked.isEmpty {
-                        roundButton("Archive", label: "Archive \(ticked.count) completed", action: archive)
+                        KoreIconButton(icon: "Archive", label: "Archive \(ticked.count) completed", action: archive)
                             .transition(.scale.combined(with: .opacity))
                     }
-                    roundButton("Sliders", label: "Task filters", active: filters != TaskFilters(), plain: true) { showFilters = true }
+                    KoreIconButton(icon: "Sliders", label: "Task filters", tint: filters != TaskFilters() ? Tokens.accent : Tokens.text) { showFilters = true }
                 }
-                .padding(.horizontal, Tokens.space4)
+                .padding(.horizontal, KoreLayout.margin)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Tokens.space2) {
                         // Kore's views; ticked tasks come back through the
                         // filters' Completed switch, as on Kore's iPhone.
                         ForEach(TaskView.allCases.filter { $0 != .done }) { item in
@@ -161,7 +159,7 @@ struct TasksScreen: View, Equatable {
                             }
                         }
                     }
-                    .padding(.horizontal, Tokens.space4)
+                    .padding(.horizontal, KoreLayout.margin)
                 }
                 .koreFeedback(.selection, trigger: view)
             }
@@ -368,19 +366,6 @@ struct TasksScreen: View, Equatable {
         adding = target
     }
 
-    /// `plain`: the bare glyph, as Tauri's filter button beside the search.
-    private func roundButton(_ icon: String, label: String, active: Bool = false, plain: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            KoreIcon(name: icon, size: 20)
-                .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(Color(token: plain ? .clear : Tokens.surfaceActive)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(label)
-    }
-
     private func setPriority(_ level: Int, of task: TaskItem) {
         Task {
             if !(await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: level)) { refused("Editing task") }
@@ -501,7 +486,7 @@ struct TaskRow: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.words(task).isEmpty ? "Untitled task" : Self.words(task))
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
                         // The strike sweeps across the words as the ring fills.
                         .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
@@ -511,29 +496,29 @@ struct TaskRow: View {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
                                 KoreIcon(name: "Flag", size: 14)
-                                    .foregroundStyle(Color(token: task.priority == 2 ? Tokens.destructive : Tokens.accent))
+                                    .foregroundStyle(Color(token: task.priority == 2 ? Tokens.accent : Tokens.textSecondary))
                                     .accessibilityLabel(Self.priorityName(task.priority))
                             }
                             if let due = task.due {
                                 Label { Text(Self.dueLabel(due) + (task.dueTime.map { " · \($0)" } ?? "")) } icon: { KoreIcon(name: "Calendar", size: 14) }
-                                    .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Tokens.accent))
+                                    .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Calendar.current.isDateInToday(due) ? Tokens.accent : Tokens.textSecondary))
                             }
                             if let rule = task.repeatRule {
                                 Label { Text(TaskRepeats.label(rule)) } icon: { KoreIcon(name: "Refresh", size: 14) }
                                     .foregroundStyle(Color(token: Tokens.textMuted))
                             }
                         }
-                        .font(.inter(13))
+                        .font(.kore(.secondary))
                     }
                 }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
                     .padding(.vertical, Tokens.space2)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(RowPressStyle())
+            .buttonStyle(KorePressStyle())
             if let source {
                 Text(Self.shortDate(source))
-                    .font(.inter(12))
+                    .font(.kore(.meta))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)
                     .fixedSize()
@@ -619,7 +604,18 @@ struct TaskEditSheet: View {
     }
 
     var body: some View {
+        KoreSheet(title: task == nil ? "New task" : "Task") {
+            content
+        }
+        .koreFeedback(.selection, trigger: due)
+        .koreFeedback(.selection, trigger: time)
+        .koreFeedback(.selection, trigger: priority)
+        .koreFeedback(.selection, trigger: repeatRule)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: Tokens.space4) {
+            KoreCard {
             HStack(alignment: .top, spacing: Tokens.space2) {
                 KoreIcon(name: "Circle", size: 22)
                     .foregroundStyle(Color(token: Tokens.textMuted))
@@ -631,14 +627,15 @@ struct TaskEditSheet: View {
                     .overlay(alignment: .topLeading) {
                         if words.isEmpty {
                             Text("Task")
-                                .font(.inter(17))
+                                .font(.kore(.body))
                                 .foregroundStyle(Color(token: Tokens.textMuted))
                                 .allowsHitTesting(false)
                         }
                     }
             }
-            .padding(Tokens.space4)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .padding(.horizontal, Tokens.rowPadding)
+            .padding(.vertical, Tokens.space3)
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.space2) {
@@ -687,6 +684,7 @@ struct TaskEditSheet: View {
                     .accessibilityLabel("Repeat")
                 }
             }
+            .scrollClipDisabled()
             if pickingTime {
                 DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
                     .datePickerStyle(.wheel)
@@ -701,7 +699,7 @@ struct TaskEditSheet: View {
                     .transition(.opacity)
             }
             if task != nil, !picking, !pickingTime {
-                VStack(spacing: 0) {
+                KoreCard {
                     if let complete { action(completed ? "Reopen" : "Complete", icon: completed ? "Undo" : "CheckCircle", run: complete) }
                     if let convert { action("Convert to bullet", icon: "List", run: convert) }
                     if let openNote { action("Open note", icon: "Note", detail: TasksScreen.heading(noteTitle), run: openNote) }
@@ -711,32 +709,15 @@ struct TaskEditSheet: View {
             HStack(spacing: Tokens.space3) {
                 if task == nil {
                     Label { Text(TasksScreen.heading(noteTitle)).lineLimit(1) } icon: { KoreIcon(name: "Note", size: 18) }
-                        .font(.inter(14, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                 }
                 Spacer()
-                Button(action: commit) {
-                    Text("Save")
-                        .font(.inter(15, .semibold))
-                        .foregroundStyle(Color(token: Tokens.textOnAccent))
-                        .padding(.horizontal, Tokens.space5)
-                        .frame(height: 44)
-                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
-                }
-                .buttonStyle(PressScaleStyle())
-                .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
+                KorePill(title: "Save", kind: .primary, action: commit)
+                    .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space5)
-        .presentationDetents(picking || pickingTime ? [.large] : [.height(task == nil ? 260 : 470)])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
-        .koreFeedback(.selection, trigger: due)
-        .koreFeedback(.selection, trigger: time)
-        .koreFeedback(.selection, trigger: priority)
-        .koreFeedback(.selection, trigger: repeatRule)
+        .padding(.top, Tokens.space2)
     }
 
     /// The repeats the menu offers, by their unit.
@@ -760,24 +741,12 @@ struct TaskEditSheet: View {
     /// A row of the sheet's action list: runs after the sheet closes.
     private func action(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false, run: @escaping () -> Void) -> some View {
         Button { dismiss(); run() } label: {
-            HStack(spacing: Tokens.space3) {
-                KoreIcon(name: icon, size: 20)
-                Text(title)
-                    .font(.inter(16, .medium))
-                Spacer(minLength: Tokens.space3)
-                if let detail {
-                    Text(detail)
-                        .font(.inter(14))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(Color(token: destructive ? Tokens.destructive : Tokens.text))
-            .padding(.horizontal, Tokens.space2)
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            KoreRow(glyph: icon, title: title, accessory: detail.map { .value($0) } ?? .none,
+                    tint: destructive ? Tokens.destructive : Tokens.text,
+                    glyphTint: destructive ? Tokens.destructive : Tokens.textSecondary)
+                .padding(.horizontal, Tokens.rowPadding)
         }
-        .buttonStyle(RowPressStyle())
+        .buttonStyle(KorePressStyle())
     }
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
@@ -820,27 +789,21 @@ struct TaskFiltersSheet: View {
     let bucketFilters: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Task filters")
-                .font(.inter(17, .semibold))
-                .foregroundStyle(Color(token: Tokens.text))
-                .padding(.bottom, Tokens.space2)
-            if bucketFilters {
-                row("Pinned notes", \.pinned)
-                row("Current", \.current)
-                row("Overdue", \.overdue)
-                row("Upcoming", \.upcoming)
-                row("Other notes", \.other)
-                Spacer().frame(height: Tokens.space3)
+        KoreSheet(title: "Task filters") {
+            VStack(spacing: Tokens.space3) {
+                if bucketFilters {
+                    KoreCard {
+                        row("Pinned notes", \.pinned)
+                        row("Current", \.current)
+                        row("Overdue", \.overdue)
+                        row("Upcoming", \.upcoming)
+                        row("Other notes", \.other)
+                    }
+                }
+                KoreCard { row("Show archived", \.archived) }
             }
-            row("Show archived", \.archived)
-            Spacer(minLength: 0)
+            .padding(.top, Tokens.space2)
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space5)
-        .presentationDetents([.height(bucketFilters ? 450 : 190)])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
         .koreFeedback(.selection, trigger: filters)
     }
 
@@ -849,34 +812,16 @@ struct TaskFiltersSheet: View {
         return Button {
             withAnimation(.snappy) { filters[keyPath: key].toggle() }
         } label: {
-            HStack(spacing: Tokens.space3) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
-                        .fill(Color(token: on ? Tokens.accentFill : .clear))
-                    RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
-                        .strokeBorder(Color(token: on ? .clear : Tokens.rule), lineWidth: 1.5)
-                    if on {
-                        KoreIcon(name: "Check", size: 14)
-                            .foregroundStyle(Color(token: Tokens.textOnAccent))
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .frame(width: 22, height: 22)
-                Text(title)
-                    .font(.inter(16))
-                    .foregroundStyle(Color(token: Tokens.text))
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            KoreRow(title: title, accessory: on ? .check : .none)
+                .padding(.horizontal, Tokens.rowPadding)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 /// A task view tab (mobile/screens/tasks.tsx): the name and its count in a
-/// 32pt pill, accent-soft when it is the open view. The tap reaches 44pt.
+/// chip pill, accent-soft when it is the open view.
 private struct TaskViewChip: View {
     let title: String
     let count: Int
@@ -885,18 +830,7 @@ private struct TaskViewChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(title).font(.inter(14))
-                    .foregroundStyle(Color(token: active ? Tokens.text : Tokens.textMuted))
-                Text("\(count)").font(.inter(12)).monospacedDigit()
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .lineLimit(1)
-            .padding(.horizontal, Tokens.space3)
-            .frame(height: 32)
-            .background(Capsule().fill(Color(token: active ? Tokens.accentSoft : Tokens.surfaceHover)))
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+            KorePillLabel(title: title, count: count, kind: .chip(active: active))
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)

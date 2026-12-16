@@ -1,5 +1,32 @@
 # Kore working state
 
+## 2026-12-15: Kore Native 0.3.23 on TestFlight (branch claude/project-thread-8mb9ds, not master)
+
+- Landed: types keep colours and untouched bytes, option and property renames reach the notes (7c5c690df, 3780d9632); note templates, Date and time, task reminders, Automations, Convert layout (610e32545); first speed round with perf budgets in the release gate (3a5c3c07c); motion tokens shared with the Mac app (5df0caa45).
+- Verified: types by hand on a synthetic vault with the files read back, plus 38 tests; settings 47 tests; speed round 343 unit tests, 0 failures, and `perf-gate.sh` green. Numbers against Tauri in `apps/ios-native/bench/instant.md`. Motion tokens: typecheck and `gen-tokens --check` only, no screen uses them yet.
+- Landed next: the full type editor, tag rename across the vault with undo, the title arrow folding only the properties, and notes that join a type starting with its template, starting values and created day (`Vault/TypeJoin.swift`). 84 type and tag tests and the title UI test pass, checked by hand in light and dark on a synthetic vault with the files read back.
+- Shipped: 0.3.23 (202612151538), 510 unit tests, settings reach in light and dark, perf gate green. One timing (CPU seconds while typing, 6.2 against 6.1) passed on the new same-run comparison with the last green build (6.5); budgets unchanged.
+- 0.3.24: Kore Cloud sync as on the Mac, merged from `kn-sync`, in its release gate. An edit sends only its own path; 5 ms against 273 ms on 5,000 notes. The Mac app must adopt `onLocalChange([String]?)` and `.koreVaultWrote`.
+- Decision (Mario, 2026-12-15): 20 deletions or more at once wait for the user's yes on both native apps, whatever the vault's size (`CloudSyncEngine.massDeletionFiles`, also used by GitHub sync). It replaces 100 files or a quarter of the vault. Tauri and the Worker (0.9.1) get the same rule in PR #1022, still open. Attachments now add up over the whole pull and count files never tracked here, as the notes did. 57 sync tests pass.
+- 0.3.25: on-disk SQLite index as on Tauri, on the local branch `kn-index`; needs the hand check, UI tests and the perf gate. 0.3.26: 300 KB note, on `kn-longnote`.
+- Decision: native motion is three springs (snappy, smooth, bouncy) and a fade, from `design-system/tokens/spacing.css`. The web views keep "no bounces, no springs" (`docs/design.md`, Motion).
+- Discoveries: the simulator runs at 60 Hz and refuses Animation Hitches, so 120 Hz needs a real iPhone. For the 300 KB note, estimating the end in characters and deferring the full layout by a frame were both undone: the page height moved while scrolling. `EditorScrollTests` fails on a height swing (7603 to 8044) that predates this work.
+- Next: ship 0.3.24, hand-check and ship 0.3.25, then 0.3.26; then smoothness measures in the gate and micro-animations with videos; cherry-pick the Mac's `ChatController.instructions` (9da44842).
+
+## 2026-12-14 (later): Kore Native 0.3.22, Craft-style block selection, design system on every page (branch claude/project-thread-8mb9ds)
+
+- Shipped to TestFlight 0.3.22 (202612141139). Block selection: cards from the TextKit 2 layout fragments that follow every relayout (the cause of "2 selected, 1 highlighted": an edit while selecting reflowed the text and left the cards behind), syntax stays hidden while selecting, select circles in the gutter, tap toggles, hold-drag carries every selected block in order with one undo, count and Done in the action bar. Settings subpages, Memory, Versions, Recently deleted, Vaults, type and base pages, collection cards, canvases, chat drawer and onboarding on KorePage and KoreSection.
+- Verified: release gate green (434 unit tests including the new BlockSelectionTests, settings reach in light and dark). Before and after shots in `apps/ios-native/bench/screenshots/ds-before-after-2` and `bench/screenshots/selection`. Raw-size ratchet 424 (from 656).
+- Open: AI in Kore stays a List (its personality rows swipe). Onboarding has no shot (the shots test cannot reach it with a vault path). The stacked drag preview is covered by unit tests, not a screenshot.
+
+## 2026-12-14: Kore Native 0.3.20 and 0.3.21, design system on the iPhone (branch claude/project-thread-8mb9ds, not master)
+
+- Shipped to TestFlight: 0.3.20 (202612140749), then 0.3.21 (202612140919). 0.3.20 made each settings row own its sheet (`UI/SheetRow.swift`) and fixed agent write-in timing. 0.3.21 applied `bench/spec/kore-native-design-system.md` to the screens: tokens generated from the CSS (`scripts/gen-tokens.mjs`, `KoreNative/Design/KoreTokens.gen.swift`, now read by Palette and Corners); components in `KoreNative/Design/KoreComponents.swift`; Notes home, All notes, folder, Sort and Filter sheets, Tasks, Settings and its pages, note, Daily and chat migrated.
+- Verified: release gate green (426 unit tests, 0 failures, settings reach in light and dark). Before and after shots of 13 screens in light and dark in `apps/ios-native/bench/screenshots/ds-before-after` (`KoreNativeUITests/DesignShotsTests`), reviewed side by side.
+- The gate now runs `gen-tokens --check` and `scripts/ds-ratchet.sh`, which counts raw sizes outside Design/ (baseline 656, from 1072; it only goes down).
+- Discoveries: a SwiftUI `.sheet` on a Group or a Section is copied onto every row, so no sheet opens; a sheet hosted on another row breaks once that row scrolls away. The tapped row must own its sheet.
+- Open: the Settings subpages are still system Lists (new fonts and glyphs, no KoreCard yet); the type-view sheets and the Link sheet are not fitted to their content.
+
 ## 2026-12-13: Native vs Tauri perf bench (branch kn-scroll)
 
 - Repeatable bench `apps/ios-native/bench/perf-vs-tauri.md` (+ `perf-vs-tauri.sh`, raw in `bench/raw/2026-12-13/`) on the synthetic 5,000-note vault. Native 0.3.14 (HEAD 0fca0fbc2, Release) vs Tauri master 0.212.0: Native wins RAM (71 vs 206 MB idle, 78 vs 304 MB peak) and list scroll, ties 300 KB scroll, launches about 15% faster; it loses note open (20 KB 210 vs 95 ms, 300 KB 923 vs about 700 ms) and search (about 280 vs 80 ms).

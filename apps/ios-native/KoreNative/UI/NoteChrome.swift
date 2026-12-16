@@ -56,14 +56,28 @@ struct NoteHeader: View {
                     // The note's name, when the text has no title line of its
                     // own or one that says something else (#872).
                     if let name = model.inlineName {
-                        Text(name)
-                            .font(Font(Tokens.prose(Tokens.subjectSize, .bold)))
-                            .kerning(-0.02 * Tokens.subjectSize)
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, Tokens.space1)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("note-inline-title")
+                        HStack(spacing: 0) {
+                            Text(name)
+                                .font(Font(Tokens.prose(Tokens.subjectSize, .semibold)))
+                                .foregroundStyle(Color(token: Tokens.text))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, Tokens.space1)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("note-inline-title")
+                            if model.foldsFromTitle {
+                                Button { model.toggleProperties() } label: {
+                                    KoreIcon(name: "ChevronDown", size: 16)
+                                        .rotationEffect(.degrees(model.propertiesOpen ? 0 : -90))
+                                        .foregroundStyle(Color(token: Tokens.textMuted))
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(PressScaleStyle())
+                                .padding(.vertical, -Tokens.space1)
+                                .accessibilityIdentifier("properties-title-fold")
+                                .accessibilityLabel(model.propertiesOpen ? "Hide properties" : "Show properties")
+                            }
+                        }
                     }
                     if !model.fieldsBelowTitle { fields }
                 }
@@ -100,7 +114,7 @@ struct NoteHeader: View {
                             Text(model.icon(of: tag) ?? "#")
                             Text(tag).lineLimit(1)
                         }
-                        .font(.inter(13, .medium))
+                        .font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: Tokens.accentSoftText))
                         .padding(.horizontal, Tokens.space3)
                         .frame(minHeight: 32)
@@ -120,7 +134,7 @@ struct NoteHeader: View {
                         KoreIcon(name: "Hash", size: 14)
                         if tags.isEmpty { Text("Add tag") }
                     }
-                    .font(.inter(13, .medium))
+                    .font(.kore(.secondary, .medium))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, Tokens.space3)
                     .frame(minWidth: 32, minHeight: 32)
@@ -141,7 +155,7 @@ struct NoteHeader: View {
                 KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
                 Text("Private").foregroundStyle(Color(token: Tokens.text))
             }
-            .font(.inter(13, .medium))
+            .font(.kore(.secondary, .medium))
             .padding(.horizontal, Tokens.space3)
             .frame(minHeight: 32)
             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))

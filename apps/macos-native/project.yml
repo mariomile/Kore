@@ -42,6 +42,8 @@ targets:
       # The design tokens, generated from design-system/tokens/*.css.
       - path: ../ios-native/KoreNative/Design
         group: Shared
+        # The iPhone's UIKit components: the Mac draws its own (UI/MacTokens).
+        excludes: [KoreComponents.swift]
       - path: ../ios-native/KoreNative/Search
         group: Shared
       - path: ../ios-native/KoreNative/Sync

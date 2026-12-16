@@ -24,7 +24,7 @@ struct TypeCollection: View {
             if let state {
                 content(state)
             } else {
-                Color.clear.frame(height: 1)
+                Color.clear.frame(maxHeight: 1)
             }
         }
         .onAppear {
@@ -75,51 +75,54 @@ struct TypeCollection: View {
     }
 
     private func viewBar(_ state: TypeViewState, view: SavedView, shown: SavedView.Layout) -> some View {
+        TypeViewBar(
+            viewName: view.name, layoutIcon: shown.icon, filters: view.filters.count, lit: view.narrowed,
+            viewsID: "type-views", optionsID: "type-options",
+            openViews: { sheet = .views }, openOptions: { sheet = .options })
+    }
+}
+
+/// The row under a type's or a base's header: the view pill (its layout's
+/// glyph and name) opens the views, the options button opens filter, sort,
+/// group and fields. Lit (an accent chip with the filter count) while the
+/// view is narrowed.
+struct TypeViewBar: View {
+    let viewName: String
+    let layoutIcon: String
+    let filters: Int
+    let lit: Bool
+    let viewsID: String
+    let optionsID: String
+    let openViews: () -> Void
+    let openOptions: () -> Void
+
+    var body: some View {
         HStack(spacing: Tokens.space2) {
-            Button {
+            KorePill(title: viewName, icon: layoutIcon, menu: true) {
                 Haptics.selection()
-                sheet = .views
-            } label: {
-                HStack(spacing: 6) {
-                    KoreIcon(name: shown.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    Text(view.name)
-                        .font(.inter(14, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                    KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                .padding(.leading, Tokens.space3)
-                .padding(.trailing, 10)
-                .frame(height: 36)
-                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
+                openViews()
             }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("View: \(view.name)")
-            .accessibilityIdentifier("type-views")
+            .accessibilityLabel("View: \(viewName)")
+            .accessibilityIdentifier(viewsID)
             Spacer(minLength: 0)
-            Button {
+            options
+                .accessibilityIdentifier(optionsID)
+        }
+    }
+
+    @ViewBuilder private var options: some View {
+        let label = filters == 0 ? "View options" : "View options, \(filters) \(filters == 1 ? "filter" : "filters")"
+        if filters == 0 {
+            KoreIconButton(icon: "Sliders", label: label, kind: .content, tint: lit ? Tokens.accent : Tokens.textSecondary) {
                 Haptics.selection()
-                sheet = .options
-            } label: {
-                let lit = view.narrowed
-                HStack(spacing: 4) {
-                    KoreIcon(name: "Sliders", size: 18)
-                    if !view.filters.isEmpty {
-                        Text("\(view.filters.count)").font(.inter(13, .semibold)).monospacedDigit()
-                    }
-                }
-                .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
-                .padding(.horizontal, view.filters.isEmpty ? 0 : 10)
-                .frame(minWidth: 36, minHeight: 36)
-                .background(Capsule().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Capsule())
+                openOptions()
             }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel(view.filters.isEmpty ? "View options" : "View options, \(view.filters.count) \(view.filters.count == 1 ? "filter" : "filters")")
-            .accessibilityIdentifier("type-options")
+        } else {
+            KorePill(title: "\(filters)", icon: "Sliders", kind: .chip(active: true)) {
+                Haptics.selection()
+                openOptions()
+            }
+            .accessibilityLabel(label)
         }
     }
 }
@@ -214,7 +217,7 @@ struct TypeTable: View {
         let words = TypeSearch.words(query)
         Group {
             if found.isEmpty && !loaded && !lens.filters.isEmpty {
-                Color.clear.frame(height: 1)
+                Color.clear.frame(maxHeight: 1)
             } else if found.isEmpty && !words.isEmpty {
                 EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
                     .padding(.top, 40)
@@ -244,8 +247,9 @@ struct TypeTable: View {
             NavigationStack {
                 PropertyEditor(field: field(target), model: cellModel(target.note))
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Done") { editing = nil }.fontWeight(.semibold).accessibilityIdentifier("cell-done")
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { editing = nil } label: { Label("Done", image: "Check") }
+                                .accessibilityIdentifier("cell-done")
                         }
                     }
             }
@@ -355,7 +359,7 @@ struct TypeTable: View {
         HStack(spacing: Tokens.space2) {
             GroupPill(label: group.label ?? "", color: group.color)
             Text("\(group.rows.count)")
-                .font(.inter(12))
+                .font(.kore(.meta))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textMuted))
             Spacer(minLength: 0)
@@ -369,10 +373,10 @@ struct TypeTable: View {
 
     private func countCell(_ count: Int) -> some View {
         Text("\(count) \(count == 1 ? "note" : "notes")")
-            .font(.inter(12))
+            .font(.kore(.meta))
             .monospacedDigit()
             .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Tokens.space3)
             .frame(width: Self.numberWidth + Self.titleWidth, height: Self.headerHeight, alignment: .leading)
             .gridLine(.trailing)
             .accessibilityIdentifier("table-count")
@@ -441,7 +445,7 @@ struct TypeTable: View {
                 KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
             }
             Text(name)
-                .font(.inter(12, .medium))
+                .font(.kore(.meta, .medium))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
         }
@@ -471,7 +475,7 @@ struct TypeTable: View {
                 .gridLine(.trailing)
             if newTitle != nil {
                 TextField("Title", text: Binding(get: { newTitle ?? "" }, set: { newTitle = $0 }))
-                    .font(.inter(16, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .focused($newFocused)
                     .submitLabel(.done)
@@ -486,13 +490,13 @@ struct TypeTable: View {
                     newFocused = true
                 } label: {
                     Text("New")
-                        .font(.inter(14))
+                        .font(.kore(.control))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .padding(.horizontal, Self.cellPadding)
                         .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(CellPressStyle())
+                .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
                 .accessibilityIdentifier("table-new")
             }
         }
@@ -519,7 +523,7 @@ struct TypeTable: View {
         HStack(spacing: 0) {
             ForEach(properties, id: \.key) { property in
                 Text(Self.aggregate(property, rows.map { values[$0.path] ?? [:] }))
-                    .font(.inter(12))
+                    .font(.kore(.meta))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)
@@ -549,7 +553,7 @@ struct TypeTable: View {
     private func leadCells(_ number: Int, _ note: NoteSummary) -> some View {
         HStack(spacing: 0) {
             Text("\(number)")
-                .font(.inter(11))
+                .font(.kore(.meta))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
                 .frame(width: Self.numberWidth, height: Self.rowHeight)
@@ -557,7 +561,7 @@ struct TypeTable: View {
                 .accessibilityHidden(true)
             Button { open(note) } label: {
                 Text(note.displayTitle)
-                    .font(.inter(14, .medium))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -565,7 +569,7 @@ struct TypeTable: View {
                     .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(CellPressStyle())
+            .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
             .gridLine(.trailing)
             .accessibilityLabel(note.displayTitle)
         }
@@ -583,7 +587,7 @@ struct TypeTable: View {
                         .clipped()
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(CellPressStyle())
+                .buttonStyle(KorePressStyle(shape: AnyShape(Rectangle())))
                 .gridLine(.trailing)
                 .accessibilityLabel("\(note.displayTitle), \(property.name)")
                 .accessibilityValue(stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") } ?? "")
@@ -666,11 +670,11 @@ struct TypeTable: View {
                         KoreIcon(name: "Note", size: 12).foregroundStyle(Color(token: Tokens.textMuted))
                         Text(NoteField.linkLabel(item)).lineLimit(1)
                     }
-                    .font(.inter(12, .medium))
+                    .font(.kore(.meta, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
+                    .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
                     .fixedSize(horizontal: items.count > 1, vertical: false)
                 }
             }
@@ -684,7 +688,7 @@ struct TypeTable: View {
             }
         } else {
             Text(Self.text(value, kind))
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
@@ -758,14 +762,6 @@ struct TypeTable: View {
     }
 }
 
-/// A table cell pressed: the surface steps up a tone, nothing moves.
-private struct CellPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Color(token: configuration.isPressed ? Tokens.surfaceHover : .clear))
-    }
-}
-
 extension View {
     /// A table's gridline on one edge: the hairline, or the stronger rule
     /// that frames the columns that stay put.
@@ -805,11 +801,11 @@ struct OptionBadge: View {
     var body: some View {
         let color = OptionColor.of(option, colors: colors)
         Text(option)
-            .font(.inter(12, .medium))
+            .font(.kore(.meta, .medium))
             .foregroundStyle(Color(token: Tokens.optionInk(color)))
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(token: Tokens.optionWash(color))))
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.optionWash(color))))
     }
 }

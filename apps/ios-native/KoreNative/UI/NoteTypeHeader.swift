@@ -15,8 +15,8 @@ struct TypedNoteHeader: View {
     let folder: String
     @Environment(VaultStore.self) private var store
     /// Tauri's phone folds a typed note's properties into one line of pills
-    /// (note-field-summary.tsx); its chevron opens the full panel.
-    @State private var open = false
+    /// (note-field-summary.tsx); the title's chevron, or a tap, opens the panel.
+    private var open: Bool { model.propertiesOpen }
 
     var body: some View {
         let types = model.types
@@ -33,12 +33,11 @@ struct TypedNoteHeader: View {
                 moveBar(misplaced)
             }
             if model.isPrivate { privateMark }
-            if types.isEmpty {
-                NoteFieldList(model: model)
-            } else if open {
-                TypedFieldsCard(model: model, types: types)
+            if open {
+                if types.isEmpty { NoteFieldList(model: model) } else { TypedFieldsCard(model: model, types: types) }
             }
         }
+        .onChange(of: model.titleFold, initial: true) { model.titleFoldChanged() }
     }
 
     // MARK: Folded summary
@@ -49,14 +48,13 @@ struct TypedNoteHeader: View {
         let tints = [Tokens.accentSoft, Tokens.optionWash(.green), Tokens.optionWash(.orange), Tokens.optionWash(.pink)]
         let previews = Self.previews(types: types, values: model.values)
         return Button {
-            Haptics.selection()
-            withAnimation(.easeOut(duration: 0.2)) { open = true }
+            model.toggleProperties()
         } label: {
             HStack(spacing: Tokens.space2) {
                 FlowLayout(spacing: 6) {
                     ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
                         Text("# \(type.name.lowercased())")
-                            .font(.inter(13, .medium))
+                            .font(.kore(.secondary, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
                             .lineLimit(1)
                             .padding(.horizontal, 10)
@@ -66,7 +64,9 @@ struct TypedNoteHeader: View {
                     ForEach(previews, id: \.key) { item in preview(item) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                KoreIcon(name: "ChevronDown", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                if !model.foldsFromTitle {
+                    KoreIcon(name: "ChevronDown", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                }
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -86,7 +86,7 @@ struct TypedNoteHeader: View {
                 Circle().fill(Color(token: Tokens.optionDot(color))).frame(width: 6, height: 6)
                 Text(item.text).lineLimit(1)
             }
-            .font(.inter(13, .medium))
+            .font(.kore(.secondary, .medium))
             .foregroundStyle(Color(token: Tokens.optionInk(color)))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -96,7 +96,7 @@ struct TypedNoteHeader: View {
             OptionBadge(option: item.text, colors: item.colors).frame(maxWidth: 160, alignment: .leading)
         default:
             Text(item.text)
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)
                 .frame(maxWidth: 144, alignment: .leading)
@@ -139,7 +139,7 @@ struct TypedNoteHeader: View {
                             Text("#").foregroundStyle(Color(token: Tokens.textMuted))
                             Text(tag).lineLimit(1)
                         }
-                        .font(.inter(15, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space3)
                         .frame(minHeight: 36)
@@ -164,10 +164,9 @@ struct TypedNoteHeader: View {
                         .contentShape(Circle())
                 }
                 .accessibilityLabel("Add a type or a tag")
-                if open {
+                if open, !types.isEmpty, !model.foldsFromTitle {
                     Button {
-                        Haptics.selection()
-                        withAnimation(.easeOut(duration: 0.2)) { open = false }
+                        model.toggleProperties()
                     } label: {
                         KoreIcon(name: "ChevronDown", size: 16)
                             .rotationEffect(.degrees(180))
@@ -182,6 +181,7 @@ struct TypedNoteHeader: View {
             }
         }
         .scrollClipDisabled()
+        .accessibilityAction(named: "Hide properties") { if open { model.toggleProperties() } }
     }
 
     /// A type pill: search or add types, edit the type's fields, open all its notes, remove it.
@@ -216,7 +216,7 @@ struct TypedNoteHeader: View {
         return HStack(spacing: Tokens.space2) {
             KoreIcon(name: type.symbol ?? "Sym-widget", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
             Text(type.summary ?? "A \(type.name.lowercased()).")
-                .font(.inter(14))
+                .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)
             Spacer(minLength: Tokens.space1)
@@ -228,7 +228,7 @@ struct TypedNoteHeader: View {
                     KoreIcon(name: "FolderMove", size: 16)
                     Text("Move to \(name)").lineLimit(1)
                 }
-                .font(.inter(15, .medium))
+                .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.horizontal, Tokens.space3)
                 .frame(minHeight: 36)
@@ -249,7 +249,7 @@ struct TypedNoteHeader: View {
             KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
             Text("Private").foregroundStyle(Color(token: Tokens.text))
         }
-        .font(.inter(13, .medium))
+        .font(.kore(.secondary, .medium))
         .padding(.horizontal, Tokens.space3)
         .frame(minHeight: 32)
         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
@@ -289,7 +289,7 @@ struct TypedFieldsCard: View {
                             KoreIcon(name: type.symbol ?? "Sym-widget", size: 14)
                             Text(type.name)
                         }
-                        .font(.inter(13, .medium))
+                        .font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .padding(.top, index == 0 ? 0 : Tokens.space3)
                         .padding(.bottom, Tokens.space1)
@@ -337,7 +337,7 @@ struct TypedFieldsCard: View {
                     KoreIcon(name: field.icon, size: 16)
                     Text(field.name).lineLimit(1)
                 }
-                .font(.inter(15))
+                .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .frame(width: NoteFieldList.labelWidth, height: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -360,7 +360,7 @@ struct TypedFieldsCard: View {
                 KoreIcon(name: icon, size: 16).rotationEffect(.degrees(turned ? 90 : 0))
                 Text(title)
             }
-            .font(.inter(14, .medium))
+            .font(.kore(.control, .medium))
             .foregroundStyle(Color(token: Tokens.textMuted))
             .padding(.horizontal, Tokens.space2)
             .frame(minHeight: 44)
@@ -396,15 +396,16 @@ struct TypePickerSheet: View {
                     Button {
                         guard !has else { return }
                         Haptics.impact(.light)
-                        model.edit { NoteText.addingTag($0, tag: type.tag) }
+                        let fields = store.vault.startingFields(for: type.tag, members: store.members(of: type.key))
+                        model.edit { NoteText.joining($0, tag: type.tag, fields: fields) }
                         dismiss()
                     } label: {
                         HStack(spacing: Tokens.space3) {
-                            PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: 36)
+                            KoreGlyph(name: type.symbol ?? "Sym-widget")
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(type.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text(type.name).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                 Text("\(type.properties.count) fields" + (type.homeFolder.map { " · in \($0)" } ?? ""))
-                                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
                             }
                             Spacer()
                             if has { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
@@ -434,5 +435,13 @@ struct TypePickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension NoteChromeModel {
+    /// Folds the note's properties to their line of pills, or opens them.
+    func toggleProperties() {
+        Haptics.selection()
+        withAnimation(Animation.koreSmooth.reduced(UIAccessibility.isReduceMotionEnabled)) { propertiesFolded = propertiesOpen }
     }
 }

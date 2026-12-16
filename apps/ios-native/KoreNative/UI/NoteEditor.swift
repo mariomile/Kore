@@ -1239,9 +1239,9 @@ struct NoteEditor: UIViewRepresentable {
                     return FormatBar.Suggestion(id: "day:" + day.date, title: day.phrase ?? long, icon: "Calendar", label: "Link to \(long)",
                                                 detail: day.phrase == nil ? nil : long) { [weak self] in self?.completeDay(day.date) }
                 }
-                chips += noteChips(query.text) { [weak self] note in self?.complete(with: note) }
-                // Apple Contacts with no note of that name yet (Tauri's link menu).
                 let notes = suggest(name)
+                chips += noteChips(notes) { [weak self] note in self?.complete(with: note) }
+                // Apple Contacts with no note of that name yet (Tauri's link menu).
                 chips += ContactSuggestions.matches(name).filter { contact in
                     !notes.contains { $0.title.caseInsensitiveCompare(contact.fullName) == .orderedSame }
                 }.map { contact in
@@ -1250,13 +1250,13 @@ struct NoteEditor: UIViewRepresentable {
                 }
                 // No note by that name: one to make it, as Tauri's picker
                 // offers, unless the words read as a date.
-                if !name.isEmpty, days.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                if !name.isEmpty, days.isEmpty, !notes.contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
                     chips.append(.init(id: "new:" + name, title: name, icon: "NotePlus", label: "New note named \(name)",
                                        detail: "New note") { [weak self] in self?.completeWithNewNote(named: name) })
                 }
                 bar.show(chips)
             } else if let query = mentionQuery(in: view) {
-                bar.show(noteChips(query.text) { [weak self] note in self?.completeMention(with: note) })
+                bar.show(noteChips(suggest(query.text)) { [weak self] note in self?.completeMention(with: note) })
             } else if let query = tagQuery(in: view) {
                 bar.show(suggestTags(query.text).filter { $0.caseInsensitiveCompare(query.text) != .orderedSame }.map { tag in
                     .init(id: "#" + tag, title: tag, icon: "Hash", label: "Tag \(tag)") { [weak self] in self?.completeTag(tag) }
@@ -1268,8 +1268,8 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The notes a query offers as chips: the type's glyph, the title,
         /// and `Type · Folder` under it (Tauri's note-picker rows).
-        private func noteChips(_ query: String, pick: @escaping (NoteSummary) -> Void) -> [FormatBar.Suggestion] {
-            suggest(query).filter { $0.path != path }.map { note in
+        private func noteChips(_ notes: [NoteSummary], pick: @escaping (NoteSummary) -> Void) -> [FormatBar.Suggestion] {
+            notes.filter { $0.path != path }.map { note in
                 let type = typeOf(note.path)
                 return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
                              detail: NotePickerRows.detail(path: note.path, typeName: type?.name),

@@ -39,6 +39,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
+        text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
         text.onUnfoldAll = { [weak session, weak text] in
             guard let session, let text, let storage = text.textStorage else { return }
             session.styler.unfoldAll(in: storage)
@@ -401,6 +402,31 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         editStaysInZoom(range)
+    }
+
+    /// Swaps the caret's block with its sibling (BlockLines), one undo
+    /// step, the caret riding along; a numbered list counts on by position.
+    func moveBlock(up: Bool) -> Bool {
+        guard let view = textView, let storage = view.textStorage else { return false }
+        let caret = view.selectedRange().location
+        guard let move = BlockLines.move(at: caret, up: up, in: storage.string as NSString), editStaysInZoom(move.range) else { return false }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard view.shouldChangeText(in: move.range, replacementString: move.replacement) else { return false }
+        storage.replaceCharacters(in: move.range, with: move.replacement)
+        view.didChangeText()
+        var at = move.caret
+        if move.firstNumber != nil {
+            for edit in BlockLines.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
+            where view.shouldChangeText(in: edit.range, replacementString: edit.number) {
+                storage.replaceCharacters(in: edit.range, with: edit.number)
+                view.didChangeText()
+                if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
+            }
+        }
+        view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
+        view.scrollRangeToVisible(view.selectedRange())
+        return true
     }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.

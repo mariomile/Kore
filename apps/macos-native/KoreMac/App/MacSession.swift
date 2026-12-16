@@ -141,6 +141,8 @@ final class MacSession {
     var livePath = ""
     /// The open note's editor, so the rail's property edits go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
+    /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
+    @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
     /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
     var versionPreview: VersionPreview?
     /// Incoming backlinks and On this day start folded each session; opened
@@ -397,10 +399,34 @@ final class MacSession {
         guard let store else { return }
         let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
         let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        // `[[#Heading]]`: a line of the note in front.
+        if bare.isEmpty {
+            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
+            return
+        }
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
         if openFile(bare) { return }
-        if let match = linkedNote(bare) { go(.note(match.path)); return }
+        if let match = linkedNote(bare) {
+            go(.note(match.path))
+            if let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: match.path) }
+            return
+        }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+    }
+
+    /// A link's `#Heading` or `#^id`, for the note it opens: an editor
+    /// already showing that note goes there now, one still loading takes it
+    /// when it has (`takeLinkFragment`).
+    private func land(on fragment: String, in path: String) {
+        linkFragment = (path, fragment)
+        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["fragment": fragment])
+    }
+
+    /// The fragment a link left for the note at `path`, taken once.
+    func takeLinkFragment(for path: String) -> String? {
+        guard let pending = linkFragment, pending.path == path else { return nil }
+        linkFragment = nil
+        return pending.fragment
     }
 
     /// The note a `[[link]]` names (title, path, file name or alias), if any.

@@ -339,6 +339,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
             styleLine(s, text, line)
             if zoom?.location == line.location { styleZoomTitle(s, text, line) }
+            hideBlockId(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
         }
@@ -346,6 +347,38 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let hit = NSIntersectionRange(overlay.range, whole)
             if hit.length > 0 { s.addAttributes(overlay.attributes, range: hit) }
         }
+    }
+
+    /// An Obsidian `^id` stays in the file, out of sight (block-id-plugin):
+    /// the end of a line, or a whole line when the id stands alone.
+    private func hideBlockId(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+        guard line.length > 4 else { return }
+        var content = text.substring(with: line)
+        if content.hasSuffix("\n") { content.removeLast() }
+        guard content.contains("^"), let tail = BlockIds.hiddenTail(content),
+              !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return }
+        if tail.idOnly {
+            var hide = Self.hidden
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+            hide[.paragraphStyle] = p
+            s.addAttributes(hide, range: line)
+        } else {
+            let start = line.location + tail.start
+            s.addAttributes(Self.hidden, range: NSRange(location: start, length: line.location + (content as NSString).length - start))
+        }
+    }
+
+    /// The hidden `^id` at the end of the line holding `location`: from the
+    /// caret's visible end of the line to the line's end.
+    func hiddenIdTail(at location: Int, in text: NSString) -> NSRange? {
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        var content = text.substring(with: line)
+        if content.hasSuffix("\n") { content.removeLast() }
+        guard content.contains("^"), let tail = BlockIds.hiddenTail(content), !tail.idOnly,
+              !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
+        return NSRange(location: line.location + tail.start, length: (content as NSString).length - tail.start)
     }
 
     /// The zoomed block's own line reads as the page's title, whatever it is

@@ -147,7 +147,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)"
+          # GitHub refuses GITHUB_TOKEN a new tag on a commit that changes a
+          # workflow unless a ref already points at it (changelog 2023-11-02),
+          # and this branch's commits all carry workflows master lacks: once a
+          # later push moves the branch on, only a tag pushed with the [dmg]
+          # commit (native-mac-v<version>, lightweight) keeps the release
+          # possible. Use that tag when it is there.
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/native-mac-v$VERSION" \
+            --jq "[.[] | select(.object.sha == \"$GITHUB_SHA\") | .ref | ltrimstr(\"refs/tags/\")] | first // empty")
+          tag=${tag:-native-mac-v$VERSION-$(date -u +%Y%m%d%H%M)}
           notes="Kore Native for Mac (SwiftUI prototype), signed and notarized. Apple Silicon. Installs next to Kore; both open the same vault. Built from ${GITHUB_SHA::8}."
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name="Kore Native for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \

@@ -54,6 +54,32 @@ function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value)
 }
 
+/** A top-level `private:` or `sensitivity:` line, and its value. */
+const PRIVACY_LINE = /^(private|sensitivity)[ \t]*:(.*)$/gm
+
+/**
+ * Defaults for frontmatter that doesn't parse, except privacy, which fails
+ * closed: a top-level `private: true` (or `sensitivity: private`) line still
+ * makes the note private, so one stray colon elsewhere in the block (an
+ * unquoted `title: Plan: v2`) can never send it to Kore Cloud or an agent.
+ */
+function privacyOfUnreadable(raw: string): Frontmatter {
+  const flags: Record<string, unknown> = {}
+  for (const [, key = '', value = ''] of raw.matchAll(PRIVACY_LINE)) {
+    let read: unknown = value.trim()
+    try {
+      read = parseYaml(value)
+    } catch {
+      // Not a YAML scalar on its own: the raw words are judged instead.
+    }
+    // Any line that marks it private wins over one that doesn't.
+    if (!frontmatterSchema.parse(flags).private) {
+      flags[key] = read
+    }
+  }
+  return frontmatterSchema.parse(flags)
+}
+
 /**
  * Parse the YAML text from {@link splitFrontmatter}. Never throws: malformed or
  * non-mapping YAML yields defaults + a warning so the note stays readable.
@@ -66,10 +92,13 @@ export function parseFrontmatter(raw: string | null): ParsedFrontmatter {
   try {
     loaded = parseYaml(raw)
   } catch (err) {
-    return { data: emptyFrontmatter(), warning: `invalid YAML frontmatter: ${errorMessage(err)}` }
+    return {
+      data: privacyOfUnreadable(raw),
+      warning: `invalid YAML frontmatter: ${errorMessage(err)}`,
+    }
   }
   if (loaded === null || typeof loaded !== 'object' || Array.isArray(loaded)) {
-    return { data: emptyFrontmatter(), warning: 'frontmatter is not a mapping; ignored' }
+    return { data: privacyOfUnreadable(raw), warning: 'frontmatter is not a mapping; ignored' }
   }
   // The schema is built to tolerate bad known fields (`.catch`) and preserve
   // unknown keys (`.passthrough`), so this won't throw for an object input.

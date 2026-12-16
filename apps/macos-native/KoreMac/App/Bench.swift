@@ -276,6 +276,7 @@ struct Bench {
             ("settingsClose", { session.showsSettings = false }),
         ]
         for _ in 0..<9 {
+            record("runner.reference", reference())
             for (name, step) in steps {
                 let (ms, turn) = await measured(step)
                 record("action." + name, ms)
@@ -285,6 +286,36 @@ struct Bench {
         if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }
         MacAppearance.accentChanged()
         await settle()
+    }
+
+    /// How fast this runner is right now: a fixed SwiftUI page (300 rows)
+    /// laid out and drawn into a bitmap off screen, the kind of work every
+    /// key action is made of. Runners differ by up to 60% and the gate
+    /// scales its ceilings by this (ci/frame-gate.mjs), so a slow machine
+    /// does not read as Kore getting slower, nor a fast one hide a slowdown.
+    private func reference() -> Double {
+        let rows = VStack(alignment: .leading, spacing: 4) {
+            ForEach(0..<300, id: \.self) { i in
+                HStack(spacing: 8) {
+                    Circle().fill(Color.gray.opacity(0.3)).frame(width: 16, height: 16)
+                    Text("Reference row \(i) with a little text to shape").font(.system(size: 14))
+                    Spacer(minLength: 0)
+                    Text("Dec \(i % 28 + 1)").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.08)))
+            }
+        }
+        let t0 = CACurrentMediaTime()
+        for _ in 0..<3 {
+            let host = NSHostingView(rootView: rows.frame(width: 800))
+            host.frame = NSRect(x: 0, y: 0, width: 800, height: 12_000)
+            host.layoutSubtreeIfNeeded()
+            if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+            }
+        }
+        return (CACurrentMediaTime() - t0) * 1000
     }
 
     /// `action` to its drawn frame, then the longest run-loop turn of the

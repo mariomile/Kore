@@ -147,17 +147,24 @@ struct ChatScreen: View {
             if dictation.listening { draft = words }
         }
         .environment(\.openURL, OpenURLAction { url in
-            let tools = VaultTools(vault: store.vault, allowPrivate: true)
+            let vault = store.vault
+            func openFound(_ find: @escaping @Sendable (VaultTools) -> String?) {
+                Task {
+                    // Off the main thread: the answer waits for the index.
+                    let path = await Task.detached(priority: .userInitiated) { find(VaultTools(vault: vault, allowPrivate: true)) }.value
+                    if let path { openNote(path) }
+                }
+            }
             if url.scheme == "kore-note" {
                 let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
-                if let path = tools.resolve(target) { openNote(path) }
+                openFound { $0.resolve(target) }
                 return .handled
             }
             // A web or app link opens outside; a Markdown link to a note (a
             // path, a Mac path, a file:// URL) opens the note, and one outside
             // the vault does nothing (PR 937).
             if let scheme = url.scheme?.lowercased(), scheme != "file" { return .systemAction }
-            if let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: tools.resolve) { openNote(path) }
+            openFound { AnswerLinks.note(for: url.absoluteString, roots: [vault.root.path], resolve: $0.resolve) }
             return .handled
         })
         .koreFeedback(.success, trigger: chat.streaming) { was, now in was && !now }

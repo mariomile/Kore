@@ -122,6 +122,8 @@ struct Bench {
         let session = session
         let pairs: [(String, () -> Void, () -> Void)] = [
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
+            // A fresh tab each time: the page's first build, as the timed round sees it.
+            ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),

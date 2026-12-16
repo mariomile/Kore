@@ -36,7 +36,9 @@ struct Sidebar: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, MacTokens.space2)
             ScrollView {
-                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                // No gap between shelves: each title brings its own 16 pt
+                // above it, as Tauri's sidebar-disclosure (pt-4).
+                VStack(alignment: .leading, spacing: 0) {
                     if session.tabsInSidebar { SidebarTabs() }
                     pinned
                     types
@@ -227,11 +229,13 @@ struct Shelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
+            // Tauri's shelf title: a small muted label, 16 pt above it, so
+            // closed shelves sit close and the sidebar never reads empty.
             Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
                     Text(title)
-                        .font(MacTokens.secondary)
-                        .foregroundStyle(MacTokens.textSecondary)
+                        .font(MacTokens.font(MacTokens.text2xs, .medium))
+                        .foregroundStyle(MacTokens.textMuted)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
                         .foregroundStyle(MacTokens.textMuted)
                         .opacity(hovering || !open ? 1 : 0)
@@ -247,7 +251,9 @@ struct Shelf<Content: View>: View {
                     }
                 }
                 .padding(.horizontal, MacTokens.space2)
-                .frame(height: MacTokens.rowSingle)
+                .frame(height: 20)
+                .padding(.top, MacTokens.space4)
+                .padding(.bottom, MacTokens.space1)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)

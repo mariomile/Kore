@@ -229,13 +229,14 @@ struct Shelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            // Tauri's shelf title: a small muted label, 16 pt above it, so
-            // closed shelves sit close and the sidebar never reads empty.
+            // Tauri's shelf title (sidebar-disclosure.tsx): text-2xs medium,
+            // tracking-wide, text-secondary, 16 pt above and nothing below.
             Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
                     Text(title)
                         .font(MacTokens.font(MacTokens.text2xs, .medium))
-                        .foregroundStyle(MacTokens.textMuted)
+                        .tracking(0.025 * MacTokens.text2xs)
+                        .foregroundStyle(MacTokens.textSecondary)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
                         .foregroundStyle(MacTokens.textMuted)
                         .opacity(hovering || !open ? 1 : 0)
@@ -253,7 +254,6 @@ struct Shelf<Content: View>: View {
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: 20)
                 .padding(.top, MacTokens.space4)
-                .padding(.bottom, MacTokens.space1)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)

@@ -47,7 +47,7 @@ private struct VaultSearch {
 
     mutating func run(in db: SQLite) throws -> [NoteSummary] {
         guard let conditions = try conditions(in: db) else { return [] }
-        let notes = "SELECT \(NoteSummary.columns), n.title_key FROM notes n WHERE \(conditions.joined(separator: " AND "))"
+        let notes = "SELECT \(NoteSummary.columns), n.title_key, n.id FROM notes n WHERE \(conditions.joined(separator: " AND "))"
         let terms = Self.terms(query.text), phrases = query.filters.phrases
         guard let match = Self.joined([Self.match(terms), Self.match(phrases: phrases)], "AND") else {
             // No words: what the filters leave, newest first.
@@ -62,11 +62,11 @@ private struct VaultSearch {
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
         let found = try db.rows("""
-            WITH lexical AS MATERIALIZED (SELECT rowid AS id, path, bm25(search_fts, 0, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
+            WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
               body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
               f AS (\(notes))
             SELECT f.path, f.title, f.preview, f.mtime, f.is_pinned, lexical.id
-            FROM f LEFT JOIN lexical ON lexical.path = f.path LEFT JOIN body_hits ON body_hits.id = lexical.id
+            FROM f LEFT JOIN lexical ON lexical.id = f.id LEFT JOIN body_hits ON body_hits.id = lexical.id
             WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
             ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2 ELSE 3 END,
               CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
@@ -79,7 +79,7 @@ private struct VaultSearch {
         let ids = found.map(\.id).filter { $0 != 0 }
         guard !ids.isEmpty else { return found.map(\.note) }
         let snippets = try db.rows("""
-            SELECT rowid, snippet(search_fts, 2, char(1), '', '…', 16) FROM search_fts
+            SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
             WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
             """, [.text(match)]) { ($0.int(0), $0.text(1)) }
         let byID = Dictionary(uniqueKeysWithValues: snippets)

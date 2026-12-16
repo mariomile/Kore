@@ -143,9 +143,11 @@ final class MacMarkerFragment: NSTextLayoutFragment {
             return
         }
         guard let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
-        var tint = NSColor.gray
+        var tint = NSColor.gray, fill = NSColor.gray.cgColor
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray
+            // A code block takes the code ink (Meowdown's --meowdown-code-bg); a callout its kind's tint.
+            fill = block.kind == MacBlock.code ? MacTokens.chipNS.cgColor : tint.withAlphaComponent(0.09).cgColor
         }
         // A fragment's frame starts at its text's indent: the block spans
         // the whole text column, from the container's left edge.
@@ -155,7 +157,7 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         let bottom = block.last ? MacBlock.outer : 0
         let rect = CGRect(x: left, y: point.y + top, width: columnWidth, height: frame.height - top - bottom)
         context.saveGState()
-        context.setFillColor(tint.withAlphaComponent(0.09).cgColor)
+        context.setFillColor(fill)
         let r = MacBlock.radius
         let path = CGMutablePath()
         let tl = block.first ? r : 0, bl = block.last ? r : 0
@@ -172,7 +174,7 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         context.addPath(path)
         context.fillPath()
         context.restoreGState()
-        guard block.first, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
+        guard block.first, block.kind != MacBlock.code, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
         let size: CGFloat = 16
         let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
         let centerY = line.typographicBounds.minY + line.glyphOrigin.y - cap / 2

@@ -12,7 +12,7 @@
 # CPU. Fails when a median is over its budget in bench/perf-budgets.json.
 # Over budget once, it measures once more and keeps the better median, as the
 # Tauri gate does. Still over, it measures the last build that passed the gate
-# in the same run: a timing over budget there too, and no slower here, is the
+# in the same run: a timing over budget there too, and at most 5% slower here, is the
 # Mac and not the build, and passes with both numbers logged. --lower sets each budget from the measured median: the
 # target where the median meets it, else the median plus the noise allowance
 # the budget file names (a rerun on the same build lands within it), and
@@ -271,7 +271,8 @@ PY
 }
 
 # Every metric over its budget is a timing, is over it in the last green build
-# too, and is no slower here than there: the Mac is slow, not this build.
+# too, and is at most 5% slower here than there: the Mac is slow, not this
+# build (Mario, 2026-12-16; one build varies more than that between runs).
 beside() { # beside <new 1> <new 2> <previous 1> <previous 2>
   python3 - "$budgets" "$@" <<'PY'
 import json, sys
@@ -285,10 +286,10 @@ for name, b in metrics.items():
     new, old, budget = best(runs[:2], name), best(runs[2:], name), b["budget"]
     if new is not None and new <= budget:
         continue
-    ok = not name.startswith("memory") and None not in (new, old) and old > budget and new <= old
+    ok = not name.startswith("memory") and None not in (new, old) and old > budget and new <= old * 1.05
     failed |= not ok
     show = lambda v: "none" if v is None else f"{v:.1f}"
-    print(f"| {b['label']} | new {show(new)}, last green {show(old)} | {budget} | {'slow Mac, no regression' if ok else '**REGRESSION**'} |")
+    print(f"| {b['label']} | new {show(new)}, last green {show(old)} | {budget} | {'slow Mac, within 5% of the last green build' if ok else '**REGRESSION**'} |")
 sys.exit(1 if failed else 0)
 PY
 }

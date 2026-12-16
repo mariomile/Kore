@@ -227,6 +227,16 @@ final class MacNoteTextView: NSTextView {
     var titleAccessory: NSView? {
         didSet { oldValue?.removeFromSuperview(); if let titleAccessory { addSubview(titleAccessory) }; placeEmbedsSoon() }
     }
+    /// A block zoom's breadcrumb: while set it takes the header's place, and
+    /// the header and the properties step aside (block-zoom.css).
+    var zoomBar: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let zoomBar { addSubview(zoomBar) }
+            header?.isHidden = zoomBar != nil
+            layoutColumn()
+        }
+    }
     /// The room the title heading should keep under it for the accessory.
     var onTitleGap: ((CGFloat) -> Void)?
     private var titleGapAsked: CGFloat = 0
@@ -318,7 +328,7 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
         let line = text.paragraphRange(for: NSRange(location: min(start, text.length), length: 0))
-        let heading = start < text.length && text.substring(with: line).hasPrefix("# ")
+        let heading = zoomBar == nil && start < text.length && text.substring(with: line).hasPrefix("# ")
         let height = heading ? accessory.fittingSize.height : 0
         accessory.isHidden = height < 1
         let gap = height < 1 ? 0 : height + MacTokens.space4
@@ -361,7 +371,7 @@ final class MacNoteTextView: NSTextView {
         let width = max(0, bounds.width - 2 * side)
         // The text's own height, from the inset in place now (view = text + 2 × inset).
         let textHeight = max(0, bounds.height - 2 * textContainerInset.height)
-        headerHeight = header.map { h -> CGFloat in
+        headerHeight = (zoomBar ?? header).map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
@@ -584,6 +594,11 @@ final class MacNoteTextView: NSTextView {
             // ⌥⌘[ folds the heading's section, ⌥⌘] opens it (heading-fold-plugin).
             onFold?(key == "]")
             return true
+        } else if flags == [.command, .shift], event.keyCode == 47 || event.keyCode == 43 {
+            // ⌘⇧. zooms into the caret's block, ⌘⇧, back out one level
+            // (block-zoom-plugin). By key code: Shift turns the keys into > and <.
+            onZoom?(event.keyCode == 47)
+            return true
         } else if flags == [.command, .shift] {
             switch key {
             case "x": wrap("~~"); return true
@@ -598,9 +613,20 @@ final class MacNoteTextView: NSTextView {
     /// Folds (false) or opens (true) the caret's heading section.
     var onFold: ((Bool) -> Void)?
     var onUnfoldAll: (() -> Void)?
+    /// Zooms into the caret's block (true) or out one level (false).
+    var onZoom: ((Bool) -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
+        menu.insertItem(.separator(), at: 0)
+        if zoomBar != nil {
+            let out = NSMenuItem(title: "Zoom Out", action: #selector(zoomOutAction), keyEquivalent: ",")
+            out.keyEquivalentModifierMask = [.command, .shift]; out.target = self
+            menu.insertItem(out, at: 0)
+        }
+        let zoom = NSMenuItem(title: "Zoom Into Block", action: #selector(zoomInAction), keyEquivalent: ".")
+        zoom.keyEquivalentModifierMask = [.command, .shift]; zoom.target = self
+        menu.insertItem(zoom, at: 0)
         menu.insertItem(.separator(), at: 0)
         let all = NSMenuItem(title: "Unfold All Sections", action: #selector(unfoldAllAction), keyEquivalent: "")
         all.target = self
@@ -617,6 +643,8 @@ final class MacNoteTextView: NSTextView {
     @objc private func foldAction() { onFold?(false) }
     @objc private func unfoldAction() { onFold?(true) }
     @objc private func unfoldAllAction() { onUnfoldAll?() }
+    @objc private func zoomInAction() { onZoom?(true) }
+    @objc private func zoomOutAction() { onZoom?(false) }
 
     // MARK: Focus mode (focus-mode-plugin)
 

@@ -248,6 +248,26 @@ extension MacSession {
                 go(.today)
                 try? await Task.sleep(for: .milliseconds(500))
             }
+            // A block zoom: the note's first section alone, its breadcrumb above.
+            if let note, let window {
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let text = Self.find(MacNoteTextView.self, in: window.contentView), let session = text.delegate as? EditorSession {
+                    let string = text.string as NSString
+                    let section = string.range(of: "\n## ")
+                    let item = string.range(of: "\n- ")
+                    let at = section.location != NSNotFound ? section.location + 1 : item.location != NSNotFound ? item.location + 1 : nil
+                    if let at {
+                        window.makeFirstResponder(text)
+                        text.setSelectedRange(NSRange(location: at + 3, length: 0))
+                        session.zoom(in: true)
+                        try? await Task.sleep(for: .milliseconds(700))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-zoom.png"))
+                        session.zoom(into: nil)
+                        try? await Task.sleep(for: .milliseconds(300))
+                    }
+                }
+            }
             // The link card: the note page, the card over its first [[link]].
             if let note, let window {
                 go(.note(note))

@@ -28,6 +28,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
     private var foldRanges: [NSRange] = []
+    /// The block the editor is zoomed into (block-zoom-plugin): only its
+    /// lines show, its first reading as the page's title. A view state: the
+    /// Markdown never changes. Moves with edits.
+    private(set) var zoom: NSRange?
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
@@ -207,6 +211,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         fences = fences.map(shift)
         foldRanges = foldRanges.map(shift)
+        // Typing at the zoom's very end (its last line may have no newline) grows it.
+        if let z = zoom {
+            zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
+        }
     }
 
     // MARK: Blocks
@@ -254,6 +262,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             guard line.location > 0 else { return }
             at = line.location - 1
         }
+        storage.beginEditing(); restyleAll(storage); storage.endEditing()
+    }
+
+    /// Zooms into `range` (BlockZoomPath's lines of a block), or back out with nil.
+    func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
+        zoom = range
         storage.beginEditing(); restyleAll(storage); storage.endEditing()
     }
 
@@ -324,12 +338,49 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         while i < NSMaxRange(whole) {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
             styleLine(s, text, line)
+            if zoom?.location == line.location { styleZoomTitle(s, text, line) }
             i = NSMaxRange(line)
             if line.length == 0 { break }
         }
         for overlay in overlays {
             let hit = NSIntersectionRange(overlay.range, whole)
             if hit.length > 0 { s.addAttributes(overlay.attributes, range: hit) }
+        }
+    }
+
+    /// The zoomed block's own line reads as the page's title, whatever it is
+    /// (block-zoom.css `.kore-zoom-title`): 1.5× the body, semibold, its
+    /// bullet or number gone (they mean nothing out of context); a task keeps
+    /// its box. Inline marks keep their own faces, at the title's size.
+    private func styleZoomTitle(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+        let content = Self.trimmingNewline(line, text)
+        guard content.length > 0 else { return }
+        let raw = text.substring(with: content)
+        var words = content
+        if let item = ListItem.parse(raw) {
+            let marker = NSRange(location: content.location, length: item.markerLength)
+            words = NSRange(location: NSMaxRange(marker), length: content.length - item.markerLength)
+            if isActive(line) {
+                // The caret shows the marker as typed, muted, at the line's start.
+                s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
+            } else if item.kind == .todo || item.kind == .done {
+                s.removeAttribute(.macMarker, range: content)
+                s.addAttribute(.paragraphStyle, value: paragraph(head: listStep, first: listStep, after: MacTokens.space3), range: content)
+                s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: listStep / 2), range: NSRange(location: content.location, length: 1))
+            } else {
+                s.removeAttribute(.macMarker, range: content)
+                s.addAttributes(Self.hidden, range: marker)
+                s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
+            }
+        } else if Self.headingLevel(raw) != nil {
+            s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
+        }
+        let size = (Self.bodySize * 1.5).rounded()
+        let title = MacAppearance.noteFont(size, .semibold)
+        s.enumerateAttributes(in: words) { attributes, range, _ in
+            guard (attributes[.foregroundColor] as? NSColor) != NSColor.clear, let font = attributes[.font] as? NSFont else { return }
+            let plain = font.fontName == body.fontName || font.fontName == MacAppearance.noteFont(font.pointSize, .semibold).fontName
+            s.addAttributes([.font: plain ? title : NSFontManager.shared.convert(font, toSize: size), .kern: MacTokens.trackingSnug * size], range: range)
         }
     }
 
@@ -379,6 +430,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 hide[.paragraphStyle] = p
                 s.addAttributes(hide, range: line)
             }
+            return
+        }
+
+        // Outside the zoomed block: in the file, out of sight.
+        if let zoom, !NSLocationInRange(line.location, zoom) {
+            var hide = Self.hidden
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+            hide[.paragraphStyle] = p
+            s.addAttributes(hide, range: line)
             return
         }
 

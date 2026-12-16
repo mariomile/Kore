@@ -183,19 +183,11 @@ final class MacSlashController {
     /// Makes the caret's line a heading, list item or quote in place of the
     /// marker it had, keeping its indent and its text.
     private func setBlockPrefix(_ prefix: String) {
-        let text = text, caret = caret, line = caretLine()
-        let lineText = line.length > 0 ? text.substring(with: line) : ""
-        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
-        let indentLength = (indent as NSString).length
-        let rest = (lineText as NSString).substring(from: indentLength)
-        var marker = 0
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
-            marker = (String(rest[m]) as NSString).length
-        }
-        let old = NSRange(location: line.location + indentLength, length: marker)
-        edit(old, prefix)
-        let delta = (prefix as NSString).length - marker
-        select(max(old.location + (prefix as NSString).length, caret + delta))
+        let caret = caret
+        let edit = BlockLines.retyped(caretLine(), prefix: prefix, in: text)
+        self.edit(edit.range, edit.replacement)
+        let delta = (edit.replacement as NSString).length - edit.range.length
+        select(max(NSMaxRange(edit.range) + delta, caret + delta))
     }
 
     /// One more than the numbered item just above at the same indent, else 1.

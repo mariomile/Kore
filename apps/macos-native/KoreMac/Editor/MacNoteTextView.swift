@@ -411,6 +411,7 @@ final class MacNoteTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         let point = convert(event.locationInWindow, from: nil)
+        placeGrip(at: point)
         let target = attribute(.macLink, at: point) as? String
         guard target != hovered else { return }
         hovered = target
@@ -424,6 +425,7 @@ final class MacNoteTextView: NSTextView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
+        hideGrip()
         hoverTimer?.invalidate()
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
     }
@@ -617,10 +619,22 @@ final class MacNoteTextView: NSTextView {
     var onZoom: ((Bool) -> Void)?
     /// ⌥↑ / ⌥↓: swaps the caret's block with its sibling above (true) or below.
     var onMoveBlock: ((Bool) -> Bool)?
+    /// The block line a pointer at a point shows the grip for (BlockHandle).
+    var onGripLine: ((NSPoint) -> NSRange?)?
+    private(set) lazy var grip: BlockGrip = {
+        let g = BlockGrip(frame: .zero)
+        g.isHidden = true
+        return g
+    }()
+    private(set) lazy var dropLine = BlockDropLine(frame: .zero)
+    /// A grip drag is under way: the grip stays where it was picked up.
+    var gripDragging = false
 
     override func keyDown(with event: NSEvent) {
         // meowdown's Alt-ArrowUp / Alt-ArrowDown: "Move the block or list item".
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        // Typing hides the grip until the pointer moves again.
+        hideGrip()
         if flags == .option, event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return

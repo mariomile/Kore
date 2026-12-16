@@ -102,6 +102,69 @@ enum BlockLines {
         return Move(range: whole, replacement: b + a, caret: start + caret - mine.location, firstNumber: first)
     }
 
+    /// The block at `block` taken out and put back at the line starting at
+    /// `target` (a block drag): nil when `target` is inside the block or
+    /// leaves it where it is. The caret lands at the block's new start.
+    static func relocate(_ block: NSRange, to target: Int, in text: NSString) -> Move? {
+        guard target < block.location || target > NSMaxRange(block) else { return nil }
+        let whole = NSUnionRange(block, NSRange(location: target, length: 0))
+        // Work with every line ending in a newline; a note without a final
+        // one gets it back off at the end.
+        let lastOpen = NSMaxRange(whole) == text.length && !text.hasSuffix("\n")
+        let span = (text.substring(with: whole) + (lastOpen ? "\n" : "")) as NSString
+        let inner = NSRange(location: block.location - whole.location,
+                            length: block.length + (lastOpen && NSMaxRange(block) == text.length ? 1 : 0))
+        let moved = span.substring(with: inner)
+        let rest = span.replacingCharacters(in: inner, with: "") as NSString
+        let at = target < block.location ? 0 : rest.length
+        var out = rest.replacingCharacters(in: NSRange(location: at, length: 0), with: moved)
+        if lastOpen { out.removeLast() }
+        return Move(range: whole, replacement: out, caret: whole.location + at, firstNumber: nil)
+    }
+
+    /// The span deleting `block` removes: on the note's last block, which has
+    /// no newline of its own, the newline before it too, so no empty line stays.
+    static func removal(of block: NSRange, in text: NSString) -> NSRange {
+        guard NSMaxRange(block) == text.length, block.location > 0, !text.substring(with: block).hasSuffix("\n") else { return block }
+        return NSRange(location: block.location - 1, length: block.length + 1)
+    }
+
+    /// Where a copy of `block` goes (right after it) and the text to insert.
+    static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
+        let copy = text.substring(with: block)
+        return copy.hasSuffix("\n") ? (NSMaxRange(block), copy) : (NSMaxRange(block), "\n" + copy)
+    }
+
+    /// A line's marker (`# `, `- [ ] `, `- `, `1. `, `> `) after its indent.
+    static let markerPattern = #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#
+
+    /// The edit that gives `line` the marker `prefix` in place of the one it
+    /// had, keeping its text; a list keeps its depth, a heading, quote or
+    /// paragraph (`keepIndent` false) moves to the margin. Turn into, and
+    /// the slash menu's block kinds.
+    static func retyped(_ line: NSRange, prefix: String, keepIndent: Bool = true, in text: NSString) -> (range: NSRange, replacement: String) {
+        var lineText = line.length > 0 ? text.substring(with: line) : ""
+        if lineText.hasSuffix("\n") { lineText.removeLast() }
+        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
+        let rest = lineText.dropFirst(indent.count)
+        let marker = rest.range(of: markerPattern, options: .regularExpression).map { (String(rest[$0]) as NSString).length } ?? 0
+        let range = NSRange(location: line.location, length: (indent as NSString).length + marker)
+        return (range, (keepIndent ? indent : "") + prefix)
+    }
+
+    /// The edit that turns `block` into a code block: its lines, markers
+    /// and depth gone, inside a ``` fence.
+    static func fenced(_ block: NSRange, in text: NSString) -> (range: NSRange, replacement: String) {
+        var body = text.substring(with: block)
+        let newline = body.hasSuffix("\n")
+        if newline { body.removeLast() }
+        let lines = body.components(separatedBy: "\n").map { line -> String in
+            let rest = line.drop { $0 == " " || $0 == "\t" }
+            return rest.range(of: markerPattern, options: .regularExpression).map { String(rest[$0.upperBound...]) } ?? String(rest)
+        }
+        return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
+    }
+
     /// Numbered items count by position, as Tauri's ordered lists do: each
     /// depth of the list around `location` counts up from its first item's
     /// number (a nested list from 1). `start` keeps a top-level list's first

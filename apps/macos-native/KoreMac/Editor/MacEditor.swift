@@ -40,6 +40,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
+        text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
+        text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
+        text.grip.onDrag = { [weak session, weak text] point, event in
+            guard let text else { return }
+            session?.dragBlock(from: text.grip.line, to: point, event: event)
+        }
         text.onUnfoldAll = { [weak session, weak text] in
             guard let session, let text, let storage = text.textStorage else { return }
             session.styler.unfoldAll(in: storage)
@@ -221,6 +227,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
     var zoomScroll: CGFloat?
+    /// Where the block a grip drags lands, while it drags.
+    var dropTarget: Int?
 
     init(path: String, vault: Vault) {
         self.path = path

@@ -6,7 +6,6 @@ import { applyProjection, connectIndex, openMigratedIndex, project } from './flo
 import { listCollection, listTagTypes } from './collections'
 import { listNotes, listNoteTags, recentNotesByFolder } from './note-list'
 import { getTagTree, type TagTreeNode } from './tag-tree'
-import { listTagMentions } from './tag-mentions'
 
 /**
  * The All Notes list against a real SQLite built from the production migration
@@ -98,7 +97,7 @@ describe('listNotes against a real index', () => {
     expect(entries.map((entry) => entry.path)).toEqual(['daily/2026-08-29.md', 'notes/a.md'])
   })
 
-  it('lists members only: a #tag inside prose is a mention, not a row', async () => {
+  it('lists members only: a #tag inside prose is not a row', async () => {
     addNote('notes/member.md', '---\ntags: [area]\n---\n# Health\n\nBody.\n', 3000)
     addNote('notes/line.md', '# Career\n\nBody.\n\n#area\n', 2000)
     addNote('daily/2026-08-29.md', '# Friday\n\nPlanned the week by #area today.\n', 1000)
@@ -106,9 +105,6 @@ describe('listNotes against a real index', () => {
     expect((await listNotes({ tag: 'area' })).map((entry) => entry.path)).toEqual([
       'notes/member.md',
       'notes/line.md',
-    ])
-    expect(await listTagMentions('area')).toEqual([
-      { path: 'daily/2026-08-29.md', title: 'Friday' },
     ])
   })
 
@@ -263,7 +259,7 @@ describe('recentNotesByFolder against a real index', () => {
     addNote('Projects/Kore/Design/Grid.md', '# Grid', 6000)
     addNote('Projects/Kore/Old.md', '# Old', 1000)
     addNote('Projects/Kore/Older.md', '# Older', 500)
-    addNote('Projects/Barn/Plan.md', '# Plan', 3000)
+    addNote('Projects/Barn/Plan.md', '# Plan\n\nSow in spring.', 3000)
     addNote('Projects/Barnyard/Other.md', '# Other', 9000)
     addNote('Projects/Empty100%/a_b.md', '# Literal', 2000)
 
@@ -278,7 +274,9 @@ describe('recentNotesByFolder against a real index', () => {
       'Projects/Kore/Old.md',
     ])
     // A sibling whose name starts the same is not inside.
-    expect(peeks.get('Projects/Barn')).toEqual([{ path: 'Projects/Barn/Plan.md', title: 'Plan' }])
+    expect(peeks.get('Projects/Barn')).toEqual([
+      { path: 'Projects/Barn/Plan.md', title: 'Plan', snippet: 'Sow in spring.', mtime: 3000 },
+    ])
     expect(peeks.has('Projects/Nothing')).toBe(false)
     expect(peeks.has('Projects/Empty1')).toBe(false)
   })

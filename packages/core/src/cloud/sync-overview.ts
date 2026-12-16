@@ -22,7 +22,28 @@ export interface SyncOverviewStatus {
   /** Plain words for `offline`, `paused` and `error`. */
   message?: string
   /** Set while `paused`: a mass deletion waiting for the user's yes. */
-  pausedDeletion?: { direction: 'incoming' | 'outgoing'; deleted: number; tracked: number }
+  pausedDeletion?: {
+    direction: 'incoming' | 'outgoing'
+    deleted: number
+    tracked: number
+    /** The notes in question, as vault paths, so the user sees them before saying yes. */
+    paths: readonly string[]
+  }
+  /**
+   * Set while `paused` because Kore Cloud is set up for a phone vault in
+   * iCloud Drive, which it does not sync (`koreCloudCanSyncPhoneVault`):
+   * the way on is moving the notes to the phone's own vault.
+   */
+  needsPhoneVault?: true
+}
+
+/** How a phone whose Kore Cloud vault is in iCloud Drive reads: paused until it moves. */
+export const PHONE_VAULT_IN_ICLOUD: SyncOverviewStatus = {
+  state: 'paused',
+  lastChangeAt: null,
+  message:
+    'Kore Cloud keeps your notes on this iPhone, not in iCloud Drive. Move them here and Kore Cloud fills the vault again.',
+  needsPhoneVault: true,
 }
 
 export interface SyncDevice {
@@ -69,6 +90,11 @@ export interface SyncControls {
   setPrimary(primary: SyncPrimary): Promise<void>
   confirmDeletions(): Promise<void>
   startPairing(): Promise<PairingCode>
+  /**
+   * Take another device off Kore Cloud (its key stops working); null when
+   * this app can't (only the owner's Mac removes devices).
+   */
+  removeDevice: ((id: string) => Promise<void>) | null
   /** Ask Kore Cloud for the device list again (it also refreshes by itself). */
   refreshDevices(): void
   connectLink(app: AgentApp): Promise<ConnectLink>
@@ -94,6 +120,7 @@ export function cloudOverviewStatus(
           direction: status.direction,
           deleted: status.deleted,
           tracked: status.tracked,
+          paths: status.paths,
         },
       }
   }

@@ -19,6 +19,7 @@ import {
 } from '@kore/core'
 import { reportAmbiguousNoteTitle } from '@/editor/ambiguous-note-feedback'
 import { NotePickerIcon, notePickerRow, suggestionTypeBadges } from '@/editor/note-picker-row'
+import { reportUnavailableNoteTitle } from '@/editor/unavailable-note-feedback'
 import { buildAutocompleteEntries } from '@/editor/wiki-autocomplete-entries'
 import { useContactsAuthorization } from '@/hooks/use-contacts-authorization'
 import { todayIso } from '@/lib/dates'
@@ -66,9 +67,7 @@ export function useEditorAutocomplete(): EditorAutocomplete {
         if (outcome.kind === 'ambiguous') {
           reportAmbiguousNoteTitle('Creating note', title)
         } else if (outcome.kind === 'unavailable') {
-          startOperation('Creating note').fail(
-            `Couldn’t create “${title}” while a potentially matching note is unavailable. Try again when it is available on this device.`,
-          )
+          reportUnavailableNoteTitle('create', title, outcome.reason)
         }
       }
     },
@@ -161,9 +160,7 @@ export function useEditorAutocomplete(): EditorAutocomplete {
                     if (outcome.kind === 'ambiguous') {
                       reportAmbiguousNoteTitle('Creating note', contact.fullName)
                     } else if (outcome.kind === 'unavailable') {
-                      startOperation('Creating note').fail(
-                        `Couldn’t create “${contact.fullName}” while a potentially matching note is unavailable. Try again when it is available on this device.`,
-                      )
+                      reportUnavailableNoteTitle('create', contact.fullName, outcome.reason)
                     }
                   })
                   .catch((error: unknown) => {

@@ -139,7 +139,7 @@ export function GraphMapScreen({ focus = null }: GraphMapScreenProps): ReactElem
           onValueChange={setQuery}
           className="ml-auto w-48 self-center"
         />
-        <label className="flex items-center gap-1.5 self-center whitespace-nowrap text-[13px] font-medium text-text-secondary">
+        <label className="clear-pane-corner flex items-center gap-1.5 self-center whitespace-nowrap text-[13px] font-medium text-text-secondary">
           <Switch size="sm" checked={showDailies} onCheckedChange={setShowDailies} />
           Daily notes
         </label>

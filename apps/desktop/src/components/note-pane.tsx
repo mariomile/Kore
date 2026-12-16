@@ -14,6 +14,7 @@ import {
   detectConflictMarkers,
   displayNoteTitle,
   formatCollectionEmbedBody,
+  isTemplatePath,
   openNoteTabTitle,
   parseCollectionEmbedBody,
   parseEmbedFenceBody,
@@ -49,6 +50,7 @@ import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
+import { useNoteTypedPropertiesPending } from '@/lib/tags/use-note-typed-properties'
 import { TagActionsMenu } from '@/editor/tag-actions-menu'
 import { useTagActions } from '@/editor/use-tag-actions'
 import { AutocompleteBlurDismiss } from '@/editor/autocomplete-blur-dismiss'
@@ -64,7 +66,9 @@ import { LinkPreviewCards } from '@/editor/link-preview-cards'
 import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
+import { NoteArrival, arrivesWhole } from '@/editor/note-arrival'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
+import { useInlineTitleRename } from '@/editor/use-inline-title-rename'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
 import { HeadingFolds } from '@/editor/heading-folds'
@@ -83,6 +87,7 @@ import { EmbedFence } from '@/components/notes/embed-fence'
 import { LinkLayoutMenu } from '@/editor/link-layout-menu'
 import { LinkMentions } from '@/editor/link-mentions'
 import { YouTubePreviews } from '@/editor/youtube-previews'
+import { LinkPasteLooks } from '@/editor/link-paste-looks'
 import { EmbeddedNote } from '@/components/notes/embedded-note'
 import { NoteAppearance } from '@/components/notes/note-appearance'
 import { useNoteAppearanceEdit } from '@/components/notes/use-note-appearance-edit'
@@ -90,12 +95,13 @@ import { useMarkdownLinkNavigation } from '@/editor/use-markdown-link-navigation
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
 import { useWikiLinkHoverPreview } from '@/editor/use-wiki-link-hover-preview'
 import { isTouchEditorSurface } from '@/lib/platform-surface'
+import { NoteVersionView } from '@/components/versions/note-version-view'
+import { useVersionPreview } from '@/lib/cloud/version-preview-store'
 import { CollectionFenceRemoval } from '@/editor/collection-fence-removal'
 import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
 import { useNoteSearchQuery, useNoteSearchReport } from '@/providers/note-find-provider'
 import { useSettings } from '@/providers/settings-provider'
-import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
 import { useEntryCaret } from '@/editor/use-entry-caret'
 
@@ -242,6 +248,9 @@ export function NotePaneComponent({
   const { graph } = useGraph()
   const { settings } = useSettings()
   const generation = graph?.generation ?? null
+  // An earlier version picked in Versions shows in place of the page; the
+  // editor stays mounted (hidden) so nothing typed meanwhile is lost.
+  const versionPreview = useVersionPreview(path)
   // The document session plus the lazy-create/seed policy around it — see
   // use-note-pane-document.
   // A weekly note's subject is its week (`Week 47`), drawn by WeekHeader.
@@ -249,7 +258,10 @@ export function NotePaneComponent({
   // Named by a date or a week, never a title: no title placeholder, no
   // icon or cover editing, no contact suggestion.
   const periodicNote = dailyNote || weeklyWeek !== null
-  const tabsInSidebar = useTabsInSidebar()
+  // A typed note's fields sit between its title and body (EditorNoteProperties
+  // below): the note waits for them so they never push the body down after it
+  // has appeared.
+  const fieldsPending = useNoteTypedPropertiesPending(path, !dailyNote && !isTemplatePath(path))
   const { resolveImageUrl, resolveAssetOpenPath, openAsset, saveFile, resolveFileInfo, saveError } =
     useAssetPersistence(generation, path)
   const resources = useResourceCollection(generation, path, document.header, saveFile)
@@ -301,6 +313,12 @@ export function NotePaneComponent({
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
   // The tab strip's rule, so the tab and the drawn title never disagree.
   const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
+  const renameInlineTitle = useInlineTitleRename(
+    path,
+    generation,
+    document.header,
+    document.renameFile,
+  )
   // A day's note is linked by its date, indexed yet or not (a day written a
   // moment ago still takes a moved block and its block links).
   const noteLinkTarget =
@@ -534,7 +552,7 @@ export function NotePaneComponent({
     [embedHost, privateNote],
   )
 
-  if (document.status === 'loading') {
+  if (document.status === 'loading' || fieldsPending) {
     // Keep fast local reads invisible; a genuinely slow read gets a layout
     // skeleton instead of collapsing the editor's reserved space.
     return (
@@ -609,7 +627,22 @@ export function NotePaneComponent({
   )
 
   return (
-    <div className={cn('group/note relative', className)} aria-label={`Editing ${path}`}>
+    <div
+      {...arrivesWhole}
+      className={cn(
+        'group/note relative',
+        versionPreview !== null && '[&>*:not(.kore-version-view)]:hidden',
+        className,
+      )}
+      aria-label={`Editing ${path}`}
+    >
+      {versionPreview === null ? null : (
+        <NoteVersionView
+          preview={versionPreview}
+          touch={isTouchEditorSurface()}
+          gutterClassName={gutterClassName}
+        />
+      )}
       {weeklyWeek !== null ? (
         <div className={gutterClassName}>
           <WeekHeader week={weeklyWeek} />
@@ -625,8 +658,7 @@ export function NotePaneComponent({
         onCoverChange={editableAppearance?.setCover}
         uploadCover={editableAppearance === null ? undefined : saveFile}
         onCoverPositionChange={editableAppearance?.setCoverPosition}
-        // With the tabs in the sidebar the bar above already names the folder.
-        breadcrumbPath={periodicNote || tabsInSidebar || !showBreadcrumb ? undefined : path}
+        breadcrumbPath={periodicNote || !showBreadcrumb ? undefined : path}
         flushCover={weeklyWeek === null}
       />
 
@@ -698,7 +730,10 @@ export function NotePaneComponent({
         onNoteLinkClick={onNoteLinkClick}
         {...(generation !== null && !isTouchEditorSurface()
           ? // The peek replaces the hover card while it is open.
-            { ...(peek === null ? { renderWikilinkHoverCard } : {}), onWikiLinkPeek: peekLink }
+            {
+              ...(peek === null ? { renderWikilinkHoverCard } : {}),
+              onWikiLinkPeek: peekLink,
+            }
           : {})}
         onTagClick={onTagClick}
         onWikilinkSearch={onWikilinkSearch}
@@ -721,12 +756,7 @@ export function NotePaneComponent({
       >
         {/* A row page's fields sit directly under its editable title. Daily
             notes are a stream, so a typed tag mention grows no field header. */}
-        {!dailyNote ? (
-          <EditorNoteProperties
-            path={path}
-            {...(gutterClassName !== undefined ? { className: gutterClassName } : {})}
-          />
-        ) : null}
+        {!dailyNote ? <EditorNoteProperties path={path} /> : null}
         <EditorAiKeymap onTrigger={aiMenu.openMenu} />
         <CalloutHighlighter />
         <CollectionFenceGuard />
@@ -749,10 +779,16 @@ export function NotePaneComponent({
         <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
+        <LinkPasteLooks />
         {/* A note named only by its file or its frontmatter `title:` still
-            opens under its name. Periodic notes are titled by their date. */}
+            opens under its name, and renames there. Periodic notes are
+            titled by their date. */}
         {!periodicNote ? (
-          <NoteInlineTitle title={inlineTitle} indexedName={noteRow?.title ?? null} />
+          <NoteInlineTitle
+            title={inlineTitle}
+            indexedName={noteRow?.title ?? null}
+            rename={renameInlineTitle}
+          />
         ) : null}
         <NoteTitleIcon
           header={document.header}
@@ -784,6 +820,7 @@ export function NotePaneComponent({
             [[ / slash menu must not outlive it (pointer users dismiss it by
             clicking outside). */}
         {isTouchEditorSurface() ? <AutocompleteBlurDismiss /> : null}
+        <NoteArrival />
       </NoteEditor>
 
       <TagActionsMenu

@@ -41,10 +41,10 @@ export function deepLinkForRoute(route: Route): string | null {
     case 'insights':
     case 'memory':
     case 'activity':
+    case 'trash':
     case 'graphMap':
     case 'settings':
     case 'graphs':
-    case 'terminal':
     case 'browser':
     case 'base':
     case 'canvas':

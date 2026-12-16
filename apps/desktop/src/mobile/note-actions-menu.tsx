@@ -2,7 +2,9 @@ import { useState, type ReactElement } from 'react'
 import {
   FolderMove,
   Hash,
+  History,
   Image,
+  Info,
   Lock,
   Locate,
   LockOpen,
@@ -31,8 +33,11 @@ import { toggleNotePinned } from '@/lib/note-pin'
 import { toggleNotePrivate } from '@/lib/note-private'
 import { useBridgedNoteToggle } from '@/lib/notes/use-bridged-note-toggle'
 import { MoveToDrawer } from '@/mobile/move-to-drawer'
+import { NoteAboutDrawer } from '@/mobile/note-about-drawer'
 import { NoteAppearanceDrawer, type NoteAppearancePart } from '@/mobile/note-appearance-drawer'
 import { NoteDeleteDialog } from '@/mobile/note-delete-dialog'
+import { VersionsDrawer } from '@/mobile/versions-drawer'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { shareNote } from '@/mobile/share'
 import { useGraph } from '@/providers/graph-provider'
 
@@ -46,7 +51,7 @@ interface NoteActionsMenuProps {
 }
 
 /**
- * The note screen's "⋯" action sheet (Plan 19): pin/unpin, lock/unlock from
+ * The note screen's "⋯" action sheet (Plan 19): About this note, pin/unpin, lock/unlock from
  * external services, share, and delete-to-trash. Pin reflects the index's
  * pinned set; privacy reflects the note's indexed `private: true` flag,
  * bridged by the last toggle result while the mobile write echo and index
@@ -66,6 +71,10 @@ export function NoteActionsMenu({
   const [actionsOpen, setActionsOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [about, setAbout] = useState(false)
+  const [versions, setVersions] = useState(false)
+  // Kore Cloud keeps every device's versions; without it there are none to list.
+  const cloudOn = Boolean(useCloudSync()?.client)
   // Daily and weekly notes are named by their date, with no icon or cover
   // (the Mac header offers none either). Read as the sheet opens, so the
   // rows say Add or Change and the sheet below knows what it can remove.
@@ -121,6 +130,20 @@ export function NoteActionsMenu({
         <DrawerContent>
           <DrawerTitle className="sr-only">Note actions</DrawerTitle>
           <div className="flex flex-col gap-1 p-4">
+            {isTemplatePath(path) ? null : (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="h-12 justify-start gap-3 text-base"
+                onClick={() => {
+                  setActionsOpen(false)
+                  setAbout(true)
+                }}
+              >
+                <Info />
+                About this note
+              </Button>
+            )}
             {onOpenTagPicker !== undefined && !isTemplatePath(path) ? (
               <Button
                 variant="ghost"
@@ -163,6 +186,20 @@ export function NoteActionsMenu({
                 </Button>
               </>
             )}
+            {cloudOn ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="h-12 justify-start gap-3 text-base"
+                onClick={() => {
+                  setActionsOpen(false)
+                  setVersions(true)
+                }}
+              >
+                <History />
+                Versions
+              </Button>
+            ) : null}
             {isDaily(path) ? null : (
               <Button
                 variant="ghost"
@@ -250,6 +287,8 @@ export function NoteActionsMenu({
           onClose={() => setEditing(null)}
         />
       ) : null}
+      {about ? <NoteAboutDrawer path={path} onClose={() => setAbout(false)} /> : null}
+      {versions ? <VersionsDrawer path={path} onClose={() => setVersions(false)} /> : null}
       {/* Mounted only while moving: the picker reads the whole folder tree. */}
       {moving ? (
         <MoveToDrawer target={{ kind: 'note', path }} onClose={() => setMoving(false)} />

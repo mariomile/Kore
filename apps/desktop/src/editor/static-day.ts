@@ -14,8 +14,7 @@ import { withDateLinks } from './static-day-dates'
  *
  * The static drawing is meowdown's read-only view in the editor's own
  * classes. It matches the editor pixel for pixel on plain writing: text,
- * headings, lists, quotes, wiki links, tags, links, images (the static
- * picture is given the editor's box, see `editorImageSize`), X and YouTube
+ * headings, lists, quotes, wiki links, tags, links, images, X and YouTube
  * post cards, and dates typed as plain text (drawn as the editor's chip, see
  * `withDateLinks`). Everything the live pane draws with a part the static
  * view lacks keeps its editor instead, so a row never changes height when
@@ -25,9 +24,8 @@ import { withDateLinks } from './static-day-dates'
  * - sync conflict markers and notes the editor opens read-only,
  * - a plain date in brackets (see `withDateLinks`),
  * - note and base embeds under the editor,
- * - embedded files, images with a stored size, code fences (collections,
- *   diagrams, link embeds), math, tables, callouts, raw HTML and attached
- *   files.
+ * - embedded files, code fences (collections, diagrams, link embeds), math,
+ *   tables, callouts, raw HTML and attached files.
  *
  * Returns the body to draw, or null when the day needs its editor.
  */
@@ -81,28 +79,6 @@ export function staticDayBody(source: string): string | null {
   return parsedBody(body)
 }
 
-/** Meowdown's cap on the height an image without a stored size is drawn at. */
-const IMAGE_MAX_HEIGHT = 500
-
-/**
- * The box the editor gives a loaded image (meowdown's
- * `applyImageDisplaySize`): the width its markdown sets, else the natural
- * size scaled down to `IMAGE_MAX_HEIGHT`, rounded up to a whole pixel, at the
- * picture's own ratio. Null for a picture without a size.
- */
-export function editorImageSize(
-  naturalWidth: number,
-  naturalHeight: number,
-  setWidth: number | null,
-): { width: number; ratio: number } | null {
-  const ratio = naturalWidth / naturalHeight
-  if (!Number.isFinite(ratio) || ratio <= 0) {
-    return null
-  }
-  const width = setWidth ?? Math.min(naturalHeight, IMAGE_MAX_HEIGHT) * ratio
-  return { width: Math.ceil(width), ratio }
-}
-
 /**
  * One match is enough to keep the editor. Deliberately wide: a false match
  * costs one day its smooth scroll, a miss would make a row jump.
@@ -122,10 +98,11 @@ const UNSAFE = new RegExp(
 /**
  * `![alt](src "title")`, capturing the source: either `<in angle brackets>`
  * (spaces allowed) or bare, with one level of balanced parentheses, as in
- * `image (2).jpeg` written `image%20(2).jpeg`.
+ * `image (2).jpeg` written `image%20(2).jpeg`. Consume only the exact size
+ * comment Meowdown writes on resize. Any other HTML still trips UNSAFE.
  */
 const MARKDOWN_IMAGE =
-  /!\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g
+  /!\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)(?:<!-- \{"width":[1-9]\d*,"height":[1-9]\d*\} -->)?/g
 /** `![[target|size]]`, capturing what is inside. */
 const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g
 const REMOTE = /^https?:\/\//i

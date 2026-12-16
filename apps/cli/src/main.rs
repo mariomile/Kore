@@ -206,6 +206,10 @@ enum Command {
         /// Read the body from stdin (placed under the H1)
         #[arg(long, conflicts_with = "template")]
         stdin: bool,
+        /// Vault-relative folder for the note instead of notes/ or a tag
+        /// type's home folder (created as needed)
+        #[arg(long, value_name = "FOLDER")]
+        folder: Option<String>,
     },
     /// Set frontmatter properties, typed by the note's tag schemas
     Set {
@@ -715,6 +719,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             tags,
             sets,
             stdin,
+            folder,
         } => commands::new::run(
             &graph,
             cli.json,
@@ -723,6 +728,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             tags,
             sets,
             *stdin,
+            folder.as_deref(),
         ),
         Command::Set {
             note,

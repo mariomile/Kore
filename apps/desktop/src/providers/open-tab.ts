@@ -113,8 +113,8 @@ export function openTabForRoute(
     case 'insights':
     case 'memory':
     case 'activity':
+    case 'trash':
     case 'graphMap':
-    case 'terminal':
     case 'browser':
       return { kind: 'surface', surface: route.kind, pinned: false }
   }
@@ -158,10 +158,10 @@ export function routeForOpenTab(tab: OpenTab): Route {
       return { kind: 'memory' }
     case 'activity':
       return { kind: 'activity' }
+    case 'trash':
+      return { kind: 'trash' }
     case 'graphMap':
       return { kind: 'graphMap' }
-    case 'terminal':
-      return { kind: 'terminal' }
     case 'browser':
       return { kind: 'browser' }
   }
@@ -176,7 +176,7 @@ export const SURFACE_TAB_LABEL: Record<WorkspaceSurface, string> = {
   insights: 'Insights',
   memory: 'Memory',
   activity: 'Activity',
+  trash: 'Recently deleted',
   graphMap: 'Graph',
-  terminal: 'Terminal',
   browser: 'Browser',
 }

@@ -47,6 +47,32 @@ describe('parseFrontmatter', () => {
     expect(data).toEqual({ aliases: [], private: false, pinned: false, ignoredContacts: [] })
   })
 
+  it('keeps a note private when the rest of its frontmatter does not parse', () => {
+    const broken = (lines: string) => parseFrontmatter(lines)
+    // An unquoted colon in another value breaks the whole block.
+    expect(broken('title: Plan: v2\nprivate: true').data.private).toBe(true)
+    expect(broken('private: yes # keep it here\ntags: [a').data.private).toBe(true)
+    expect(broken('sensitivity: private\nfoo: [unclosed').data.private).toBe(true)
+    // A duplicate key also fails the parse.
+    expect(broken('private: false\nprivate: true').data.private).toBe(true)
+    expect(broken('title: Plan: v2\nprivate: false').data.private).toBe(false)
+    expect(broken('title: Plan: v2\n  private: true').data.private).toBe(false)
+    expect(broken('title: Plan: v2').data).toEqual({
+      aliases: [],
+      private: false,
+      pinned: false,
+      ignoredContacts: [],
+    })
+  })
+
+  it('reads the privacy keys in any case, parsed or not', () => {
+    expect(parseFrontmatter('Private: true').data.private).toBe(true)
+    expect(parseFrontmatter('PRIVATE: yes').data.private).toBe(true)
+    expect(parseFrontmatter('Sensitivity: Private').data.private).toBe(true)
+    expect(parseFrontmatter('Private: false').data.private).toBe(false)
+    expect(parseFrontmatter('title: Plan: v2\nPrivate: true').data.private).toBe(true)
+  })
+
   it('treats non-mapping frontmatter as ignored + a warning', () => {
     const { warning } = parseFrontmatter('just a bare string')
     expect(warning).toMatch(/not a mapping/i)
@@ -116,6 +142,48 @@ describe('upsertFrontmatter', () => {
   it('is a byte-identical no-op for an empty patch (never re-serializes)', () => {
     const source = '---\nid: x # keep this comment\ncustom: keep\n---\n# Body'
     expect(upsertFrontmatter(source, {})).toBe(source)
+  })
+
+  it('keeps every byte when the patch only repeats stored values', () => {
+    // Another app's layout (a flow map, quoting) must survive a save that
+    // changes nothing, even when the patch spells maps in another key order.
+    const source = [
+      '---',
+      'kore: tag',
+      'properties:',
+      '  - name: Status',
+      '    key: status',
+      '    type: select',
+      '    options:',
+      '      - Active',
+      '      - Done',
+      '    colors: { Active: green, Done: gray }',
+      'icon: "📚"',
+      '---',
+      '# Books',
+    ].join('\n')
+    const patch = {
+      kore: 'tag',
+      lore: undefined,
+      icon: '📚',
+      properties: [
+        {
+          type: 'select',
+          name: 'Status',
+          key: 'status',
+          options: ['Active', 'Done'],
+          colors: { Done: 'gray', Active: 'green' },
+        },
+      ],
+    }
+    expect(upsertFrontmatter(source, patch)).toBe(source)
+  })
+
+  it('rewrites a key whose value changed, leaving equal keys alone', () => {
+    const source = '---\nlist: { a: 1 }\nid: x\n---\n# Body'
+    expect(upsertFrontmatter(source, { list: { a: 1 }, id: 'y' })).toBe(
+      '---\nlist: { a: 1 }\nid: y\n---\n# Body',
+    )
   })
 
   it('refuses to update invalid frontmatter rather than dropping bytes', () => {

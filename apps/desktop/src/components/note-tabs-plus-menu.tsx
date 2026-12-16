@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Chat, Globe, NoteEdit, Plus, Terminal } from '@/components/icons'
+import { Chat, Globe, NoteEdit, Plus } from '@/components/icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,14 +57,6 @@ export function NoteTabsPlusMenu({ context }: NoteTabsPlusMenuProps): ReactEleme
         >
           <Globe aria-hidden className="size-3.5" />
           Browser
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            void runCommand('nav.terminal', context)
-          }}
-        >
-          <Terminal aria-hidden className="size-3.5" />
-          Terminal
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

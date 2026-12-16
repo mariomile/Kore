@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentMarkElement } from './agent-live-plugin'
+import { agentMarkElement } from './agent-mark'
 
 describe('agentMarkElement', () => {
   it('opens onto the reason the agent gave, and back to who wrote it', () => {

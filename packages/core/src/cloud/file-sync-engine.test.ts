@@ -13,6 +13,7 @@ import {
   memoryCloudFileState,
   type CloudFileDisk,
 } from './file-sync-engine'
+import type { CloudSyncStatus } from './path-sync'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 function text(data: Uint8Array | undefined) {
@@ -142,14 +143,18 @@ function setup(role: 'owner' | 'device' = 'owner') {
   const cloud = new FakeCloud()
   const disk = new FakeDisk()
   let clock = 0
+  const statuses: CloudSyncStatus[] = []
   const sync = createFileSync({
     cloud,
     disk,
     state: memoryCloudFileState(),
     role,
     now: () => clock,
+    onStatus: (status) => {
+      statuses.push(status)
+    },
   })
-  return { cloud, disk, sync, advance: (ms: number) => (clock += ms) }
+  return { cloud, disk, sync, statuses, advance: (ms: number) => (clock += ms) }
 }
 
 describe('file sync', () => {
@@ -210,5 +215,53 @@ describe('file sync', () => {
     advance(OFF_RECHECK_MS)
     await sync.pull()
     expect(cloud.file('assets/a.pdf')).toBe('pdf')
+  })
+
+  it('holds an outgoing mass deletion until the yes, even across later flushes', async () => {
+    const { cloud, disk, sync, statuses } = setup()
+    const paths = Array.from({ length: 30 }, (_, index) => `assets/${index}.pdf`)
+    for (const path of paths) {
+      disk.put(path, path)
+    }
+    await sync.reconcile()
+    const gone = paths.slice(0, 25)
+    for (const path of gone) {
+      disk.files.delete(path)
+    }
+    sync.localChanged(gone)
+    await sync.flush()
+    expect(statuses.at(-1)).toMatchObject({
+      state: 'paused',
+      direction: 'outgoing',
+      deleted: 25,
+      tracked: 30,
+    })
+    await sync.flush()
+    expect(gone.every((path) => cloud.file(path) === path)).toBe(true)
+
+    await sync.confirmDeletions()
+    expect(gone.every((path) => cloud.rows.get(path)?.hash === null)).toBe(true)
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+  })
+
+  it('pauses an incoming mass deletion before touching the disk', async () => {
+    const { cloud, disk, sync, statuses } = setup()
+    const paths = Array.from({ length: 30 }, (_, index) => `assets/${index}.pdf`)
+    for (const path of paths) {
+      disk.put(path, path)
+    }
+    await sync.reconcile()
+    const gone = paths.slice(0, 25)
+    for (const path of gone) {
+      await cloud.put(path, null)
+    }
+    await sync.pull()
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming', deleted: 25 })
+    expect(disk.files.size).toBe(30)
+    expect(disk.trash).toEqual([])
+
+    await sync.confirmDeletions()
+    expect(disk.files.size).toBe(5)
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
   })
 })

@@ -1,5 +1,5 @@
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '@kore/core'
@@ -96,24 +96,49 @@ function row(name: string) {
   return page.getByRole('listitem', { name, exact: true })
 }
 
+async function open(name: string): Promise<void> {
+  await row(name).getByRole('button').click()
+}
+
 describe('AgentsSection', () => {
-  it('puts the Kore link on top and one list of agents, each with Add', async () => {
+  it('puts the Kore link on top and one list of agents, each to connect', async () => {
     installBridge(true)
     await renderSection()
     await expect.element(page.getByText(`${WORKER}/mcp`)).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Copy key' })).toBeVisible()
-    for (const name of ['Claude', 'ChatGPT', 'Grok', 'Instinct', 'Cursor', 'Any other app']) {
-      await expect.element(row(name).getByRole('button', { name: 'Add' })).toBeVisible()
+    for (const name of [
+      'Claude',
+      'ChatGPT',
+      'Grok',
+      'Instinct',
+      'Claude Code',
+      'Cursor',
+      'Codex',
+      'Any other app',
+    ]) {
+      await expect.element(row(name).getByText('Connect', { exact: true })).toBeVisible()
     }
-    await expect.element(row('Codex').getByRole('button', { name: 'Copy command' })).toBeVisible()
+  })
+
+  it('adds a coding agent to this Mac from its sheet', async () => {
+    installBridge(true)
+    await renderSection()
+    await open('Codex')
+    const codex = page.getByRole('dialog', { name: 'Connect Codex' })
+    await expect.element(codex.getByRole('button', { name: 'Copy command' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await open('Cursor')
+    const cursor = page.getByRole('dialog', { name: 'Connect Cursor' })
+    await expect.element(cursor.getByRole('button', { name: 'Add' })).toBeVisible()
+    await expect.element(cursor.getByRole('button', { name: 'Copy JSON' })).toBeVisible()
   })
 
   it('walks through adding Kore to ChatGPT and says when it connected', async () => {
     installBridge(true)
     await renderSection()
-    await row('ChatGPT').getByRole('button', { name: 'Add' }).click()
+    await open('ChatGPT')
 
-    const dialog = page.getByRole('dialog', { name: 'Add Kore to ChatGPT' })
+    const dialog = page.getByRole('dialog', { name: 'Connect ChatGPT' })
     await expect.element(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible()
     await expect.element(dialog.getByText(/Add custom MCP server/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Open ChatGPT' }).click()
@@ -131,8 +156,8 @@ describe('AgentsSection', () => {
   it('opens Claude with Kore already filled in as the connector', async () => {
     installBridge(true)
     await renderSection()
-    await row('Claude').getByRole('button', { name: 'Add' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
+    await open('Claude')
+    const dialog = page.getByRole('dialog', { name: 'Connect Claude' })
     await expect.element(dialog.getByRole('button', { name: 'Copy link' })).not.toBeInTheDocument()
     await dialog.getByRole('button', { name: 'Open Claude' }).click()
     const url = new URL(opened.at(-1) ?? '')
@@ -145,8 +170,8 @@ describe('AgentsSection', () => {
   it('adds Kore to Instinct with a message to send it', async () => {
     installBridge(true)
     await renderSection()
-    await row('Instinct').getByRole('button', { name: 'Add' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Add Kore to Instinct' })
+    await open('Instinct')
+    const dialog = page.getByRole('dialog', { name: 'Connect Instinct' })
     await expect.element(dialog.getByRole('button', { name: 'Copy message' })).toBeVisible()
     await expect.element(dialog.getByRole('button', { name: 'Copy key' })).toBeVisible()
   })
@@ -154,8 +179,8 @@ describe('AgentsSection', () => {
   it('gives any other app the link, the key and a JSON config', async () => {
     installBridge(true)
     await renderSection()
-    await row('Any other app').getByRole('button', { name: 'Add' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Add Kore to any app' })
+    await open('Any other app')
+    const dialog = page.getByRole('dialog', { name: 'Connect any other app' })
     for (const name of ['Copy link', 'Copy key', 'Copy JSON']) {
       await expect.element(dialog.getByRole('button', { name })).toBeVisible()
     }
@@ -171,9 +196,13 @@ describe('AgentsSection', () => {
     await renderSection()
     await expect.element(row('Claude').getByText('Connected')).toBeVisible()
     await expect.element(row('Night bot').getByText('Reads your notes')).toBeVisible()
-    await page.getByRole('button', { name: 'Grok options' }).click()
-    await page.getByRole('menuitem', { name: 'Disconnect Grok' }).click()
-    await expect.element(row('Grok').getByRole('button', { name: 'Add' })).toBeVisible()
+    await open('Grok')
+    const dialog = page.getByRole('dialog', { name: 'Connect Grok' })
+    await expect.element(dialog.getByText('Grok can read your notes.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Disconnect' }).click()
+    await expect
+      .element(dialog.getByText('Waiting for Grok to connect…'), { timeout: 6000 })
+      .toBeVisible()
   })
 
   it('knows an agent by the site it signed in from, whatever it was named', async () => {
@@ -189,15 +218,15 @@ describe('AgentsSection', () => {
     installBridge(true)
     await renderSection()
     await expect.element(row('ChatGPT').getByText('Connected')).toBeVisible()
-    await expect.element(row('Claude').getByRole('button', { name: 'Add' })).toBeVisible()
+    await expect.element(row('Claude').getByText('Connect', { exact: true })).toBeVisible()
   })
 
   it('offers Kore Cloud first when it is not set up', async () => {
     installBridge(false)
     await renderSection()
-    await row('Claude').getByRole('button', { name: 'Add' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
-    await expect.element(dialog.getByText(/reaches your notes through Kore Cloud/)).toBeVisible()
+    await open('Claude')
+    const dialog = page.getByRole('dialog', { name: 'Connect Claude' })
+    await expect.element(dialog.getByText(/needs Kore Cloud/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Set up Kore Cloud' }).click()
     expect(navigate).toHaveBeenCalledWith({ kind: 'settings', group: 'sync' })
   })

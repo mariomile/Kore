@@ -1,7 +1,14 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
-import { before, deletionPressure, folderMap, type FolderCount } from './cache'
+import {
+  before,
+  deletionPressure,
+  folderMap,
+  setDeletionHold,
+  type DeletionPressure,
+  type FolderCount,
+} from './cache'
 import { describeNote } from './note'
-import { HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
+import { AFTER_MIGRATIONS, HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
 import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
@@ -26,6 +33,8 @@ export interface Change {
   author: string | null
   /** The reason the agent gave for the write, when it gave one. */
   why: string | null
+  /** A deletion that is half of a move: the path the note went to. */
+  movedTo?: string
 }
 
 /** A search hit: where it is, what it is called, and the matching passage. */
@@ -61,6 +70,19 @@ export interface WriteRequest {
   author?: string | null | undefined
   /** The reason the agent gave for it, one line; null or absent when none. */
   why?: string | null | undefined
+  /**
+   * The device making the write (a paired device's id, or the owner's app),
+   * so the history keeps a copy whenever another device replaces the text;
+   * null or absent for agents and the CLI.
+   */
+  device?: string | null | undefined
+  /**
+   * With a deletion: also forget every kept version of the note, for a note
+   * that became private, whose text must leave Kore Cloud entirely.
+   */
+  purge?: boolean | undefined
+  /** With a deletion: half of a move, the path the note went to (see `applyPush`). */
+  movedTo?: string | undefined
 }
 
 /** One kept earlier version of a note, without its text. */
@@ -76,17 +98,26 @@ export interface NoteVersion {
   replacedBy: string | null
   /** The write that replaced it was a deletion. */
   deleted: boolean
+  /** The device that wrote it (`WriteRequest.device`); null before Worker 0.8.6. */
+  device: string | null
+  /** The device whose write replaced (or deleted) it; null before Worker 0.8.6. */
+  replacedByDevice: string | null
+  /** The reason its writer gave (an agent's `why`, a restore). */
+  why: string | null
+}
+
+/** The note as it is now, for the top of its history; null when it is deleted or unknown. */
+export interface LiveVersion {
+  version: number
+  author: string | null
+  device: string | null
+  why: string | null
+  writtenAt: string
 }
 
 /** A kept version with its text, for showing or restoring it. */
 export interface NoteVersionSource extends NoteVersion {
   source: string
-}
-
-/** How many live notes there are and how many were deleted since a moment. */
-export interface DeletionPressure {
-  live: number
-  recentlyDeleted: number
 }
 
 interface VersionRow {
@@ -98,6 +129,9 @@ interface VersionRow {
   replaced_at: string
   replaced_by: string | null
   deleted: number
+  device: string | null
+  replaced_by_device: string | null
+  why: string | null
 }
 
 /**
@@ -107,7 +141,8 @@ interface VersionRow {
  */
 const RANK = 'bm25(10.0, 5.0, 1.0)'
 
-const VERSION_COLUMNS = 'id, path, version, author, written_at, replaced_at, replaced_by, deleted'
+const VERSION_COLUMNS =
+  'id, path, version, author, written_at, replaced_at, replaced_by, deleted, device, replaced_by_device, why'
 
 function toVersion(row: VersionRow): NoteVersion {
   return {
@@ -119,6 +154,9 @@ function toVersion(row: VersionRow): NoteVersion {
     replacedAt: row.replaced_at,
     replacedBy: row.replaced_by,
     deleted: row.deleted === 1,
+    device: row.device,
+    replacedByDevice: row.replaced_by_device,
+    why: row.why,
   }
 }
 
@@ -140,6 +178,7 @@ interface NoteRow {
   deleted: number
   author: string | null
   why: string | null
+  moved_to: string | null
 }
 
 /**
@@ -158,20 +197,43 @@ export function seqAt(offsetParam: string): string {
  * writer saw, or when it is a tombstone and the writer believes it is new.
  * No row comes back on a mismatch, which is how a conflict is detected.
  */
-const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author, why)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10, ?11)
+const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author, why, device)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10, ?11, ?12)
   ON CONFLICT(path) DO UPDATE SET
     source = excluded.source, title = excluded.title, tags = excluded.tags, text = excluded.text,
     daily = excluded.daily, version = notes.version + 1, seq = excluded.seq,
-    updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why
+    updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why,
+    device = excluded.device, moved_to = NULL
   WHERE notes.version = ?8 OR (notes.deleted = 1 AND ?8 = 0)
   RETURNING version, seq`
 
 /** Tombstone guarded the same way; a note already gone is left alone. */
 const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '', daily = NULL,
-    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6
+    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6,
+    device = ?7, moved_to = ?8
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
+
+/**
+ * What a guarded batch requires before it writes anything: the note at
+ * `path` is live at exactly `version`, or, with `version` 0, is not live.
+ */
+export interface WritePrecondition {
+  path: string
+  version: number
+}
+
+/**
+ * Aborts the batch it is in when a precondition fails: it inserts a NULL
+ * into a NOT NULL column exactly when the note's live version is not the
+ * one required, and D1 rolls back a batch whose statement fails. One indexed
+ * row read; nothing is inserted when the precondition holds.
+ */
+const PRECONDITION = `INSERT INTO counters(name, value) SELECT 'precondition', NULL
+  WHERE coalesce((SELECT version FROM notes WHERE path = ?1 AND deleted = 0), 0) <> ?2`
+
+/** How D1 (and SQLite) report the {@link PRECONDITION} that aborted a batch. */
+const PRECONDITION_FAILED = /NOT NULL constraint failed: counters\.value/
 
 /** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
 export function ftsQuery(query: string): string {
@@ -191,7 +253,8 @@ function toStored(row: NoteRow): StoredNote {
   }
 }
 
-const ROW_COLUMNS = 'path, source, title, daily, version, seq, updated_at, deleted, author, why'
+const ROW_COLUMNS =
+  'path, source, title, daily, version, seq, updated_at, deleted, author, why, moved_to'
 
 /**
  * The vault in D1: reads, full-text search, the change feed, and the only
@@ -227,6 +290,7 @@ export class NoteStore {
         }
       }
     }
+    await this.#db.batch(AFTER_MIGRATIONS.map((statement) => this.#db.prepare(statement)))
   }
 
   /**
@@ -258,7 +322,9 @@ export class NoteStore {
   async byTitle(title: string): Promise<StoredNote | null> {
     const row = await this.#db
       .prepare(
-        `SELECT ${ROW_COLUMNS} FROM notes WHERE title = ?1 COLLATE NOCASE AND deleted = 0
+        // `+deleted` keeps the planner on `notes_title`: on `deleted` it would
+        // pick `notes_updated` and walk every live note for one title.
+        `SELECT ${ROW_COLUMNS} FROM notes WHERE title = ?1 COLLATE NOCASE AND +deleted = 0
          ORDER BY updated_at DESC LIMIT 1`,
       )
       .bind(title)
@@ -339,6 +405,36 @@ export class NoteStore {
     return results.map(toStored)
   }
 
+  /**
+   * Live notes whose source spells `[[<path without .md>`, in any case: every
+   * note that may link to it by path, frontmatter links included. Two index
+   * lookups, never a walk of the vault: the path as an FTS phrase in the body
+   * (`notes_fts`) or the frontmatter (`notes_meta`), then the spelling checked
+   * on each hit, which drops prose that only names the path. A superset, since
+   * the spelling can begin a longer path, so callers confirm each one by parsing it.
+   */
+  async mentioning(path: string, limit: number): Promise<StoredNote[]> {
+    const stem = path.replace(/\.md$/, '')
+    if (!/[\p{L}\p{N}]/u.test(stem)) {
+      return []
+    }
+    const phrase = `"${stem.replaceAll('"', '""')}"`
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
+           SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1
+           UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
+         ) AND +deleted = 0 LIMIT ?3`,
+      )
+      .bind(`text : ${phrase}`, phrase, limit * 2)
+      .all<NoteRow>()
+    const spelled = `[[${stem}`.toLowerCase()
+    return results
+      .map(toStored)
+      .filter((note) => note.source.toLowerCase().includes(spelled))
+      .slice(0, limit)
+  }
+
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */
   async folders(): Promise<FolderCount[]> {
     return await folderMap(this.#db, this.#now())
@@ -367,6 +463,7 @@ export class NoteStore {
       updatedAt: row.updated_at,
       author: row.author,
       why: row.why,
+      ...(row.moved_to === null ? {} : { movedTo: row.moved_to }),
     }))
     const last = changes.at(-1)?.seq
     if (changes.length === limit || last === undefined) {
@@ -396,11 +493,30 @@ export class NoteStore {
    * succeeds with its current version.
    */
   async writeMany(requests: readonly WriteRequest[]): Promise<WriteOutcome[]> {
+    return (await this.writeManyIf([], requests)) ?? []
+  }
+
+  /**
+   * {@link writeMany}, all or nothing on `preconditions`: when any fails,
+   * the whole batch rolls back and this returns null, having written
+   * nothing. Once they hold, each request's own version check still decides
+   * that write alone, as in `writeMany`.
+   */
+  async writeManyIf(
+    preconditions: readonly WritePrecondition[],
+    requests: readonly WriteRequest[],
+  ): Promise<WriteOutcome[] | null> {
     if (requests.length === 0) {
       return []
     }
     const now = this.#now()
-    const statements: D1PreparedStatement[] = [this.#db.prepare(RESERVE_SEQ).bind(requests.length)]
+    const guards = preconditions.map(({ path, version }) =>
+      this.#db.prepare(PRECONDITION).bind(path, version),
+    )
+    const statements: D1PreparedStatement[] = [
+      ...guards,
+      this.#db.prepare(RESERVE_SEQ).bind(requests.length),
+    ]
     for (const [index, request] of requests.entries()) {
       const offset = requests.length - 1 - index
       if (request.source === null) {
@@ -414,6 +530,8 @@ export class NoteStore {
               offset,
               request.author ?? null,
               request.why ?? null,
+              request.device ?? null,
+              request.movedTo ?? null,
             ),
         )
       } else {
@@ -436,9 +554,24 @@ export class NoteStore {
               offset,
               request.author ?? null,
               request.why ?? null,
+              request.device ?? null,
             ),
         )
       }
+    }
+    // A note that became private takes its history out of Kore Cloud with it,
+    // once it is gone (a lost race leaves both the note and its history).
+    const purged = requests.filter((request) => request.source === null && request.purge === true)
+    if (purged.length > 0) {
+      const marks = purged.map((_, index) => `?${index + 1}`).join(', ')
+      statements.push(
+        this.#db
+          .prepare(
+            `DELETE FROM note_versions WHERE path IN (${marks})
+             AND path IN (SELECT path FROM notes WHERE path IN (${marks}) AND deleted = 1)`,
+          )
+          .bind(...purged.map(({ path }) => path)),
+      )
     }
     // Retention rides every write batch: one indexed range delete, no cron to provision.
     statements.push(
@@ -446,9 +579,17 @@ export class NoteStore {
         .prepare('DELETE FROM note_versions WHERE replaced_at < ?1')
         .bind(before(now, HISTORY_DAYS * 86_400_000)),
     )
-    const results = await this.#db.batch<{ version: number; seq: number }>(statements)
+    let results: D1Result<{ version: number; seq: number }>[]
+    try {
+      results = await this.#db.batch<{ version: number; seq: number }>(statements)
+    } catch (error) {
+      if (guards.length > 0 && error instanceof Error && PRECONDITION_FAILED.test(error.message)) {
+        return null
+      }
+      throw error
+    }
     const outcomes: (WriteOutcome | null)[] = requests.map((_, index) => {
-      const row = results[index + 1]?.results[0]
+      const row = results[guards.length + index + 1]?.results[0]
       return row === undefined ? null : { status: 'ok', version: row.version, seq: row.seq }
     })
     const newest = Math.max(
@@ -481,15 +622,45 @@ export class NoteStore {
   }
 
   /** A note's kept versions, newest first (the live one is not among them). */
-  async history(path: string, limit: number): Promise<NoteVersion[]> {
+  async history(path: string, limit: number): Promise<NoteVersion[]>
+  /** The same, each with its text (the Versions panel counts and shows changes). */
+  async history(path: string, limit: number, withSource: true): Promise<NoteVersionSource[]>
+  async history(path: string, limit: number, withSource = false): Promise<NoteVersion[]> {
     const { results } = await this.#db
       .prepare(
-        `SELECT ${VERSION_COLUMNS} FROM note_versions WHERE path = ?1
+        `SELECT ${VERSION_COLUMNS}${withSource ? ', source' : ''} FROM note_versions WHERE path = ?1
          ORDER BY replaced_at DESC, id DESC LIMIT ?2`,
       )
       .bind(path, limit)
-      .all<VersionRow>()
-    return results.map(toVersion)
+      .all<VersionRow & { source?: string }>()
+    return results.map((row) =>
+      row.source === undefined ? toVersion(row) : { ...toVersion(row), source: row.source },
+    )
+  }
+
+  /** Who wrote the note's live text, and when; null when it is deleted or was never written. */
+  async live(path: string): Promise<LiveVersion | null> {
+    const row = await this.#db
+      .prepare(
+        'SELECT version, author, device, why, updated_at FROM notes WHERE path = ?1 AND deleted = 0',
+      )
+      .bind(path)
+      .first<{
+        version: number
+        author: string | null
+        device: string | null
+        why: string | null
+        updated_at: string
+      }>()
+    return row === null
+      ? null
+      : {
+          version: row.version,
+          author: row.author,
+          device: row.device,
+          why: row.why,
+          writtenAt: row.updated_at,
+        }
   }
 
   /** One kept version with its text, or null when it was pruned or never existed. */
@@ -510,7 +681,7 @@ export class NoteStore {
       .prepare(
         `SELECT ${VERSION_COLUMNS} FROM note_versions WHERE id IN (
            SELECT max(v.id) FROM note_versions v JOIN notes n ON n.path = v.path
-           WHERE n.deleted = 1 AND v.deleted = 1 GROUP BY v.path
+           WHERE n.deleted = 1 AND n.moved_to IS NULL AND v.deleted = 1 GROUP BY v.path
          )
          ORDER BY replaced_at DESC LIMIT ?1`,
       )
@@ -522,6 +693,10 @@ export class NoteStore {
   /** Live notes, and notes deleted in the last `windowMs`: what the mass-deletion guard weighs. */
   async deletionPressure(windowMs: number): Promise<DeletionPressure> {
     return await deletionPressure(this.#db, 'notes', this.#now(), windowMs)
+  }
+
+  async holdDeletions(held: boolean): Promise<void> {
+    await setDeletionHold(this.#db, 'notes', this.#now(), held)
   }
 
   async #rows(paths: readonly string[]): Promise<Map<string, NoteRow>> {

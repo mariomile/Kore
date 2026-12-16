@@ -1,4 +1,4 @@
-import { deletionPressure } from './cache'
+import { deletionPressure, setDeletionHold, type DeletionPressure } from './cache'
 import {
   FILES_FREE_LIMIT_BYTES,
   MAX_FILE_BYTES,
@@ -40,6 +40,8 @@ export interface FileChange {
   version: number
   seq: number
   author: string | null
+  /** A deletion that is half of a move: the path the file went to. */
+  movedTo?: string
 }
 
 /** One write of a push: point `path` at a stored blob, or delete it. */
@@ -49,6 +51,8 @@ export interface FileWriteRequest {
   size: number
   baseVersion: number
   author?: string | null
+  /** With a deletion: half of a move, the path the file went to (see `applyPush`). */
+  movedTo?: string | undefined
 }
 
 export type FileWriteOutcome =
@@ -67,13 +71,14 @@ const UPSERT = `INSERT INTO files(path, hash, size, version, seq, updated_at, de
   VALUES (?1, ?2, ?3, 1, ${seqAt('?6')}, ?4, 0, ?7)
   ON CONFLICT(path) DO UPDATE SET
     hash = excluded.hash, size = excluded.size, version = files.version + 1,
-    seq = excluded.seq, updated_at = excluded.updated_at, deleted = 0, author = excluded.author
+    seq = excluded.seq, updated_at = excluded.updated_at, deleted = 0, author = excluded.author,
+    moved_to = NULL
   WHERE files.version = ?5 OR (files.deleted = 1 AND ?5 = 0)
   RETURNING version, seq`
 
 /** The tombstone keeps the last hash, so a deleted file stays restorable from its blob. */
 const TOMBSTONE = `UPDATE files SET deleted = 1, version = version + 1,
-    seq = ${seqAt('?4')}, updated_at = ?3, author = ?5
+    seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, moved_to = ?6
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
@@ -106,10 +111,10 @@ export class FileStore {
   async changes(since: number, limit: number): Promise<FileChange[]> {
     const { results } = await this.#db
       .prepare(
-        'SELECT path, hash, size, version, seq, deleted, author FROM files WHERE seq > ?1 ORDER BY seq LIMIT ?2',
+        'SELECT path, hash, size, version, seq, deleted, author, moved_to FROM files WHERE seq > ?1 ORDER BY seq LIMIT ?2',
       )
       .bind(since, limit)
-      .all<FileRow>()
+      .all<FileRow & { moved_to: string | null }>()
     return results.map((row) => ({
       path: row.path,
       hash: row.deleted === 1 ? null : row.hash,
@@ -117,6 +122,7 @@ export class FileStore {
       version: row.version,
       seq: row.seq,
       author: row.author,
+      ...(row.moved_to === null ? {} : { movedTo: row.moved_to }),
     }))
   }
 
@@ -128,17 +134,21 @@ export class FileStore {
       .run()
   }
 
-  /** Total bytes of every stored blob: what the bucket holds. */
+  /** Total bytes of every stored blob: what the bucket holds, kept by triggers (`schema.ts`). */
   async usedBytes(): Promise<number> {
     const row = await this.#db
-      .prepare('SELECT coalesce(sum(size), 0) AS used FROM blobs')
+      .prepare(`SELECT value AS used FROM counters WHERE name = 'blob_bytes'`)
       .first<{ used: number }>()
     return row?.used ?? 0
   }
 
-  /** Live files, and files deleted in the last `windowMs`. */
-  async deletionPressure(windowMs: number): Promise<{ live: number; recentlyDeleted: number }> {
+  /** Live files, files deleted in the last `windowMs`, and whether a wipe is held. */
+  async deletionPressure(windowMs: number): Promise<DeletionPressure> {
     return await deletionPressure(this.#db, 'files', this.#now(), windowMs)
+  }
+
+  async holdDeletions(held: boolean): Promise<void> {
+    await setDeletionHold(this.#db, 'files', this.#now(), held)
   }
 
   /** Apply compare-and-swap writes in one batch; losers come back with the file as it is now. */
@@ -153,7 +163,9 @@ export class FileStore {
       const author = request.author ?? null
       statements.push(
         request.hash === null
-          ? this.#db.prepare(TOMBSTONE).bind(request.path, request.baseVersion, now, offset, author)
+          ? this.#db
+              .prepare(TOMBSTONE)
+              .bind(request.path, request.baseVersion, now, offset, author, request.movedTo ?? null)
           : this.#db
               .prepare(UPSERT)
               .bind(
@@ -278,8 +290,10 @@ async function push(request: Request, store: FileStore, bucket: R2Bucket): Promi
       writes,
       rejections,
       isDeletion: (write) => write.hash === null,
+      isCreation: (write) => write.hash !== null && write.baseVersion === 0,
       confirmDeletions: parsed.data.confirmDeletions === true,
       pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+      hold: (held) => store.holdDeletions(held),
       apply: (accepted) => store.writeMany(accepted),
     }),
   )

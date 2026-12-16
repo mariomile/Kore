@@ -1,3 +1,46 @@
+diff --git a/dist/block-handle.js b/dist/block-handle.js
+index 34df17c6362a2eec0a9b5212df0c99c58214f0ac..92c9e2b9c2b9022c30e88221f967e23fcc1925d0 100644
+--- a/dist/block-handle.js
++++ b/dist/block-handle.js
+@@ -371,6 +371,16 @@ function defineElementHoverHandler(handler) {
+ 	let lastY = -1;
+ 	let lastTime = -1;
+ 	const handlePointerEvent = (view, event) => {
++		/**
++		* Kore patch: no block of an inert editor is under the pointer, whatever
++		* its rects say, and its handle goes at once. A note kept drawn in the
++		* background otherwise keeps its handle open, and every measure of it
++		* lays its hidden content out again.
++		*/
++		if (view.dom.closest("[inert]")) {
++			handler(void 0, void 0, true);
++			return;
++		}
+ 		const { x, y } = event;
+ 		if (lastX === x && lastY === y) {
+ 			const now = Date.now();
+@@ -529,8 +539,8 @@ function useHoverExtension(host, getEditor, handler) {
+ 		prevHoverState = hoverState;
+ 		handler(reference, hoverState);
+ 	};
+-	const extension = defineElementHoverHandler((reference, hoverState) => {
+-		if (hoverState && invalidTimeoutId != null) {
++	const extension = defineElementHoverHandler((reference, hoverState, atOnce) => {
++		if ((hoverState || atOnce) && invalidTimeoutId != null) {
+ 			clearTimeout(invalidTimeoutId);
+ 			invalidTimeoutId = void 0;
+ 		}
+@@ -545,6 +555,10 @@ function useHoverExtension(host, getEditor, handler) {
+ 			return;
+ 		}
+ 		if (prevHoverState && !hoverState) {
++			if (atOnce) {
++				callHandler(reference, void 0);
++				return;
++			}
+ 			if (invalidTimeoutId != null) return;
+ 			invalidTimeoutId = setTimeout(() => {
+ 				callHandler(reference, void 0);
 diff --git a/dist/index.js b/dist/index.js
 index 730a53508988f9a119f07cfbddcaa4168f5743b8..b49c419d737062edab2a144564d01801230ac6a7 100644
 --- a/dist/index.js

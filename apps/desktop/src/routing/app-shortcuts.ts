@@ -40,8 +40,8 @@ const BOUND_COMMANDS = APP_COMMANDS.flatMap((command) =>
   command.keybinding ? [{ binding: command.keybinding, command }] : [],
 )
 
-/** Registered once at module scope; values are display descriptions. */
-export const APP_BINDINGS = registerKeymap(
+// Registered once at module scope; values are display descriptions.
+registerKeymap(
   'app',
   Object.fromEntries(BOUND_COMMANDS.map(({ binding, command }) => [binding, command.title])),
 )

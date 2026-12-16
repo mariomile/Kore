@@ -1,9 +1,7 @@
 import { errorMessage, isAppError } from '../errors'
 import { listFiles, readNote } from '../graph/commands'
-import { parseNote } from '../markdown'
 import {
   createIndexApplyBatch,
-  createMtimeTouchBatch,
   INDEX_PATH_BATCH_SIZE,
   type SkippedIndexedNote,
 } from './apply-batch'
@@ -16,15 +14,11 @@ import {
   setIndexMeta,
 } from './commands'
 import { assetReferencingNotePaths } from './asset-refs'
-import { gatherAssetDescriptionText } from './asset-description-text'
+import { buildNoteProjection, createNoteConvergence } from './converge'
 import { emitIndexApplied } from './index-applied'
+import { whileIndexFills } from './index-fill'
 import { hashContent } from './hash'
-import {
-  buildIndexedNote,
-  PROJECTION_VERSION_KEY,
-  projectionStamp,
-  type IndexedNote,
-} from './indexed-note'
+import { PROJECTION_VERSION_KEY, projectionStamp, type IndexedNote } from './indexed-note'
 import { detectExternalMoves } from './move-healing'
 import { createPassPacer, INDEX_PASS_YIELD_EVERY } from './pacing'
 import { getIndexedFileFacts, getIndexMeta, isProjectionCurrent } from './queries'
@@ -60,6 +54,7 @@ export {
   type MtimeTouchBatch,
   type SkippedIndexedNote,
 } from './apply-batch'
+export { buildNoteProjection } from './converge'
 
 /**
  * Read, parse, and (re)index a single note for the given index generation.
@@ -79,28 +74,6 @@ export async function indexNote(
     mtime: options.mtime ?? Date.now(),
   })
   await applyIndexedNote(note, options.generation)
-}
-
-/**
- * Parse `content` and flatten it into the note's index projection — the one
- * home of the parse → asset-description-gather → build step that every
- * indexing path (single note, rebuild, reconcile, watcher batch) shares.
- * Callers hash first: the hash gates whether this (comparatively expensive)
- * step runs at all.
- */
-export async function buildNoteProjection(
-  path: string,
-  content: string,
-  facts: { fileHash: string; mtime: number },
-): Promise<IndexedNote> {
-  const parsed = parseNote({ path, source: content })
-  const assetText = await gatherAssetDescriptionText(parsed.assets.map((asset) => asset.path))
-  return buildIndexedNote(parsed, {
-    fileHash: facts.fileHash,
-    mtime: facts.mtime,
-    source: content,
-    assetText,
-  })
 }
 
 /**
@@ -251,6 +224,14 @@ interface ReprojectPlan {
  * vault iOS keeps suspending still finishes instead of starting over.
  */
 async function reprojectAllNotes(options: IndexPassOptions, plan: ReprojectPlan): Promise<void> {
+  const pass = (): Promise<void> => reprojectListedNotes(options, plan)
+  // From empty, the index cannot yet say that no note has a given name, so
+  // whoever would create one on a miss has to know the pass is still running.
+  return plan.fromEmpty ? await whileIndexFills(pass) : await pass()
+}
+
+/** The walk itself: {@link reprojectAllNotes} over the file listing. */
+async function reprojectListedNotes(options: IndexPassOptions, plan: ReprojectPlan): Promise<void> {
   const { generation, onSkippedNote, onStalePlaceholders } = options
   const { mode, fromEmpty, resume } = plan
   const onFileProgress = options.onFileProgress
@@ -566,14 +547,14 @@ export async function reconcileIndex(options: IndexPassOptions): Promise<void> {
     return
   }
 
-  const batch = createIndexApplyBatch(generation, onSkippedNote)
-  const touches = createMtimeTouchBatch(generation)
+  const isCurrent = (): boolean => signal?.aborted !== true
+  const convergence = createNoteConvergence(generation, isCurrent, onSkippedNote)
   const total = scan.candidates.length
   const pacer = createPassPacer()
   let done = 0
   let worked = 0
   for (const candidate of scan.candidates) {
-    if (signal?.aborted) {
+    if (!isCurrent()) {
       return
     }
     done += 1
@@ -601,39 +582,23 @@ export async function reconcileIndex(options: IndexPassOptions): Promise<void> {
         continue
       }
     }
-    const fileHash = await hashContent(content)
-    if (stored?.fileHash === fileHash) {
-      // Content unchanged. If the stored mtime doesn't match the listing (an
-      // echo-time stamp, or a provider rewrote it), re-stamp it so the next
-      // pass takes the read-free path — left alone it mismatches forever.
-      if (stored.mtime !== candidate.modifiedMs) {
-        if (signal?.aborted) {
-          return
-        }
-        await touches.add({ path: candidate.path, mtime: candidate.modifiedMs })
-      }
-      continue // unchanged
-    }
-    if (signal?.aborted) {
-      return // re-check after the awaits — don't write for a superseded pass
-    }
-    const projection = await buildNoteProjection(candidate.path, content, {
-      fileHash,
-      mtime: candidate.modifiedMs,
-    })
-    if (signal?.aborted) {
+    const converged = await convergence.converge(
+      candidate.path,
+      content,
+      stored,
+      candidate.modifiedMs,
+    )
+    if (converged.kind === 'stopped') {
       return
     }
-    await batch.add(projection)
   }
-  if (signal?.aborted) {
+  if (!isCurrent()) {
     return
   }
-  await batch.flush()
-  if (signal?.aborted) {
+  await convergence.flush()
+  if (!isCurrent()) {
     return
   }
-  await touches.flush()
   onFileProgress?.(total, total, worked, false)
 
   const removalPaths = [...removals.keys()]

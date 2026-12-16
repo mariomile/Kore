@@ -225,7 +225,7 @@ describe('DailyContextSidebar related notes', () => {
     // The daily sidebar wires SimilarNotesSection (note-context-sidebar's
     // tests pin the same title).
     await expect.element(page.getByText('Similar notes')).toBeVisible()
-    await userEvent.click(page.getByText('Rust'))
+    await page.getByRole('button', { name: 'Rust' }).click({ modifiers: ['ControlOrMeta'] })
     await expect.element(page.getByTestId('route')).toHaveTextContent('notes/rust.md')
     await view.unmount()
   })

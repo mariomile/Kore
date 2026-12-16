@@ -190,13 +190,9 @@ export function createBackupController(options: BackupControllerOptions): Backup
         if (disposed || notificationEpoch !== remoteIndexEpoch) {
           return
         }
-        const { mutations } = await applyIndexChanges(
-          indexable,
-          indexGeneration,
-          undefined,
-          undefined,
-          () => !isMobileSurface() || document.visibilityState !== 'hidden',
-        )
+        const { mutations } = await applyIndexChanges(indexable, indexGeneration, {
+          canApply: () => !isMobileSurface() || document.visibilityState !== 'hidden',
+        })
         if (mutations > 0) {
           throttledInvalidateIndexQueries()
         }

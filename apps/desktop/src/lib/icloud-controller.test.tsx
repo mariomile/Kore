@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emitFileChanges, setBridge, writeNote } from '@kore/core'
-import { createIcloudController, isICloudRoot } from './icloud-controller'
+import { isICloudRoot, emitFileChanges, setBridge, writeNote } from '@kore/core'
+import { createIcloudController } from './icloud-controller'
 
 /**
  * The Plan 21 controller contract, most importantly the shadow-base guard:

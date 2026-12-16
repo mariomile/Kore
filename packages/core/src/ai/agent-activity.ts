@@ -46,7 +46,7 @@ export async function agentActivitySince(
 /** The CLI's name for a caller that did not name itself (`agent_identity::UNNAMED`). */
 const UNNAMED_AGENT = 'MCP'
 
-/** Clients whose own name is not how people know them. */
+/** Clients whose own name is not how people know them (`CLIENT_NAMES` in `agent_identity.rs`). */
 const CLIENT_NAMES: Readonly<Record<string, string>> = {
   'claude-code': 'Claude Code',
   'claude-ai': 'Claude',
@@ -70,6 +70,10 @@ export function agentDisplayName(agent: string, client: string | undefined): str
   const key = client?.trim().toLowerCase()
   if (key === undefined || key === '') {
     return 'Agent'
+  }
+  // Claude's desktop agent mode names itself after the server it reached.
+  if (key.startsWith('local-agent-mode')) {
+    return 'Claude'
   }
   return (
     CLIENT_NAMES[key] ??
@@ -132,7 +136,13 @@ function toEvent(raw: string): AgentPresenceEvent | null {
   const line = parsed.data
   const agent = agentDisplayName(line.agent, line.client)
   if (line.kind === 'read') {
-    return { agent, kind: 'read', path: line.path, ...titleOf(line), atMs: line.at }
+    return {
+      agent,
+      kind: 'read',
+      path: line.path,
+      ...titleOf(line),
+      atMs: line.at,
+    }
   }
   if (line.kind === 'show') {
     return {

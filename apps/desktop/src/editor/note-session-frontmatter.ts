@@ -17,6 +17,11 @@ export interface FrontmatterPatch {
    * on it.
    */
   id?: string
+  /**
+   * The note's name as frontmatter `title:` (typed into its drawn title).
+   * Changed only where the note already carries one.
+   */
+  title?: string
   /** Alternative wiki-link titles for this note (the Plan 07b auto-alias). */
   aliases?: string[]
   /**
@@ -125,6 +130,7 @@ export function frontmatterPatchToYaml(patch: FrontmatterPatch): Record<string, 
       key: property.key,
       type: property.type,
       ...(property.options === undefined ? {} : { options: property.options }),
+      ...(property.colors === undefined ? {} : { colors: property.colors }),
       ...(property.target === undefined ? {} : { target: property.target }),
       ...(property.rollup === undefined ? {} : { rollup: property.rollup }),
       ...(property.reverse === undefined ? {} : { reverse: property.reverse }),
@@ -155,6 +161,9 @@ export function frontmatterPatchToYaml(patch: FrontmatterPatch): Record<string, 
   }
   if (patch.id !== undefined) {
     yaml['id'] = patch.id
+  }
+  if (patch.title !== undefined) {
+    yaml['title'] = patch.title
   }
   if (patch.aliases !== undefined) {
     yaml['aliases'] = patch.aliases

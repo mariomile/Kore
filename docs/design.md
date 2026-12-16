@@ -301,5 +301,9 @@ so a second one reads as a double click. A new `DndContext` gets
   shadow.
 - Don't use the accent for hover, dividers or "important" copy.
 - Don't invent an overlay, a badge color, a shadow or an easing.
+- Don't set a card, a row or a callout apart with a stripe down one edge (a
+  colored `border-left`, an inset bar). A block is its surface tone and its
+  radius: a callout is a tinted block rounded on every side. A plain quote
+  keeps its thin rule, which is typography and not chrome.
 - Don't use Tailwind's default `shadow-lg`/`shadow-xl`; the DS tiers are the
   only elevations.

@@ -203,17 +203,6 @@ const APP_COMMANDS: AppCommand[] = [
     run: (context) => context.navigate({ kind: 'graphMap' }),
   },
   {
-    id: 'nav.terminal',
-    title: 'Terminal',
-    keywords: ['shell', 'pty', 'console', 'ghostty', 'xterm'],
-    run: (context) => {
-      if (isMobileSurface()) {
-        return
-      }
-      context.navigate({ kind: 'terminal' })
-    },
-  },
-  {
     id: 'nav.agents',
     title: 'Agents',
     keywords: ['agent', 'soul', 'memory', 'profiles', 'ai', 'persona', 'settings', 'automations'],

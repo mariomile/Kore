@@ -17,6 +17,7 @@ describe('agent activity', () => {
     expect(agentDisplayName('MCP', 'claude-code')).toBe('Claude Code')
     expect(agentDisplayName('MCP', 'codex-mcp-client')).toBe('Codex')
     expect(agentDisplayName('MCP', 'my_tool')).toBe('My Tool')
+    expect(agentDisplayName('MCP', 'local-agent-mode-kore')).toBe('Claude')
     expect(agentDisplayName('MCP', undefined)).toBe('Agent')
     expect(agentDisplayName('Grok', 'claude-code')).toBe('Grok')
   })
@@ -47,7 +48,10 @@ describe('agent activity', () => {
     })
     expect(write?.kind).toBe('write')
     expect(write?.lines).toEqual(['- second'])
-    expect(applyNoteEdit(after, write!.undo!)).toEqual({ ok: true, after: before })
+    expect(applyNoteEdit(after, write!.undo!)).toEqual({
+      ok: true,
+      after: before,
+    })
   })
 
   it('anchors an edit at the top of a note on the line after it', () => {
@@ -61,11 +65,19 @@ describe('agent activity', () => {
       }),
       0,
     )
-    expect(applyNoteEdit('new\nrest\n', write!.undo!)).toEqual({ ok: true, after: 'old\nrest\n' })
+    expect(applyNoteEdit('new\nrest\n', write!.undo!)).toEqual({
+      ok: true,
+      after: 'old\nrest\n',
+    })
   })
 
   it('offers no undo for a note the agent created and drops history', () => {
-    const created = line({ kind: 'write', created: true, added: '# Plan\n', at: 5_000 })
+    const created = line({
+      kind: 'write',
+      created: true,
+      added: '# Plan\n',
+      at: 5_000,
+    })
     const old = line({ kind: 'read', at: 10 })
     const events = parseAgentActivity([old, created].join('\n'), 1_000)
     expect(events).toHaveLength(1)
@@ -81,6 +93,9 @@ describe('agent activity', () => {
     const [write] = parseAgentActivity(logged, 0)
     expect(write?.agent).toBe('Claude Code')
     expect(write?.lines).toEqual(['Send Sarah the beta feedback summary before Friday'])
-    expect(applyNoteEdit(after, write!.undo!)).toEqual({ ok: true, after: before })
+    expect(applyNoteEdit(after, write!.undo!)).toEqual({
+      ok: true,
+      after: before,
+    })
   })
 })

@@ -5,6 +5,17 @@ export const SNAPSHOT_MINUTES = 10
 export const HISTORY_DAYS = 365
 
 /**
+ * SQL for the frontmatter block of a note source column: the text between a
+ * first line `---` and the next line starting `---`, or '' when the note has
+ * none. Tombstones (source '') have none.
+ */
+function frontmatterOf(column: string): string {
+  return `(CASE WHEN substr(${column}, 1, 3) = '---' AND substr(${column}, 4, 1) IN (char(10), char(13))
+    THEN substr(${column}, 4, max(instr(substr(${column}, 4), char(10) || '---') - 1, 0))
+    ELSE '' END)`
+}
+
+/**
  * Kore Cloud's D1 schema. One row per note, keyed by its graph-relative path,
  * holding the full Markdown source plus what search needs. `version` counts
  * writes to that note (compare-and-swap); `seq` orders every write across the
@@ -17,8 +28,9 @@ export const HISTORY_DAYS = 365
  *
  * `note_versions` is the history: before a write replaces or deletes a live
  * note, the old text is kept, at most one snapshot per note every ten minutes
- * while the same writer keeps typing, always on a deletion or a change of
- * writer. A deleted note's text lives on there (the trash) until the 12-month
+ * while the same writer keeps typing on the same device, always on a
+ * deletion, a restore, a change of writer or a change of device (see
+ * {@link AFTER_MIGRATIONS}). A deleted note's text lives on there (the trash) until the 12-month
  * retention prunes it.
  *
  * Statements are idempotent: the Worker runs them once per isolate, so a
@@ -38,7 +50,9 @@ export const SCHEMA: readonly string[] = [
     updated_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
     author TEXT,
-    why TEXT
+    why TEXT,
+    device TEXT,
+    moved_to TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq)`,
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
@@ -69,23 +83,13 @@ export const SCHEMA: readonly string[] = [
     written_at TEXT NOT NULL,
     replaced_at TEXT NOT NULL,
     replaced_by TEXT,
-    deleted INTEGER NOT NULL
+    deleted INTEGER NOT NULL,
+    device TEXT,
+    replaced_by_device TEXT,
+    why TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS note_versions_path ON note_versions(path, replaced_at)`,
   `CREATE INDEX IF NOT EXISTS note_versions_age ON note_versions(replaced_at)`,
-  `CREATE TRIGGER IF NOT EXISTS notes_snapshot BEFORE UPDATE OF version ON notes
-    WHEN old.deleted = 0 AND (
-      new.deleted = 1
-      OR old.author IS NOT new.author
-      OR NOT EXISTS (
-        SELECT 1 FROM note_versions v WHERE v.path = old.path
-          AND v.replaced_at > strftime('%Y-%m-%dT%H:%M:%fZ', new.updated_at, '-${SNAPSHOT_MINUTES} minutes')
-      )
-    )
-  BEGIN
-    INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by, deleted)
-    VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at, new.author, new.deleted);
-  END`,
   // The devices that sync this vault (see `devices.ts`); keys are stored hashed.
   `CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,
@@ -109,7 +113,8 @@ export const SCHEMA: readonly string[] = [
     seq INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
-    author TEXT
+    author TEXT,
+    moved_to TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS files_seq ON files(seq)`,
   `CREATE INDEX IF NOT EXISTS files_updated ON files(deleted, updated_at)`,
@@ -139,6 +144,68 @@ export const SCHEMA: readonly string[] = [
       UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
     END`,
   ]),
+  // The frontmatter of every live note, full-text indexed, so `move_note` finds
+  // notes whose path link to the moved note sits in frontmatter (`up:
+  // "[[a/b]]"`) without reading the vault: `notes_fts` indexes the body only.
+  // Contentless, so it stores tokens and no copy of the text. Rows exist only
+  // for notes with frontmatter, and a trigger deletes exactly the values it
+  // inserted, which a contentless table needs. Seeded once, like the counts.
+  `CREATE VIRTUAL TABLE IF NOT EXISTS notes_meta USING fts5(
+    meta, content='', tokenize='unicode61 remove_diacritics 2'
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_ai AFTER INSERT ON notes
+    WHEN ${frontmatterOf('new.source')} <> '' BEGIN
+    INSERT INTO notes_meta(rowid, meta) VALUES (new.id, ${frontmatterOf('new.source')});
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_ad AFTER DELETE ON notes
+    WHEN ${frontmatterOf('old.source')} <> '' BEGIN
+    INSERT INTO notes_meta(notes_meta, rowid, meta) VALUES ('delete', old.id, ${frontmatterOf('old.source')});
+  END`,
+  // One trigger, delete then insert: SQLite runs a table's triggers newest
+  // first, so two would re-add before they delete. Skipped when an edit leaves
+  // the frontmatter as it was, which is most edits.
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_au AFTER UPDATE OF source ON notes
+    WHEN ${frontmatterOf('old.source')} <> ${frontmatterOf('new.source')} BEGIN
+    INSERT INTO notes_meta(notes_meta, rowid, meta)
+      SELECT 'delete', old.id, ${frontmatterOf('old.source')} WHERE ${frontmatterOf('old.source')} <> '';
+    INSERT INTO notes_meta(rowid, meta)
+      SELECT new.id, ${frontmatterOf('new.source')} WHERE ${frontmatterOf('new.source')} <> '';
+  END`,
+  // The seed reads the vault once per database, never again: the NOT EXISTS
+  // holds no column of `notes`, so SQLite checks it before the loop.
+  `INSERT INTO notes_meta(rowid, meta)
+     SELECT id, ${frontmatterOf('source')} FROM notes
+     WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'notes_meta')
+       AND ${frontmatterOf('source')} <> ''`,
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('notes_meta', 1)`,
+  // The bytes of every blob, for the Settings meter (`GET /devices`, polled by
+  // the Mac): a sum over `blobs` read one row per attachment on each call.
+  // Seeded once like the counts above. Blobs are only ever added; the update
+  // and delete triggers keep the total honest if a path ever resizes or removes one.
+  `INSERT INTO counters(name, value)
+     SELECT 'blob_bytes', (SELECT coalesce(sum(size), 0) FROM blobs)
+     WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'blob_bytes')`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ai AFTER INSERT ON blobs BEGIN
+    UPDATE counters SET value = value + new.size WHERE name = 'blob_bytes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_au AFTER UPDATE OF size ON blobs BEGIN
+    UPDATE counters SET value = value + new.size - old.size WHERE name = 'blob_bytes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ad AFTER DELETE ON blobs BEGIN
+    UPDATE counters SET value = value - old.size WHERE name = 'blob_bytes';
+  END`,
+]
+
+/**
+ * Undoes the blob total for a rollback. Older Workers never read it, so a
+ * code-only rollback is safe without this; the next `SCHEMA` run rebuilds and
+ * refills it.
+ */
+export const BLOB_BYTES_ROLLBACK: readonly string[] = [
+  'DROP TRIGGER IF EXISTS blobs_bytes_ai',
+  'DROP TRIGGER IF EXISTS blobs_bytes_au',
+  'DROP TRIGGER IF EXISTS blobs_bytes_ad',
+  `DELETE FROM counters WHERE name = 'blob_bytes'`,
 ]
 
 /**
@@ -149,4 +216,48 @@ export const SCHEMA: readonly string[] = [
 export const MIGRATIONS: readonly string[] = [
   // The reason an agent gave for the write (`why` on the write tools).
   'ALTER TABLE notes ADD COLUMN why TEXT',
+  // The device that made the write (see `WriteRequest.device`).
+  'ALTER TABLE notes ADD COLUMN device TEXT',
+  // Which device wrote a kept version and which one replaced it, and the
+  // reason its writer gave: what the Versions panel and the trash show.
+  'ALTER TABLE note_versions ADD COLUMN device TEXT',
+  'ALTER TABLE note_versions ADD COLUMN replaced_by_device TEXT',
+  'ALTER TABLE note_versions ADD COLUMN why TEXT',
+  // On a tombstone: where a move took the path (a deletion and a creation of
+  // the same name in one push), so the guard and the trash leave it out.
+  'ALTER TABLE notes ADD COLUMN moved_to TEXT',
+  'ALTER TABLE files ADD COLUMN moved_to TEXT',
+]
+
+/**
+ * Statements that need the {@link MIGRATIONS}' columns, run after them.
+ *
+ * The snapshot trigger keeps the replaced text whenever the writer, the
+ * device or the stated reason changes. The owner's Mac and iPhone both write
+ * as the owner (`author` null), so with the writer alone a phone replacing
+ * the Mac's text within ten minutes left no copy of it (2026-12-13 audit). A
+ * restore states its reason (`why`), so the text it replaces is always kept
+ * too. Its earlier forms, `notes_snapshot` and `notes_snapshot_device`,
+ * looked at less and kept fewer columns, so they are dropped for this one.
+ */
+export const AFTER_MIGRATIONS: readonly string[] = [
+  `DROP TRIGGER IF EXISTS notes_snapshot`,
+  `DROP TRIGGER IF EXISTS notes_snapshot_device`,
+  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v3 BEFORE UPDATE OF version ON notes
+    WHEN old.deleted = 0 AND (
+      new.deleted = 1
+      OR old.author IS NOT new.author
+      OR old.device IS NOT new.device
+      OR old.why IS NOT new.why
+      OR NOT EXISTS (
+        SELECT 1 FROM note_versions v WHERE v.path = old.path
+          AND v.replaced_at > strftime('%Y-%m-%dT%H:%M:%fZ', new.updated_at, '-${SNAPSHOT_MINUTES} minutes')
+      )
+    )
+  BEGIN
+    INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by,
+      deleted, device, replaced_by_device, why)
+    VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at,
+      new.author, new.deleted, old.device, new.device, old.why);
+  END`,
 ]

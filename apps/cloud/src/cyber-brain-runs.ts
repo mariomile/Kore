@@ -51,6 +51,7 @@ export type NoteWrite = { readonly path: string; readonly title: string } & (
   | { readonly kind: 'append'; readonly markdown: string }
   | { readonly kind: 'edit'; readonly oldText: string; readonly newText: string }
   | { readonly kind: 'properties'; readonly keys: readonly string[] }
+  | { readonly kind: 'move'; readonly from: string; readonly linkers: readonly string[] }
 )
 
 /** The Cloud tool that makes each kind of write, recorded as the run's skill. */
@@ -59,6 +60,7 @@ const TOOL: Record<NoteWrite['kind'], string> = {
   append: 'append_to_note',
   edit: 'edit_note',
   properties: 'set_properties',
+  move: 'move_note',
 }
 
 export function noteWriteLine(write: NoteWrite): string {
@@ -81,7 +83,21 @@ export function noteWriteLine(write: NoteWrite): string {
     }
     case 'properties':
       return `${write.path} | (properties) | (${side(write.keys.join(', '))})`
+    case 'move':
+      return `${write.path} | (moved from ${write.from}) | # ${side(write.title)}`
   }
+}
+
+/**
+ * Every `write` line of one tool call: the note's own, then, for a move, one
+ * placeholder per note whose links it retargeted (undo skips placeholders).
+ */
+export function noteWriteLines(write: NoteWrite): string[] {
+  const linkers =
+    write.kind === 'move'
+      ? write.linkers.map((path) => `${path} | (links to ${write.from}) | (links to ${write.path})`)
+      : []
+  return [noteWriteLine(write), ...linkers]
 }
 
 /**
@@ -112,7 +128,7 @@ export async function logNoteWrite(
         agent: agentSlug(caller.agent),
         skill: tool,
         summary: `${tool}: ${collapseOneLine(write.title) || write.path}`,
-        writes: [noteWriteLine(write)],
+        writes: noteWriteLines(write),
       }),
     )
     return await appendRun(store, run, caller, guardSource, refuse)

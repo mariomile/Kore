@@ -164,10 +164,10 @@ describe('SettingsScreen', () => {
     expect(page.getByRole('region', { name: 'Appearance' }).query()).toBeNull()
   })
 
-  it('opens the Other AIs page from the settings navigator', async () => {
-    await renderScreen('Other AIs')
+  it('opens the Connect Agents page from the settings navigator', async () => {
+    await renderScreen('Connect Agents')
     await expect
-      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .element(page.getByRole('heading', { name: 'Connect Agents', exact: true }))
       .toBeVisible()
     await expect
       .element(page.getByRole('region', { name: 'What they know about you' }))
@@ -175,7 +175,7 @@ describe('SettingsScreen', () => {
     await expect.element(page.getByRole('button', { name: /About you/ })).toBeVisible()
   })
 
-  it('opens Settings on the Other AIs page when the route names that group', async () => {
+  it('opens Settings on the Connect Agents page when the route names that group', async () => {
     await render(
       <QueryClientProvider client={queryClient}>
         <SettingsProvider>
@@ -193,7 +193,7 @@ describe('SettingsScreen', () => {
     )
 
     await expect
-      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .element(page.getByRole('heading', { name: 'Connect Agents', exact: true }))
       .toBeVisible()
     await expect.element(page.getByRole('button', { name: /About you/ })).toBeVisible()
   })
@@ -247,9 +247,9 @@ describe('SettingsScreen', () => {
       </QueryClientProvider>,
     )
 
-    await page.getByRole('button', { name: 'Other AIs', exact: true }).click()
+    await page.getByRole('button', { name: 'Connect Agents', exact: true }).click()
     await expect
-      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .element(page.getByRole('heading', { name: 'Connect Agents', exact: true }))
       .toBeVisible()
     await page.getByRole('button', { name: 'Close settings' }).click()
     await expect.element(page.getByTestId('route')).toHaveTextContent('today')

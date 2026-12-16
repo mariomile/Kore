@@ -10,11 +10,16 @@ import { providerFetch } from '@/lib/provider-fetch'
 /** How often the agents list is asked again while a connect dialog waits for one. */
 const WATCH_INTERVAL_MS = 3000
 
-/** What an agent needs to sign in to Kore Cloud: the connector link and the owner key. */
+/** What an agent needs to sign in to Kore Cloud: the connector link and a key. */
 export interface KoreCloudConnection {
   url: string
-  /** Null on a paired device: only the Mac that set Kore Cloud up holds it. */
-  ownerKey: string | null
+  /**
+   * The key Kore's approval page takes: the owner key on the Mac that set
+   * Kore Cloud up, this device's own key on a paired one (an iPhone).
+   */
+  key: string
+  /** Whether `key` is the owner key, which alone opens `/mcp` as a bearer header. */
+  owner: boolean
 }
 
 export interface KoreCloudAgents {
@@ -65,7 +70,8 @@ export function useKoreCloudAgents(graphRoot: string, watch = false): KoreCloudA
         ? access
         : {
             url: koreCloudConnectorUrl(access),
-            ownerKey: access.role === 'owner' ? access.key : null,
+            key: access.key,
+            owner: access.role === 'owner',
           },
     agents: agents ?? null,
     disconnect: access?.role === 'owner' ? disconnect : null,

@@ -8,7 +8,10 @@
 #    iPhone makes it, connected, first pull, disconnect, gone from /devices),
 #    the sync suites, the editor suites and the fuzzers.
 # 2. UI, in light and then dark: every Settings page and the pages it pushes
-#    scroll to their last row, clear of the tab bar, and it takes a tap.
+#    scroll to their last row, clear of the tab bar, and it takes a tap. Daily:
+#    a long saved post scrolls to its end with "On this day" under its card,
+#    the dots under the days are whole, swipes land on the day beside, a tap
+#    places the caret once, long property values stay on the page.
 # 3. Perf: no median over its budget in bench/perf-budgets.json
 #    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
@@ -35,7 +38,7 @@ xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests OnceTests SaveShapeTests PropertiesWidthTests SavedPostTests CaretRectTests SyncSpeedTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests VaultIndexParityTests VaultIndexTests SearchQueryTests TagMembershipTests NoteKindsTests NoteNamingTests FirstReadTests DayDigestTests NoteTemplatesTests SpotlightChangesTests"
+unit="PairingFlowTests OnceTests SaveShapeTests PropertiesWidthTests SavedPostTests EditorImagesTests CaretRectTests SyncSpeedTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests VaultIndexParityTests VaultIndexTests SearchQueryTests TagMembershipTests NoteKindsTests NoteNamingTests FirstReadTests DayDigestTests NoteTemplatesTests SpotlightChangesTests"
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "gate: unit ($unit)"
@@ -52,12 +55,14 @@ xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl uninstall "$udid" app.kore.native.proto
 xcrun simctl keychain "$udid" reset
 for scheme in light dark; do
-  echo "gate: settings reach ($scheme)"
+  echo "gate: screens ($scheme)"
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -only-testing:KoreNativeUITests/ReachTests > "$work/reach-$scheme.log" 2>&1 \
-    || { grep -E "error|XCTAssert|failed" "$work/reach-$scheme.log" | tail -30; echo "gate: settings reach $scheme FAILED ($work/reach-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 1 test, with 0 failures" "$work/reach-$scheme.log" || { echo "gate: settings reach $scheme ran no test" >&2; exit 1; }
+    -derivedDataPath build-ui -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
+    -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
+    -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
+    || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
+  grep -q "Executed 6 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 6 tests" >&2; exit 1; }
 done
 # 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
 #    build (build-perf, incremental) on the synthetic 5k vault.

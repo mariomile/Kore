@@ -153,7 +153,12 @@ private final class FrameLog {
     func tick(_ link: CADisplayLink) {
         if last > 0 {
             intervals.append((link.timestamp - last) * 1000)
-            dropped += max(0, Int(((link.timestamp - last) / link.duration).rounded()) - 1)
+            let missed = max(0, Int(((link.timestamp - last) / link.duration).rounded()) - 1)
+            dropped += missed
+            // Where in the run it fell, and whether the main thread was busy.
+            if missed > 0 {
+                print(String(format: "[kore-native] missed %d after %d frames, longest stall %.1f", missed, intervals.count, MainThreadWatch.shared.longest))
+            }
         }
         last = link.timestamp
     }

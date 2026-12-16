@@ -23,7 +23,7 @@ actor SemanticIndex {
     static let shared = SemanticIndex()
 
     /// What the Search settings row shows: still embedding, and how many notes are ready.
-    func status() -> (building: Bool, notes: Int) { (building, vectors.count) }
+    func status() -> (building: Bool, notes: Int) { (building, cache.notes.count) }
 
     private enum Model {
         case contextual(NLContextualEmbedding)
@@ -44,13 +44,14 @@ actor SemanticIndex {
 
     private struct Entry: Codable {
         var modified: Double
+        /// Its floats as they are on disk, read in place: thousands of notes
+        /// held a second time as arrays took 11 MB.
         var vector: Data
     }
 
     private var model: Model?
     private var triedModel = false
     private var cache = Cache(kind: "", notes: [:])
-    private var vectors: [String: [Float]] = [:]
     private var cacheRoot: URL?
     private var building = false
     /// A call that came in while a build ran: built right after it.
@@ -79,7 +80,6 @@ actor SemanticIndex {
         let live = Set(notes.map(\.path))
         for gone in cache.notes.keys where !live.contains(gone) {
             cache.notes[gone] = nil
-            vectors[gone] = nil
         }
         var fresh = 0
         for note in notes {
@@ -88,7 +88,6 @@ actor SemanticIndex {
             if cache.notes[note.path]?.modified == stamp { continue }
             guard let vector = Self.embed(Self.text(of: note), model) else { continue }
             cache.notes[note.path] = Entry(modified: stamp, vector: Self.data(vector))
-            vectors[note.path] = vector
             fresh += 1
             if fresh % 200 == 0 {
                 saveCache()
@@ -97,20 +96,23 @@ actor SemanticIndex {
         }
         if fresh > 0 { saveCache() }
         print(String(format: "[kore-native] semantic_index model=%@ notes=%d embedded=%d ms=%.0f",
-                     model.kind, vectors.count, fresh, Date().timeIntervalSince(start) * 1000))
+                     model.kind, cache.notes.count, fresh, Date().timeIntervalSince(start) * 1000))
     }
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
         // Queries line up on this actor while someone types: one a newer
         // keystroke replaced is skipped instead of embedded.
-        guard !Task.isCancelled, SemanticPrefs.enabled, !vectors.isEmpty, let model = await prepare(),
+        guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
               !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
         var scored: [(path: String, score: Float)] = []
-        scored.reserveCapacity(vectors.count)
-        for (path, v) in vectors where v.count == q.count {
+        scored.reserveCapacity(cache.notes.count)
+        for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
             var dot: Float = 0
-            vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(v.count))
+            entry.vector.withUnsafeBytes { bytes in
+                guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }
+                vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(q.count))
+            }
             scored.append((path, dot))
         }
         return scored.sorted { $0.score > $1.score }.prefix(limit).map(\.path)
@@ -171,12 +173,6 @@ actor SemanticIndex {
         vector.withUnsafeBufferPointer { Data(buffer: $0) }
     }
 
-    private static func floats(_ data: Data) -> [Float] {
-        var out = [Float](repeating: 0, count: data.count / MemoryLayout<Float>.size)
-        _ = out.withUnsafeMutableBytes { data.copyBytes(to: $0) }
-        return out
-    }
-
     private func cacheFile(_ root: URL) -> URL {
         let id = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -186,12 +182,10 @@ actor SemanticIndex {
     private func loadCache(_ root: URL, kind: String) {
         guard cacheRoot != root else { return }
         cacheRoot = root
-        vectors = [:]
         cache = Cache(kind: kind, notes: [:])
         guard let data = try? Data(contentsOf: cacheFile(root)),
               let stored = try? PropertyListDecoder().decode(Cache.self, from: data), stored.kind == kind else { return }
         cache = stored
-        for (path, entry) in stored.notes { vectors[path] = Self.floats(entry.vector) }
     }
 
     private func saveCache() {

@@ -21,8 +21,6 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
-    /// The pager's position, which runs ahead of `day` while a page slides.
-    @State private var position = ScrollPosition(id: Calendar.current.startOfDay(for: .now))
     /// The day the pager is heading to while it moves: the strip's circle
     /// follows it at once, not when the page comes to rest.
     @State private var heading: Date?
@@ -53,31 +51,13 @@ struct TodayScreen: View {
                 if let note = store.vault.summary(of: meeting) { openNote(note) }
             }
 
-            // The days as pages: a sideways drag anywhere on the page pulls
-            // the day before or after in under the finger and snaps. Only the
-            // days either side are built; the strip moves on once a page
-            // comes to rest.
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(pages, id: \.self) { page in
-                        DayPage(day: page)
-                            .containerRelativeFrame(.horizontal)
-                    }
-                }
-                .scrollTargetLayout()
+            DayPager(day: day, slides: !reduceMotion, onHeading: { if $0 != (heading ?? day) { heading = $0 } }, onRest: { day = $0; heading = nil }) { page in
+                DayPage(day: page)
+                    .environment(store)
+                    .environment(\.openNote, openNote)
+                    .repaintsWithAppearance()
             }
-            .scrollTargetBehavior(ReportingPaging(onTarget: follow))
-            .scrollPosition($position)
-            .scrollIndicators(.hidden)
-            .onScrollPhaseChange { _, phase in
-                guard phase == .idle, let shown = position.viewID(type: Date.self), shown != day else { return }
-                settle(on: shown)
-            }
-            // Opens on the day, and stays on it when the window resizes.
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.width }) { _, _ in settle(on: day) }
-            // Past halfway under the finger, the circle moves on.
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x / max(1, $0.containerSize.width) }) { _, page in follow(page) }
-            .onAppear { settle(on: day) }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
         .background(Color(token: Tokens.surfaceApp))
         // Pinch in through time: the day zooms out to its month.
@@ -155,42 +135,13 @@ struct TodayScreen: View {
         .onAppear { Perf.shared.end("today_open") }
     }
 
-    /// The pager is at (or bound for) page `page` of `pages`.
-    private func follow(_ page: CGFloat) {
-        let index = Int(page.rounded())
-        guard pages.indices.contains(index) else { return }
-        let target = pages[index]
-        if target != (heading ?? day) { heading = target }
-    }
-
-    /// The day either side of the one shown, ready under the finger.
-    private var pages: [Date] {
-        (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: day) }
-    }
-
     /// Shows `target`: the next or previous day slides in as a swipe would;
     /// a day further away (or any under Reduce Motion) takes the page's place.
     private func go(to target: Date) {
-        let target = Calendar.current.startOfDay(for: target)
         // Picking a day, or Today, brings a browsed-away strip back.
         browsed = 0
-        guard target != day else { return }
-        if !reduceMotion, pages.contains(target) {
-            heading = target
-            withAnimation(.smooth(duration: 0.35)) { position.scrollTo(id: target) }
-        } else {
-            settle(on: target)
-        }
-    }
-
-    /// Makes `target` the day and recentres the pager on it in the same
-    /// frame, its neighbours either side, so nothing on screen moves.
-    private func settle(on target: Date) {
-        withTransaction(Transaction(animation: nil)) {
-            day = target
-            heading = nil
-            position.scrollTo(id: target)
-        }
+        heading = nil
+        day = Calendar.current.startOfDay(for: target)
     }
 
     /// The day the title and the W pill name: the selection's, or while the
@@ -332,20 +283,6 @@ private struct HeaderColumns: Layout {
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
         subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
-    }
-}
-
-/// Page-by-page paging that tells where a flick will land the moment the
-/// finger lifts, so the week strip can move before the page does.
-private struct ReportingPaging: ScrollTargetBehavior {
-    let onTarget: (CGFloat) -> Void
-
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        PagingScrollTargetBehavior().updateTarget(&target, context: context)
-        let width = context.containerSize.width
-        guard width > 0 else { return }
-        let page = target.rect.minX / width
-        DispatchQueue.main.async { onTarget(page) }
     }
 }
 

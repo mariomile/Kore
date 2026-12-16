@@ -191,6 +191,8 @@ final class NoteTextView: UITextView {
             return cardMenuButton
         }
         let hit = super.hitTest(point, with: event)
+        // Asked without a touch (another gesture looking for its scroller).
+        guard event != nil else { return hit }
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         caretHeld = 0

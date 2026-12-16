@@ -7,18 +7,43 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.23 (2026-12-14)
+## 0.3.24 (2026-12-15)
+
+### Faster
+- What you write reaches Kore Cloud right away, as on the Mac: only the note you changed is sent, without checking the whole vault first.
+- Many notes arriving together update only their own rows, so lists stay smooth while Kore Cloud fills them.
+- Twenty notes go up at once instead of five, so a first sync and big changes finish sooner.
+
+### Fixed
+- After Kore Cloud has a problem, your next edit is sent straight away instead of waiting up to five minutes.
+- The sync button no longer flashes each time you stop typing. It shows only when sync needs you, or when you ask for it.
+- What you type while a note is being sent is kept when another device changed the same note.
+- A slow photo upload no longer holds your notes back, and a photo that can't be sent now shows in the sync status.
+- Moving blocks to another note syncs both notes together.
+- Deleting 20 or more notes or files at once now always waits for your yes before it reaches your other devices, however big your vault is.
+
+## 0.3.23 (2026-12-15)
 
 ### New
 - Instinct shows its own logo in Connect Agents, in its row and at the top of its sheet.
 - Create a type from any tag page: the gear opens the type editor, and Save writes the tag's definition note as the Mac does.
+- Rename a tag everywhere at once, from its settings: see how many notes change before you confirm, and undo it after.
+- The type editor does what the Mac's does: start from a ready-made type, let Chat suggest properties, pick the folder and template for new notes, build on another tag.
+- New notes of a type start with its template, its starting values and the day they were created. Adding a type to a note fills in only what is missing.
+- A tag's page wears its name and icon and counts its own notes.
 - Note templates in Settings, Writing: make, rename and delete the templates the / menu inserts.
 - Date & time in Settings, Writing: date format, first day of the week and 12 or 24 hour time, used across Today, the calendar, tasks, events and note lists.
 - Due-task reminders can be turned on and off in Settings, Writing. They start off, as on the Mac.
 - Automations in Settings, AI in Kore: add the Memory curator and Weekly review, or write your own. They run from the Mac app.
 - Convert to Kore layout in Settings, Vault, for vaults that come from Obsidian: preview which folders become daily notes, attachments and templates.
 
+### Faster
+- Search answers in a blink, even with thousands of notes, and its list no longer redraws twice per letter.
+- Opening Kore no longer sends every note to the iPhone's own search again, only the ones that changed. Easier on the battery.
+- Notes open and type more quickly, and Kore starts sooner.
+
 ### Fixed
+- The arrow next to a note's title now folds its properties instead of hiding the whole note.
 - Saving a type no longer wipes its option colours, and leaves every line you did not change exactly as it was.
 - Renaming an option updates that value in every note of the type.
 - Renaming a property offers to move its values to the new name, as the Mac does.

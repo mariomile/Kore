@@ -33,7 +33,7 @@ struct BacklinksFooter: View {
                             KoreIcon(name: "ChevronRight", size: 16)
                                 .rotationEffect(.degrees(expanded ? 90 : 0))
                             Text(links.count == 1 ? "Incoming backlink (1)" : "Incoming backlinks (\(links.count))")
-                                .font(.inter(14, .medium))
+                                .font(.kore(.control, .medium))
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(Color(token: Tokens.textMuted))
@@ -47,9 +47,7 @@ struct BacklinksFooter: View {
                     Button { options = true } label: {
                         KoreIcon(name: "MoreHorizontal", size: 16)
                             .foregroundStyle(Color(token: Tokens.textMuted))
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(Color(token: Tokens.surfaceHover)))
-                            .frame(width: 44, height: 44)
+                            .frame(width: KoreLayout.target, height: KoreLayout.target)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -66,7 +64,7 @@ struct BacklinksFooter: View {
                         withAnimation(.snappy) { shown += Self.page }
                     } label: {
                         Text("Show \(min(Self.page, links.count - shown)) more")
-                            .font(.inter(14, .semibold))
+                            .font(.kore(.control, .semibold))
                             .foregroundStyle(Color(token: Tokens.accent))
                             .frame(minHeight: 44, alignment: .leading)
                             .contentShape(Rectangle())
@@ -118,7 +116,7 @@ private struct BacklinkGroup: View {
                 Button { model.openSource(link.note) } label: {
                     // The source's own name, as Tauri lists it ("2026-12-08").
                     Text(link.note.title)
-                        .font(.inter(14))
+                        .font(.kore(.control))
                         .foregroundStyle(Color(token: Tokens.accent))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

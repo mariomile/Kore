@@ -31,17 +31,7 @@ struct CanvasesScreen: View {
                 EmptyState(title: "No canvases yet", icon: "BoardView", message: "Make one on your Mac, or ask an agent to draw one.")
             }
         }
-        .navigationTitle("Canvases")
-        .navigationBarBackButtonHidden(true)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-            ToolbarItem(placement: .principal) {
-                Text("Canvases")
-                    .font(.inter(16, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-            }
-        }
+        .koreCollectionTitle("Canvases", withBack: true)
         .task(id: store.revision) {
             let vault = store.vault
             entries = await Task.detached(priority: .userInitiated) { CanvasLibrary.entries(vault.files()) }.value
@@ -54,36 +44,23 @@ struct CanvasesScreen: View {
                 NavigationLink(value: FileRoute.canvas(entry.path)) {
                     CanvasEntryCard(entry: entry, muted: muted)
                 }
-                .buttonStyle(PressScaleStyle())
+                .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))))
                 .accessibilityLabel(CanvasDocument.displayName(entry.path))
                 .accessibilityValue(CanvasLibrary.folderName(entry.path))
             }
         }
-        .padding(.horizontal, Tokens.space4)
+        .padding(.horizontal, KoreLayout.margin)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(muted ? "Archived" : "Canvases")
     }
 
     private func archive(_ archived: [CanvasLibrary.Entry]) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            Button {
+            KorePill(title: "Archived", icon: archiveOpen ? "ChevronDown" : "ChevronRight", count: archived.count) {
                 Haptics.selection()
                 withAnimation(.snappy) { archiveOpen.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    KoreIcon(name: archiveOpen ? "ChevronDown" : "ChevronRight", size: 16)
-                    Text("Archived")
-                    Text("\(archived.count)").monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                .font(.inter(15))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .padding(.horizontal, Tokens.space4)
-                .frame(height: 44)
-                .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                .contentShape(Capsule())
             }
-            .buttonStyle(PressScaleStyle())
-            .padding(.horizontal, Tokens.space4)
+            .padding(.horizontal, KoreLayout.margin)
             .accessibilityIdentifier("canvases-archived")
             .accessibilityValue(archiveOpen ? "Open" : "Closed")
             if archiveOpen { grid(archived, muted: true) }
@@ -106,22 +83,22 @@ private struct CanvasEntryCard: View {
             well
                 .aspectRatio(1, contentMode: .fit)
                 .opacity(muted ? 0.6 : 1)
-                .padding(6)
+                .padding(Tokens.space2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(CanvasDocument.displayName(entry.path))
-                    .font(.inter(14, .semibold))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: muted ? Tokens.textSecondary : Tokens.text))
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     KoreIcon(name: "Folder", size: 12)
                     Text(CanvasLibrary.folderName(entry.path)).lineLimit(1)
                 }
-                .font(.inter(12))
+                .font(.kore(.meta))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
             }
             .padding(.horizontal, Tokens.space3)
             .padding(.top, Tokens.space1)
-            .padding(.bottom, 10)
+            .padding(.bottom, Tokens.space3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
@@ -138,7 +115,7 @@ private struct CanvasEntryCard: View {
             case .ready(let thumbnail?):
                 CanvasThumbnailView(thumbnail: thumbnail).padding(Tokens.space2)
             case .ready(nil):
-                Text("Empty").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text("Empty").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
             case .loading, .failed:
                 EmptyView()
             }

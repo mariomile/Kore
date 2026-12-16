@@ -43,7 +43,32 @@ final class KoreCloudSync {
     @ObservationIgnored private var filesOn: (on: Bool, asked: Date)?
     @ObservationIgnored private var live: LiveChannel?
     @ObservationIgnored private var running: Task<Void, Never>?
-    @ObservationIgnored private var again = false
+    /// What a run does, as vault-sync.ts splits it: an edit only sends what
+    /// changed, a notice or a poll only pulls (and sends what waits), and a
+    /// full cycle also compares every file on disk.
+    enum Cycle: Int { case pull, full }
+    private struct Work {
+        var flush = false
+        var cycle: Cycle?
+        /// The user (or coming back to the app) asked: the status says it runs.
+        var shown = false
+        var isEmpty: Bool { !flush && cycle == nil }
+    }
+    /// Asked for while a run was under way: folded into one more after it.
+    @ObservationIgnored private var queued = Work()
+    /// Attachments run on their own, so a large upload never holds a note back.
+    @ObservationIgnored private var runningFiles: Task<Void, Never>?
+    @ObservationIgnored private var queuedFiles = Work()
+    /// A file deletion held for the user's yes; it shows once the notes have nothing held.
+    @ObservationIgnored private var filesHeld: CloudSyncEngine.Paused?
+    /// Why the last file run failed; it shows once the notes are in sync
+    /// (Kore's combinedStatus: either one out is out).
+    @ObservationIgnored private var filesProblem: Status?
+    /// Counts of each kind of run, for the tests.
+    @ObservationIgnored private(set) var runs = (flushes: 0, pulls: 0, fulls: 0)
+    /// When a full cycle last compared the whole disk.
+    @ObservationIgnored private var comparedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var attachmentWatch: NSObjectProtocol?
     @ObservationIgnored private var confirmNext = false
     /// Which engine's held deletion the user was shown: a yes confirms only that one.
     @ObservationIgnored private var shownPause: ShownPause?
@@ -54,8 +79,8 @@ final class KoreCloudSync {
     /// Failed runs in a row: sync backs off (3 s, 6 s… up to 5 min) so a
     /// Kore Cloud that is down isn't asked every few seconds.
     @ObservationIgnored private var failures = 0
-    /// Until when a failed run holds back the runs nobody asked for (an edit's
-    /// push, a live notice): only the poll and the user's own asks go sooner.
+    /// Until when a failed run holds back the pulls nobody asked for (a live
+    /// notice): the poll, the user's own asks and any edit go sooner.
     @ObservationIgnored private var retryAt: ContinuousClock.Instant?
     /// True while this sync's own disk writes reach the store: not local edits.
     @ObservationIgnored private var applying = false
@@ -142,6 +167,14 @@ final class KoreCloudSync {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
                                onConnected: { [weak self] up in self?.liveUp = up })
         }
+        if attachmentWatch == nil {
+            // What Tauri's watcher does: every write of this app, whoever made it.
+            let root = store.vault.root.path + "/"
+            attachmentWatch = NotificationCenter.default.addObserver(forName: .koreVaultWrote, object: nil, queue: .main) { [weak self] note in
+                guard let path = (note.object as? URL)?.path, path.hasPrefix(root) else { return }
+                MainActor.assumeIsolated { self?.localChanged([String(path.dropFirst(root.count))]) }
+            }
+        }
         syncSoon(force: true)
         schedulePoll()
     }
@@ -202,39 +235,68 @@ final class KoreCloudSync {
         #endif
     }
 
-    /// A note changed on this iPhone: push it moments after the last keystroke.
-    func localChanged() {
+    /// Notes or files changed on this iPhone: `paths` go up moments after the
+    /// last keystroke, with no pull and no look at the rest of the vault. Nil
+    /// when the change can't be named: the whole vault is compared then.
+    func localChanged(_ paths: [String]?) {
         guard connected, !applying else { return }
         unsent = true
+        if let paths { edited.formUnion(paths) } else { editedAll = true }
         // Saved as the app left the screen: send it now, while iOS still lets it run.
         if inBackground { return finishInBackground() }
         pushTimer?.cancel()
         pushTimer = Task { [weak self] in
             try? await Task.sleep(for: Self.pushDelay)
-            guard !Task.isCancelled else { return }
-            self?.syncSoon()
+            guard !Task.isCancelled, let self else { return }
+            // An edit always goes, whatever failed before it (vault-sync.ts):
+            // only polls and notices back off.
+            self.run(self.editedAll ? Work(cycle: .full) : Work(flush: true))
         }
     }
 
-    /// Sync now; a request during a sync folds into one more after it. After
-    /// a failure only a forced run (the poll, the user's own ask) goes before
-    /// the backoff is over.
+    /// Paths edited since they were last handed to the engines.
+    @ObservationIgnored private var edited = Set<String>()
+    @ObservationIgnored private var editedAll = false
+
+    /// Tells both engines what was edited, before they run.
+    private func handOverEdits() async {
+        let paths = Array(edited)
+        edited = []
+        guard !paths.isEmpty else { return }
+        await engine?.localChanged(paths)
+        await fileEngine?.localChanged(paths)
+    }
+
+    /// Sync now: a full cycle when forced (a resume, the user's own ask), a
+    /// pull for a live notice. After a failure a notice waits for the backoff.
     func syncSoon(force: Bool = false) {
-        guard engine != nil else { return }
         if !force, let retryAt, ContinuousClock.now < retryAt { return }
-        if running != nil {
-            again = true
+        run(Work(cycle: force ? .full : .pull, shown: force))
+    }
+
+    /// One run at a time; what is asked during it folds into one more after it.
+    private func run(_ work: Work) {
+        guard engine != nil else { return }
+        guard running == nil else {
+            queued = Self.merged(queued, work)
             return
         }
         running = Task { [weak self] in
-            await self?.runOnce()
+            await self?.runOnce(work)
             guard let self else { return }
             self.running = nil
-            if self.again {
-                self.again = false
-                self.syncSoon()
-            }
+            self.runQueued()
         }
+    }
+
+    private func runQueued() {
+        let next = queued
+        queued = Work()
+        if !next.isEmpty { run(next) }
+    }
+
+    private static func merged(_ a: Work, _ b: Work) -> Work {
+        Work(flush: a.flush || b.flush, cycle: [a.cycle, b.cycle].compactMap { $0 }.max { $0.rawValue < $1.rawValue }, shown: a.shown || b.shown)
     }
 
     /// The devices and space of this Kore Cloud, for Settings, Sync.
@@ -274,10 +336,24 @@ final class KoreCloudSync {
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         while let run = running { await run.value }
         guard let engine else { return false }
+        // A change that couldn't be named needs the look at every file.
+        let all = editedAll
+        editedAll = false
         let cycle = Task<Bool, Never> { [weak self] in
             do {
-                _ = try await engine.sync(background: !deletions)
+                // Leaving the app sends what was edited, like any edit; a wake
+                // pulls too. Either way within the time iOS gives.
+                await self?.handOverEdits()
+                if deletions, !all {
+                    _ = try await engine.flush()
+                } else {
+                    let paused = try await engine.sync(background: !deletions)
+                    // A wake sends no deletion: the app looks again.
+                    if all, !deletions || Self.stoppedShort(paused) { self?.editedAll = true }
+                }
             } catch {
+                self?.unsent = true
+                if all { self?.editedAll = true }
                 print("[kore-native] background sync: \(error.localizedDescription)")
                 return false
             }
@@ -293,10 +369,7 @@ final class KoreCloudSync {
         running = marker
         let finished = await withTaskCancellationHandler { await cycle.value } onCancel: { cycle.cancel() }
         if running == marker { running = nil }
-        if again {
-            again = false
-            syncSoon()
-        }
+        runQueued()
         return finished
     }
 
@@ -306,16 +379,38 @@ final class KoreCloudSync {
         syncSoon(force: true)
     }
 
-    private func runOnce() async {
+    private func runOnce(_ work: Work) async {
         guard let engine else { return }
         unsent = false
+        // A change that couldn't be named needs the look at every file,
+        // whatever this run was for; until one is done, it is still owed.
+        let all = editedAll
+        editedAll = false
+        var work = work
+        if all { work.cycle = .full }
+        await handOverEdits()
         let confirm = confirmNext
         confirmNext = false
-        if case .paused = status {} else { status = .syncing }
-        let outcome: Status
+        // An edit going up, or a quiet check, changes nothing worth telling:
+        // the pill stays on Synced instead of flipping after every pause.
+        let quiet = if case .synced = status { !work.shown } else { !work.shown && shownPause == .files }
+        if case .paused = status {} else if !quiet { status = .syncing }
+        var outcome: Status
         do {
-            let paused = try await engine.sync(confirmDeletions: confirm && shownPause == .notes) { [weak self] step in
-                Task { @MainActor in self?.step = step }
+            var paused: CloudSyncEngine.Paused?
+            if let cycle = work.cycle {
+                if cycle == .full { runs.fulls += 1 } else { runs.pulls += 1 }
+                // Notes edited here go up even when the pull fails.
+                if work.flush { _ = try? await engine.flush() }
+                paused = try await engine.sync(confirmDeletions: confirm && shownPause == .notes, scan: cycle == .full) { [weak self] step in
+                    Task { @MainActor in self?.step = step }
+                }
+                if cycle == .full {
+                    if Self.stoppedShort(paused) { editedAll = editedAll || all } else { comparedAt = .now }
+                }
+            } else {
+                runs.flushes += 1
+                paused = try await engine.flush()
             }
             outcome = paused.map(Status.paused) ?? .synced(Date())
         } catch let error as CloudError {
@@ -323,49 +418,124 @@ final class KoreCloudSync {
         } catch {
             outcome = .failed(error.localizedDescription)
         }
-        // Attachments sync even when the notes could not (Kore: "attachments
-        // reconcile even when the note reconcile fails"); a held file
-        // deletion shows when the notes have nothing held.
-        var filesOutcome: Status?
-        if let access, filesOn.map({ Date().timeIntervalSince($0.asked) > 600 }) ?? true,
-           let info = await CloudClient(access: access).info() {
-            filesOn = (info.files, Date())
-        }
-        if let fileEngine, filesOn?.on == true {
-            do {
-                if let held = try await fileEngine.sync(confirmDeletions: confirm && shownPause == .files) { filesOutcome = .paused(held) }
-            } catch {
-                print("[kore-native] file sync: \(error.localizedDescription)")
-            }
-        }
         // Disconnected meanwhile: this run's answer no longer applies.
         guard self.engine === engine else { return }
-        if case .failed = outcome { failures += 1 } else { failures = 0 }
-        retryAt = failures == 0 ? nil : ContinuousClock.now + Self.backoff(failures)
+        switch outcome {
+        case .offline, .failed:
+            unsent = true
+            if all { editedAll = true }
+        default: break
+        }
+        // Attachments sync even when the notes could not (Kore: "attachments
+        // reconcile even when the note reconcile fails").
+        runFiles(work, confirm: confirm && shownPause == .files)
+        if case .failed = outcome {
+            // A failed edit is sent again by the next poll: it doesn't push
+            // that poll further away.
+            if work.cycle != nil {
+                failures += 1
+                retryAt = ContinuousClock.now + Self.backoff(failures)
+            }
+        } else {
+            failures = 0
+            retryAt = nil
+        }
         step = nil
-        if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
-        if case .paused = outcome { shownPause = .notes } else if case .paused = status { shownPause = .files } else { shownPause = nil }
+        settle(outcome)
         notesInSync = await engine.trackedCount
         AgentInk.shared.record(await engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
-        if let touched = await fileEngine?.takeTouched(), !touched.isEmpty {
-            NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched)
+    }
+
+    /// Whether a cycle ended before it looked at this iPhone's files: it
+    /// does while an incoming wipe waits for the user.
+    private static func stoppedShort(_ paused: CloudSyncEngine.Paused?) -> Bool {
+        if case .incoming = paused { true } else { false }
+    }
+
+    /// The notes' answer, or what the files have to say behind it.
+    private func settle(_ outcome: Status) {
+        if case .paused = outcome {
+            (status, shownPause) = (outcome, .notes)
+        } else if case .synced = outcome, let filesHeld {
+            (status, shownPause) = (.paused(filesHeld), .files)
+        } else if case .synced = outcome, let filesProblem {
+            (status, shownPause) = (filesProblem, .files)
+        } else {
+            (status, shownPause) = (outcome, nil)
         }
     }
 
-    /// Tells the lists and an open editor what sync wrote. A big batch (the
-    /// first sync) reloads the list once instead of row by row.
-    private func show(_ disk: (changed: [String], removed: [String])) async {
-        applying = true
-        defer { applying = false }
-        if disk.changed.count + disk.removed.count > 50 {
-            await store.load()
+    /// Attachments, beside the notes and never in their way.
+    private func runFiles(_ work: Work, confirm: Bool = false) {
+        if confirm { confirmFiles = true }
+        guard runningFiles == nil else {
+            queuedFiles = Self.merged(queuedFiles, work)
             return
         }
-        for path in disk.removed { store.noteRemovedOnDisk(path) }
+        runningFiles = Task { [weak self] in
+            await self?.runFilesOnce(work)
+            guard let self else { return }
+            self.runningFiles = nil
+            let next = self.queuedFiles
+            self.queuedFiles = Work()
+            if !next.isEmpty { self.runFiles(next) }
+        }
+    }
+
+    @ObservationIgnored private var confirmFiles = false
+
+    private func runFilesOnce(_ work: Work) async {
+        guard let access, let files = fileEngine else { return }
+        // A typed line has no file to send: not even a question to the Worker.
+        if work.cycle == nil, await !files.hasPending { return }
+        if filesOn.map({ Date().timeIntervalSince($0.asked) > 600 }) ?? true, let info = await CloudClient(access: access).info() {
+            filesOn = (info.files, Date())
+        }
+        guard filesOn?.on == true else {
+            (filesHeld, filesProblem) = (nil, nil)
+            return settleFiles()
+        }
+        let confirm = confirmFiles
+        confirmFiles = false
+        do {
+            let held = work.cycle == nil ? try await files.flush() : try await files.sync(confirmDeletions: confirm, scan: work.cycle == .full)
+            guard fileEngine === files else { return }
+            (filesHeld, filesProblem) = (held, nil)
+        } catch {
+            guard fileEngine === files else { return }
+            print("[kore-native] file sync: \(error.localizedDescription)")
+            filesProblem = if case .unreachable? = error as? CloudError { .offline(error.localizedDescription) } else { .failed(error.localizedDescription) }
+        }
+        settleFiles()
+        guard fileEngine === files else { return }
+        let touched = await files.takeTouched()
+        if !touched.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched) }
+    }
+
+    /// Shows the files' news when the notes are in sync or the status is
+    /// already the files' own; the notes' own news stays.
+    private func settleFiles() {
+        if case .synced(let at) = status { settle(.synced(at)) } else if shownPause == .files { settle(.synced(Date())) }
+    }
+
+    /// Tells the lists and an open editor what sync wrote, and only that: a
+    /// big batch is read off the main thread and lands in the list at once.
+    private func show(_ disk: (changed: [String], removed: [String])) async {
+        guard !disk.changed.isEmpty || !disk.removed.isEmpty else { return }
+        let batch = disk.changed.count + disk.removed.count > 50
+        // Before `applying`: what the person saves while this reads is theirs to send.
+        if batch { await store.notesChangedOnDisk(disk.changed, removed: disk.removed) }
+        applying = true
+        defer { applying = false }
+        if !batch {
+            for path in disk.removed { store.noteRemovedOnDisk(path) }
+        }
         // The app updates the list from this, and an open editor showing the
         // note reloads it (when nothing typed there waits to be saved).
-        for path in disk.changed { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+        for path in disk.changed {
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: batch ? ["listed": true] : nil)
+        }
     }
 
     private func schedulePoll() {
@@ -376,8 +546,11 @@ final class KoreCloudSync {
                 let failures = self?.failures ?? 0
                 let delay = failures == 0 ? base : max(base, Self.backoff(failures))
                 try? await Task.sleep(for: delay)
-                guard !Task.isCancelled else { return }
-                self?.syncSoon(force: true)
+                guard !Task.isCancelled, let self else { return }
+                // Every file is compared twice a minute at most: the net under
+                // a write this app made without saying which note it was.
+                let due = self.comparedAt.map { ContinuousClock.now - $0 >= Self.idlePoll } ?? true
+                self.run(Work(cycle: due ? .full : .pull))
             }
         }
     }
@@ -408,6 +581,11 @@ final class KoreCloudSync {
         suspend()
         running?.cancel()
         running = nil
+        runningFiles?.cancel()
+        runningFiles = nil
+        (queued, queuedFiles, filesHeld) = (Work(), Work(), nil)
+        if let attachmentWatch { NotificationCenter.default.removeObserver(attachmentWatch) }
+        attachmentWatch = nil
         engine = nil
         fileEngine = nil
         filesOn = nil

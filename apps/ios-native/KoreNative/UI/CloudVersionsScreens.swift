@@ -29,54 +29,30 @@ struct NoteVersionsSheet: View {
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        NavigationStack {
-            List {
+        KoreSheet(title: "Versions") {
+            VStack(alignment: .leading, spacing: Tokens.space6) {
                 ForEach(NoteVersions.byDay(entries)) { day in
-                    Section {
+                    KoreSection(label: day.label) {
                         ForEach(day.entries) { entry in
                             Button { choose(entry) } label: { VersionRow(entry: entry) }
-                                .buttonStyle(RowPressStyle())
-                                .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color(token: Tokens.surface))
+                                .buttonStyle(KorePressStyle())
                         }
-                    } header: {
-                        SectionTitle(text: day.label)
                     }
                 }
                 if !entries.isEmpty {
-                    Section {
-                        EmptyView()
-                    } footer: {
-                        Text(NoteVersions.promise)
-                            .font(.inter(13))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(.horizontal, Tokens.rowPadding)
-                            .padding(.top, Tokens.space2)
-                    }
-                }
-            }
-            .koreList()
-            .overlay {
-                if entries.isEmpty {
+                    Text(NoteVersions.promise)
+                        .font(.kore(.secondary))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .padding(.horizontal, KoreLayout.cardContent)
+                } else {
                     switch state {
-                    case .loading: ProgressView()
+                    case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                     case .failed: EmptyState(title: "Kore Cloud didn’t answer", icon: "CloudOff", message: "Versions show up again once it does.")
                     case .loaded: EmptyState(title: "No versions yet", icon: "History", message: "Each change you make is kept here as Kore Cloud syncs it.")
                     }
                 }
             }
-            .navigationTitle("Versions")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
-                }
-            }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .task { await load() }
     }
 
@@ -120,20 +96,20 @@ private struct VersionRow: View {
             VersionWriterTile(writer: entry.writer)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.writer.label)
-                    .font(.inter(16, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                 Text(entry.summary)
-                    .font(.inter(13))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
             }
             .lineLimit(1)
             Spacer(minLength: Tokens.space2)
             Text(entry.isCurrent ? "Now" : NoteVersions.clock(entry.date))
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textMuted))
         }
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: KoreLayout.rowDouble, alignment: .leading)
         .padding(.horizontal, Tokens.rowPadding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -195,9 +171,9 @@ struct NoteVersionOverlay: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             (Text("Version of ").foregroundStyle(Color(token: Tokens.textMuted))
-             + Text(NoteVersions.moment(preview.entry)).font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+             + Text(NoteVersions.moment(preview.entry)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.text))
              + Text(" · \(preview.entry.writer.label)").foregroundStyle(Color(token: Tokens.textMuted)))
-                .font(.inter(15))
+                .font(.kore(.control))
                 .lineLimit(1)
                 .padding(.horizontal, Tokens.space1)
             HStack(spacing: Tokens.space2) {
@@ -206,9 +182,9 @@ struct NoteVersionOverlay: View {
                     back()
                 } label: {
                     Text("Back to current")
-                        .font(.inter(15, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                 }
                 .buttonStyle(PressScaleStyle())
@@ -225,10 +201,10 @@ struct NoteVersionOverlay: View {
                 } label: {
                     HStack(spacing: 6) {
                         KoreIcon(name: "Refresh", size: 18)
-                        Text(restoring ? "Restoring…" : "Restore").font(.inter(15, .semibold))
+                        Text(restoring ? "Restoring…" : "Restore").font(.kore(.control, .semibold))
                     }
                     .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                     .background(Capsule().fill(Color(token: Tokens.accentFill)))
                 }
                 .buttonStyle(PressScaleStyle())
@@ -236,7 +212,7 @@ struct NoteVersionOverlay: View {
             }
         }
         .padding(Tokens.space3)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .glassEffect(.regular, in: .rect(cornerRadius: Tokens.radius2xl + Tokens.space3))
         .padding(.horizontal, Tokens.screenMargin)
         .padding(.bottom, KoreTabBar.clearance - Tokens.space4)
         .accessibilityElement(children: .contain)
@@ -313,33 +289,21 @@ struct RecentlyDeletedScreen: View {
     private enum LoadState { case loading, loaded, failed }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Notes deleted on any of your devices or by an agent. Kore Cloud keeps them for 12 months.")
-                    .font(.inter(14))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .padding(.horizontal, Tokens.sectionInset)
-                    .padding(.top, Tokens.space2)
-                    .padding(.bottom, Tokens.space4)
-                if let failure {
-                    Text(failure)
-                        .font(.inter(14))
-                        .foregroundStyle(Color(token: Tokens.destructive))
-                        .padding(.horizontal, Tokens.sectionInset)
-                        .padding(.bottom, Tokens.space3)
-                }
-                if !notes.isEmpty {
-                    Card {
-                        ForEach(notes) { note in
-                            DeletedRow(note: note, detail: detail(note)) { await restore(note) }
-                        }
+        KorePage(intro: "Notes deleted on any of your devices or by an agent. Kore Cloud keeps them for 12 months.") {
+            if let failure {
+                Text(failure)
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.destructive))
+                    .padding(.horizontal, KoreLayout.cardContent)
+            }
+            if !notes.isEmpty {
+                KoreSection {
+                    ForEach(notes) { note in
+                        DeletedRow(note: note, detail: detail(note)) { await restore(note) }
                     }
                 }
             }
-            .padding(.bottom, Tokens.space6)
         }
-        .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
-        .background(Color(token: Tokens.surfaceApp))
         .overlay {
             if notes.isEmpty {
                 switch state {
@@ -356,7 +320,7 @@ struct RecentlyDeletedScreen: View {
             ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
             ToolbarItem(placement: .principal) {
                 Text("Recently deleted")
-                    .font(.inter(16, .semibold))
+                    .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
             }
         }
@@ -423,28 +387,25 @@ private struct DeletedRow: View {
     @State private var busy = false
 
     var body: some View {
-        HStack(spacing: Tokens.space3) {
-            KoreIcon(name: "Note", size: 18)
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+        HStack(spacing: KoreLayout.glyphGap) {
+            KoreGlyph(name: "Note")
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                     Text(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                        .font(.inter(16, .medium))
+                        .font(.kore(.row, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                     Spacer(minLength: 0)
                     if let at = NoteVersions.date(note.replacedAt) {
                         Text(at.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
-                            .font(.inter(13))
+                            .font(.kore(.secondary))
                             .monospacedDigit()
                             .foregroundStyle(Color(token: Tokens.textMuted))
                             .fixedSize()
                     }
                 }
                 Text(detail)
-                    .font(.inter(13))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
             }
             .lineLimit(1)
             Spacer(minLength: Tokens.space2)
@@ -459,14 +420,14 @@ private struct DeletedRow: View {
                 .foregroundStyle(Color(token: Tokens.accentSoftText))
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(Color(token: Tokens.accentSoft)))
-                .frame(width: 44, height: 44)
+                .frame(width: KoreLayout.target, height: KoreLayout.target)
                 .contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle())
             .disabled(busy)
             .accessibilityLabel("Restore \(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)")
         }
-        .frame(minHeight: 56)
+        .frame(minHeight: KoreLayout.rowDouble)
         .padding(.horizontal, Tokens.rowPadding)
     }
 }

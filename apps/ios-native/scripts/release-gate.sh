@@ -31,8 +31,11 @@ mkdir -p "$work/shots"
 
 cd "$here"
 xcodegen -q
+# The design system: tokens fresh from the CSS, raw sizes never above the baseline.
+node "$here/scripts/gen-tokens.mjs" --check
+"$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests"
+unit="PairingFlowTests SpotlightChangesTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests SyncSpeedTests"
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "gate: unit ($unit)"
@@ -40,8 +43,14 @@ echo "gate: unit ($unit)"
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
   -derivedDataPath build-chk $only > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
+grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
+# A fresh app: a demo or a test run can leave a made-up Kore Cloud connection
+# in the simulator's keychain, and Settings then shows other pages.
+xcrun simctl bootstatus "$udid" -b > /dev/null
+xcrun simctl uninstall "$udid" app.kore.native.proto
+xcrun simctl keychain "$udid" reset
 for scheme in light dark; do
   echo "gate: settings reach ($scheme)"
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
@@ -56,6 +65,9 @@ echo "gate: perf budgets (bench/perf-budgets.json)"
 "$heavy" "$here/scripts/perf-gate.sh" "$udid" > "$work/perf.log" 2>&1 \
   || { tail -30 "$work/perf.log"; echo "gate: perf FAILED ($work/perf.log)" >&2; exit 1; }
 grep -E "^\||perf: green" "$work/perf.log"
+# This build is what the next one is measured beside when the Mac is slow.
+rm -rf "$here/build-previous" && mkdir "$here/build-previous"
+cp -Rp "$here/build-perf/Build/Products/Release-iphonesimulator/Kore Native.app" "$here/build-previous/"
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"

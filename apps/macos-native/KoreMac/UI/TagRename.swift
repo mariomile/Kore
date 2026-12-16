@@ -115,7 +115,9 @@ enum TagRename {
             // The type's definition follows its tag.
             let old = "tags/\(tag).md", new = "tags/\(to).md"
             if store.exists(old), !store.exists(new) {
-                try? FileManager.default.moveItem(at: vault.url(for: old), to: vault.url(for: new))
+                if (try? FileManager.default.moveItem(at: vault.url(for: old), to: vault.url(for: new))) != nil {
+                    store.onLocalChange?([old, new])
+                }
             }
             for path in changed { store.noteChangedOnDisk(path) }
             await store.load()

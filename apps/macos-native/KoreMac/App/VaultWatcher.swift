@@ -82,7 +82,11 @@ final class VaultWatcher {
     }
 
     private func apply(changed: Set<String>, removed: Set<String>, files: Set<String>, rescan: Bool) {
-        if !files.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: Array(files)) }
+        if !files.isEmpty {
+            NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: Array(files))
+            // Another app's attachment edits go up as this app's own do.
+            for path in files { Vault.wrote(store.vault.url(for: path)) }
+        }
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.

@@ -5,15 +5,12 @@ import SwiftUI
 /// opening its own numbered steps, and what they know about you.
 struct AgentsPage: View {
     var body: some View {
-        List {
-            PageIntro(page: .agents)
+        KorePage(intro: SettingsPage.agents.summary) {
+            AIDirectionHero(intoKore: false).padding(.horizontal, KoreLayout.cardContent)
             AgentsGroup()
             MemoryGroup()
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Connect Agents")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Connect Agents")
     }
 }
 
@@ -33,15 +30,14 @@ struct AgentsGroup: View {
 
     var body: some View {
         Group {
-            Section {
+            KoreSection {
                 KoreLinkCard(link: cloud.connectorURL, key: deviceKey)
                     .task(id: cloud.connected) {
                         agents = cloud.connected ? try? await cloud.agents() : nil
                         deviceKey = await cloud.keyForAgents()
                     }
             }
-            .listRowSeparator(.hidden)
-            Section {
+            KoreSection(label: "Agents") {
                 ForEach(Self.known) { agent in
                     agentRow(agent, connected: agents?.contains(where: agent.serves) == true)
                 }
@@ -49,8 +45,7 @@ struct AgentsGroup: View {
                     agentRow(AgentDestination(name: agent.name, detail: agent.host ?? "Connected through Kore Cloud", mark: nil, addBy: .other, matches: NSRegularExpression.escapedPattern(for: agent.name)), connected: true)
                 }
                 agentRow(AgentDestination.anyOther, connected: false)
-            } header: { SectionTitle(text: "Agents") }
-            .listRowSeparator(.hidden)
+            }
         }
     }
 
@@ -58,20 +53,20 @@ struct AgentsGroup: View {
 
     private func agentRow(_ agent: AgentDestination, connected: Bool) -> some View {
         SheetRow {
-            HStack(spacing: Tokens.space3) {
-                AgentLogo(mark: agent.mark, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(agent.name).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
-                    Text(agent.detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                Spacer(minLength: Tokens.space2)
-                if connected { ConnectedPill() }
-                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .frame(minHeight: 56, alignment: .leading)
-            .contentShape(Rectangle())
+            KoreRow(
+                leading: AnyView(AgentLogo(mark: agent.mark, size: KoreLayout.glyphSlot)),
+                title: agent.name,
+                subtitle: agent.detail,
+                trailingView: AnyView(
+                    HStack(spacing: Tokens.space2) {
+                        if connected { ConnectedPill() }
+                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                )
+            )
+            .padding(.horizontal, Tokens.rowPadding)
         } sheet: { ConnectAgentSheet(agent: agent, deviceKey: deviceKey) }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePressStyle())
         .accessibilityIdentifier("agent-\(agent.name)")
     }
 }
@@ -82,37 +77,13 @@ struct MemoryGroup: View {
     @Environment(\.closeSettings) private var close
 
     var body: some View {
-        Section {
-            Button { openAboutYou() } label: {
-                knowledgeRow(icon: "User", title: "About you", detail: "Who you are and how you work. Your AIs keep it current.")
-            }
-            .accessibilityIdentifier("about-you")
-            NavigationLink {
+        KoreSection(label: "What they know about you", footer: "Kept as notes in your vault. Your AIs read them and keep them current.") {
+            KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
+                .accessibilityIdentifier("about-you")
+            KoreLinkRow(row: KoreRow(glyph: "Book", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)) {
                 MemoryScreen()
-            } label: {
-                knowledgeRow(icon: "Book", title: "Memory", detail: "Facts, open loops and sessions your AIs save on their own.")
             }
-        } header: { SectionTitle(text: "What they know about you") } footer: {
-            Text("Kept as notes in your vault. Your AIs read them and keep them current.").font(.inter(13))
         }
-        .listRowSeparator(.hidden)
-    }
-
-    private func knowledgeRow(icon: String, title: String, detail: String) -> some View {
-        HStack(spacing: Tokens.space3) {
-            ZStack {
-                Circle().fill(Color(token: Tokens.surfaceActive))
-                KoreIcon(name: icon, size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
-            }
-            .frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
-                Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 56, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     /// Opens the About you profile (`agents/user.md`), seeding it first.
@@ -133,34 +104,31 @@ struct MemoryGroup: View {
 private struct KoreLinkCard: View {
     let link: String?
     let key: String?
+    /// The text after a glyph (68 from the screen edge).
+    private let textIndent = KoreLayout.glyphSlot + KoreLayout.glyphGap
 
     var body: some View {
-        HStack(spacing: Tokens.space3) {
-            ZStack {
-                Circle().fill(Color(token: Tokens.accentSoft))
-                KoreIcon(name: "Cloud", size: 20).foregroundStyle(Color(token: Tokens.accentSoftText))
-            }
-            .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your Kore link").font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                Text(link == nil ? "Comes with Kore Cloud, free in your own Cloudflare account" : "Always on, even when your Mac is off")
-                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 56)
-        if let link {
-            CopyField(label: "Link", text: link, button: "Copy link", id: "copy-kore-link")
-            if let key {
-                CopyField(label: "Key", text: String(repeating: "•", count: 16), copies: key, button: "Copy key", id: "copy-kore-key")
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            KoreRow(glyph: "Cloud", title: "Your Kore link",
+                    subtitle: link == nil ? "Comes with Kore Cloud, free in your own Cloudflare account" : "Always on, even when your Mac is off")
+            if let link {
+                CopyField(label: "Link", text: link, button: "Copy link", id: "copy-kore-link").padding(.leading, textIndent)
+                if let key {
+                    CopyField(label: "Key", text: String(repeating: "•", count: 16), copies: key, button: "Copy key", id: "copy-kore-key").padding(.leading, textIndent)
+                } else {
+                    Text("Its sign-in asks for your key: approve it from Kore on your Mac.")
+                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+                        .padding(.leading, textIndent)
+                        .padding(.bottom, Tokens.space2)
+                }
             } else {
-                Text("Its sign-in asks for your key: approve it from Kore on your Mac.")
-                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text("Connect this iPhone to Kore Cloud in Settings, Sync, and every agent reaches your notes through it.")
+                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+                    .padding(.leading, textIndent)
+                    .padding(.bottom, Tokens.space2)
             }
-        } else {
-            Text("Connect this iPhone to Kore Cloud in Settings, Sync, and every agent reaches your notes through it.")
-                .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
         }
+        .padding(.horizontal, Tokens.rowPadding)
     }
 }
 
@@ -168,11 +136,11 @@ struct ConnectedPill: View {
     var body: some View {
         HStack(spacing: Tokens.space1) {
             KoreIcon(name: "Check", size: 14)
-            Text("Connected").font(.inter(12, .medium))
+            Text("Connected").font(.kore(.meta, .medium))
         }
         .foregroundStyle(Color(token: Tokens.success))
         .padding(.horizontal, Tokens.space2)
-        .frame(height: 24)
+        .padding(.vertical, Tokens.space1)
         .background(Capsule().fill(Color(token: Tokens.success).opacity(0.14)))
     }
 }
@@ -217,19 +185,19 @@ private struct ConnectAgentSheet: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: Tokens.space3) {
+                    HStack(spacing: KoreLayout.glyphGap) {
                         AgentLogo(mark: agent.mark, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(agent.name).font(.inter(17, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                            Text(agent.name).font(.kore(.headline)).foregroundStyle(Color(token: Tokens.text))
                             if connected {
                                 ConnectedPill()
                             } else {
-                                Text("Not connected").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                                Text("Not connected").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                             }
                         }
                         Spacer(minLength: 0)
                     }
-                    .frame(minHeight: 64)
+                    .frame(minHeight: KoreLayout.rowNote)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("agent-status")
                 }
@@ -239,18 +207,18 @@ private struct ConnectAgentSheet: View {
                         ForEach(Array(steps(link).enumerated()), id: \.offset) { index, step in stepRow(index + 1, step) }
                     } footer: {
                         Text(connected ? "\(agent.name) can use your notes now. Disconnect it from Kore on your Mac." : "Waiting for \(agent.name) to connect…")
-                            .font(.inter(13))
+                            .font(.kore(.secondary))
                     }
                     Section { CopyField(label: "Your Kore link", text: link, button: "Copy link", id: "copy-sheet-link") }
                 } else {
                     Section {
                         Text("Connect this iPhone to Kore Cloud first, in Settings, Sync. Every agent reaches your notes through it, even with your Mac off.")
-                            .font(.inter(15)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                 }
             }
             .listRowSeparator(.hidden)
-            .font(.inter(15))
+            .font(.kore(.row))
             .koreList()
             .navigationTitle("Connect \(agent.name)")
             .navigationBarTitleDisplayMode(.inline)
@@ -298,12 +266,12 @@ private struct ConnectAgentSheet: View {
     private func stepRow(_ number: Int, _ step: Step) -> some View {
         HStack(alignment: .top, spacing: Tokens.space3) {
             Text("\(number)")
-                .font(.inter(13, .semibold)).monospacedDigit()
-                .foregroundStyle(Color(token: Tokens.accentSoftText))
+                .font(.kore(.secondary, .medium)).monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textSecondary))
                 .frame(width: 24, height: 24)
-                .background(Circle().fill(Color(token: Tokens.accentSoft)))
+                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
             VStack(alignment: .leading, spacing: Tokens.space2) {
-                Text(step.text).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).fixedSize(horizontal: false, vertical: true)
+                Text(step.text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).fixedSize(horizontal: false, vertical: true)
                 switch step.action {
                 case let .copy(text): CopyPill(label: step.label, text: text)
                 case let .open(url): OpenPill(label: step.label, url: url)
@@ -325,14 +293,14 @@ private struct OpenPill: View {
     var body: some View {
         Button { if let target = URL(string: url) { openURL(target) } } label: {
             HStack(spacing: Tokens.space1) {
-                Text(label).font(.inter(13, .semibold))
+                Text(label).font(.kore(.secondary, .medium))
                 KoreIcon(name: "ExternalLink", size: 14)
             }
             .foregroundStyle(Color(token: Tokens.textOnAccent))
             .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 36)
+            .padding(.vertical, Tokens.space2)
             .background(Capsule().fill(Color(token: Tokens.accentFill)))
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.target)
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
@@ -355,13 +323,13 @@ private struct CopyPill: View {
         } label: {
             HStack(spacing: Tokens.space1) {
                 KoreIcon(name: copied ? "Check" : "Copy", size: 14)
-                Text(copied ? "Copied" : label).font(.inter(13, .semibold))
+                Text(copied ? "Copied" : label).font(.kore(.secondary, .medium))
             }
-            .foregroundStyle(Color(token: Tokens.accentSoftText))
+            .foregroundStyle(Color(token: Tokens.textSecondary))
             .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 36)
-            .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-            .frame(minHeight: 44)
+            .padding(.vertical, Tokens.space2)
+            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+            .frame(minHeight: KoreLayout.target)
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
@@ -379,10 +347,10 @@ private struct CopyField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
-            Text(label).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text(label).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
             HStack(spacing: Tokens.space3) {
                 Text(text)
-                    .font(.system(size: 13, design: .monospaced))
+                    .font(.system(.footnote, design: .monospaced))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Tokens.space2)

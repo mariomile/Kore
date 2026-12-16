@@ -420,11 +420,15 @@ struct NoteListScreen: View {
         .sheet(isPresented: $sorting) { SortSheet(sort: $sort) }
         .environment(\.writeFailed) { message in Operations.shared.fail(message) }
         .sheet(item: $editingType) { type in
-            TypeEditorSheet(type: type, definition: store.vault.typeDefinition(type.tag), saved: {
+            TypeSettingsSheet(tag: type.tag, saved: {
                 Task { await store.reloadTypes() }
-            }, showNotes: {
+            }, showNotes: { tag in
                 // Already on the type's page: its notes are what shows behind the sheet.
-                if typeKey != type.tag { go(type: type.tag) }
+                if typeKey != tag { go(type: tag) }
+            }, renamed: { to in
+                // As Tauri's onRenamed: the renamed tag's page, here when this is a tag page.
+                let key = NoteType.fold(to)
+                if typeKey == nil, !tags.isEmpty { tags = [key] } else { openTag(key) }
             })
         }
         .sheet(isPresented: $folderActions, onDismiss: runFolderAction) {
@@ -520,11 +524,22 @@ struct NoteListScreen: View {
         HStack(spacing: Tokens.space3) {
             KoreIconButton(icon: "ChevronLeft", label: "Back") { back() }
             HStack(spacing: Tokens.space2) {
-                Text("All notes")
+                // A tag page wears the tag, as Tauri's MobileTypePage: its
+                // icon, its display name and the notes shown.
+                if let tag = soleTag {
+                    let type = store.type(NoteType.fold(tag))
+                    if let glyph = type?.glyph {
+                        Text(glyph).font(.kore(.control))
+                    } else {
+                        KoreIcon(name: type?.symbol ?? "Hash", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
+                    }
+                }
+                Text(soleTag.map(Self.tagDisplayName) ?? "All notes")
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
-                Text("\(store.notes.count)")
+                    .accessibilityIdentifier("all-notes-title")
+                Text("\(soleTag == nil ? store.notes.count : notes.count)")
                     .font(.kore(.meta))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: Tokens.textMuted))
@@ -533,12 +548,12 @@ struct NoteListScreen: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if tags.count == 1, let tag = tags.first { tagSettingsButton(tag) }
+            if let tag = soleTag { tagSettingsButton(tag) }
         }
         .pushedBar()
         .padding(.bottom, Tokens.space3)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("All notes")
+        .accessibilityLabel(soleTag.map(Self.tagDisplayName) ?? "All notes")
         SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
             .padding(.horizontal, Tokens.screenMargin)
             .padding(.bottom, Tokens.space3)
@@ -562,6 +577,15 @@ struct NoteListScreen: View {
         case .types:
             TypesListView { go(type: $0) }
         }
+    }
+
+    /// The one tag a tag page filters by.
+    private var soleTag: String? { tags.count == 1 ? tags.first : nil }
+
+    /// core tagDisplayName: no `#`, the first letter capitalised.
+    static func tagDisplayName(_ tag: String) -> String {
+        let trimmed = TagRename.normalize(tag)
+        return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
     }
 
     /// A tag page's gear, as Tauri's on every tag page: the tag's type

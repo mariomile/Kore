@@ -220,6 +220,7 @@ extension Vault {
     func saveViews(_ views: [SavedView], of type: NoteType) throws {
         let text = try read(type.path)
         try TypeViews.written(views, over: text).write(to: url(for: type.path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: type.path))
     }
 }
 

@@ -82,9 +82,9 @@ struct NotePickerIcon: View {
 
     var body: some View {
         if let glyph = type?.glyph {
-            Text(glyph).font(.system(size: size * 0.85)).frame(width: size, height: size)
+            Text(glyph).font(.kore(.row)).frame(width: size, height: size)
         } else {
-            KoreIcon(name: type?.symbol ?? "Note", size: size).foregroundStyle(Color(token: Tokens.textMuted))
+            KoreIcon(name: type?.symbol ?? "Note", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
         }
     }
 }
@@ -118,7 +118,7 @@ struct LinkSelectionSheet: View {
             ScrollView {
                 LazyVStack(spacing: Tokens.space1) {
                     if let url {
-                        row(icon: AnyView(KoreIcon(name: "Link", size: 20).foregroundStyle(Color(token: Tokens.textMuted))),
+                        row(icon: AnyView(KoreIcon(name: "Link", size: KoreLayout.glyphSize).foregroundStyle(Color(token: Tokens.textSecondary))),
                             title: "Link to web page", detail: url, id: "link-web") {
                             pickURL(url)
                             dismiss()
@@ -134,19 +134,19 @@ struct LinkSelectionSheet: View {
                     }
                     if url == nil, notes.isEmpty {
                         Text("No notes match. Paste a link to point at a web page.")
-                            .font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+                            .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Tokens.space4)
                     }
                 }
-                .padding(.horizontal, Tokens.space3)
+                .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)
             }
             .safeAreaInset(edge: .top) {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Search", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
                     TextField("Search notes or paste a link", text: $query)
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.done)
@@ -160,9 +160,9 @@ struct LinkSelectionSheet: View {
                     }
                 }
                 .padding(.leading, Tokens.space3)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                .padding(.horizontal, Tokens.space3)
+                .frame(minHeight: KoreLayout.target)
+                .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                .padding(.horizontal, KoreLayout.margin)
                 .padding(.bottom, Tokens.space1)
                 .background(Color(token: Tokens.surfaceApp))
             }
@@ -181,29 +181,21 @@ struct LinkSelectionSheet: View {
 
     private func row(icon: AnyView, title: String, detail: String?, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: Tokens.space3) {
-                icon
+            HStack(spacing: KoreLayout.glyphGap) {
+                icon.frame(width: KoreLayout.glyphSlot)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    Text(title).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                     if let detail {
-                        Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                        Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 52)
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, Tokens.cardPadding)
+            .frame(minHeight: detail == nil ? KoreLayout.rowSingle : KoreLayout.rowDouble)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PickerRowStyle())
+        .buttonStyle(KorePressStyle())
         .accessibilityIdentifier(id)
-    }
-}
-
-/// A rounded row whose press is a step in the surface ramp.
-private struct PickerRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(RoundedRectangle(cornerRadius: 14).fill(configuration.isPressed ? Color(token: Tokens.surfaceActive) : .clear))
     }
 }

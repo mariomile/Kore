@@ -41,7 +41,7 @@ private actor FakeNotesCloud: CloudNotesAPI {
                 continue
             }
             if write.source == nil, !confirmDeletions,
-               refuseDeletions || CloudSyncEngine.isMassDeletion(windowDeletions + 1, live) {
+               refuseDeletions || CloudSyncEngine.isMassDeletion(windowDeletions + 1) {
                 held += 1
                 results.append(.rejected(reason: CloudClient.massDeletion))
                 continue
@@ -113,24 +113,30 @@ final class DeletionHoldTests: XCTestCase {
 
     func testLetsAFewDeletionsThrough() {
         var hold = DeletionHold()
-        let (send, held) = hold.split(writes(3, 2), isDeletion: \.deleted, tracked: 1000)
+        let (send, held) = hold.split(writes(3, 2), isDeletion: \.deleted)
         XCTAssertEqual(send.count, 5)
         XCTAssertEqual(held.count, 0)
     }
 
     func testKeepsAMassDeletionBackAsOneSetAndLetsTheRestThrough() {
         var hold = DeletionHold()
-        let (send, held) = hold.split(writes(150, 2), isDeletion: \.deleted, tracked: 1000)
+        let (send, held) = hold.split(writes(150, 2), isDeletion: \.deleted)
         XCTAssertEqual(send.count, 2)
         XCTAssertEqual(held.count, 150)
+    }
+
+    func testTwentyDeletionsWaitAndNineteenGo() {
+        var hold = DeletionHold()
+        XCTAssertEqual(hold.split(writes(19, 1), isDeletion: \.deleted).held.count, 0)
+        XCTAssertEqual(hold.split(writes(20, 1), isDeletion: \.deleted).held.count, 20)
     }
 
     func testKeepsHoldingEvenSmallDeletionsUntilTheUserSaysYes() {
         var hold = DeletionHold()
         hold.hold()
-        XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted, tracked: 1000).held.count, 1)
+        XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted).held.count, 1)
         hold.release()
-        XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted, tracked: 1000).held.count, 0)
+        XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted).held.count, 0)
     }
 
     // MARK: The engine
@@ -169,6 +175,22 @@ final class DeletionHoldTests: XCTestCase {
         for _ in 0..<3 { _ = try await engine(cloud).sync() }
         let after = await cloud.deleted
         XCTAssertEqual(after, [])
+    }
+
+    /// 20 of 400 is far below a quarter of the vault: the size no longer matters.
+    func testTwentyDeletionsPauseInABigVaultAndGoAfterTheYes() async throws {
+        let (cloud, paths) = try await seeded(400)
+        for path in paths.prefix(20) { try remove(path) }
+        let paused = try await engine(cloud).sync()
+        guard case .outgoing(let deleted, _, let held)? = paused else { return XCTFail("expected a pause, got \(String(describing: paused))") }
+        XCTAssertEqual(deleted, 20)
+        XCTAssertEqual(held, Array(paths.prefix(20)))
+        let sent = await cloud.deleted
+        XCTAssertEqual(sent, [])
+        let confirmed = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(confirmed)
+        let after = await cloud.deleted
+        XCTAssertEqual(Set(after), Set(paths.prefix(20)))
     }
 
     func testAfterKoreCloudHoldsOneDeletionLaterOnesStayHeld() async throws {

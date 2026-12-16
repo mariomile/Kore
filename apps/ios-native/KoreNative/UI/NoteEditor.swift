@@ -143,7 +143,7 @@ struct NoteEditorScreen: View {
                 // own title scrolls away, then the title in its place.
                 if note.folder.isEmpty || chrome.pastTitle {
                     Text(note.displayTitle)
-                        .font(.inter(16, .semibold))
+                        .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .opacity(chrome.pastTitle ? 1 : 0)
@@ -357,6 +357,10 @@ struct NoteEditor: UIViewRepresentable {
             if let folder {
                 c.chrome.isPage = true
                 c.styler.hidesTagMembership = true
+                c.chrome.titleFoldChanged = { [weak c, weak view] in
+                    guard let c, let view else { return }
+                    c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
+                }
                 c.chrome.relayout = { [weak view] in
                     guard let view, view.window != nil else { return }
                     view.chromeChanged()
@@ -477,7 +481,7 @@ struct NoteEditor: UIViewRepresentable {
         let holdLink = HoldLink(view: view)
         holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
-            guard let c, let view else { return false }
+            guard let c, let view, c.blockSelector?.active != true else { return false }
             return c.linkable(range, in: view)
         }
         holdLink.candidates = { [weak c] words in c?.linkCandidates(words) ?? [] }
@@ -498,11 +502,24 @@ struct NoteEditor: UIViewRepresentable {
         }
         c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
             guard let c, let view else { return false }
+            // Selecting, a hold on any block carries the selection.
+            if c.blockSelector?.active == true { return false }
             return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
         c.blockSelector = selector
+        // A hold while blocks are selected carries them all (BlockSelector.group);
+        // a hold let go in place selects the block.
+        c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
+        c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
+        c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
+        // The page laid out again: the selected blocks' cards follow their blocks.
+        let laidOut = view.onChromeLaidOut
+        view.onChromeLaidOut = { [weak selector] in
+            laidOut?()
+            selector?.relayout()
+        }
 
         if let placeholder {
             let label = UILabel()
@@ -824,8 +841,14 @@ struct NoteEditor: UIViewRepresentable {
             }
             NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
-                self.transformText { NoteText.addingTag($0, tag: tag) }
-                Haptics.notify(.success)
+                // The fields are read off the main thread: a type that numbers
+                // its notes looks through them all for the next one.
+                let vault = self.vault
+                Task { @MainActor [weak self] in
+                    let fields = await Task.detached(priority: .userInitiated) { vault.startingFields(for: tag) }.value
+                    self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
+                    Haptics.notify(.success)
+                }
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
@@ -1128,7 +1151,12 @@ struct NoteEditor: UIViewRepresentable {
             // ticked, `1. ` made a heading) no selection change corrects it:
             // the caret's line stayed styled as away, its marks collapsed
             // under the caret (EditorFuzzTests seeds 5313666, 4474252).
-            moveCaret(to: textView.selectedRange.location, in: textView)
+            // Only with a caret: an edit made while reading or selecting blocks
+            // (a tick, a drag, Turn into) leaves a stale selection behind, and
+            // its line would show its Markdown with no caret on it.
+            if textView.isFirstResponder, blockSelector?.active != true {
+                moveCaret(to: textView.selectedRange.location, in: textView)
+            }
             updateSuggestions(in: textView)
             placeTitleLine()
             inkMarks?.textChanged()
@@ -1151,6 +1179,7 @@ struct NoteEditor: UIViewRepresentable {
         /// above the text otherwise (Tauri's note-title-icon).
         private func placeTitleIcon() {
             guard let view = textView else { return }
+            styler.setTitleFold(chrome.titleFold, in: view.textStorage)
             styler.setTitleGlyph(chrome.fieldsBelowTitle ? chrome.appearance.glyph : nil, in: view.textStorage)
         }
 
@@ -1685,7 +1714,10 @@ struct NoteEditor: UIViewRepresentable {
         /// Cmd-Option-Return: folds the heading the caret is on or under.
         private func foldHeadingAtCaret(in view: UITextView) {
             let caret = view.selectedRange.location
-            let sections = HeadingFolds.sections(view.textStorage.string as NSString)
+            let text = view.textStorage.string as NSString
+            let title = styler.titleLineRange(in: text)
+            if let title, NSLocationInRange(caret, title), styler.titleFold != nil { toggleFold(HeadingFolds.properties, in: view); return }
+            let sections = HeadingFolds.sections(text, title: title)
                 .filter { NSLocationInRange(caret, $0.line) || NSLocationInRange(caret, $0.body) || caret == NSMaxRange($0.body) && caret == view.textStorage.length }
             guard let inner = sections.max(by: { $0.line.location < $1.line.location }) else { Haptics.notify(.warning); return }
             toggleFold(inner.key, in: view)
@@ -1713,6 +1745,10 @@ struct NoteEditor: UIViewRepresentable {
 
         /// Folds or unfolds a heading's section, remembered for this note.
         private func toggleFold(_ key: String, in view: UITextView) {
+            if key == HeadingFolds.properties {
+                chrome.toggleProperties()
+                return
+            }
             if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
             HeadingFolds.write(styler.folded, for: path)
             Haptics.selection()
@@ -3093,6 +3129,7 @@ struct NoteEditor: UIViewRepresentable {
             if let source = try? vault.read(created) {
                 let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
                 try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
+                Vault.wrote(vault.url(for: created))
             }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
             // A name already taken got a numbered file: the link names the file.
@@ -3373,12 +3410,24 @@ extension NoteEditor.Coordinator: BlockEditing {
         return Array(found.prefix(60))
     }
 
-    /// Cuts the branch here and adds it to the end of `note`; links to its
-    /// block ids (`[[This#^id]]`) follow it to the new note (move-branch.ts).
-    func moveBranch(_ range: NSRange, to note: NoteSummary) {
-        guard let view = textView else { return }
-        var moved = (view.textStorage.string as NSString).substring(with: range)
-        if !moved.hasSuffix("\n") { moved += "\n" }
+    func hideCaretLine() {
+        guard let view = textView, let old = styler.caret else { return }
+        styler.caret = nil
+        styler.restyleLines(view.textStorage, at: [old])
+    }
+
+    func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
+
+    /// Cuts the branches here (in text order, not overlapping) and adds them,
+    /// in that order, to the end of `note`; links to their block ids
+    /// (`[[This#^id]]`) follow them to the new note (move-branch.ts).
+    func moveBranches(_ ranges: [NSRange], to note: NoteSummary) {
+        guard let view = textView, !ranges.isEmpty else { return }
+        let text = view.textStorage.string as NSString
+        let moved = ranges.map { range -> String in
+            let piece = text.substring(with: range)
+            return piece.hasSuffix("\n") ? piece : piece + "\n"
+        }.joined()
         do {
             let target = try vault.read(note.path)
             let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
@@ -3387,7 +3436,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        view.edit(range, "")
+        for range in ranges.reversed() { view.edit(range, "") }
         blocksEdited()
         flush()
         let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }
@@ -3478,7 +3527,7 @@ struct NoteBreadcrumb: View {
                 .accessibilityLabel("Open folder \(crumb.name)")
             }
         }
-        .font(.inter(13))
+        .font(.kore(.secondary))
         .foregroundStyle(Color(token: Tokens.textMuted))
     }
 }

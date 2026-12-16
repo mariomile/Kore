@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.20'
-    CURRENT_PROJECT_VERSION: '202612140749'
+    MARKETING_VERSION: '0.3.23'
+    CURRENT_PROJECT_VERSION: '202612151538'
 targets:
   KoreNative:
     type: application
@@ -110,6 +110,9 @@ targets:
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
+            TypeEditing.swift,
+            TagRename.swift,
+            TypeJoin.swift,
             TypeViews.swift,
             TypeLayouts.swift,
             DayDigest.swift,
@@ -133,6 +136,7 @@ targets:
       - KoreNative/Sync/AgentShowRequest.swift
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
+      - KoreNative/Design/KoreTokens.gen.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources
     settings:
@@ -172,6 +176,9 @@ targets:
             VaultPins.swift,
             TypeDefinition.swift,
             TypeRenames.swift,
+            TypeEditing.swift,
+            TagRename.swift,
+            TypeJoin.swift,
             TypeViews.swift,
             TypeLayouts.swift,
             DayDigest.swift,
@@ -193,6 +200,7 @@ targets:
           ]
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
+      - KoreNative/Design/KoreTokens.gen.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources/Fonts
       - KoreNative/Resources/Icons.xcassets

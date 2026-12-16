@@ -230,25 +230,8 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(shown("Roadmap"), "a folder page lists its subfolders' notes by default")
         shot("folder-projects")
 
-        // The sort applies to folder pages: Title, Z to A.
-        app.buttons["Sort"].firstMatch.tap()
-        p(0.8)
-        app.buttons["Title"].firstMatch.tap()
-        p(0.4)
-        app.segmentedControls.buttons.element(boundBy: 1).tap()
-        p(0.4)
-        app.buttons["Close"].firstMatch.tap()
-        p(0.8)
-        let titles = ["Roadmap", "Project Atlas", "Garden", "Atlas Launch Plan"]
-        let ys = titles.map { row($0).frame.minY }
-        XCTAssertEqual(ys, ys.sorted(), "Z to A on the folder page: \(titles.enumerated().map { "\($1)=\(ys[$0])" })")
-        shot("folder-sorted")
-        app.buttons["Sort"].firstMatch.tap()
-        p(0.8)
-        app.buttons["Last updated"].firstMatch.tap()
-        p(0.3)
-        app.buttons["Close"].firstMatch.tap()
-        p(0.5)
+        // No sort on a folder page (Tauri's mobile/screens/folder.tsx has none).
+        XCTAssertFalse(app.buttons["Sort"].exists)
 
         // Include subfolders off: Kore's notes leave the page.
         folderActions()
@@ -276,16 +259,17 @@ final class SearchTests: XCTestCase {
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         name.typeText("Kore Two")
+        p(1)  // the alert is still rising over the keyboard
         app.alerts.buttons["Rename"].firstMatch.tap()
         waitFor("the folder was renamed on disk") { exists("Projects/Kore Two/Roadmap.md") && !exists("Projects/Kore") }
         shot("folder-renamed")
 
         folderActions()
-        app.buttons["Move"].firstMatch.tap()
+        app.buttons["Move to…"].firstMatch.tap()
         p(1.2)
         shot("folder-move")
-        let find = app.textFields["Find a folder"].firstMatch
-        if find.waitForExistence(timeout: 2) { find.tap(); find.typeText("Knowl"); p(0.8) }
+        let find = app.searchFields["Find a folder"].firstMatch
+        if find.waitForExistence(timeout: 2) { find.tap(); find.typeText("Knowl"); p(2) }  // the sheet grows to full height
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'Knowledge'")).firstMatch.tap()
         p(0.8)
         let confirm = app.buttons["Move here"].firstMatch

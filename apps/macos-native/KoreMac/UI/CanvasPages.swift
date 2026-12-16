@@ -65,6 +65,7 @@ struct CanvasesPage: View {
         while fm.fileExists(atPath: store.vault.url(for: name + ".canvas").path) { n += 1; name = "Untitled canvas \(n)" }
         let path = name + ".canvas"
         guard (try? Data(#"{"nodes":[],"edges":[]}"#.utf8).write(to: store.vault.url(for: path), options: .atomic)) != nil else { return nil }
+        Vault.wrote(store.vault.url(for: path))
         return path
     }
 }
@@ -399,6 +400,7 @@ struct CanvasPage: View {
         change(&root)
         guard let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes]),
               (try? out.write(to: url, options: .atomic)) != nil else { return }
+        Vault.wrote(url)
         load()
     }
 }

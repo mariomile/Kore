@@ -20,9 +20,13 @@ enum HeadingFolds {
         func isFolded(_ toggled: Set<String>) -> Bool { toggled.contains(key) != startsFolded }
     }
 
-    /// Every heading's section, fences skipped. The note's title line (a
-    /// leading `# `) folds nothing worth folding, so it has none.
-    static func sections(_ text: NSString) -> [Section] {
+    /// The title line's chevron: it folds the note's properties, not its text.
+    static let properties = "properties"
+
+    /// Every heading's section, fences skipped. The note's `title` line (a
+    /// leading `# `, after any frontmatter) has none: folding the whole note
+    /// away under its own name helps nobody.
+    static func sections(_ text: NSString, title: NSRange? = nil) -> [Section] {
         var heads: [(line: NSRange, level: Int, key: String)] = []
         var seen: [String: Int] = [:]
         var fenced = false
@@ -33,7 +37,7 @@ enum HeadingFolds {
             let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             guard !fenced, let level = level(raw) else { continue }
-            if level == 1, line.location == 0 { continue }
+            if level == 1, line.location == 0 || line.location == title?.location { continue }
             let words = raw.dropFirst(level).trimmingCharacters(in: .whitespaces)
             let base = "\(level):\(words)"
             let n = seen[base, default: 0]

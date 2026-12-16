@@ -69,12 +69,12 @@ struct OnboardingScreen: View {
                 .frame(maxWidth: .infinity)
                 if let lost = session.lostFolder {
                     VaultNotice(tone: .error, VaultLibraryError.folderLost(lost.name).localizedDescription)
-                    VaultPrimaryButton(title: "Open \(lost.name) again", icon: "FolderOpen") { picking = true }
+                    primary("Open \(lost.name) again", icon: "FolderOpen") { picking = true }
                         .accessibilityIdentifier("onboarding-repick")
                 }
                 if let error { VaultNotice(tone: .error, error) }
             }
-            .padding(.horizontal, Tokens.space5)
+            .padding(.horizontal, KoreLayout.margin)
             .padding(.top, Tokens.space6)
             .padding(.bottom, Tokens.space6)
             .frame(maxWidth: 520)
@@ -92,17 +92,13 @@ struct OnboardingScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Tokens.space4) {
-            ZStack {
-                Circle().fill(Color(token: Tokens.accentSoft))
-                KoreIcon(name: "Cloud", size: 22).foregroundStyle(Color(token: Tokens.accentSoftText))
-            }
-            .frame(width: 44, height: 44)
+            KoreIcon(name: "Cloud", size: 28).foregroundStyle(Color(token: Tokens.accent))
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 Text(cloudOn ? "Start with Kore Cloud" : "Start with iCloud sync")
-                    .font(.inter(28, .semibold))
+                    .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                 Text(cloudOn ? "This iPhone is connected to Kore Cloud. Make a vault here and your notes arrive from your Mac." : "Keep your notes up to date across iPhone, iPad, and Mac with iCloud Drive.")
-                    .font(.inter(15))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
             }
         }
@@ -125,7 +121,7 @@ struct OnboardingScreen: View {
             if storage.resolving {
                 HStack(spacing: Tokens.space2) {
                     ProgressView()
-                    Text("Checking iCloud Drive…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text("Checking iCloud Drive…").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
                 }
             } else {
                 VStack(spacing: Tokens.space2) {
@@ -140,10 +136,10 @@ struct OnboardingScreen: View {
                     VaultTextField(label: "Vault name", text: Binding(get: { fieldName }, set: { name = $0; typed = true }),
                                    prompt: storage.icloud.isEmpty ? "" : "Personal notes", invalid: nameTaken, disabled: busy, submit: createICloud)
                     if nameTaken {
-                        Text("That name already exists in iCloud Drive.").font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                        Text("That name already exists in iCloud Drive.").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
                     }
-                    VaultPrimaryButton(title: pending == "icloud-create" ? "Setting up…" : "Set up vault", icon: "Cloud",
-                                       busy: pending == "icloud-create", disabled: busy || cleanName == nil || nameTaken, action: createICloud)
+                    primary(pending == "icloud-create" ? "Setting up…" : "Set up vault", icon: "Cloud",
+                            disabled: busy || cleanName == nil || nameTaken, action: createICloud)
                 }
             }
         }
@@ -184,24 +180,22 @@ struct OnboardingScreen: View {
         Button {
             run(vault.id) { try await session.switchTo(vault) }
         } label: {
-            HStack(spacing: Tokens.space3) {
-                if pending == vault.id { ProgressView() } else { KoreIcon(name: "FolderOpen", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
-                Text("Continue with \(vault.name)")
-                    .font(.inter(15, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Tokens.space4)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+            KoreRow(glyph: pending == vault.id ? nil : "FolderOpen", leading: pending == vault.id ? AnyView(ProgressView()) : nil,
+                    title: "Continue with \(vault.name)")
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle())
         .disabled(busy)
     }
 
     // MARK: Pieces
+
+    /// The screen's primary action: the accent pill, dimmed while it can't run.
+    private func primary(_ title: String, icon: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        KorePill(title: title, icon: icon, kind: .primary, action: action)
+            .disabled(disabled || busy)
+            .opacity(disabled ? 0.4 : 1)
+            .frame(maxWidth: .infinity)
+    }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space4, content: content)
@@ -213,17 +207,17 @@ struct OnboardingScreen: View {
     private func cardHeader(title: String, badge: String?, description: String) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
             HStack(spacing: Tokens.space2) {
-                Text(title).font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                Text(title).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
                 if let badge {
                     Text(badge)
-                        .font(.inter(12, .medium))
+                        .font(.kore(.meta, .medium))
                         .foregroundStyle(Color(token: Tokens.accentSoftText))
                         .padding(.horizontal, Tokens.space2)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color(token: Tokens.accentSoft)))
                 }
             }
-            Text(description).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text(description).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
         }
     }
 

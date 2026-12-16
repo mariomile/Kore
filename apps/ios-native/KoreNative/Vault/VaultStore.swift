@@ -56,9 +56,11 @@ final class VaultStore {
     /// Without an index: link target -> notes linking to it, read once.
     @ObservationIgnored private var linkMap: [String: Set<String>]?
     @ObservationIgnored private var linkMapRead = false
-    /// Called after every change to the vault made in this app (Kore Cloud
-    /// pushes it).
-    @ObservationIgnored var onLocalChange: (@MainActor () -> Void)?
+    /// Called after every change to the vault made in this app, with the paths
+    /// it wrote or removed: Kore Cloud pushes just those. Nil when a change
+    /// covers more than can be named (a folder moved, an import): sync then
+    /// looks at the whole vault.
+    @ObservationIgnored var onLocalChange: (@MainActor ([String]?) -> Void)?
 
     init(vault: Vault, id: String) {
         self.vault = vault
@@ -113,7 +115,7 @@ final class VaultStore {
         loaded = true
         firstRead = nil
         let listed = result.notes
-        Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
+        Task.detached(priority: .background) { await NoteSearchIndex.refresh(with: listed, root: vault.root) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
         await loadOrganization()
@@ -444,7 +446,7 @@ final class VaultStore {
         forgetTagsAndLinks()
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
         WidgetCenter.shared.reloadAllTimelines()
-        onLocalChange?()
+        onLocalChange?([path])
     }
 
     func restore(_ trashed: String, to path: String) async {
@@ -479,7 +481,7 @@ final class VaultStore {
         if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
         forgetTagsAndLinks()
-        onLocalChange?()
+        onLocalChange?(nil)
         let gone = prefix
         Task.detached(priority: .background) {
             for note in moved {
@@ -499,7 +501,7 @@ final class VaultStore {
         notes.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
         forgetTagsAndLinks()
-        onLocalChange?()
+        onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -514,6 +516,8 @@ final class VaultStore {
         }
         notes.removeAll { $0.path == old }
         noteTags[old] = nil
+        // Both halves of the move in one push, so Kore Cloud sees a move.
+        onLocalChange?([old])
         Task.detached(priority: .background) { await NoteSearchIndex.remove(old) }
         noteChangedOnDisk(new)
     }
@@ -541,22 +545,28 @@ final class VaultStore {
         guard let path = try? vault.createNote(in: folder) else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
-        onLocalChange?()
+        onLocalChange?([path])
         return note
+    }
+
+    /// The notes of the type `key` and of the tags nested under it.
+    func members(of key: String) -> [String] {
+        noteTags.filter { $0.value.contains { $0 == key || $0.hasPrefix(key + "/") } }.map(\.key)
     }
 
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
-        guard let path = try? vault.createNote(of: type, titled: title, in: folder) else { return nil }
+        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key)) else { return nil }
         if !values.isEmpty, let text = try? vault.read(path) {
             let next = values.keys.sorted().reduce(text) { NoteText.settingProperty($0, key: $1, value: values[$1]) }
             try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+            Vault.wrote(vault.url(for: path))
         }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         noteTags[path] = [type.key]
-        onLocalChange?()
+        onLocalChange?([path])
         return note
     }
 
@@ -569,11 +579,12 @@ final class VaultStore {
         if !all.isEmpty, let text = try? vault.read(path) {
             let next = all.keys.sorted().reduce(text) { NoteText.settingProperty($0, key: $1, value: all[$1]) }
             try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+            Vault.wrote(vault.url(for: path))
         }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }
-        onLocalChange?()
+        onLocalChange?([path])
         return note
     }
 
@@ -582,7 +593,7 @@ final class VaultStore {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
-        onLocalChange?()
+        onLocalChange?([path])
         return note
     }
 
@@ -596,6 +607,42 @@ final class VaultStore {
         didSave(path: path, text: text)
         return notes.first { $0.path == path }
             ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
+    }
+
+    /// What sync wrote, in one step: the rows are read off the main thread and
+    /// the list changes once, however many notes came down.
+    func notesChangedOnDisk(_ changed: [String], removed: [String]) async {
+        let vault = self.vault
+        let naming = NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily)
+        let read = await Task.detached(priority: .userInitiated) {
+            changed.compactMap { path -> (note: NoteSummary, tags: [String])? in
+                guard let text = try? vault.read(path) else { return nil }
+                let head = String(text.prefix(4096))
+                let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+                let found = NoteText.summarize(head, fileName: fileName, path: path, naming: naming)
+                let modified = (try? vault.url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+                var note = NoteSummary(path: path, title: found.title, preview: found.preview, modified: modified, folder: (path as NSString).deletingLastPathComponent, pinned: found.pinned)
+                note.aliases = found.aliases
+                return (note, Vault.typedTags(head))
+            }
+        }.value
+        let gone = Set(removed).union(read.map(\.note.path))
+        var next = notes.filter { !gone.contains($0.path) }
+        next.append(contentsOf: read.map(\.note))
+        next.sort { $0.modified > $1.modified }
+        var tags = noteTags
+        for path in removed { tags[path] = nil }
+        for (note, found) in read { tags[note.path] = found.isEmpty ? nil : found }
+        notes = next
+        noteTags = tags
+        written.formUnion(read.map(\.note.path))
+        revision += 1
+        if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+        Task.detached(priority: .background) {
+            for path in removed { await NoteSearchIndex.remove(path) }
+            for (note, _) in read { await NoteSearchIndex.update(note) }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// A note written outside the editors (a Shortcut): treat it as a save.
@@ -627,7 +674,7 @@ final class VaultStore {
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
-        onLocalChange?()
+        onLocalChange?([path])
         written.insert(path)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName, path: path, naming: NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily))

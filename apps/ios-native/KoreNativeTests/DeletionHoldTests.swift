@@ -132,10 +132,9 @@ final class DeletionHoldTests: XCTestCase {
     }
 
     func testKeepsHoldingEvenSmallDeletionsUntilTheUserSaysYes() {
-        var hold = DeletionHold()
-        hold.hold()
+        var hold = DeletionHold(holding: true)
         XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted).held.count, 1)
-        hold.release()
+        hold = DeletionHold()
         XCTAssertEqual(hold.split(writes(1, 1), isDeletion: \.deleted).held.count, 0)
     }
 

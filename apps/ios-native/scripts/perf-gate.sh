@@ -170,13 +170,15 @@ measure() { # measure <out.json>
     values keystroke_work "$b" | sed 's/^/keystroke_work /'; } > "$work/type.txt"
   sleep 1.5
 
-  # Global search: the first query opens the sheet and is not counted.
+  # Global search: the first query opens the sheet and is not counted. Results
+  # land on one frame or the next (24 or 38 ms), so it takes 64 for a steady
+  # median: with 8 the same build came out on either side of the budget.
   : > "$work/search.txt"
-  for q in note design metric swift budget layout quiet trust graph; do
+  for q in note $(yes "design metric swift budget layout quiet trust graph" | head -8); do
     b=$(size)
     xcrun simctl openurl "$D" "korenative://search?q=$q"
     wait_for "search_results" 10 "$b" || say "search $q: no line"
-    sleep 0.8
+    sleep 0.5
     [ "$q" = note ] || echo "search $(values search_results "$b" | head -1)" >> "$work/search.txt"
   done
 

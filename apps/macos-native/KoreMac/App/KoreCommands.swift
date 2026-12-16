@@ -37,6 +37,7 @@ struct KoreCommands: Commands {
             Button("Canvases") { session.go(.canvases) }
             Button("Memory") { session.go(.memory) }
             Button("Insights") { session.go(.insights) }
+            Button("Activity") { session.go(.activity) }
             Button("Recently Deleted") { session.go(.trash) }
             Divider()
             Button("Back") { session.goBack() }.keyboardShortcut("[")

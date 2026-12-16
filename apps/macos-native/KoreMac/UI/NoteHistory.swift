@@ -113,7 +113,7 @@ private struct GitHistorySection: View {
 
 /// The versions window (note-history-dialog.tsx): the timeline on the left,
 /// the picked version on the right, Restore at the foot.
-private struct NoteHistorySheet: View {
+struct NoteHistorySheet: View {
     let path: String
     let versions: [NoteVersion]
     @State var picked: NoteVersion

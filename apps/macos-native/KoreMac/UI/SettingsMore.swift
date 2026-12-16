@@ -212,6 +212,30 @@ private struct CalendarDetail: View {
 
 // MARK: Vault
 
+/// Settings > Vault > Search (search-section.tsx's Rebuild index). Kore
+/// Native searches the files themselves, so there is no model to download.
+private struct SearchSettings: View {
+    @Environment(MacSession.self) private var session
+    @State private var rebuilding = false
+    @State private var rebuilt: Int?
+
+    var body: some View {
+        SettingsSection("Search") {
+            LabeledRow("Rebuild index", "Kore keeps a list of your notes for search, links and Spotlight. If results ever look stale or incomplete, rebuild it. Your notes are never changed.") {
+                SettingsButton(title: rebuilding ? "Rebuilding…" : rebuilt.map { "\($0) notes read" } ?? "Rebuild", disabled: rebuilding) {
+                    guard !rebuilding else { return }
+                    rebuilding = true
+                    Task {
+                        await session.rebuildIndex()
+                        rebuilt = session.store?.notes.count
+                        rebuilding = false
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Settings > Vault: the folder, another vault, and the danger zone.
 struct VaultSettings: View {
     @Environment(MacSession.self) private var session
@@ -233,6 +257,7 @@ struct VaultSettings: View {
                 }
             }
         }
+        if session.store != nil { SearchSettings() }
         if let store = session.store, FileManager.default.fileExists(atPath: store.vault.root.appending(path: ".obsidian").path(percentEncoded: false)) {
             ConvertSettings(store: store)
         }

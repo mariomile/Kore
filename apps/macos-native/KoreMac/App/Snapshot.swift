@@ -30,7 +30,7 @@ extension MacSession {
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
         }
-        pages += [("memory", .memory), ("insights", .insights), ("week", .note(IsoWeek(date: .now).path))]
+        pages += [("memory", .memory), ("insights", .insights), ("activity", .activity), ("week", .note(IsoWeek(date: .now).path))]
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Files/Brief.pdf").path ?? "") {
             pages += [("pdf", .file("Files/Brief.pdf")), ("html", .file("Files/Pricing.html"))]
         }

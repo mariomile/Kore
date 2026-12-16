@@ -242,7 +242,7 @@ private struct QuickRow: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, memory, insights, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, toggleRail, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
@@ -259,6 +259,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .canvases: "Canvases"
         case .memory: "Memory"
         case .insights: "Insights"
+        case .activity: "Activity"
         case .newNote: "New note"
         case .newCanvas: "New canvas"
         case .newType: "New type"
@@ -324,7 +325,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
         case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
-        case .insights: ["stats", "activity", "heatmap", "most linked", "dashboard"]
+        case .insights: ["stats", "heatmap", "most linked", "dashboard"]
+        case .activity: ["changes", "history", "agents", "undo", "log"]
         case .newNote: ["create", "note"]
         case .newCanvas: ["create", "canvas", "whiteboard"]
         case .newType: ["create", "type", "schema", "database"]
@@ -360,6 +362,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .newNote: "NotePlus"
         case .memory: "Bot"
         case .insights: "Sym-chart"
+        case .activity: "History"
         case .newType: "Plus"
         case .randomNote: "Sparkles"
         case .trash: "Trash"
@@ -398,6 +401,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .canvases: session.go(.canvases)
         case .memory: session.go(.memory)
         case .insights: session.go(.insights)
+        case .activity: session.go(.activity)
         case .newNote: session.newNote()
         case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
         case .newType: session.editingType = .new

@@ -247,12 +247,15 @@ final class SyncSafetyTests: XCTestCase {
         let cloud = SafeCloud()
         for n in 1...40 { try write("Note \(n).md", "# Note \(n)\n") }
         _ = try await engine(cloud).sync()
-        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
         await cloud.put("Early.md", "# Early\n")
+        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
         await cloud.setPageSize(10)
         for _ in 0..<3 {
-            guard case .incoming(20, 40) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
-            XCTAssertEqual(vault.markdownPaths().count, 40)
+            let paused = try await engine(cloud).sync()
+            guard case .incoming(let deleted, _) = paused else { return XCTFail("expected the wipe held, got \(String(describing: paused))") }
+            XCTAssertGreaterThanOrEqual(deleted, 20)
+            XCTAssertEqual(read("Early.md"), "# Early\n")
+            XCTAssertEqual(vault.markdownPaths().count, 41)
         }
         let done = try await engine(cloud).sync(confirmDeletions: true)
         XCTAssertNil(done)

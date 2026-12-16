@@ -7,6 +7,21 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.26 (2026-12-17)
+
+### New
+- Share into any folder: pick it in the share sheet, browse its subfolders or search by name. A video keeps its transcript, an article its text and an X post its words and photos.
+- A new note can go in any folder too, from the same pages.
+
+### Faster
+- Very long notes open on their first screen right away, and the rest gets ready while you read.
+- Typing in the middle of a very long note keeps up with you.
+
+### Fixed
+- The page keeps its length while you scroll a long note, so the scroll bar no longer jumps.
+- Going to a heading or a search result far down a long note lands on it.
+- When a note changes on another device, the line you are reading stays where it is.
+
 ## 0.3.25 (2026-12-16)
 
 ### New

@@ -1,6 +1,7 @@
 import { beginBackgroundTask, endBackgroundTask, type BackgroundTaskToken } from '@kore/core'
 import { flushOpenDocuments } from '@/editor/open-documents'
 import { flushBackup } from '@/lib/backup-flush'
+import { flushCloud } from '@/lib/cloud-flush'
 import { flushSettings } from '@/lib/settings-flush'
 
 /**
@@ -11,7 +12,7 @@ import { flushSettings } from '@/lib/settings-flush'
  * mid-debounce edit would die with the webview. On every hide the same flush
  * sequence as desktop quit runs: note buffers and settings land first, then
  * the backup flusher makes a **local commit** (never a push — the next resume
- * cycle pushes, exactly like desktop quit).
+ * cycle pushes, exactly like desktop quit) while Kore Cloud gets the saves.
  *
  * Two triggers, both belt-and-braces on iOS:
  * - `visibilitychange` → hidden: app switcher, home, lock. iOS grants a grace
@@ -45,7 +46,8 @@ export function installBackgroundFlush(): () => void {
 
     try {
       await Promise.allSettled([flushOpenDocuments(), flushSettings()])
-      await flushBackup()
+      // The saves go to Kore Cloud too, while iOS still lets the app run.
+      await Promise.allSettled([flushBackup(), flushCloud()])
     } finally {
       if (backgroundTask !== null) {
         try {

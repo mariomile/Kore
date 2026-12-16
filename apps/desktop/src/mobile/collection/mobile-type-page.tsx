@@ -27,7 +27,7 @@ import {
   useCollectionViewSettings,
 } from '@/components/all-notes/use-collection-view-settings'
 import { LIVE_COLLECTION_VIEW_ID } from '@/components/all-notes/collection-view-model'
-import { ChevronLeft, Search, Settings } from '@/components/icons'
+import { Search, Settings } from '@/components/icons'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
 import { timelineFieldsOf } from '@/lib/tags/timeline-layout'
 import { TagIcon } from '@/components/tags/tag-icon'
@@ -38,6 +38,7 @@ import { useCollection } from '@/hooks/use-collection'
 import { useTagType } from '@/hooks/use-tag-type'
 import { useTemplateValues } from '@/hooks/use-template-values'
 import { createTitledCollectionNote } from '@/lib/tags/create-collection-note'
+import { MobileBackButton } from '@/mobile/back-button'
 import { MobileBoard } from '@/mobile/collection/mobile-board'
 import { SearchInput } from '@/mobile/search-input'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
@@ -241,8 +242,7 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 px-4 pb-2"
       >
         {searching ? (
           <div className="flex h-11 items-center gap-2">
@@ -265,15 +265,7 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
           </div>
         ) : (
           <div className="flex h-11 items-center">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
-              aria-label="Back"
-              onClick={back}
-            >
-              <ChevronLeft />
-            </Button>
+            <MobileBackButton onBack={back} />
             {/* The type's name is the bar title, beside back (Mario,
                 2026-12-06: no big second-row title). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2">

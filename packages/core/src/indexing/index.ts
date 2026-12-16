@@ -85,7 +85,7 @@ export {
   getNoteIdsByPath,
   getNotePreview,
   getNotesByTag,
-  countOpenTasksForNotes,
+  countOpenTasks,
   getOpenTasks,
   getOpenTasksForNote,
   getTasksForTag,
@@ -211,6 +211,7 @@ export {
   type TaskPriority,
 } from './task-priority'
 export {
+  countNotes,
   listNotes,
   recentNotesByFolder,
   listNoteTags,
@@ -242,7 +243,6 @@ export {
   type BacklinkSortDirection,
   type BacklinkSortField,
 } from './backlink-sort'
-export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
   getTagTree,
@@ -323,6 +323,7 @@ export {
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
+  withWrittenProperties,
   type TagTypeEntry,
   type NoteTagEntry,
   type NoteTypeBadge,

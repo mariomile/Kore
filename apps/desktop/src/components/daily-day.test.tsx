@@ -18,6 +18,8 @@ import type { NotePaneProps } from './note-pane'
 const settings = vi.hoisted(() => ({ editorMarkdownSyntax: 'hide' as 'hide' | 'show' | 'hybrid' }))
 const images = vi.hoisted(() => ({ url: null as string | null }))
 const noteRow = vi.hoisted(() => ({ value: null as { isPrivate: boolean } | null }))
+/** How the pane probe mounts: `height` in pixels, and still putting itself together or not. */
+const paneProbe = vi.hoisted(() => ({ height: 0, arriving: false }))
 
 vi.mock('@/components/note-pane', () => ({
   NotePane: ({
@@ -35,7 +37,14 @@ vi.mock('@/components/note-pane', () => ({
         registerHandle?.(dailyDate, { probe: true })
       }
     }, [dailyDate, registerHandle])
-    return <div data-testid="pane-probe" data-path={path} />
+    return (
+      <div
+        data-testid="pane-probe"
+        data-path={path}
+        style={{ height: paneProbe.height }}
+        {...(paneProbe.arriving ? { 'data-note-arriving': '' } : {})}
+      />
+    )
   },
 }))
 vi.mock('@/components/backlinks-panel', () => ({ BacklinksPanel: () => null }))
@@ -115,6 +124,8 @@ afterEach(async () => {
   settings.editorMarkdownSyntax = 'hide'
   images.url = null
   noteRow.value = null
+  paneProbe.height = 0
+  paneProbe.arriving = false
 })
 
 describe('DailyDay', () => {
@@ -155,6 +166,35 @@ describe('DailyDay', () => {
     expect(registerHandle).toHaveBeenCalledWith('2026-06-27', { probe: true })
   })
 
+  it('keeps the static drawing up until the editor is whole', async () => {
+    serveNote('- met [[Ada]] about the launch\n')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = await render(
+      <QueryClientProvider client={client}>
+        <Day live={false} />
+      </QueryClientProvider>,
+    )
+    await expect.element(staticDay()).toBeInTheDocument()
+
+    // An editor as tall as the drawing from its first frame, its node views
+    // and cards still to come.
+    paneProbe.height = staticDay().element().parentElement?.offsetHeight ?? 0
+    paneProbe.arriving = true
+    await view.rerender(
+      <QueryClientProvider client={client}>
+        <Day live={true} />
+      </QueryClientProvider>,
+    )
+    await expect.element(probe()).toBeInTheDocument()
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    expect(staticDay().query()).not.toBeNull()
+
+    probe().element().removeAttribute('data-note-arriving')
+    await vi.waitFor(() => expect(staticDay().query()).toBeNull())
+  })
+
   it('draws a day with no file yet as an empty static note', async () => {
     serveNote(null)
     await renderDay(<Day live={false} />)
@@ -163,21 +203,24 @@ describe('DailyDay', () => {
     expect(probe().query()).toBeNull()
   })
 
-  it('draws a picture in the box the editor gives it', async () => {
+  it('draws natural and resized pictures in the boxes the editor gives them', async () => {
     // 400 x 1000: the editor caps the height at 500, so the width halves.
     images.url = `data:image/svg+xml,${encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000"><rect width="100%" height="100%"/></svg>',
     )}`
-    serveNote('a photo\n\n![](assets/photo.png)\n')
+    serveNote('![](assets/photo.png)\n\n![](assets/small.png)<!-- {"width":120,"height":300} -->\n')
     await renderDay(<Day live={false} />)
 
     await expect.element(staticDay()).toBeInTheDocument()
     expect(probe().query()).toBeNull()
     await vi.waitFor(() => {
-      const box = staticDay().element().querySelector('img')?.getBoundingClientRect()
+      const [natural, resized] = staticDay().element().querySelectorAll('img')
+      const box = natural?.getBoundingClientRect()
       // WebKit lays out in 1/64 px steps, so the height can land a hair short.
       expect(box?.width).toBe(200)
       expect(box?.height).toBeCloseTo(500, 1)
+      expect(resized?.getBoundingClientRect().width).toBe(120)
+      expect(resized?.getBoundingClientRect().height).toBeCloseTo(300, 1)
     })
   })
 

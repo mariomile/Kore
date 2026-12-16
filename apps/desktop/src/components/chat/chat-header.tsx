@@ -31,7 +31,7 @@ export function ChatHeader(): ReactElement {
   const historyReady = bridgeReady && indexGeneration !== null
 
   return (
-    <header className="flex h-10 flex-none items-center gap-1 px-2.5">
+    <header className="clear-pane-corner flex h-10 flex-none items-center gap-1 px-2.5">
       {historyReady ? (
         <ChatConversationMenu
           onRename={() => setRenaming(true)}

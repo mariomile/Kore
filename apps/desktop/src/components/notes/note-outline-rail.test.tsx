@@ -78,9 +78,15 @@ describe('NoteOutlineRail', () => {
     document.body.append(hiddenTab)
     views.push(hiddenTab)
     const scope = mountView('<h2>Alpha</h2>', hiddenTab)
-    await render(<NoteOutlineRail scope={scope} />)
+    const measure = vi.spyOn(scope.current, 'getBoundingClientRect')
+    const view = await render(<NoteOutlineRail scope={scope} trackCurrent={false} />)
 
     await expect.element(page.getByTestId('note-outline-rail')).toBeInTheDocument()
+    expect(measure).not.toHaveBeenCalled()
+
+    hiddenTab.inert = false
+    await view.rerender(<NoteOutlineRail scope={scope} trackCurrent />)
+    expect(measure).toHaveBeenCalled()
   })
 
   it('scrolls the picked heading into view and folds the list', async () => {

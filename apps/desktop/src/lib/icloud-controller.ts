@@ -18,15 +18,6 @@ import {
 import { dirtyOpenPaths } from '@/editor/open-documents'
 import { throttledInvalidateIndexQueries } from '@/lib/query-client'
 
-/**
- * Whether a graph root lives under iCloud Drive: the app's container and the
- * user-visible iCloud Drive folder both sit under `…/Library/Mobile
- * Documents/` on macOS and iOS.
- */
-export function isICloudRoot(root: string): boolean {
-  return root.includes('/Mobile Documents/')
-}
-
 /** How long after a save a watcher event still counts as our own write. */
 const OWN_WRITE_TTL_MS = 5_000
 /** Debounce between a change signal and the sweep it triggers. */
@@ -290,13 +281,9 @@ export function createIcloudController(options: IcloudControllerOptions): Icloud
     }
     const indexable = changes.filter((change) => isNotePath(change.path))
     if (indexGeneration !== null && indexable.length > 0) {
-      void applyIndexChanges(
-        indexable,
-        indexGeneration,
-        undefined,
-        undefined,
-        () => !emitFileChangesFromWatch || document.visibilityState !== 'hidden',
-      ).then(({ mutations }) => {
+      void applyIndexChanges(indexable, indexGeneration, {
+        canApply: () => !emitFileChangesFromWatch || document.visibilityState !== 'hidden',
+      }).then(({ mutations }) => {
         if (mutations > 0) {
           throttledInvalidateIndexQueries()
         }

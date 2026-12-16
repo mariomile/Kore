@@ -8,6 +8,7 @@ import type { NoteEditorHandle } from './note-editor'
 import { createRenameCoordinator } from './rename-coordinator'
 import { createNoteSession, INITIAL_NOTE_SNAPSHOT, type NoteSessionSnapshot } from './note-session'
 import { checkRoundTrip } from './roundtrip'
+import { noteOwnerWrote } from '@/lib/owner-last-wrote'
 
 /**
  * React adapter over the {@link createNoteSession} document state machine: one
@@ -32,6 +33,12 @@ export interface NoteDocument extends NoteSessionSnapshot {
   loadTheirs: () => void
   /** Resolve a conflict by keeping both versions of the clashing lines. */
   keepBoth: () => void
+  /**
+   * Rename the note's file, links and all (see `RenameCoordinator.renameFile`).
+   * Resolves `false` when nothing moved, including a note that tracks no
+   * renames.
+   */
+  renameFile: (from: string, to: string) => Promise<boolean>
   /**
    * Stable identity of the underlying session: increments when a session is
    * *created*, not when a rename retargets one (Plan 17). Key the editor on
@@ -153,6 +160,7 @@ export function useNoteDocument(
                     // recording it here keeps a just-edited note warm past
                     // the watcher echo of our own write.
                     cacheNoteContent(forPath, contents)
+                    noteOwnerWrote()
                   })
                 }
               : null,
@@ -287,6 +295,12 @@ export function useNoteDocument(
     binding.session()?.keepBoth()
   }, [binding])
 
+  const renameFile = useCallback(
+    (from: string, to: string): Promise<boolean> =>
+      binding.coordinator()?.renameFile(from, to) ?? Promise.resolve(false),
+    [binding],
+  )
+
   return {
     ...snapshot,
     onEditorChange,
@@ -295,6 +309,7 @@ export function useNoteDocument(
     keepMine,
     loadTheirs,
     keepBoth,
+    renameFile,
     sessionEpoch: binding.epoch(),
   }
 }

@@ -4,8 +4,8 @@
 // 1. Palette. A raw color (a hex, rgb()/hsl()/oklch()…, or a Tailwind palette
 //    utility such as `bg-red-500` or `text-white`) may only be written in
 //    `design-system/tokens/`. Everywhere else reads a token. The few places
-//    that cannot — a terminal theme handed to xterm, the exported HTML file
-//    that must render without the app, the Obsidian canvas palette — are
+//    that cannot — the exported HTML file that must render without the
+//    app, the Obsidian canvas palette — are
 //    listed in `colors-allowlist.json` with the reason and the exact count,
 //    so a new color in those files fails too.
 //

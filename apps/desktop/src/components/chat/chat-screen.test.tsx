@@ -245,6 +245,15 @@ function renderChat() {
   )
 }
 
+/** Unfold a settled turn's tool activity, where its chips live once it is done. */
+async function openActivity(view: { getByRole: typeof page.getByRole }): Promise<void> {
+  const fold = view.getByRole('button', { name: /^Worked ·/ }).first()
+  await expect.element(fold).toBeVisible()
+  if (fold.element().getAttribute('aria-expanded') === 'false') {
+    await fold.click()
+  }
+}
+
 describe('ChatScreen', () => {
   it('shows the add-a-provider call to action when nothing is configured', async () => {
     const view = await renderChat()
@@ -342,6 +351,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'when does atlas ship?{Enter}')
+    await openActivity(view)
 
     // The header's title repeats the first message; the bubble is last.
     await expect.element(view.getByText('when does atlas ship?').last()).toBeInTheDocument()
@@ -393,6 +403,7 @@ describe('ChatScreen', () => {
       view.getByLabelText('Chat message'),
       'give #company a building icon{Enter}',
     )
+    await openActivity(view)
 
     await expect.element(view.getByText(/Listed the types · 7 types/)).toBeInTheDocument()
     await expect
@@ -475,6 +486,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'open the source notes{Enter}')
+    await openActivity(view)
     await view
       .getByRole('button', { name: 'Atlas', exact: true })
       .click({ modifiers: ['ControlOrMeta'] })
@@ -669,6 +681,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'what have I been reading?{Enter}')
+    await openActivity(view)
 
     await view.getByRole('button', { name: '#book' }).click()
     expect(probedRoute).toEqual({ kind: 'allNotes', filter: { kind: 'tag', tag: 'book' } })
@@ -710,6 +723,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'what does the chart show?{Enter}')
+    await openActivity(view)
 
     // Entries are labeled by filename; a refused asset keeps its refusal inline.
     await expect.element(view.getByText('chart.png')).toBeInTheDocument()

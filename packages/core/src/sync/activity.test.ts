@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { groupSittings, type ActivityCommit } from './activity'
+import {
+  activityAuthor,
+  activityAuthorKey,
+  byOwner,
+  groupSittings,
+  type ActivityCommit,
+} from './activity'
 
 const MINUTE = 60 * 1000
 
@@ -15,11 +21,60 @@ function commit(
     timeMs: minutes * MINUTE,
     authorName: author,
     authorEmail: '',
+    byOwner: agent === undefined,
     summary: 'Update notes',
     trailers: agent === undefined ? [] : [{ key: 'Kore-Agent', value: agent }],
     files,
   }
 }
+
+describe('activityAuthor', () => {
+  it('names an agent by its own address when its commit carries no trailer', () => {
+    const as = (authorName: string, authorEmail: string) => {
+      const commit = { authorName, authorEmail, trailers: [] }
+      return activityAuthor({ ...commit, byOwner: byOwner(commit, null) })
+    }
+    expect(as('Claude (dream)', 'noreply@anthropic.com')).toEqual({
+      kind: 'agent',
+      name: 'Claude (dream)',
+    })
+    expect(as('Grok Bot', 'grok-bot@agents.kore')).toEqual({ kind: 'agent', name: 'Grok Bot' })
+    expect(as('Mario', 'mario@example.com')).toEqual({ kind: 'owner', name: 'Mario' })
+  })
+
+  it('names every other writer by its own author, and only the owner as the owner', () => {
+    const owner = { name: 'mariomiletta', email: 'mario@example.com' }
+    const as = (authorName: string, authorEmail: string) => {
+      const commit = { authorName, authorEmail, trailers: [] }
+      return activityAuthor({ ...commit, byOwner: byOwner(commit, owner) })
+    }
+    expect(as('mariomiletta', 'mario@example.com')).toEqual({ kind: 'owner', name: 'mariomiletta' })
+    expect(as('Mario Miletta', 'mario@work.example')).toEqual({
+      kind: 'owner',
+      name: 'Mario Miletta',
+    })
+    expect(as('Kore', 'backup@kore.local')).toEqual({ kind: 'owner', name: 'Kore' })
+    expect(as('Mario Miletta', '1+mariomile@users.noreply.github.com').kind).toBe('owner')
+    expect(as('knowledge-curator', 'knowledge-curator@vault.example')).toEqual({
+      kind: 'agent',
+      name: 'Knowledge curator',
+    })
+    expect(as('Emily', 'mario.miletta@mail.bot.example')).toEqual({ kind: 'agent', name: 'Emily' })
+    expect(as('', 'casaroma@vault.example')).toEqual({ kind: 'agent', name: 'Casaroma' })
+    expect(
+      as('github-actions[bot]', '41898315+github-actions[bot]@users.noreply.github.com').kind,
+    ).toBe('agent')
+    expect(activityAuthorKey(as('Knowledge curator', 'curator@local'))).toBe(
+      activityAuthorKey(as('knowledge-curator', 'knowledge-curator@vault.example')),
+    )
+  })
+
+  it("counts every commit as the owner's when the repository has no identity", () => {
+    expect(byOwner({ authorName: 'casaroma', authorEmail: 'casaroma@vault.example' }, null)).toBe(
+      true,
+    )
+  })
+})
 
 describe('groupSittings', () => {
   it('groups one author’s close commits and names agents, the host and the owner', () => {

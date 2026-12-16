@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { whileIndexFills } from '../indexing/index-fill'
 import { setBridge } from '../ipc/bridge'
 import {
   createNoteWithSource,
@@ -519,6 +520,32 @@ describe('resolveOrCreateNoteWithTitle', () => {
       path: 'notes/brand-new.md',
     })
     expect(invoke.mock.calls.filter(([command]) => command === 'note_create')).toHaveLength(1)
+  })
+
+  it('creates nothing while the index is still filling from empty', async () => {
+    // A first open, or a rebuild: the note this name belongs to may simply
+    // not have been read yet, and its alias shows in no file listing.
+    const invoke = bindBridge()
+
+    await expect(
+      whileIndexFills(() => resolveOrCreateNoteWithTitle('Brand New', 7)),
+    ).resolves.toEqual({ kind: 'unavailable', paths: [], reason: 'indexing' })
+    expect(invoke.mock.calls.some(([command]) => command === 'note_create')).toBe(false)
+
+    // The pass is over, so a miss is proof again.
+    await expect(resolveOrCreateNoteWithTitle('Brand New', 7)).resolves.toEqual({
+      kind: 'created',
+      path: 'notes/brand-new.md',
+    })
+  })
+
+  it('still opens a note the listing names while the index fills', async () => {
+    const invoke = bindBridge({ files: { 'Knowledge/Growth Retention.md': 'No heading.\n' } })
+
+    await expect(
+      whileIndexFills(() => resolveOrCreateNoteWithTitle('Growth Retention', 7)),
+    ).resolves.toEqual({ kind: 'resolved', path: 'Knowledge/Growth Retention.md' })
+    expect(invoke.mock.calls.some(([command]) => command === 'note_create')).toBe(false)
   })
 
   it('uses the optional body only when creating a missing note', async () => {

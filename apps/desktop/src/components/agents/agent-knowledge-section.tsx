@@ -8,7 +8,7 @@ import { SettingsSection } from '@/components/settings/section'
 
 /**
  * Open the About you profile (`agents/user.md`), seeding it first; shared by
- * the Mac section and the iPhone's Other AIs page.
+ * the Mac section and the iPhone's Connect Agents page.
  */
 export function useOpenAboutYou(): () => void {
   const { graph } = useGraph()
@@ -26,7 +26,7 @@ export function useOpenAboutYou(): () => void {
 }
 
 /**
- * Settings → Other AIs → What they know about you: the two places every AI
+ * Settings → Connect Agents → What they know about you: the two places every AI
  * reads before it answers. About you is the profile they keep about the user
  * (`agents/user.md`, seeded on first open); Memory is the facts, open loops
  * and sessions they save on their own. Both open as ordinary Kore screens.

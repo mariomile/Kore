@@ -6,6 +6,8 @@ import { followHealedMove } from '@/editor/move-note'
 import { attachOperationToasts } from '@/components/operation-toasts'
 import { Toaster } from '@/components/ui/toast'
 import { WindowDragRegion } from '@/components/window-drag-region'
+import { useUpdateAnnouncement } from '@/components/whats-new/use-update-announcement'
+import { WhatsNewDialog } from '@/components/whats-new/whats-new-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
@@ -75,6 +77,9 @@ function DesktopAppRoot(): ReactElement {
   // calls themselves run inside the store mutations that report the work.
   useEffect(() => attachOperationToasts(), [])
 
+  // Once per launch, after an update: "Kore updated to X" with What's new.
+  useUpdateAnnouncement()
+
   return (
     <UpdateProvider>
       <GraphProvider>
@@ -82,6 +87,7 @@ function DesktopAppRoot(): ReactElement {
           <SidebarWidthEffect />
           <WindowDragRegion />
           <App />
+          <WhatsNewDialog />
           <Toaster />
         </TooltipProvider>
       </GraphProvider>

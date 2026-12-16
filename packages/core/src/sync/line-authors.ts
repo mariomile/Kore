@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { call } from '../ipc/invoke'
-import { activityAuthor, activityAuthorKey, type ActivityAuthor } from './activity'
+import {
+  activityAuthor,
+  activityAuthorKey,
+  byOwner,
+  gitIdentitySchema,
+  type ActivityAuthor,
+} from './activity'
 
 /**
  * Who wrote what in a note (Plan 33, A3): each line's last author, from
@@ -26,6 +32,7 @@ const blameSchema = z.object({
       trailers: z.array(z.object({ key: z.string(), value: z.string() })),
     }),
   ),
+  owner: gitIdentitySchema.nullable().optional(),
 })
 export type NoteBlame = z.infer<typeof blameSchema>
 
@@ -64,7 +71,8 @@ export function lineAuthors(blame: NoteBlame, lineCount: number): LineAuthor[] {
       if (commit === undefined) {
         continue
       }
-      author = { ...activityAuthor(commit), timeMs: commit.timeMs, commit: hunk.commit }
+      const who = activityAuthor({ ...commit, byOwner: byOwner(commit, blame.owner ?? null) })
+      author = { ...who, timeMs: commit.timeMs, commit: hunk.commit }
       named.set(hunk.commit, author)
     }
     const end = Math.min(lineCount, hunk.startLine - 1 + hunk.lines)

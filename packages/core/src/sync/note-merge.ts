@@ -32,6 +32,29 @@ export function mergeNoteText(
 }
 
 /**
+ * {@link mergeNoteText} that always returns a note, for syncs that cannot ask
+ * anyone and must never drop a side (Kore Cloud). Where the merge gives up
+ * (unresolved conflict markers in a version), both whole bodies stay in the
+ * note, this device's first, under the `newer` side's properties: no conflict
+ * copy file, the same rule Kore Native follows.
+ */
+export function mergeNoteTextKeepingBoth(
+  base: string,
+  ours: string,
+  theirs: string,
+  newer: NewerSide,
+): string {
+  const merged = mergeNoteText(base, ours, theirs, newer)
+  if (merged !== null) {
+    return merged
+  }
+  const [ourHeader, ourBody] = splitHeader(ours)
+  const [theirHeader, theirBody] = splitHeader(theirs)
+  const header = newer === 'ours' ? ourHeader : theirHeader
+  return `${header}${ourBody.replace(/\n*$/, '\n')}\n${theirBody}`
+}
+
+/**
  * The same three-way merge, for when someone is there to ask: the merged
  * note when the two sides' edits don't touch, else `null`. Any clash (the
  * same lines changed two different ways, or the same property set to two

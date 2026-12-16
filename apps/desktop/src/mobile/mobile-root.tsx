@@ -2,8 +2,10 @@ import { useLayoutEffect, type ReactElement } from 'react'
 import { setLocalWriteEcho, type AppPlatform } from '@kore/core'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useUpdateAnnouncement } from '@/components/whats-new/use-update-announcement'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import { MobileApp } from '@/mobile/mobile-app'
+import { WhatsNewDrawer } from '@/mobile/whats-new-drawer'
 import { GraphProvider } from '@/providers/graph-provider'
 
 // Mobile has no file watcher: local writes echo their own file-change events
@@ -30,10 +32,14 @@ export function MobileRoot({ platform }: { platform: AppPlatform }): ReactElemen
     }
   }, [platform])
 
+  // Once per launch, after an update: "Kore updated to X" with What's new.
+  useUpdateAnnouncement()
+
   return (
     <GraphProvider platform={platform}>
       <TooltipProvider>
         <MobileApp />
+        <WhatsNewDrawer />
         <Toaster position="top-center" />
       </TooltipProvider>
     </GraphProvider>

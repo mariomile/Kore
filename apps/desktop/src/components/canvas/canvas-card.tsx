@@ -22,7 +22,7 @@ import { readExistingNoteSource } from '@/lib/read-existing-note-source'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
-import { canvasColor } from './canvas-colors'
+import { canvasColor, canvasTint } from './canvas-colors'
 
 /** What a card can do outside the board: all navigation, no writes. */
 export interface CanvasCardActions {
@@ -46,7 +46,7 @@ function tinted(color: string | null, percent: number): CSSProperties {
     ? {}
     : {
         borderColor: css,
-        backgroundColor: `color-mix(in srgb, ${css} ${percent}%, var(--color-surface))`,
+        backgroundColor: canvasTint(color, percent),
       }
 }
 
@@ -97,11 +97,7 @@ function ShapeOutline({
         strokeWidth={2}
         strokeLinejoin="round"
         stroke={css ?? 'var(--color-border)'}
-        fill={
-          css === null
-            ? 'var(--color-surface)'
-            : `color-mix(in srgb, ${css} 8%, var(--color-surface))`
-        }
+        fill={canvasTint(color, 8)}
       />
     </svg>
   )

@@ -3,6 +3,8 @@ import { foldTag } from '../markdown'
 import {
   COLLECTION_DEFINITION_MARKER_KEY,
   decodeStoredList,
+  indexedPropertyValue,
+  isUnindexedPropertyKey,
   tagAncestors,
   type TagType,
 } from '../tags'
@@ -473,6 +475,52 @@ export async function listNotesWithProperty(
     notePath: row.notePath,
     value: collectionValue(row),
   }))
+}
+
+/**
+ * `properties` with a frontmatter write laid over it, each value stored the
+ * way the indexer will store it once the write lands ({@link
+ * indexedPropertyValue}): a value the index skips (`undefined`, `null`, an
+ * empty list) removes the key, and a reserved key is ignored, as the write
+ * drops it. Lets a view show a just-picked cell value
+ * before the watcher's re-index catches up. Returns `properties` itself when
+ * nothing changes.
+ */
+export function withWrittenProperties(
+  properties: Record<string, CollectionValue>,
+  values: Record<string, unknown>,
+): Record<string, CollectionValue> {
+  let next: Record<string, CollectionValue> | null = null
+  for (const [key, value] of Object.entries(values)) {
+    if (isUnindexedPropertyKey(key)) {
+      continue
+    }
+    const indexed = indexedPropertyValue(key, value)
+    const current = properties[key]
+    if (indexed === null ? current === undefined : sameValue(current, indexed)) {
+      continue
+    }
+    next ??= { ...properties }
+    if (indexed === null) {
+      delete next[key]
+    } else {
+      next[key] = {
+        value: indexed.value,
+        valueType: indexed.valueType,
+        valueNumber: indexed.valueNumber,
+      }
+    }
+  }
+  return next ?? properties
+}
+
+function sameValue(current: CollectionValue | undefined, indexed: CollectionValue): boolean {
+  return (
+    current !== undefined &&
+    current.value === indexed.value &&
+    current.valueType === indexed.valueType &&
+    current.valueNumber === indexed.valueNumber
+  )
 }
 
 /** The typed YAML value a stored property row round-trips to. */

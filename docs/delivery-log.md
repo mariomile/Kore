@@ -7,6 +7,47 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.228.0 (2026-12-16): #1030 share sheet full content to any folder; #1029 case-insensitive privacy, Worker 0.9.3.
+- 0.227.0 (2026-12-16): #1026 Worker 0.9.2, fail-closed privacy on installed Workers.
+- 0.226.0 (2026-12-16): #1024 paged deletions held until wipe ruled out, private survives broken frontmatter.
+- 0.225.0 (2026-12-15): #1022 sync pauses before deleting 20+ files, Worker 0.9.1.
+- 0.224.0 (2026-12-15): #1020 Mac two-finger swipe back removed.
+- 0.223.0 (2026-12-14): #1018 typed note fields inside the editor, one layout per open.
+- 0.222.0 (2026-12-14): #1016 type saves keep option colors.
+- 0.221.0 (2026-12-14): #1014 Instinct logo in Connect Agents.
+- 0.220.0 (2026-12-14): #895 cheaper Kore Cloud storage meter, Worker 0.8.9; #894 create_note folder, Worker 0.8.10; #1006 move_note, Worker 0.9.0.
+- 0.219.0 (2026-12-14): #1011 Connect Agents in Settings.
+- 0.218.0 (2026-12-14): #1009 Disconnect a device from Kore Cloud, Worker 0.8.8.
+- 0.217.0 (2026-12-13): #1007 On this day and backlinks start collapsed.
+- 0.216.0 (2026-12-13): #1004 every agent named in Activity and While you were away.
+- 0.215.0 (2026-12-13): #1000 Kore Cloud Versions and Recently deleted, Worker 0.8.6; #1001 pages settle in, menus on long notes without stalls; #1003 folder move no longer pauses Kore Cloud, Worker 0.8.7.
+- 0.214.0 (2026-12-13): #998 Kore Cloud never loses a note, Worker 0.8.5.
+- 0.213.0 (2026-12-13): #955 fewer stalls in long notes and photo pages.
+- 0.212.0 (2026-12-13): #995 While you were away from last write, per-agent Undo.
+- 0.211.0 (2026-12-13): #993 agent history names Claude.
+- 0.210.0 (2026-12-13): #989 paused mass deletion stays paused, #991 iPhone vault off iCloud Drive.
+- 0.209.0 (2026-12-13): #988 iPhone Notes home shows every type.
+- 0.208.0 (2026-12-12): #986 no scroll stalls, instant page change.
+- 0.207.0 (2026-12-12): #984 assets folder under Folders.
+- 0.206.0 (2026-12-12): #931 renaming a type keeps it a type, #902 iPhone block selection, #907 per-site link look.
+- 0.205.0 (2026-12-12): #979 iPhone All notes count, #981 tab scroll after Back, #980 callouts without bar.
+- 0.204.0 (2026-12-12): #975 first-read progress, #976 iPhone Back position.
+- 0.203.0 (2026-12-12): #973 tab keeps place, #972 Tasks edges.
+- 0.202.0 (2026-12-12): #968 links during first read, #970 right sidebar edges.
+- 0.201.0 (2026-12-12): #967 iPhone 44pt targets + task rows, #966 Back keeps note scroll.
+- 0.200.0 (2026-12-12): #962 split pane close in corner, #963 open views follow moved folder (+ internal #959 #960 #961).
+- 0.199.0 (2026-12-12): #956 rename note from its title, #957 Canvases page previews.
+- 0.198.0 (2026-12-12): #941 no freeze after opening notes/pages.
+- 0.197.0 (2026-12-11): #952 small note-open speedup.
+- 0.196.0 (2026-12-11): #940 no freeze on search/Graph.
+- 0.195.0 (2026-12-11): #938 folder cards, #946 mass deletion held as one set, #948 paused deletion lists notes.
+- 0.194.0 (2026-12-11): #928 sidebar search height fix, #930 relation Target + dropdowns, #929 picker search alignment, #903 #925 #933 #934 #935 #937.
+- 0.193.0 (2026-12-11): #924 no strip when right sidebar closed, #926 tabs in sidebar full height.
+- 0.192.0 (2026-12-11): #916 smoother page changes + 120 Hz.
+- 0.191.0 (2026-12-11): #921 Terminal removed.
+- 0.190.0 (2026-12-11): #917 page-aware right sidebar.
+- 0.189.0 (2026-12-10): #918 in-app What's new.
+- 0.188.0 (2026-12-10): #914 headings stop nudging text.
 - 0.187.0 (2026-12-10): #911 agents say why, agent attribution, iPhone day drop (Worker 0.8.3).
 - 0.186.0 (2026-12-10): #909 Mac force click, swipe back, peek, pinch, agent ink.
 - 0.185.0 (2026-12-10): #906 drag a block onto a day.

@@ -13,6 +13,7 @@ import {
   syncIndex,
 } from './indexer'
 import { subscribeIndexApplied } from './index-applied'
+import { isIndexFilling } from './index-fill'
 import { applyIndexChanges } from './live'
 
 // Install a fake bridge so both core's `call` and the Kysely runner resolve
@@ -699,6 +700,47 @@ describe('syncIndex', () => {
     const commands = mockInvoke.mock.calls.map(([cmd]) => cmd)
     expect(commands.filter((cmd) => cmd === 'index_tag_types_resolve')).toHaveLength(1)
     expect(commands.at(-1)).toBe('index_tag_types_resolve')
+  })
+
+  describe('the filling mark that holds back create-on-miss', () => {
+    /** Whether the index read as filling at each note the pass read. */
+    function fillingAtEachRead(): boolean[] {
+      const seen: boolean[] = []
+      const fallback = mockInvoke.getMockImplementation()!
+      mockInvoke.mockImplementation(async (command, args) => {
+        if (command === 'note_read') {
+          seen.push(isIndexFilling())
+        }
+        return await fallback(command, args)
+      })
+      return seen
+    }
+
+    it('is up for the length of a pass that starts from empty, and down after it', async () => {
+      metaRows = [] // never stamped: a first open
+      const seen = fillingAtEachRead()
+      await syncIndex({ generation: 3 })
+      expect(seen).toEqual([true])
+      expect(isIndexFilling()).toBe(false)
+    })
+
+    it('comes down when the pass throws', async () => {
+      mockInvoke.mockImplementation(async (command) => {
+        if (command === 'list_files') {
+          throw { kind: 'io', message: 'vault unreachable' }
+        }
+        return null
+      })
+      await expect(rebuildIndex({ generation: 3 })).rejects.toMatchObject({ kind: 'io' })
+      expect(isIndexFilling()).toBe(false)
+    })
+
+    it('stays down while older rows keep answering during a refresh', async () => {
+      metaRows = [{ value: String(PROJECTION_VERSION - 1) }]
+      const seen = fillingAtEachRead()
+      await syncIndex({ generation: 3 })
+      expect(seen).toEqual([false])
+    })
   })
 
   it('rebuilds and stamps when the index predates the current projection', async () => {

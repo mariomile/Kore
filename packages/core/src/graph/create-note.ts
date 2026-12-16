@@ -1,4 +1,5 @@
 import { ulid } from 'ulidx'
+import { isIndexFilling } from '../indexing/index-fill'
 import { upsertFrontmatter } from '../markdown/frontmatter'
 import { addFrontmatterTag } from '../markdown/note-tag'
 import { typedNoteFolder } from '../tags/type-folder'
@@ -217,7 +218,17 @@ export type ResolveOrCreateNoteResult =
   | { readonly kind: 'resolved'; readonly path: string }
   | { readonly kind: 'created'; readonly path: string }
   | { readonly kind: 'ambiguous'; readonly paths: readonly string[] }
-  | { readonly kind: 'unavailable'; readonly paths: readonly string[] }
+  | {
+      readonly kind: 'unavailable'
+      readonly paths: readonly string[]
+      /**
+       * Absent when `paths` cannot be read on this device right now.
+       * `'indexing'` when no file stands in the way and the index is the
+       * reason: it is still filling from empty, so it cannot yet say that
+       * the name is free.
+       */
+      readonly reason?: 'indexing'
+    }
 
 type ExistingTitleResolution = Exclude<ExistingWikiTargetResolution, { kind: 'missing' }>
 
@@ -275,6 +286,10 @@ async function claimNotePathForSlug(
  * loses to a concurrent sync checkout or creator, the winner is resolved
  * before any suffix is tried. `body` seeds only a genuinely new note; an
  * existing title or alias is left untouched.
+ *
+ * A miss is no proof while the index fills from empty (a first open, a
+ * rebuild): the name may belong to a note the pass has not read yet. Nothing
+ * is created then, and the caller is told to try again (`reason: 'indexing'`).
  */
 export async function resolveOrCreateNoteWithTitle(
   title: string,
@@ -297,6 +312,13 @@ export async function resolveOrCreateNoteWithTitle(
       kind: 'unavailable',
       paths: reference?.kind === 'path' ? [reference.path] : [],
     }
+  }
+
+  // The file listing has answered for every note named after the title. An
+  // alias or a heading of a note still unread would not show there, and a
+  // note created now would outrank it for the name from then on.
+  if (isIndexFilling()) {
+    return { kind: 'unavailable', paths: [], reason: 'indexing' }
   }
 
   // On a lost claim, re-resolve both projections before considering a

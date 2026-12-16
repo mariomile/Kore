@@ -57,6 +57,10 @@ export interface CloudChange {
   author: string | null
   /** The reason the agent gave for the write; absent from Workers before 0.8.3. */
   why?: string | null
+  /** When Kore Cloud stored the write (its clock), ISO. */
+  updatedAt?: string
+  /** A deletion that is half of a move: where the note went (Worker 0.8.7). */
+  movedTo?: string | null
 }
 
 /** A page of the change feed after a cursor. */
@@ -73,6 +77,56 @@ export interface CloudWrite {
   /** The version this device last saw; 0 for a note it believes is new. */
   baseVersion: number
   meta?: { title: string; tags: string[]; text: string }
+  /**
+   * With a deletion: the note became private, so Kore Cloud forgets its
+   * kept versions too (Worker 0.8.5; older Workers ignore it).
+   */
+  purge?: true
+  /**
+   * Why this app made the write (a restore): Kore Cloud then always keeps the
+   * text it replaces (Worker 0.8.6; older Workers ignore it).
+   */
+  why?: string
+}
+
+/**
+ * One earlier text of a note that Kore Cloud keeps (`note_versions`), with
+ * the text itself. `device` names the app that wrote it (`owner`,
+ * `owner:<app>`, `device:<id>`), null for agents and before Worker 0.8.6.
+ */
+export interface CloudKeptVersion {
+  id: number
+  path: string
+  version: number
+  /** The agent that wrote it; null for the owner's apps and paired devices. */
+  author: string | null
+  device?: string | null
+  /** The reason its writer gave (an agent's why, a restore). */
+  why?: string | null
+  /** When it was written, and when the next write replaced or deleted it (ISO). */
+  writtenAt: string
+  replacedAt: string
+  replacedBy: string | null
+  /** The device whose write replaced or deleted it. */
+  replacedByDevice?: string | null
+  deleted: boolean
+  /** Absent from the trash listing, and from history before Worker 0.8.6. */
+  source?: string
+}
+
+/** Who wrote a note's current text in Kore Cloud, and when. */
+export interface CloudLiveVersion {
+  version: number
+  author: string | null
+  device: string | null
+  why: string | null
+  writtenAt: string
+}
+
+/** A note's history: who wrote its current text (null once deleted, or from an old Worker), then its kept texts, newest first. */
+export interface CloudNoteHistory {
+  live: CloudLiveVersion | null
+  versions: CloudKeptVersion[]
 }
 
 /** What Kore Cloud did with one write. */
@@ -81,8 +135,20 @@ export type CloudWriteResult =
   | { path: string; status: 'conflict'; version: number; source: string | null }
   | { path: string; status: 'rejected'; reason: string }
 
+/** How this app names itself to Kore Cloud (`x-kore-client`). */
+export const CLIENT_NAME = 'kore'
+
 /** Why Kore Cloud held a deletion back (see `MASS_DELETION_REASON` in the Worker). */
 export const MASS_DELETION_REASON = 'massDeletion'
+
+/** The paths in a push's results that Kore Cloud held back as part of a mass deletion. */
+export function heldPaths(
+  results: readonly { path: string; status: string; reason?: string }[],
+): string[] {
+  return results.flatMap((result) =>
+    result.status === 'rejected' && result.reason === MASS_DELETION_REASON ? [result.path] : [],
+  )
+}
 
 /** A push's results; `paused` when deletions wait for the user's yes. */
 export interface CloudPushResult {
@@ -98,6 +164,8 @@ export interface CloudFileChange {
   version: number
   seq: number
   author: string | null
+  /** A deletion that is half of a move: where the file went (Worker 0.8.7). */
+  movedTo?: string | null
 }
 
 export interface CloudFileChangePage {
@@ -191,7 +259,13 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
   async #request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await this.#fetch(`${this.#url}${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${this.#key}`,
+        'content-type': 'application/json',
+        // Which app holds the key, so the note history tells two apps on the
+        // owner key apart (Worker 0.8.5).
+        'x-kore-client': CLIENT_NAME,
+      },
     })
     if (!response.ok) {
       throw new Error(
@@ -217,6 +291,28 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
   /** Writes after `since`, oldest first. */
   async changes(since: number, limit = 200): Promise<CloudChangePage> {
     return await this.#request<CloudChangePage>(`/sync/changes?since=${since}&limit=${limit}`)
+  }
+
+  /** A note's kept texts, newest first, each with its text, and who wrote the current one. */
+  async history(path: string, limit = 50): Promise<CloudNoteHistory> {
+    const found = await this.#request<{
+      live?: CloudLiveVersion | null
+      versions: CloudKeptVersion[]
+    }>(`/sync/history?path=${encodeURIComponent(path)}&limit=${limit}&source=1`)
+    return { live: found.live ?? null, versions: found.versions }
+  }
+
+  /** One kept text, by its id (a trash entry's, to restore it). */
+  async keptVersion(id: number): Promise<CloudKeptVersion & { source: string }> {
+    return await this.#request<CloudKeptVersion & { source: string }>(`/sync/version?id=${id}`)
+  }
+
+  /** Notes deleted on any device that Kore Cloud still keeps, most recently deleted first. */
+  async trash(limit = 100): Promise<CloudKeptVersion[]> {
+    const { notes } = await this.#request<{ notes: CloudKeptVersion[] }>(
+      `/sync/trash?limit=${limit}`,
+    )
+    return notes
   }
 
   /** Every note in Kore Cloud with its version, from the change feed. */
@@ -321,6 +417,21 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
       method: 'PUT',
       body: JSON.stringify({ plan }),
     })
+  }
+
+  /**
+   * Take a device off this Kore Cloud: its key stops working at once. The
+   * owner removes any device; a paired device only itself (Worker 0.8.8).
+   * One already gone counts as removed.
+   */
+  async removeDevice(id: string): Promise<void> {
+    const response = await this.#fetch(`${this.#url}/devices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${this.#key}` },
+    })
+    if (!response.ok && response.status !== 404) {
+      throw new Error(`Kore Cloud could not remove the device (HTTP ${response.status})`)
+    }
   }
 
   /** The agents approved on the consent page, newest first. */

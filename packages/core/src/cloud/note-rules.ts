@@ -1,5 +1,5 @@
 import type { CloudWrite } from './client'
-import { dateFromDailyPath } from '../graph/paths'
+import { dateFromDailyPath, isNotePath as isGraphNotePath } from '../graph/paths'
 import { parseNote } from '../markdown/extract'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
 
@@ -47,6 +47,18 @@ export function isNotePath(path: string): boolean {
     !path.includes('\\') &&
     path.split('/').every((part) => part !== '' && part !== '..' && !part.startsWith('.'))
   )
+}
+
+/**
+ * A graph-relative folder a client may create notes in: a note inside it is a
+ * note by the app's own path rule (`graph/paths`, mirrored by Rust's
+ * `kore_graph_paths::is_note_folder` and pinned by the parity fixtures), so
+ * no `..`, leading `/`, backslash, drive prefix, empty or hidden segment. That
+ * rule is stricter than {@link isNotePath}, so a note filed here always lands
+ * on disk when the app pulls it.
+ */
+export function isNoteFolder(folder: string): boolean {
+  return isGraphNotePath(`${folder}/note.md`)
 }
 
 /** UTF-8 size of a string, for the per-note cap. */

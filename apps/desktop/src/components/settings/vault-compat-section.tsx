@@ -6,16 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useVaultCompatReport } from '@/hooks/use-vault-compat-report'
+import { noteCountLabel } from '@/lib/note-count-label'
 import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
 import { SettingsSection } from './section'
 
 interface CompatGroupRowProps {
   readonly group: VaultCompatGroup
-}
-
-function noteCountLabel(count: number): string {
-  return count === 1 ? '1 note' : `${count} notes`
 }
 
 /** One unsupported kind: its count and hint, expanding to the notes that carry it. */

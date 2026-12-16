@@ -1,11 +1,14 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
+import { errorMessage } from '@kore/core'
 import {
   SyncDeviceList,
   SyncMethodTiles,
   SyncStatusHero,
 } from '@/components/settings/sync-overview'
 import { SyncStorageMeter } from '@/components/settings/sync-storage-meter'
+import { InlineAlert } from '@/components/inline-alert'
 import { SettingsGroup } from '@/mobile/settings-list'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useSyncControls } from '@/providers/sync-controls'
 
 /** The GitHub group's anchor on the iPhone Sync page, where the GitHub tile leads. */
@@ -18,8 +21,14 @@ export const MOBILE_GITHUB_SYNC_ANCHOR = 'mobile-sync-github'
  */
 export function MobileSyncOverview(): ReactElement | null {
   const sync = useSyncControls()
+  const cloud = useCloudSync()
+  const [moveError, setMoveError] = useState<string | null>(null)
   if (sync === null) {
     return null
+  }
+  const moveToPhoneVault = (): void => {
+    setMoveError(null)
+    cloud?.moveToPhoneVault().catch((cause: unknown) => setMoveError(errorMessage(cause)))
   }
   return (
     <>
@@ -28,7 +37,9 @@ export function MobileSyncOverview(): ReactElement | null {
           primary={sync.primary}
           status={sync.status}
           onConfirmDeletions={() => void sync.confirmDeletions()}
+          onMoveToPhoneVault={moveToPhoneVault}
         />
+        {moveError !== null ? <InlineAlert tone="error">{moveError}</InlineAlert> : null}
         <SyncMethodTiles
           primary={sync.primary}
           canPick={(method) => method === 'github'}

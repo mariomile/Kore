@@ -26,14 +26,12 @@ enum HeadingFolds {
     /// Every heading's section, fences skipped. The note's `title` line (a
     /// leading `# `, after any frontmatter) has none: folding the whole note
     /// away under its own name helps nobody.
-    static func sections(_ text: NSString, title: NSRange? = nil) -> [Section] {
+    static func sections(_ text: NSString, title: NSRange? = nil, scan: NoteScan? = nil) -> [Section] {
+        let scan = scan ?? NoteScan(text)
         var heads: [(line: NSRange, level: Int, key: String)] = []
         var seen: [String: Int] = [:]
         var fenced = false
-        var location = 0
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            location = NSMaxRange(line)
+        for line in scan.lines {
             let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             guard !fenced, let level = level(raw) else { continue }
@@ -49,19 +47,18 @@ enum HeadingFolds {
             let end = heads[(i + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
             return Section(line: head.line, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
         }
-        return headings + callouts(text)
+        return headings + callouts(text, scan: scan)
     }
 
     /// Callouts with a fold marker: the head line, the rest of the callout
     /// as the body. Keyed by kind and title, counted like headings.
-    static func callouts(_ text: NSString) -> [Section] {
+    private static func callouts(_ text: NSString, scan: NoteScan) -> [Section] {
+        guard scan.hasCallout else { return [] }
         var out: [Section] = []
         var seen: [String: Int] = [:]
         var fenced = false
         var location = 0
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            location = NSMaxRange(line)
+        for line in scan.lines where line.location >= location {
             let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
             if raw.hasPrefix("```") { fenced.toggle(); continue }
             guard !fenced, raw.contains("[!"),
@@ -74,7 +71,7 @@ enum HeadingFolds {
             seen[base] = n + 1
             let start = NSMaxRange(line)
             out.append(Section(line: line, body: NSRange(location: start, length: max(0, NSMaxRange(callout.block) - start)), key: "\(base):\(n)", startsFolded: marker == "-"))
-            location = max(location, NSMaxRange(callout.block))
+            location = NSMaxRange(callout.block)
         }
         return out
     }

@@ -104,21 +104,21 @@ final class OutlineRail: UIButton {
     static func headings(in text: String) -> [Entry] {
         let ns = text as NSString
         var entries: [Entry] = []
-        var location = 0, fence = false, first = true
+        var start = 0, fence = false
         // Frontmatter: skipped whole.
-        if text.hasPrefix("---\n"), let close = text.range(of: "\n---", range: text.index(text.startIndex, offsetBy: 4)..<text.endIndex) {
-            location = NSMaxRange(ns.lineRange(for: NSRange(close, in: text)))
+        if text.hasPrefix("---\n") {
+            let close = ns.range(of: "\n---", options: .literal, range: NSRange(location: 4, length: ns.length - 4))
+            if close.location != NSNotFound { start = NSMaxRange(ns.lineRange(for: NSRange(location: close.location + 1, length: 0))) }
         }
-        while location < ns.length {
-            let line = ns.lineRange(for: NSRange(location: location, length: 0))
+        // The title: a first line with words that is a level 1 heading.
+        let first = ns.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: NSRange(location: start, length: ns.length - start)).location
+        for line in NoteScan(ns).lines where line.location >= start {
             let raw = ns.substring(with: line).trimmingCharacters(in: .newlines)
-            location = NSMaxRange(line)
-            if raw.hasPrefix("```") { fence.toggle(); first = false; continue }
-            if fence || raw.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-            defer { first = false }
+            if raw.hasPrefix("```") { fence.toggle(); continue }
+            if fence { continue }
             guard let m = raw.range(of: #"^#{1,6}\s"#, options: .regularExpression) else { continue }
             let level = raw[m].filter { $0 == "#" }.count
-            if first, level == 1 { continue }
+            if line.location == first, level == 1 { continue }
             entries.append(Entry(level: level, text: String(raw[m.upperBound...]).trimmingCharacters(in: .whitespaces), location: line.location))
         }
         return entries

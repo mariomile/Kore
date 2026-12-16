@@ -303,6 +303,59 @@ const standard: Vault = {
   targets: ['Plan', '2026-03-01', '2026-03-09'],
 }
 
+/**
+ * Hundreds of notes about the same company, page and tag, each saying so in
+ * its own way: the counts must hold past any page of results.
+ */
+const crowd: Vault = {
+  name: 'crowd',
+  files: {
+    'Companies/Parcel Works.md':
+      '---\naliases: [PW, "Parcel Works Ltd"]\ntags: [company]\n---\n# Parcel Works\n\nMoves boxes.\n',
+    ...Object.fromEntries(
+      Array.from({ length: 360 }, (_, i) => {
+        const mention = [
+          'Talked to [[Parcel Works]] about rates.',
+          'Met [[pw|the parcel people]] again.',
+          'See [[Companies/Parcel Works]] and [[Parcel Works Ltd]].',
+          'Nobody from parcelworks came.',
+          'A parcel went missing.',
+        ][i % 5]!
+        const tag = [
+          ['tags: [concept]\n', ''],
+          ['tags:\n  - Concept\n  - work\n', ''],
+          ['tags: "concept/idea"\n', ''],
+          ['', '\n#concept\n'],
+          ['', '\nAbout #concept in prose, and more.\n'],
+          ['', ''],
+        ][i % 6]!
+        const link = i % 7 === 0 ? 'company: "[[Parcel Works]]"\n' : ''
+        const filler = i % 30 === 0 ? `${long}\n\n` : ''
+        const head = tag[0] === '' && link === '' ? '' : `---\n${tag[0]}${link}---\n`
+        return [
+          `${['Notes', 'Work/Deep', 'Reading'][i % 3]}/Entry ${i}.md`,
+          `${head}# Entry ${i}\n\n${filler}${mention}\n${tag[1]}`,
+        ]
+      }),
+    ),
+  },
+  queries: [
+    'parcel',
+    'parc',
+    'works',
+    '"parcel works"',
+    'parcel #concept',
+    '#concept',
+    '#concept/idea',
+    'links:"Parcel Works"',
+    'links:pw #concept',
+    'prop:company',
+    'path:Deep parcel',
+    'concept',
+  ],
+  targets: ['Parcel Works', 'pw', 'parcel works ltd', 'Companies/Parcel Works'],
+}
+
 const MTIME = Date.UTC(2026, 0, 10, 12)
 
 const isNote = (path: string): boolean =>
@@ -378,7 +431,7 @@ async function answers({ files, queries, targets }: Vault) {
   }
   const search: Record<string, string[]> = {}
   for (const query of queries) {
-    const hits = await searchWithFilters(parseSearchQuery(query), { limit: 100 })
+    const hits = await searchWithFilters(parseSearchQuery(query), { limit: 1000 })
     search[query] = hits.map((hit) => hit.path)
   }
   const resolved: Record<string, string | null> = {}
@@ -434,7 +487,7 @@ const ticks: [before: string, after: string][] = [
 
 it('writes the fixture', async () => {
   const vaults = []
-  for (const vault of [kore, obsidian, standard]) {
+  for (const vault of [kore, obsidian, standard, crowd]) {
     vaults.push({ name: vault.name, files: vault.files, expected: await answers(vault) })
   }
   const today = '2026-01-10'

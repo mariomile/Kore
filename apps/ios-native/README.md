@@ -14,7 +14,7 @@ What it shares with Kore today:
 - **The index's rules.** The app keeps its own index of the vault in
   Application Support (`KoreNative/Vault/Index/`), since a synced vault brings
   none. It answers as `packages/core/src/indexing` does:
-  `ci/index-fixture.ts` writes what Kore says of three made-up vaults, and
+  `ci/index-fixture.ts` writes what Kore says of four made-up vaults, and
   `VaultIndexParityTests` holds the app to it. Run it again when those rules
   change.
 - **The design tokens.** `UI/Theme.swift` mirrors `design-system/tokens/`,

@@ -330,6 +330,10 @@ extension EditorSession {
                 self?.copyLinkToLine(line)
             })
         }
+        menu.addItem(BlockMenuItem("Move to note…", icon: "FolderMove") { [weak self, weak grip] in
+            guard let grip else { return }
+            self?.pickNoteToMove(line, from: grip)
+        })
         menu.addItem(BlockMenuItem("Duplicate", icon: "Copy") { [weak self] in
             self?.onBlock(line) { view, text in
                 let copy = BlockLines.duplicate(block, in: text)

@@ -155,20 +155,26 @@ private struct PillIcon: View {
 struct LinkPicker: View {
     let selected: String
     let notes: [NoteSummary]
+    /// The field's placeholder; Move to note asks for a note only.
+    var prompt = "Link to a note, or paste a link"
+    var webLinks = true
     let pick: (SelectionBar.Target?) -> Void
     @State private var query: String
     @State private var lit = 0
     @FocusState private var focused: Bool
 
-    init(selected: String, notes: [NoteSummary], pick: @escaping (SelectionBar.Target?) -> Void) {
+    init(selected: String, notes: [NoteSummary], prompt: String? = nil, webLinks: Bool = true, pick: @escaping (SelectionBar.Target?) -> Void) {
         self.selected = selected
         self.notes = notes
         self.pick = pick
+        if let prompt { self.prompt = prompt }
+        self.webLinks = webLinks
         let plain = selected.trimmingCharacters(in: .whitespacesAndNewlines)
         _query = State(initialValue: plain.count <= 60 ? plain : "")
     }
 
     private var url: String? {
+        guard webLinks else { return nil }
         let q = query.trimmingCharacters(in: .whitespaces)
         if q.hasPrefix("http://") || q.hasPrefix("https://") { return q }
         if q.contains("."), !q.contains(" "), q.range(of: #"^[\w-]+(\.[\w-]+)+(/\S*)?$"#, options: .regularExpression) != nil { return "https://" + q }
@@ -192,7 +198,7 @@ struct LinkPicker: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-                TextField("", text: $query, prompt: Text("Link to a note, or paste a link").foregroundStyle(MacTokens.textMuted))
+                TextField("", text: $query, prompt: Text(prompt).foregroundStyle(MacTokens.textMuted))
                     .textFieldStyle(.plain)
                     .font(MacTokens.row)
                     .focused($focused)

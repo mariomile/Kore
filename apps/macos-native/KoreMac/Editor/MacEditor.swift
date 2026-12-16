@@ -41,6 +41,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
+        text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }

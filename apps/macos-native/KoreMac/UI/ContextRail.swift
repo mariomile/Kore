@@ -190,6 +190,9 @@ private struct DayRail: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    /// The sections under the calendar come a frame after it, so the
+    /// rail's rebuild after a page change is two short turns, not one long.
+    @State private var below = false
 
     var body: some View {
         ScrollView {
@@ -198,16 +201,23 @@ private struct DayRail: View {
                 DayCalendar(day: day)
                 WeekCard(week: IsoWeek(date: day))
                     .padding(.horizontal, MacTokens.space2)
-                DayEventsSection(day: day)
-                OnThisDaySection(day: day)
-                if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
-                    NoteHistorySection(path: note.path)
-                    NoteActions(note: note)
+                if below {
+                    DayEventsSection(day: day)
+                    OnThisDaySection(day: day)
+                    if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
+                        NoteHistorySection(path: note.path)
+                        NoteActions(note: note)
+                    }
                 }
             }
             .padding(.bottom, MacTokens.space4)
         }
         .scrollIndicators(.never)
+        .task(id: day) {
+            below = false
+            try? await Task.sleep(for: .milliseconds(10))
+            if !Task.isCancelled { below = true }
+        }
     }
 }
 

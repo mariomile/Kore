@@ -14,6 +14,15 @@ enum SharedCapture {
     case files([SharedFile])
 }
 
+/// A page pushed over the sheet: the note search, the folder page, or one
+/// level of the folder tree. Kept as a path so Done returns to the sheet
+/// from any depth in one tap.
+enum ShareRoute: Hashable {
+    case notes
+    case folders
+    case folder(String)
+}
+
 enum ShareStatus: Equatable {
     /// Reading the shared item (a blink: no network is involved).
     case loading
@@ -43,6 +52,8 @@ final class ShareState: ObservableObject {
     @Published var look = ShareLook.card
     @Published var destination = ShareDestination.daily
     @Published var thought = ""
+    /// The pages pushed over the sheet, deepest last.
+    @Published var route: [ShareRoute] = []
     /// How many shared files are left out over `CaptureInbox.maxFiles`.
     @Published private(set) var filesLeftOut = 0
 
@@ -135,9 +146,15 @@ final class ShareState: ObservableObject {
         }
     }
 
-    /// The folders a new note went in last, for the top of the folder page.
+    /// The folder page's top group: the folder chosen now, then the ones new
+    /// notes went in last. The chosen one leads even when the vault holds no
+    /// note there yet, so the page always shows where the note will go.
     var recentFolders: [String] {
-        preferences.recentFolders(targets: targets)
+        let recent = preferences.recentFolders(targets: targets)
+        guard case let .new(_, folder) = destination else {
+            return recent
+        }
+        return Array(([folder] + recent.filter { $0 != folder }).prefix(SharePreferences.recentFolderLimit))
     }
 
     /// Choose the folder a new note goes in, keeping its title.

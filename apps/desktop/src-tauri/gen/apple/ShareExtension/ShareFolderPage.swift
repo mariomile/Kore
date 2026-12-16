@@ -9,13 +9,12 @@ import UIKit
 /// time from the top, or found by name at any depth.
 struct FolderPage: View {
     @EnvironmentObject var state: ShareState
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                TitleField(done: { dismiss() })
+                TitleField(done: { state.route.removeAll() })
                 if query.isEmpty {
                     let recent = state.recentFolders
                     if !recent.isEmpty {
@@ -44,11 +43,7 @@ struct FolderPage: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search folders")
         .navigationTitle("Folder")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }.font(.body.weight(.semibold))
-            }
-        }
+        .toolbar { DoneItem { state.route.removeAll() } }
         .onAppear {
             if case .new = state.destination {} else { state.chooseNewNote() }
         }
@@ -56,7 +51,7 @@ struct FolderPage: View {
 }
 
 /// One level of the tree: the folder itself, then what is in it.
-private struct FolderLevel: View {
+struct FolderLevel: View {
     @EnvironmentObject var state: ShareState
     let path: String
     @State private var query = ""
@@ -94,6 +89,7 @@ private struct FolderLevel: View {
         )
         .navigationTitle(ShareTargets.folderName(path))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { DoneItem { state.route.removeAll() } }
     }
 }
 
@@ -127,9 +123,7 @@ private struct FolderGroup: View {
                 .buttonStyle(.plain)
                 .overlay(alignment: .trailing) {
                     if opens {
-                        NavigationLink {
-                            FolderLevel(path: path)
-                        } label: {
+                        NavigationLink(value: ShareRoute.folder(path)) {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(KoreColor.secondary)
@@ -213,6 +207,17 @@ private struct TitleField: View {
                 }
             }
         )
+    }
+}
+
+/// Done, at every depth of the folder pages: back to the sheet in one tap.
+private struct DoneItem: ToolbarContent {
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done", action: action).font(.body.weight(.semibold))
+        }
     }
 }
 

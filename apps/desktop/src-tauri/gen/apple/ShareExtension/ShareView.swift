@@ -13,7 +13,7 @@ struct ShareView: View {
     @EnvironmentObject var state: ShareState
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $state.route) {
             Group {
                 switch state.status {
                 case .loading:
@@ -27,6 +27,13 @@ struct ShareView: View {
                 }
             }
             .background(KoreColor.app.ignoresSafeArea())
+            .navigationDestination(for: ShareRoute.self) { route in
+                switch route {
+                case .notes: NotePicker()
+                case .folders: FolderPage()
+                case let .folder(path): FolderLevel(path: path)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if state.status != .saved {
@@ -389,9 +396,7 @@ private struct WhereGroup: View {
             } label: {
                 ChoiceRow(icon: "calendar", title: "Today", detail: todayDetail, selected: state.destination == .daily)
             }
-            NavigationLink {
-                NotePicker()
-            } label: {
+            NavigationLink(value: ShareRoute.notes) {
                 ChoiceRow(
                     icon: "doc.text",
                     title: noteTitle ?? "A note\u{2026}",
@@ -400,9 +405,7 @@ private struct WhereGroup: View {
                     disclosure: noteTitle == nil
                 )
             }
-            NavigationLink {
-                FolderPage()
-            } label: {
+            NavigationLink(value: ShareRoute.folders) {
                 ChoiceRow(
                     icon: "folder",
                     title: newTitle,
@@ -511,7 +514,7 @@ struct ChoiceRow: View {
     }
 }
 
-private struct NotePicker: View {
+struct NotePicker: View {
     @EnvironmentObject var state: ShareState
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""

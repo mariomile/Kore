@@ -157,7 +157,6 @@ enum MacAppearance {
     nonisolated(unsafe) static var accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
     nonisolated(unsafe) static var textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
     static var fullWidth: Bool { UserDefaults.standard.bool(forKey: fullWidthKey) }
-    static var spellCheck: Bool { UserDefaults.standard.object(forKey: spellKey) as? Bool ?? true }
 
     /// Puts the stored theme on the app (nil follows macOS).
     static func applyTheme() {

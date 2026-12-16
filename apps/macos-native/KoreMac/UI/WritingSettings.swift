@@ -43,7 +43,6 @@ struct WritingSettings: View {
         .onChange(of: font) { _, _ in MacAppearance.changed() }
         .onChange(of: spacing) { _, _ in MacAppearance.changed() }
         .onChange(of: fullWidth) { _, _ in MacAppearance.changed() }
-        .onChange(of: spellCheck) { _, _ in MacAppearance.changed() }
         .onChange(of: quickEntry) { _, on in QuickEntry.shared.setEnabled(on) }
 
         SettingsSection("Date & time") {

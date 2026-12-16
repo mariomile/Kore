@@ -218,6 +218,9 @@ struct Bench {
                 keys.append((CACurrentMediaTime() - t0) * 1000)
                 try? await Task.sleep(for: .milliseconds(90))
             }
+            // Preserve the burst median for existing comparisons and keep
+            // single-key stalls visible in the distribution as well.
+            samples[keystroke + ".perKey", default: []].append(contentsOf: keys)
             record(keystroke, Self.median(keys))
             let block = await longestBlock(for: 3)
             if let save { record(save, block) }

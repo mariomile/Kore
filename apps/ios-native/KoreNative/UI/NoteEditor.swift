@@ -397,14 +397,14 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
-        c.sizeObserver = NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { [weak c, weak view] _ in
+        c.observers.append(NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { [weak c, weak view] _ in
             MainActor.assumeIsolated {
                 Tokens.bodySize = Tokens.scaledBody()
                 guard let c, let view else { return }
                 c.styler.resize(view.textStorage)
                 (view as? NoteTextView)?.chromeChanged()
             }
-        }
+        })
         c.styler.images = c.images
         c.styler.folded = HeadingFolds.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
@@ -452,10 +452,10 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
         // Focus mode ended (its bar, or leaving the note): every block lit again.
-        NotificationCenter.default.addObserver(forName: FocusMode.changed, object: nil, queue: .main) { [weak view] _ in
+        c.observers.append(NotificationCenter.default.addObserver(forName: FocusMode.changed, object: nil, queue: .main) { [weak view] _ in
             guard let view else { return }
             MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
-        }
+        })
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
         let tags = TagActionsMenu(view: view)
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
@@ -497,9 +497,9 @@ struct NoteEditor: UIViewRepresentable {
         // The away card in the day's header can grow or go: measure again.
         view.onChromeLaidOut = { [weak ink] in ink?.place() }
         DispatchQueue.main.async { [weak ink] in ink?.refresh() }
-        NotificationCenter.default.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak view] _ in
+        c.observers.append(NotificationCenter.default.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak view] _ in
             view?.chromeChanged()
-        }
+        })
         c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
@@ -554,6 +554,9 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
+        coordinator.observers.forEach(NotificationCenter.default.removeObserver)
+        coordinator.observers.removeAll()
+        NotificationCenter.default.removeObserver(coordinator, name: LinkPreviews.changed, object: nil)
         view.webEmbeds?.tearDown()
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
@@ -586,8 +589,7 @@ struct NoteEditor: UIViewRepresentable {
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.
         private var keyTyped: UInt64?
-        /// Dynamic Type: the note restyles when the system text size moves.
-        var sizeObserver: NSObjectProtocol?
+        fileprivate var observers: [NSObjectProtocol] = []
         let layout = EditorLayout()
         lazy var images = EditorImages(vault: vault, folder: (path as NSString).deletingLastPathComponent)
         /// What the page's header and footer show.
@@ -611,7 +613,7 @@ struct NoteEditor: UIViewRepresentable {
         deinit {
             CaretMemory.flush()
             player?.stop()
-            if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
+            observers.forEach(NotificationCenter.default.removeObserver)
         }
         /// Swipe-selected blocks and the action bar's commands.
         var blockSelector: BlockSelector?
@@ -808,38 +810,38 @@ struct NoteEditor: UIViewRepresentable {
         /// the caret where it was. With unsaved typing, compare-before-write
         /// still protects both versions.
         func observeDiskChanges() {
-            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            observers.append(NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
                 self?.keyboard = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .null
-            }
-            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            })
+            observers.append(NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.keyboard = .null
-            }
+            })
             // Leaving the app saves what is typed now, not 400 ms later: the
             // system may suspend or kill it before the timer fires.
-            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 CaretMemory.flush()
                 guard let self, self.pendingSave != nil else { return }
                 let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
                 self.flush()
                 self.io.async { DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) } }
-            }
+            })
             // A rename, move or delete is about to take the file: save what
             // is typed now, wait for it, and never write to this path again.
-            NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
+            observers.append(NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path else { return }
                 // The action failed and the file stayed: write again.
                 if note.userInfo?["revive"] as? Bool == true { self.retired = false; return }
                 self.flush()
                 self.io.sync {}
                 self.retired = true
-            }
-            NotificationCenter.default.addObserver(forName: .koreWriteAtEnd, object: nil, queue: .main) { [weak self] note in
+            })
+            observers.append(NotificationCenter.default.addObserver(forName: .koreWriteAtEnd, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let view = self.textView else { return }
                 view.selectedRange = NSRange(location: (view.textStorage.string as NSString).length, length: 0)
                 if !view.isFirstResponder { view.becomeFirstResponder() }
                 view.scrollRangeToVisible(view.selectedRange)
-            }
-            NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
+            })
+            observers.append(NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
                 // The fields are read off the main thread: a type that numbers
                 // its notes looks through them all for the next one.
@@ -849,7 +851,7 @@ struct NoteEditor: UIViewRepresentable {
                     self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
                     Haptics.notify(.success)
                 }
-            }
+            })
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
             chrome.headings = { [weak self] in
@@ -863,10 +865,10 @@ struct NoteEditor: UIViewRepresentable {
                 return view.currentSection()
             }
             chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
-            NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
+            observers.append(NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path else { return }
                 self.diskChanged()
-            }
+            })
         }
 
         /// A file change that arrived while a word was being composed,
@@ -1135,7 +1137,9 @@ struct NoteEditor: UIViewRepresentable {
             refreshMoments(in: textView)
             placeholder?.isHidden = !textView.textStorage.string.isEmpty
             if FocusMode.shared.active { focusCount(textView) }
+            var handlerStart: UInt64?
             if let start = keyTyped, styler.editStarted >= start {
+                if PerfBench.on { handlerStart = start }
                 keyTyped = nil
                 // Main-thread work for this key alone (edit + styling), which a
                 // burst of keys cannot inflate the way the next-turn timer can.
@@ -1162,6 +1166,10 @@ struct NoteEditor: UIViewRepresentable {
             inkMarks?.textChanged()
             liveMarks?.typed()
             scheduleSave()
+            // From shouldChangeTextIn through the synchronous suggestion and caret work.
+            if let handlerStart {
+                Perf.shared.record("keystroke_handler", ms: Double(DispatchTime.now().uptimeNanoseconds - handlerStart) / 1_000_000)
+            }
         }
 
         /// The note's own `#` title line, which the type, tags and fields sit
@@ -1233,9 +1241,9 @@ struct NoteEditor: UIViewRepresentable {
                     return FormatBar.Suggestion(id: "day:" + day.date, title: day.phrase ?? long, icon: "Calendar", label: "Link to \(long)",
                                                 detail: day.phrase == nil ? nil : long) { [weak self] in self?.completeDay(day.date) }
                 }
-                chips += noteChips(query.text) { [weak self] note in self?.complete(with: note) }
-                // Apple Contacts with no note of that name yet (Tauri's link menu).
                 let notes = suggest(name)
+                chips += noteChips(notes) { [weak self] note in self?.complete(with: note) }
+                // Apple Contacts with no note of that name yet (Tauri's link menu).
                 chips += ContactSuggestions.matches(name).filter { contact in
                     !notes.contains { $0.title.caseInsensitiveCompare(contact.fullName) == .orderedSame }
                 }.map { contact in
@@ -1244,13 +1252,13 @@ struct NoteEditor: UIViewRepresentable {
                 }
                 // No note by that name: one to make it, as Tauri's picker
                 // offers, unless the words read as a date.
-                if !name.isEmpty, days.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                if !name.isEmpty, days.isEmpty, !notes.contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
                     chips.append(.init(id: "new:" + name, title: name, icon: "NotePlus", label: "New note named \(name)",
                                        detail: "New note") { [weak self] in self?.completeWithNewNote(named: name) })
                 }
                 bar.show(chips)
             } else if let query = mentionQuery(in: view) {
-                bar.show(noteChips(query.text) { [weak self] note in self?.completeMention(with: note) })
+                bar.show(noteChips(suggest(query.text)) { [weak self] note in self?.completeMention(with: note) })
             } else if let query = tagQuery(in: view) {
                 bar.show(suggestTags(query.text).filter { $0.caseInsensitiveCompare(query.text) != .orderedSame }.map { tag in
                     .init(id: "#" + tag, title: tag, icon: "Hash", label: "Tag \(tag)") { [weak self] in self?.completeTag(tag) }
@@ -1262,8 +1270,8 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The notes a query offers as chips: the type's glyph, the title,
         /// and `Type · Folder` under it (Tauri's note-picker rows).
-        private func noteChips(_ query: String, pick: @escaping (NoteSummary) -> Void) -> [FormatBar.Suggestion] {
-            suggest(query).filter { $0.path != path }.map { note in
+        private func noteChips(_ notes: [NoteSummary], pick: @escaping (NoteSummary) -> Void) -> [FormatBar.Suggestion] {
+            notes.filter { $0.path != path }.map { note in
                 let type = typeOf(note.path)
                 return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
                              detail: NotePickerRows.detail(path: note.path, typeName: type?.name),

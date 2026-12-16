@@ -742,6 +742,15 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "- /zzzz", "PCK-15: the typed text stays")
     }
 
+    func testLinkPickerLooksUpNotesOncePerUpdate() {
+        var queries: [String] = []
+        let host = PickerHost("see [[Atlas|", notes: []) { queries.append($0) }
+        defer { host.tearDown() }
+        queries.removeAll()
+        host.coordinator.textViewDidChange(host.view)
+        XCTAssertEqual(queries, ["Atlas"])
+    }
+
     func testPCK17_returnWhileTheLinkPickerOffersANoteIsNotAListReturn() {
         let host = PickerHost("- [[At|", notes: [note("notes/Atlas.md", "Atlas")])
         defer { host.tearDown() }
@@ -1200,12 +1209,15 @@ final class PickerHost {
     let view: NoteTextView
     let coordinator: NoteEditor.Coordinator
 
-    init(_ marked: String, notes: [NoteSummary]) {
+    init(_ marked: String, notes: [NoteSummary], onSuggest: @escaping (String) -> Void = { _ in }) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-picker-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
         let (text, selection) = EditorHarness.parse(marked)
         try? text.write(to: root.appendingPathComponent("notes/Case.md"), atomically: true, encoding: .utf8)
-        let editor = NoteEditor(path: "notes/Case.md", vault: Vault(root: root), suggest: { _ in notes }, onSaved: { _, _ in })
+        let editor = NoteEditor(path: "notes/Case.md", vault: Vault(root: root), suggest: { query in
+            onSuggest(query)
+            return notes
+        }, onSaved: { _, _ in })
         let host = UIHostingController(rootView: editor)
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         window.rootViewController = host

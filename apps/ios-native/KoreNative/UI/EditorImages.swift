@@ -20,17 +20,22 @@ final class EditorImages {
     private var loading: Set<String> = []
     private var pdfMissing: Set<String> = []
     private let pixels = NSCache<NSString, UIImage>()
+    private var namesObserver: NSObjectProtocol?
     private static let queue = DispatchQueue(label: "app.kore.native.images", qos: .userInitiated, attributes: .concurrent)
 
     init(vault: Vault, folder: String) {
         self.vault = vault
         self.folder = folder
         // A file found once the vault's names are listed: show it.
-        NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
+        namesObserver = NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.missing.isEmpty else { return }
             self.missing.removeAll()
             self.onChange?()
         }
+    }
+
+    deinit {
+        if let namesObserver { NotificationCenter.default.removeObserver(namesObserver) }
     }
 
     static func isWeb(_ source: String) -> Bool {

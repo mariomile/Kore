@@ -124,6 +124,7 @@ struct Bench {
             ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
             // A fresh tab each time: the page's first build, as the timed round sees it.
             ("page all notes first", { session.newTab(.allNotes) }, { session.closeActiveTab() }),
+            ("page tasks first", { session.newTab(.tasks) }, { session.closeActiveTab() }),
             ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
             ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
             ("month", { session.showsMonth = true }, { session.showsMonth = false }),
@@ -141,7 +142,8 @@ struct Bench {
                 there(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
                 back(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
             }
-            Self.printMain(await Self.finish(sampler), label: label)
+            // A first build spreads over many small views: show them all.
+            Self.printMain(await Self.finish(sampler), label: label, minimum: label.hasSuffix("first") ? 4 : 20)
         }
     }
 
@@ -519,7 +521,7 @@ struct Bench {
             guard !noise.contains(where: { symbol.contains($0) }) else { continue }
             print("[kore-sample] \(depth / 2) \(count) \(symbol.prefix(150))")
             shown += 1
-            if shown > 220 { break }
+            if shown > (minimum < 20 ? 2_500 : 220) { break }
         }
     }
 

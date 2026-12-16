@@ -106,6 +106,8 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        // The workflow samples the main thread from this line on.
+        print("[kore-bench] phase actions"); fflush(stdout)
         await actions()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.

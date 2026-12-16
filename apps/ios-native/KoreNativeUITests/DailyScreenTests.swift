@@ -99,8 +99,11 @@ final class DailyScreenTests: XCTestCase {
         p(0.6)
         for _ in 0..<4 { app.swipeUp(velocity: .fast) }
         p(1)
-        let row = try XCTUnwrap(shown(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Dinner with Ada' OR label CONTAINS 'A walk by the river'"))), "its day shows")
         _ = shot("post-end-unfolded")
+        // The card reads as its day, a weekday the strip pairs with another date.
+        let yearAgo = try XCTUnwrap(Calendar.current.date(byAdding: .year, value: -1, to: .now))
+        let weekday = yearAgo.formatted(.dateTime.weekday(.wide)), date = yearAgo.formatted(.dateTime.month(.wide).day())
+        let row = try XCTUnwrap(shown(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", weekday, date))), "its day shows")
         XCTAssertLessThanOrEqual(row.frame.maxY, tabBarTop, "clear of the tab bar: \(row.frame)")
     }
 

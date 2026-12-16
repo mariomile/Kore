@@ -9,7 +9,9 @@
 # (bench/make-bench-vault.py) and measures:
 # cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
-# CPU. Fails when a median is over its budget in bench/perf-budgets.json.
+# CPU; then, on a Daily full of saved posts (bench/make-days-vault.py), the
+# frames missed swiping between days, scrolling and typing in one: none may
+# be. Fails when a median is over its budget in bench/perf-budgets.json.
 # Over budget once, it measures the last build that passed the gate, then this
 # one again, and keeps the better median. Still over, it measures that last
 # build a second time: a timing over budget there too, and at most 5% slower
@@ -89,6 +91,8 @@ if [ ! -d "$src" ]; then
   mkdir -p "$src"
   python3 "$here/bench/make-bench-vault.py" "$src" > /dev/null
 fi
+days="$work/days"
+rm -rf "$days" && python3 "$here/bench/make-days-vault.py" "$days" || exit 1
 small="Projects/$(cd "$src/Projects" && ls | sort | head -1)"
 
 # --- one measurement: launches, then a session --------------------------------
@@ -188,6 +192,25 @@ measure() { # measure <out.json>
   pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
   cp "$console" "$work/session-console.log"
+
+  # Daily, at full frame rate: three rounds, the median counts.
+  : > "$console"; : > "$work/daily.txt"
+  rm -rf "$V" && cp -Rpc "$days" "$V"
+  (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+  wait_for launch_to_list 40 0 || { echo "perf: Daily did not launch" >&2; exit 1; }
+  sleep 8
+  for i in 1 2 3; do
+    for what in "days&n=12" "scroll&secs=4" "type&n=60"; do
+      b=$(size)
+      xcrun simctl openurl "$D" "korenative://bench?do=$what"
+      wait_for "bench_done" 30 "$b" || say "daily $what: no result"
+      tail -c +"$((b + 1))" "$console" | tr -d '\r' | sed -nE 's/.*\[kore-native\] ((days|scroll|type)_(dropped|stall_max)) ([0-9.]+).*/\1 \4/p' >> "$work/daily.txt"
+      sleep 1.5
+    done
+  done
+  pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
+  xcrun simctl terminate "$D" "$ID" 2>/dev/null
+  cp "$console" "$work/daily-console.log"
   ours || { say "another build was installed over this one during the run"; return 2; }
   if plutil -extract kore.tasks.view raw "$prefs/$ID.plist" > /dev/null 2>&1; then
     say "the app's settings were not fresh (kore.tasks.view is set)"; return 2
@@ -204,7 +227,7 @@ def rows(name):
             vals.setdefault(parts[0], []).append(float(parts[1]))
     return vals
 med = lambda v: statistics.median(v) if v else None
-launch, opens, scroll, typ, search = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt"))
+launch, opens, scroll, typ, search, daily = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt"))
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
 kw = sorted(typ.get("keystroke_work", []))
@@ -224,13 +247,16 @@ m = {
     "typeFrameP95": med(typ.get("type_frame_p95", [])),
     "typeStallMax": med(typ.get("type_stall_max", [])),
     "keystrokeWorkP95": kw[min(len(kw) - 1, int(len(kw) * 0.95))] if kw else None,
+    "dailySwipeDropped": med(daily.get("days_dropped", [])),
+    "dailyScrollDropped": med(daily.get("scroll_dropped", [])),
+    "dailyTypeDropped": med(daily.get("type_dropped", [])),
     "memoryIdleMb": float(open(f"{work}/mem-idle.txt").read() or 0) or None,
     "memoryPeakMb": float(peak) if peak else None,
     "cpuIdlePct": (c1 - c0) / 10 * 100,
     "cpuTypingSeconds": t1 - t0,
 }
 extra = {"scrollFps": med(scroll.get("scroll_fps", [])), "typeFps": med(typ.get("type_fps", [])),
-         "samples": {"launch": launch, "open": opens, "search": search}}
+         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily}}
 json.dump({"metrics": m, "extra": extra}, open(out, "w"), indent=1)
 PY
 }

@@ -71,6 +71,24 @@
       "budget": 18.4,
       "target": 8.4
     },
+    "dailySwipeDropped": {
+      "label": "Daily, 12 swipes between days full of posts, frames missed",
+      "unit": "frames",
+      "budget": 0,
+      "target": 0
+    },
+    "dailyScrollDropped": {
+      "label": "Daily, scrolling a day full of posts, frames missed",
+      "unit": "frames",
+      "budget": 0,
+      "target": 0
+    },
+    "dailyTypeDropped": {
+      "label": "Daily, typing in a day full of posts, frames missed",
+      "unit": "frames",
+      "budget": 0,
+      "target": 0
+    },
     "memoryIdleMb": {
       "label": "Memory, idle after launch",
       "unit": "MB",

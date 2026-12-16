@@ -15,9 +15,6 @@ struct IndexedNote {
         var target: String
         var key: String
         var pathKey: String?
-        var alias: String?
-        /// The frontmatter key it is written under.
-        var relation: String?
         var from: Int
         var to: Int
     }
@@ -38,9 +35,7 @@ struct IndexedNote {
         var offset: Int
         var raw: String
         var text: String
-        var breadcrumbs: [String]
         var checked: Bool
-        var section: String?
         /// How many list items it sits under.
         var depth: Int
     }
@@ -88,8 +83,8 @@ struct IndexedNote {
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
-        for task in tasks { hasher.combine(task.raw); hasher.combine(task.section); hasher.combine(task.breadcrumbs) }
-        for link in links { hasher.combine(link.target); hasher.combine(link.alias); hasher.combine(link.relation) }
+        for task in tasks { hasher.combine(task.raw); }
+        for link in links { hasher.combine(link.target); }
         for property in properties { hasher.combine(property.key); hasher.combine(property.value) }
         return hasher.finalize()
     }
@@ -227,8 +222,6 @@ struct IndexedNote {
     // MARK: Links in the frontmatter
 
     private static let frontmatterLink = UnitPattern("\\[\\[([^\\[\\]|\\r\\n]+)(\\|[^\\[\\]\\r\\n]*)?\\]\\]")
-    private static let frontmatterKey = UnitPattern(
-        "^(?:\"([^\"\\r\\n]+)\"|'([^'\\r\\n]+)'|(" + UnitPattern.notSpace + "#'\"\\-:][^:\\r\\n]*?))" + UnitPattern.space + "*:(?:" + UnitPattern.space + "|\\z)")
 
     private static func frontmatterLinks(_ units: [UInt16], upTo end: Int) -> [Link] {
         guard end > 0, units[..<end].contains(91) else { return [] }
@@ -236,30 +229,7 @@ struct IndexedNote {
         return frontmatterLink.all(header).compactMap { match in
             let target = TextRules.trim(header.substring(with: match.range(at: 1)))
             guard !target.isEmpty else { return nil }
-            let alias = match.range(at: 2).location == NSNotFound ? nil : String(header.substring(with: match.range(at: 2)).dropFirst())
-            return Link(isWiki: true, target: target, key: "", alias: alias, relation: relation(units[..<end], at: match.range.location),
-                        from: match.range.location, to: match.range.upperBound)
-        }
-    }
-
-    /// The key the line at `index` sits under, up through list items.
-    private static func relation(_ header: ArraySlice<UInt16>, at index: Int) -> String? {
-        var start = index
-        while start > 0, header[start - 1] != 10 { start -= 1 }
-        while true {
-            var end = header[start...].firstIndex(of: 10) ?? header.endIndex
-            if end > start, header[end - 1] == 13 { end -= 1 }
-            let line = NSString(units: header[start..<end])
-            if line == "---" { return nil }
-            if let match = frontmatterKey.first(line) {
-                let group = (1...3).first { match.range(at: $0).location != NSNotFound } ?? 3
-                let key = TextRules.trim(line.substring(with: match.range(at: group)))
-                return key.isEmpty ? nil : key
-            }
-            if end > start, !Unit.isWhite(Int(header[start])), header[start] != 45 { return nil }
-            if start == 0 { return nil }
-            start -= 1
-            while start > 0, header[start - 1] != 10 { start -= 1 }
+            return Link(isWiki: true, target: target, key: "", from: match.range.location, to: match.range.upperBound)
         }
     }
 }
@@ -288,7 +258,6 @@ private struct BodyReader {
         var from: Int
         var to: Int
         /// The lines of the items it is nested in, outermost first.
-        var leads: [TextSpan]
         var depth: Int
     }
 
@@ -376,15 +345,14 @@ private struct BodyReader {
         let inner = units[(start + 2)..<(node.to - 2)]
         let pipe = inner.firstIndex(of: 124)
         let target = TextRules.unescape(TextRules.trim(TextRules.string(inner[..<(pipe ?? inner.endIndex)])))
-        let alias = pipe.map { TextRules.unescape(TextRules.trim(TextRules.string(inner[($0 + 1)...]))) }.flatMap { $0.isEmpty ? nil : $0 }
-        if node.kind == .wikilink, alias != nil, let pipe {
+        if node.kind == .wikilink, let pipe, !TextRules.unescape(TextRules.trim(TextRules.string(inner[(pipe + 1)...]))).isEmpty {
             previewNoise.append(TextSpan(from: start, to: pipe + 1))
             previewNoise.append(TextSpan(from: node.to - 2, to: node.to))
         }
         if node.kind == .wikiEmbed, let file = NoteReference.embeddedAttachment(target) {
             attachments.append(file)
         } else {
-            wikiLinks.append(.init(isWiki: true, target: target, key: "", alias: alias, from: start + offset, to: node.to + offset))
+            wikiLinks.append(.init(isWiki: true, target: target, key: "", from: start + offset, to: node.to + offset))
         }
     }
 
@@ -408,12 +376,8 @@ private struct BodyReader {
     private mutating func addTask(_ node: MarkdownNode, _ ancestors: [MarkdownNode]) {
         guard ancestors.count >= 2, let item = ancestors.last, item.kind == .listItem, ancestors[ancestors.count - 2].kind == .bulletList,
               item.children.first?.kind == .listMark else { return }
-        let leads = ancestors.dropLast().filter { $0.kind == .listItem }.compactMap { item -> TextSpan? in
-            guard let lead = item.children.first(where: { $0.kind != .listMark }), lead.kind == .paragraph || lead.kind == .task else { return nil }
-            return TextSpan(from: lead.from, to: lead.to)
-        }
         let depth = ancestors.dropLast().reduce(0) { $0 + ($1.kind == .listItem ? 1 : 0) }
-        taskNodes.append(TaskNode(from: node.from, to: node.to, leads: leads, depth: depth))
+        taskNodes.append(TaskNode(from: node.from, to: node.to, depth: depth))
     }
 
     func tasks() -> [IndexedNote.Task] {
@@ -421,12 +385,9 @@ private struct BodyReader {
             let marker = slice(node.from, min(node.from + 3, units.count))
             guard ["[ ]", "[x]", "[X]"].contains(marker) else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
-            let heading = headings.last { $0.isTopLevel && $0.from < node.from + offset }
             return .init(
                 offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
-                breadcrumbs: node.leads.map { plain.string($0.from, $0.to) }.filter { !$0.isEmpty },
-                checked: marker != "[ ]",
-                section: heading.flatMap { $0.level == 1 || $0.text.isEmpty ? nil : $0.text }, depth: node.depth)
+                checked: marker != "[ ]", depth: node.depth)
         }
     }
 

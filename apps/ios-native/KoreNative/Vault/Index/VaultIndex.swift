@@ -112,7 +112,8 @@ final class VaultIndex: @unchecked Sendable {
             if isListing { state.needsListing = true }
             return wasCurrent && !state.isCurrent
         }
-        if wakes { queue.async { self.catchUp() } }
+        // A failure is the next question's to meet.
+        if wakes { queue.async { try? self.catchUp() } }
     }
 
     private static func isRead(_ path: String) -> Bool { VaultPath.isNote(path) || describedAsset(path) != nil }
@@ -135,7 +136,7 @@ final class VaultIndex: @unchecked Sendable {
     /// edits made outside the app say nothing of themselves.
     func refresh(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) {
         state.withLockUnchecked { $0.needsListing = true }
-        queue.sync { catchUp(progress: progress) }
+        try? repairing { try queue.sync { try catchUp(progress: progress) } }
     }
 
     /// Asks the system to read the index into memory ahead of the first
@@ -153,11 +154,11 @@ final class VaultIndex: @unchecked Sendable {
 
     /// Waits until every write so far is in the index. Taking the turn is
     /// the wait: the last of them may still be being saved.
-    private func settle() {
-        queue.sync { if !state.withLockUnchecked({ $0.isCurrent }) { catchUp() } }
+    private func settle() throws {
+        try queue.sync { if !state.withLockUnchecked({ $0.isCurrent }) { try catchUp() } }
     }
 
-    private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) {
+    private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
             defer { (state.pending, state.needsListing) = ([], false) }
@@ -167,10 +168,10 @@ final class VaultIndex: @unchecked Sendable {
             let db = try opened()
             if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
         } catch {
-            if (error as? SQLite.Failure)?.isDamage == true { startOver() }
             // The next question tries again.
             state.withLockUnchecked { $0.needsListing = true }
             print("[kore-native] index_failed \(error)")
+            throw error
         }
     }
 
@@ -191,6 +192,10 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     private func list(into db: SQLite, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+        // Until a first listing is done there is nothing to wait for.
+        let isFirst = try db.rows("SELECT 1 FROM meta", [], { _ in }).isEmpty
+        state.withLockUnchecked { $0.isReading = isFirst }
+        defer { state.withLockUnchecked { $0.isReading = false } }
         guard let (notes, descriptions) = listing() else { throw Unreadable() }
         // Finding the daily notes' place may write `.kore.json`.
         _ = DailyLayout.load(root: root, files: notes.map(\.path))
@@ -232,8 +237,6 @@ final class VaultIndex: @unchecked Sendable {
 
         // Newest first: what is likely asked for is there soonest.
         changed.sort { $0.modified > $1.modified }
-        state.withLockUnchecked { $0.isReading = changed.count > Self.batch }
-        defer { state.withLockUnchecked { $0.isReading = false } }
         try read(changed, into: db, layout: layout, of: notes.count, progress: progress)
         if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
     }
@@ -263,6 +266,8 @@ final class VaultIndex: @unchecked Sendable {
 
     /// Reads `files` in parallel and saves them batch by batch.
     private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+        state.withLockUnchecked { $0.isReading = files.count > Self.batch }
+        defer { state.withLockUnchecked { $0.isReading = false } }
         var done = total - files.count
         var pacer = ProgressPacer()
         func report() {
@@ -337,7 +342,13 @@ final class VaultIndex: @unchecked Sendable {
         return (notes, descriptions)
     }
 
-    private func file(at path: String) -> File? { Self.file(root.appendingPathComponent(path), path: path) }
+    /// The note at exactly `path`: a Mac's disk also answers to the name a
+    /// note had before its capitals changed.
+    private func file(at path: String) -> File? {
+        let url = root.appendingPathComponent(path)
+        guard (try? url.resourceValues(forKeys: [.nameKey]))?.name?.precomposedStringWithCanonicalMapping == (path as NSString).lastPathComponent else { return nil }
+        return Self.file(url, path: path)
+    }
 
     private static func file(_ url: URL, path: String) -> File? {
         guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }
@@ -467,34 +478,31 @@ final class VaultIndex: @unchecked Sendable {
 
     // MARK: Asking
 
-    /// Rows of the index once it is current; none when it cannot be read.
+    /// Rows of the index once it is current. Throws when it cannot be read,
+    /// which says nothing about the vault.
+    func current<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) throws -> [T] {
+        try repairing {
+            try settle()
+            return try connection(\.reader).rows(sql, values, read)
+        }
+    }
+
+    /// `current`, for what may go without: none when it cannot be read.
     func rows<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
-        settle()
-        return ask(\.reader, sql, values, read)
+        (try? current(sql, values, read)) ?? []
     }
 
     /// Rows as the index stands, without waiting for writes under way: for
     /// the main thread.
     func rowsNow<T>(_ sql: String, _ values: [SQLite.Value] = [], _ read: (SQLite.Row) -> T) -> [T] {
-        ask(\.glancer, sql, values, read)
+        (try? connection(\.glancer).rows(sql, values, read)) ?? []
     }
 
-    private func ask<T>(_ which: WritableKeyPath<State, SQLite?>, _ sql: String, _ values: [SQLite.Value], _ read: (SQLite.Row) -> T) -> [T] {
-        do {
-            return try connection(which)?.rows(sql, values, read) ?? []
-        } catch {
-            repair(after: error)
-            print("[kore-native] index_query_failed \(error)")
-            return []
-        }
-    }
-
-    /// A damaged file is made again in the background.
-    private func repair(after error: Error) {
-        guard (error as? SQLite.Failure)?.isDamage == true else { return }
-        queue.async {
-            self.startOver()
-            self.catchUp()
+    /// `ask`, once more on a file made again when the first was damaged.
+    private func repairing<T>(_ ask: () throws -> T) throws -> T {
+        do { return try ask() } catch let error as SQLite.Failure where error.isDamage {
+            queue.sync { startOver() }
+            return try ask()
         }
     }
 
@@ -502,19 +510,18 @@ final class VaultIndex: @unchecked Sendable {
     /// and nothing else. Nil when it was stopped. While many notes are being
     /// read it answers from those saved so far, newest first.
     func search<T>(_ ask: (SQLite) throws -> T) throws -> T? {
-        if !state.withLockUnchecked({ $0.isReading }) { settle() }
-        guard let searcher = try connection(\.searcher) else { throw Unreadable() }
-        do { return try ask(searcher) } catch {
-            if (error as? SQLite.Failure)?.wasInterrupted == true { return nil }
-            repair(after: error)
-            throw error
-        }
+        do {
+            return try repairing {
+                if !state.withLockUnchecked({ $0.isReading }) { try settle() }
+                return try ask(connection(\.searcher))
+            }
+        } catch let error as SQLite.Failure where error.wasInterrupted { return nil }
     }
 
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 
-    private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite? {
-        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite {
+        guard FileManager.default.fileExists(atPath: file.path) else { throw Unreadable() }
         return try state.withLockUnchecked { state in
             if let open = state[keyPath: which] { return open }
             let db = try SQLite(file, readOnly: true)

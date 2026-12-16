@@ -517,6 +517,8 @@ private struct Reader {
             while Self.isBlank(next) { pos += 1 }
             if !atEnd, !isLineEnd(pos), pos - start <= parent { throw Invalid() }
         }
+        // A backslash at the very end is followed by no line at all.
+        guard breaks > 0 else { throw Invalid() }
         return breaks == 1 ? [32] : [UInt16](repeating: 10, count: breaks - 1)
     }
 

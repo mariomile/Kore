@@ -103,7 +103,10 @@ struct VaultTools: Sendable {
     // MARK: Reading
 
     func search(_ query: String, limit: Int) -> Output {
-        let found = vault.search(query, limit: limit * 2).filter(visible).prefix(limit)
+        // Asked by its links, a private note would tell what it names.
+        let filters = ParsedSearchQuery.parse(query).filters
+        let isPrivate = [filters.linkedFrom, filters.linksTo].contains { $0.flatMap { vault.resolve(link: $0) }.map(hidden) == true }
+        let found = isPrivate ? [] : vault.search(query, limit: limit * 2).filter(visible).prefix(limit)
         let lines = found.map { "- \($0.displayTitle) (path: \($0.path))\($0.preview.isEmpty ? "" : ": " + $0.preview)" }
         let text = lines.isEmpty ? "No notes match \"\(query)\"." : lines.joined(separator: "\n")
         return Output(text: text, activity: ToolActivity(tool: "search_notes", summary: "Searched for \u{201C}\(query)\u{201D}", paths: found.map(\.path)))

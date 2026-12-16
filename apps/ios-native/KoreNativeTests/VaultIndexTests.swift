@@ -303,8 +303,56 @@ final class VaultIndexTests: XCTestCase {
         try handle.write(contentsOf: Data(repeating: 0xA5, count: Int(size) - 4096))
         try handle.close()
         let index = VaultIndex(root: root, file: file)
-        _ = titles(index)
         XCTAssertEqual(titles(index), 50)
+    }
+
+    /// An index that cannot be made says so: "no tasks" would drop every reminder.
+    func testAnIndexThatFailsIsNotAnEmptyVault() throws {
+        try put("a.md", "- [ ] Call Ada\n")
+        try put("taken", "a file where the index wants its folder")
+        let index = VaultIndex(root: root, file: root.appendingPathComponent("taken/index.sqlite"))
+        XCTAssertThrowsError(try index.current("SELECT 1 FROM tasks", [], { _ in }))
+    }
+
+    /// `"foo\` with nothing after it: the note is listed, not the end of the app.
+    func testAnUnclosedQuoteInThePropertiesIsAMistake() throws {
+        try put("a.md", "---\ntitle: \"foo\\\n---\nBody\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+    }
+
+    /// Settings that cannot be read now are not settings that say nothing.
+    func testSettingsThatCannotBeReadAreLeftAlone() throws {
+        for day in ["2026-01-05", "2026-01-06"] { try put("Log/\(day).md", "# Day\n") }
+        let settings = root.appendingPathComponent(".kore.json"), standIn = root.appendingPathComponent("..kore.json.icloud")
+        try Data().write(to: standIn)
+        _ = vault.listNotes()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: settings.path))
+        try FileManager.default.removeItem(at: standIn)
+        _ = vault.listNotes()
+        XCTAssertTrue(try String(contentsOf: settings, encoding: .utf8).contains("Log"), "found once it can be")
+    }
+
+    func testADateThatIsNoneIsNoDay() throws {
+        for folder in ["A", "B"] { try put("\(folder)/0000-00-10 Monday.md", "# No day\n") }
+        XCTAssertEqual(vault.listNotes().count, 2)
+    }
+
+    /// A Mac's disk finds the note by its old name too; the index has one.
+    func testANameThatOnlyChangesItsCapitals() throws {
+        try put("Plan.md", "zebra #work\n")
+        _ = vault.listNotes()
+        _ = try vault.rename("Plan.md", to: "plan")
+        XCTAssertEqual(vault.search("zebra").map(\.path), ["plan.md"])
+        XCTAssertEqual(vault.tags().map(\.count), [1])
+    }
+
+    /// A cloud model cannot ask what a private note names.
+    func testAPrivateNotesLinksStayPrivate() throws {
+        try put("Secret.md", "---\nprivate: true\n---\n[[Ada]]\n")
+        try put("Ada.md", "# Ada\n")
+        let query = "linked-from:Secret"
+        XCTAssertEqual(VaultTools(vault: vault, allowPrivate: true).search(query, limit: 5).activity.paths, ["Ada.md"])
+        XCTAssertEqual(VaultTools(vault: vault, allowPrivate: false).search(query, limit: 5).activity.paths, [])
     }
 
     /// The first build and one note's update on a big vault (`KORE_PERF_VAULT`).

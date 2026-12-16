@@ -62,8 +62,8 @@ struct DailyLayout: Sendable {
     /// vault with a setup, or without two dated notes, keeps `load`'s answer.
     static func load(root: URL, files paths: [String]) -> DailyLayout {
         let current = load(root: root)
-        guard current.source == .kore, var file = try? vaultFile(root), file[vaultKey] == nil || !isStored(file[vaultKey]),
-              let found = infer(paths), found.folder != current.folder || found.format != current.format else { return current }
+        guard current.source == .kore, let found = infer(paths), found.folder != current.folder || found.format != current.format,
+              var file = try? vaultFile(root), !isStored(file[vaultKey]) else { return current }
         file[vaultKey] = ["folder": found.folder, "format": found.format, "detected": true] as [String: Any]
         do {
             try write(file, root: root)
@@ -138,10 +138,13 @@ struct DailyLayout: Sendable {
 
     private static func url(_ root: URL) -> URL { root.appendingPathComponent(".kore.json") }
 
-    /// The vault settings file as a dictionary; a missing file is an empty one,
-    /// and one that is not a JSON object throws so nothing writes over it.
+    /// The vault settings file as a dictionary; a missing file is an empty one.
+    /// One that cannot be read now (still in iCloud, where a stand-in holds its
+    /// place) or is not a JSON object throws, so nothing writes over it.
     private static func vaultFile(_ root: URL) throws -> [String: Any] {
-        guard let data = try? Data(contentsOf: url(root)) else { return [:] }
+        let data: Data
+        do { data = try Data(contentsOf: url(root)) } catch CocoaError.fileReadNoSuchFile
+            where !FileManager.default.fileExists(atPath: root.appendingPathComponent("..kore.json.icloud").path) { return [:] }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: ".kore.json is not valid JSON; fix or delete it"])
         }
@@ -202,7 +205,7 @@ struct DailyLayout: Sendable {
             }
             group += 1
         }
-        guard self.path(year: year, month: month, day: day).utf8.elementsEqual(path.utf8) else { return nil }
+        guard (1...12).contains(month), self.path(year: year, month: month, day: day).utf8.elementsEqual(path.utf8) else { return nil }
         return String(format: "%04d-%02d-%02d", year, month, day)
     }
 

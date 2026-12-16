@@ -632,6 +632,7 @@ struct PropertyValue: View {
                         let color = OptionColor.of(item, colors: field.colors)
                         Text(item)
                             .font(.inter(13, .medium))
+                            .lineLimit(1)
                             .foregroundStyle(Color(token: Tokens.optionInk(color)))
                             .padding(.horizontal, Tokens.space2)
                             .frame(minHeight: 24)
@@ -716,6 +717,8 @@ private struct RenameProperty: ViewModifier {
 }
 
 /// Lays its children out in rows, wrapping to the next row when one is full.
+/// A child wider than a whole row gets the row's width and cuts itself short:
+/// the layout is never wider than it was offered.
 struct FlowLayout: Layout {
     var spacing: CGFloat
 
@@ -730,8 +733,7 @@ struct FlowLayout: Layout {
         var y = bounds.minY
         for row in rows(width: bounds.width, subviews: subviews) {
             var x = bounds.minX
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
+            for (index, size) in row.items {
                 subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -739,21 +741,20 @@ struct FlowLayout: Layout {
         }
     }
 
-    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+    private struct Row { var items: [(index: Int, size: CGSize)] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
 
     private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = [Row()]
+        var rows: [Row] = []
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
-            let needed = rows[rows.count - 1].items.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
-            if needed > width, !rows[rows.count - 1].items.isEmpty {
-                rows.append(Row())
+            var size = subview.sizeThatFits(.unspecified)
+            if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if let last = rows.last, last.width + spacing + size.width <= width {
+                rows[rows.count - 1].width += spacing + size.width
+            } else {
+                rows.append(Row(width: size.width))
             }
-            var row = rows[rows.count - 1]
-            row.width = row.items.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.items.append(index)
-            rows[rows.count - 1] = row
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+            rows[rows.count - 1].items.append((index, size))
         }
         return rows
     }

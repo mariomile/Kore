@@ -58,4 +58,52 @@ final class PropertiesFoldTests: XCTestCase {
         p(0.6)
         shot("v323-title-chevron-folded")
     }
+
+    /// A value wider than the screen is cut short in its row: the icons keep
+    /// the title's edge and nothing runs off the right.
+    func testWideValuesStayOnThePage() throws {
+        let vault = (env["KORE_VAULT"] ?? "/nonexistent") + "-wide"
+        try? FileManager.default.removeItem(atPath: vault)
+        try FileManager.default.createDirectory(atPath: vault + "/tags", withIntermediateDirectories: true)
+        let fields = """
+        agent: grok-bot
+        date: 2026-12-16
+        started: 2026-12-16T08:32:41Z
+        ended: 2026-12-16T08:33:02Z
+        duration_min: 0
+        by: user
+        touched: "[[Casa Roma]]"
+        description: \(String(repeating: "A long account of what the agent did. ", count: 8))
+        runs: ["2026-12-16T08:32:41Z grok-bot append_to_note Notes/Home/Casa Roma.md with three new lines", short, second]
+        """
+        try "---\ntype: episode\n\(fields)\n---\n# Loose\n\nText.\n".write(toFile: vault + "/Loose.md", atomically: true, encoding: .utf8)
+        try "---\ntags: [episode]\n\(fields)\n---\n# Typed\n\nText.\n".write(toFile: vault + "/Typed.md", atomically: true, encoding: .utf8)
+        try "---\nkore: tag\nproperties:\n  - name: Runs\n    key: runs\n    type: multiselect\n---\n# Episode\n".write(toFile: vault + "/tags/episode.md", atomically: true, encoding: .utf8)
+
+        continueAfterFailure = true
+        for note in ["Loose", "Typed"] {
+            app.terminate()
+            app.launchArguments[1] = vault
+            app.launch()
+            _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+            app.open(URL(string: "korenative://open?path=\(note).md")!)
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+            if allow.waitForExistence(timeout: 2) { allow.tap() }
+            let summary = app.buttons["properties-summary"].firstMatch
+            if note == "Typed" {
+                XCTAssertTrue(summary.waitForExistence(timeout: 6))
+                shot("v325-properties-wide-folded")
+                summary.tap()
+            }
+            let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'runs, '")).firstMatch
+            XCTAssertTrue(runs.waitForExistence(timeout: 6), note)
+            p(0.6)
+            shot("v325-properties-wide-\(note.lowercased())")
+            let screen = app.frame
+            for row in app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'runs' OR label BEGINSWITH 'description' OR label BEGINSWITH 'agent'")).allElementsBoundByIndex {
+                XCTAssertGreaterThanOrEqual(row.frame.minX, 16, "\(note): \(row.label.prefix(30))")
+                XCTAssertLessThanOrEqual(row.frame.maxX, screen.maxX - 16, "\(note): \(row.label.prefix(30))")
+            }
+        }
+    }
 }

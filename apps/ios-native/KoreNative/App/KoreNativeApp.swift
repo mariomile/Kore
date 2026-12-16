@@ -467,6 +467,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.editorTabActive, tab == item && scenePhase != .background)
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)
@@ -480,6 +481,7 @@ struct KoreNativeApp: App {
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
+            .environment(\.editorTabActive, tab == .all && scenePhase != .background)
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
             .accessibilityHidden(tab != .all)

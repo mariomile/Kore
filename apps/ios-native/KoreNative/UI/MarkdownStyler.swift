@@ -205,6 +205,55 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         ]
     }
 
+    // MARK: The text's shape
+
+    /// The text's lines that shape others, and its sections: read once for a
+    /// text, however many passes style it.
+    private var scanned: NoteScan?
+    private var sectioned: (title: NSRange?, sections: [HeadingFolds.Section])?
+
+    private func scan(_ text: NSString) -> NoteScan {
+        if let scanned { return scanned }
+        let scan = NoteScan(text)
+        scanned = scan
+        return scan
+    }
+
+    func sections(_ text: NSString) -> [HeadingFolds.Section] {
+        let title = titleLineRange(in: text)
+        if let sectioned, sectioned.title == title { return sectioned.sections }
+        let sections = HeadingFolds.sections(text, title: title, scan: scan(text))
+        sectioned = (title, sections)
+        return sections
+    }
+
+    // MARK: Slices
+
+    /// The stretch of the note on screen, with some room around it. A page
+    /// that fills in over a few frames sets this: a restyle of the whole
+    /// note then styles that stretch at once and leaves the rest `pending`.
+    /// Nil styles everything at once (a short snippet, a version to read).
+    var shown: (() -> NSRange)?
+    /// What still wears an older style, or none: never on screen.
+    private(set) var pending = IndexSet()
+    /// The characters of `range` changed, `delta` more than before.
+    var onEdited: ((_ range: NSRange, _ delta: Int) -> Void)?
+    /// `range` has its style.
+    var onStyled: ((_ range: NSRange) -> Void)?
+
+    /// Styles what is pending in `range`, out to whole paragraphs and cards.
+    func style(_ storage: NSTextStorage, pendingIn range: Range<Int>) {
+        let waiting = pending.intersection(IndexSet(integersIn: range))
+        guard let last = waiting.last else { return }
+        let text = storage.string as NSString
+        guard last < text.length else { pending = []; return }
+        storage.beginEditing()
+        for run in waiting.rangeView where pending.contains(run.lowerBound) || pending.contains(run.upperBound - 1) {
+            styleRange(storage, in: blocks.whole(text.paragraphRange(for: NSRange(run))))
+        }
+        storage.endEditing()
+    }
+
     // MARK: Entry points
 
     /// When the last edit of characters reached the text: the
@@ -214,7 +263,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private(set) var editStarted: UInt64 = 0
 
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
-        if editedMask.contains(.editedCharacters) { editStarted = DispatchTime.now().uptimeNanoseconds }
+        guard editedMask.contains(.editedCharacters) else { return }
+        editStarted = DispatchTime.now().uptimeNanoseconds
+        scanned = nil
+        sectioned = nil
     }
 
     func textStorage(
@@ -224,6 +276,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
+        onEdited?(editedRange, delta)
+        if !pending.isEmpty {
+            let replaced = editedRange.length - delta
+            pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
+            pending.shift(startingAt: editedRange.location + replaced, by: delta)
+        }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing { needsRestyleAfterComposing = true; blocks.shift(at: editedRange.location, by: delta); return }
         if needsRestyleAfterComposing { needsRestyleAfterComposing = false; needsFullRestyle = true }
@@ -246,9 +304,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if old >= editedRange.location + replaced { caret = old + delta }
             else if old > editedRange.location { caret = NSMaxRange(editedRange) }
         }
-        if needsFullRestyle || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
-            restyleAll(textStorage)
+            restyleAll(textStorage, edited: editedRange)
         } else {
             blocks.shift(at: editedRange.location, by: delta)
             // A card's lines draw as one piece: an edit in it restyles it
@@ -265,19 +323,26 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    func restyleAll(_ storage: NSTextStorage) {
-        let text = storage.string as NSString
-        blocks = Self.blockRanges(text)
-        // A note with no list item has no lazy continuation lines: the walk
-        // up from every line to look for one is skipped.
-        noListItems = Self.listItemLine.firstMatch(in: storage.string, range: NSRange(location: 0, length: text.length)) == nil
-        defer { noListItems = false }
-        style(storage, in: NSRange(location: 0, length: text.length))
-    }
+    /// About a screen and a half of text: what one frame's slice styles.
+    static let slice = 2000
 
-    /// Set for a whole-note pass over a note without list items.
-    private var noListItems = false
-    private static let listItemLine = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([-*+]|\d+[.)]) "#)
+    /// Restyles the whole note: all of it now, or (`shown`) the text on
+    /// screen and around the edit now and the rest over the next frames.
+    func restyleAll(_ storage: NSTextStorage, edited: NSRange? = nil) {
+        let text = storage.string as NSString
+        let all = NSRange(location: 0, length: text.length)
+        scanned = nil
+        sectioned = nil
+        blocks = Self.blockRanges(text, scan: scan(text))
+        pending = []
+        guard let shown, all.length > 0 else { style(storage, in: all); return }
+        pending = IndexSet(integersIn: 0..<all.length)
+        // An edit as long as a page (a paste) is only styled where it shows.
+        for part in [shown(), edited.flatMap { $0.length > Self.slice ? nil : $0 }].compactMap({ $0 }) {
+            let inside = NSRange(location: min(part.location, all.length), length: min(part.length, all.length - min(part.location, all.length)))
+            style(storage, in: blocks.whole(text.paragraphRange(for: inside)))
+        }
+    }
 
     /// Composing ended (the words were committed, or dictation stopped):
     /// what arrived meanwhile is styled now.
@@ -297,7 +362,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.beginEditing()
         // A folded section opens and closes whole: the caret going in or out
         // of it restyles every line under its heading, not just the caret's.
-        let foldedSections = folded.isEmpty && !foldableCallout(text) ? [] : HeadingFolds.sections(text, title: titleLineRange(in: text)).filter { $0.isFolded(folded) }
+        let foldedSections = folded.isEmpty && !scan(text).hasCallout ? [] : sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
             for section in foldedSections where NSLocationInRange(offset, section.body) {
@@ -377,7 +442,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
         zoom = range
         storage.beginEditing()
-        restyleAll(storage)
+        // Zoom moves the viewport immediately. Collapse or restore every
+        // paragraph before the scroll position is resolved.
+        pending = []
+        style(storage, in: NSRange(location: 0, length: storage.length))
         storage.endEditing()
     }
 
@@ -387,16 +455,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     // MARK: Paragraphs
-
-    /// A heading line inside `range`: its fold chevron shows, which needs
-    /// the note's sections. Anything else skips that walk over the whole
-    /// note (a `#tag` near the edit used to start it on every key).
-    /// A callout with a fold marker somewhere in the note: its body may be
-    /// folded, so the pass needs the sections. A cheap scan for `[!` first.
-    private func foldableCallout(_ text: NSString) -> Bool {
-        // One pass for a callout head at all; most notes have none.
-        text.range(of: "[!").location != NSNotFound && !HeadingFolds.callouts(text).isEmpty
-    }
 
     /// Keywords, strings, comments and numbers in a fenced code line, by the
     /// language its opener names (Tauri colours code blocks the same way).
@@ -419,31 +477,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    private func headingIn(_ text: NSString, _ range: NSRange) -> Bool {
-        guard !plainHeadings, text.length > 0 else { return false }
-        var location = range.location
-        while location < NSMaxRange(range), location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            if text.character(at: line.location) == 35 /* # */ {
-                let raw = text.substring(with: line)
-                let hashes = raw.prefix { $0 == "#" }.count
-                if (1...6).contains(hashes), raw.dropFirst(hashes).first == " " { return true }
-            }
-            location = NSMaxRange(line)
-        }
-        return false
-    }
-
     private func style(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         guard text.length > 0, range.length > 0 else { return }
         guard hidesTagMembership else { membership = []; styleRange(storage, in: range); return }
+        let previous = membership
         let candidates = membershipCandidates(text)
         membership = candidates.filter { Self.isTagOnly(text.substring(with: $0)) }
         styleRange(storage, in: range)
-        // An edit can make a paragraph the first or last one, or stop it
-        // being so: those two are always looked at again.
-        for extra in candidates where NSIntersectionRange(extra, range).length == 0 { styleRange(storage, in: extra) }
+        // TextKit invalidates the span between attribute edits. Rewriting
+        // an unchanged lead paragraph on an append moves the whole viewport.
+        for extra in candidates where NSIntersectionRange(extra, range).length == 0
+            && membership.contains(extra) != previous.contains(extra) {
+            styleRange(storage, in: extra)
+        }
     }
 
     private func styleRange(_ storage: NSTextStorage, in range: NSRange) {
@@ -452,12 +499,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         walks = LazyWalks()
         defer { walks = nil }
         storage.setAttributes(baseAttributes, range: range)
-        // Sections cost a pass over the note: only when a heading is in
-        // reach or something is folded.
-        let sections = folded.isEmpty && !headingIn(text, range) && !foldableCallout(text) ? [] : HeadingFolds.sections(text, title: titleLineRange(in: text))
+        pending.remove(integersIn: range.location..<NSMaxRange(range))
+        onStyled?(range)
+        let sections = sections(text)
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
+        var table = EditorSyntax.TableLayout()
         var location = range.location
         let end = NSMaxRange(range)
         while location < end {
@@ -497,7 +545,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if let section {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
                 }
-            } else if let table = EditorSyntax.table(text, line) {
+            } else if table.advance(text, line, active: active, width: contentWidth, pad: Tokens.space3, measure: Self.cellWidth) {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if content.length == 0 {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
@@ -669,7 +717,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// (pipes hidden, each cell padded to its column's width), the header
     /// row semibold, the `|---|` row folded away. On the caret's line the
     /// row shows its Markdown; a table wider than the page keeps its pipes.
-    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, active: Bool) {
         // Tauri's table: full width, a 1pt grid, each cell padded.
         let pad = Tokens.space3
         let p = NSMutableParagraphStyle()
@@ -680,10 +728,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = pad
         p.paragraphSpacing = pad
         if table.row == 0 { p.paragraphSpacingBefore += Tokens.space2 }
-        if table.row == table.rows.count - 1 { p.paragraphSpacing += Tokens.space2 }
+        if table.last { p.paragraphSpacing += Tokens.space2 }
         s.addAttribute(.paragraphStyle, value: p, range: line)
         let part = { (columns: [CGFloat]) in
-            CardPart(first: table.row == 0, last: table.row == table.rows.count - 1, grid: true, columns: columns)
+            CardPart(first: table.row == 0, last: table.last, grid: true, columns: columns)
         }
         s.addAttribute(.koreCard, value: part([]), range: line)
         let lineText = text.substring(with: content)
@@ -703,23 +751,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
         guard !active else { muted(); return }
 
-        // Every column as wide as its widest cell, the room left shared out
-        // in proportion, so the grid spans the page as Tauri's does.
-        var widths: [CGFloat] = []
-        for (index, row) in table.rows.enumerated() where index != 1 {
-            let rowText = text.substring(with: row).trimmingCharacters(in: .newlines)
-            for (column, cell) in EditorSyntax.tableCells(rowText).cells.enumerated() {
-                let width = Self.cellWidth((rowText as NSString).substring(with: cell), header: index == 0)
-                if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
-            }
-        }
-        let natural = widths.reduce(0, +)
-        let room = contentWidth - 2 * pad * CGFloat(widths.count)
-        guard natural > 0, natural <= room else { muted(); return }
-        widths = widths.map { $0 + (room - natural) * $0 / natural }
-        var edges: [CGFloat] = [0]
-        for width in widths { edges.append(edges[edges.count - 1] + width + 2 * pad) }
-        s.addAttribute(.koreCard, value: part(edges), range: line)
+        guard !table.edges.isEmpty else { muted(); return }
+        s.addAttribute(.koreCard, value: part(table.edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -733,8 +766,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < widths.count else { continue }
-            let room = widths[column] - Self.cellWidth(raw, header: table.row == 0) + 2 * pad
+            guard column < cells.count - 1, column < table.cellWidths.count else { continue }
+            let room = table.widths[column] - table.cellWidths[column] + 2 * pad
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
@@ -773,12 +806,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // Indented too: Obsidian clippings nest quotes inside list items.
     private static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
 
+    /// Anything but blank.
+    private static let ink = CharacterSet.whitespacesAndNewlines.inverted
+
     /// The note's `#` title line: its first line after the frontmatter, when
     /// that line is a level 1 heading (or a bare `#` being typed).
     func titleLineRange(in text: NSString) -> NSRange? {
         let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
         guard start <= text.length else { return nil }
-        let first = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: NSRange(location: start, length: text.length - start))
+        let first = text.rangeOfCharacter(from: Self.ink, options: [], range: NSRange(location: start, length: text.length - start))
         guard first.location != NSNotFound else { return nil }
         let line = text.lineRange(for: NSRange(location: first.location, length: 0))
         let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -792,8 +828,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Only blank text above it: the first character that is not one
         // decides, without copying everything above each heading (an H1
         // deep in a 300 KB note copied the whole note above it).
-        let blank = CharacterSet.whitespacesAndNewlines.inverted
-        let found = text.rangeOfCharacter(from: blank, options: [], range: NSRange(location: start, length: line.location - start))
+        let found = text.rangeOfCharacter(from: Self.ink, options: [], range: NSRange(location: start, length: line.location - start))
         return found.location == NSNotFound
     }
 
@@ -936,7 +971,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A line right under a list item, with no blank line between, is
         // that item's lazy continuation (CommonMark): it reads inside the
         // item, at its text column, as in Tauri.
-        if !noListItems, let depth = Self.lazyDepth(text, line, walks: walks) {
+        if scan(text).hasListItem, let depth = Self.lazyDepth(text, line, walks: walks) {
             s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line, walks: walks)), range: line)
         }
         styleInline(s, lineText, line, active: active)
@@ -1531,6 +1566,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         var fences: [NSRange]
         var widgets: [Widget]
 
+        /// `range` grown to the whole of every card it touches (a diagram,
+        /// an embed, a page): one is drawn from all of its lines.
+        func whole(_ range: NSRange) -> NSRange {
+            widgets.map(\.range).filter { NSIntersectionRange($0, range).length > 0 }.reduce(range) { NSUnionRange($0, $1) }
+        }
+
         /// `r` after an edit of `delta` characters at `location`.
         static func moved(_ r: NSRange, at location: Int, by delta: Int) -> NSRange {
             if delta == 0 { return r }
@@ -1551,16 +1592,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    private static func blockRanges(_ text: NSString) -> Blocks {
+    private static func blockRanges(_ text: NSString, scan: NoteScan) -> Blocks {
         var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
-        var location = 0
         var fenceStart: Int?
-        var lineIndex = 0
         var inFrontmatter = false
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
+        for line in scan.lines {
             let content = text.substring(with: trimmedLine(text, line))
-            if lineIndex == 0, content == "---" {
+            if line.location == 0, content == "---" {
                 inFrontmatter = true
             } else if inFrontmatter, content == "---" {
                 blocks.frontmatter = NSRange(location: 0, length: NSMaxRange(line))
@@ -1577,8 +1615,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else if !inFrontmatter, fenceStart == nil, let id = EmbedSyntax.pageId(content), !id.isEmpty {
                 blocks.widgets.append(Widget(range: pageRange(text, from: line), kind: .page))
             }
-            location = NSMaxRange(line)
-            lineIndex += 1
         }
         if let start = fenceStart { blocks.fences.append(NSRange(location: start, length: text.length - start)) }
         return blocks

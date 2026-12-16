@@ -20,6 +20,7 @@ final class SavedPostTests: XCTestCase {
         // Found now that they are in the vault.
         NotificationCenter.default.post(name: AttachmentNames.built, object: nil)
         EditorHarness.spin(0.1)
+        h.view.fill?.styleAll()
         h.view.layoutIfNeeded()
         h.view.textLayoutManager!.ensureLayout(for: h.view.textLayoutManager!.documentRange)
         return h

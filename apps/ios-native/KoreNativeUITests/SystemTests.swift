@@ -117,7 +117,10 @@ final class SystemTests: XCTestCase {
         photos.buttons["share-where-note"].tap()
         shot("share-pick-note")
         photos.buttons["share-where-new"].tap()
-        shot("share-new-note")
+        XCTAssertTrue(photos.buttons["folder-done"].waitForExistence(timeout: 5), "the folder page")
+        shot("share-folder")
+        photos.buttons["folder-done"].tap()
+        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 5))
         photos.buttons["share-save"].tap()
         Thread.sleep(forTimeInterval: 2)
     }

@@ -125,6 +125,11 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            LinkContent.swift,
+            ArticleText.swift,
+            SourceNote.swift,
+            ShareLook.swift,
+            FolderTree.swift,
             NoteFieldModel.swift,
             BaseFile.swift,
             BaseExpression.swift,
@@ -193,6 +198,8 @@ targets:
             IsoWeek.swift,
             Perf.swift,
             LinkPreviews.swift,
+            LinkContent.swift,
+            ArticleText.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,
             BaseFile.swift,
@@ -204,6 +211,13 @@ targets:
       - KoreNative/UI/Appearance.swift
       - KoreNative/Design/KoreTokens.gen.swift
       - KoreNative/UI/Icons.swift
+      # The folder pages, the same as New note's in the app, and their parts.
+      - KoreNative/Design/KoreComponents.swift
+      - KoreNative/UI/Haptics.swift
+      - KoreNative/UI/PressScaleStyle.swift
+      - KoreNative/UI/SearchPill.swift
+      - KoreNative/UI/WhereRow.swift
+      - KoreNative/UI/FolderPages.swift
       - KoreNative/Resources/Fonts
       - KoreNative/Resources/Icons.xcassets
     settings:

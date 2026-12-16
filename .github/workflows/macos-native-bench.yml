@@ -95,7 +95,11 @@ jobs:
           wait || true
           cat bench.log
           if [ -f sample.txt ]; then
-            echo "SAMPLE-TOP-BEGIN"; sed -n '/Sort by top of stack/,/Binary Images/p' sample.txt | head -80; echo "SAMPLE-TOP-END"
+            # The main thread's call tree, branches of 20+ samples (1 ms each).
+            echo "SAMPLE-MAIN-BEGIN"
+            awk '/com.apple.main-thread/{f=1; print; next} f && /^    [0-9]+ Thread_/{f=0} f' sample.txt \
+              | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { if ($i + 0 >= 20) print; break } }' | cut -c1-220 | head -400
+            echo "SAMPLE-MAIN-END"
           fi
           echo "NATIVE-PERF-BEGIN"; cat native-perf.json; echo "NATIVE-PERF-END"
       - name: Frame budgets (key actions, longest main-thread turn)

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-16 — 0.227.0
+
+- Shipped #1026 Worker 0.9.2 carries the fail-closed privacy check to installed Workers.
+
 ## 2026-12-16 — 0.226.0
 
 - Shipped #1024 Kore Cloud holds paged incoming deletions until a wipe is ruled out; private survives broken frontmatter.

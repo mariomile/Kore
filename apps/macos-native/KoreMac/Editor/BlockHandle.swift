@@ -324,6 +324,12 @@ extension EditorSession {
                 self.zoom(into: range)
             })
         }
+        if styler.fences.allSatisfy({ !NSLocationInRange(line.location, $0) }) {
+            menu.addItem(BlockMenuItem("Copy link to line", icon: "Link") { [weak self] in
+                self?.textView?.hideGrip()
+                self?.copyLinkToLine(line)
+            })
+        }
         menu.addItem(BlockMenuItem("Duplicate", icon: "Copy") { [weak self] in
             self?.onBlock(line) { view, text in
                 let copy = BlockLines.duplicate(block, in: text)

@@ -228,6 +228,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
     var zoomScroll: CGFloat?
+    /// The caret is put after a hidden `^id` on purpose (Return at its line's end).
+    var idStepOff = false
     /// Where the block a grip drags lands, while it drags.
     var dropTarget: Int?
 
@@ -251,8 +253,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         // The rail's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
-            guard let offset = note.userInfo?["offset"] as? Int else { return }
-            MainActor.assumeIsolated { self?.reveal(offset) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let fragment = note.userInfo?["fragment"] as? String {
+                    // This editor has the note open already: the link lands here.
+                    _ = MacSession.current?.takeLinkFragment(for: self.path)
+                    self.land(on: fragment)
+                } else if let offset = note.userInfo?["offset"] as? Int {
+                    self.reveal(offset)
+                }
+            }
         }
         focusWatch = NotificationCenter.default.addObserver(forName: .koreFocusMode, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.textView?.updateFocusVeil() }
@@ -285,7 +295,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
-    private func reveal(_ offset: Int) {
+    func reveal(_ offset: Int) {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
@@ -327,6 +337,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
         refreshInk()
+        if !embedded, let fragment = MacSession.current?.takeLinkFragment(for: path) {
+            // After the first layout, so the line has a place to scroll to.
+            DispatchQueue.main.async { [weak self] in self?.land(on: fragment) }
+        }
     }
 
     private func set(_ text: String) {
@@ -397,6 +411,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
+        if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
+           let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
+           tail.location == textView.selectedRange().location {
+            idStepOff = true
+            textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0))
+            idStepOff = false
+        }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
             zoom(in: false)
@@ -406,7 +428,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        clampToZoom(new)
+        stepAroundId(from: old, to: clampToZoom(new))
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {

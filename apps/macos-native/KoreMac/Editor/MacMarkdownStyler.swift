@@ -460,6 +460,44 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return ceil((shown as NSString).size(withAttributes: [.font: font, .kern: MacTokens.trackingSnug * Self.bodySize]).width)
     }
 
+    private static func isFenceLine(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
+    }
+
+    /// One line of a code block's card: `padding: 0.75em 1em`, monospaced
+    /// at 0.9em, the fences out of sight unless the caret is in the block
+    /// (or it has no code yet).
+    private func styleCodeLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, raw: String, fence: NSRange) {
+        let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
+        let end = text.lineRange(for: NSRange(location: max(fence.location, NSMaxRange(fence) - 1), length: 0))
+        let closer = end.location != opener.location && Self.isFenceLine(text.substring(with: end)) ? end : nil
+        let bodyEnd = closer?.location ?? NSMaxRange(fence)
+        // The caret anywhere from the opener to the closer's last character.
+        let stop = NSMaxRange(Self.trimmingNewline(end, text))
+        let editing = caret.map { $0 >= fence.location && $0 <= stop } ?? false
+        let showsFences = editing || bodyEnd <= NSMaxRange(opener)
+        let isFence = line.location == opener.location || line.location == closer?.location
+        if isFence, !showsFences {
+            var hide = Self.hidden
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+            hide[.paragraphStyle] = p
+            s.addAttributes(hide, range: line)
+            return
+        }
+        let first = line.location == (showsFences ? opener.location : NSMaxRange(opener))
+        let last = showsFences && closer != nil ? line.location == closer?.location : NSMaxRange(line) >= bodyEnd
+        let inset = MacBlock.padding
+        let style = paragraph(head: inset, before: first ? MacBlock.outer + MacBlock.codeInner : 0,
+                              after: last ? MacBlock.outer + MacBlock.codeInner : 0, spacing: 5).mutableCopy() as! NSMutableParagraphStyle
+        style.tailIndent = -inset
+        s.addAttributes([.font: MacTokens.mono(MacTokens.textSm), .paragraphStyle: style,
+                         .foregroundColor: MacTokens.ns(isFence ? .textMuted : .textSecondary),
+                         .macBlock: MacBlock(kind: MacBlock.code, first: first, last: last)], range: line)
+        if !isFence { colourCode(s, text, fence: fence, line: line, raw: raw) }
+    }
+
     /// Keywords, strings, comments and numbers in a code line, by the
     /// language its fence names (the shared CodeHighlight, as the iPhone).
     private func colourCode(_ s: NSTextStorage, _ text: NSString, fence: NSRange, line: NSRange, raw: String) {
@@ -633,14 +671,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Code fences: monospaced, the fence lines muted.
+        // A code block is one card (Tauri's `pre`): the code on a tinted,
+        // rounded block; its fence lines show only while the caret is in it.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
-            let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            let isFence = trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
-            s.addAttributes([.font: MacTokens.mono(MacTokens.textSm), .paragraphStyle: paragraph(after: 0, spacing: 5),
-                             .foregroundColor: MacTokens.ns(isFence ? .textMuted : .textSecondary),
-                             .backgroundColor: MacTokens.chipNS], range: line)
-            if !isFence { colourCode(s, text, fence: fence, line: line, raw: raw) }
+            styleCodeLine(s, text, line, raw: raw, fence: fence)
             return
         }
 
@@ -1077,6 +1111,9 @@ final class MacBlock: NSObject {
     static let outer: CGFloat = 6
     static let iconWidth: CGFloat = 24
     static let radius: CGFloat = 6
+    /// A code block's kind and its `padding: 0.75em` at 16 pt.
+    static let code = "code"
+    static let codeInner: CGFloat = 12
     init(kind: String, first: Bool, last: Bool) { self.kind = kind; self.first = first; self.last = last }
 
     var icon: String { Self.icon(for: kind) }

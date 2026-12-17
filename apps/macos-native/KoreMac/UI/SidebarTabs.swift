@@ -36,6 +36,8 @@ struct SidebarTabs: View {
 
     var body: some View {
         Shelf(title: "Tabs") {
+            // Tauri's list sits 8 pt under its title (mt-2).
+            Color.clear.frame(height: 7)
             ForEach(session.tabs) { tab in
                 SidebarTabRow(tab: tab, active: tab.id == session.tabs[session.active].id)
                     .transition(.opacity)
@@ -119,10 +121,10 @@ struct SidebarStripControls: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            StripButton(icon: "PanelLeft", help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
-            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", muted: true, help: "Back  ⌘[") { session.goBack() }
                 .disabled(!session.canGoBack)
-            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+            StripButton(icon: "ChevronRight", muted: true, help: "Forward  ⌘]") { session.goForward() }
                 .disabled(!session.canGoForward)
         }
     }

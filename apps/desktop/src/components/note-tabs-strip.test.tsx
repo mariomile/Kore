@@ -4,11 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { useEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
-import { setBridge, untitledNotePath, type OpenColumn, type OpenPane } from '@kore/core'
+import {
+  paneLeaves,
+  setBridge,
+  untitledNotePath,
+  type OpenSplitTab,
+  type WorkspaceTabs,
+} from '@kore/core'
 import { emitChatConversationDeleted } from '@/lib/chat-events'
 import { emitNoteMoved } from '@/lib/note-moves'
 import { OpenTabsProvider, useOpenTabs } from '@/providers/open-tabs-provider'
-import { PaneScope, PanesProvider } from '@/providers/panes-provider'
+import { PanesProvider, usePanes } from '@/providers/panes-provider'
 import { SidebarProvider } from '@/providers/sidebar-provider'
 import { tabKey } from '@/providers/open-tab'
 import { routeForPath } from '@/routing/route'
@@ -24,10 +30,9 @@ import { WorkspaceTabsStrip } from './note-tabs-strip'
  */
 
 const settingsStore = vi.hoisted(() => {
-  // Panes are keyed by graph root (the settings document is global); the
-  // mocked graph provider below serves root '/g', with the single 'main'
-  // pane this suite mounts the provider for.
-  type PanesByGraph = Record<string, OpenColumn[]>
+  // Tabs are keyed by graph root (the settings document is global); the
+  // mocked graph provider below serves root '/g'.
+  type PanesByGraph = Record<string, WorkspaceTabs>
   let state: { openTabs: PanesByGraph } = { openTabs: {} }
   const listeners = new Set<() => void>()
   return {
@@ -111,22 +116,19 @@ vi.mock('@/providers/settings-provider', async () => {
 })
 vi.mock('@/providers/workspace-layout-provider', async () => {
   const { useSyncExternalStore } = await import('react')
-  const none: OpenColumn[] = []
-  const columnsOf = (root: string | null): readonly OpenColumn[] =>
+  const none: WorkspaceTabs = { tabs: [], activeKey: null }
+  const tabsOf = (root: string | null): WorkspaceTabs =>
     root === null ? none : (settingsStore.get().openTabs[root] ?? none)
-  const updateLayout = (
-    root: string,
-    mutate: (columns: readonly OpenColumn[]) => readonly OpenColumn[],
-  ) => {
-    const current = columnsOf(root)
+  const updateLayout = (root: string, mutate: (current: WorkspaceTabs) => WorkspaceTabs) => {
+    const current = tabsOf(root)
     const next = mutate(current)
     if (next !== current) {
-      settingsStore.set({ openTabs: { ...settingsStore.get().openTabs, [root]: [...next] } })
+      settingsStore.set({ openTabs: { ...settingsStore.get().openTabs, [root]: next } })
     }
   }
   return {
     useWorkspaceLayout: (root: string | null) =>
-      useSyncExternalStore(settingsStore.subscribe, () => columnsOf(root)),
+      useSyncExternalStore(settingsStore.subscribe, () => tabsOf(root)),
     useUpdateWorkspaceLayout: () => updateLayout,
   }
 })
@@ -375,7 +377,7 @@ function GraphHarness({ shelf }: { shelf: boolean }): ReactElement {
   return (
     <RouterProvider key={root} initialRoute={{ kind: 'today' }}>
       <SidebarProvider>
-        <OpenTabsProvider paneId="main">
+        <OpenTabsProvider>
           <WorkspaceTabsStrip />
           {shelf ? <SidebarTabs context={{} as CommandContext} /> : null}
           <Probe />
@@ -503,7 +505,7 @@ describe('workspace tabs', () => {
       expect(first?.textContent ?? '').toContain('Beta Review')
     })
     // The reorder is the persisted strip order, not a render artifact.
-    const stored = settingsStore.get().openTabs['/g']?.[0]?.panes[0]?.tabs ?? []
+    const stored = settingsStore.get().openTabs['/g']?.tabs ?? []
     expect(stored[0]).toMatchObject({ kind: 'note', path: 'notes/beta.md' })
     await view.unmount()
   })
@@ -785,21 +787,13 @@ describe('workspace tabs', () => {
   it('restores persisted tabs and isolates them by graph', async () => {
     settingsStore.set({
       openTabs: {
-        '/g': [
-          {
-            id: 'main',
-            panes: [
-              {
-                id: 'main',
-                tabs: [
-                  { kind: 'surface', surface: 'daily', date: null, pinned: false },
-                  { kind: 'note', path: 'notes/alpha.md', pinned: false },
-                ],
-                activeKey: 'note:notes/alpha.md',
-              },
-            ],
-          },
-        ],
+        '/g': {
+          tabs: [
+            { kind: 'surface', surface: 'daily', date: null, pinned: false },
+            { kind: 'note', path: 'notes/alpha.md', pinned: false },
+          ],
+          activeKey: 'note:notes/alpha.md',
+        },
       },
     })
     const view = await renderTabs()
@@ -884,109 +878,90 @@ describe('tab context menu', () => {
 })
 
 /**
- * The same provider inside a two-pane workspace: writes must land in this
- * pane's slice, and emptying the strip must close the column instead of
- * falling back to Daily.
+ * The same tabs with the pane model mounted, wired as the window wires it:
+ * the owning binding is the main pane's router's, and a split is one tab.
  */
 
-const SECOND_PANE = {
-  id: 'pane-2',
-  tabs: [{ kind: 'note', path: 'notes/beta.md', pinned: false }],
-  activeKey: 'note:notes/beta.md',
-} as const satisfies OpenPane
+function SplitHarness(): ReactElement {
+  const { main } = usePanes()
+  return (
+    <RouterProvider store={main.router}>
+      <OpenTabsProvider>
+        <WorkspaceTabsStrip />
+        <Probe />
+      </OpenTabsProvider>
+    </RouterProvider>
+  )
+}
 
 function renderSplit() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <DragHarness>
-        <RouterProvider initialRoute={{ kind: 'today' }}>
-          <SidebarProvider>
-            <PanesProvider>
-              {/* The pane's own binding, the one that owns the writes: in the
-              app it always sits inside the pane's scope. */}
-              <PaneScope id="main">
-                <OpenTabsProvider paneId="main">
-                  <WorkspaceTabsStrip />
-                  <Probe />
-                </OpenTabsProvider>
-              </PaneScope>
-            </PanesProvider>
-          </SidebarProvider>
-        </RouterProvider>
+        <SidebarProvider>
+          <PanesProvider>
+            <SplitHarness />
+          </PanesProvider>
+        </SidebarProvider>
       </DragHarness>
     </QueryClientProvider>,
   )
 }
 
-function panesOf(): OpenPane[] {
-  return (settingsStore.get().openTabs['/g'] ?? []).flatMap((column) => column.panes)
+function storedTabs(): WorkspaceTabs {
+  return settingsStore.get().openTabs['/g'] ?? { tabs: [], activeKey: null }
 }
 
-describe('workspace tabs in a split', () => {
-  beforeEach(() => {
-    settingsStore.set({
-      openTabs: {
-        '/g': [
-          {
-            id: 'main',
-            panes: [
-              {
-                id: 'main',
-                tabs: [{ kind: 'surface', surface: 'daily', date: null, pinned: false }],
-                activeKey: 'surface:daily',
-              },
-            ],
-          },
-          { id: 'column-2', panes: [SECOND_PANE] },
-        ],
-      },
-    })
-  })
+function storedSplit(): OpenSplitTab | undefined {
+  return storedTabs().tabs.find((tab): tab is OpenSplitTab => tab.kind === 'split')
+}
 
-  it('writes tabs and the active key into its own pane only', async () => {
+describe('workspace tabs with splits', () => {
+  it('the tab menu opens a page to the right as a split tab', async () => {
     const view = await renderSplit()
     await view.getByTestId('open-alpha').click()
+    await expect.element(view.getByRole('tab', { name: /Alpha Plan/ })).toBeVisible()
+    await view.getByTestId('open-beta').click()
+    await expect.element(view.getByRole('tab', { name: /Beta Review/ })).toBeVisible()
+
+    // Alpha is not on screen: it joins Beta in a split, which takes its place.
+    await openTabMenu(view, /Alpha Plan/)
+    await view.getByRole('menuitem', { name: 'Open to the right' }).click()
 
     await vi.waitFor(() => {
-      const [main] = panesOf()
-      expect(main?.tabs.map((tab) => tabKey(tab))).toEqual(['surface:daily', 'note:notes/alpha.md'])
-      expect(main?.activeKey).toBe('note:notes/alpha.md')
+      const split = storedSplit()
+      expect(split).toBeDefined()
+      expect(paneLeaves(split!.tree).map((leaf) => leaf.page && tabKey(leaf.page))).toEqual([
+        'note:notes/beta.md',
+        'note:notes/alpha.md',
+      ])
+      expect(storedTabs().tabs.map((tab) => tabKey(tab))).toEqual([
+        'surface:daily',
+        `split:${split!.id}`,
+      ])
+      expect(storedTabs().activeKey).toBe(`split:${split!.id}`)
     })
-    // The other column is untouched: no tab leaks across panes.
-    expect(panesOf()[1]).toEqual(SECOND_PANE)
-    // And the strip shows this pane's tabs, not the other pane's note.
-    expect(view.getByRole('tab', { name: /Beta Review/ }).query()).toBeNull()
+    expect(routeOf(view)).toMatchObject({ kind: 'split' })
     await view.unmount()
   })
 
-  it('the tab menu moves a tab into a new pane beside or below', async () => {
+  it('the menu of the page on screen splits it beside an empty pane', async () => {
     const view = await renderSplit()
     await view.getByTestId('open-alpha').click()
     await expect.element(view.getByRole('tab', { name: /Alpha Plan/ })).toBeVisible()
 
     await openTabMenu(view, /Alpha Plan/)
-    await view.getByRole('menuitem', { name: 'Open to the right' }).click()
+    await view.getByRole('menuitem', { name: 'Open below' }).click()
 
     await vi.waitFor(() => {
-      const panes = panesOf()
-      const main = panes.find((pane) => pane.id === 'main')
-      expect(main?.tabs.map((tab) => tabKey(tab))).toEqual(['surface:daily'])
-      const holder = panes.find((pane) =>
-        pane.tabs.some((tab) => tabKey(tab) === 'note:notes/alpha.md'),
-      )
-      expect(holder).toBeDefined()
-      expect(holder?.id).not.toBe('main')
+      const split = storedSplit()
+      expect(split?.tree.kind === 'split' && split.tree.axis).toBe('column')
+      expect(paneLeaves(split!.tree).map((leaf) => leaf.page && tabKey(leaf.page))).toEqual([
+        'note:notes/alpha.md',
+        null,
+      ])
     })
-    await view.unmount()
-  })
-
-  it('closing the last tab closes the pane instead of falling back to Daily', async () => {
-    const view = await renderSplit()
-    await expect.element(view.getByRole('tab', { name: 'Daily notes' })).toBeVisible()
-
-    await view.getByTestId('close-active').click()
-    await vi.waitFor(() => expect(panesOf().map((pane) => pane.id)).toEqual(['pane-2']))
     await view.unmount()
   })
 })

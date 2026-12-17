@@ -1,8 +1,10 @@
 import { createContext, use, type ReactElement } from 'react'
-import { useDroppable } from '@dnd-kit/core'
+import { useDndContext, useDroppable } from '@dnd-kit/core'
+import type { PaneSide } from '@kore/core'
+import { SplitDown, SplitRight } from '@/components/icons'
 import { zoneDropId } from '@/lib/tab-drop'
 import { cn } from '@/lib/utils'
-import type { DropZone } from '@/providers/panes-provider'
+import type { PaneDropZone } from '@/providers/panes-provider'
 
 /**
  * Whether a tab is being dragged anywhere in the workspace frame. The frame's
@@ -11,60 +13,121 @@ import type { DropZone } from '@/providers/panes-provider'
  */
 export const PaneDragContext = createContext<{ dragging: boolean }>({ dragging: false })
 
-interface PaneDropZonesProps {
-  paneId: string
+const SIDES: readonly PaneSide[] = ['left', 'right', 'top', 'bottom']
+
+/** Where each edge's hit band sits over a pane: its outer quarter. */
+const BAND_CLASS: Record<PaneSide, string> = {
+  left: 'inset-y-0 left-0 w-1/4',
+  right: 'inset-y-0 right-0 w-1/4',
+  top: 'inset-x-0 top-0 h-1/4',
+  bottom: 'inset-x-0 bottom-0 h-1/4',
 }
 
 /**
- * The three regions a dragged tab can land on, over one pane's card: the
- * whole card takes the tab into this pane's strip, the right quarter and the
- * bottom 40% open a new pane beside or under it. They exist only while a drag
- * is in flight. An always-mounted overlay would swallow every click meant
- * for the editor underneath, and a droppable registered before its element
- * exists is measured as nothing and never wins a collision.
+ * A whole split's edges: a thin rim along the outside, so a page can run the
+ * full width or height (a chat under two notes). Thinner than any pane's
+ * band, so it wins where they overlap (see `tabDropCollision`).
  */
-export function PaneDropZones({ paneId }: PaneDropZonesProps): ReactElement | null {
+const RIM_CLASS: Record<PaneSide, string> = {
+  left: 'inset-y-0 left-0 w-5',
+  right: 'inset-y-0 right-0 w-5',
+  top: 'inset-x-0 top-0 h-5',
+  bottom: 'inset-x-0 bottom-0 h-5',
+}
+
+/** The half of the card the new pane would take, shown while the pointer is on its edge. */
+const PREVIEW_CLASS: Record<PaneDropZone, string> = {
+  center: 'inset-0',
+  left: 'inset-y-0 left-0 w-1/2',
+  right: 'inset-y-0 right-0 w-1/2',
+  top: 'inset-x-0 top-0 h-1/2',
+  bottom: 'inset-x-0 bottom-0 h-1/2',
+}
+
+const PREVIEW_LABEL: Record<PaneDropZone, string> = {
+  center: 'Open here',
+  left: 'Open on the left',
+  right: 'Open on the right',
+  top: 'Open above',
+  bottom: 'Open below',
+}
+
+interface PaneDropZonesProps {
+  /** The pane (or the main pane) this overlay covers. */
+  nodeId: string
+  /**
+   * `pane`: the middle shows the page here, the edges open a pane beside.
+   * `split`: a whole split's outer rim only (its panes draw their own).
+   */
+  shape?: 'pane' | 'split'
+}
+
+/**
+ * The regions a dragged page can land on, over one pane's card: the middle
+ * shows it in this pane, each edge's outer quarter opens a new pane on that
+ * side. While the pointer is on one, the part of the card the page would
+ * take is tinted and named. They exist only while a drag is in flight: an
+ * always-mounted overlay would swallow every click meant for the editor
+ * underneath, and a droppable registered before its element exists is
+ * measured as nothing and never wins a collision.
+ */
+export function PaneDropZones({ nodeId, shape = 'pane' }: PaneDropZonesProps): ReactElement | null {
   const { dragging } = use(PaneDragContext)
+  const { over } = useDndContext()
   if (!dragging) {
     return null
   }
-  // The edge zones sit over the centre one and win the collision, so the
-  // centre only has to cover the card. `right` and `below` overlap in the
-  // bottom right corner on purpose: both stay in play there and dnd-kit's
-  // own centre-distance sort breaks the tie, which sends a pointer in the
-  // corner to whichever edge it sits deeper in.
+  const center = shape === 'pane'
+  const bands = center ? BAND_CLASS : RIM_CLASS
+  const overZone = (center ? (['center', ...SIDES] as const) : SIDES).find(
+    (zone) => over?.id === zoneDropId(nodeId, zone),
+  )
+  // The edge bands sit over the middle one and win the collision (see
+  // `tabDropCollision`), so the middle only has to cover the card. Corners
+  // belong to two bands, and go to the side whose outer edge is nearer.
   return (
-    <div data-testid="pane-drop-zones" className="absolute inset-0 z-20">
-      <PaneDropZone paneId={paneId} zone="center" className="absolute inset-0 rounded-xl" />
-      <PaneDropZone
-        paneId={paneId}
-        zone="below"
-        className="absolute inset-x-0 bottom-0 h-2/5 rounded-b-xl"
-      />
-      <PaneDropZone
-        paneId={paneId}
-        zone="right"
-        className="absolute inset-y-0 right-0 w-1/4 rounded-r-xl"
-      />
+    <div
+      data-testid={center ? 'pane-drop-zones' : 'split-drop-rim'}
+      className={cn('absolute inset-0', center ? 'z-20' : 'pointer-events-none z-30')}
+    >
+      {center ? <PaneDropZone nodeId={nodeId} zone="center" className="inset-0" /> : null}
+      {SIDES.map((side) => (
+        <PaneDropZone key={side} nodeId={nodeId} zone={side} className={bands[side]} />
+      ))}
+      {overZone === undefined ? null : <DropPreview zone={overZone} />}
     </div>
   )
 }
 
-interface PaneDropZoneProps {
-  paneId: string
-  zone: DropZone
+/** One hit region, invisible: the preview draws what it means. */
+function PaneDropZone({
+  nodeId,
+  zone,
+  className,
+}: {
+  nodeId: string
+  zone: PaneDropZone
   className: string
+}): ReactElement {
+  const id = zoneDropId(nodeId, zone)
+  const { setNodeRef } = useDroppable({ id, data: { kind: 'zone', nodeId, zone } })
+  return <div ref={setNodeRef} data-testid={id} className={cn('absolute', className)} />
 }
 
-/** One region, tinted while the pointer is inside it. */
-function PaneDropZone({ paneId, zone, className }: PaneDropZoneProps): ReactElement {
-  const id = zoneDropId(paneId, zone)
-  const { isOver, setNodeRef } = useDroppable({ id, data: { kind: 'zone', paneId, zone } })
+function DropPreview({ zone }: { zone: PaneDropZone }): ReactElement {
+  const Icon = zone === 'top' || zone === 'bottom' ? SplitDown : SplitRight
   return (
     <div
-      ref={setNodeRef}
-      data-testid={id}
-      className={cn(className, isOver && 'bg-accent/10 ring-1 ring-accent')}
-    />
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute grid place-items-center rounded-xl bg-accent/10 ring-[1.5px] ring-accent/55 ring-inset',
+        PREVIEW_CLASS[zone],
+      )}
+    >
+      <span className="flex items-center gap-1.5 rounded-full bg-accent-fill px-3 py-1.5 text-xs font-medium text-text-on-brand">
+        <Icon aria-hidden className="size-3.5" />
+        {PREVIEW_LABEL[zone]}
+      </span>
+    </div>
   )
 }

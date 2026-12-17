@@ -2,7 +2,6 @@ import { useEffect, useMemo } from 'react'
 import { createWorkspaceStatePublisher, workspaceNotes } from '@kore/core'
 import { useToday } from '@/lib/use-today'
 import { useGraph } from '@/providers/graph-provider'
-import { usePanes } from '@/providers/panes-provider'
 import { useWorkspaceLayout } from '@/providers/workspace-layout-provider'
 
 /**
@@ -12,13 +11,11 @@ import { useWorkspaceLayout } from '@/providers/workspace-layout-provider'
  */
 export function useWorkspaceStatePublisher(): void {
   const { graph } = useGraph()
-  const { activePane } = usePanes()
   const today = useToday()
   const root = graph?.root ?? null
   const generation = graph?.generation ?? null
   const stored = useWorkspaceLayout(root)
-  const columns = root === null ? null : stored
-  const activePaneId = activePane.id
+  const workspace = root === null ? null : stored
 
   const publisher = useMemo(
     () => (generation === null ? null : createWorkspaceStatePublisher(generation)),
@@ -27,8 +24,8 @@ export function useWorkspaceStatePublisher(): void {
   useEffect(() => () => publisher?.cancel(), [publisher])
 
   useEffect(() => {
-    if (publisher !== null && columns !== null) {
-      publisher.publish(workspaceNotes(columns, activePaneId, today))
+    if (publisher !== null && workspace !== null) {
+      publisher.publish(workspaceNotes(workspace, today))
     }
-  }, [publisher, columns, activePaneId, today])
+  }, [publisher, workspace, today])
 }

@@ -7,24 +7,28 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { errorMessage, loadWorkspaceLayout, saveWorkspaceLayout, type OpenColumn } from '@kore/core'
+import {
+  errorMessage,
+  loadWorkspaceLayout,
+  saveWorkspaceLayout,
+  type WorkspaceTabs,
+} from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { startOperation } from '@/lib/operations'
 import {
   createWorkspaceLayoutStore,
+  NO_TABS,
   type LayoutMutation,
   type WorkspaceLayoutStore,
 } from '@/lib/workspace-layout-store'
 
 /**
- * The main window's workspace layout (columns, panes, tabs per graph), kept
+ * The main window's workspace layout (tabs per graph, splits among them), kept
  * apart from the user settings: it changes on every navigation, and only the
  * pane and tab models read it.
  */
 
 const WorkspaceLayoutContext = createContext<WorkspaceLayoutStore | null>(null)
-
-const NO_COLUMNS: readonly OpenColumn[] = []
 
 function createStore(): WorkspaceLayoutStore {
   return createWorkspaceLayoutStore({
@@ -58,15 +62,13 @@ function useStore(): WorkspaceLayoutStore {
   return store
 }
 
-/** One graph's stored columns; re-renders only when that graph's layout changes. */
-export function useWorkspaceLayout(root: string | null): readonly OpenColumn[] {
+/** One graph's stored tabs; re-renders only when that graph's layout changes. */
+export function useWorkspaceLayout(root: string | null): WorkspaceTabs {
   const store = useStore()
-  return useSyncExternalStore(store.subscribe, () =>
-    root === null ? NO_COLUMNS : store.columnsOf(root),
-  )
+  return useSyncExternalStore(store.subscribe, () => (root === null ? NO_TABS : store.tabsOf(root)))
 }
 
-/** Rewrite one graph's columns (see {@link WorkspaceLayoutStore.update}). */
+/** Rewrite one graph's tabs (see {@link WorkspaceLayoutStore.update}). */
 export function useUpdateWorkspaceLayout(): (root: string, mutate: LayoutMutation) => void {
   return useStore().update
 }

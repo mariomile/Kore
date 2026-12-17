@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
-import type { OpenTab } from '@kore/core'
-import { ArrowDown, ArrowRight, Close, Pin, PinOff } from '@/components/icons'
+import type { OpenPageTab, OpenTab, PaneSide } from '@kore/core'
+import { Close, Pin, PinOff, SplitDown, SplitRight } from '@/components/icons'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/context-menu'
 import { tabKey, tabsEqual } from '@/providers/open-tab'
 import { useOpenTabs } from '@/providers/open-tabs-provider'
-import { useOptionalPanes, usePaneId } from '@/providers/panes-provider'
+import { useOptionalPanes, type PanesValue } from '@/providers/panes-provider'
 
 /** The attribute a tab pill carries so the strip's menu knows which tab. */
 export const TAB_KEY_ATTRIBUTE = 'data-tab-key'
@@ -56,13 +56,20 @@ export function TabContextMenu({ children }: TabContextMenuProps): ReactElement 
   )
 }
 
+/**
+ * Open a tab's page beside the pane you are in. The page already on screen
+ * gets an empty pane beside it instead, ready for whatever goes there.
+ */
+function openBeside(panes: PanesValue, tab: OpenPageTab, side: PaneSide): void {
+  panes.dropPage(tab, { nodeId: panes.activePane.id, zone: side })
+}
+
 function TabContextMenuItems({ tab }: { tab: OpenTab }): ReactElement {
   const { tabs, togglePin, closeTab, closeOtherTabs, closeTabsToRight, closeAllTabs } =
     useOpenTabs()
   // Splits exist only inside the workspace frame; the note window mounts no
   // panes provider and simply offers no split entries.
   const panes = useOptionalPanes()
-  const paneId = usePaneId()
   const index = tabs.findIndex((open) => tabsEqual(open, tab))
   const hasOtherUnpinned = tabs.some((open) => !open.pinned && !tabsEqual(open, tab))
   const hasUnpinnedToRight = index !== -1 && tabs.slice(index + 1).some((open) => !open.pinned)
@@ -79,23 +86,23 @@ function TabContextMenuItems({ tab }: { tab: OpenTab }): ReactElement {
         {tab.pinned ? 'Unpin' : 'Pin'}
       </ContextMenuItem>
 
-      {panes !== null ? (
+      {panes !== null && tab.kind !== 'split' ? (
         <>
           <ContextMenuSeparator />
           <ContextMenuItem
             onClick={() => {
-              panes.moveTab(tab, { from: paneId, to: { paneId, zone: 'right' } })
+              openBeside(panes, tab, 'right')
             }}
           >
-            <ArrowRight aria-hidden />
+            <SplitRight aria-hidden />
             Open to the right
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => {
-              panes.moveTab(tab, { from: paneId, to: { paneId, zone: 'below' } })
+              openBeside(panes, tab, 'bottom')
             }}
           >
-            <ArrowDown aria-hidden />
+            <SplitDown aria-hidden />
             Open below
           </ContextMenuItem>
         </>

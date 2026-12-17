@@ -20,7 +20,7 @@ const RECTS: ReadonlyArray<readonly [string, ClientRect]> = [
   ['note:notes/beta.md', rect(140, 8, 120, 28)],
   ['zone:main:center', rect(0, 40, 400, 200)],
   ['zone:main:right', rect(300, 40, 100, 200)],
-  ['zone:main:below', rect(0, 160, 400, 80)],
+  ['zone:main:bottom', rect(0, 160, 400, 80)],
 ]
 
 function container(id: string): DroppableContainer {
@@ -35,7 +35,7 @@ function container(id: string): DroppableContainer {
 }
 
 /** Everything but the pointer is fixed: the drag itself never decides this. */
-function argsAt(x: number, y: number): Args {
+function argsAt(x: number, y: number, rects = RECTS): Args {
   return {
     active: {
       id: 'surface:daily',
@@ -45,8 +45,8 @@ function argsAt(x: number, y: number): Args {
     // The dragged pill rides the pointer, which is what makes it beat a card
     // on distance alone.
     collisionRect: rect(x - 60, y - 14, 120, 28),
-    droppableRects: new Map(RECTS),
-    droppableContainers: RECTS.map(([id]) => container(id)),
+    droppableRects: new Map(rects),
+    droppableContainers: rects.map(([id]) => container(id)),
     pointerCoordinates: { x, y },
   }
 }
@@ -78,9 +78,21 @@ describe('tabDropCollision', () => {
   })
 
   it('keeps both edge zones in play where they overlap', () => {
-    // The bottom right corner belongs to `right` and `below` at once; the
-    // order is dnd-kit's own centre-distance sort, and the caller takes the
-    // first.
-    expect(idsAt(350, 200).toSorted()).toEqual(['zone:main:below', 'zone:main:right'])
+    // The bottom right corner belongs to `right` and `bottom` at once; the
+    // caller takes the first.
+    expect(idsAt(350, 200).toSorted()).toEqual(['zone:main:bottom', 'zone:main:right'])
+  })
+
+  it('lets the thinner band of one side win, and keeps pointer order across sides', () => {
+    // A split's outer rim over the pane's own right band.
+    const rim: ReadonlyArray<readonly [string, ClientRect]> = [
+      ...RECTS,
+      ['zone:split:right', rect(380, 40, 20, 200)],
+    ]
+    const ids = tabDropCollision(argsAt(390, 200, rim)).map((hit) => String(hit.id))
+    expect(ids).not.toContain('zone:main:right')
+    expect(ids.toSorted()).toEqual(['zone:main:bottom', 'zone:split:right'])
+    // Nearer the bottom edge than the right one: bottom comes first.
+    expect(idsAt(310, 230)[0]).toBe('zone:main:bottom')
   })
 })

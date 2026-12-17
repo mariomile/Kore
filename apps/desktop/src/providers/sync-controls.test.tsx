@@ -80,6 +80,24 @@ describe('useSyncControls', () => {
     await expect.poll(() => result.current?.devices?.[0]?.isThisDevice).toBe(true)
   })
 
+  it('lets the owner disconnect a device, then lists the devices again', async () => {
+    const { result } = await renderHook(() => useSyncControls())
+    await expect.poll(() => result.current?.devices?.length).toBe(2)
+    const before = mocks.fetch.mock.calls.length
+    await result.current!.removeDevice!('d1')
+    const [input, init] = mocks.fetch.mock.calls[before] as [string, RequestInit]
+    expect(new URL(input).pathname).toBe('/devices/d1')
+    expect(init.method).toBe('DELETE')
+    await expect.poll(() => mocks.fetch.mock.calls.length).toBe(before + 2)
+  })
+
+  it('gives a paired device no way to disconnect others', async () => {
+    mocks.access = { ...owner, key: 'device-key', role: 'device', deviceId: 'd1' }
+    const { result } = await renderHook(() => useSyncControls())
+    await expect.poll(() => result.current?.devices?.length).toBe(1)
+    expect(result.current?.removeDevice).toBeNull()
+  })
+
   it('asks Kore Cloud again when refreshed, so a new iPhone shows up', async () => {
     const { result } = await renderHook(() => useSyncControls())
     await expect.poll(() => result.current?.devices?.length).toBe(2)

@@ -139,10 +139,7 @@ export const Globe: Icon = createIcon(
   </>,
 )
 
-/**
- * A prompt box. Ghostty cannot run inside the webview; this glyph marks the
- * in-app terminal that drives a local PTY through xterm.js instead.
- */
+/** A prompt box: command-line tools (CLI sign-in, code repositories). */
 export const Terminal: Icon = createIcon(
   'Terminal',
   <>

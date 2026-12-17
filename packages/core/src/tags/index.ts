@@ -55,6 +55,7 @@ export {
   normalizeTagInput,
   planTagRename,
   renamedTagName,
+  renameTagInBaseSource,
   renameTagInSource,
   tagRenameProblem,
   type TagDefinitionMove,
@@ -111,6 +112,8 @@ export {
 export { evaluateFormula, type FormulaResult } from './formula'
 export {
   extractNoteProperties,
+  indexedPropertyValue,
+  isUnindexedPropertyKey,
   type IndexedProperty,
   type IndexedPropertyValueType,
 } from './properties'

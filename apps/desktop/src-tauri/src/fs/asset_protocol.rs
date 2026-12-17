@@ -19,7 +19,8 @@
 //! Passive previews append `?kore-preview=raster`; those responses are
 //! served only when byte sniffing identifies PNG, JPEG, GIF, or WebP content,
 //! so an SVG renamed with a raster extension cannot load subresources there.
-//! A note card's picture also adds `kore-thumb`, and gets a small cached JPEG
+//! An editor can request `kore-inline` for a reduced JPEG without changing
+//! the original a lightbox opens. A note card adds `kore-thumb` for a small JPEG
 //! instead of the original (see `thumbnails.rs`); a PDF's card asks the same
 //! way and gets a picture of its first page, never the PDF itself. A PDF's
 //! screen on iPhone asks `kore-pdf-page=N` for page N the same way (cached,
@@ -57,6 +58,7 @@ use super::GraphState;
 pub(crate) const SCHEME: &str = "kore-asset";
 const PREVIEW_RASTER_QUERY: &str = "kore-preview=raster";
 const THUMBNAIL_QUERY: &str = "kore-thumb";
+const INLINE_QUERY: &str = "kore-inline";
 const PDF_PAGE_QUERY: &str = "kore-pdf-page=";
 /// The most one range response carries when the request leaves the end open
 /// (`bytes=N-`, how media elements ask): the player asks again for more.
@@ -122,7 +124,7 @@ pub(crate) fn handle<R: Runtime>(
         .and_then(|origin| origin.to_str().ok())
         .filter(|origin| is_app_origin(origin, dev_origin(&app).as_deref()))
         .and_then(|origin| HeaderValue::from_str(origin).ok());
-    tauri::async_runtime::spawn_blocking(move || {
+    let serve = move || {
         if !method_allowed {
             responder.respond(status_response(StatusCode::METHOD_NOT_ALLOWED));
             return;
@@ -137,7 +139,18 @@ pub(crate) fn handle<R: Runtime>(
             headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
         }
         responder.respond(response);
-    });
+    };
+    if picture == Some(Picture::Inline) {
+        // A long note can request many photos together. Queue before reading
+        // their bytes, without tying up blocking workers waiting for a slot.
+        static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+        tauri::async_runtime::spawn(async move {
+            let _slot = SLOTS.acquire().await.expect("inline slots never close");
+            let _ = tauri::async_runtime::spawn_blocking(serve).await;
+        });
+    } else {
+        tauri::async_runtime::spawn_blocking(serve);
+    }
 }
 
 fn response_for<R: Runtime>(
@@ -159,7 +172,8 @@ fn response_for<R: Runtime>(
         let (mime, bytes) = read(&path)?;
         // A PDF reaches a passive preview only as the picture of a page,
         // never as itself.
-        let pdf_picture = picture.is_some() && mime == "application/pdf";
+        let pdf_picture = matches!(picture, Some(Picture::Card | Picture::PdfPage(_)))
+            && mime == "application/pdf";
         if preview_raster_only && !pdf_picture && !is_preview_safe_raster_mime(&mime) {
             return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
         }
@@ -170,7 +184,7 @@ fn response_for<R: Runtime>(
             (Some(jpeg), _) => Ok(("image/jpeg".to_owned(), jpeg)),
             // A plain request, or a card of an image that didn't shrink here:
             // the original.
-            (None, None) => Ok((mime, bytes)),
+            (None, None | Some(Picture::Inline)) => Ok((mime, bytes)),
             (None, Some(Picture::Card)) if !pdf_picture => Ok((mime, bytes)),
             // A page that can't be drawn is refused, never answered with the
             // whole PDF.
@@ -325,8 +339,8 @@ fn has_query_flag(query: Option<&str>, flag: &str) -> bool {
     query.is_some_and(|query| query.split('&').any(|parameter| parameter == flag))
 }
 
-/// The picture a request asks for instead of the file: a card's thumbnail
-/// (`kore-thumb`, on a passive preview) or a PDF's page (`kore-pdf-page=N`).
+/// Only an ordinary editor request can choose an inline preview. A passive
+/// preview keeps its stricter raster-only behavior even with both flags.
 fn requested_picture(query: Option<&str>, preview_raster_only: bool) -> Option<Picture> {
     let page = query?
         .split('&')
@@ -335,9 +349,10 @@ fn requested_picture(query: Option<&str>, preview_raster_only: bool) -> Option<P
         .filter(|&number| number >= 1);
     match page {
         Some(number) => Some(Picture::PdfPage(number)),
-        None => {
-            (preview_raster_only && has_query_flag(query, THUMBNAIL_QUERY)).then_some(Picture::Card)
+        None if preview_raster_only => {
+            has_query_flag(query, THUMBNAIL_QUERY).then_some(Picture::Card)
         }
+        None => has_query_flag(query, INLINE_QUERY).then_some(Picture::Inline),
     }
 }
 
@@ -429,6 +444,14 @@ mod tests {
         );
         // A thumbnail is only ever a passive preview's.
         assert_eq!(requested_picture(Some("kore-thumb"), false), None);
+        assert_eq!(
+            requested_picture(Some("kore-inline"), false),
+            Some(Picture::Inline)
+        );
+        assert_eq!(
+            requested_picture(Some("kore-preview=raster&kore-inline"), true),
+            None
+        );
         assert_eq!(
             requested_picture(Some("kore-pdf-page=3"), false),
             Some(Picture::PdfPage(3))

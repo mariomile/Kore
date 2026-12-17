@@ -1,9 +1,9 @@
 /**
  * Live progress of the active index pass, published outside the graph
- * context on purpose: progress ticks arrive several times a second during a
+ * context on purpose: progress ticks arrive many times a second during a
  * first index, and pushing them through `GraphProvider` state would re-render
  * every `useGraph` consumer per tick — exactly when the thread is busiest.
- * The status pill subscribes here alone via `useSyncExternalStore`.
+ * Its readers subscribe here alone via `useSyncExternalStore`.
  */
 
 /** How far the running pass has advanced through the file listing. */
@@ -27,10 +27,27 @@ export interface IndexProgress {
   readonly fromEmpty: boolean
 }
 
+/**
+ * The least time between two published ticks of one pass. A first index
+ * reports every few notes, hundreds of times over, and each published tick
+ * re-renders its readers and has the browser lay out and paint the new
+ * count on the thread the pass itself needs: with the sidebar's status
+ * reading every tick, a 5,000-note vault took about a second longer to read
+ * (twelve seconds in all). A count that moves four times a second still
+ * reads as live.
+ */
+const PUBLISH_INTERVAL_MS = 250
+
 let current: IndexProgress | null = null
+let publishedAt = 0
 const listeners = new Set<() => void>()
 
-/** Publish the running pass's progress; `null` clears it (pass finished). */
+/**
+ * Publish the running pass's progress; `null` clears it (pass finished). A
+ * pass starting, ending or changing shape publishes at once; the ticks in
+ * between are paced ({@link PUBLISH_INTERVAL_MS}), so the snapshot can trail
+ * the pass by one interval.
+ */
 export function setIndexProgress(progress: IndexProgress | null): void {
   if (
     progress?.done === current?.done &&
@@ -40,13 +57,23 @@ export function setIndexProgress(progress: IndexProgress | null): void {
   ) {
     return
   }
+  const tick =
+    progress !== null &&
+    current !== null &&
+    progress.total === current.total &&
+    progress.fromEmpty === current.fromEmpty
+  const now = performance.now()
+  if (tick && now - publishedAt < PUBLISH_INTERVAL_MS) {
+    return
+  }
+  publishedAt = now
   current = progress
   for (const listener of listeners) {
     listener()
   }
 }
 
-/** The current pass's progress, or `null` when no pass is running. */
+/** The last published progress of the running pass, or `null` when no pass is running. */
 export function getIndexProgress(): IndexProgress | null {
   return current
 }

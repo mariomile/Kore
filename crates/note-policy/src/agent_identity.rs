@@ -19,6 +19,24 @@ const EMAIL_DOMAIN: &str = "agents.kore";
 /// local stdio client, or the HTTP server's own secret).
 pub const UNNAMED: &str = "MCP";
 
+/// MCP clients whose own name is not how people know them (the app's
+/// `agentDisplayName` reads the same table for older activity lines).
+const CLIENT_NAMES: &[(&str, &str)] = &[
+    ("claude-code", "Claude Code"),
+    ("claude-ai", "Claude"),
+    ("codex", "Codex"),
+    ("codex-mcp-client", "Codex"),
+    ("cursor", "Cursor"),
+    ("cursor-vscode", "Cursor"),
+    ("gemini-cli", "Gemini CLI"),
+    ("windsurf", "Windsurf"),
+    ("zed", "Zed"),
+];
+
+/// Prefix of the client name Claude's desktop app uses in its local agent
+/// mode, followed by the server's own label (`local-agent-mode-kore`).
+const LOCAL_AGENT_MODE: &str = "local-agent-mode";
+
 /// An agent as a git author.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentIdentity {
@@ -36,6 +54,36 @@ impl AgentIdentity {
             .unwrap_or_else(|| UNNAMED.to_string());
         let email = format!("{}@{EMAIL_DOMAIN}", slug(&name));
         Self { name, email }
+    }
+
+    /// The agent behind a local MCP client that did not name itself, known
+    /// by the client it came through (`clientInfo.name`): `claude-code` is
+    /// Claude Code, Claude's desktop agent mode (`local-agent-mode-…`) is
+    /// Claude. `None` when the client gave no usable name either.
+    pub fn client_name(client: &str) -> Option<String> {
+        let key = display_name(client).to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        if key.starts_with(LOCAL_AGENT_MODE) {
+            return Some("Claude".to_string());
+        }
+        let known = CLIENT_NAMES
+            .iter()
+            .find(|(client, _)| *client == key)
+            .map(|(_, name)| (*name).to_string());
+        Some(known.unwrap_or_else(|| {
+            key.split(|ch: char| ch == '-' || ch == '_' || ch.is_whitespace())
+                .filter(|word| !word.is_empty())
+                .map(|word| {
+                    let mut chars = word.chars();
+                    chars.next().map_or_else(String::new, |first| {
+                        first.to_uppercase().chain(chars).collect()
+                    })
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        }))
     }
 
     /// The `Kore-Agent: <name>` line closing the agent's commit messages.
@@ -98,5 +146,15 @@ mod tests {
             AgentIdentity::for_caller(Some("Ünïcode")).email,
             "n-code@agents.kore"
         );
+    }
+
+    #[test]
+    fn an_unnamed_client_is_known_by_the_client_it_came_through() {
+        let name = |client| AgentIdentity::client_name(client);
+        assert_eq!(name("local-agent-mode-kore").as_deref(), Some("Claude"));
+        assert_eq!(name("claude-code").as_deref(), Some("Claude Code"));
+        assert_eq!(name(" Codex ").as_deref(), Some("Codex"));
+        assert_eq!(name("my_own-bot").as_deref(), Some("My Own Bot"));
+        assert_eq!(name(" <> "), None);
     }
 }

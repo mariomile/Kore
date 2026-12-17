@@ -41,12 +41,12 @@ export const SETTINGS_GROUPS = [
   },
   {
     id: 'agents',
-    title: 'Other AIs',
+    title: 'Connect Agents',
     description:
-      'Give your other AIs your Kore memory. Notes marked private never leave your devices.',
+      'Give your agents your Kore memory. Notes marked private never leave your devices.',
     sections: [
       // macOS only: the Kore link on top, then one list of agents with their status.
-      { id: 'agents', title: 'Add Kore to' },
+      { id: 'agents', title: 'Agents' },
       // The About you profile and the shared memory every AI reads and keeps.
       { id: 'agent-knowledge', title: 'What they know about you' },
       // macOS only, folded by default — skills, MCP config, remote access, repo.
@@ -83,6 +83,8 @@ export const SETTINGS_GROUPS = [
       { id: 'daily-notes', title: 'Daily notes' },
       { id: 'templates', title: 'Note templates' },
       { id: 'tasks', title: 'Tasks' },
+      // The look a pasted web address takes, by site (YouTube, X, other).
+      { id: 'links', title: 'Links' },
       // Whether a paste also files a resource card in Links / Images / PDFs / Files.
       { id: 'pasted-resources', title: 'Pasted links & files' },
       { id: 'browser', title: 'Browser' },

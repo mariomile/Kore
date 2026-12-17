@@ -16,6 +16,12 @@ import { useChatSession } from '@/providers/chat-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
 import { useRouter } from '@/routing/router'
+import {
+  TOUCH_MENU_CONTENT,
+  TOUCH_MENU_ICON,
+  TOUCH_MENU_ITEM,
+  TOUCH_MENU_LABEL,
+} from '@/mobile/touch-menu'
 import { useActiveConversationTitle, useChatConversations } from './use-chat-conversations'
 
 /** Recent conversations listed before "Show N more". */
@@ -55,9 +61,9 @@ export function ChatConversationMenu({
   const hidden = all.length - RECENT_LIMIT
   const listed = showAll ? all : all.slice(0, RECENT_LIMIT)
 
-  const item = touch ? 'gap-3 rounded-xl px-3 py-2.5 text-base' : 'gap-2 px-2 py-1.5 text-[13px]'
-  const label = touch ? 'px-3 pt-2 pb-1 text-sm' : 'px-2 pt-1.5 pb-0.5'
-  const icon = touch ? 'size-5' : 'size-4'
+  const item = touch ? TOUCH_MENU_ITEM : 'gap-2 px-2 py-1.5 text-[13px]'
+  const label = touch ? TOUCH_MENU_LABEL : 'px-2 pt-1.5 pb-0.5'
+  const icon = touch ? TOUCH_MENU_ICON : 'size-4'
 
   const copyConversation = async (): Promise<void> => {
     try {
@@ -82,7 +88,7 @@ export function ChatConversationMenu({
         side="bottom"
         align="start"
         sideOffset={8}
-        className={cn(touch ? 'w-72 rounded-2xl p-1.5' : 'w-64 rounded-xl')}
+        className={cn(touch ? TOUCH_MENU_CONTENT : 'w-64 rounded-xl')}
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel className={label}>Recent chats</DropdownMenuLabel>

@@ -15,6 +15,10 @@ const activityFileSchema = z.object({
 })
 export type ActivityFile = z.infer<typeof activityFileSchema>
 
+/** The git identity the vault's repository commits the owner's own work as. */
+export const gitIdentitySchema = z.object({ name: z.string(), email: z.string() })
+export type GitIdentity = z.infer<typeof gitIdentitySchema>
+
 const activityCommitSchema = z.object({
   commit: z.string(),
   timeMs: z.number(),
@@ -24,13 +28,17 @@ const activityCommitSchema = z.object({
   trailers: z.array(z.object({ key: z.string(), value: z.string() })),
   files: z.array(activityFileSchema),
 })
-export type ActivityCommit = z.infer<typeof activityCommitSchema>
+export type ActivityCommit = z.infer<typeof activityCommitSchema> & {
+  /** Whether the owner made this commit ({@link byOwner}), judged when the log is read. */
+  readonly byOwner: boolean
+}
 
 const activityPageSchema = z.object({
   commits: z.array(activityCommitSchema),
   next: z.string().nullable(),
+  owner: gitIdentitySchema.nullable(),
 })
-export type ActivityPage = z.infer<typeof activityPageSchema>
+export type ActivityPage = { readonly commits: ActivityCommit[]; readonly next: string | null }
 
 /** One page of the commit log, newest first; `after` is a previous page's `next`. */
 export async function gitActivity(
@@ -38,7 +46,11 @@ export async function gitActivity(
   limit: number,
   generation: number,
 ): Promise<ActivityPage> {
-  return await call('git_activity', { after, limit, generation }, activityPageSchema)
+  const page = await call('git_activity', { after, limit, generation }, activityPageSchema)
+  return {
+    commits: page.commits.map((commit) => ({ ...commit, byOwner: byOwner(commit, page.owner) })),
+    next: page.next,
+  }
 }
 
 /** Who made a change. */
@@ -50,9 +62,70 @@ export type ActivityAuthor =
 /** The name the `kore` CLI's always-on host commits under. */
 const HOST_AUTHOR = 'Kore host'
 
-/** Name a commit's author: the agent trailer wins, then the host, else the owner. */
+/** The signature Kore's backup falls back to on a machine with no git identity. */
+const BACKUP_ADDRESS = 'backup@kore.local'
+
+/** The address GitHub gives a person editing on github.com (bots end in `[bot]`). */
+const GITHUB_PERSON = /^(?!.*\[bot\]@)[^@]+@users\.noreply\.github\.com$/
+
+/** Letters and digits only, lowercased: "Mario Miletta" and "mariomiletta" match. */
+function squash(name: string): string {
+  return name.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, '')
+}
+
+/**
+ * Addresses only agents commit from, trailer or not: Kore's own agent
+ * address (`agent_identity.rs`), and the one Claude signs with when it
+ * commits to the vault's git itself (a scheduled dream, a coding session).
+ */
+function isAgentAddress(email: string): boolean {
+  return email.endsWith('@agents.kore') || email === 'noreply@anthropic.com'
+}
+
+/**
+ * Whether the owner made a commit, given the identity their repository
+ * commits as (`null` when git has none set: then every commit not from an
+ * agent's own address is theirs). Theirs: that identity's address or name
+ * (the same person on another machine), Kore's backup fallback, or the
+ * owner editing on GitHub. Anything else is another writer, named by its
+ * own author.
+ */
+export function byOwner(
+  commit: Pick<ActivityCommit, 'authorName' | 'authorEmail'>,
+  owner: GitIdentity | null,
+): boolean {
+  const email = commit.authorEmail.trim().toLowerCase()
+  if (isAgentAddress(email)) {
+    return false
+  }
+  if (owner === null || email === BACKUP_ADDRESS || GITHUB_PERSON.test(email)) {
+    return true
+  }
+  const name = squash(commit.authorName)
+  return email === owner.email.trim().toLowerCase() || (name !== '' && name === squash(owner.name))
+}
+
+/**
+ * How a writer that signed only its git author reads: "knowledge-curator"
+ * as "Knowledge curator", a name with capitals or spaces as written, no
+ * name as its address's local part.
+ */
+function writerName(commit: Pick<ActivityCommit, 'authorName' | 'authorEmail'>): string {
+  const name = commit.authorName.trim() || commit.authorEmail.trim().split('@')[0] || ''
+  if (!/^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/.test(name)) {
+    return name
+  }
+  const words = name.replaceAll(/[-_.]+/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * Name a commit's author: the agent trailer wins, then the host, then a
+ * writer that isn't the owner ({@link byOwner}) under its own name, else
+ * the owner.
+ */
 export function activityAuthor(
-  commit: Pick<ActivityCommit, 'authorName' | 'trailers'>,
+  commit: Pick<ActivityCommit, 'authorName' | 'authorEmail' | 'trailers' | 'byOwner'>,
 ): ActivityAuthor {
   const agent = commit.trailers.find((trailer) => trailer.key === AGENT_TRAILER)?.value.trim()
   if (agent !== undefined && agent.length > 0) {
@@ -61,12 +134,23 @@ export function activityAuthor(
   if (commit.authorName === HOST_AUTHOR) {
     return { kind: 'host', name: HOST_AUTHOR }
   }
+  if (!commit.byOwner) {
+    const name = writerName(commit)
+    if (name !== '') {
+      return { kind: 'agent', name }
+    }
+  }
   return { kind: 'owner', name: commit.authorName }
 }
 
-/** Stable key: one owner, one host, one key per agent name. */
+/**
+ * Stable key: one owner, one host, one key per agent name, spelled loosely
+ * ("Knowledge curator" and "knowledge-curator" are one writer).
+ */
 export function activityAuthorKey(author: ActivityAuthor): string {
-  return author.kind === 'agent' ? `agent:${author.name.toLowerCase()}` : author.kind
+  return author.kind === 'agent'
+    ? `agent:${author.name.toLowerCase().replaceAll(/[-_.\s]+/g, ' ')}`
+    : author.kind
 }
 
 /** A note a sitting touched, with its net change across the sitting. */
@@ -147,7 +231,11 @@ function toSitting(run: readonly ActivityCommit[]): ActivitySitting {
     for (const file of commit.files) {
       const seen = notes.get(file.path)
       if (seen === undefined) {
-        notes.set(file.path, { path: file.path, kind: file.kind, commit: commit.commit })
+        notes.set(file.path, {
+          path: file.path,
+          kind: file.kind,
+          commit: commit.commit,
+        })
       } else if (file.kind === 'added' && seen.kind !== 'deleted') {
         notes.set(file.path, { ...seen, kind: 'added' })
       }

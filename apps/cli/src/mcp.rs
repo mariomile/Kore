@@ -599,8 +599,15 @@ impl<R: Runner> Server<R> {
         if let (batch::COMMIT_TOOL, Some(batch)) = (tool.name, &self.batch) {
             return Ok(batch.commit_tool_call(args));
         }
-        // The unnamed owner signs with `--agent` when the app named it.
-        let caller_name = caller.name.clone().or_else(|| self.owner_name.clone());
+        // The unnamed owner signs with `--agent` when the app named it; a
+        // local client nobody named signs as the client it came through, so
+        // a scheduled Claude run reads "Claude" in the history, not "MCP".
+        let client = self.client_name.lock().ok().and_then(|slot| slot.clone());
+        let caller_name = caller
+            .name
+            .clone()
+            .or_else(|| self.owner_name.clone())
+            .or_else(|| client.as_deref().and_then(AgentIdentity::client_name));
         let invocation = match invocation_for(&tool, args, caller_name.as_deref()) {
             Ok(invocation) => invocation,
             Err(message) => return Ok(tool_text(message, true)),
@@ -609,7 +616,6 @@ impl<R: Runner> Server<R> {
         if caller.access == Access::Propose && tool.effect != Effect::Read {
             return Ok(self.propose(&agent, &tool, args));
         }
-        let client = self.client_name.lock().ok().and_then(|slot| slot.clone());
         let run = |invocation: &Invocation| {
             let run_one = |invocation: &Invocation| {
                 self.runner.run_as(
@@ -1175,6 +1181,30 @@ mod tests {
         assert_eq!(missing["result"]["isError"], true);
     }
 
+    #[test]
+    fn a_decision_without_a_description_uses_the_decision() {
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false).with_memory_kit(Some("System".to_string()));
+        let reply = call(
+            &server,
+            "record_decision",
+            json!({ "title": "One Captoo project", "decision": "Keep Captoo.io as the only Project\nThe rest stay notes." }),
+        );
+        assert_ne!(reply["result"]["isError"], true);
+        let calls = recorder.calls.borrow();
+        assert_eq!(
+            calls[0].0,
+            [
+                "brain",
+                "decision",
+                "new",
+                "--title=One Captoo project",
+                "--description=Keep Captoo.io as the only Project",
+                "--decision=Keep Captoo.io as the only Project\nThe rest stay notes."
+            ]
+        );
+    }
+
     /// Answers every call as a write of `CRM/Ada.md`.
     #[derive(Default)]
     struct NoteWriter {
@@ -1572,10 +1602,11 @@ mod tests {
         assert_eq!(unknown["error"]["code"], -32601);
     }
 
-    /// Remembers the client name each tool call was made for.
+    /// Remembers the client name and the agent each tool call was made for.
     #[derive(Default)]
     struct ClientRecorder {
         clients: RefCell<Vec<Option<String>>>,
+        agents: RefCell<Vec<String>>,
     }
 
     impl Runner for &ClientRecorder {
@@ -1590,10 +1621,11 @@ mod tests {
             &self,
             args: &[String],
             stdin: Option<&str>,
-            _agent: &AgentIdentity,
+            agent: &AgentIdentity,
             client: Option<&str>,
         ) -> RunOutput {
             self.clients.borrow_mut().push(client.map(str::to_string));
+            self.agents.borrow_mut().push(agent.name.clone());
             self.run(args, stdin)
         }
     }
@@ -1610,12 +1642,32 @@ mod tests {
         server.handle(&initialize);
         server.handle(&today);
         assert_eq!(*stdio.clients.borrow(), [Some("claude-code".to_string())]);
+        // Nobody named the stdio client, so it signs as the client it is.
+        assert_eq!(*stdio.agents.borrow(), ["Claude Code"]);
 
         let http = ClientRecorder::default();
         let server = Server::new(&http, false);
         server.handle(&initialize);
         server.handle(&today);
         assert_eq!(*http.clients.borrow(), [None]);
+        assert_eq!(*http.agents.borrow(), ["MCP"]);
+    }
+
+    #[test]
+    fn a_name_the_app_gave_wins_over_the_clients_own() {
+        let initialize = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize",
+            "params": { "protocolVersion": "2024-11-05", "clientInfo": { "name": "local-agent-mode-kore" } } });
+        let today = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "today", "arguments": {} } });
+        for (owner, expected) in [(None, "Claude"), (Some("Dream"), "Dream")] {
+            let stdio = ClientRecorder::default();
+            let server = Server::new(&stdio, false)
+                .for_this_machine()
+                .owner_named(owner.map(str::to_string));
+            server.handle(&initialize);
+            server.handle(&today);
+            assert_eq!(*stdio.agents.borrow(), [expected]);
+        }
     }
 
     /// Answers each subcommand from a canned table; anything missing fails

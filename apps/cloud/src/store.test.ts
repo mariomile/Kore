@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { BLOB_BYTES_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
 
 let store: NoteStore
@@ -92,18 +93,40 @@ describe('NoteStore', () => {
     expect((await store.changes(1, 10)).changes[0]).toMatchObject({ author: null, why: null })
   })
 
-  it('adds the reason column to a vault created before it', async () => {
+  it('adds the reason and device columns to a vault created before them', async () => {
     const d1 = fakeD1()
     d1.sqlite.exec(`CREATE TABLE notes (
       id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL,
       tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
       seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
     )`)
+    d1.sqlite.exec(`CREATE TABLE note_versions (
+      id INTEGER PRIMARY KEY, path TEXT NOT NULL, version INTEGER NOT NULL, source TEXT NOT NULL,
+      author TEXT, written_at TEXT NOT NULL, replaced_at TEXT NOT NULL, replaced_by TEXT,
+      deleted INTEGER NOT NULL
+    )`)
+    d1.sqlite.exec(
+      `CREATE TRIGGER notes_snapshot BEFORE UPDATE OF version ON notes BEGIN SELECT 1; END`,
+    )
+    d1.sqlite.exec(
+      `CREATE TRIGGER notes_snapshot_device BEFORE UPDATE OF version ON notes BEGIN SELECT 1; END`,
+    )
     const old = new NoteStore(d1.binding)
     await old.ensureSchema()
     await old.ensureSchema()
     await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
     expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
+    // The snapshot triggers that ignored the device or the reason give way to the one that doesn't.
+    const triggers = d1.sqlite
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'notes_snapshot%'`,
+      )
+      .all()
+    expect(triggers).toEqual([{ name: 'notes_snapshot_v3' }])
+    await old.write({ path: 'n.md', source: '# B\n', baseVersion: 1, author: 'Grok', device: 'x' })
+    expect(await old.history('n.md', 10)).toMatchObject([
+      { why: 'Tidy', device: null, replacedByDevice: 'x' },
+    ])
   })
 
   it('treats deleting a note that is already gone as done', async () => {
@@ -186,13 +209,52 @@ describe('NoteStore deletion pressure', () => {
     await clocked.writeMany(
       ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
     )
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 4,
+      recentlyDeleted: 0,
+      held: false,
+    })
     await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
     await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
     await clocked.write({ path: 'b.md', source: '# B2\n', baseVersion: 1 })
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 1 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 4,
+      recentlyDeleted: 1,
+      held: false,
+    })
     await clocked.write({ path: 'a.md', source: '# Back\n', baseVersion: 0 })
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 5, recentlyDeleted: 0 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 5,
+      recentlyDeleted: 0,
+      held: false,
+    })
+  })
+
+  it('counts a moved note once: its tombstone leaves, the new path joins, and it is no deletion', async () => {
+    const db = fakeD1().binding
+    const clocked = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await clocked.ensureSchema()
+    await clocked.writeMany(
+      ['a', 'b', 'c'].map((name) => ({ path: `old/${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    for (const name of ['a', 'b']) {
+      await clocked.write({
+        path: `old/${name}.md`,
+        source: null,
+        baseVersion: 1,
+        movedTo: `new/${name}.md`,
+      })
+      await clocked.write({ path: `new/${name}.md`, source: '# N\n', baseVersion: 0 })
+    }
+    const recount = await db
+      .prepare('SELECT count(*) AS n FROM notes WHERE deleted = 0')
+      .first<{ n: number }>()
+    expect(recount?.n).toBe(3)
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 3,
+      recentlyDeleted: 0,
+      held: false,
+    })
   })
 
   it('seeds the count once from a vault stored before the counter existed', async () => {
@@ -205,7 +267,50 @@ describe('NoteStore deletion pressure', () => {
     await db.prepare(`DELETE FROM counters WHERE name = 'live:notes'`).run()
     await older.ensureSchema()
     await older.ensureSchema()
-    expect(await older.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 0 })
+    expect(await older.deletionPressure(60 * 60_000)).toEqual({
+      live: 3,
+      recentlyDeleted: 0,
+      held: false,
+    })
+  })
+})
+
+describe('blob byte total', () => {
+  it('stays equal to a recount, is filled once, and is rebuilt after a rollback', async () => {
+    const fake = fakeD1()
+    const tallied = new NoteStore(fake.binding)
+    await tallied.ensureSchema()
+    const total = (): number =>
+      (
+        fake.sqlite.prepare(`SELECT value FROM counters WHERE name = 'blob_bytes'`).get() as {
+          value: number
+        }
+      ).value
+    const recount = (): number =>
+      (fake.sqlite.prepare('SELECT coalesce(sum(size), 0) AS n FROM blobs').get() as { n: number })
+        .n
+    const add = fake.sqlite.prepare(
+      `INSERT OR IGNORE INTO blobs(hash, size, stored_at) VALUES (?, ?, 'x')`,
+    )
+    expect(total()).toBe(0)
+    add.run('h1', 40)
+    add.run('h1', 40)
+    add.run('h2', 2)
+    expect(total()).toBe(42)
+    fake.sqlite.prepare(`UPDATE blobs SET size = 10 WHERE hash = 'h1'`).run()
+    expect(total()).toBe(12)
+    fake.sqlite.prepare(`DELETE FROM blobs WHERE hash = 'h2'`).run()
+    expect(total()).toBe(10)
+    expect(total()).toBe(recount())
+    // A Worker without the triggers keeps adding blobs; the next schema run counts them once.
+    await fake.binding.batch(
+      BLOB_BYTES_ROLLBACK.map((statement) => fake.binding.prepare(statement)),
+    )
+    add.run('h3', 8)
+    await tallied.ensureSchema()
+    await tallied.ensureSchema()
+    expect(total()).toBe(18)
+    expect(total()).toBe(recount())
   })
 })
 
@@ -268,6 +373,76 @@ describe('NoteStore history', () => {
     ])
   })
 
+  it('always keeps the text another device replaces, even from the same writer', async () => {
+    await timed.write({
+      path: 'n.md',
+      source: '# From the Mac\n',
+      baseVersion: 0,
+      device: 'owner:kore',
+    })
+    await timed.write({
+      path: 'n.md',
+      source: '# Mac again\n',
+      baseVersion: 1,
+      device: 'owner:kore',
+    })
+    await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 2, device: 'device:phone' })
+    const versions = await timed.history('n.md', 50)
+    expect(versions.map((entry) => entry.version)).toEqual([2, 1])
+    expect((await timed.version(versions[0]?.id ?? 0))?.source).toBe('# Mac again\n')
+  })
+
+  it('records which device wrote each version and which one replaced it', async () => {
+    await timed.write({ path: 'n.md', source: '# Mac\n', baseVersion: 0, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 1, device: 'device:p1' })
+    expect(await timed.history('n.md', 10)).toMatchObject([
+      { version: 1, device: 'owner:kore', replacedByDevice: 'device:p1', why: null },
+    ])
+    expect(await timed.live('n.md')).toMatchObject({ version: 2, device: 'device:p1' })
+    const [withText] = await timed.history('n.md', 10, true)
+    expect(withText?.source).toBe('# Mac\n')
+    await timed.write({ path: 'n.md', source: null, baseVersion: 2, device: 'owner:kore' })
+    expect(await timed.live('n.md')).toBeNull()
+    expect(await timed.trash(10)).toMatchObject([
+      { path: 'n.md', device: 'device:p1', replacedByDevice: 'owner:kore' },
+    ])
+  })
+
+  it('always keeps the text a restore replaces, even seconds after the last snapshot', async () => {
+    await timed.write({ path: 'n.md', source: '# One\n', baseVersion: 0, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Two\n', baseVersion: 1, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Three\n', baseVersion: 2, device: 'owner:kore' })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    await timed.write({
+      path: 'n.md',
+      source: '# One\n',
+      baseVersion: 3,
+      device: 'owner:kore',
+      why: 'Restored a version',
+    })
+    const versions = await timed.history('n.md', 10, true)
+    expect(versions.map((entry) => entry.source)).toEqual(['# Three\n', '# One\n'])
+    expect(await timed.live('n.md')).toMatchObject({ why: 'Restored a version' })
+  })
+
+  it('forgets every kept version of a note deleted because it became private', async () => {
+    await timed.write({ path: 'n.md', source: '# Draft\n', baseVersion: 0 })
+    await timed.write({ path: 'n.md', source: '# Draft\n\nmore\n', baseVersion: 1, author: 'Grok' })
+    await timed.write({ path: 'keep.md', source: '# Keep\n', baseVersion: 0 })
+    await timed.write({ path: 'keep.md', source: null, baseVersion: 1 })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    // A stale purge loses the race: the note and its history stay.
+    expect(
+      await timed.write({ path: 'n.md', source: null, baseVersion: 1, purge: true }),
+    ).toMatchObject({
+      status: 'conflict',
+    })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    await timed.write({ path: 'n.md', source: null, baseVersion: 2, purge: true })
+    expect(await timed.history('n.md', 10)).toEqual([])
+    expect(await timed.trash(10)).toMatchObject([{ path: 'keep.md' }])
+  })
+
   it('keeps a deleted note in the trash with the text it had, until it is restored', async () => {
     await timed.write({ path: 'n.md', source: '# Keep me\n', baseVersion: 0 })
     await timed.write({ path: 'n.md', source: null, baseVersion: 1 })
@@ -284,9 +459,17 @@ describe('NoteStore history', () => {
     await timed.write({ path: 'a.md', source: '# A\n', baseVersion: 0 })
     await timed.write({ path: 'b.md', source: '# B\n', baseVersion: 0 })
     await timed.write({ path: 'a.md', source: null, baseVersion: 1 })
-    expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 1 })
+    expect(await timed.deletionPressure(60 * 60_000)).toEqual({
+      live: 1,
+      recentlyDeleted: 1,
+      held: false,
+    })
     minute += 120
-    expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 0 })
+    expect(await timed.deletionPressure(60 * 60_000)).toEqual({
+      live: 1,
+      recentlyDeleted: 0,
+      held: false,
+    })
   })
 
   it('prunes versions older than a year', async () => {

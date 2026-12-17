@@ -1,4 +1,4 @@
-import { Document, isMap, parse as parseYaml, parseDocument } from 'yaml'
+import { Document, isMap, isNode, parse as parseYaml, parseDocument } from 'yaml'
 import { frontmatterSchema, type Frontmatter } from './model'
 
 /**
@@ -54,6 +54,32 @@ function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value)
 }
 
+/** A top-level `private:` or `sensitivity:` line (any case), and its value. */
+const PRIVACY_LINE = /^(private|sensitivity)[ \t]*:(.*)$/gim
+
+/**
+ * Defaults for frontmatter that doesn't parse, except privacy, which fails
+ * closed: a top-level `private: true` (or `sensitivity: private`) line still
+ * makes the note private, so one stray colon elsewhere in the block (an
+ * unquoted `title: Plan: v2`) can never send it to Kore Cloud or an agent.
+ */
+function privacyOfUnreadable(raw: string): Frontmatter {
+  const flags: Record<string, unknown> = {}
+  for (const [, key = '', value = ''] of raw.matchAll(PRIVACY_LINE)) {
+    let read: unknown = value.trim()
+    try {
+      read = parseYaml(value)
+    } catch {
+      // Not a YAML scalar on its own: the raw words are judged instead.
+    }
+    // Any line that marks it private wins over one that doesn't.
+    if (!frontmatterSchema.parse(flags).private) {
+      flags[key.toLowerCase()] = read
+    }
+  }
+  return frontmatterSchema.parse(flags)
+}
+
 /**
  * Parse the YAML text from {@link splitFrontmatter}. Never throws: malformed or
  * non-mapping YAML yields defaults + a warning so the note stays readable.
@@ -66,10 +92,13 @@ export function parseFrontmatter(raw: string | null): ParsedFrontmatter {
   try {
     loaded = parseYaml(raw)
   } catch (err) {
-    return { data: emptyFrontmatter(), warning: `invalid YAML frontmatter: ${errorMessage(err)}` }
+    return {
+      data: privacyOfUnreadable(raw),
+      warning: `invalid YAML frontmatter: ${errorMessage(err)}`,
+    }
   }
   if (loaded === null || typeof loaded !== 'object' || Array.isArray(loaded)) {
-    return { data: emptyFrontmatter(), warning: 'frontmatter is not a mapping; ignored' }
+    return { data: privacyOfUnreadable(raw), warning: 'frontmatter is not a mapping; ignored' }
   }
   // The schema is built to tolerate bad known fields (`.catch`) and preserve
   // unknown keys (`.passthrough`), so this won't throw for an object input.
@@ -113,12 +142,23 @@ export function upsertFrontmatter(source: string, patch: Record<string, unknown>
   if (doc.errors.length > 0) {
     throw new Error(`refusing to update invalid YAML frontmatter: ${doc.errors[0]!.message}`)
   }
+  // A key whose stored value already equals the patch is left as written, so
+  // a save that changes nothing keeps every byte (flow maps, quoting, spacing
+  // another app chose), and a patch that changes nothing returns the source.
+  let changed = false
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) {
-      doc.delete(key)
-    } else {
+      if (doc.has(key)) {
+        doc.delete(key)
+        changed = true
+      }
+    } else if (!doc.has(key) || !sameYamlValue(toPlain(doc.get(key, true)), value)) {
       doc.set(key, value)
+      changed = true
     }
+  }
+  if (!changed) {
+    return source
   }
   if (isEmptyDocument(doc)) {
     return body
@@ -134,6 +174,45 @@ export function upsertFrontmatter(source: string, patch: Record<string, unknown>
 function isEmptyDocument(doc: Document): boolean {
   const noKeys = doc.contents === null || (isMap(doc.contents) && doc.contents.items.length === 0)
   return noKeys && doc.commentBefore == null && doc.comment == null
+}
+
+/** A parsed YAML node (or scalar) as plain JS, for comparing with a patch value. */
+function toPlain(node: unknown): unknown {
+  return isNode(node) ? node.toJSON() : node
+}
+
+/**
+ * Structural equality of a stored YAML value and a patch value: same scalars,
+ * same list order, same map entries in any key order (key order alone is no
+ * reason to rewrite what the user or another app wrote).
+ */
+function sameYamlValue(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameYamlValue(item, b[index]))
+    )
+  }
+  if (isPlainRecord(a) && isPlainRecord(b)) {
+    const keys = Object.keys(a).filter((key) => a[key] !== undefined)
+    const otherKeys = Object.keys(b).filter((key) => b[key] !== undefined)
+    return (
+      keys.length === otherKeys.length &&
+      keys.every((key) => Object.hasOwn(b, key) && sameYamlValue(a[key], b[key]))
+    )
+  }
+  return false
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+  )
 }
 
 /** Guard against a YAML serializer that omits the trailing newline before `---`. */

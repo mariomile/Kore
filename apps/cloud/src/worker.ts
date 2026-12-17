@@ -167,20 +167,33 @@ async function isOwner(key: string | null, env: Env): Promise<boolean> {
   return await accessKeyMatches(key, env.KORE_OWNER_KEY)
 }
 
+/** Longest app name an owner-key client may give in `x-kore-client`. */
+const MAX_CLIENT_NAME = 40
+
 /**
- * Whether `key` may sync: the owner key (its Mac may name itself with
- * `x-kore-device` to show as seen) or a paired device's key.
+ * Who may sync with `key`, named for the note history (see `WriteRequest.device`),
+ * or null when nobody: the owner key (its Mac may name itself with
+ * `x-kore-device` to show as seen, and its app with `x-kore-client`, since
+ * more than one app can hold that key) or a paired device's key.
  */
-async function maySync(key: string | null, request: Request, env: Env): Promise<boolean> {
+async function syncer(key: string | null, request: Request, env: Env): Promise<string | null> {
   const devices = new DeviceRegistry(env.DB)
   if (await isOwner(key, env)) {
     const id = request.headers.get('x-kore-device')
     if (id !== null && id !== '') {
       await devices.seen(id)
     }
-    return true
+    const client = (request.headers.get('x-kore-client') ?? '')
+      .replaceAll(/[^\w.-]/g, '')
+      .slice(0, MAX_CLIENT_NAME)
+    return client === '' ? 'owner' : `owner:${client}`
   }
-  return (await devices.authenticate(key)) !== null
+  const device = await devices.authenticate(key)
+  return device === null ? null : `device:${device.id}`
+}
+
+async function maySync(key: string | null, request: Request, env: Env): Promise<boolean> {
+  return (await syncer(key, request, env)) !== null
 }
 
 /**
@@ -293,10 +306,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
   if (url.pathname.startsWith('/sync/')) {
     const store = await storeFor(env, notifyLive(env, ctx))
-    if (!(await maySync(bearer(request), request, env))) {
+    const device = await syncer(bearer(request), request, env)
+    if (device === null) {
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
-    return await handleSync(request, store)
+    return await handleSync(request, store, device)
   }
   if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
     await storeFor(env)

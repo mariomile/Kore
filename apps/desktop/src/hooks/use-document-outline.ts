@@ -43,7 +43,7 @@ const CURRENT_SECTION_LINE = 0.3
 
 /**
  * The note's section headings inside `scope`, in document order. The note's
- * title (its leading `#` line, the same one the fields slot anchors to) is
+ * title (its leading `#` line, the one the typed fields sit under) is
  * the page's name rather than a section of it, so it stays out — the outline
  * jumps between sections.
  */

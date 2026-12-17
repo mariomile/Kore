@@ -52,4 +52,29 @@ describe('frontmatterPatchToYaml', () => {
       ],
     })
   })
+
+  it('keeps per-option colors on a schema save', () => {
+    // Native and the Obsidian format store option colors beside the options;
+    // a Tauri save that dropped them wiped every color the user picked.
+    const yaml = frontmatterPatchToYaml({
+      tagSchema: [
+        {
+          name: 'Status',
+          key: 'status',
+          type: 'select',
+          options: ['Active', 'Done'],
+          colors: { Active: 'green', Done: 'gray' },
+        },
+      ],
+    })
+    expect(yaml['properties']).toEqual([
+      {
+        name: 'Status',
+        key: 'status',
+        type: 'select',
+        options: ['Active', 'Done'],
+        colors: { Active: 'green', Done: 'gray' },
+      },
+    ])
+  })
 })

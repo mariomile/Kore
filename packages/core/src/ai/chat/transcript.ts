@@ -168,9 +168,23 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
       // Error text is persisted with the turn: never let a key echoed back
       // by a provider land in chat history.
       const message = redactSecrets(event.message)
+      // A failed call is one quiet chip, never a red notice: the agent
+      // usually fixes the call and goes on, and the error itself waits
+      // behind the chip for whoever wants it.
+      const known = parts.some(
+        (part) => part.kind === 'tool' && part.call.toolCallId === event.toolCallId,
+      )
+      if (known) {
+        return settleTools(parts, message, event.toolCallId)
+      }
       return [
-        ...settleTools(parts, message, event.toolCallId),
-        { kind: 'notice', tone: 'error', text: message },
+        ...parts,
+        {
+          kind: 'tool',
+          call: { tool: 'failed', toolCallId: event.toolCallId, name: event.toolName ?? 'tool' },
+          result: null,
+          error: message,
+        },
       ]
     }
     case 'error': {
@@ -207,17 +221,29 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
   }
 }
 
+/** The tools whose result is a proposal the user decides on (accept, undo). */
+const PROPOSAL_TOOLS: ReadonlySet<NoteToolCall['tool']> = new Set([
+  'setProperty',
+  'editNote',
+  'setTagIcon',
+  'setTagSchema',
+  'setNoteType',
+])
+
 /** Whether a settled tool result is one of the proposals the user decides on. */
 function isProposal(
   result: NoteToolResult,
 ): result is Extract<NoteToolResult, { decision: NoteEditDecision }> {
-  return (
-    result.tool === 'setProperty' ||
-    result.tool === 'editNote' ||
-    result.tool === 'setTagIcon' ||
-    result.tool === 'setTagSchema' ||
-    result.tool === 'setNoteType'
-  )
+  return PROPOSAL_TOOLS.has(result.tool)
+}
+
+/**
+ * Whether a tool part is plain activity (a read, a listing, a failed call)
+ * that can fold away once the turn settles. A proposal stays in view: the
+ * user still has to accept it or may want to undo it.
+ */
+export function isFoldableToolPart(part: Extract<AssistantPart, { kind: 'tool' }>): boolean {
+  return !PROPOSAL_TOOLS.has(part.call.tool)
 }
 
 /**

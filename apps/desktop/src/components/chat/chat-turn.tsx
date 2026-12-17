@@ -1,33 +1,54 @@
 import type { ReactElement } from 'react'
-import { isToolPending, type AssistantPart, type ChatTurn as ChatTurnModel } from '@kore/core'
+import {
+  isFoldableToolPart,
+  isToolPending,
+  type AssistantPart,
+  type ChatTurn as ChatTurnModel,
+} from '@kore/core'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent, MessageFooter, MessageGroup } from '@/components/ui/message'
+import { useAnswerLinkNavigation } from '@/editor/use-answer-link-navigation'
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
 import { assistantReplyMarkdown } from '@/lib/chat-copy'
+import { ChatActivityFold } from './chat-activity-fold'
 import { ChatAgentSteps } from './chat-agent-steps'
 import { ChatAssistantPart } from './chat-assistant-part'
 import { ChatCopyButton } from './chat-copy-button'
 import { ChatSaveNoteButton } from './chat-save-note-button'
+import { ChatToolChip } from './chat-tool-chip'
 import { ChatWorkingIndicator } from './chat-thinking'
 import { ChatUserAttachments } from './chat-user-attachments'
 
 type StepPart = Extract<AssistantPart, { kind: 'step' }>
+type ToolPart = Extract<AssistantPart, { kind: 'tool' }>
 
 type RenderBlock =
   | { kind: 'part'; part: Exclude<AssistantPart, StepPart>; index: number }
   | { kind: 'steps'; steps: StepPart[]; index: number }
+  | { kind: 'tools'; tools: ToolPart[]; index: number }
 
-/** Parts in render order, with each run of consecutive agent steps as one block. */
+/**
+ * Parts in render order, with each run of consecutive agent steps, and each
+ * run of read-only tool chips, as one foldable block.
+ */
 function renderBlocks(parts: readonly AssistantPart[]): RenderBlock[] {
   const blocks: RenderBlock[] = []
   for (const [index, part] of parts.entries()) {
     const last = blocks.at(-1)
-    if (part.kind !== 'step') {
-      blocks.push({ kind: 'part', part, index })
-    } else if (last?.kind === 'steps') {
-      last.steps.push(part)
+    if (part.kind === 'step') {
+      if (last?.kind === 'steps') {
+        last.steps.push(part)
+      } else {
+        blocks.push({ kind: 'steps', steps: [part], index })
+      }
+    } else if (part.kind === 'tool' && isFoldableToolPart(part)) {
+      if (last?.kind === 'tools') {
+        last.tools.push(part)
+      } else {
+        blocks.push({ kind: 'tools', tools: [part], index })
+      }
     } else {
-      blocks.push({ kind: 'steps', steps: [part], index })
+      blocks.push({ kind: 'part', part, index })
     }
   }
   return blocks
@@ -71,6 +92,7 @@ interface ChatTurnProps {
  */
 export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
   const navigateWikiLink = useWikiLinkNavigation(null)
+  const navigateAnswerLink = useAnswerLinkNavigation(navigateWikiLink)
   const replyMarkdown = turn.status === 'done' ? assistantReplyMarkdown(turn) : null
 
   return (
@@ -93,12 +115,29 @@ export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
           {renderBlocks(turn.parts).map((block) =>
             block.kind === 'steps' ? (
               <ChatAgentSteps key={block.index} steps={block.steps} turnStatus={turn.status} />
+            ) : block.kind === 'tools' ? (
+              <ChatActivityFold
+                key={block.index}
+                count={block.tools.length}
+                failed={block.tools.filter((part) => part.error !== null).length}
+                working={block.tools.some(isToolPending)}
+                liveLabel={null}
+                turnStatus={turn.status}
+                label="Tool activity"
+              >
+                {block.tools.map((part) => (
+                  <li key={part.call.toolCallId} className="min-w-0">
+                    <ChatToolChip part={part} turnStatus={turn.status} />
+                  </li>
+                ))}
+              </ChatActivityFold>
             ) : (
               <ChatAssistantPart
                 key={block.index}
                 part={block.part}
                 status={turn.status}
                 onWikiLinkClick={navigateWikiLink}
+                onNoteLinkClick={navigateAnswerLink}
               />
             ),
           )}
@@ -108,7 +147,7 @@ export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
           {replyMarkdown !== null ? (
             /* Hover-revealed on fine pointers; a touch screen has no hover,
                so coarse pointers get the actions always visible. */
-            <MessageFooter className="pointer-events-none -mt-1 opacity-0 transition-opacity duration-100 group-hover/assistant-response:pointer-events-auto group-hover/assistant-response:opacity-100 group-focus-within/assistant-response:pointer-events-auto group-focus-within/assistant-response:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+            <MessageFooter className="pointer-events-none -mt-1 opacity-0 transition-opacity duration-100 group-hover/assistant-response:pointer-events-auto group-hover/assistant-response:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
               <ChatCopyButton text={replyMarkdown} />
               <ChatSaveNoteButton userText={turn.userText} text={replyMarkdown} />
             </MessageFooter>

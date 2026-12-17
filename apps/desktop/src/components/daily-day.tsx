@@ -16,9 +16,11 @@ import { NotePane, type NotePaneProps } from '@/components/note-pane'
 import { editorBodyWithDefaultBullet } from '@/editor/default-bullet'
 import { linkCardElement } from '@/editor/link-card-dom'
 import { MarkdownPreview } from '@/editor/markdown-preview'
+import { hasArrivingNote } from '@/editor/note-arrival'
 import type { NoteEditorHandle } from '@/editor/note-editor'
 import { cacheNoteContent, getCachedNoteContent } from '@/editor/note-content-cache'
-import { editorImageSize, staticDayBody } from '@/editor/static-day'
+import { inlineImageUrl } from '@/editor/preview-image-url'
+import { staticDayBody } from '@/editor/static-day'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { usePostEmbedResolvers } from '@/editor/use-post-embed-resolvers'
 import { useNoteRow } from '@/hooks/use-note-row'
@@ -177,8 +179,11 @@ export const DailyDay = memo(function DailyDay({
     const deadline = performance.now() + HANDOVER_LIMIT_MS
     const check = (): void => {
       const drawn = staticRef.current?.offsetHeight
-      const mounted = paneRef.current?.offsetHeight
-      if (drawn === mounted || performance.now() > deadline) {
+      const pane = paneRef.current
+      // As tall as the drawing, and whole: an editor still adding its node
+      // views is unseen, and the day would blink if it took over now.
+      const whole = pane === null || !hasArrivingNote(pane)
+      if ((drawn === pane?.offsetHeight && whole) || performance.now() > deadline) {
         setSettled(true)
         return
       }
@@ -255,23 +260,6 @@ interface StaticDayProps {
 
 const BARE_URL = /^https?:\/\/\S+$/i
 
-function sizeLikeEditor(image: HTMLImageElement, failed: boolean): void {
-  if (failed) {
-    image.dataset.failed = ''
-    return
-  }
-  const set = Number.parseFloat(image.style.width)
-  const size = editorImageSize(
-    image.naturalWidth,
-    image.naturalHeight,
-    Number.isFinite(set) ? set : null,
-  )
-  if (size !== null) {
-    image.style.width = `${String(size.width)}px`
-    image.style.aspectRatio = String(size.ratio)
-  }
-}
-
 function StaticDay({
   path,
   body,
@@ -294,36 +282,11 @@ function StaticDay({
     const timer = setTimeout(() => setDwelt(true), STATIC_DWELL_MS)
     return () => clearTimeout(timer)
   }, [])
-  // The editor sizes an image once it loads (`editorImageSize`); the static
-  // picture takes the same box. `load` and `error` do not bubble: capture.
-  useLayoutEffect(() => {
-    const host = hostRef.current
-    if (host === null) {
-      return
-    }
-    const settle = (event: Event): void => {
-      const image = event.target
-      if (image instanceof HTMLImageElement && image.closest('.md-image-view-preview') !== null) {
-        sizeLikeEditor(image, event.type === 'error')
-      }
-    }
-    host.addEventListener('load', settle, { capture: true })
-    host.addEventListener('error', settle, { capture: true })
-    for (const image of host.querySelectorAll<HTMLImageElement>('.md-image-view-preview img')) {
-      if (image.complete) {
-        sizeLikeEditor(image, image.naturalWidth === 0)
-      }
-    }
-    return () => {
-      host.removeEventListener('load', settle, { capture: true })
-      host.removeEventListener('error', settle, { capture: true })
-    }
-  }, [body])
   return (
     <div ref={hostRef} data-static-day="ready" className="relative">
       <MarkdownPreview
         content={body}
-        resolveImageUrl={resolveImageUrl}
+        resolveImageUrl={(src) => inlineImageUrl(resolveImageUrl(src))}
         interactive={false}
         postEmbeds={postEmbeds}
         dateFormat={dateFormat}

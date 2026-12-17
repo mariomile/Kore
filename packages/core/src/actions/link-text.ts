@@ -32,6 +32,10 @@ export interface LinkText {
   readonly kind: 'article' | 'transcript'
   /** The page's or video's own title, when it has one. */
   readonly title: string | null
+  /** Who wrote the article or published the video, when known. */
+  readonly author: string | null
+  /** When the article was published, as the page states it; `null` for videos. */
+  readonly published: string | null
   /** The Markdown the card keeps under its section. */
   readonly markdown: string
 }
@@ -48,6 +52,8 @@ async function youtubeTranscript(videoId: string): Promise<LinkText | null> {
   return {
     kind: 'transcript',
     title: transcript.title,
+    author: transcript.author,
+    published: null,
     markdown: bounded(`*Captions: ${transcript.trackName}*\n\n${transcript.markdown}`),
   }
 }
@@ -61,7 +67,13 @@ async function articleText(url: string): Promise<LinkText | null> {
   ])
   const article = extractArticleFromHtml(html, url)
   if (article.markdown.length < MIN_ARTICLE_CHARS) return null
-  return { kind: 'article', title: article.title, markdown: bounded(article.markdown) }
+  return {
+    kind: 'article',
+    title: article.title,
+    author: article.author,
+    published: article.published,
+    markdown: bounded(article.markdown),
+  }
 }
 
 /**

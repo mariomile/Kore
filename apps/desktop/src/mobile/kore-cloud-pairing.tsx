@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import {
   errorMessage,
+  koreCloudCanSyncPhoneVault,
+  mobileStorageLocal,
   pairKoreCloud,
   parsePairingLink,
   subscribeOpenedUrls,
@@ -13,6 +15,7 @@ import { Drawer, DrawerBody, DrawerContent, DrawerTitle } from '@/components/ui/
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { providerFetch } from '@/lib/provider-fetch'
 import { useCloudSync } from '@/providers/cloud-sync-provider'
+import { useGraph } from '@/providers/graph-provider'
 
 /**
  * Joining Kore Cloud from the iPhone (Plan 34, slice 4). The Mac shows a QR
@@ -23,6 +26,7 @@ import { useCloudSync } from '@/providers/cloud-sync-provider'
 export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement {
   const bridgeReady = useBridgeReady()
   const cloudSync = useCloudSync()
+  const { completeOnboarding } = useGraph()
   const [invite, setInvite] = useState<PairingInvite | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -62,20 +66,28 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
   // A link for the Kore Cloud this device already syncs with changes nothing.
   const current = cloudSync?.access ?? null
   const alreadyJoined = invite !== null && current !== null && current.url === invite.url
+  // Kore Cloud keeps its vault on this device, never in iCloud Drive.
+  const leavesICloud = !koreCloudCanSyncPhoneVault(graph.root)
 
   const connect = async (current: PairingInvite): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
+      const vaultRoot = leavesICloud ? await mobileStorageLocal() : graph.root
       await pairKoreCloud({
         invite: current,
         name: deviceName,
         kind,
-        vaultRoot: graph.root,
+        vaultRoot,
         fetch: providerFetch,
       })
       setInvite(null)
-      cloudSync?.restart()
+      if (leavesICloud) {
+        // Opening it remounts the workspace; Kore Cloud then fills it.
+        await completeOnboarding('local', vaultRoot, { seedFirstRun: false })
+      } else {
+        cloudSync?.restart()
+      }
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
@@ -115,8 +127,9 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
           ) : (
             <>
               <p className="text-[15px] text-text">
-                This {deviceName} will sync this vault with your Mac and your agents through your
-                Kore Cloud, the moment anything changes.
+                {leavesICloud
+                  ? `Your notes will live on this ${deviceName}, outside iCloud Drive, and stay in sync with your Mac and your agents through your Kore Cloud, the moment anything changes.`
+                  : `This ${deviceName} will sync this vault with your Mac and your agents through your Kore Cloud, the moment anything changes.`}
               </p>
               <p className="text-xs text-text-muted">
                 {current !== null

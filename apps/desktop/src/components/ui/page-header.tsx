@@ -32,7 +32,7 @@ export function PageHeader({
         )}
       </div>
       {children === undefined ? null : (
-        <div className="flex flex-none items-center gap-2">{children}</div>
+        <div className="clear-pane-corner flex flex-none items-center gap-2">{children}</div>
       )}
     </header>
   )

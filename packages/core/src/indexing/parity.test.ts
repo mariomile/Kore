@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isNotePath, mayContainNotes } from '../graph/paths'
+import { isNotePath, isSafeVisibleGraphPath } from '../graph/paths'
 import { foldKey, parseNote } from '../markdown'
 import { hashContent } from './hash'
 import { buildIndexedNote } from './indexed-note'
@@ -59,7 +59,7 @@ function walkCorpusNotes(): string[] {
       const full = join(current, entry)
       const rel = full.slice(corpusDir.length + 1).replaceAll('\\', '/')
       if (statSync(full).isDirectory()) {
-        if (mayContainNotes(rel)) {
+        if (isSafeVisibleGraphPath(rel)) {
           stack.push(full)
         }
       } else if (isNotePath(rel)) {

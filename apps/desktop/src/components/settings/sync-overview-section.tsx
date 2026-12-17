@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
-import type { SyncPrimary } from '@kore/core'
+import { errorMessage, type SyncPrimary } from '@kore/core'
+import { InlineAlert } from '@/components/inline-alert'
 import { useSyncControls } from '@/providers/sync-controls'
 import { SettingsSection } from './section'
 import { settingsSectionDomId } from './sections'
@@ -28,6 +29,7 @@ export function SyncOverviewSection(): ReactElement | null {
   // a device outside them is the iPhone that just joined.
   const [known, setKnown] = useState<ReadonlySet<string | null> | null>(null)
   const adding = known !== null
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const refreshDevices = sync?.refreshDevices
   useEffect(() => {
     if (!adding || refreshDevices === undefined) {
@@ -39,7 +41,7 @@ export function SyncOverviewSection(): ReactElement | null {
   if (sync === null) {
     return null
   }
-  const devices = sync.devices
+  const { devices, removeDevice } = sync
   const joined = known === null ? null : (devices?.find((device) => !known.has(device.id)) ?? null)
   return (
     <SettingsSection id="sync-overview">
@@ -61,7 +63,18 @@ export function SyncOverviewSection(): ReactElement | null {
               {...(sync.primary === 'kore-cloud'
                 ? { onAdd: () => setKnown(new Set(devices.map((device) => device.id))) }
                 : {})}
+              {...(removeDevice !== null
+                ? {
+                    onRemove: ({ id }) => {
+                      setRemoveError(null)
+                      removeDevice(id).catch((caught: unknown) =>
+                        setRemoveError(errorMessage(caught)),
+                      )
+                    },
+                  }
+                : {})}
             />
+            {removeError !== null ? <InlineAlert tone="error">{removeError}</InlineAlert> : null}
           </div>
         ) : null}
         {sync.storage !== null ? (

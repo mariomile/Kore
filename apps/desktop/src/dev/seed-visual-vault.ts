@@ -128,6 +128,10 @@ const LOOSE_DOCUMENTS: ReadonlyArray<readonly [string, string]> = [
   ['Projects/Studio/Voice memo.m4a', 'ftyp'.padEnd(1_200_000, ' ')],
   ['Projects/Studio/retention-q4.html', RETENTION_REPORT],
   ['Projects/Studio/pitch.html', PITCH_SLIDE],
+  // PDFs dropped into notes land in the attachments folder, which lists them.
+  ['assets/Lease agreement.pdf', '%PDF-1.4\n'.padEnd(412_000, ' ')],
+  ['assets/Studio invoice March.pdf', '%PDF-1.4\n'.padEnd(96_000, ' ')],
+  ['assets/scans/Insurance policy.pdf', '%PDF-1.4\n'.padEnd(238_000, ' ')],
 ]
 
 /** A board as `kore canvas` draws one, plus a text card and a picture, for the canvas screen. */
@@ -357,6 +361,7 @@ export function seedVisualVault(): VisualVaultSeed {
   }
   assets.set('Maps/Studio map.canvas', btoa(STUDIO_MAP))
   assets.set('Maps/Launch flow.canvas', btoa(LAUNCH_FLOW))
+  assets.set('Maps/archive/First studio map.canvas', btoa(STUDIO_MAP))
   assets.set('Projects/Application board.base', btoa(APPLICATION_BOARD))
   const files: Record<string, string> = {
     ...JOB_SEARCH_NOTES,

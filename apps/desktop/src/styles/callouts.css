@@ -50,8 +50,11 @@
      pass 4.5:1 and follow Paper and Ink. The rest are category hues. */
   --callout-color: var(--info);
   --callout-icon: var(--callout-icon-note);
-  border-left: 3px solid var(--callout-color);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  /* A tinted block, rounded on every side. The tint, the icon and the title
+     carry the kind, so a callout drops the quote's rule and draws no stripe
+     down its left edge. */
+  border-left: 0;
+  border-radius: var(--radius-md);
   background: color-mix(in oklab, var(--callout-color) 9%, transparent);
   color: var(--text);
   padding: 0.6em 1em;

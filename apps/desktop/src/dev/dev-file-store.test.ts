@@ -9,8 +9,9 @@ describe('dev file store discovery', () => {
       'notes/managed.md': '# Managed',
       '.obsidian/private.md': '# Hidden',
       'Projects/.private/hidden.md': '# Hidden',
-      'assets/caption.md': '# Asset metadata',
-      'audio-memos/transcript.md': '# Recording metadata',
+      'assets/caption.md': '# Filed with the attachments',
+      'assets/photo.png.kore.md': '# The photo described',
+      'audio-memos/transcript.md': '# Filed with the recordings',
       'UPPER.MD': '# Wrong suffix',
     })
 
@@ -18,6 +19,21 @@ describe('dev file store discovery', () => {
       'README.md',
       'Projects/Plan.md',
       'notes/managed.md',
+      'assets/caption.md',
+      'audio-memos/transcript.md',
+    ])
+  })
+
+  it('lists every visible folder, the ones that hold only attachments too', () => {
+    const files = createDevFileStore({
+      'Projects/Plan.md': '# Plan',
+      '.obsidian/private.md': '# Hidden',
+    })
+
+    expect(files.listFolders(['assets/scans/lease.pdf', 'assets/photo.png'])).toEqual([
+      'Projects',
+      'assets',
+      'assets/scans',
     ])
   })
 })

@@ -195,7 +195,7 @@ export function isDeviceKind(value: unknown): value is DeviceKind {
  * `/devices`: `POST /devices/pair` (owner) shows a pairing code; `POST
  * /devices/claim` trades one for a device key; `POST /devices` (owner)
  * registers the owner's own Mac; `GET /devices` lists them with the
- * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` (owner) revokes one.
+ * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` revokes one (the owner any, a device itself).
  */
 export async function handleDevices(
   request: Request,
@@ -260,10 +260,19 @@ export async function handleDevices(
     !id.includes('/') &&
     request.method === 'DELETE'
   ) {
+    const target = decodeURIComponent(id)
+    // The owner revokes any device; a paired device may revoke only itself,
+    // so disconnecting on the iPhone also takes it off every list (0.8.8).
     if (!owner) {
-      return unauthorized()
+      const self = await devices.authenticate(key)
+      if (self === null) {
+        return unauthorized()
+      }
+      if (self.id !== target) {
+        return Response.json({ error: 'forbidden' }, { status: 403 })
+      }
     }
-    return (await devices.remove(decodeURIComponent(id)))
+    return (await devices.remove(target))
       ? new Response(null, { status: 204 })
       : Response.json({ error: 'not found' }, { status: 404 })
   }

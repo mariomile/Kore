@@ -100,6 +100,185 @@
 - Verified: DayDropTests, HoldLinkTests (4), AgentInkTests (2) green in light and dark; FormatTests.testFindAndReplaceSaves fails identically on 0.3.3 (simulator keyboard focus).
 - TestFlight upload blocked: Xcode needs Mario's App Store Connect sign-in again.
 
+## 2026-12-16 — 0.228.0
+
+- Shipped #1030 iPhone share sheet saves full article/transcript to any folder; #1029 privacy keys case-insensitive, Worker 0.9.3.
+
+## 2026-12-16 — 0.227.0
+
+- Shipped #1026 Worker 0.9.2 carries the fail-closed privacy check to installed Workers.
+
+## 2026-12-16 — 0.226.0
+
+- Shipped #1024 Kore Cloud holds paged incoming deletions until a wipe is ruled out; private survives broken frontmatter.
+
+## 2026-12-15 — 0.225.0
+
+- Shipped #1022 mass-deletion guard flat 20 files everywhere (git sync, Kore Cloud client, Worker 0.9.1, kore sync).
+
+## 2026-12-15 — 0.224.0
+
+- Shipped #1020 Mac two-finger swipe back removed (back = < or ⌘[, history on right-click).
+
+## 2026-12-14 — 0.223.0
+
+- Shipped #1018 typed note fields drawn inside the editor (one layout per open). Mac/Windows also get #1016 (0.222.0 Mac build never got a runner).
+
+## 2026-12-14 — 0.222.0
+
+- Shipped #1016 type saves keep option colors, unchanged save byte-identical.
+
+## 2026-12-14 — 0.221.0
+
+- Shipped #1014 Instinct logo in Connect Agents.
+
+## 2026-12-14 — 0.220.0
+
+- Shipped #895 cheap storage meter + background device poll pause (Worker 0.8.9), #894 create_note folder (Worker 0.8.10), #1006 move_note (Worker 0.9.0).
+
+## 2026-12-14 — 0.219.0
+
+- Shipped #1011 Settings Connect Agents (iPhone connects via own key).
+
+## 2026-12-14 — 0.218.0
+
+- Shipped #1009 Disconnect device from Kore Cloud (Worker 0.8.8).
+
+## 2026-12-13 — 0.217.0
+
+- Shipped #1007 On this day + Incoming backlinks start collapsed.
+
+## 2026-12-13 — 0.216.0
+
+- Shipped #1004 every agent named in Activity, only own commits count as owner.
+
+## 2026-12-13 — 0.215.0
+
+- Shipped #1000 Kore Cloud Versions + Recently deleted (Worker 0.8.6), #1001 pages settle in + no focus restyle stalls, #1003 folder move doesn't pause sync (Worker 0.8.7).
+
+## 2026-12-13 — 0.214.0
+
+- Shipped #998 Kore Cloud never loses a note (Worker 0.8.5).
+
+## 2026-12-13 — 0.213.0
+
+- Shipped #955 fewer scroll/typing stalls in long notes and photo-heavy pages.
+
+## 2026-12-13 — 0.212.0
+
+- Shipped #995 While you were away from last write, bookkeeping excluded, per-agent Undo.
+
+## 2026-12-13 — 0.211.0
+
+- Shipped #993 agent history names Claude (MCP scheduled runs, git commits).
+
+## 2026-12-13 — 0.210.0
+
+- Shipped #991 iPhone Kore Cloud vault stays on device, offer to move out of iCloud Drive.
+- Shipped #989 Kore Cloud paused mass deletion stays paused until confirmed (Worker 0.8.4).
+
+## 2026-12-13 — 0.209.0
+
+- Shipped #988 iPhone Notes home lists every unpinned type.
+
+## 2026-12-12 — 0.208.0
+
+- Shipped #986 Mac scroll without stalls, instant page change (no fade), atomic note open, lag log click→visible.
+
+## 2026-12-12 — 0.207.0
+
+- Shipped #984 assets folder under Folders (PDFs on its page), assets/audio-memos protected like daily/notes.
+
+## 2026-12-12 — 0.206.0
+
+- Shipped #907 per-site pasted link look + YouTube moment chips.
+- Shipped #902 iPhone block selection card whole, swipe/tap clears.
+- Shipped #931 type rename keeps fields, notes and saved views; binding can't overwrite another type.
+
+## 2026-12-12 — 0.205.0
+
+- Shipped #980 callouts without left bar, rounded tinted blocks.
+- Shipped #981 tab keeps scroll after Back showed note from top.
+- Shipped #979 iPhone All notes count excludes daily notes (same in Settings).
+
+## 2026-12-12 — 0.204.0
+
+- Shipped #976 iPhone Back/••• fixed position across pages.
+- Shipped #975 first vault read progress (Mac sidebar + search, iPhone search).
+
+## 2026-12-12 — 0.203.0
+
+- Shipped #973 note tab restores reading position and caret.
+- Shipped #972 Mac Tasks rows keep header edges at every width.
+
+## 2026-12-12 — 0.202.0
+
+- Shipped #968 links during first vault read open the real note (no empty copies).
+- Shipped #970 Mac right sidebar shared edges + chat rail empty state.
+
+## 2026-12-12 — 0.201.0
+
+- Shipped #966 Back restores scroll in a note left several pages ago.
+- Shipped #967 iPhone 44pt touch targets, task rows without white band, Pinned hint aligned.
+
+## 2026-12-12 — 0.200.0
+
+- Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.
+- Shipped #962 split pane close + right sidebar toggle in the page corner (tabs in sidebar). Internal: #959 shared cloud path-sync engine, #960 core barrels, #961 watcher/reconcile convergence.
+
+## 2026-12-12 — 0.199.0
+
+- Shipped #957 Canvases page previews + New canvas + Archived fold.
+- Shipped #956 rename a note from its title even when named by file or frontmatter title.
+
+## 2026-12-12 — 0.198.0
+
+- Shipped #941 no freeze on long notes (index/backlinks), vault-wide task counts reused, no double layout on resize.
+
+## 2026-12-11 — 0.197.0
+
+- Shipped #952 view-transition CSS scoped to html (faster style recalcs).
+
+## 2026-12-11 — 0.196.0
+
+- Shipped #940 search palette / Graph freeze fixes, faster list pages.
+
+## 2026-12-11 — 0.195.0
+
+- Shipped #938 folder-shaped subfolder cards (code already in 0.194.0 build), #946 Kore Cloud holds mass deletion as one set, #948 Settings > Sync lists the notes of a paused deletion.
+
+## 2026-12-11 — 0.194.0
+
+- Shipped #928 sidebar search keeps full height with Tabs in sidebar (Mac).
+- Shipped #930 relation Target lists only types with icons; dropdowns stay in window (Mac + iPhone).
+- Shipped #929 picker search fields aligned with results (Mac).
+- Shipped #903 iPhone hold gestures, #925 smooth swipe back, #933 sidebar split/reopen, #934 type pages w/o Mentioned in, #935 instant picked values, #937 calmer chat + note links.
+
+## 2026-12-11 — 0.193.0
+
+- Shipped #924 closed right sidebar leaves no empty strip (Mac).
+- Shipped #926 Tabs in sidebar: tab bar removed, full-height pages, toggles moved (Mac).
+
+## 2026-12-11 — 0.192.0
+
+- Shipped #916 no blank flash on page change (hold + fade), fields render with text, 120 Hz ProMotion drawing on Mac.
+
+## 2026-12-11 — 0.191.0
+
+- Shipped #921 built-in Terminal removed; open Terminal tabs close on load.
+
+## 2026-12-11 — 0.190.0
+
+- Shipped #917 right sidebar describes the open page (tasks, decision, agents, Ask about this note); iPhone under About this note. Calendar/Terminal/Browser panels removed.
+
+## 2026-12-10 — 0.189.0
+
+- Shipped #918 What's new: in-app changelog in Settings > About + post-update toast (Mac + iPhone).
+
+## 2026-12-10 — 0.188.0
+
+- Shipped #914 heading fold chevron keeps line height (Mac + iPhone).
+
 ## 2026-12-10 — 0.187.0
 
 - Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day (#913 keeps it in sight). Kore Cloud Worker 0.8.3 (nullable notes.why).

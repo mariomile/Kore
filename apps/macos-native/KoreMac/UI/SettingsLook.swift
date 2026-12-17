@@ -1,0 +1,195 @@
+import SwiftUI
+
+/// A choice of a few short words as one pill track, the chosen one a raised
+/// surface that glides to the next pick (Settings' text sizes, density,
+/// corners). One shape, so a row of three never reads as three slabs.
+struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Option.RawValue == String {
+    let options: [Option]
+    @Binding var selected: String
+    let label: (Option) -> String
+    @Namespace private var thumb
+
+    init(_ options: [Option], selected: Binding<String>, label: @escaping (Option) -> String) {
+        self.options = options
+        self._selected = selected
+        self.label = label
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options) { option in
+                Segment(title: label(option), lit: option.rawValue == selected, thumb: thumb) {
+                    withAnimation(MacTokens.snappy) { selected = option.rawValue }
+                }
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(MacTokens.surfaceActive))
+        .fixedSize()
+    }
+
+    private struct Segment: View {
+        let title: String
+        let lit: Bool
+        let thumb: Namespace.ID
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Text(title)
+                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
+                    .foregroundStyle(lit ? MacTokens.text : hovering ? MacTokens.text : MacTokens.textSecondary)
+                    .padding(.horizontal, MacTokens.space3)
+                    .frame(minWidth: 64)
+                    .frame(height: 26)
+                    .background {
+                        if lit {
+                            Capsule().fill(MacTokens.surface)
+                                .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                                .matchedGeometryEffect(id: "thumb", in: thumb)
+                        }
+                    }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.korePlain)
+            .onHover { hovering = $0 }
+            .accessibilityAddTraits(lit ? .isSelected : [])
+        }
+    }
+}
+
+/// A small window painted in a colour scheme's own inks: the sunken ground
+/// with its sidebar lines, the page card with a title, two lines and an
+/// accent button. `glass` draws the Liquid Glass style instead.
+struct SchemePreview: View {
+    let theme: KoreTheme
+    let dark: Bool
+    var glass = false
+
+    private func ink(_ ink: MacTokens.Ink) -> Color { MacTokens.ink(ink, theme: theme, dark: dark) }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
+                Circle().fill(ink(.textMuted).opacity(0.5)).frame(width: 5, height: 5)
+                    .padding(.bottom, 2)
+                ForEach([16.0, 12, 14], id: \.self) { width in
+                    Capsule().fill(ink(.textMuted).opacity(0.55)).frame(width: width, height: 3)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 7)
+            .padding(.leading, 7)
+            .frame(width: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Capsule().fill(ink(.text)).frame(width: 30, height: 4)
+                Capsule().fill(ink(.textSecondary).opacity(0.6)).frame(width: 44, height: 3)
+                Capsule().fill(ink(.textSecondary).opacity(0.6)).frame(width: 34, height: 3)
+                Spacer(minLength: 0)
+                Capsule().fill(ink(.accentFill)).frame(width: 20, height: 7)
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                let card = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                if glass {
+                    card.fill(LinearGradient(colors: [ink(.surface).opacity(0.85), ink(.surface).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5))
+                        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                } else {
+                    card.fill(ink(.surface))
+                        .shadow(color: .black.opacity(dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
+                }
+            }
+            .padding(.vertical, 6)
+            .padding(.trailing, 6)
+        }
+        .background {
+            if glass {
+                LinearGradient(colors: [ink(.accentSoft), ink(.surfaceApp)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            } else {
+                ink(.surfaceApp)
+            }
+        }
+    }
+}
+
+/// One picture card: the preview in a rounded frame, its name under it; the
+/// chosen one wears an accent ring a little outside the frame (no fill), a
+/// hovered one a faint one.
+struct PreviewCard<Preview: View>: View {
+    let label: String
+    let lit: Bool
+    let action: () -> Void
+    @ViewBuilder let preview: Preview
+    @State private var hovering = false
+
+    init(_ label: String, lit: Bool, action: @escaping () -> Void, @ViewBuilder preview: () -> Preview) {
+        self.label = label
+        self.lit = lit
+        self.action = action
+        self.preview = preview()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: MacTokens.space2) {
+                let frame = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                preview
+                    .frame(height: 60)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(frame)
+                    .overlay(frame.strokeBorder(MacTokens.text.opacity(0.08), lineWidth: 1))
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(lit ? MacTokens.accent : hovering ? MacTokens.textMuted.opacity(0.35) : .clear, lineWidth: lit ? 2 : 1))
+                Text(label)
+                    .font(MacTokens.font(MacTokens.textXs, lit ? .medium : .regular))
+                    .foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KorePress(scale: 0.98))
+        .onHover { hovering = $0 }
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(lit ? .isSelected : [])
+        .animation(MacTokens.snappy, value: lit)
+    }
+}
+
+/// The colour schemes as pictures of themselves; System shows light and
+/// dark side by side, as it follows the Mac.
+struct SchemeCards: View {
+    let selected: String
+    let pick: (KoreTheme) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space3), count: 5), spacing: MacTokens.space4) {
+            ForEach(KoreTheme.allCases) { theme in
+                PreviewCard(theme.label, lit: theme.rawValue == selected, action: { pick(theme) }) {
+                    if theme == .system {
+                        SchemePreview(theme: .light, dark: false)
+                            .overlay { SchemePreview(theme: .dark, dark: true).mask(HalfMask()) }
+                    } else {
+                        SchemePreview(theme: theme, dark: theme.isDark ?? false)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The right half, cut on a slant.
+    private struct HalfMask: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { p in
+                p.move(to: CGPoint(x: rect.midX + 8, y: rect.minY))
+                p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+                p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                p.addLine(to: CGPoint(x: rect.midX - 8, y: rect.maxY))
+                p.closeSubpath()
+            }
+        }
+    }
+}

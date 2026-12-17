@@ -2,6 +2,8 @@ import { useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { gitNoteHistory, type NoteVersion } from '@kore/core'
 import { NoteHistoryDialog } from '@/components/note-history-dialog'
+import { CloudVersionsSection } from '@/components/versions/cloud-versions-section'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { formatRecencyLabel } from '@/lib/dates'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -18,13 +20,24 @@ const INLINE_VERSIONS = 5
 const INLINE_HISTORY_LIMIT = 20
 
 /**
- * "History" as a context-sidebar section: the note's most recent versions
+ * "History" as a context-sidebar section: with Kore Cloud on, its Versions;
+ * otherwise the note's most recent versions
  * from the graph's local Git backup, each opening the history dialog on that
  * version (full preview, per-save diff, restore). Graphs without a
  * repository yet — or platforms without one — simply show the empty state:
  * the query maps every failure to an empty timeline.
  */
 export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElement {
+  // With Kore Cloud on, its versions (every device, every agent) are the history.
+  return useCloudSync()?.client ? (
+    <CloudVersionsSection path={path} />
+  ) : (
+    <GitHistorySection path={path} />
+  )
+}
+
+/** The note's versions from the vault's local Git backup (Kore Cloud off). */
+function GitHistorySection({ path }: NoteHistorySectionProps): ReactElement {
   const { graph } = useGraph()
   const { settings } = useSettings()
   const generation = graph?.generation ?? null
@@ -56,7 +69,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
   return (
     <SidebarSection storageKey="note-history" title="History">
       {versions.length === 0 ? (
-        <p className="px-2 text-xs text-text-muted">
+        <p className="px-3 text-xs text-text-muted">
           No versions yet. They appear once Kore syncs your edits.
         </p>
       ) : (
@@ -68,7 +81,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
                 onClick={() => {
                   openAt(version.commit)
                 }}
-                className="flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left transition-colors duration-100 hover:bg-surface-hover"
+                className="flex w-full items-baseline gap-2 rounded-md px-3 py-1 text-left transition-colors duration-100 hover:bg-surface-hover"
               >
                 <span className="shrink-0 text-xs font-medium text-text">
                   {formatRecencyLabel(version.timeMs, settings)}
@@ -84,7 +97,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
                 onClick={() => {
                   openAt(null)
                 }}
-                className="w-full rounded-md px-2 py-1 text-left text-xs text-text-secondary transition-colors duration-100 hover:bg-surface-hover"
+                className="w-full rounded-md px-3 py-1 text-left text-xs text-text-secondary transition-colors duration-100 hover:bg-surface-hover"
               >
                 {versions.length >= INLINE_HISTORY_LIMIT
                   ? 'All versions…'

@@ -1,0 +1,904 @@
+import SwiftUI
+
+/// A type's notes as Kore's collection (all-notes/collection-*.tsx): the
+/// type's name, its saved views as tabs, the view's tools on the right, then
+/// the view itself: a table with a column per field, a board by a select
+/// field, or cards. Views live in the type's note (`views:`), so a view made
+/// here opens in Kore on the Mac and the iPhone too (TypeViewState, shared).
+struct CollectionPage: View {
+    let type: NoteType
+    /// An Obsidian base (`.base`) shown as this page: its views are the
+    /// file's (every change is a `.base` edit) and its rows come from the base
+    /// engine, filtered, sorted and with formulas computed.
+    var base: BasePage? = nil
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @State private var state: TypeViewState?
+    @State private var values: [String: [String: FrontmatterValue]] = [:]
+    @State private var query = ""
+    @State private var searching = false
+
+    /// The base's rows for the view on screen.
+    private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
+    private var viewState: TypeViewState? { base?.state ?? state }
+    private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
+    private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let state = viewState {
+                header(state)
+                content(state)
+            }
+            Spacer(minLength: 0)
+        }
+        // The page never widens the window's columns: wide views scroll inside it.
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .onAppear {
+            guard base == nil, state == nil else { return }
+            let vault = store.vault, type = type
+            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
+        }
+        .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
+        .task(id: members.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
+            let vault = store.vault, paths = members.map(\.path)
+            let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+            values = TypeSource.merged(read, source)
+        }
+    }
+
+    // MARK: Header
+
+    private func header(_ state: TypeViewState) -> some View {
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
+            HStack(spacing: MacTokens.space2) {
+                if base != nil {
+                    KoreIcon(name: "Sym-database", size: 18).foregroundStyle(MacTokens.textSecondary)
+                } else {
+                    TypeGlyph(type: type, size: 18)
+                }
+                Text(title)
+                    .font(MacTokens.headline)
+                    .foregroundStyle(MacTokens.text)
+            }
+            // Tabs and tools on one line when they fit, the tools below the
+            // tabs when the page is narrow (as Kore wraps them).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: MacTokens.space2) {
+                    tabs(state)
+                    Spacer(minLength: MacTokens.space4)
+                    tools(state)
+                }
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    tabs(state)
+                    tools(state)
+                }
+            }
+        }
+        .padding(.leading, NotesTable.inset)
+        .padding(.trailing, MacTokens.space6)
+        .padding(.top, MacTokens.space5)
+        .padding(.bottom, MacTokens.space3)
+    }
+
+    private func tabs(_ state: TypeViewState) -> some View {
+        ViewTabs(state: state, type: type).fixedSize()
+    }
+
+    private func tools(_ state: TypeViewState) -> some View {
+        CollectionTools(state: state, type: type, query: $query, searching: $searching) { create(state, values: [:]) }.fixedSize()
+    }
+
+    // MARK: The view
+
+    @ViewBuilder private func content(_ state: TypeViewState) -> some View {
+        let view = state.current
+        let properties = type.properties.filter { !state.hidden.contains($0.key) }
+        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        // A base's engine already filtered and sorted its rows.
+        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+        let rows = TypeLens.search(kept, query, properties: type.properties)
+        if typed.isEmpty, base != nil {
+            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
+        } else if typed.isEmpty {
+            EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
+        } else if rows.isEmpty {
+            EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
+        } else {
+            switch view.view {
+            case .board:
+                if let lane = laneField(view) {
+                    CollectionBoard(rows: rows, lane: lane, properties: properties, write: write, create: { create(state, values: $0) })
+                } else {
+                    EmptyState(icon: "BoardView", title: "Nothing to group by", detail: "Add a select, status or relation field to the type first.")
+                }
+            case .grid:
+                CollectionGrid(rows: rows, properties: properties)
+            case .calendar:
+                if let field = type.properties.first(where: { $0.key == view.start && $0.type == "date" }) ?? TypeLens.dateField(type.properties) {
+                    ScrollView { CollectionCalendar(rows: rows, field: field) }
+                } else {
+                    EmptyState(icon: "Calendar", title: "No date to place notes on", detail: "Add a date field to the type first.")
+                }
+            case .timeline:
+                if let fields = TypeLens.timelineFields(type.properties, start: view.start, end: view.end) {
+                    ScrollView {
+                        CollectionTimeline(rows: rows, fields: fields, zoom: view.zoom ?? .month) { level in
+                            try? state.change { $0.zoom = level }
+                        }
+                    }
+                } else {
+                    EmptyState(icon: "TimelineView", title: "No dates to draw", detail: "Add a date field to the type first.")
+                }
+            default:
+                CollectionTable(rows: rows, properties: properties,
+                                group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
+                                write: write, create: { create(state, values: [:]) })
+            }
+        }
+    }
+
+    /// The board's lane field: the view's, else the first that can hold lanes.
+    private func laneField(_ view: SavedView) -> SchemaProperty? {
+        if let key = view.group, let property = type.properties.first(where: { $0.key == key }) { return property }
+        return type.properties.first { CollectionPage.laneKinds.contains($0.type) }
+    }
+
+    /// A board needs a field to lane by, a calendar or timeline a date.
+    static func fits(_ layout: SavedView.Layout, _ properties: [SchemaProperty]) -> Bool {
+        switch layout {
+        case .board: properties.contains { laneKinds.contains($0.type) }
+        case .calendar, .timeline: properties.contains { $0.type == "date" }
+        case .table, .grid: true
+        }
+    }
+
+    static let laneKinds: Set<String> = ["select", "status", "multiselect", "relation", "person", "checkbox"]
+
+    /// Shows the change at once, then writes it; a failed write puts the old values back.
+    private func write(_ note: NoteSummary, _ key: String, _ value: FrontmatterValue?) {
+        // A formula column is computed: never written into the note.
+        if source?.readOnly.contains(key) == true { return }
+        let vault = store.vault
+        guard let text = try? vault.read(note.path) else { return }
+        let next = NoteText.settingProperty(text, key: key, value: value)
+        guard next != text else { return }
+        let before = values[note.path]
+        values[note.path, default: [:]][key] = value
+        if value == nil { values[note.path]?.removeValue(forKey: key) }
+        do {
+            _ = try vault.save(next, to: note.path, base: text)
+            store.noteChangedOnDisk(note.path)
+        } catch {
+            values[note.path] = before
+        }
+    }
+
+    private func create(_ state: TypeViewState, values: [String: FrontmatterValue]) {
+        if let source {
+            if let note = source.create(nil, values) { session.go(.note(note.path)) }
+            return
+        }
+        if let note = store.newNote(of: type, values: values) { session.go(.note(note.path)) }
+    }
+}
+
+/// A type's icon: its emoji, its Kore symbol, or the note glyph.
+struct TypeGlyph: View {
+    let type: NoteType
+    var size: CGFloat = 16
+
+    var body: some View {
+        if let glyph = type.glyph {
+            Text(glyph).font(.system(size: size * 0.95))
+        } else {
+            KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(MacTokens.textSecondary)
+        }
+    }
+}
+
+// MARK: Tabs
+
+/// The saved views as pills (collection-view-tabs.tsx): the one on screen
+/// tinted with its close button, `+` adds a layout.
+private struct ViewTabs: View {
+    let state: TypeViewState
+    let type: NoteType
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(state.views) { view in
+                ViewTab(view: view, selected: view.id == state.current.id, closable: state.views.count > 1) {
+                    state.show(view.id)
+                } close: {
+                    try? state.delete(view.id)
+                }
+            }
+            Menu {
+                ForEach(SavedView.Layout.allCases, id: \.self) { layout in
+                    Button {
+                        try? state.add(layout)
+                    } label: {
+                        Label(layout.label, image: layout.icon)
+                    }
+                    .disabled(!CollectionPage.fits(layout, type.properties))
+                }
+            } label: {
+                KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 28, height: 28)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Add a view")
+        }
+    }
+}
+
+private struct ViewTab: View {
+    let view: SavedView
+    let selected: Bool
+    let closable: Bool
+    let select: () -> Void
+    let close: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            KoreIcon(name: view.view.icon, size: 14)
+            Text(view.name).font(MacTokens.control).lineLimit(1).fixedSize()
+            if selected && closable {
+                Button(action: close) {
+                    KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
+                }
+                .buttonStyle(.korePlain)
+                .help("Delete view")
+            }
+        }
+        .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+        .padding(.horizontal, MacTokens.space2)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+            .fill(selected ? MacTokens.surfaceHover : hovering ? MacTokens.surfaceHover.opacity(0.6) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: select)
+        .onHover { hovering = $0 }
+    }
+}
+
+// MARK: Tools
+
+/// The view's tools (collection-options-menu.tsx and friends): search,
+/// grouping, filter, sort, the type's settings, more, new note.
+private struct CollectionTools: View {
+    let state: TypeViewState
+    let type: NoteType
+    @Binding var query: String
+    @Binding var searching: Bool
+    let create: () -> Void
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        let view = state.current
+        HStack(spacing: 2) {
+            if searching {
+                FilterField(text: $query).frame(width: 180)
+            } else {
+                StripButton(icon: "Search", help: "Search this view") { searching = true }
+            }
+            groupMenu(view)
+            filterMenu(view)
+            sortMenu(view)
+            StripButton(icon: "Settings", help: "Edit the type") { session.editingType = EditingType(tag: type.tag) }
+            moreMenu(view)
+            StripButton(icon: "Plus", help: "New \(type.name.lowercased())", action: create)
+        }
+    }
+
+    private var groupable: [SchemaProperty] { type.properties.filter { CollectionPage.laneKinds.contains($0.type) } }
+
+    private func groupMenu(_ view: SavedView) -> some View {
+        let key = view.view == .board ? view.group ?? groupable.first?.key : view.tableGroup
+        let name = key.flatMap { k in type.properties.first { $0.key == k }?.name }
+        return Menu {
+            if view.view != .board {
+                Toggle("None", isOn: Binding(get: { key == nil }, set: { _ in try? state.change { $0.tableGroup = nil } }))
+            }
+            ForEach(groupable, id: \.key) { property in
+                Toggle(property.name, isOn: Binding(get: { key == property.key }, set: { _ in
+                    try? state.change { if $0.view == .board { $0.group = property.key } else { $0.tableGroup = property.key } }
+                }))
+            }
+        } label: {
+            ToolLabel(icon: "Layers", text: name, active: name != nil)
+        }
+        .toolMenu()
+        .help("Group")
+        .disabled(groupable.isEmpty)
+    }
+
+    private func filterMenu(_ view: SavedView) -> some View {
+        Menu {
+            ForEach(Array(view.filters.enumerated()), id: \.offset) { index, filter in
+                Button {
+                    try? state.change { $0.filters.remove(at: index) }
+                } label: {
+                    Label(TypeLens.label(filter, properties: type.properties), image: "Close")
+                }
+            }
+            if !view.filters.isEmpty { Divider() }
+            ForEach(type.properties.filter { ["select", "status", "multiselect", "checkbox"].contains($0.type) }, id: \.key) { property in
+                Menu(property.name) {
+                    if property.type == "checkbox" {
+                        Button("Checked") { add(.init(key: property.key, op: .notEmpty, text: "")) }
+                        Button("Not checked") { add(.init(key: property.key, op: .empty, text: "")) }
+                    } else {
+                        ForEach(property.options, id: \.self) { option in
+                            Button(option) { add(.init(key: property.key, op: .is, text: option)) }
+                        }
+                        Divider()
+                        Button("Is empty") { add(.init(key: property.key, op: .empty, text: "")) }
+                        Button("Is not empty") { add(.init(key: property.key, op: .notEmpty, text: "")) }
+                    }
+                }
+            }
+            if view.filters.count > 1 {
+                Divider()
+                Toggle("Match any", isOn: Binding(get: { view.match == .any }, set: { any in try? state.change { $0.match = any ? .any : .all } }))
+            }
+        } label: {
+            ToolLabel(icon: "Sliders", text: view.filters.isEmpty ? nil : "\(view.filters.count)", active: !view.filters.isEmpty)
+        }
+        .toolMenu()
+        .help("Filter")
+    }
+
+    private func add(_ filter: ViewFilter) {
+        try? state.change { if !$0.filters.contains(filter) { $0.filters.append(filter) } }
+    }
+
+    private func sortMenu(_ view: SavedView) -> some View {
+        Menu {
+            ForEach(TypeLens.sortFields(type.properties), id: \.key) { field in
+                let current = view.sorts.first { $0.key == field.key }
+                Button {
+                    try? state.change { $0.sorts = TypeLens.cycle($0.sorts, key: field.key) }
+                } label: {
+                    if let current {
+                        Label(field.name, image: current.ascending ? "ArrowUp" : "ArrowDown")
+                    } else {
+                        Text(field.name)
+                    }
+                }
+            }
+            if !view.sorts.isEmpty {
+                Divider()
+                Button("Clear sorting") { try? state.change { $0.sorts = [] } }
+            }
+        } label: {
+            ToolLabel(icon: "SortVertical", text: nil, active: !view.sorts.isEmpty)
+        }
+        .toolMenu()
+        .help(view.sorts.isEmpty ? "Sort" : "Sorted by " + TypeLens.sortSummary(view.sorts, properties: type.properties))
+    }
+
+    private func moreMenu(_ view: SavedView) -> some View {
+        Menu {
+            Menu("Layout") {
+                ForEach(SavedView.Layout.allCases.filter { CollectionPage.fits($0, type.properties) }, id: \.self) { layout in
+                    Toggle(layout.label, isOn: Binding(get: { view.view == layout }, set: { _ in try? state.setLayout(view.id, layout) }))
+                }
+            }
+            Menu("Fields") {
+                ForEach(type.properties, id: \.key) { property in
+                    Toggle(property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { shown in
+                        state.setHidden(shown ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                    }))
+                }
+            }
+            if view.id != SavedView.liveID && state.views.count > 1 {
+                Divider()
+                Button("Delete view", role: .destructive) { try? state.delete(view.id) }
+            }
+        } label: {
+            ToolLabel(icon: "MoreHorizontal", text: nil, active: false)
+        }
+        .toolMenu()
+        .help("More")
+    }
+}
+
+/// A tool's round icon, or a pill with its value when the tool is set.
+private struct ToolLabel: View {
+    let icon: String
+    let text: String?
+    let active: Bool
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            KoreIcon(name: icon, size: 16)
+            if let text { Text(text).font(MacTokens.secondary).lineLimit(1) }
+        }
+        .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+        .padding(.horizontal, text == nil ? 0 : MacTokens.space2)
+        .frame(minWidth: 28, minHeight: 28)
+        .background(Capsule().fill(active ? MacTokens.surfaceHover : .clear))
+        .contentShape(Capsule())
+    }
+}
+
+private extension View {
+    func toolMenu() -> some View {
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
+}
+
+// MARK: Cells
+
+/// One field's value as its kind reads (collection-cell.tsx).
+struct CollectionCell: View {
+    let value: FrontmatterValue?
+    let property: SchemaProperty
+
+    var body: some View {
+        let items = value?.items.filter { !$0.isEmpty } ?? []
+        switch property.type {
+        case "checkbox":
+            KoreIcon(name: checked ? "CheckCircle" : "Circle", size: 16)
+                .foregroundStyle(checked ? MacTokens.accent : MacTokens.textMuted)
+        case "select", "status", "multiselect":
+            HStack(spacing: MacTokens.space1) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in OptionBadge(option: item, colors: property.colors) }
+            }
+        case "relation", "relations", "reverse", "person":
+            HStack(spacing: MacTokens.space1) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: MacTokens.space1) {
+                        KoreIcon(name: "Note", size: 12).foregroundStyle(MacTokens.textMuted)
+                        Text(TypeLens.linkLabel(item)).lineLimit(1)
+                    }
+                    .font(MacTokens.secondary)
+                    .foregroundStyle(MacTokens.text)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.surfaceHover))
+                }
+            }
+        default:
+            Text(Self.text(value, property.type))
+                .font(MacTokens.secondary)
+                .foregroundStyle(MacTokens.textSecondary)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
+    private var checked: Bool {
+        if case let .bool(b) = value { return b }
+        return value?.text.lowercased() == "true"
+    }
+
+    private static let isoDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .iso8601)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// A day as Kore writes it in a cell: `Nov 28` this year, `Feb 2, 2027` otherwise.
+    static func text(_ value: FrontmatterValue?, _ kind: String) -> String {
+        guard let value else { return "" }
+        switch kind {
+        case "date", "created", "updated":
+            let raw = value.text
+            guard raw.count >= 10, let day = isoDay.date(from: String(raw.prefix(10))) else { return raw }
+            let sameYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
+            return sameYear ? day.formatted(.dateTime.month(.abbreviated).day()) : day.formatted(.dateTime.month(.abbreviated).day().year())
+        case "rating":
+            guard case let .number(n) = value, n >= 1, n <= 5 else { return value.text }
+            return String(repeating: "★", count: Int(n)) + String(repeating: "☆", count: 5 - Int(n))
+        default:
+            return value.items.map(TypeLens.linkLabel).joined(separator: ", ")
+        }
+    }
+
+    /// Kore's `PROPERTY_TYPE_ICONS`.
+    static func icon(_ kind: String) -> String {
+        switch kind {
+        case "number": "Hash"
+        case "checkbox": "CheckCircle"
+        case "date": "Calendar"
+        case "created": "CalendarClock"
+        case "updated", "reverse": "History"
+        case "select": "SortVertical"
+        case "multiselect": "List"
+        case "url": "Link"
+        case "relation": "WikiLink"
+        case "relations": "Graph"
+        case "person": "User"
+        case "status": "Flag"
+        case "files": "Paperclip"
+        case "email": "Inbox"
+        case "phone": "Phone"
+        case "rating": "Star"
+        default: "Pencil"
+        }
+    }
+
+    /// A column's width (collection-grid.ts).
+    static func width(_ kind: String) -> CGFloat {
+        switch kind {
+        case "checkbox": 96
+        case "number", "rating": 112
+        case "select", "status": 144
+        case "date", "created", "updated": 152
+        default: 184
+        }
+    }
+}
+
+/// A select option in its colour: a tinted label, radius 4.
+struct OptionBadge: View {
+    let option: String
+    var colors: [String: String] = [:]
+
+    var body: some View {
+        let color = OptionColor.of(option, colors: colors)
+        Text(option)
+            .font(MacTokens.secondary)
+            .foregroundStyle(MacTokens.optionInk(color))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.optionWash(color)))
+            .fixedSize()
+    }
+}
+
+// MARK: Table
+
+/// The table (collection-table.tsx): a header of field names with their
+/// glyphs, a row per note (no gridlines: rows separate by tone), `+ New`, then the
+/// counts. A select or a checkbox changes in place; any other cell opens the
+/// note.
+private struct CollectionTable: View {
+    let rows: [TypeRow]
+    let properties: [SchemaProperty]
+    let group: SchemaProperty?
+    let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    let create: () -> Void
+    @Environment(MacSession.self) private var session
+
+    static let titleWidth: CGFloat = 272
+    /// A table row: the single row plus a little air (§3).
+    static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
+
+    var body: some View {
+        GeometryReader { frame in
+        ScrollView([.horizontal, .vertical]) {
+            VStack(alignment: .leading, spacing: 0) {
+                line {
+                    head("Title", icon: "Note", width: Self.titleWidth, lead: true)
+                    ForEach(properties, id: \.key) { head($0.name, icon: CollectionCell.icon($0.type), width: CollectionCell.width($0.type)) }
+                }
+                if let group {
+                    ForEach(TypeLens.groups(rows, by: group)) { lane in
+                        HStack(spacing: MacTokens.space2) {
+                            if let option = lane.option { OptionBadge(option: option, colors: group.colors) } else {
+                                Text(lane.label).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                            }
+                            Text("\(lane.rows.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                        }
+                        .padding(.leading, NotesTable.inset)
+                        .frame(height: 44, alignment: .bottom)
+                        .padding(.bottom, MacTokens.space2)
+                        ForEach(lane.rows) { row($0) }
+                    }
+                } else {
+                    ForEach(rows) { row($0) }
+                }
+                Button(action: create) {
+                    HStack(spacing: MacTokens.space2) {
+                        KoreIcon(name: "Plus", size: 14)
+                        Text("New").font(MacTokens.row)
+                    }
+                    .foregroundStyle(MacTokens.textMuted)
+                    .padding(.leading, NotesTable.inset)
+                    .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.korePlain)
+                line {
+                    Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
+                        .padding(.leading, NotesTable.inset)
+                        .frame(width: Self.titleWidth, alignment: .leading)
+                    ForEach(properties, id: \.key) { property in
+                        let filled = rows.filter { !($0.values[property.key]?.items.filter { !$0.isEmpty }.isEmpty ?? true) }.count
+                        Text("\(filled) filled")
+                            .padding(.horizontal, 10)
+                            .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                    }
+                }
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.textMuted)
+                .frame(height: Self.rowHeight)
+            }
+            .padding(.bottom, MacTokens.space6)
+            // A 2-D scroll view centres what is smaller than it: pin the table top-left.
+            .frame(minWidth: frame.size.width, minHeight: frame.size.height, alignment: .topLeading)
+        }
+        }
+    }
+
+    private var totalWidth: CGFloat { Self.titleWidth + properties.reduce(0) { $0 + CollectionCell.width($1.type) } }
+
+    private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 0, content: content)
+    }
+
+    private func head(_ name: String, icon: String, width: CGFloat, lead: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            KoreIcon(name: icon, size: 14)
+            Text(name).lineLimit(1)
+        }
+        .font(MacTokens.secondary)
+        .foregroundStyle(MacTokens.textSecondary)
+        .padding(.leading, lead ? NotesTable.inset : 10)
+        .frame(width: width, height: 36, alignment: .leading)
+    }
+
+    private func row(_ row: TypeRow) -> some View {
+        CollectionRow(row: row, properties: properties, write: write, selected: session.previewPath == row.note.path)
+            .frame(height: Self.rowHeight)
+    }
+}
+
+private struct CollectionRow: View {
+    let row: TypeRow
+    let properties: [SchemaProperty]
+    let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    let selected: Bool
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(row.note.displayTitle)
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.text)
+                .lineLimit(1)
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, 10)
+                .frame(width: CollectionTable.titleWidth, alignment: .leading)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { session.go(.note(row.note.path)) }
+            ForEach(properties, id: \.key) { property in
+                cell(property)
+                    .padding(.horizontal, 10)
+                    .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .padding(.leading, NotesTable.inset - MacTokens.space2))
+        .contentShape(Rectangle())
+        .onTapGesture { session.previewPath = selected ? nil : row.note.path }
+        .onHover { hovering = $0 }
+        .contextMenu { NoteMenu(note: row.note) }
+    }
+
+    @ViewBuilder private func cell(_ property: SchemaProperty) -> some View {
+        let value = row.values[property.key]
+        switch property.type {
+        case "checkbox":
+            let on: Bool = { if case let .bool(b) = value { b } else { value?.text.lowercased() == "true" } }()
+            CollectionCell(value: value, property: property)
+                .contentShape(Rectangle())
+                .onTapGesture { write(row.note, property.key, .bool(!on)) }
+        case "select", "status":
+            Menu {
+                ForEach(property.options, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { value?.text == option }, set: { _ in write(row.note, property.key, .string(option)) }))
+                }
+                Divider()
+                Button("Clear") { write(row.note, property.key, nil) }
+            } label: {
+                CollectionCell(value: value, property: property)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        case "multiselect":
+            let picked: [String] = { switch value { case .list(let items): items; case .string(let t) where !t.isEmpty: [t]; default: [] } }()
+            Menu {
+                ForEach(property.options, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
+                        let next = on ? picked + [option] : picked.filter { $0 != option }
+                        write(row.note, property.key, next.isEmpty ? nil : .list(next))
+                    }))
+                }
+            } label: {
+                CollectionCell(value: value, property: property)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        case "date":
+            DateCell(value: value, property: property) { write(row.note, property.key, $0) }
+        case "text", "number", "url", "email", "phone":
+            InlineField(text: value?.text ?? "", numeric: property.type == "number", list: false) { typed in
+                let words = typed.trimmingCharacters(in: .whitespaces)
+                if words.isEmpty { write(row.note, property.key, nil); return }
+                write(row.note, property.key, property.type == "number" ? Double(words).map { .number($0) } ?? .string(words) : .string(words))
+            }
+            .font(MacTokens.row)
+            .lineLimit(1)
+        default:
+            CollectionCell(value: value, property: property)
+        }
+    }
+}
+
+/// A date cell: the day it holds, the calendar on a click.
+private struct DateCell: View {
+    let value: FrontmatterValue?
+    let property: SchemaProperty
+    let write: (FrontmatterValue?) -> Void
+    @State private var picks = false
+
+    var body: some View {
+        CollectionCell(value: value, property: property)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { picks = true }
+            .popover(isPresented: $picks, arrowEdge: .bottom) {
+                DateField(day: NoteProperties.isoDay.date(from: value?.text ?? ""),
+                          pick: { write(.string(NoteProperties.isoDay.string(from: $0))) },
+                          clear: { write(nil); picks = false })
+            }
+    }
+}
+
+// MARK: Board
+
+/// The board (collection-board.tsx): a lane per option with its dot and
+/// count, cards with the other fields under the title; drag a card to
+/// another lane to change the field.
+private struct CollectionBoard: View {
+    let rows: [TypeRow]
+    let lane: SchemaProperty
+    let properties: [SchemaProperty]
+    let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    let create: ([String: FrontmatterValue]) -> Void
+
+    var body: some View {
+        let lanes = TypeLens.lanes(rows, by: lane)
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: MacTokens.space4) {
+                ForEach(lanes) { column in
+                    CollectionLane(column: column, lanes: lanes, field: lane, properties: properties.filter { $0.key != lane.key },
+                              write: write, create: create)
+                }
+            }
+            .padding(.leading, NotesTable.inset)
+            .padding(.trailing, MacTokens.space6)
+            .padding(.bottom, MacTokens.space6)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+private struct CollectionLane: View {
+    let column: TypeLane
+    let lanes: [TypeLane]
+    let field: SchemaProperty
+    let properties: [SchemaProperty]
+    let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    let create: ([String: FrontmatterValue]) -> Void
+    @State private var targeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space2) {
+                if let option = column.option {
+                    Circle().fill(MacTokens.optionDot(OptionColor.of(option, colors: field.colors))).frame(width: 7, height: 7)
+                }
+                Text(column.label).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(column.rows.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
+                Button {
+                    create(TypeLens.laneValue(column, property: field).map { [field.key: $0] } ?? [:])
+                } label: {
+                    KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                }
+                .buttonStyle(.korePlain)
+                .help("New note in \(column.label)")
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 28)
+            ScrollView {
+                VStack(spacing: MacTokens.space2) {
+                    ForEach(column.rows) { row in
+                        CollectionCard(row: row, properties: properties)
+                            .draggable(row.note.path)
+                    }
+                }
+                .padding(.bottom, MacTokens.space2)
+            }
+            .scrollIndicators(.never)
+        }
+        .padding(MacTokens.space2)
+        // Lanes run to the page's foot and scroll their own cards; they never grow the window.
+        .frame(width: 240, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+            .fill(targeted ? MacTokens.accentSoft : MacTokens.surfaceApp))
+        .dropDestination(for: String.self) { paths, _ in
+            for path in paths {
+                guard let from = lanes.first(where: { $0.rows.contains { $0.note.path == path } }),
+                      let row = from.rows.first(where: { $0.note.path == path }),
+                      let change = TypeLens.move(row, from: from, to: column, property: field) else { continue }
+                write(row.note, field.key, change)
+            }
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+private struct CollectionCard: View {
+    let row: TypeRow
+    let properties: [SchemaProperty]
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        let shown = properties.filter { row.values[$0.key] != nil && !(CollectionCell.text(row.values[$0.key], $0.type).isEmpty && $0.type != "checkbox") }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(row.note.displayTitle)
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.text)
+                .lineLimit(2)
+            ForEach(shown.prefix(3), id: \.key) { property in
+                CollectionCell(value: row.values[property.key], property: property)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, MacTokens.space2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
+        .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { session.go(.note(row.note.path)) }
+        .onTapGesture { session.previewPath = row.note.path }
+        .onHover { hovering = $0 }
+        .contextMenu { NoteMenu(note: row.note) }
+    }
+}
+
+// MARK: Grid
+
+/// Cards with the fields under the title (the Grid layout).
+private struct CollectionGrid: View {
+    let rows: [TypeRow]
+    let properties: [SchemaProperty]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
+                ForEach(rows) { CollectionCard(row: $0, properties: properties) }
+            }
+            .padding(.horizontal, NotesTable.inset)
+            .padding(.vertical, MacTokens.space2)
+        }
+    }
+}

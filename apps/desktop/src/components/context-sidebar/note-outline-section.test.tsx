@@ -68,8 +68,8 @@ describe('NoteOutlineSection', () => {
 
     const top = page.getByRole('button', { name: 'Top' }).element() as HTMLElement
     const under = page.getByRole('button', { name: 'Under' }).element() as HTMLElement
-    expect(top.style.paddingLeft).toBe('0.5rem')
-    expect(under.style.paddingLeft).toBe('1.25rem')
+    expect(top.style.paddingLeft).toBe('0.75rem')
+    expect(under.style.paddingLeft).toBe('1.5rem')
   })
 
   it('scrolls the clicked heading into view', async () => {

@@ -47,6 +47,23 @@ enum EmbedSyntax {
         return target.lowercased().hasSuffix(".base") ? (target, view) : nil
     }
 
+    /// Every note `![[...]]` in a body, in order, as core's
+    /// `parseNoteTransclusions`: anywhere in a line, never in code, pictures
+    /// and other files left out. Tauri's note pane draws these under the editor.
+    static func noteEmbeds(in markdown: String) -> [NoteEmbed] {
+        guard markdown.contains("![[") else { return [] }
+        let code = #"```[\s\S]*?```|`[^`\n]*`"#
+        let text = markdown.contains("`") ? markdown.replacingOccurrences(of: code, with: "", options: .regularExpression) : markdown
+        let ns = text as NSString
+        return embedPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            let (target, heading) = split(ns.substring(with: match.range(at: 1)))
+            guard !target.isEmpty, wikiKind(target) == .note else { return nil }
+            return NoteEmbed(target: target, heading: heading)
+        }
+    }
+
+    private static let embedPattern = try! NSRegularExpression(pattern: #"!\[\[([^\]\n]+)\]\]"#)
+
     private static func wikiEmbedInner(_ line: String) -> String? {
         let text = line.trimmingCharacters(in: .whitespaces)
         guard text.hasPrefix("![["), text.hasSuffix("]]"), text.count > 5 else { return nil }

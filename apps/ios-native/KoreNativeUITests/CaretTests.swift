@@ -101,7 +101,10 @@ final class CaretTests: XCTestCase {
     func testATapInALongNoteKeepsItsPlace() throws {
         let line = "Lights off, windows closed, heating down to eighteen, and the report went to the usual folder."
         try openEpisode(ending: String(repeating: "\n\n" + line, count: 400))
-        app.swipeUp(velocity: .fast)
+        // A drag with no fling: Xcode 27.3's fast swipe reaches the note's end,
+        // where a tap lands past the last line and nothing is left to bring up.
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 700))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 150)))
         p(2)
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch

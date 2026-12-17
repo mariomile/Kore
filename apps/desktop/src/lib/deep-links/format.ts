@@ -51,6 +51,8 @@ export function deepLinkForRoute(route: Route): string | null {
     case 'localGraph':
     case 'file':
     case 'library':
+    case 'split':
+    case 'launcher':
       return null
   }
 }

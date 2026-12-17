@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { OpenTab } from '@kore/core'
+import type { OpenPageTab, OpenTab } from '@kore/core'
 import {
+  draggedTab,
   dropTab,
   resolveTabDrop,
   zoneDropId,
@@ -16,8 +17,8 @@ import {
  * everything decided here is decided from the two payloads alone.
  */
 
-const alpha: OpenTab = { kind: 'note', path: 'notes/alpha.md', pinned: false }
-const beta: OpenTab = { kind: 'note', path: 'notes/beta.md', pinned: false }
+const alpha: OpenPageTab = { kind: 'note', path: 'notes/alpha.md', pinned: false }
+const beta: OpenPageTab = { kind: 'note', path: 'notes/beta.md', pinned: false }
 
 /** The same shape dnd-kit hands to `onDragEnd`: a ref around the payload. */
 function held(data: unknown): { data: { current: unknown } } {
@@ -29,13 +30,13 @@ function tabData(paneId: string, tab: OpenTab): TabDragData {
 }
 
 describe('zoneDropId', () => {
-  it('names a pane zone', () => {
+  it('names a node zone', () => {
     expect(zoneDropId('main', 'right')).toBe('zone:main:right')
   })
 })
 
 describe('resolveTabDrop', () => {
-  it('reorders when the tab lands on another tab of the same pane', () => {
+  it('reorders when the tab lands on another tab of the same list', () => {
     expect(resolveTabDrop(held(tabData('main', alpha)), held(tabData('main', beta)))).toEqual({
       kind: 'reorder',
       paneId: 'main',
@@ -48,48 +49,47 @@ describe('resolveTabDrop', () => {
     expect(resolveTabDrop(held(tabData('main', alpha)), held(tabData('main', alpha)))).toBeNull()
   })
 
-  it('moves into the pane whose tab it landed on', () => {
-    expect(resolveTabDrop(held(tabData('main', alpha)), held(tabData('pane-2', beta)))).toEqual({
-      kind: 'move',
-      tab: alpha,
-      from: 'main',
-      to: { paneId: 'pane-2', zone: 'center' },
-    })
+  it('ignores a tab dropped on a tab of another list', () => {
+    expect(resolveTabDrop(held(tabData('main', alpha)), held(tabData('sidebar', beta)))).toBeNull()
   })
 
-  it('moves into a new pane when it lands on an edge zone', () => {
-    const zone: ZoneDropData = { kind: 'zone', paneId: 'pane-2', zone: 'right' }
+  it('opens the page beside the node whose edge it landed on', () => {
+    const zone: ZoneDropData = { kind: 'zone', nodeId: 'leaf-2', zone: 'right' }
     expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toEqual({
       kind: 'move',
       tab: alpha,
-      from: 'main',
-      to: { paneId: 'pane-2', zone: 'right' },
+      to: { nodeId: 'leaf-2', zone: 'right' },
     })
   })
 
-  it('splits a tab out of its own pane on an edge zone', () => {
-    const zone: ZoneDropData = { kind: 'zone', paneId: 'main', zone: 'below' }
+  it('takes a split root edge as a whole-split edge', () => {
+    const zone: ZoneDropData = { kind: 'zone', nodeId: 'n1', zone: 'bottom' }
+    expect(resolveTabDrop(held(tabData('sidebar', alpha)), held(zone))).toEqual({
+      kind: 'move',
+      tab: alpha,
+      to: { nodeId: 'n1', zone: 'bottom' },
+    })
+  })
+
+  it('shows the page in a pane on its centre', () => {
+    const zone: ZoneDropData = { kind: 'zone', nodeId: 'leaf-2', zone: 'center' }
     expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toEqual({
       kind: 'move',
       tab: alpha,
-      from: 'main',
-      to: { paneId: 'main', zone: 'below' },
+      to: { nodeId: 'leaf-2', zone: 'center' },
     })
   })
 
-  it('ignores the centre zone of the pane the tab already lives in', () => {
-    const zone: ZoneDropData = { kind: 'zone', paneId: 'main', zone: 'center' }
-    expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toBeNull()
-  })
-
-  it('takes the centre zone of another pane', () => {
-    const zone: ZoneDropData = { kind: 'zone', paneId: 'pane-2', zone: 'center' }
-    expect(resolveTabDrop(held(tabData('main', alpha)), held(zone))).toEqual({
-      kind: 'move',
-      tab: alpha,
-      from: 'main',
-      to: { paneId: 'pane-2', zone: 'center' },
-    })
+  it('never puts a split tab inside a pane', () => {
+    const split: OpenTab = {
+      kind: 'split',
+      id: 's',
+      tree: { kind: 'pane', id: 'a', page: alpha },
+      activePane: 'a',
+      pinned: false,
+    }
+    const zone: ZoneDropData = { kind: 'zone', nodeId: 'main', zone: 'right' }
+    expect(resolveTabDrop(held(tabData('main', split)), held(zone))).toBeNull()
   })
 
   it('ignores a drag that ended over nothing', () => {
@@ -98,18 +98,18 @@ describe('resolveTabDrop', () => {
 
   it('ignores malformed payloads on either side', () => {
     expect(
-      resolveTabDrop(held({ kind: 'tab', paneId: 'main' }), held(tabData('p', beta))),
+      resolveTabDrop(held({ kind: 'tab', paneId: 'main' }), held(tabData('main', beta))),
     ).toBeNull()
     expect(
-      resolveTabDrop(held(tabData('main', alpha)), held({ kind: 'zone', paneId: 'p' })),
+      resolveTabDrop(held(tabData('main', alpha)), held({ kind: 'zone', nodeId: 'p' })),
     ).toBeNull()
     expect(
       resolveTabDrop(
         held(tabData('main', alpha)),
-        held({ kind: 'zone', paneId: 'p', zone: 'top' }),
+        held({ kind: 'zone', nodeId: 'p', zone: 'below' }),
       ),
     ).toBeNull()
-    expect(resolveTabDrop(held(undefined), held(tabData('p', beta)))).toBeNull()
+    expect(resolveTabDrop(held(undefined), held(tabData('main', beta)))).toBeNull()
     expect(resolveTabDrop(held(tabData('main', alpha)), held('sidebar-item'))).toBeNull()
   })
 
@@ -117,7 +117,7 @@ describe('resolveTabDrop', () => {
     expect(
       resolveTabDrop(
         held({ kind: 'tab', paneId: 'main', tab: { kind: 'sidebar-shelf', path: 'notes/a.md' } }),
-        held(tabData('pane-2', beta)),
+        held(tabData('main', beta)),
       ),
     ).toBeNull()
   })
@@ -126,27 +126,34 @@ describe('resolveTabDrop', () => {
     expect(
       resolveTabDrop(
         held({ kind: 'tab', paneId: 'main', tab: 'notes/alpha.md' }),
-        held(tabData('p', beta)),
+        held(tabData('main', beta)),
       ),
     ).toBeNull()
   })
 })
 
-describe('dropTab', () => {
-  const chatTab: OpenTab = { kind: 'chat', conversationId: 'conversation-2', pinned: false }
+describe('draggedTab', () => {
+  it('reads the tab a drag carries, and nothing else', () => {
+    expect(draggedTab(held(tabData('sidebar', alpha)))).toEqual(alpha)
+    expect(draggedTab(held('sidebar-item'))).toBeNull()
+  })
+})
 
-  function fakePanes(): { moved: unknown[]; moveTab: TabDropPanes['moveTab'] } {
+describe('dropTab', () => {
+  const chatTab: OpenPageTab = { kind: 'chat', conversationId: 'conversation-2', pinned: false }
+
+  function fakePanes(): { moved: unknown[]; dropPage: TabDropPanes['dropPage'] } {
     const moved: unknown[] = []
     return {
       moved,
-      moveTab(tab, options) {
-        moved.push({ tab, ...options })
+      dropPage(page, to) {
+        moved.push({ page, to })
       },
     }
   }
 
-  function moveOf(tab: OpenTab): TabDrop {
-    return { kind: 'move', tab, from: 'main', to: { paneId: 'pane-2', zone: 'center' } }
+  function moveOf(tab: OpenPageTab): TabDrop {
+    return { kind: 'move', tab, to: { nodeId: 'leaf-2', zone: 'center' } }
   }
 
   it('does nothing for a reorder or for no drop at all', () => {
@@ -160,15 +167,13 @@ describe('dropTab', () => {
     expect(panes.moved).toEqual([])
   })
 
-  it('moves a note tab straight away', () => {
+  it('drops a note page straight away', () => {
     const panes = fakePanes()
     dropTab(moveOf(alpha), { activeConversationId: null, openConversation: undefined }, panes)
-    expect(panes.moved).toEqual([
-      { tab: alpha, from: 'main', to: { paneId: 'pane-2', zone: 'center' } },
-    ])
+    expect(panes.moved).toEqual([{ page: alpha, to: { nodeId: 'leaf-2', zone: 'center' } }])
   })
 
-  it('opens the conversation before moving a chat tab that is not the active one', async () => {
+  it('opens the conversation before dropping a chat that is not the active one', async () => {
     const panes = fakePanes()
     const opened: string[] = []
     dropTab(
@@ -183,16 +188,14 @@ describe('dropTab', () => {
       panes,
     )
     expect(opened).toEqual(['conversation-2'])
-    // The move waits for the session switch: the target pane navigates to
+    // The drop waits for the session switch: the target pane navigates to
     // `{ kind: 'chat' }`, which names no conversation of its own.
     expect(panes.moved).toEqual([])
     await Promise.resolve()
-    expect(panes.moved).toEqual([
-      { tab: chatTab, from: 'main', to: { paneId: 'pane-2', zone: 'center' } },
-    ])
+    expect(panes.moved).toEqual([{ page: chatTab, to: { nodeId: 'leaf-2', zone: 'center' } }])
   })
 
-  it('moves a chat tab of the active conversation without reopening it', () => {
+  it('drops a chat of the active conversation without reopening it', () => {
     const panes = fakePanes()
     dropTab(
       moveOf(chatTab),
@@ -205,7 +208,7 @@ describe('dropTab', () => {
     expect(panes.moved).toHaveLength(1)
   })
 
-  it('moves a chat tab when no chat session is mounted', () => {
+  it('drops a chat when no chat session is mounted', () => {
     const panes = fakePanes()
     dropTab(moveOf(chatTab), { activeConversationId: null, openConversation: undefined }, panes)
     expect(panes.moved).toHaveLength(1)

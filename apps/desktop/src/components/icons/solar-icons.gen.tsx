@@ -580,6 +580,15 @@ export const LockOpen: Icon = createIcon(
   </>,
 )
 
+/** Solar `maximize-linear`. */
+export const Maximize: Icon = createIcon(
+  'Maximize',
+  <g strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 15L2 22M2 16.1429V22H7.85714" />
+    <path d="M15 9L22 2M22 7.85714V2H16.1429" />
+  </g>,
+)
+
 /** Solar `hamburger-menu-linear`. */
 export const Menu: Icon = createIcon(
   'Menu',
@@ -768,6 +777,15 @@ export const Plus: Icon = createIcon(
   </g>,
 )
 
+/** Solar `square-top-up-linear`. */
+export const PopOut: Icon = createIcon(
+  'PopOut',
+  <g strokeLinecap="round">
+    <path strokeLinejoin="round" d="M21 3L12 12M12 6.65625V12H17.3438" />
+    <path d="M22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2" />
+  </g>,
+)
+
 /** Solar `refresh-linear`. */
 export const Refresh: Icon = createIcon(
   'Refresh',
@@ -918,6 +936,15 @@ export const SunDim: Icon = createIcon(
     <path strokeLinecap="round" d="M6.44434 17.5557L4.22211 19.7779" />
     <path strokeLinecap="round" d="M19.7778 19.7773L17.5558 17.5551" />
   </>,
+)
+
+/** Solar `transfer-horizontal-linear`. */
+export const SwapHorizontal: Icon = createIcon(
+  'SwapHorizontal',
+  <g strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 10L4 10L9.5 4" />
+    <path d="M4 14L20 14L14.5 20" />
+  </g>,
 )
 
 /** Solar `tablet-linear`. */

@@ -38,6 +38,12 @@ final class SharedItemsTests: XCTestCase {
         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: post))))
     }
 
+    func testALinkFollowedByWordsStaysWords() async {
+        let words = "https://example.com/a is great"
+        let shared = await SharedItems.read([NSItemProvider(object: words as NSString)])
+        XCTAssertEqual(shared, .text(words))
+    }
+
     func testWordsWithAnotherLinkStayWords() async {
         let words = "Read this later https://example.com/a"
         let shared = await SharedItems.read([NSItemProvider(object: words as NSString)])

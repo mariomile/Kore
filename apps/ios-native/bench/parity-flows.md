@@ -66,10 +66,10 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Add Kore to an agent | Claude, ChatGPT, Grok steps; copy JSON, instructions, key, Claude Code command | ? copy buttons | ? | |
-| Remote access | Token, URL, setup prompt; block writes from remote agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
-| What the new agent may do | Read only or write, per agent | ✗ | n/a (macOS only in Tauri) |  |
-| Repository access | GitHub repository URL for agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
-| Agent skills | Install Kore's skills | ✗ | n/a (Advanced, macOS only in Tauri) |  |
+| Remote access | Token, URL, setup prompt; block writes from remote agents | ✓ Connect Agents > Advanced, `kore mcp --http` + Funnel | n/a (Advanced, macOS only in Tauri) |  |
+| What the new agent may do | Read only or write, per agent | ✓ read-only / proposes / writes per key | n/a (macOS only in Tauri) |  |
+| Repository access | GitHub repository URL for agents | ✓ from the vault's origin | n/a (Advanced, macOS only in Tauri) |  |
+| Agent skills | Install Kore's skills | ✓ same files as skill.rs, AgentAccessTests | n/a (Advanced, macOS only in Tauri) |  |
 | Memory (cyber-brain) | Memory kit field | ? | ? | |
 | What they know about you | Agent knowledge page | ✓ | ✓ Memory page | UI AgentsTests.testAgentsAndMemory |
 
@@ -80,16 +80,16 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Granola | Connect, folder, frequency, heading, link in daily note | ½ no frequency, heading, link options | ½ connect and sync ✓; folder, frequency, heading, link options not compared | UI AgentsTests.testConnectedApps |
 | Readwise | Connect, same options | ½ same | ½ same as Granola | UI AgentsTests.testConnectedApps |
 | Calendar events | Today's meetings in Daily | ✓ | ½ DayEvents ✓; setting worded differently from Tauri's "Show today's meetings" | no iPhone test |
-| Contacts | People from Contacts | ✗ | ✓ ContactSuggestions | ContactSuggestionsTests |
+| Contacts | People from Contacts | ✓ Connected apps > Calendar & contacts, `[[` rows | ✓ ContactSuggestions | ContactSuggestionsTests |
 
 ## Appearance
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Theme, color scheme, accent | Presets | ✓ | ✓ | UI SettingsShotsTests (shots only) |
-| Custom accent color | Picker | ✗ | ? | |
+| Custom accent color | Picker | ✓ swatch + ColorPicker, Tauri deriveAccentTokens | ? | |
 | Corners, density, text size, font | | ✓ | ✓ theme, accent, text size, font, line spacing, corners, haptics | UI SettingsShotsTests (shots only) |
-| Glass intensity | Slider | ✗ | n/a (not in the Tauri iPhone Appearance group) |  |
+| Glass intensity | Slider | ✓ subtle/regular/strong veil | n/a (not in the Tauri iPhone Appearance group) |  |
 | Tabs in sidebar | | ? | n/a |  |
 
 ## Writing
@@ -111,8 +111,8 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Search | Rebuild index | ✓ | ? | |
-| Semantic search | On or off, model download with progress, excluded folders | ✗ | ? | |
-| OCR assets | Describe PDFs and images, automatically for new ones | ✗ | ? | |
+| Semantic search | On or off, model download with progress, excluded folders | ✓ Apple model (no download), excluded folders in .kore.json, ⌘K | ? | |
+| OCR assets | Describe PDFs and images, automatically for new ones | ✓ Vision on device, same .kore.md, AssetOCRTests | ? | |
 | Obsidian compatibility | | ? | ✓ VaultCompat, ObsidianImportPlan | SettingsParityTests (plan tests) |
 | Convert to Kore layout | Folder mapping (daily, templates, attachments), leave out a folder, continue the vault's Git history | ½ ConvertSettings; mapping fields ? | ✓ ConvertSettings with folder mapping and leave-out | SettingsParityTests.testMovesDailiesAttachmentsAndTemplatesAndKeepsTheRest and following |
 | Danger zone | Forget, delete vault (type its name) | ✓ | ✓ Delete vault, type its name | UI VaultTests.testDeviceOnlyThenDelete |

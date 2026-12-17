@@ -223,11 +223,13 @@ extension EnvironmentValues {
 struct SettingsSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
-    @State private var open = true
+    @State private var open: Bool
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    /// `collapsed` starts it folded, like Tauri's `defaultCollapsed` (Agents > Advanced).
+    init(_ title: String, collapsed: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
+        self._open = State(initialValue: !collapsed)
     }
 
     @Environment(\.settingsPageTitle) private var pageTitle

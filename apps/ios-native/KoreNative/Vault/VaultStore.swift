@@ -239,7 +239,9 @@ final class VaultStore {
         Perf.shared.end("tasks_load")
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
-        if case .failed = scan { tasksFailed = true } else { tasksFailed = false }
+        // Set only on a change: an observed write redraws Tasks even when equal.
+        let failed: Bool = if case .failed = scan { true } else { false }
+        if tasksFailed != failed { tasksFailed = failed }
         guard case .found(let loaded) = scan else { return }
         tasks = loaded
         await TaskReminders.reschedule(loaded)

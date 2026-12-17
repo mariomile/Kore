@@ -13,6 +13,12 @@ words for the person using the app: what they can now do, what works better.
 - Share into any folder: pick it in the share sheet, browse its subfolders or search by name. A video keeps its transcript, an article its text and an X post its words and photos.
 - A new note can go in any folder too, from the same pages.
 
+### Improved
+- The share sheet closes with a round button, like the pages it opens.
+- Sharing a page only reads web addresses, stops at 8 MB and gives up on a server that hangs.
+- Two notes shared at the same moment never write over each other.
+- Tags and types open from any screen straight onto their list.
+
 ## 0.3.25 (2026-12-17)
 
 ### New

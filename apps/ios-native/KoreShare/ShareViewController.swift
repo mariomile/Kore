@@ -373,11 +373,8 @@ struct ShareCard: View {
                 Text("Save to Kore")
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
-                Button("Cancel") { model.close() }
+                KoreIconButton(icon: "Close", label: "Cancel") { model.close() }
                     .disabled(model.status == .saving)
-                    .font(.kore(.row))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .frame(minHeight: KoreLayout.target)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("share-cancel")
             }

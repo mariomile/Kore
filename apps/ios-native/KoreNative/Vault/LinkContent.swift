@@ -48,10 +48,17 @@ enum LinkContent {
         guard (200..<300).contains(response.statusCode), response.expectedContentLength <= largest,
               type.map({ response.mimeType?.contains($0) ?? true }) ?? true else { return nil }
         var data = Data()
+        var chunk = [UInt8]()
+        chunk.reserveCapacity(64 * 1024)
         for try await byte in bytes {
-            data.append(byte)
+            chunk.append(byte)
+            guard chunk.count == 64 * 1024 else { continue }
+            data.append(contentsOf: chunk)
+            chunk.removeAll(keepingCapacity: true)
             if data.count > largest { return nil }
         }
+        data.append(contentsOf: chunk)
+        if data.count > largest { return nil }
         return (data, response)
     }
 
@@ -114,7 +121,7 @@ enum LinkContent {
     /// A picture kept in the vault's attachment folder, so the card reads
     /// offline and after X drops it. Nil when it cannot be fetched now.
     private static func keep(_ address: String, as name: String, in vault: Vault) async -> String? {
-        guard let url = URL(string: address), let (data, _) = try? await load(URLRequest(url: url)) else { return nil }
+        guard let url = URL(string: address), let (data, _) = try? await load(URLRequest(url: url), type: "image") else { return nil }
         return try? vault.keepAsset(data, named: name + "." + XPostAnswer.imageExtension(url))
     }
 }

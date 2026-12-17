@@ -130,6 +130,8 @@ measure() { # measure <out.json>
       echo "first_open $(values launch_to_list 0 | head -1)" >> "$work/launch.txt"
     else
       for m in launch_main launch_first_frame launch_first_note launch_to_list; do echo "$m $(values $m 0 | head -1)"; done >> "$work/launch.txt"
+      # With an index already there, "Preparing notes" never shows.
+      if grep -q first_read_shown "$console"; then echo "perf: launch $i showed Preparing notes with an index already built" >&2; exit 1; fi
     fi
     pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
   done

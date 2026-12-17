@@ -102,9 +102,12 @@ private struct StatusHero: View {
                 }
                 .padding(.top, 2)
             }
-            if let cloud, case .paused = cloud.status {
-                SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
-                    .padding(.leading, 58)
+            if let cloud, case .paused(let held) = cloud.status {
+                VStack(alignment: .leading, spacing: 10) {
+                    if case .outgoing(_, _, let paths) = held { PausedDeletionList(paths: paths) }
+                    SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
+                }
+                .padding(.leading, 58)
             }
             if cloud?.status == .needsDeviceVault {
                 SettingsButton(title: "Open a vault on this Mac…") { session.chooseVault() }
@@ -131,6 +134,50 @@ private struct StatusHero: View {
             switch held {
             case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
+            }
+        }
+    }
+}
+
+/// The notes a paused mass deletion is about (Tauri's PausedDeletionList),
+/// so what would go is seen before Delete them anyway: name, then folder,
+/// five at first.
+private struct PausedDeletionList: View {
+    let paths: [String]
+    @State private var expanded = false
+
+    var body: some View {
+        let sorted = paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let shown = expanded ? sorted : Array(sorted.prefix(5))
+        if !sorted.isEmpty {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(shown, id: \.self) { path in
+                            let folder = (path as NSString).deletingLastPathComponent
+                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                                Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                                    .layoutPriority(1)
+                                if !folder.isEmpty {
+                                    Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                                        .lineLimit(1).truncationMode(.middle)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .help(path)
+                        }
+                    }
+                    .padding(MacTokens.space1)
+                }
+                .frame(maxHeight: 288)
+                .fixedSize(horizontal: false, vertical: !expanded)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surfaceHover))
+                .accessibilityLabel("Notes that would be deleted")
+                if sorted.count > shown.count {
+                    SettingsButton(title: "Show all \(sorted.count)", icon: "ChevronDown", kind: .link) { expanded = true }
+                }
             }
         }
     }
@@ -168,7 +215,8 @@ private struct MethodTile: View {
     }
 }
 
-/// Kore Cloud: pair with the pairing link, then the devices that sync and the space used.
+/// Kore Cloud: set it up, join Kore's or pair with a link; then the devices
+/// that sync, the space used, and the Kore Cloud this Mac set up.
 private struct KoreCloudSection: View {
     let cloud: KoreCloudSync
     @Environment(MacSession.self) private var session
@@ -176,6 +224,11 @@ private struct KoreCloudSection: View {
     @State private var joining = false
     @State private var problem: String?
     @State private var devices: CloudDevices?
+    /// Kore (Tauri) keeps a Kore Cloud on this Mac (attributes only: no prompt).
+    @State private var koreHasCloud = KoreAppCloud.available
+    /// The Kore Cloud this Mac set up for this vault (owner entry), once connected.
+    @State private var owner: KoreAppCloud.Owner?
+    @State private var adding = false
 
     var body: some View {
         SettingsSection("Kore Cloud") {
@@ -183,43 +236,85 @@ private struct KoreCloudSection: View {
                 SettingsField("Devices", "Every device that syncs this vault through your Kore Cloud.") {
                     VStack(alignment: .leading, spacing: 0) {
                         if let devices {
-                            ForEach(devices.devices) { device in DeviceRow(device: device, mine: device.id == cloud.access?.deviceId) }
+                            ForEach(devices.devices) { device in
+                                let mine = device.id == cloud.access?.deviceId
+                                // The Mac that set Kore Cloud up holds the owner key: it alone adds and removes devices.
+                                DeviceRow(device: device, mine: mine, onRemove: owner == nil || mine ? nil : { remove(device) })
+                            }
                         } else {
                             Text("Loading…").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).frame(height: 44)
                         }
+                        if owner != nil { AddDeviceRow { adding = true } }
                     }
                 }
-                if let storage = devices?.storage { SpaceMeter(used: storage.usedBytes, limit: storage.limitBytes) }
+                if let storage = devices?.storage { SpaceMeter(storage: storage, files: devices?.files) }
                 LabeledRow("Kore Cloud", cloud.access.map { "Connected to \($0.host)" }) {
                     HStack(spacing: MacTokens.space2) {
                         SettingsButton(title: "Sync now", icon: "Refresh", disabled: session.koreAppRunning) { cloud.syncSoon(force: true) }
                         SettingsButton(title: "Disconnect", kind: .danger) { cloud.disconnect() }
                     }
                 }
+                if let owner {
+                    SettingsField("Your Kore Cloud", "Set up from this Mac in your own Cloudflare account. Agents reach your notes at this address even when this Mac is off.") {
+                        KoreCloudOwnerRows(cloud: cloud, owner: owner) { self.owner = nil; koreHasCloud = false }
+                    }
+                }
             } else {
-                SettingsField("Connect this Mac", "Paste the pairing link from Kore: Settings, Sync, Add iPhone, Copy link. It syncs this vault within seconds of every change.") {
+                if !koreHasCloud {
+                    SettingsField("Set up Kore Cloud", "Keep “\(session.store?.vault.root.lastPathComponent ?? "this vault")” reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account, and Kore runs nothing. Notes sync both ways within seconds, and private notes never leave this Mac.") {
+                        KoreCloudSetupField(cloud: cloud) { koreHasCloud = KoreAppCloud.available }
+                    }
+                }
+                if koreHasCloud {
+                    // Kore set Kore Cloud up on this Mac: join it in one click.
+                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore set up on this Mac, as a device of its own. macOS asks once whether Kore Native may read Kore’s key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
+                        SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", icon: "Cloud", kind: .primary, disabled: joining) { joinKore() }
+                    }
+                }
+                SettingsField("Or use a pairing link",
+                              "Already have a Kore Cloud? From any Kore: Settings, Sync, Add iPhone, Copy link.") {
                     HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "kore://pair?…", text: $link, mono: true, width: 320)
-                        SettingsButton(title: joining ? "Connecting…" : "Connect", kind: .primary, disabled: joining || link.isEmpty) { join() }
+                        SettingsButton(title: joining && !link.isEmpty ? "Connecting…" : "Connect", disabled: joining || link.isEmpty) { join() }
                     }
-                    if let problem {
-                        Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-                    }
+                }
+            }
+            if let problem {
+                Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MacTokens.space4).padding(.bottom, MacTokens.space3)
+            }
+        }
+        .koreDialog(isPresented: $adding) {
+            if let owner {
+                AddDeviceDialog(owner: owner, cloud: cloud, known: Set(devices?.devices.map(\.id) ?? [])) {
+                    Task { devices = try? await cloud.devices() }
                 }
             }
         }
         .task(id: cloud.connected) {
-            guard cloud.connected else { devices = nil; return }
+            guard cloud.connected else { devices = nil; owner = nil; return }
+            if KoreAppCloud.available, let root = session.store?.vault.root {
+                owner = KoreAppCloud.owner().flatMap { KoreAppCloud.sameRoot($0.vaultRoot, root) ? $0 : nil }
+            }
             devices = try? await cloud.devices()
         }
     }
 
-    private func join() {
-        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
-        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
-            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
-            return
+    private func remove(_ device: CloudDevice) {
+        guard let owner else { return }
+        Task {
+            do {
+                try await KoreAppCloud.removeDevice(device.id, owner)
+                devices = try? await cloud.devices()
+            } catch {
+                problem = "Kore Cloud did not remove \(device.name). Try again in a moment."
+            }
         }
+    }
+
+    private func join() {
+        guard allowed() else { return }
         joining = true
         problem = nil
         Task {
@@ -233,46 +328,196 @@ private struct KoreCloudSection: View {
             joining = false
         }
     }
+
+    /// Kore's own Kore Cloud: a pairing code from its Worker, claimed here.
+    private func joinKore() {
+        guard allowed(), let root = session.store?.vault.root else { return }
+        joining = true
+        problem = nil
+        Task {
+            do {
+                let made = try await KoreAppCloud.pairingLink(for: root)
+                try await cloud.connect(link: made)
+                session.resumeCloud()
+            } catch let failure as KoreAppCloud.Problem {
+                problem = failure.errorDescription
+            } catch {
+                problem = "Kore Cloud did not answer. Check the connection and try again."
+            }
+            joining = false
+        }
+    }
+
+    /// Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+    private func allowed() -> Bool {
+        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
+            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
+            return false
+        }
+        return true
+    }
 }
 
 private struct DeviceRow: View {
     let device: CloudDevice
     let mine: Bool
+    /// Disconnects it, on the Mac with the owner key (Tauri's DeviceMenu).
+    var onRemove: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 16).foregroundStyle(MacTokens.textSecondary)
+            ZStack {
+                Circle().fill(MacTokens.surfaceActive)
+                KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 16).foregroundStyle(MacTokens.textSecondary)
+            }
+            .frame(width: 32, height: 32)
             Text(device.name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
             Spacer()
             Text(mine ? "This device" : device.lastSeen.map { "Seen \(RelativeDay.recency($0).lowercased())" } ?? "")
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            if let onRemove {
+                Menu {
+                    Button("Disconnect", role: .destructive, action: onRemove)
+                } label: {
+                    KoreIcon(name: "MoreHorizontal", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 24, height: 24)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("\(device.name) options")
+            }
         }
         .frame(minHeight: 44)
     }
 }
 
-/// Tauri's sync-storage-meter.tsx: how much of the free database is used.
-private struct SpaceMeter: View {
-    let used: Int
-    let limit: Int
+/// Tauri's Add iPhone row under the devices: the accent, a round plus.
+private struct AddDeviceRow: View {
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        let share = limit > 0 ? min(1, Double(used) / Double(limit)) : 0
-        SettingsField("Space used", share > 0.9 ? "Almost full." : "Free on your Cloudflare.") {
-            VStack(alignment: .leading, spacing: 6) {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space3) {
+                ZStack {
+                    Circle().fill(MacTokens.accentSoft)
+                    KoreIcon(name: "Plus", size: 16)
+                }
+                .frame(width: 32, height: 32)
+                Text("Add iPhone").font(MacTokens.font(MacTokens.textSm, .medium))
+                Spacer()
+            }
+            .foregroundStyle(hovering ? MacTokens.accent.opacity(0.85) : MacTokens.accent)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Tauri's sync-storage-meter.tsx: how much of the free database is used.
+private struct SpaceMeter: View {
+    let storage: CloudDevices.Storage
+    let files: CloudDevices.Files?
+
+    /// From here the meter turns amber (Tauri's NEAR_FULL).
+    private static let nearFull = 0.8
+
+    /// The parts, darkest first: one accent in three tones.
+    private static let parts: [(label: String, tone: Double, bytes: (CloudDevices.Storage.Parts) -> Int)] = [
+        ("Notes", 1, \.notes), ("History", 0.55, \.history), ("Trash", 0.25, \.trash),
+    ]
+
+    var body: some View {
+        let share = storage.limitBytes > 0 ? min(1, Double(storage.usedBytes) / Double(storage.limitBytes)) : 0
+        let full = share >= Self.nearFull
+        let ink = full ? MacTokens.warning : MacTokens.accentFill
+        VStack(alignment: .leading, spacing: 10) {
+            Meter(title: "Space used", used: storage.usedBytes, limit: storage.limitBytes, full: full,
+                  segments: storage.parts.map { parts in Self.parts.map { (ink.opacity($0.tone), $0.bytes(parts)) }.filter { $0.1 > 0 } }
+                      ?? [(ink, storage.usedBytes)])
+            if let parts = storage.parts {
+                HStack(spacing: MacTokens.space4) {
+                    ForEach(Self.parts, id: \.label) { part in
+                        HStack(spacing: 6) {
+                            Circle().fill(ink.opacity(part.tone)).frame(width: 8, height: 8)
+                            Text(part.label).foregroundStyle(MacTokens.textMuted)
+                            Text(part.bytes(parts) > 0 ? Self.size(part.bytes(parts)) : "empty").monospacedDigit().foregroundStyle(MacTokens.text)
+                        }
+                    }
+                }
+                .font(MacTokens.font(MacTokens.textXs))
+            }
+            if let files {
+                let fileShare = files.limitBytes > 0 ? min(1, Double(files.usedBytes) / Double(files.limitBytes)) : 0
+                let filesFull = fileShare >= Self.nearFull
+                Meter(title: "PDFs and images", used: files.usedBytes, limit: files.limitBytes, full: filesFull,
+                      segments: files.usedBytes > 0 ? [(filesFull ? MacTokens.warning : MacTokens.accentFill, files.usedBytes)] : [])
+                    .padding(.top, MacTokens.space1)
+            }
+            Text(note(full: full))
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.vertical, 14)
+    }
+
+    private func note(full: Bool) -> String {
+        let plan = storage.plan == "paid" ? "Workers Paid on your Cloudflare."
+            : "\(full ? "Almost full." : "Free on your Cloudflare.") Upgrade to Workers Paid and the limit grows to 10 GB by itself."
+        let r2 = files == nil ? " PDFs and images sync once R2 file storage is on in your Cloudflare." : ""
+        // Cloudflare's daily limits reset at midnight UTC.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = utc.nextDate(after: Date(), matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime) ?? Date()
+        return "\(plan)\(r2) A busy day can pause sync until \(midnight.formatted(date: .omitted, time: .shortened)), nothing is lost or charged."
+    }
+
+    /// One bar: its title and "used of limit" over the parts, side by side.
+    private struct Meter: View {
+        let title: String
+        let used: Int
+        let limit: Int
+        let full: Bool
+        let segments: [(Color, Int)]
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                    Spacer()
+                    Text("\(used > 0 ? SpaceMeter.size(used) : "0 MB") of \(SpaceMeter.size(limit))")
+                        .font(MacTokens.font(MacTokens.textXs)).monospacedDigit()
+                        .foregroundStyle(full ? MacTokens.warning : MacTokens.textMuted)
+                }
                 GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(MacTokens.surfaceActive)
-                        Capsule().fill(share > 0.9 ? MacTokens.warning : MacTokens.accentFill).frame(width: max(6, proxy.size.width * share))
+                    HStack(spacing: 2) {
+                        ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                            Capsule().fill(segment.0)
+                                .frame(width: proxy.size.width * max(Double(segment.1) / Double(max(limit, 1)), 0.015))
+                        }
                     }
                 }
                 .frame(height: 6)
-                Text("\(Self.size(used)) of \(Self.size(limit))").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                .background(Capsule().fill(MacTokens.surfaceActive))
+                .clipShape(Capsule())
+                .accessibilityElement()
+                .accessibilityLabel(title)
+                .accessibilityValue("\(SpaceMeter.size(used)) of \(SpaceMeter.size(limit))")
             }
         }
     }
 
-    static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+    /// Cloudflare counts in binary units (its 500 MB is 500 × 1024²): "42 MB"
+    /// below a gigabyte, "1.2 GB" from there, never "0 MB" for a used part.
+    static func size(_ bytes: Int) -> String {
+        let mb = 1024.0 * 1024, gb = mb * 1024
+        if Double(bytes) >= gb { return "\((Double(bytes) / gb).formatted(.number.precision(.fractionLength(0...1)))) GB" }
+        return "\(max(1, Int((Double(bytes) / mb).rounded()))) MB"
+    }
 }
 
 /// Backup (Tauri's graph-backup-section.tsx): the whole vault in a zip, and a

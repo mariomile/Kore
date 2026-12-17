@@ -119,7 +119,7 @@ indirect enum HTMLNode {
     }
 
     /// Pages nested deeper than this are broken markup, not writing.
-    private static let deepest = 200
+    private static let deepest = 64
 
     private static func read(_ node: xmlNodePtr, depth: Int) -> HTMLNode? {
         switch node.pointee.type {

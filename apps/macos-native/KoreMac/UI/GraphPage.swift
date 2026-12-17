@@ -93,12 +93,14 @@ struct GraphPage: View {
     /// frame over about thirty times a second, the view fitting the map
     /// until you pan or zoom.
     private func load() async {
-        let notes = daily ? store.notes : store.undatedNotes
+        let listed = store.notes, withDays = daily
         let tags = store.noteTags, vault = store.vault, layout = store.daily
         // The map, its paint (neighbours, label order) and the layout's start
         // are all worked out off the main thread: on a 5,000-note vault they
         // held the page's first frame.
         let (built, builtPaint, start) = await Task.detached(priority: .userInitiated) {
+            // The list holds notes only; the days come from the index.
+            let notes = withDays ? listed + (vault.index?.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC", [], { NoteSummary($0) }) ?? []) : listed
             var built = GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
             for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
             let radii = built.incoming.map(GraphReadability.radius)

@@ -178,7 +178,7 @@ struct QuickOpen: View {
         }
         Task {
             let found = await store.lookup(q)
-            if query.trimmingCharacters(in: .whitespaces) == q { results = Array(found.notes.prefix(50)) }
+            if query.trimmingCharacters(in: .whitespaces) == q { results = Array(found.prefix(50)) }
         }
     }
 

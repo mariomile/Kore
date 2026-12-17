@@ -107,6 +107,7 @@ final class VaultStore {
             AgentInk.shared.seed(from: ProcessInfo.processInfo.arguments[i + 1], vault: vault)
         }
         #endif
+        await showStored()
         let (listed, layout) = await Task.detached(priority: .utility) { [weak self] in
             let notes = vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
             // After the first read, which finds the daily notes' place.
@@ -124,10 +125,23 @@ final class VaultStore {
         await loadOrganization()
     }
 
+    /// The list this vault closed with, at once, as Tauri's list answers
+    /// from its index first: `load` then checks the folder behind it. Nothing
+    /// before a vault's first listing.
+    func showStored() async {
+        guard !loaded else { return }
+        let vault = self.vault
+        guard let stored = await Task.detached(priority: .userInitiated, operation: { vault.storedNotes() }).value, !loaded else { return }
+        notes = stored
+        loaded = true
+    }
+
     /// A paced tick of the first read; a later read (the list is already
     /// there) stays quiet, as Tauri's refresh pass does.
     private func heard(_ progress: FirstReadProgress) {
         guard !loaded else { return }
+        // The release gate fails a launch with an index that shows this.
+        if progress.shown, firstRead?.shown != true { Perf.shared.record("first_read_shown", ms: Perf.msSinceProcessStart()) }
         firstRead = progress
     }
 

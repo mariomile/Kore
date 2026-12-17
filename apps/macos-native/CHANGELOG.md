@@ -5,6 +5,18 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.22 (2026-12-17)
+
+### New
+- Pasting works as in Tauri: text copied from a web page keeps its bold, links and lists, a link pasted over words links them, a link on an empty line becomes a card, and a pasted picture is saved in the vault and shown in the note.
+- Copying from a note carries its formatting to other apps.
+- Typing `#` suggests your tags, `@` suggests notes, and `[[` also offers days such as "tomorrow".
+- `![[Note]]` shows that note, its section or its block in a card under the text, updated as it changes.
+- Search, backlinks and tags use the same on-device index as Kore Native for iPhone.
+
+### Fixed
+- Japanese, Chinese, dictation and accented letters typed with a held key keep their underline while you compose them.
+
 ## 0.2.21 (2026-12-17)
 
 ### Faster

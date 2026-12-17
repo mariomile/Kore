@@ -67,6 +67,23 @@ struct Vault: Sendable {
         return indexedNotes()
     }
 
+    /// The notes an earlier listing stored, at once and without waiting for
+    /// the folder: nil until a first listing ran to its end (or when none can be read), so
+    /// a launch shows the list it closed with while the check runs.
+    func storedNotes() -> [NoteSummary]? {
+        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'listed'", [], { _ in }).isEmpty else { return nil }
+        let notes = index.rowsNow("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) })
+        guard !notes.isEmpty else { return nil }
+        var aliases: [String: [String]] = [:]
+        for (path, alias) in index.rowsNow("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
+        return notes.map { note in
+            guard let names = aliases[note.path] else { return note }
+            var note = note
+            note.aliases = names
+            return note
+        }
+    }
+
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
         guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }
@@ -240,17 +257,22 @@ struct Vault: Sendable {
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2
-        while FileManager.default.fileExists(atPath: url(for: path).path) {
-            path = "\(dir)\(base) \(n).md"
-            n += 1
-        }
         var text = pinned ? "---\npinned: true\n---\n" : ""
         text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
         if !body.isEmpty { text += "\n" + body + "\n" }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return path
+        while true {
+            do {
+                // Never over a note there, evicted to iCloud or landed meanwhile.
+                if Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
+                try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
+                Vault.wrote(url(for: path))
+                return path
+            } catch CocoaError.fileWriteFileExists {
+                path = "\(dir)\(base) \(n).md"
+                n += 1
+            }
+        }
     }
 
     /// Stores a file in `attachments/`, Obsidian's usual place, under a

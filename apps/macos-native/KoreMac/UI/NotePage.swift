@@ -71,7 +71,7 @@ struct NotePage: View {
                     NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }
                 }
             }
-            .task(id: "\(path)#\(store.linksRevision)") { backlinks = await store.backlinks(to: summary) }
+            .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
             .onAppear {

@@ -193,7 +193,7 @@ Return (and Shift-Return) at the start, inside and end of each block, empty and 
 | RET-32 | Callout body empty `> [!note]\n> \|` + Return | Exits the callout to a plain paragraph | unit | `EditorKeysTests.testReturn` | fixed |
 | RET-33 | Code fence open line ```` ```swift\| ```` + Return | Newline inside the fence body, caret on an empty code line, fence stays open | unit | `EditorKeysTests.testReturn` | covered |
 | RET-34 | Inside a code fence `let a = 1\|` + Return | Plain newline, no list/indent continuation, no bullet; markers like `- ` in code never continue | unit | `EditorKeysTests.testReturn` | fixed |
-| RET-35 | End of a code line in the last line before the closing fence + Shift-Return | Tauri: leaves the code block from its end (KB Shift-Enter). Native: no Shift-Return handler; pin the expected exit | unit | target not pinned yet: where Shift-Return leaves a block | decision |
+| RET-35 | Three Returns at the end of a code block | The third leaves it: the two empty lines go, caret below the closing fence, as Tauri | unit | `EditorKeysTests.testTyping` | fixed |
 | RET-36 | Closing fence line ```` ``` ```` + Return | New paragraph below the fence | unit | `EditorKeysTests.testReturn` | covered |
 | RET-37 | Table row `\| a \| b \|` + Return at the end | Tauri: table is a node, Return does not split the row (GFM, gfm-table.test.tsx). Native: plain newline would break the table. Pin and fix | unit | `EditorKeysTests.testRET37_returnInATableRow` | fixed |
 | RET-38 | Frontmatter line `tags: [a]\|` + Return | Plain newline inside the properties block; the fence stays closed; note remains valid frontmatter | unit | `EditorKeysTests.testRET38_frontmatterLine` | covered |
@@ -299,11 +299,14 @@ Plain typing, autocorrect-free behaviours and smart text. Smart quotes and dashe
 | TYP-06 | Type `> ` | Quote styling after the space | unit | `EditorKeysTests.testTyping` | covered |
 | TYP-07 | Type `---` + Return on an empty line | Divider drawn; no bullet after | unit | `EditorKeysTests.testTyping` | covered |
 | TYP-08 | Type three backticks ```` ``` ```` + Return | Fence opens; the styler rebuilds the block cache (needsFullRestyle) so the lines below read as code | unit | `EditorKeysTests.testTYP08_fenceRestylesTheLinesBelow` | covered |
-| TYP-09 | Straight quotes stay straight `"a"` and `--` stays `--` | No smart substitution (Tauri substitution is off by default; NoteEditor.swift:278-279) | unit | `EditorKeysTests.testTyping` | covered |
+| TYP-09 | Type `"a" -- b` | Quotes stay straight, `--` becomes a long dash at the space (Meowdown substitution, on in Tauri) | unit | `EditorKeysTests.testTyping` | fixed |
 | TYP-10 | Typing a tab character via paste `\t` in a paragraph | Kept in the text; shown with width; saved byte exact | unit | `EditorKeysTests.testTYP10_pastedTabIsKeptByteExact` | fixed |
 | TYP-11 | Type at 60 keys per second for 5 seconds | No dropped or reordered characters; `keystroke_work` p95 under 8 ms (bench/results.md) | ui | `EditorUIRowsATests.testTYP11_sixtyKeysPerSecondForFiveSeconds` | covered |
 | TYP-12 | Type in the title line `# Plan` of a note with an inline title | Title does not flash the old name; rename waits for settle (NoteEditor.swift:505) | ui | `NamingTests.test3_InlineTitleAboveADifferentHeading` | covered |
 | TYP-13 | Typing past a tag pill `#atlas ` and a date chip | Every character kept, caret where typed | ui | `EditorParityTests.testTypingPastATagPillAndADateChip` | covered |
+| TYP-14 | Type `->`, `<-`, `!=`, `1/2`, `<<`, `>>`, `+/-`, `(c)`, `(r)`, `--`, then a space or Return | Replaced by its sign; Backspace right after puts back what was typed; never in code or the properties (Vault/TypingRules.swift, shared with the Mac) | unit | `EditorKeysTests.testTyping` | fixed |
+| TYP-15 | Type `[] ` or `[x] ` at the start of a line or item | A task, `- [ ] ` or `- [x] ` | unit | `EditorKeysTests.testTyping` | fixed |
+| TYP-16 | Type `+ ` at the start of a line | A circle task, `+ [ ] ` | unit | `EditorKeysTests.testTyping` | fixed |
 
 ## MD: Markdown round trip and file bytes
 

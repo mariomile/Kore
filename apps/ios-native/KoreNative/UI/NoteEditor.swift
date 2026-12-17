@@ -1034,6 +1034,8 @@ struct NoteEditor: UIViewRepresentable {
             // nothing rewrites or restyles it until the words are committed.
             styler.composing = textView.markedTextRange != nil
             if styler.composing { return true }
+            let justTyped = substitution
+            substitution = nil
             // UIKit's own Undo and Redo put text back through this delegate:
             // a restored newline is not a Return, a restored character not a
             // Backspace. Continuing the list there wrote `- ` twice.
@@ -1073,13 +1075,25 @@ struct NoteEditor: UIViewRepresentable {
             }
             if text == "\n" {
                 // Return over a selection: the selection goes, then Return acts where it was.
-                let at = NSRange(location: range.location, length: 0)
+                var at = NSRange(location: range.location, length: 0)
                 if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
-                if continueList(in: textView, at: at) { return false }
+                if applyTypingRule(TypingRules.atReturn, typing: "", at: at.location, in: textView) { at = textView.selectedRange }
+                if leaveCode(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
                 // Each Return is its own undo step: UIKit's typing undo ran
                 // a burst of them together, so one Undo took them all back.
                 textView.edit(at, "\n")
                 textView.selectedRange = NSRange(location: at.location + 1, length: 0)
+                textViewDidChange(textView)
+                return false
+            }
+            if text == " " || text == "\t", range.length == 0, applyTypingRule(TypingRules.afterSpace, typing: text, at: range.location, in: textView) {
+                textViewDidChange(textView)
+                return false
+            }
+            // Backspace right after a substitution puts back what was typed.
+            if text.isEmpty, let justTyped, range.length == 1, NSMaxRange(range) == NSMaxRange(justTyped.range), textView.selectedRange == NSRange(location: NSMaxRange(range), length: 0) {
+                textView.edit(justTyped.range, justTyped.original)
+                textView.selectedRange = NSRange(location: justTyped.range.location + (justTyped.original as NSString).length, length: 0)
                 textViewDidChange(textView)
                 return false
             }
@@ -1094,6 +1108,43 @@ struct NoteEditor: UIViewRepresentable {
                 textViewDidChange(textView)
                 return false
             }
+            return true
+        }
+
+        /// The substitution just made, until the next key or caret move.
+        private var substitution: (range: NSRange, original: String)?
+
+        /// Applies one of Meowdown's typing rules to the caret's line with
+        /// `typing` at its end; true when the line changed. Never in code or
+        /// in the properties.
+        private func applyTypingRule(_ rule: (String) -> TypingRules.Edit?, typing: String, at caret: Int, in view: UITextView) -> Bool {
+            let text = view.textStorage.string as NSString
+            let line = text.lineRange(for: NSRange(location: caret, length: 0)).location
+            guard let edit = rule(text.substring(with: NSRange(location: line, length: caret - line)) + typing) else { return false }
+            let protected = BlockDrag.protectedRanges(text)
+            guard !protected.fences.contains(where: { NSLocationInRange(line, $0) }),
+                  protected.frontmatter.map({ NSLocationInRange(line, $0) }) != true else { return false }
+            let start = line + edit.range.location
+            view.edit(NSRange(location: start, length: caret - start), edit.replacement)
+            let typed = NSRange(location: start, length: (edit.replacement as NSString).length)
+            view.selectedRange = NSRange(location: NSMaxRange(typed), length: 0)
+            if edit.undoable { substitution = (typed, edit.original) }
+            return true
+        }
+
+        /// The third Return at the end of a code block leaves it, as Tauri's:
+        /// the two empty lines go and the caret lands below the closing fence.
+        private func leaveCode(in view: UITextView, at caret: Int) -> Bool {
+            let text = view.textStorage.string as NSString
+            guard caret >= 2, caret < text.length, text.substring(with: NSRange(location: caret - 2, length: 3)) == "\n\n\n",
+                  let fence = BlockDrag.protectedRanges(text).fences.first(where: { NSLocationInRange(caret, $0) }) else { return false }
+            let closing = text.lineRange(for: NSRange(location: caret + 1, length: 0))
+            guard NSMaxRange(closing) == NSMaxRange(fence), text.substring(with: closing).hasPrefix("```") else { return false }
+            let close = text.substring(with: closing).trimmingCharacters(in: .newlines)
+            view.edit(NSRange(location: caret - 1, length: NSMaxRange(closing) - caret + 1), close + "\n\n")
+            view.selectedRange = NSRange(location: caret + (close as NSString).length, length: 0)
+            textViewDidChange(view)
+            revealCaret(in: view)
             return true
         }
 
@@ -2821,6 +2872,7 @@ struct NoteEditor: UIViewRepresentable {
                length == 0 || (textView.textStorage.string as NSString).character(at: length - 1) == 10 {
                 textView.typingAttributes = styler.baseAttributes
             }
+            if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
             (textView as? NoteTextView)?.updateCaret()
             if FocusMode.shared.active { FocusMode.light(textView, active: true) }
             let selected = textView.selectedRange

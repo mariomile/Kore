@@ -45,6 +45,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
+        text.saveAsset = { [vault] data, ext in try? vault.saveAsset(data, extension: ext) }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }

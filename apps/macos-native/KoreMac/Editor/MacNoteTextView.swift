@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Hands TextKit 2 a `MacMarkerFragment` for every list line whose marker is hidden.
 final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
@@ -581,6 +582,115 @@ final class MacNoteTextView: NSTextView {
         storage.replaceCharacters(in: range, with: string)
         didChangeText()
         setSelectedRange(NSRange(location: caret, length: 0))
+    }
+
+    // MARK: Paste
+
+    /// Saves a pasted picture's bytes into the vault's attachments (data,
+    /// file extension); its vault path, or nil when the write failed.
+    var saveAsset: ((Data, String) -> String?)?
+
+    /// Pictures and web copies paste too, not only plain text.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + [.png, .tiff, .html, .rtf, .fileURL, NSPasteboard.PasteboardType(RichText.markdownType)]
+    }
+
+    override func paste(_ sender: Any?) {
+        if !pasteAsKore(NSPasteboard.general) { super.paste(sender) }
+    }
+
+    /// A copy carries the Markdown (for Kore and Obsidian), HTML for Mail
+    /// and Notes, and clean text for Messages, as the iPhone's does.
+    override func copy(_ sender: Any?) {
+        let selection = selectedRange()
+        guard selection.length > 0, let storage = textStorage else { return super.copy(sender) }
+        RichText.copy((storage.string as NSString).substring(with: selection))
+    }
+
+    override func cut(_ sender: Any?) {
+        let selection = selectedRange()
+        guard selection.length > 0, isEditable else { return super.cut(sender) }
+        copy(sender)
+        type("", in: selection, caret: selection.location)
+    }
+
+    /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
+    /// saved to the vault's attachments and embedded; a web address over
+    /// selected words links them, alone on an empty line it takes its
+    /// site's look (Settings, Links); in code everything is plain text; a
+    /// Kore or web copy arrives as its Markdown; more lines pasted into a
+    /// list item stay in that item. False leaves the paste to AppKit.
+    func pasteAsKore(_ board: NSPasteboard) -> Bool {
+        guard let storage = textStorage, isEditable else { return false }
+        undoableTyping = nil
+        let selection = selectedRange()
+        let text = storage.string as NSString
+        if let (data, ext) = Self.picture(on: board) {
+            guard let path = saveAsset?(data, ext) else { NSSound.beep(); return true }
+            let before = selection.location > 0 ? text.character(at: selection.location - 1) : 10
+            let after = NSMaxRange(selection) < text.length ? text.character(at: NSMaxRange(selection)) : 10
+            let embed = (before == 10 ? "" : "\n") + "![](\(path.replacingOccurrences(of: " ", with: "%20")))" + (after == 10 ? "" : "\n")
+            type(embed, in: selection, caret: selection.location + (embed as NSString).length)
+            return true
+        }
+        let plain = board.string(forType: .string)
+        let address = plain?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isAddress = address?.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        if isAddress, let address {
+            if selection.length == 0 {
+                let line = text.paragraphRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
+                if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
+                    let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
+                    type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
+                    return true
+                }
+            } else {
+                let words = text.substring(with: selection)
+                if !words.contains("\n"), !words.contains("]") {
+                    let link = "[\(words)](\(address))"
+                    type(link, in: selection, caret: selection.location + (link as NSString).length)
+                    return true
+                }
+            }
+        }
+        if inFence?(selection.location) == true {
+            guard let plain else { return false }
+            type(plain, in: selection, caret: selection.location + (plain as NSString).length)
+            return true
+        }
+        // Kore's own copy (or Obsidian's) brings its Markdown; rich text
+        // from Safari, Mail, Notes or Pages arrives as Markdown.
+        let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
+        guard var pasted = own ?? RichText.markdown(from: board) ?? plain else { return false }
+        // Lines pasted into a list item stay in it, under its text (Tauri:
+        // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
+        let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        if pasted.contains("\n"), let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
+            let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
+            pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
+        }
+        type(pasted, in: selection, caret: selection.location + (pasted as NSString).length)
+        return true
+    }
+
+    /// A picture on the pasteboard: its bytes and file extension. A file
+    /// copied in Finder counts only when it is an image (not its icon).
+    private static func picture(on board: NSPasteboard) -> (Data, String)? {
+        if let url = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first {
+            guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return (data, url.pathExtension.lowercased())
+        }
+        // Text with a picture beside it (a web copy) is text.
+        guard board.string(forType: .string) == nil else { return nil }
+        if let png = board.data(forType: .png) { return (png, "png") }
+        if let tiff = board.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) { return (png, "png") }
+        return nil
     }
 
     /// A typed space or tab runs Meowdown's typing rules (substitutions,

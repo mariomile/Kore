@@ -71,6 +71,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/RichText.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/TypeViewState.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/SlashCommand.swift

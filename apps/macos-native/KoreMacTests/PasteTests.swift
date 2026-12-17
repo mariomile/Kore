@@ -1,0 +1,77 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// Paste as Tauri pastes (MacNoteTextView.pasteAsKore), on a private
+/// pasteboard so the tests never touch the person's clipboard.
+@MainActor final class PasteTests: XCTestCase {
+    private var board: NSPasteboard!
+
+    override func setUp() {
+        board = NSPasteboard(name: NSPasteboard.Name("kore.tests.\(UUID().uuidString)"))
+        board.clearContents()
+    }
+
+    override func tearDown() { board.releaseGlobally() }
+
+    private func view(_ text: String, selected: NSRange) -> MacNoteTextView {
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.isRichText = false
+        view.allowsUndo = true
+        view.string = text
+        view.setSelectedRange(selected)
+        return view
+    }
+
+    func testAnAddressOverWordsLinksThem() {
+        board.setString("https://kore.app/x", forType: .string)
+        let text = view("see the docs", selected: NSRange(location: 8, length: 4))
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "see the [docs](https://kore.app/x)")
+        XCTAssertEqual(text.selectedRange(), NSRange(location: (text.string as NSString).length, length: 0))
+    }
+
+    func testLinesPastedIntoAnItemStayInIt() {
+        board.setString("x\ny\nz", forType: .string)
+        let text = view("- a", selected: NSRange(location: 3, length: 0))
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "- ax\n  y\n  z")
+    }
+
+    func testInCodeEverythingIsPlain() {
+        board.setString("- [ ] not a task", forType: .string)
+        board.setString("<b>bold</b>", forType: .html)
+        let text = view("```\n\n```", selected: NSRange(location: 4, length: 0))
+        text.inFence = { at in at > 0 && at < 8 }
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "```\n- [ ] not a task\n```")
+    }
+
+    func testKoresOwnCopyBringsItsMarkdown() {
+        board.setString("- [ ] task", forType: NSPasteboard.PasteboardType(RichText.markdownType))
+        board.setString("☐ task", forType: .string)
+        let text = view("", selected: NSRange(location: 0, length: 0))
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "- [ ] task")
+    }
+
+    func testAWebCopyArrivesAsMarkdown() {
+        board.setString("<p><b>Bold</b> and <a href=\"https://kore.app\">a link</a></p>", forType: .html)
+        board.setString("Bold and a link", forType: .string)
+        let text = view("", selected: NSRange(location: 0, length: 0))
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "**Bold** and [a link](https://kore.app)")
+    }
+
+    func testAPictureIsSavedAndEmbedded() {
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        board.setData(image.representation(using: .png, properties: [:]), forType: .png)
+        let text = view("before", selected: NSRange(location: 6, length: 0))
+        var saved: String?
+        text.saveAsset = { _, ext in saved = ext; return "attachments/pasted 1.\(ext)" }
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(saved, "png")
+        XCTAssertEqual(text.string, "before\n![](attachments/pasted%201.png)")
+    }
+}

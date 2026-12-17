@@ -172,7 +172,7 @@ private struct Columns: View {
 extension MacRoute {
     /// The width a page centres its text in, for the pages that read as a
     /// document; nil for the ones that fill the card from its leading edge.
-    var readingColumn: CGFloat? {
+    @MainActor var readingColumn: CGFloat? {
         switch self {
         case .note, .today, .day: MacAppearance.fullWidth ? nil : MacTokens.readingWidth + 2 * MacTokens.pageGutter
         case .chat: MacTokens.readingWidth + 2 * MacTokens.pageGutter

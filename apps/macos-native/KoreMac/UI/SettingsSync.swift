@@ -262,7 +262,7 @@ private struct KoreCloudSection: View {
             } else {
                 if !koreHasCloud {
                     SettingsField("Set up Kore Cloud", "Keep “\(session.store?.vault.root.lastPathComponent ?? "this vault")” reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account, and Kore runs nothing. Notes sync both ways within seconds, and private notes never leave this Mac.") {
-                        KoreCloudSetupField(cloud: cloud) { koreHasCloud = KoreAppCloud.available }
+                        KoreCloudSetupField(cloud: cloud, onDone: { koreHasCloud = KoreAppCloud.available })
                     }
                 }
                 if koreHasCloud {

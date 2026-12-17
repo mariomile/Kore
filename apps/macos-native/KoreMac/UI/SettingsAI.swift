@@ -291,6 +291,7 @@ struct OtherAIsSettings: View {
             refreshLocal()
             if let cloud = session.cloud, cloud.connected { cloudAgents = try? await cloud.agents() }
         }
+        AgentsAdvancedSettings()
     }
 
     private func row<Action: View>(_ name: String, _ detail: String, mark: String?, @ViewBuilder action: () -> Action) -> some View {
@@ -347,14 +348,7 @@ struct OtherAIsSettings: View {
         if let u = URL(string: url) { NSWorkspace.shared.open(u) }
     }
 
-    private func copyButton(_ text: String, label: String) -> some View {
-        SettingsButton(title: copied == text ? "Copied" : label, icon: copied == text ? "Check" : "Copy") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            copied = text
-            Task { try? await Task.sleep(for: .seconds(1.5)); if copied == text { copied = nil } }
-        }
-    }
+    private func copyButton(_ text: String, label: String) -> some View { SettingsCopyButton(text: text, label: label) }
 
     private func refreshLocal() {
         for client in MCPClients.Client.allCases where client != .codex { local[client] = MCPClients.connected(client) }

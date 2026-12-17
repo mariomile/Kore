@@ -6,8 +6,10 @@ import SwiftUI
 struct AppearanceSettings: View {
     @AppStorage(MacAppearance.themeKey) private var theme = KoreTheme.system.rawValue
     @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
+    @AppStorage(MacAppearance.customAccentKey) private var customAccent = MacAppearance.customAccentDefault
     @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
     @AppStorage(MacGlass.key) private var glass = false
+    @AppStorage(GlassIntensity.key) private var glassIntensity = GlassIntensity.regular.rawValue
     @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
     @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
     @AppStorage(UIDensity.key) private var density = UIDensity.default.rawValue
@@ -45,9 +47,22 @@ struct AppearanceSettings: View {
                 }
             }
             SettingsField("Accent color", "The highlight color for buttons, selection, and today’s date.") {
-                AccentGrid(selected: accent) {
-                    accent = $0.rawValue
-                    MacAppearance.accentChanged()
+                HStack(spacing: MacTokens.space3) {
+                    AccentGrid(selected: accent) {
+                        accent = $0.rawValue
+                        MacAppearance.accentChanged()
+                    }
+                    if accent == KoreAccent.custom.rawValue {
+                        // Tauri's colour well beside the swatches.
+                        ColorPicker("Custom accent color", selection: Binding(get: {
+                            Color(nsColor: AccentMix.color(customAccent) ?? .systemIndigo)
+                        }, set: { picked in
+                            customAccent = AccentMix.hex(NSColor(picked))
+                            MacAppearance.accentChanged()
+                        }), supportsOpacity: false)
+                        .labelsHidden()
+                        .help("Custom accent color")
+                    }
                 }
             }
         }
@@ -76,11 +91,19 @@ struct AppearanceSettings: View {
                     MacAppearance.scaleChanged()
                 }), label: \.label)
             }
-            LabeledRow("Corners", "How round cards, rows and buttons are.") {
-                SegmentedPicker(UICorners.allCases, selected: Binding(get: { corners }, set: {
-                    corners = $0
-                    MacAppearance.scaleChanged()
-                }), label: \.label)
+            // Liquid Glass keeps the system's corners (Tauri hides Corners there too).
+            if !glass {
+                LabeledRow("Corners", "How round cards, rows and buttons are.") {
+                    SegmentedPicker(UICorners.allCases, selected: Binding(get: { corners }, set: {
+                        corners = $0
+                        MacAppearance.scaleChanged()
+                    }), label: \.label)
+                }
+            }
+            if glass {
+                LabeledRow("Glass intensity", "How much of the desktop shows through the sidebar and the window's ground.") {
+                    SegmentedPicker(GlassIntensity.allCases, selected: $glassIntensity, label: \.label)
+                }
             }
         }
         SettingsSection("Window") {
@@ -97,7 +120,7 @@ private struct AccentGrid: View {
     let pick: (KoreAccent) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 12), count: 16), alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 12), count: KoreAccent.allCases.count), alignment: .leading, spacing: 10) {
             ForEach(KoreAccent.allCases) { accent in
                 Swatch(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
             }
@@ -114,7 +137,7 @@ private struct AccentGrid: View {
         var body: some View {
             Button(action: action) {
                 Circle()
-                    .fill(accent.swatch)
+                    .fill(fill)
                     .frame(width: 20, height: 20)
                     .overlay { if lit { KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent) } }
                     .padding(3)
@@ -128,6 +151,13 @@ private struct AccentGrid: View {
             .accessibilityLabel(accent.label)
             .accessibilityAddTraits(lit ? .isSelected : [])
             .animation(MacTokens.snappy, value: lit)
+        }
+
+        /// Custom shows a colour wheel until it is picked, then its colour.
+        private var fill: AnyShapeStyle {
+            accent == .custom && !lit
+                ? AnyShapeStyle(AngularGradient(colors: [.red, .orange, .green, .blue, .purple, .red], center: .center))
+                : AnyShapeStyle(accent.swatch)
         }
     }
 }

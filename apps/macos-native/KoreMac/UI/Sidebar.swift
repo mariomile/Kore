@@ -24,17 +24,20 @@ struct Sidebar: View {
                 }
                 AudioMemoButton()
             }
-            .padding(.leading, MacTokens.trafficLightClearance)
-            .padding(.trailing, MacTokens.space2)
+            // Tauri's band: past the lights (pl-21), or 12 pt in full screen
+            // where they hide (10 with search on this line); 12 / 8 at the end.
+            .padding(.leading, WindowChrome.shared.fullScreen ? (session.tabsInSidebar ? MacTokens.space3 : 10) : MacTokens.trafficLightClearance)
+            .padding(.trailing, session.tabsInSidebar ? MacTokens.space3 : MacTokens.space2)
             .frame(height: MacTokens.titleBar)
             if session.tabsInSidebar {
                 SearchPill { session.showsQuickOpen = true }
-                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.horizontal, 10)
                     .padding(.top, MacTokens.space1)
             }
+            // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.vertical, MacTokens.space2)
+                .padding(.horizontal, 10)
+                .padding(.top, MacTokens.space3)
             ScrollView {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
@@ -47,7 +50,8 @@ struct Sidebar: View {
                     LibraryShelf()
                 }
                 .padding(.horizontal, MacTokens.space2)
-                .padding(.vertical, MacTokens.space2)
+                .padding(.top, MacTokens.space1)
+                .padding(.bottom, MacTokens.space2)
                 // Rows take the column's width and truncate, so a narrow column
                 // never clips them from the leading edge.
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,9 +178,12 @@ struct SidebarLists {
     }
 }
 
-/// Daily notes, All notes, Tasks: round glass buttons, as the Home row.
+/// Daily notes, All notes, Tasks, Chat, Graph and Memory: Tauri's 32 pt
+/// round buttons, the chosen one on surface-active in the accent.
 private struct NavRow: View {
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var memoryKit = false
     /// The selected button's disc glides to the one chosen.
     @Namespace private var selection
 
@@ -187,9 +194,15 @@ private struct NavRow: View {
             button("Checklist", "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
             button("Chat", "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
             button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
+            if memoryKit { button("Notebook", "Memory", active: session.route == .memory) { session.go(.memory) } }
             Spacer()
         }
         .animation(MacTokens.snappy, value: session.route)
+        // Memory shows only in a vault with a memory kit (Tauri's useMemoryKitActive).
+        .task(id: store.vault.root) {
+            let root = store.vault.root
+            memoryKit = await Task.detached { MemoryWriter.load(root: root) != nil }.value
+        }
     }
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
@@ -428,7 +441,7 @@ struct SearchPill: View {
             .foregroundStyle(MacTokens.textSecondary)
             .padding(.horizontal, MacTokens.space3)
             .frame(maxWidth: .infinity)
-            .frame(height: 30)
+            .frame(height: 32)
             .background(Capsule().fill(MacGlass.on ? .clear : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .koreGlass(Capsule())
             .contentShape(Capsule())

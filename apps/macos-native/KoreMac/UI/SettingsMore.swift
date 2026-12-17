@@ -1,4 +1,5 @@
 import AppKit
+import Contacts
 import EventKit
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct ConnectedAppsSettings: View {
     @State private var open: Card?
     private let sync = ConnectorSync.shared
     private let calendar = MacDayEvents.shared
+    @AppStorage(ContactSuggestions.key) private var contactsOn = false
 
     var body: some View {
         if let open {
@@ -34,8 +36,8 @@ struct ConnectedAppsSettings: View {
                     AppCard(logo: Image(def.id == .granola ? "LogoGranola" : "LogoReadwise"), title: def.label, detail: def.detail,
                             status: status(def.id)) { show(.connector(def.id)) }
                 }
-                AppCard(logo: nil, title: "Calendar", detail: "Your Mac’s calendars: today’s meetings on the daily page, read where they live.",
-                        status: calendar.status == .fullAccess ? "On" : "Off") { show(.calendar) }
+                AppCard(logo: nil, title: "Calendar & contacts", detail: "Your Mac’s contacts and calendars, read where they live.",
+                        status: calendar.status == .fullAccess || contactsOn ? "On" : "Off") { show(.calendar) }
             }
             .transition(.opacity)
         }
@@ -185,6 +187,10 @@ private struct CalendarDetail: View {
     private let calendar = MacDayEvents.shared
 
     var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space4) { sections }
+    }
+
+    @ViewBuilder private var sections: some View {
         SettingsSection("Calendar") {
             LabeledRow("Today’s meetings", detail) {
                 switch calendar.status {
@@ -199,6 +205,7 @@ private struct CalendarDetail: View {
             }
             SettingsNote("One click on a meeting writes it into the daily note as plain Markdown. Calendar access stays on this Mac.")
         }
+        ContactsSection()
     }
 
     private var detail: String {
@@ -210,17 +217,78 @@ private struct CalendarDetail: View {
     }
 }
 
+/// Contacts in the `[[` menu (Tauri's contactsEnabled switch): off until
+/// turned on; turning it on asks macOS once, a refusal points at System
+/// Settings. Contacts are read where they live, never copied into the vault.
+private struct ContactsSection: View {
+    @AppStorage(ContactSuggestions.key) private var enabled = false
+    @State private var status = CNContactStore.authorizationStatus(for: .contacts)
+
+    var body: some View {
+        SettingsSection("Contacts") {
+            SettingsSwitch("Contacts in links", "Typing [[ offers people from your Mac’s contacts; picking one makes a person note with their email and phone.",
+                           isOn: $enabled)
+            if enabled, status == .denied || status == .restricted {
+                LabeledRow("Access", "macOS has contacts access off for Kore Native.") {
+                    SettingsButton(title: "Open System Settings", icon: "ExternalLink") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") { NSWorkspace.shared.open(url) }
+                    }
+                }
+            }
+        }
+        .onChange(of: enabled) { _, on in if on { ask() } }
+    }
+
+    private func ask() {
+        guard status == .notDetermined else { return }
+        Task {
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
+            status = CNContactStore.authorizationStatus(for: .contacts)
+        }
+    }
+}
+
 // MARK: Vault
 
-/// Settings > Vault > Search (search-section.tsx's Rebuild index). Kore
-/// Native searches the files themselves, so there is no model to download.
+/// Settings > Vault > Search (search-section.tsx): search by meaning with
+/// the folders it leaves out, and Rebuild index. Meaning runs on Apple's own
+/// language model, so there is no model to download.
 private struct SearchSettings: View {
     @Environment(MacSession.self) private var session
     @State private var rebuilding = false
     @State private var rebuilt: Int?
+    @State private var semantic = SemanticPrefs.enabled
+    @State private var semanticStatus: String?
+    @State private var excluded: [String] = []
+    @State private var folders: [String] = []
+    @State private var ocrAuto = AssetOCR.automatic
+    @State private var backfilling = false
+    @State private var backfilled: AssetOCR.Outcome?
 
     var body: some View {
         SettingsSection("Search") {
+            SettingsSwitch("Semantic search", "Find notes by meaning, not just keywords: smarter ⌘K results. Runs entirely on this Mac with Apple’s own language model, nothing to download.", isOn: $semantic)
+                .onChange(of: semantic) { _, on in
+                    SemanticPrefs.enabled = on
+                    if on, let store = session.store { MacSemantic.update(store) }
+                }
+            if semantic {
+                if let semanticStatus { LabeledRow("Status", semanticStatus) { EmptyView() } }
+                excludedField
+            }
+            SettingsSwitch("OCR assets", "Make text in images and PDFs searchable, read on this Mac by Apple’s own text recognition. Private notes are skipped.", isOn: $ocrAuto)
+                .onChange(of: ocrAuto) { _, on in AssetOCR.automatic = on }
+            LabeledRow("Backfill assets", backfilled.map { "\($0.described) read, \($0.skipped) skipped: already read, private or not shown in any note." }
+                       ?? "Read the assets already in the vault. Those already read are skipped.") {
+                SettingsButton(title: backfilling ? "Backfilling…" : "Backfill assets", disabled: backfilling) {
+                    guard let root = session.store?.vault.root else { return }
+                    backfilling = true
+                    Task {
+                        backfilled = await AssetOCR.run(root: root)
+                        backfilling = false
+                    }
+                }
+            }
             LabeledRow("Rebuild index", "Kore keeps a list of your notes for search, links and Spotlight. If results ever look stale or incomplete, rebuild it. Your notes are never changed.") {
                 SettingsButton(title: rebuilding ? "Rebuilding…" : rebuilt.map { "\($0) notes read" } ?? "Rebuild", disabled: rebuilding) {
                     guard !rebuilding else { return }
@@ -233,6 +301,58 @@ private struct SearchSettings: View {
                 }
             }
         }
+        .task(id: semantic) { await load() }
+    }
+
+    /// Tauri's Excluded folders: chips with a way back in, and a menu of the
+    /// folders not already covered by an excluded parent.
+    private var excludedField: some View {
+        SettingsField("Excluded folders", "Notes in these folders are left out of search by meaning. Keyword search still finds them. Saved in the vault.") {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                ForEach(excluded, id: \.self) { folder in
+                    HStack(spacing: MacTokens.space2) {
+                        KoreIcon(name: "Folder", size: 14).foregroundStyle(MacTokens.textMuted)
+                        Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Button { save(excluded.filter { $0 != folder }) } label: {
+                            KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.korePlain).help("Include \(folder) again")
+                    }
+                    .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
+                }
+                let offered = folders.filter { !MacSemantic.isExcluded($0 + "/", excluded) }
+                if !offered.isEmpty {
+                    Menu {
+                        ForEach(offered, id: \.self) { folder in Button(folder) { save(excluded + [folder]) } }
+                    } label: {
+                        Text("Exclude a folder…").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                    }
+                    .menuStyle(.button).buttonStyle(.korePlain).fixedSize()
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        guard let store = session.store else { return }
+        excluded = MacSemantic.excluded(root: store.vault.root)
+        folders = await store.folders()
+        guard semantic else { semanticStatus = nil; return }
+        for _ in 0..<40 {
+            let state = await SemanticIndex.shared.status()
+            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
+            if !state.building { return }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    private func save(_ next: [String]) {
+        guard let store = session.store else { return }
+        try? MacSemantic.setExcluded(next, root: store.vault.root)
+        excluded = MacSemantic.excluded(root: store.vault.root)
+        MacSemantic.update(store)
     }
 }
 

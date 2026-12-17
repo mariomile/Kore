@@ -64,6 +64,51 @@ struct WritingSettings: View {
         TemplatesSettings()
         TaskRemindersSettings()
         LinksSettings()
+        PastedResourcesSettings()
+        BrowserSettings()
+    }
+}
+
+// MARK: Browser
+
+/// Settings > Writing > Browser (browser-section.tsx): the search engine of
+/// Kore's browser, and whether web links in notes open there.
+private struct BrowserSettings: View {
+    @AppStorage(MacBrowser.engineKey) private var engine = MacBrowser.Engine.duckduckgo.rawValue
+    @AppStorage(MacBrowser.inAppKey) private var inApp = true
+
+    var body: some View {
+        SettingsSection("Browser") {
+            SettingsField("Search engine", "Used when you type a query instead of a URL in the browser address bar.") {
+                OptionCards(MacBrowser.Engine.allCases, selected: $engine, columns: 3, label: \.label, detail: \.detail)
+            }
+            SettingsSwitch("Open links in the in-app browser", "Web links in notes open here. Option-click always does the opposite.", isOn: $inApp)
+        }
+    }
+}
+
+// MARK: Pasted links & files
+
+/// Settings > Writing > Pasted links & files (pasted-resources-section.tsx):
+/// whether a paste also files a card under Links, Images, PDFs or Files.
+/// Every kind starts off; cards already made stay where they are.
+private struct PastedResourcesSettings: View {
+    @AppStorage(PastedResources.Kind.link.key) private var links = false
+    @AppStorage(PastedResources.keepTextKey) private var keepText = true
+    @AppStorage(PastedResources.Kind.image.key) private var images = false
+    @AppStorage(PastedResources.Kind.pdf.key) private var pdfs = false
+    @AppStorage(PastedResources.Kind.file.key) private var files = false
+
+    var body: some View {
+        SettingsSection("Pasted links & files") {
+            SettingsSwitch("Save pasted links", "A pasted web link also gets its own card under Links, with every note it was pasted in.", isOn: $links)
+            if links {
+                SettingsSwitch("Keep the page text", "Saved link cards also keep the article’s text or the video’s transcript. Never for private notes.", isOn: $keepText)
+            }
+            SettingsSwitch("Save pasted images", "A pasted or dropped image also gets a card under Images.", isOn: $images)
+            SettingsSwitch("Save pasted PDFs", "A pasted or dropped PDF also gets a card under PDFs.", isOn: $pdfs)
+            SettingsSwitch("Save other pasted files", "Any other pasted or dropped file also gets a card under Files.", isOn: $files)
+        }
     }
 }
 

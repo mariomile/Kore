@@ -42,6 +42,13 @@ struct MainWindow: View {
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
                     .modifier(CardLift())
+                    // No tab strip: the closed rail's opener sits in the page card's
+                    // corner (Tauri's pane-corner-controls, top-3.5 right-3).
+                    .overlay(alignment: .topTrailing) {
+                        if session.tabsInSidebar, !session.railShown {
+                            RailToggle(shown: false).padding(.top, 14).padding(.trailing, 12)
+                        }
+                    }
                     .padding(.leading, MacTokens.space2)
                     .padding(.bottom, MacTokens.space2)
             }
@@ -57,8 +64,13 @@ struct MainWindow: View {
                                      grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
                             .offset(x: -MacTokens.space1 - 4)
                     }
+                    // No tab strip: the rail keeps its toggle in its own card's
+                    // corner (Tauri's ContextCornerToggle, top-3 right-3).
+                    .overlay(alignment: .topTrailing) {
+                        if session.tabsInSidebar { RailToggle(shown: true).padding(12) }
+                    }
                     .padding(.leading, MacTokens.space2)
-                    .padding(.top, MacTokens.titleBar)
+                    .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
                     .padding(.bottom, MacTokens.space2)
                     .railIn(from: MacTokens.space2)
                     .transition(.identity)
@@ -67,11 +79,14 @@ struct MainWindow: View {
         .padding(.trailing, MacTokens.space2)
         // Under Settings and dialogs the window blurs a little (Tauri's backdrop-blur-sm), still readable.
         .blur(radius: session.showsSettings || session.dialog != nil ? 4 : 0)
-        // The context panel's toggle: the window's top-right corner, as Tauri.
+        // With the tab strip, the context panel's toggle bookends it in the
+        // window's top-right corner, as Tauri's.
         .overlay(alignment: .topTrailing) {
-            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
-                .frame(height: MacTokens.titleBar)
-                .padding(.trailing, MacTokens.space2)
+            if !session.tabsInSidebar {
+                RailToggle(shown: session.railShown)
+                    .frame(height: MacTokens.titleBar)
+                    .padding(.trailing, MacTokens.space2)
+            }
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -88,6 +103,17 @@ struct MainWindow: View {
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .navigationTitle(session.vaultName)
+    }
+}
+
+/// The context panel's show/hide toggle (Tauri's PanelToggle side right):
+/// a plain round icon button, muted while the panel is hidden.
+private struct RailToggle: View {
+    let shown: Bool
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        StripButton(icon: "PanelLeft", mirrored: true, size: 14, muted: !shown, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
     }
 }
 
@@ -316,6 +342,7 @@ struct PageView: View {
         case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
         case .file(let path): FilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
+        case .browser: BrowserPage()
         }
     }
 }

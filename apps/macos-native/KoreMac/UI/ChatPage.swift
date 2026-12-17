@@ -97,7 +97,10 @@ struct ChatMessages: View {
             .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else { return .systemAction }
+            guard url.scheme == "kore-note" else {
+                session.openWeb(url, flip: NSEvent.modifierFlags.contains(.option))
+                return .handled
+            }
             session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
             return .handled
         })

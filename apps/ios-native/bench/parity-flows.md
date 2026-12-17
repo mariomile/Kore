@@ -66,10 +66,10 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Add Kore to an agent | Claude, ChatGPT, Grok steps; copy JSON, instructions, key, Claude Code command | ? copy buttons | ? | |
-| Remote access | Token, URL, setup prompt; block writes from remote agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
-| What the new agent may do | Read only or write, per agent | ✗ | n/a (macOS only in Tauri) |  |
-| Repository access | GitHub repository URL for agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
-| Agent skills | Install Kore's skills | ✗ | n/a (Advanced, macOS only in Tauri) |  |
+| Remote access | Token, URL, setup prompt; block writes from remote agents | ✓ Connect Agents > Advanced, `kore mcp --http` + Funnel | n/a (Advanced, macOS only in Tauri) |  |
+| What the new agent may do | Read only or write, per agent | ✓ read-only / proposes / writes per key | n/a (macOS only in Tauri) |  |
+| Repository access | GitHub repository URL for agents | ✓ from the vault's origin | n/a (Advanced, macOS only in Tauri) |  |
+| Agent skills | Install Kore's skills | ✓ same files as skill.rs, AgentAccessTests | n/a (Advanced, macOS only in Tauri) |  |
 | Memory (cyber-brain) | Memory kit field | ? | ? | |
 | What they know about you | Agent knowledge page | ✓ | ✓ Memory page | UI AgentsTests.testAgentsAndMemory |
 
@@ -80,16 +80,16 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Granola | Connect, folder, frequency, heading, link in daily note | ½ no frequency, heading, link options | ½ connect and sync ✓; folder, frequency, heading, link options not compared | UI AgentsTests.testConnectedApps |
 | Readwise | Connect, same options | ½ same | ½ same as Granola | UI AgentsTests.testConnectedApps |
 | Calendar events | Today's meetings in Daily | ✓ | ½ DayEvents ✓; setting worded differently from Tauri's "Show today's meetings" | no iPhone test |
-| Contacts | People from Contacts | ✗ | ✓ ContactSuggestions | ContactSuggestionsTests |
+| Contacts | People from Contacts | ✓ Connected apps > Calendar & contacts, `[[` rows | ✓ ContactSuggestions | ContactSuggestionsTests |
 
 ## Appearance
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Theme, color scheme, accent | Presets | ✓ | ✓ | UI SettingsShotsTests (shots only) |
-| Custom accent color | Picker | ✗ | ? | |
+| Custom accent color | Picker | ✓ swatch + ColorPicker, Tauri deriveAccentTokens | ? | |
 | Corners, density, text size, font | | ✓ | ✓ theme, accent, text size, font, line spacing, corners, haptics | UI SettingsShotsTests (shots only) |
-| Glass intensity | Slider | ✗ | n/a (not in the Tauri iPhone Appearance group) |  |
+| Glass intensity | Slider | ✓ subtle/regular/strong veil | n/a (not in the Tauri iPhone Appearance group) |  |
 | Tabs in sidebar | | ? | n/a |  |
 
 ## Writing
@@ -102,8 +102,8 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Note templates | Templates folder, list, template name | ✓ | ✓ | NoteTemplatesTests; SettingsParityTests.testTheTemplatesFolderFollowsTheVaultsObsidianSetting |
 | Tasks | Due-task reminders | ? | ✓ due reminders | SettingsParityTests.testTaskRemindersFollowTheSetting |
 | Links | Link looks | ✓ | ✓ YouTube, X, other | LinkLooksTests; UI LinkLookTests |
-| Pasted links & files | Save pasted links, images, PDFs, other files; keep the page text | ✗ | n/a (not in the Tauri iPhone settings) |  |
-| Browser | Open links in the in-app browser, search engine | ✗ | n/a (not in the Tauri iPhone settings) |  |
+| Pasted links & files | Save pasted links, images, PDFs, other files; keep the page text | ✓ PastedResources: same `notes/resource-<hash>.md` cards and `tags/<kind>.md` types as Tauri, sources per note, private notes never fetched; files pasted or dropped from Finder are saved and linked (were only pictures) | n/a (not in the Tauri iPhone settings) | PastedResourcesTests; PasteTests.testAFileFromFinderIsSavedUnderItsNameAndLinked |
+| Browser | Open links in the in-app browser, search engine | ½ BrowserPage: one shared session, Back, Forward, Reload, address bar that searches (DuckDuckGo, Google, Bing), Clip puts the page’s link in today’s note (Tauri’s clip also keeps the page text), Open in default browser; links in notes, chat and embeds open there, Option-click the other way | n/a (not in the Tauri iPhone settings) | BrowserTests |
 | Quick Entry | Shortcut | ✓ | n/a | |
 
 ## Vault
@@ -111,8 +111,8 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Search | Rebuild index | ✓ | ? | |
-| Semantic search | On or off, model download with progress, excluded folders | ✗ | ? | |
-| OCR assets | Describe PDFs and images, automatically for new ones | ✗ | ? | |
+| Semantic search | On or off, model download with progress, excluded folders | ✓ Apple model (no download), excluded folders in .kore.json, ⌘K | ? | |
+| OCR assets | Describe PDFs and images, automatically for new ones | ✓ Vision on device, same .kore.md, AssetOCRTests | ? | |
 | Obsidian compatibility | | ? | ✓ VaultCompat, ObsidianImportPlan | SettingsParityTests (plan tests) |
 | Convert to Kore layout | Folder mapping (daily, templates, attachments), leave out a folder, continue the vault's Git history | ½ ConvertSettings; mapping fields ? | ✓ ConvertSettings with folder mapping and leave-out | SettingsParityTests.testMovesDailiesAttachmentsAndTemplatesAndKeepsTheRest and following |
 | Danger zone | Forget, delete vault (type its name) | ✓ | ✓ Delete vault, type its name | UI VaultTests.testDeviceOnlyThenDelete |
@@ -149,8 +149,8 @@ page), filled in the next pass.
 | Note ••• menu | Bottom sheet: About, tag, icon, cover, Move, Focus, Versions, Pin, Lock, Share, Delete | ? | ½ system menu; Share only in the list long-press, not in the open note | UI NotePageTests, NoteAboutTests |
 | Keyboard bar | Flat 44 pt row: slash, list, checklist, link (Link selection on words), tag, outdent, indent, up, down, image; Hide keyboard pinned right; only up and down repeat (formatting-toolbar.tsx) | n/a | ✓ same tools, look and repeat. Intentional difference approved by Mario on 2026-12-17 ("Tienile"): on a selection Native swaps in bold, italic, strike, code, highlight and link; Tauri keeps the line tools | EditorUIRowsBTests PCK-26; UI FormatTests |
 | Focus mode | "Focus x" pill, nothing dimmed, keyboard closed | ? | ½ dims other blocks, opens keyboard | no |
-| Properties panel | Collapsed pill row by default | ? | ½ always expanded (kept by Mario) | UI PropertiesFoldTests |
-| Edit a property in place | Tap a value, edit it in place, typed editors | ? | ½ typed editors (text, number, date, choice, list, link, rating) ✓ but each opens its own page, not in place; a checkbox toggles from its row | no |
+| Properties panel | Collapsed pill row by default (iPhone); Mac: note-field-list, every value edited in place, "N empty" fold, Add a property | ✓ NoteProperties (glyphs, pills, note chips, calendar, wrap, fold, add to type) | ½ always expanded (kept by Mario) | UI PropertiesFoldTests; Mac CI real click on a tldr value, typed + Return reaches the file (property_edit ok) |
+| Edit a property in place | Tap a value, edit it in place, typed editors | ✓ | ½ typed editors (text, number, date, choice, list, link, rating) ✓ but each opens its own page, not in place; a checkbox toggles from its row | no |
 | No spell-check underline on hidden frontmatter | The collapsed frontmatter is never spell-checked | ? | ✗ spellCheckingType follows the one Editor setting for the whole text; nothing excludes the collapsed frontmatter | no |
 | Link cards | Picture, description, domain, look buttons | ? | ½ compact in lists | LinkLooksTests; UI LinkLookTests, HoldLinkTests |
 | Search | Pull-to-search, operators, filters, semantic, error retry | ? | ✓ GlobalSearch, SearchQuery | SearchQueryTests; UI SearchTests (testOperators, testCouldntLoadOffersTryAgain) |
@@ -163,6 +163,13 @@ page), filled in the next pass.
 | Today widget and Live Activity | Small, medium, large; record widget; recording Live Activity with Stop | ? | ✓ plus lock-screen families and controls (extra) | no |
 | Deep links | today, tasks, daily, search, note, append, checkbox, task; bad link shows a toast | ? | ½ verbs ✓; a malformed link shows nothing | PairingFlowTests (pair only) |
 | Onboarding | iCloud, this device, open folder, GitHub; Kore Cloud join by link | ? | ½ choices ✓; with Kore Cloud on only "Make a vault on this iPhone" | UI VaultTests.testICloudFirstRun, testLaunchPathSkipsOnboarding |
+| Split panes: free tiling | Any pane splits right or below, nested (Tauri #1035, pane-tree.ts) | ✗ | n/a (Mac only) |  |
+| Split panes: a split is a sidebar tab | Arc style; each pane one page with its own back/forward, no per-pane tab strip; layout per device | ✗ | n/a |  |
+| Split panes: making one | Drag a tab or sidebar row onto a pane edge (center/right/below preview), pane Split button, ⌥⌘\ right, ⌥⌘⇧\ down (⌘D stays Today) | ✗ | n/a |  |
+| Split panes: new pane launcher | Search field + Today, Chat, Notes, Tasks, Graph, recent notes (pane-launcher.tsx) | ✗ | n/a |  |
+| Split panes: pane menu | Split right/down, Zoom pane ⌥⌘↩, Swap, Move to its own tab, Close ⌘W; focus to the neighbour | ✗ | n/a |  |
+| Split panes: resize | No dividers: drag the gap, double-click to equalize | ✗ | n/a |  |
+| Preview of a post or video | A pasted X post or YouTube link with Tauri's snapshot reads as the post (face, name, handle, date, words, photos, quote) or the video (poster, title, channel, play), under a list item at its indent | ✓ MacPostCard from the shared PostSnapshot (e812be0c) | ✓ LinkCard (no date or quote yet) | CI shot light/dark-previews.png, `previews 2` |
 
 ## Editor
 

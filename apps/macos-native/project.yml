@@ -1,0 +1,152 @@
+# Kore Native for Mac: a fully native SwiftUI + AppKit (TextKit 2) Kore for
+# macOS 27, the Mac sibling of apps/ios-native. The Tauri Mac app is the spec
+# (same vault, same features); only the UX is renewed where native does
+# better. Generate with `xcodegen` in this folder.
+#
+# The platform-free model (vault, index, search, tasks, types, sync) is the
+# iPhone app's own code, compiled here in place from ../ios-native: nothing
+# is copied. Those folders stay free of UIKit and SwiftUI (agreed with the
+# Native thread); anything with a UI is written for the Mac in KoreMac/.
+name: KoreMac
+options:
+  bundleIdPrefix: app.kore
+  deploymentTarget:
+    macOS: '27.0'
+  # Shared sources already have an explicit group. Intermediate groups
+  # would give them a second parent, which Xcode 27 rejects.
+  createIntermediateGroups: false
+packages:
+  # Updates: the DMG workflow publishes a signed appcast the app checks.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: ZQG9377GFQ
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: '0.2.21'
+    CURRENT_PROJECT_VERSION: '202612170030'
+    # The iPhone sources gate their few platform bits on this.
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
+targets:
+  KoreMac:
+    type: application
+    platform: macOS
+    scheme:
+      testTargets: [KoreMacTests]
+    dependencies:
+      - package: Sparkle
+    sources:
+      - path: KoreMac
+      # The shared model, read in place from the iPhone app.
+      - path: ../ios-native/KoreNative/Vault
+        group: Shared
+      # The design tokens, generated from design-system/tokens/*.css.
+      - path: ../ios-native/KoreNative/Design
+        group: Shared
+        # The iPhone's UIKit components: the Mac draws its own (UI/MacTokens).
+        excludes: [KoreComponents.swift]
+      - path: ../ios-native/KoreNative/Search
+        group: Shared
+      - path: ../ios-native/KoreNative/Sync
+        group: Shared
+      # Chat: the providers, the vault tools and the conversation model.
+      - path: ../ios-native/KoreNative/Chat
+        group: Shared
+      - path: ../ios-native/KoreNative/Connectors
+        group: Shared
+      - path: ../ios-native/KoreNative/Memory
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/InlineFormat.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/CodeHighlight.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/LinkLooks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/RichText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TypeViewState.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/SlashCommand.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/Changelog.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/BasePage.swift
+        group: Shared
+      # What's new: the app reads its own version's section.
+      - path: CHANGELOG.md
+        buildPhase: resources
+      # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
+      - path: ../ios-native/KoreNative/Resources/Icons.xcassets
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Brand.xcassets
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Logos.xcassets
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Fonts
+        group: Shared
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        PRODUCT_NAME: Kore Native
+        # Its own icon (the mark in Kore's accent), so it never reads as Kore in the Dock.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Kore listens while you dictate to the chat or record a memo.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Kore turns what you say into text in the note or the chat.
+        INFOPLIST_KEY_NSHumanReadableCopyright: Kore
+        # Like the Tauri app: Developer ID, outside the App Store, so the vault
+        # is a plain folder on disk with no sandbox in between.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: KoreMac/Info.plist
+      properties:
+        ITSAppUsesNonExemptEncryption: false
+        # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
+        # workflow, so only signed DMGs update themselves.
+        SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
+        SUScheduledCheckInterval: 3600
+        # Services > "Add to Kore Today" on text selected in any app (App/SystemServices.swift).
+        NSServices:
+          - NSMenuItem:
+              default: Add to Kore Today
+            NSMessage: addToToday
+            NSPortName: Kore Native
+            NSSendTypes: [NSStringPboardType, public.utf8-plain-text]
+            NSRequiredContext: {}
+        # Handoff with the iPhone app (App/SystemServices.swift, Handoff).
+        NSUserActivityTypes: [app.kore.note]
+        NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.kore.native.mac
+            CFBundleURLSchemes: [korenativemac]
+  KoreMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [KoreMacTests]
+    dependencies:
+      - target: KoreMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kore Native.app/Contents/MacOS/Kore Native
+        BUNDLE_LOADER: $(TEST_HOST)

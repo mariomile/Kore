@@ -113,6 +113,7 @@ describe('LineAuthorShading', () => {
           timeMs: 2,
           authorName: 'Grok',
           authorEmail: 'grok@agents.kore',
+          byOwner: false,
           summary: 'Update notes',
           trailers: [{ key: 'Kore-Agent', value: 'Grok' }],
           files: [{ path: 'notes/plan.md', kind: 'modified' }],

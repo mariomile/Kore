@@ -349,6 +349,9 @@ function LinkPickerPopover({
             value={query}
             onValueChange={onQueryChange}
             onFocus={(event) => event.currentTarget.select()}
+            // The rows' glyph slot is wider than a bare icon: start the typed
+            // text where the row labels start.
+            className="pl-3!"
           />
           <CommandList className="max-h-80">
             {url !== null ? (

@@ -1,0 +1,448 @@
+import AppKit
+import SwiftUI
+
+/// CI and review screenshots: `-KoreSnapshot <dir>` walks Today, All notes,
+/// Tasks and one note (`-KoreSnapshotNote <path>`) in light and dark, writes
+/// `<mode>-<page>.png` of the window, then quits. Never on in normal use.
+extension MacSession {
+    func snapshotIfAsked() async {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-KoreSnapshot"), i + 1 < args.count else { return }
+        let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let note = args.firstIndex(of: "-KoreSnapshotNote").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        try? await Task.sleep(for: .seconds(2))
+        NSApp.activate()
+        let window = NSApp.windows.first { $0.isVisible && $0.contentView != nil }
+        let visible = window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
+        print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
+        // The Library shelf open on Claude Code's folder.
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")
+        var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
+        if let note { pages.append(("note", .note(note))) }
+        if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
+        // A type's collection: its table view, then its board (the CI vault's `project`).
+        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project"))] }
+        // The boards (the CI vault's Boards/Launch.canvas).
+        if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
+            pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
+        }
+        pages += [("memory", .memory), ("insights", .insights), ("activity", .activity), ("week", .note(IsoWeek(date: .now).path))]
+        if FileManager.default.fileExists(atPath: store?.vault.url(for: "Files/Brief.pdf").path ?? "") {
+            pages += [("pdf", .file("Files/Brief.pdf")), ("html", .file("Files/Pricing.html"))]
+        }
+        if FileManager.default.fileExists(atPath: store?.vault.url(for: "Projects.base").path ?? "") {
+            pages.append(("base", .base("Projects.base", nil)))
+        }
+        if Library.read("claude", "skills/release-notes/SKILL.md") != nil {
+            pages.append(("library", .library("claude", "skills/release-notes/SKILL.md")))
+        }
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            for (name, route) in pages {
+                if ["type", "board", "calendar", "timeline"].contains(name) {
+                    UserDefaults.standard.set(name == "type" ? "all" : name, forKey: "kore.type.activeView.project")
+                    // The same page twice keeps its view: leave it so it reads the new one.
+                    go(.allNotes)
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                go(route)
+                if route == .chat, chat.isEmpty, let store {
+                    // The demo engine (-KoreDemoChat) answers with no key.
+                    chat.send("What's on my plate today?", vault: store.vault) { _ in }
+                    try? await Task.sleep(for: .seconds(6))
+                }
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-\(name).png")) }
+            }
+            // The continuous daily layout (Settings > Writing).
+            UserDefaults.standard.set(DailyLayoutPref.stream.rawValue, forKey: DailyLayoutPref.key)
+            go(.allNotes)
+            try? await Task.sleep(for: .milliseconds(400))
+            go(.today)
+            try? await Task.sleep(for: .milliseconds(1800))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-stream.png")) }
+            UserDefaults.standard.set(DailyLayoutPref.page.rawValue, forKey: DailyLayoutPref.key)
+            go(.allNotes)
+            try? await Task.sleep(for: .milliseconds(400))
+            // Daily zoomed out to its month.
+            go(.today)
+            showsMonth = true
+            try? await Task.sleep(for: .milliseconds(1800))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-month.png")) }
+            showsMonth = false
+            if let note, let store, let subject = AskSubject.note(note, store: store) {
+                // "Ask about this note" in the rail, one question answered.
+                go(.note(note))
+                subject.start(chat)
+                askingOn = subject.key
+                chat.send("Summarize this note", vault: store.vault) { _ in }
+                try? await Task.sleep(for: .seconds(5))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
+                askingOn = nil
+                chat.newChat()
+            }
+            if VersionsDemo.on, let note, let store {
+                // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1200))
+                let current = (try? store.vault.read(note)) ?? ""
+                let entries = NoteVersions.timeline(history: VersionsDemo.history(path: note, current: current), current: current,
+                                                    devices: VersionsDemo.devices, me: VersionsDemo.me)
+                if entries.count > 2 {
+                    versionPreview = VersionPreview(path: note, entry: entries[2], previous: entries[3].source)
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
+                    versionPreview = nil
+                }
+                go(.trash)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
+            }
+            if let note {
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1200))
+                // The slash menu (a child window: shot by its screen region).
+                if let window, let text = Self.textView(in: window.contentView) {
+                    window.makeFirstResponder(text)
+                    let end = (text.string as NSString).length
+                    text.setSelectedRange(NSRange(location: end, length: 0))
+                    text.insertText("\n/", replacementRange: NSRange(location: end, length: 0))
+                    try? await Task.sleep(for: .milliseconds(900))
+                    Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-slash.png"))
+                    text.insertText("", replacementRange: NSRange(location: end, length: 2))
+                    window.makeFirstResponder(nil)
+                    // The note's end: its `![[Ada Lovelace]]` embed card under the text.
+                    if let clip = text.enclosingScrollView?.contentView {
+                        text.scroll(NSPoint(x: 0, y: max(0, text.bounds.height - clip.bounds.height)))
+                        try? await Task.sleep(for: .milliseconds(900))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-embed.png"))
+                    }
+                }
+            }
+            showsQuickOpen = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
+            showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(600))
+            showsWhatsNew = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
+            showsWhatsNew = false
+            try? await Task.sleep(for: .milliseconds(600))
+            QuickEntry.shared.show()
+            try? await Task.sleep(for: .milliseconds(1000))
+            if let panel = QuickEntry.shared.window { Self.capture(panel, to: dir.appendingPathComponent("\(mode)-quickentry.png")) }
+            QuickEntry.shared.close()
+            try? await Task.sleep(for: .milliseconds(400))
+            // A personality and an automation, so AI in Kore shows them filled.
+            if let store, AgentProfiles.list(in: store.vault).isEmpty {
+                _ = try? AgentProfiles.create(named: "Atlas", provider: "claude-cli", in: store.vault)
+                let root = store.vault.root.path
+                if Routines.shared.mine(root).isEmpty {
+                    let preset = RoutinePresets.memoryCurator
+                    var routine = Routine(vaultRoot: root, name: preset.name, agentSlug: "atlas", prompt: preset.prompt, schedule: preset.schedule, lastRun: Date().addingTimeInterval(-86_400))
+                    routine.runs = [Routine.Run(started: Date().addingTimeInterval(-86_400), ok: true, error: nil, changed: ["agents/memory/facts.md"])]
+                    Routines.shared.add(routine)
+                }
+            }
+            // Settings opening and closing, frame by frame: the card must
+            // appear in place over a still-readable window, never slide.
+            if let window {
+                showsSettings = true
+                var last = 0
+                for ms in [0, 50, 100, 200] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-open-\(ms).png"))
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(60))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-close-60.png"))
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            // Dialogs: the same card, from any page (type editor, shortcuts).
+            if let window {
+                editingType = EditingType(tag: "project")
+                try? await Task.sleep(for: .milliseconds(60))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-dialog-open-60.png"))
+                try? await Task.sleep(for: .milliseconds(900))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-dialog-type.png"))
+                editingType = nil
+                try? await Task.sleep(for: .milliseconds(500))
+                showsShortcuts = true
+                try? await Task.sleep(for: .milliseconds(900))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-dialog-shortcuts.png"))
+                showsShortcuts = false
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            // Settings (⌘,), the card over the window as in Tauri, page by page.
+            for page in SettingsSheet.Page.allCases {
+                UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
+                showsSettings = true
+                try? await Task.sleep(for: .milliseconds(1200))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-settings-\(page.rawValue).png")) }
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            // A folder in cards: its subfolders as folder cards (Tauri's folder-card).
+            if let window, let store {
+                let tree = FolderTree.index(store.notes)
+                if let parent = tree.keys.sorted().first(where: { !$0.isEmpty && !(tree[$0] ?? []).isEmpty }) ?? tree[""]?.first {
+                    UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+                    go(.folder(parent))
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-folder-cards.png"))
+                    UserDefaults.standard.set("list", forKey: "kore.mac.notesLayout")
+                }
+            }
+            // A setting changed with Settings open: the card must hold still
+            // (no bounce), only the page redraws.
+            if let window {
+                UserDefaults.standard.set(SettingsSheet.Page.appearance.rawValue, forKey: SettingsSheet.pageKey)
+                showsSettings = true
+                try? await Task.sleep(for: .milliseconds(900))
+                UserDefaults.standard.set("teal", forKey: MacAppearance.accentKey)
+                MacAppearance.accentChanged()
+                for ms in [30, 120] {
+                    try? await Task.sleep(for: .milliseconds(ms == 30 ? 30 : 90))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-change-\(ms).png"))
+                }
+                UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey)
+                MacAppearance.accentChanged()
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(600))
+            }
+            // The sidebar closing and opening, frame by frame: the column
+            // snaps, only its content fades in from 8 pt (Tauri's kore-rail-in).
+            if let window {
+                go(.today)
+                try? await Task.sleep(for: .milliseconds(800))
+                showsSidebar = false
+                var last = 0
+                for ms in [16, 75, 300] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-sidebar-close-\(ms).png"))
+                }
+                showsSidebar = true
+                last = 0
+                for ms in [16, 75, 300] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-sidebar-open-\(ms).png"))
+                }
+            }
+            // Tabs in the sidebar (Settings > Appearance): three tabs as rows, no tab bar.
+            if let window {
+                sidebarTabs = true
+                go(.today)
+                newTab(.allNotes)
+                if let note { newTab(.note(note)) } else { newTab(.tasks) }
+                try? await Task.sleep(for: .milliseconds(1500))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs-sidebar.png"))
+                showsSidebar = false
+                try? await Task.sleep(for: .milliseconds(800))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-collapsed.png"))
+                showsSidebar = true
+                sidebarTabs = false
+                closeOthers(tabs[active].id)
+                go(.today)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            // A block zoom: the note's first section alone, its breadcrumb above.
+            if let note, let window {
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let text = Self.find(MacNoteTextView.self, in: window.contentView), let session = text.delegate as? EditorSession {
+                    let string = text.string as NSString
+                    let section = string.range(of: "\n## ")
+                    let item = string.range(of: "\n- ")
+                    let at = section.location != NSNotFound ? section.location + 1 : item.location != NSNotFound ? item.location + 1 : nil
+                    if let at {
+                        window.makeFirstResponder(text)
+                        text.setSelectedRange(NSRange(location: at + 3, length: 0))
+                        session.zoom(in: true)
+                        try? await Task.sleep(for: .milliseconds(700))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-zoom.png"))
+                        session.zoom(into: nil)
+                        try? await Task.sleep(for: .milliseconds(300))
+                    }
+                    // The block grip by a list item, and a drag's landing line two lines down.
+                    if item.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: item.location + 1, in: string)) {
+                        text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 160)))
+                        try? await Task.sleep(for: .milliseconds(300))
+                        text.placeGrip(at: NSPoint(x: rect.minX + 4, y: rect.midY))
+                        let below = NSMaxRange(BlockLines.line(at: item.location + 1, in: string))
+                        let target = below < string.length ? NSMaxRange(string.lineRange(for: NSRange(location: below, length: 0))) : nil
+                        text.showDrop(at: target)
+                        try? await Task.sleep(for: .milliseconds(400))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-grip.png"))
+                        text.showDrop(at: nil)
+                        text.hideGrip()
+                    }
+                    // The table grid and a coloured code block, the caret away from both.
+                    let table = string.range(of: "\n| Step")
+                    if table.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: table.location + 1, in: string)) {
+                        text.setSelectedRange(NSRange(location: 0, length: 0))
+                        text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 120)))
+                        try? await Task.sleep(for: .milliseconds(400))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-table.png"))
+                    }
+                }
+            }
+            // The link card: the note page, the card over its first [[link]].
+            if let note, let window {
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let text = Self.find(MacNoteTextView.self, in: window.contentView),
+                   let storage = text.textStorage, storage.length > 0 {
+                    // The first link a reader can see: frontmatter links are folded to zero height.
+                    var found: (String, NSRect)?
+                    storage.enumerateAttribute(.macLink, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                        guard let target = value as? String, linkedNote(target) != nil else { return }
+                        if let rect = text.glyphRect(for: range), rect.height > 4 { found = (target, rect); stop.pointee = true }
+                    }
+                    if let (target, rect) = found {
+                        LinkPeek.shared.holdOpen = true
+                        LinkPeek.shared.show(target, at: rect, in: text)
+                        try? await Task.sleep(for: .milliseconds(900))
+                        Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
+                        LinkPeek.shared.holdOpen = false
+                        LinkPeek.shared.close()
+                    }
+                }
+            }
+            // Settings > Appearance at work: a teal accent and large note text.
+            UserDefaults.standard.set("teal", forKey: MacAppearance.accentKey)
+            UserDefaults.standard.set("large", forKey: MacAppearance.textSizeKey)
+            MacAppearance.changed()
+            go(.today)
+            try? await Task.sleep(for: .milliseconds(1500))
+            if let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 700 }) {
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-accent.png"))
+            }
+            UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey)
+            UserDefaults.standard.removeObject(forKey: MacAppearance.textSizeKey)
+            MacAppearance.changed()
+            try? await Task.sleep(for: .milliseconds(800))
+        }
+        // The Liquid Glass mock: the same pages with glass on, shot from the
+        // screen (the desktop behind the window is part of the look).
+        UserDefaults.standard.set(true, forKey: MacGlass.key)
+        // The runner's desktop is flat grey: a colourful wallpaper behind the
+        // window, as a real desktop would be, so the glass has something to show.
+        let backdrop = Self.backdrop(behind: window)
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            var glassPages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes)]
+            if let note { glassPages.append(("note", .note(note))) }
+            for (name, route) in glassPages {
+                go(route)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-\(mode)-\(name).png")) }
+            }
+            showsQuickOpen = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-\(mode)-search.png")) }
+            showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(600))
+        }
+        // Mario's own look (2026-12-16): glass on Midnight, Types and
+        // Folders closed: the ground under the sidebar against the page card.
+        let shelves = ["kore.mac.shelf.Types", "kore.mac.shelf.Folders"]
+        shelves.forEach { UserDefaults.standard.set(false, forKey: $0) }
+        UserDefaults.standard.set(KoreTheme.midnight.rawValue, forKey: MacAppearance.themeKey)
+        MacAppearance.applyTheme()
+        go(.allNotes)
+        try? await Task.sleep(for: .milliseconds(400))
+        go(.today)
+        try? await Task.sleep(for: .milliseconds(1500))
+        if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-midnight-today.png")) }
+        shelves.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        UserDefaults.standard.removeObject(forKey: MacAppearance.themeKey)
+        MacAppearance.applyTheme()
+        UserDefaults.standard.set(false, forKey: MacGlass.key)
+        backdrop?.close()
+        for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
+        // The motion demo last, recorded from here: a second launch on the
+        // runner never got a window, and its ticks would change the shots.
+        NSApp.appearance = nil
+        await MotionDemo.runIfAsked(self, window: window)
+        NSApp.terminate(nil)
+    }
+
+    static func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let text = view as? MacNoteTextView { return text }
+        for sub in view.subviews { if let found = textView(in: sub) { return found } }
+        return nil
+    }
+
+    /// A rectangle of the screen (AppKit coordinates), child windows included.
+    /// The first view of `type` under `view`.
+    static func find<T: NSView>(_ type: T.Type, in view: NSView?) -> T? {
+        guard let view, !view.isHidden else { return nil }
+        if let hit = view as? T { return hit }
+        for child in view.subviews { if let hit = find(type, in: child) { return hit } }
+        return nil
+    }
+
+    static func capture(region: NSRect, to url: URL) {
+        let height = NSScreen.screens.first?.frame.height ?? region.maxY
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-R", "\(Int(region.minX)),\(Int(height - region.maxY)),\(Int(region.width)),\(Int(region.height))", url.path]
+        try? shot.run()
+        shot.waitUntilExit()
+        print("[kore-mac] snapshot \(url.lastPathComponent)")
+    }
+
+    /// A wallpaper-like window filling the screen just behind `window`.
+    private static func backdrop(behind window: NSWindow?) -> NSWindow? {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return nil }
+        let frame = screen.frame
+        let image = NSImage(size: frame.size, flipped: false) { rect in
+            let colors: [(NSColor, CGPoint, CGFloat)] = [
+                (NSColor(red: 0.42, green: 0.30, blue: 0.95, alpha: 1), CGPoint(x: 0.15, y: 0.8), 0.75),
+                (NSColor(red: 0.98, green: 0.55, blue: 0.35, alpha: 1), CGPoint(x: 0.85, y: 0.25), 0.7),
+                (NSColor(red: 0.20, green: 0.65, blue: 0.85, alpha: 1), CGPoint(x: 0.6, y: 0.9), 0.55),
+            ]
+            NSColor(red: 0.16, green: 0.12, blue: 0.35, alpha: 1).setFill()
+            rect.fill()
+            guard let context = NSGraphicsContext.current?.cgContext else { return true }
+            for (color, at, radius) in colors {
+                let center = CGPoint(x: rect.width * at.x, y: rect.height * at.y)
+                let gradient = CGGradient(colorsSpace: nil, colors: [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])!
+                context.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: rect.width * radius, options: [])
+            }
+            return true
+        }
+        let back = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        back.isReleasedWhenClosed = false
+        back.contentView = NSImageView(image: image)
+        back.order(.below, relativeTo: window.windowNumber)
+        return back
+    }
+
+    /// The window as the screen shows it, Liquid Glass and sheets included:
+    /// `screencapture` of the window by its number. An offscreen `cacheDisplay` cannot draw
+    /// glass (it comes out as a flat placeholder), so it is only the fallback.
+    static func capture(_ window: NSWindow, to url: URL) {
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
+        try? shot.run()
+        shot.waitUntilExit()
+        if !FileManager.default.fileExists(atPath: url.path), let view = window.contentView?.superview ?? window.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        }
+        print("[kore-mac] snapshot \(url.lastPathComponent)")
+    }
+}

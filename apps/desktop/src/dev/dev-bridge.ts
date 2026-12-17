@@ -258,12 +258,6 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         return null
       case 'routine_run_inflight':
         return inflightRoutine
-      case 'pty_open':
-      case 'pty_write':
-      case 'pty_ack':
-      case 'pty_resize':
-      case 'pty_close':
-        throw new KoreError('unknown', 'the in-app terminal is desktop-only')
       case 'browser_embed_show':
       case 'browser_embed_bounds':
       case 'browser_embed_hide':
@@ -326,7 +320,7 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       case 'list_files':
         return files.list()
       case 'list_folders':
-        return files.listFolders()
+        return files.listFolders(assets.keys())
       case 'folder_create': {
         const { path } = pathArgsSchema.parse(args)
         if (!files.createFolder(path)) {

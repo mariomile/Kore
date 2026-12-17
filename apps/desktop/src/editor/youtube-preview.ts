@@ -46,8 +46,8 @@ export function youtubeClickDetail(event: Event): YouTubeClickDetail | null {
 
 /** What a playing preview asks of the editor around it. */
 export interface YouTubePreviewHost {
-  /** Write a moment line under the video the stage plays. */
-  saveMoment: (stage: HTMLElement, videoId: string, seconds: number) => void
+  /** Write a moment line under the video drawn at `at` (its stage, or its chips). */
+  saveMoment: (at: Element, videoId: string, seconds: number) => void
 }
 
 interface PlayingVideo {
@@ -233,4 +233,9 @@ export function seekPlayingVideo(href: string): boolean {
   command(playing.frame, 'playVideo')
   playing.seconds = seconds
   return true
+}
+
+/** The second `videoId` is playing at in the note, or null when it is not playing. */
+export function playingSeconds(videoId: string): number | null {
+  return playing?.videoId === videoId ? playing.seconds : null
 }

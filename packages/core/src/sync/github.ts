@@ -6,31 +6,24 @@
  * layer and sync engine are remote-agnostic, so supporting another host later
  * is a UX decision, not an engineering project.
  */
-export { apiHeaders, JSON_HEADERS, readJson, type FetchFn } from './github-api'
+export { apiHeaders, readJson } from './github-api'
 export {
-  GITHUB_APP_CLIENT_ID,
-  GITHUB_APP_SLUG,
-  GITHUB_AUTH_SECRET,
   githubAppInstallUrl,
   isDeviceFlowConfigured,
-  githubAuthSchema,
   saveGithubAuth,
   loadGithubAuth,
   clearGithubAuth,
   deviceFlowStart,
   deviceFlowPoll,
   runDeviceFlow,
-  refreshGithubAuth,
   getGithubToken,
   getAuthenticatedUser,
   type DeviceFlowStart,
   type DevicePollResult,
   type GithubAuth,
   type GithubUser,
-  type RunDeviceFlowOptions,
 } from './github-auth'
 export {
-  BACKUP_REPO_DESCRIPTION,
   createGithubRepo,
   getGithubRepo,
   githubRemoteUrl,

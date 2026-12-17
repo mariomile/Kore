@@ -1,28 +1,16 @@
-import {
-  useEffect,
-  useId,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { documentDir, join } from '@tauri-apps/api/path'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { newSyncTokenUrl } from '@kore/core'
-import { getIsComposing } from '@meowdown/core'
 import { GithubMark } from '@/components/icons'
 import { InlineAlert } from '@/components/inline-alert'
+import { OpenFromGithubFields } from '@/components/open-from-github-fields'
 import { PublicRepoNotice } from '@/components/public-repo-notice'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useHomeDir } from '@/hooks/use-home-dir'
 import { useOpenFromGithubForm } from '@/hooks/use-open-from-github-form'
 import { displayGraphPath } from '@/lib/graph-path-display'
-import { openUrlSync } from '@/lib/open-url'
 import { useGraph } from '@/providers/graph-provider'
-
-const FIELD_LABEL_CLASS = 'text-xs font-medium text-text-secondary'
 
 /** The parent folder a clone lands in until the user picks another. */
 function useDefaultParent(): string | null {
@@ -64,8 +52,6 @@ export function OpenFromGithubCard({
   const defaultParent = useDefaultParent()
   const [pickedParent, setPickedParent] = useState<string | null>(null)
   const parent = pickedParent ?? defaultParent
-  const repoId = useId()
-  const tokenId = useId()
 
   const form = useOpenFromGithubForm(async (ref, token, options) => {
     if (parent === null) {
@@ -86,12 +72,6 @@ export function OpenFromGithubCard({
     }
   }
 
-  function onEnter(event: KeyboardEvent): void {
-    if (!getIsComposing() && event.key === 'Enter') {
-      form.submit()
-    }
-  }
-
   const where =
     form.ref !== null && parent !== null
       ? displayGraphPath(`${parent}/${form.ref.name}`, home ?? undefined)
@@ -106,63 +86,7 @@ export function OpenFromGithubCard({
       })}
 
       <div className="mt-auto flex flex-col gap-3">
-        <div className="space-y-1.5">
-          <label htmlFor={repoId} className={FIELD_LABEL_CLASS}>
-            Repository
-          </label>
-          <Input
-            id={repoId}
-            value={form.repo}
-            placeholder="owner/repo"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            disabled={form.pending}
-            onChange={(event) => form.setRepo(event.target.value)}
-            onKeyDown={onEnter}
-          />
-        </div>
-
-        {form.usingSavedToken ? (
-          <p className="text-xs text-text-muted">
-            Uses the GitHub token saved on this Mac.{' '}
-            <button
-              type="button"
-              className="font-medium text-text-secondary transition-colors hover:text-text"
-              onClick={form.pasteAnotherToken}
-              disabled={form.pending}
-            >
-              Use another
-            </button>
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={tokenId} className={FIELD_LABEL_CLASS}>
-                Token
-              </label>
-              <button
-                type="button"
-                className="text-xs text-text-muted transition-colors hover:text-text-secondary"
-                onClick={() => openUrlSync(newSyncTokenUrl(form.ref ?? {}))}
-              >
-                Get a token
-              </button>
-            </div>
-            <Input
-              id={tokenId}
-              type="password"
-              value={form.token}
-              placeholder="github_pat_…"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={form.pending}
-              onChange={(event) => form.setToken(event.target.value)}
-              onKeyDown={onEnter}
-            />
-            <p className="text-xs text-text-muted">Fine-grained, with Contents read and write.</p>
-          </div>
-        )}
+        <OpenFromGithubFields form={form} mobile={false} />
 
         <Button
           type="button"

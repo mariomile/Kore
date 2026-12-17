@@ -1,0 +1,129 @@
+import SwiftUI
+
+/// The daily note (Tauri's daily page): the day as its subject over a
+/// hairline, accent when it is today, the day's note below, written to the
+/// vault's daily folder on the first key. The date pill floats at the card's
+/// top right to step through days.
+struct DailyPage: View {
+    let day: Date
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var handle = EditorHandle()
+
+    var body: some View {
+        let path = store.daily.path(for: day)
+        MacEditor(path: path, vault: store.vault, focus: Calendar.current.isDateInToday(day),
+                  placeholder: "What's on your mind?",
+                  header: DayHeader(day: day),
+                  onLink: { session.openLink($0) },
+                  onSaved: { store.didSave(path: path, text: $0) },
+                  onText: { text in session.livePath = path; session.liveText = text },
+                  handle: handle,
+                  types: store.types,
+                  onCreated: { store.noteChangedOnDisk($0) })
+            .id(path)
+            .overlay(alignment: .topTrailing) {
+                DatePill(day: day) { session.showsMonth = true }
+                    .padding(.top, MacTokens.space3)
+                    .padding(.trailing, MacTokens.space5)
+            }
+            // Pinch in (or the month button): the month grows out of the day.
+            .background(Pinch { opened in if !opened { session.showsMonth = true } })
+            .overlay { MonthOverlay(day: day) }
+            .overlay {
+                if let preview = session.versionPreview, preview.path == path {
+                    NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }
+                }
+            }
+    }
+}
+
+/// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
+/// the note title's role, accent on today, a hairline under it as Tauri.
+struct DayHeader: View {
+    let day: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Each week opens from its first day: a quiet eyebrow over
+            // Monday's subject, the only week marker (daily-day-heading.tsx).
+            if Calendar(identifier: .iso8601).component(.weekday, from: day) == 2 {
+                WeekEyebrow(week: IsoWeek(date: day))
+                    .padding(.bottom, MacTokens.space2)
+            }
+            Text(Self.label(day))
+                .font(MacTokens.title)
+                .kerning(-0.02 * MacTokens.textSubject)
+                .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
+                .padding(.bottom, MacTokens.space3)
+            // The hairline under the date belongs to the content column.
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, MacTokens.space4)
+        .padding(.bottom, MacTokens.space4)
+    }
+
+    /// Kore's day label: the weekday, then the date per Settings > Writing.
+    static func label(_ day: Date) -> String {
+        DateDisplay.dailyTitle(day)
+    }
+}
+
+/// `Week 51 · Dec 14 – 20, 2026 ›` over Monday's date: opens the week's note.
+private struct WeekEyebrow: View {
+    let week: IsoWeek
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        Button { session.go(.note(week.path)) } label: {
+            HStack(spacing: 6) {
+                Text(week.title).foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
+                Text("·")
+                Text(week.range)
+                KoreIcon(name: "ChevronRight", size: 12).opacity(0.6)
+            }
+            .font(MacTokens.font(MacTokens.text2xs, .medium))
+            .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .padding(.horizontal, -6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .help("Open week \(week.week)")
+    }
+}
+
+/// The floating date pill (daily-date-pill.tsx): the month view's way in
+/// for a mouse (a trackpad pinches in), then previous day, the day, next day.
+struct DatePill: View {
+    let day: Date
+    let openMonth: () -> Void
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: openMonth) {
+                KoreIcon(name: "Calendar", size: 16)
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.korePlain)
+            .help("Month view · pinch in")
+            PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
+                       labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
+                       previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",
+                       onPrevious: { step(-1) }, onNext: { step(1) })
+        }
+    }
+
+    private func step(_ days: Int) {
+        let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
+        session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+    }
+}

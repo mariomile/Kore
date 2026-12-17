@@ -14,6 +14,10 @@ export { htmlToMarkdown, type HtmlToMarkdownOptions }
 export interface ArticleText {
   /** The article's own title (Defuddle's pick of og/meta/`<title>`), if any. */
   readonly title: string | null
+  /** Who wrote it, when the page says (Defuddle's pick of the byline metadata). */
+  readonly author: string | null
+  /** When it was published, as the page states it (usually an ISO date). */
+  readonly published: string | null
   /** The article body as Markdown; empty when the page has no readable text. */
   readonly markdown: string
 }
@@ -46,10 +50,17 @@ export function extractArticle(document: Document, url: string): ArticleText {
     const markdown = article.content ? htmlToMarkdown(article.content, { baseUrl: url }) : ''
     return {
       title: cleanTitle(article.title) ?? fallbackTitle,
+      author: cleanTitle(article.author),
+      published: cleanTitle(article.published),
       markdown: markdown !== '' ? markdown : subtreeMarkdown(document, url),
     }
   } catch {
-    return { title: fallbackTitle, markdown: subtreeMarkdown(document, url) }
+    return {
+      title: fallbackTitle,
+      author: null,
+      published: null,
+      markdown: subtreeMarkdown(document, url),
+    }
   }
 }
 

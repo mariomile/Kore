@@ -481,7 +481,7 @@ export function AppearanceSection(): ReactElement {
 
       <SettingsSwitchField
         legend="Tabs in sidebar"
-        description="Show open tabs as a list in the sidebar instead of the tab bar. With the sidebar collapsed they move back to the bar."
+        description="Show open tabs as a list in the sidebar and drop the tab bar, so pages use the full height. With the sidebar collapsed the bar comes back."
         checked={settings.sidebarTabs}
         onCheckedChange={(checked) => updateSettings({ sidebarTabs: checked })}
       />

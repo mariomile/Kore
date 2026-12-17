@@ -1,0 +1,98 @@
+# Speed of Kore Native for Mac against Tauri Kore, on the same macOS runner
+# and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
+# performance gate with no CPU throttle, and Kore Native's twin of it
+# (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
+# branch only; runs on a push whose message says [bench], or by hand.
+name: macOS native bench
+
+on:
+  push:
+    branches: [claude/project-thread-95ndvb]
+    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-bench.yml']
+  workflow_dispatch:
+
+# Every push runs Kore Native's frame budgets (the native job); a push whose
+# message says [bench] also runs Tauri's gate beside it. A newer push cancels
+# an older frame-budget run, never a [bench] one.
+concurrency:
+  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'frames' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[bench]') }}
+
+permissions:
+  contents: read
+
+jobs:
+  tauri:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kore/desktop exec playwright install chromium
+      - name: Tauri's performance gate, CPU not throttled
+        working-directory: apps/desktop
+        run: |
+          # Same machine as Kore Native: no 4x slow-down. Chromium, which runs
+          # this web app faster than Tauri's own WebKit, so Tauri's side is flattered.
+          node -e "const f='e2e/perf-budgets.json';const b=JSON.parse(require('fs').readFileSync(f));b.cpuThrottle=1;require('fs').writeFileSync(f,JSON.stringify(b))"
+          pnpm perf || true
+          echo "TAURI-PERF-BEGIN"; cat e2e/shots/perf.json; echo "TAURI-PERF-END"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tauri-perf
+          path: apps/desktop/e2e/shots/perf.json
+
+  native:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+      - name: Build (Release, as shipped)
+        working-directory: apps/macos-native
+        run: |
+          brew install xcodegen
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+          set -o pipefail
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Kore Native bench on the same vault
+        working-directory: apps/macos-native
+        run: |
+          node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" \
+              -ApplePersistenceIgnoreState YES & echo $! > app.pid )
+          for i in $(seq 1 600); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          kill $(cat app.pid) 2>/dev/null || true
+          echo "NATIVE-PERF-BEGIN"; cat native-perf.json; echo "NATIVE-PERF-END"
+      - name: Frame budgets (key actions, longest main-thread turn)
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          node ci/frame-gate.mjs native-perf.json ci/frame-budgets.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: native-perf
+          path: apps/macos-native/native-perf.json

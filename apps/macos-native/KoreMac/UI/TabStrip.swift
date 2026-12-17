@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// The strip on the title bar's line above the page (workspace-tabs-strip):
+/// sidebar toggle, back and forward, the tabs, a new tab, and the context
+/// rail's toggle at the far end.
+struct TabStrip: View {
+    @Environment(MacSession.self) private var session
+    /// The front tab's pill glides to the tab brought forward.
+    @Namespace private var front
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            StripButton(icon: "PanelLeft", help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+                .disabled(!session.canGoBack)
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+                .disabled(!session.canGoForward)
+            ScrollView(.horizontal) {
+                HStack(spacing: MacTokens.space1) {
+                    ForEach(session.tabs) { tab in
+                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                    StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
+                }
+                .padding(.horizontal, MacTokens.space1)
+                .animation(MacTokens.snappy, value: session.active)
+                .animation(MacTokens.snappy, value: session.tabs.map(\.id))
+            }
+            .scrollIndicators(.never)
+            Spacer(minLength: 0)
+        }
+        // The rail's toggle sits in the window's top-right corner (MainWindow);
+        // with the rail closed the strip leaves it room.
+        .padding(.trailing, session.railShown ? 0 : 36)
+        // Collapsed, the strip starts past the traffic lights over the 44 pt rail (Tauri's pl-10).
+        .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width)
+    }
+}
+
+/// A round 28 pt icon button on the strip.
+struct StripButton: View {
+    let icon: String
+    var mirrored = false
+    let help: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 16)
+                .scaleEffect(x: mirrored ? -1 : 1)
+                .foregroundStyle(enabled ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.6))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(hovering && enabled && !MacGlass.on ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .koreGlass(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(KorePress())
+        .onHover { hovering = $0 }
+        .help(help)
+    }
+}
+
+/// One tab: the page's title, its close button while it is in front or hovered.
+private struct TabPill: View {
+    let tab: MacTab
+    let active: Bool
+    let front: Namespace.ID
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            Text(session.title(of: tab.route))
+                .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
+                .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Button { session.close(tab.id) } label: {
+                KoreIcon(name: "Close", size: 12)
+                    .foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.korePlain)
+            .opacity(active || hovering ? 1 : 0)
+            .help("Close tab  ⌘W")
+        }
+        .padding(.leading, MacTokens.space3)
+        .padding(.trailing, MacTokens.space2)
+        .frame(width: 128, height: 28)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+            if MacGlass.on {
+                Color.clear
+            } else if active {
+                shape.fill(MacTokens.surface).matchedGeometryEffect(id: "front", in: front)
+            } else {
+                shape.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
+            }
+        }
+        .modifier(TabGlass(active: active))
+        .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+        .onTapGesture { session.select(tab.id) }
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Close Tab") { session.close(tab.id) }
+            Button("Close Other Tabs") { session.closeOthers(tab.id) }
+                .disabled(session.tabs.count < 2)
+            Button("Duplicate Tab") { session.newTab(tab.route) }
+            Divider()
+            Button("New Tab") { session.newTab() }
+            RouteFileItems(route: tab.route)
+        }
+    }
+}
+
+/// With glass on, the front tab is a glass pill tinted with the page's
+/// surface; the others stay bare text on the glass ground.
+private struct TabGlass: ViewModifier {
+    let active: Bool
+    @AppStorage(MacGlass.key) private var on = false
+
+    func body(content: Content) -> some View {
+        if on && active {
+            content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
+        } else {
+            content
+        }
+    }
+}

@@ -1,0 +1,472 @@
+import SwiftUI
+
+/// The Tauri Mac sidebar (components/sidebar): the primary destinations as
+/// one row of round buttons, then the shelves (Pinned, Types, Folders, Tags).
+/// Rows are Kore's rounded rows: no dividers, the selected row a step in the
+/// surface ramp, never a coloured slab.
+struct Sidebar: View {
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    /// Starts from the last read, so a column toggled back in shows its tags at once.
+    @State private var tags: [TagCount] = SidebarLists.tags
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The title bar's line: the traffic lights, then search. With the
+            // tabs in the sidebar the strip's controls take this line and the
+            // search a row of its own.
+            HStack(spacing: MacTokens.space2) {
+                if session.tabsInSidebar {
+                    SidebarStripControls()
+                    Spacer(minLength: 0)
+                } else {
+                    SearchPill { session.showsQuickOpen = true }
+                }
+                AudioMemoButton()
+            }
+            .padding(.leading, MacTokens.trafficLightClearance)
+            .padding(.trailing, MacTokens.space2)
+            .frame(height: MacTokens.titleBar)
+            if session.tabsInSidebar {
+                SearchPill { session.showsQuickOpen = true }
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.top, MacTokens.space1)
+            }
+            NavRow()
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.vertical, MacTokens.space2)
+            ScrollView {
+                // No gap between shelves: each title brings its own 16 pt
+                // above it, as Tauri's sidebar-disclosure (pt-4).
+                VStack(alignment: .leading, spacing: 0) {
+                    if session.tabsInSidebar { SidebarTabs() }
+                    pinned
+                    types
+                    folders
+                    tagShelf
+                    LibraryShelf()
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.vertical, MacTokens.space2)
+                // Rows take the column's width and truncate, so a narrow column
+                // never clips them from the leading edge.
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
+            SidebarTrashRow()
+                .padding(.horizontal, MacTokens.space2)
+            if let reading = store.firstReadShown {
+                // The first read of a big vault: lists still filling never read as frozen.
+                HStack(spacing: MacTokens.space2) {
+                    Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
+                    Text(reading.label).font(MacTokens.font(MacTokens.textXs, .medium)).monospacedDigit()
+                        .foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                }
+                .padding(.horizontal, MacTokens.space5)
+                .padding(.bottom, MacTokens.space2)
+                .transition(.opacity)
+            }
+            VaultFooter()
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+        }
+        .task(id: store.tagsRevision) {
+            tags = await store.tags() ?? []
+            SidebarLists.tags = tags
+        }
+    }
+
+    // MARK: Shelves
+
+    private var lists: SidebarLists { SidebarLists.of(store) }
+    private var pinnedNotes: [NoteSummary] { lists.pinned }
+
+    @ViewBuilder private var pinned: some View {
+        let pins = store.shownPins
+        if !pins.isEmpty || !pinnedNotes.isEmpty {
+            Shelf(title: "Pinned") {
+                ForEach(pins) { pin in
+                    switch pin.kind {
+                    case .folder:
+                        SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
+                                   active: session.route == .folder(pin.target)) { session.go(.folder(pin.target)) }
+                            .routeMenu(.folder(pin.target))
+                    case .type:
+                        let type = store.type(pin.target)
+                        SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
+                                   active: session.route == .type(pin.target)) { session.go(.type(pin.target)) }
+                            .routeMenu(.type(pin.target))
+                    }
+                }
+                ForEach(pinnedNotes) { note in
+                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                        .routeMenu(.note(note.path))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var types: some View {
+        Shelf(title: "Types", add: { session.editingType = .new }, addHelp: "New type") {
+            if store.types.isEmpty {
+                SidebarRow(icon: "Plus", label: "New type", active: false) { session.editingType = .new }
+            }
+            ForEach(store.types) { type in
+                SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
+                           active: session.route == .type(type.key)) { session.go(.type(type.key)) }
+                    .routeMenu(.type(type.key))
+            }
+        }
+    }
+
+    /// The vault's folders, then the notes at its root (Tauri lists them
+    /// under the folders, with no icon of their own).
+    private var folders: some View {
+        Shelf(title: "Folders") {
+            FolderTree(parent: "", depth: 0, children: lists.folders)
+            ForEach(lists.rootNotes) { note in
+                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                    .routeMenu(.note(note.path))
+            }
+        }
+    }
+
+    @ViewBuilder private var tagShelf: some View {
+        let typeTags = Set(store.types.map(\.tag))
+        let shown = tags.lazy.filter { !typeTags.contains($0.tag.lowercased()) }.prefix(30)
+        if !shown.isEmpty {
+            Shelf(title: "Tags") {
+                ForEach(Array(shown)) { tag in
+                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.go(.tag(tag.tag)) }
+                        .routeMenu(.tag(tag.tag))
+                }
+            }
+        }
+    }
+}
+
+/// What the shelves list, derived from the notes once per change of the
+/// list: the body runs on every route change and on every toggle of the
+/// column, and walking thousands of notes there each time was the cost of
+/// showing the sidebar.
+struct SidebarLists {
+    var version = -1
+    var pinned: [NoteSummary] = []
+    var folders: [String: [String]] = [:]
+    var rootNotes: [NoteSummary] = []
+
+    @MainActor private static var cached: (store: ObjectIdentifier, lists: SidebarLists)?
+    @MainActor static var tags: [TagCount] = []
+
+    @MainActor static func of(_ store: VaultStore) -> SidebarLists {
+        let id = ObjectIdentifier(store)
+        if let cached, cached.store == id, cached.lists.version == store.notesVersion { return cached.lists }
+        let notes = store.notes
+        let lists = SidebarLists(
+            version: store.notesVersion,
+            pinned: notes.filter(\.pinned),
+            folders: FolderTree.index(notes),
+            rootNotes: notes.filter { $0.folder.isEmpty }
+                .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
+        if cached?.store != id { tags = [] }
+        cached = (id, lists)
+        return lists
+    }
+}
+
+/// Daily notes, All notes, Tasks: round glass buttons, as the Home row.
+private struct NavRow: View {
+    @Environment(MacSession.self) private var session
+    /// The selected button's disc glides to the one chosen.
+    @Namespace private var selection
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            button("Pencil", "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
+            button("Note", "All notes  ⌘⇧A", active: session.route == .allNotes || isNote) { session.go(.allNotes) }
+            button("Checklist", "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
+            button("Chat", "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
+            button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
+            Spacer()
+        }
+        .animation(MacTokens.snappy, value: session.route)
+    }
+
+    private var isNote: Bool { if case .note = session.route { true } else { false } }
+
+    private func button(_ icon: String, _ help: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: icon)
+                .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
+                .frame(width: 32, height: 32)
+                .background {
+                    if active { Circle().fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "selection", in: selection) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(KorePress())
+        .help(help)
+    }
+}
+
+/// A shelf: a muted label and its rows, folding on a click of the label.
+struct Shelf<Content: View>: View {
+    let title: String
+    /// A `+` at the label's end, shown on hover (Types: New type).
+    var add: (() -> Void)? = nil
+    var addHelp = ""
+    @ViewBuilder var content: Content
+    @AppStorage private var open: Bool
+    @State private var hovering = false
+
+    init(title: String, add: (() -> Void)? = nil, addHelp: String = "", @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.add = add
+        self.addHelp = addHelp
+        self.content = content()
+        _open = AppStorage(wrappedValue: true, "kore.mac.shelf.\(title)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // Tauri's shelf title (sidebar-disclosure.tsx): text-2xs medium,
+            // tracking-wide, text-secondary, 16 pt above and nothing below.
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
+                HStack(spacing: MacTokens.space1) {
+                    Text(title)
+                        .font(MacTokens.font(MacTokens.text2xs, .medium))
+                        .tracking(0.025 * MacTokens.text2xs)
+                        .foregroundStyle(MacTokens.textSecondary)
+                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
+                        .foregroundStyle(MacTokens.textMuted)
+                        .opacity(hovering || !open ? 1 : 0)
+                    Spacer()
+                    if let add {
+                        Button(action: add) {
+                            KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                                .frame(width: 20, height: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.korePlain)
+                        .help(addHelp)
+                        .opacity(hovering ? 1 : 0)
+                    }
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 20)
+                .padding(.top, MacTokens.space4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .onHover { hovering = $0 }
+            if open { content }
+        }
+    }
+}
+
+/// One rounded sidebar row: icon, label, optional count.
+struct SidebarRow: View {
+    let icon: String
+    var glyph: String? = nil
+    let label: String
+    var count: Int? = nil
+    var depth: Int = 0
+    var active = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    init(icon: String, glyph: String? = nil, label: String, count: Int? = nil, depth: Int = 0, active: Bool = false, action: @escaping () -> Void) {
+        self.icon = icon
+        self.glyph = glyph
+        self.label = label
+        self.count = count
+        self.depth = depth
+        self.active = active
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space2) {
+                Group {
+                    if let glyph { Text(glyph).font(.system(size: 13)) } else if !icon.isEmpty { KoreIcon(name: icon) } else { Color.clear }
+                }
+                .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
+                .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                Text(label)
+                    .font(MacTokens.row)
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                if let count {
+                    Text("\(count)")
+                        .font(MacTokens.font(MacTokens.text2xs))
+                        .foregroundStyle(MacTokens.textMuted)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.leading, MacTokens.space2 + CGFloat(depth) * MacTokens.space4)
+            .padding(.trailing, MacTokens.space3)
+            .frame(height: MacTokens.sidebarRow)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+                .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+                .toneFade(hovering).animation(MacTokens.snappy, value: active))
+            .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+        }
+        .buttonStyle(KorePress(scale: 0.98))
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The folder tree, built from the notes' folders (hidden and Kore folders out).
+struct FolderTree: View {
+    let parent: String
+    let depth: Int
+    let children: [String: [String]]
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        ForEach(children[parent] ?? [], id: \.self) { folder in
+            FolderBranch(folder: folder, depth: depth, children: children)
+        }
+    }
+
+    /// Every folder's direct subfolders, sorted, keyed by parent ("" = root).
+    static func index(_ notes: [NoteSummary]) -> [String: [String]] {
+        var all = Set<String>()
+        for note in notes where !note.folder.isEmpty {
+            var path = ""
+            for part in note.folder.split(separator: "/") {
+                if part.hasPrefix(".") { break }
+                path = path.isEmpty ? String(part) : path + "/" + part
+                all.insert(path)
+            }
+        }
+        var map: [String: [String]] = [:]
+        for folder in all {
+            map[(folder as NSString).deletingLastPathComponent, default: []].append(folder)
+        }
+        for key in map.keys { map[key]?.sort { $0.localizedStandardCompare($1) == .orderedAscending } }
+        return map
+    }
+}
+
+private struct FolderBranch: View {
+    let folder: String
+    let depth: Int
+    let children: [String: [String]]
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @AppStorage private var open: Bool
+
+    init(folder: String, depth: Int, children: [String: [String]]) {
+        self.folder = folder
+        self.depth = depth
+        self.children = children
+        _open = AppStorage(wrappedValue: false, "kore.mac.folderOpen.\(folder)")
+    }
+
+    var body: some View {
+        let hasChildren = !(children[folder] ?? []).isEmpty
+        SidebarRow(icon: open && hasChildren ? "FolderOpen" : "Folder", label: (folder as NSString).lastPathComponent,
+                   depth: depth, active: session.route == .folder(folder)) {
+            session.go(.folder(folder))
+            if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
+        }
+        .contextMenu {
+            Button("Open in New Tab") { session.newTab(.folder(folder)) }
+            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+            Divider()
+            Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }
+            Button("New Subfolder…") { FileActions.newSubfolder(in: folder, store: store, session: session) }
+            let pin = VaultPin(kind: .folder, target: folder)
+            Button(store.isPinned(folder: folder) ? "Unpin" : "Pin") { store.togglePin(pin) }
+            if !FileActions.isProtected(folder, store: store) {
+                Divider()
+                Button("Rename…") { FileActions.renameFolder(folder, store: store, session: session) }
+                MoveToMenu(current: (folder as NSString).deletingLastPathComponent, excluding: folder) { parent in
+                    let name = (folder as NSString).lastPathComponent
+                    FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
+                }
+                Divider()
+                Button("Move to Trash", role: .destructive) { FileActions.trashFolder(folder, store: store, session: session) }
+            }
+            RouteFileItems(route: .folder(folder))
+        }
+        if open && hasChildren {
+            FolderTree(parent: folder, depth: depth + 1, children: children)
+        }
+    }
+}
+
+/// The Mac search pill (`ui/search-pill.tsx`): a round field that opens the
+/// quick switcher, its shortcut on the right.
+struct SearchPill: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: "Search", size: 14)
+                Text("Search")
+                    .font(MacTokens.row)
+                    .lineLimit(1)
+                    .fixedSize()
+                // A narrow sidebar drops the shortcut before the word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: MacTokens.space2)
+                        Text("⌘K")
+                            .font(MacTokens.font(MacTokens.text2xs, .medium))
+                            .foregroundStyle(MacTokens.textMuted)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .foregroundStyle(MacTokens.textSecondary)
+            .padding(.horizontal, MacTokens.space3)
+            .frame(maxWidth: .infinity)
+            .frame(height: 30)
+            .background(Capsule().fill(MacGlass.on ? .clear : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .koreGlass(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .help("Search  ⌘K")
+    }
+}
+
+/// The vault at the sidebar's foot: its colour square and name (a click
+/// switches vault), and Settings.
+private struct VaultFooter: View {
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            Button { session.chooseVault() } label: {
+                HStack(spacing: MacTokens.space2) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(MacTokens.accentFill)
+                        .frame(width: 14, height: 14)
+                    Text(session.vaultName)
+                        .font(MacTokens.row)
+                        .foregroundStyle(MacTokens.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: MacTokens.rowSingle)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .onHover { hovering = $0 }
+            .help("Open another vault")
+            StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }
+        }
+    }
+}

@@ -75,7 +75,7 @@ interface RouterValue {
    * Discard the current view's saved scroll offsets — the active history
    * entry's and, when the route belongs to a long-lived surface, the surface's
    * too — so the view re-anchors when revisited through **any** door (⌘[ back
-   * or a `restoreSurfaceScroll` nav-tab return alike).
+   * or a `restoreSurface` nav-tab return alike).
    */
   clearScrollState: () => void
   /** The current entry's recorded offset (present when revisited), or `null`. */
@@ -198,17 +198,6 @@ export function RouterFreeze({ frozen, children }: RouterFreezeProps): ReactElem
     setCaptured(live)
   }
   return <RouterContext value={frozen ? captured : live}>{children}</RouterContext>
-}
-
-/**
- * Draw a subtree as if the router stood on `route`, pinned like
- * {@link RouterFreeze}: the screen a Mac back-swipe reveals is the one Back
- * lands on, live, before the router has moved there.
- */
-export function RouterAt({ route, children }: { route: Route; children: ReactNode }): ReactElement {
-  const live = useRouter()
-  const [pinned] = useState(() => ({ ...live, route }))
-  return <RouterContext value={pinned}>{children}</RouterContext>
 }
 
 interface RouterBeneathProps {

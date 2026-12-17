@@ -16,6 +16,7 @@ import { NoteRowList } from '@/mobile/note-row-list'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { buildAllNotesSearch, EMPTY_ALL_NOTES_FILTERS } from '@/mobile/search-filters/filter-state'
 import { SearchInput } from '@/mobile/search-input'
+import { NoMatches, SearchMessage } from '@/mobile/search-message'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
@@ -97,7 +98,7 @@ function GlobalSearchSurface({ onClose }: { onClose: () => void }): ReactElement
         </button>
       </header>
       {isError ? (
-        <Message icon={<SearchOff className="size-6" />} text="Couldn’t search your notes." />
+        <SearchMessage icon={<SearchOff className="size-6" />} text="Couldn’t search your notes." />
       ) : enabled && feed === undefined ? (
         <div
           className="flex flex-1 items-center justify-center"
@@ -107,10 +108,11 @@ function GlobalSearchSurface({ onClose }: { onClose: () => void }): ReactElement
           <Spinner className="size-5 text-text-muted" />
         </div>
       ) : rows.length === 0 ? (
-        <Message
-          icon={<SearchOff className="size-6" />}
-          text={parsed.text === '' ? 'No notes yet' : 'No matches'}
-        />
+        parsed.text === '' ? (
+          <SearchMessage icon={<SearchOff className="size-6" />} text="No notes yet" />
+        ) : (
+          <NoMatches />
+        )
       ) : (
         <div
           className={cn('flex min-h-0 flex-1 flex-col', query !== deferredQuery && 'opacity-80')}
@@ -125,18 +127,6 @@ function GlobalSearchSurface({ onClose }: { onClose: () => void }): ReactElement
           />
         </div>
       )}
-    </div>
-  )
-}
-
-function Message({ icon, text }: { icon: ReactElement; text: string }): ReactElement {
-  return (
-    <div
-      className="flex flex-1 flex-col items-center justify-center gap-2 text-text-muted"
-      style={{ paddingTop: 'var(--mobile-header-height, 0px)' }}
-    >
-      {icon}
-      <p className="text-sm">{text}</p>
     </div>
   )
 }

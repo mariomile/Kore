@@ -1,0 +1,507 @@
+import SwiftUI
+
+/// ⌘K: Kore's command palette (components/command-palette): a wide panel
+/// over a soft wash, the results on the left, the selected note read on the
+/// right, the keys along the foot. Type to search the vault (the index's
+/// full text when there is one); Return opens, or makes a note of that name.
+struct QuickOpen: View {
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var query = ""
+    @State private var results: [NoteSummary] = []
+    @State private var selected = 0
+    @FocusState private var focused: Bool
+    /// The panel settles into place as it opens; typing works from the first frame.
+    @State private var lifted = false
+    /// The selection glides between rows under the arrow keys.
+    @Namespace private var selection
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                // Tauri's bg-scrim/20: the window stays as it is, a shade darker.
+                MacTokens.scrim.opacity(0.2)
+                    .ignoresSafeArea()
+                    .onTapGesture { close() }
+                // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
+                panel
+                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
+                    .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
+                    .offset(y: lifted ? 0 : -8)
+                    .padding(.top, geo.size.height * 0.12)
+            }
+        }
+        .onAppear {
+            if let seed = session.quickOpenSeed { query = seed; session.quickOpenSeed = nil }
+            focused = true; refresh(); withAnimation(MacTokens.smooth) { lifted = true } }
+        .onChange(of: query) { _, _ in selected = 0; refresh() }
+        .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
+        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+        .onKeyPress(.escape) { close(); return .handled }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            TextField("Search notes, or > for commands…", text: $query)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(MacTokens.textBase))
+                .focused($focused)
+                .onSubmit(open)
+                .padding(.horizontal, MacTokens.space4)
+                .frame(height: 52)
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            HStack(spacing: 0) {
+                list
+                    .frame(width: 360)
+                Rectangle().fill(MacTokens.border).frame(width: 1)
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            footer
+        }
+        .background(MacGlass.on ? MacTokens.surface.opacity(0.72) : MacTokens.surface)
+        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+        .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), interactive: false)
+        .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    Text(commandMode ? "Commands" : query.isEmpty ? "Recent" : "Notes")
+                        .font(MacTokens.secondary)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.top, MacTokens.space3)
+                        .padding(.bottom, MacTokens.space1)
+                    if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // While a first read runs a miss only means "not read yet".
+                        let reading = store.firstReadShown
+                        VStack(alignment: .leading, spacing: 2) {
+                            if rows.isEmpty {
+                                Text(reading == nil ? "No results" : "No results yet")
+                                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                            }
+                            if let reading {
+                                Text(reading.label).font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
+                            }
+                        }
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.vertical, MacTokens.space2)
+                    }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                        QuickRow(row: row, selected: i == selected, selection: selection)
+                            .id(i)
+                            .onTapGesture { selected = i; open() }
+                    }
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+                .animation(MacTokens.snappy, value: selected)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if rows.indices.contains(selected), case .note(let note) = rows[selected] {
+            NotePreview(note: note).id(note.path)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: MacTokens.space4) {
+            hint(["↑", "↓"], "Navigate")
+            hint(["↩"], "Open")
+            hint(["esc"], "Close")
+            Spacer()
+            Text("\"phrase\" -word tag: path: file: [prop:value]")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .frame(height: 38)
+    }
+
+    private func hint(_ keys: [String], _ label: String) -> some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(keys, id: \.self) { key in
+                Text(key)
+                    .font(MacTokens.font(MacTokens.text2xs, .medium))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .padding(.horizontal, 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(MacTokens.border))
+            }
+            Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+        }
+    }
+
+    enum Row: Hashable {
+        case note(NoteSummary)
+        case create(String)
+        case command(PaletteCommand)
+    }
+
+    /// The commands that apply here: the note ones only on a note.
+    private var available: [PaletteCommand] {
+        let onNote: Bool = { if case .note = session.route { true } else { false } }()
+        return PaletteCommand.all.filter { onNote || !$0.needsNote }
+    }
+
+    /// `>` lists Kore's commands (Tauri's app-commands), filtered by the rest.
+    private var commandMode: Bool { query.hasPrefix(">") }
+
+    private var rows: [Row] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if commandMode {
+            let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+            return available.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
+        }
+        var list = results.map(Row.note)
+        if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
+            list.append(.create(q))
+        }
+        if !q.isEmpty { list += available.filter { $0.matches(q.lowercased()) }.map(Row.command) }
+        return list
+    }
+
+    private func refresh() {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if commandMode { results = []; return }
+        if q.isEmpty {
+            results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(30))
+            return
+        }
+        Task {
+            let found = await store.lookup(q)
+            if query.trimmingCharacters(in: .whitespaces) == q { results = Array(found.notes.prefix(50)) }
+        }
+    }
+
+    private func open() {
+        guard rows.indices.contains(selected) else { return }
+        switch rows[selected] {
+        case .note(let note): session.go(.note(note.path))
+        case .create(let title):
+            if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
+        case .command(let command): command.run(session, store)
+        }
+        close()
+    }
+
+    private func close() { session.showsQuickOpen = false }
+}
+
+private struct QuickRow: View {
+    let row: QuickOpen.Row
+    let selected: Bool
+    let selection: Namespace.ID
+
+    /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
+    static func title(_ note: NoteSummary) -> String {
+        guard let day = MacSession.dayFormatter.date(from: note.title) else { return note.displayTitle }
+        return DayHeader.label(day)
+    }
+
+    var body: some View {
+        HStack(spacing: MacTokens.space3) {
+            switch row {
+            case .note(let note):
+                KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(Self.title(note)).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+            case .create(let title):
+                KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
+                Text("Create “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+            case .command(let command):
+                KoreIcon(name: command.icon, size: 16)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(command.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
+                if let keys = command.shortcut {
+                    Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+                }
+            }
+        }
+        .padding(.horizontal, MacTokens.space3)
+        .frame(height: MacTokens.rowSingle + MacTokens.space1)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceActive)
+                    .matchedGeometryEffect(id: "selection", in: selection)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// One palette command (Tauri lib/commands/app-commands.ts): a title, its
+/// search words, an icon, and what it does.
+enum PaletteCommand: String, CaseIterable, Hashable {
+    case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
+    case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
+    case toggleSidebar, toggleRail, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
+    case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
+
+    static let all = allCases
+
+    var title: String {
+        switch self {
+        case .today: "Daily notes"
+        case .allNotes: "All notes"
+        case .tasks: "Tasks"
+        case .graph: "Graph"
+        case .chat: "Chat"
+        case .canvases: "Canvases"
+        case .memory: "Memory"
+        case .insights: "Insights"
+        case .activity: "Activity"
+        case .newNote: "New note"
+        case .newCanvas: "New canvas"
+        case .newType: "New type"
+        case .randomNote: "Open a random note"
+        case .trash: "Recently deleted"
+        case .newTab: "New tab"
+        case .closeTab: "Close tab"
+        case .back: "Go back"
+        case .forward: "Go forward"
+        case .nextDay: "Next day"
+        case .previousDay: "Previous day"
+        case .toggleSidebar: "Toggle sidebar"
+        case .toggleRail: "Toggle right sidebar"
+        case .focusMode: "Toggle focus mode"
+        case .settings: "Settings"
+        case .connectAgents: "Connect Agents"
+        case .appearance: "Appearance"
+        case .whatsNew: "What's new"
+        case .shortcuts: "Keyboard shortcuts"
+        case .copyLink: "Copy link to this note"
+        case .copyDeepLink: "Copy deep link to this note"
+        case .makePrivate: "Make this note private or not"
+        case .attachFile: "Attach a file to this note"
+        case .exportHTML: "Export this note as HTML"
+        case .renameNote: "Rename this note"
+        case .pinNote: "Pin or unpin this note"
+        }
+    }
+
+    /// Commands about the note in front: only offered on a note.
+    var needsNote: Bool {
+        [.copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+    }
+
+    /// The shortcut, as the menus bind it.
+    var shortcut: String? {
+        switch self {
+        case .today: "⌘D"
+        case .allNotes: "⇧⌘A"
+        case .tasks: "⌘T"
+        case .chat: "⌘J"
+        case .newNote: "⌘N"
+        case .newTab: "⇧⌘T"
+        case .closeTab: "⌘W"
+        case .back: "⌘["
+        case .forward: "⌘]"
+        case .nextDay: "⌥⌘→"
+        case .previousDay: "⌥⌘←"
+        case .settings: "⌘,"
+        case .toggleSidebar: "⌘\\"
+        case .toggleRail: "⇧⌘\\"
+        case .focusMode: "⌃⇧⌘F"
+        default: nil
+        }
+    }
+
+    var keywords: [String] {
+        switch self {
+        case .today: ["today", "journal", "day"]
+        case .allNotes: ["notes", "list"]
+        case .tasks: ["todo", "board"]
+        case .graph: ["map", "links", "network", "connections", "visual"]
+        case .chat: ["ask", "ai", "assistant"]
+        case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
+        case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
+        case .insights: ["stats", "heatmap", "most linked", "dashboard"]
+        case .activity: ["changes", "history", "agents", "undo", "log"]
+        case .newNote: ["create", "note"]
+        case .newCanvas: ["create", "canvas", "whiteboard"]
+        case .newType: ["create", "type", "schema", "database"]
+        case .randomNote: ["random", "surprise", "serendipity"]
+        case .trash: ["trash", "deleted", "restore", "bin"]
+        case .newTab, .closeTab: ["tab"]
+        case .back, .forward: ["history", "navigate"]
+        case .nextDay, .previousDay: ["day", "daily", "tomorrow", "yesterday"]
+        case .toggleSidebar, .toggleRail: ["sidebar", "panel", "inspector", "hide", "show"]
+        case .focusMode: ["focus", "zen", "dim", "writing"]
+        case .settings: ["preferences", "options"]
+        case .connectAgents: ["agents", "mcp", "claude", "codex", "other ai"]
+        case .appearance: ["theme", "dark", "light", "font", "accent"]
+        case .whatsNew: ["changelog", "release", "version"]
+        case .shortcuts: ["keyboard", "keys", "hotkeys"]
+        case .copyLink, .copyDeepLink: ["link", "copy", "share"]
+        case .makePrivate: ["private", "lock", "local"]
+        case .attachFile: ["attach", "file", "image", "upload"]
+        case .exportHTML: ["export", "html", "share"]
+        case .renameNote: ["rename", "title"]
+        case .pinNote: ["pin", "favourite", "favorite"]
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .today: "CalendarDays"
+        case .allNotes: "Note"
+        case .tasks: "Checklist"
+        case .graph: "Graph"
+        case .chat: "Chat"
+        case .canvases, .newCanvas: "BoardView"
+        case .newNote: "NotePlus"
+        case .memory: "Bot"
+        case .insights: "Sym-chart"
+        case .activity: "History"
+        case .newType: "Plus"
+        case .randomNote: "Sparkles"
+        case .trash: "Trash"
+        case .newTab: "Plus"
+        case .closeTab: "Close"
+        case .back: "ChevronLeft"
+        case .forward: "ChevronRight"
+        case .nextDay: "ChevronRight"
+        case .previousDay: "ChevronLeft"
+        case .toggleSidebar, .toggleRail: "PanelLeft"
+        case .focusMode: "Pencil"
+        case .settings, .appearance: "Settings"
+        case .connectAgents: "Bot"
+        case .whatsNew: "Info"
+        case .shortcuts: "Sym-keyboard"
+        case .copyLink, .copyDeepLink: "Link"
+        case .makePrivate: "Lock"
+        case .attachFile: "Paperclip"
+        case .exportHTML: "Share"
+        case .renameNote: "Pencil"
+        case .pinNote: "Pin"
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        title.lowercased().contains(query) || keywords.contains { $0.hasPrefix(query) }
+    }
+
+    @MainActor func run(_ session: MacSession, _ store: VaultStore) {
+        switch self {
+        case .today: session.go(.today)
+        case .allNotes: session.go(.allNotes)
+        case .tasks: session.go(.tasks)
+        case .graph: session.go(.graph)
+        case .chat: session.go(.chat)
+        case .canvases: session.go(.canvases)
+        case .memory: session.go(.memory)
+        case .insights: session.go(.insights)
+        case .activity: session.go(.activity)
+        case .newNote: session.newNote()
+        case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
+        case .newType: session.editingType = .new
+        case .randomNote: FileActions.openRandom(store: store, session: session)
+        case .trash: session.go(.trash)
+        case .newTab: session.newTab()
+        case .closeTab: session.closeActiveTab()
+        case .back: session.goBack()
+        case .forward: session.goForward()
+        case .nextDay: session.stepDay(1)
+        case .previousDay: session.stepDay(-1)
+        case .toggleSidebar: session.showsSidebar.toggle()
+        case .toggleRail: session.toggleRail()
+        case .focusMode:
+            UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
+            NotificationCenter.default.post(name: .koreFocusMode, object: nil)
+        case .settings: session.showsSettings = true
+        case .connectAgents: session.openSettings(.agents)
+        case .appearance: session.openSettings(.appearance)
+        case .whatsNew: session.showsWhatsNew = true
+        case .shortcuts: session.showsShortcuts = true
+        case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+            guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
+            switch self {
+            case .copyLink:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            case .copyDeepLink: FileActions.copyDeepLink(note)
+            case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
+            case .attachFile: FileActions.attach(to: note, store: store, session: session)
+            case .exportHTML: FileActions.exportHTML(note, store: store)
+            case .renameNote: FileActions.rename(note, store: store, session: session)
+            default: Task { await store.setPinned(!note.pinned, note: note) }
+            }
+        }
+    }
+}
+
+/// The palette's right side: the note's title and its first lines, read.
+struct NotePreview: View {
+    let note: NoteSummary
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var markdown: String = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
+                Text(note.displayTitle)
+                    .font(MacTokens.font(MacTokens.text2xl, .bold))
+                    .foregroundStyle(MacTokens.text)
+                    .padding(.bottom, MacTokens.space2)
+                // The note rendered, as Tauri's preview: headings, lists,
+                // tasks, quotes, code and links, never raw Markdown marks.
+                MacMarkdownText(markdown: markdown, size: MacTokens.textSm)
+            }
+            .padding(.horizontal, MacTokens.space5)
+            .padding(.vertical, MacTokens.space6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.never)
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "kore-note" else { return .systemAction }
+            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            return .handled
+        })
+        .task {
+            let vault = store.vault, path = note.path, title = note.title
+            markdown = await Task.detached { Self.previewBody((try? vault.read(path)) ?? "", title: title) }.value
+        }
+    }
+
+    /// The body without frontmatter or its title heading, its first 60 lines.
+    nonisolated static func previewBody(_ text: String, title: String) -> String {
+        var body = Substring(text)
+        if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(60).map(String.init)
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The body's lines without frontmatter, its title heading or Markdown marks.
+    static func readable(_ text: String, title: String) -> [String] {
+        var body = Substring(text)
+        if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
+        var out: [String] = []
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line == "# " + title { continue }
+            while line.hasPrefix("#") { line.removeFirst() }
+            line = line.trimmingCharacters(in: .whitespaces)
+            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
+                line = "• " + line.dropFirst(marker.count)
+                break
+            }
+            if !line.isEmpty { out.append(line) }
+        }
+        return out
+    }
+}

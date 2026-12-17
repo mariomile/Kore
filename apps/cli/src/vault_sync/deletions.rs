@@ -12,10 +12,9 @@ use serde::Serialize;
 use super::Git;
 use crate::error::CliError;
 
-/// A deletion at least this large always waits for the owner.
-const MASS_DELETION_FILES: usize = 100;
-/// A quarter of the vault waits too, from this many files up.
-const MASS_DELETION_MIN_FILES: usize = 20;
+/// A deletion at least this large waits for the owner, whatever the vault's
+/// size (20 since 2026-12-15, the apps' threshold).
+const MASS_DELETION_FILES: usize = 20;
 
 /// Which way a held-back deletion would have gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -52,9 +51,9 @@ impl Paused {
     }
 }
 
-/// Whether deleting `deleted` of `tracked` files needs the owner's yes.
-pub fn is_mass_deletion(deleted: usize, tracked: usize) -> bool {
-    deleted >= MASS_DELETION_FILES || (deleted >= MASS_DELETION_MIN_FILES && deleted * 4 >= tracked)
+/// Whether deleting `deleted` files needs the owner's yes.
+pub fn is_mass_deletion(deleted: usize) -> bool {
+    deleted >= MASS_DELETION_FILES
 }
 
 /// The pause `direction`'s move from the merge base of `HEAD` and `upstream`
@@ -80,11 +79,11 @@ pub(super) fn check(
         &base,
         side,
     ])?);
-    if deleted == 0 {
+    if !is_mass_deletion(deleted) {
         return Ok(None);
     }
     let tracked = lines(&git.ok(&["ls-tree", "-r", "--name-only", &base])?);
-    Ok(is_mass_deletion(deleted, tracked).then_some(Paused {
+    Ok(Some(Paused {
         direction,
         deleted,
         tracked,
@@ -101,10 +100,7 @@ mod tests {
 
     #[test]
     fn matches_the_apps_threshold() {
-        assert!(is_mass_deletion(100, 100_000));
-        assert!(!is_mass_deletion(99, 100_000));
-        assert!(is_mass_deletion(20, 80));
-        assert!(!is_mass_deletion(19, 40));
-        assert!(!is_mass_deletion(20, 81));
+        assert!(is_mass_deletion(20));
+        assert!(!is_mass_deletion(19));
     }
 }

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { dailyPath } from '@kore/core'
+import { AgentsSection } from './agents-section'
 import { DailyEventsSection } from './daily-events-section'
 import { DetailsSections } from './details-sections'
 import { DayCalendar } from './day-calendar'
@@ -39,6 +40,11 @@ export function DailyContextSidebar({ date }: DailyContextSidebarProps): ReactEl
           sections={[
             { id: 'events', title: 'Events', node: <DailyEventsSection date={date} /> },
             { id: 'onThisDay', title: 'On this day', node: <OnThisDaySection date={date} /> },
+            {
+              id: 'agents',
+              title: 'Agents',
+              node: <AgentsSection scope={{ kind: 'note', path }} />,
+            },
             {
               id: 'publishedUrl',
               title: 'Published URL',

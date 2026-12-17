@@ -1,7 +1,7 @@
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { describe, expect, it, vi } from 'vitest'
-import type { SyncDevice } from '@kore/core'
+import { PHONE_VAULT_IN_ICLOUD, type SyncDevice } from '@kore/core'
 import { AddDeviceDialog, SyncDeviceList, SyncMethodTiles, SyncStatusHero } from './sync-overview'
 import { SyncStorageMeter } from './sync-storage-meter'
 
@@ -30,15 +30,38 @@ describe('SyncStatusHero', () => {
         status={{
           state: 'paused',
           lastChangeAt: null,
-          pausedDeletion: { direction: 'incoming', deleted: 812, tracked: 900 },
+          pausedDeletion: {
+            direction: 'incoming',
+            deleted: 812,
+            tracked: 900,
+            paths: ['daily/2023-11-22.md', 'Input/Books/Sapiens.md'],
+          },
         }}
         onConfirmDeletions={confirm}
       />,
     )
     await expect.element(page.getByText('Sync is paused')).toBeVisible()
     await expect.element(page.getByText(/deleting 812 of 900 notes/)).toBeVisible()
+    await expect.element(page.getByText('Sapiens')).toBeVisible()
+    await expect.element(page.getByText('Input/Books')).toBeVisible()
     await page.getByRole('button', { name: 'Delete them anyway' }).click()
     expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('offers to move an iCloud Drive vault onto the iPhone', async () => {
+    const move = vi.fn()
+    await render(
+      <SyncStatusHero
+        primary="kore-cloud"
+        status={PHONE_VAULT_IN_ICLOUD}
+        onConfirmDeletions={() => {}}
+        onMoveToPhoneVault={move}
+      />,
+    )
+    await expect.element(page.getByText('Sync is paused')).toBeVisible()
+    await expect.element(page.getByText(/not in iCloud Drive/)).toBeVisible()
+    await page.getByRole('button', { name: 'Move notes to this iPhone' }).click()
+    expect(move).toHaveBeenCalledOnce()
   })
 
   it('claims nothing while the state is still unknown', async () => {
@@ -90,6 +113,15 @@ describe('SyncDeviceList', () => {
     await expect.element(page.getByText('Seen 2 hours ago')).toBeVisible()
     await page.getByRole('button', { name: 'Add iPhone' }).click()
     expect(add).toHaveBeenCalledOnce()
+  })
+
+  it('disconnects another device from its menu, never this one', async () => {
+    const remove = vi.fn()
+    await render(<SyncDeviceList devices={devices} onRemove={remove} />)
+    expect(page.getByRole('button', { name: 'MacBook Pro options' }).elements()).toHaveLength(0)
+    await page.getByRole('button', { name: 'iPhone options' }).click()
+    await page.getByRole('menuitem', { name: 'Disconnect' }).click()
+    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', name: 'iPhone' }))
   })
 })
 

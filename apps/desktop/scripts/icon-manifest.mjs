@@ -108,12 +108,16 @@ export const SOLAR_ICONS = {
   LayoutGrid: 'widget-linear',
   LayoutTemplate: 'widget-5-linear',
   Monitor: 'monitor-linear',
+  Laptop: 'laptop-minimalistic-linear',
+  Smartphone: 'smartphone-linear',
+  Tablet: 'tablet-linear',
   Moon: 'moon-linear',
   MoonStars: 'moon-stars-linear',
   Sun: 'sun-linear',
   SunDim: 'sun-2-linear',
 
   // AI, chat, and integrations
+  Bolt: 'bolt-linear',
   Bot: 'bot-linear',
   Calculator: 'calculator-minimalistic-linear',
   Chart: 'chart-2-linear',

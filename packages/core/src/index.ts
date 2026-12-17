@@ -13,13 +13,17 @@ export * from './exports/platform'
 export * from './exports/ai-actions'
 export * from './exports/sync-markdown-indexing'
 export * from './cyber-brain'
+export * from './app/changelog'
 export {
   activateKoreCloudForVault,
   forgetKoreCloud,
+  isICloudRoot,
+  koreCloudCanSyncPhoneVault,
   koreCloudClient,
   loadKoreCloud,
   loadKoreCloudAccess,
   loadKoreCloudAccessForVault,
+  moveKoreCloudToVault,
   pairKoreCloud,
   refreshKoreCloudWorker,
   refreshKoreCloudPlan,
@@ -37,12 +41,27 @@ export {
 export {
   agentSetupMessage,
   claudeConnectorInstallUrl,
+  remoteCodingAgentSetup,
   remoteMcpConfigJson,
 } from './cloud/agent-setup'
 export {
   connectorUrl as koreCloudConnectorUrl,
   tokenPageUrl as koreCloudTokenPageUrl,
   KoreCloud,
+  countLineChanges,
+  noteVersionTimeline,
+  restoreReason,
+  restoredNotePath,
+  RESTORE_NAME_ATTEMPTS,
+  versionDiffMarkdown,
+  versionWriter,
+  versionWriterLabel,
+  type CloudKeptVersion,
+  type CloudNoteHistory,
+  type NoteVersionEntry as CloudNoteVersion,
+  type VersionChange,
+  type VersionWriter,
+  type VersionsSelf,
   type CloudFileState,
   type CloudPathState,
   type CloudSyncState,
@@ -55,6 +74,7 @@ export {
   pairingLink,
   parsePairingLink,
   choosePrimary,
+  PHONE_VAULT_IN_ICLOUD,
   cloudOverviewStatus,
   gitOverviewStatus,
   overviewDevices,

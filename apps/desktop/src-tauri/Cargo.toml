@@ -226,10 +226,6 @@ tauri-plugin-single-instance = { version = "2.4.3", features = ["deep-link"] }
 # System-wide shortcut for the quick-capture mini window. Registered
 # best-effort on Ready so a taken binding never fails the launch.
 tauri-plugin-global-shortcut = "2.3.2"
-# In-app terminal: a local PTY the webview drives through xterm.js. Ghostty's
-# libghostty cannot run inside Tauri's webview, so this is the honest desktop
-# stand-in (see `pty.rs`).
-portable-pty = "0.9.0"
 
 # Mobile-only capabilities (Plan 19): the first-party keyboard bridge — no
 # software keyboard on desktop. (Sharing uses the webview's Web Share API,

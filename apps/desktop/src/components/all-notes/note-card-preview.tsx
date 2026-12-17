@@ -1,6 +1,7 @@
 import { useEffect, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
+  clipToPreviewSource,
   inlineEmbedSnapshots,
   splitFrontmatter,
   stripLeadingHeading,
@@ -30,18 +31,7 @@ const NEAR_VIEWPORT_MARGIN = '400px'
  */
 const PREVIEW_SOURCE_BUDGET = 1200
 
-/** How far past the budget a block may run before it is cut mid-block. */
-const BLOCK_OVERRUN = 200
-
 const NO_TAGS: readonly string[] = []
-
-function truncateAtBlockBoundary(body: string, budget: number): string {
-  if (body.length <= budget + BLOCK_OVERRUN) {
-    return body
-  }
-  const boundary = body.slice(0, budget + BLOCK_OVERRUN).indexOf('\n\n', budget)
-  return body.slice(0, boundary === -1 ? budget + BLOCK_OVERRUN : boundary)
-}
 
 interface NoteCardPreviewProps {
   path: string
@@ -120,7 +110,7 @@ export function NoteCardPreview({
       const source = await readExistingNoteSource(path, generation)
       // A passive card loads no remote embed, so a saved X/YouTube card
       // reads as its quoted words rather than its snapshot JSON.
-      return truncateAtBlockBoundary(
+      return clipToPreviewSource(
         inlineEmbedSnapshots(
           stripTrailingTagLine(
             stripLeadingTagLine(stripLeadingHeading(splitFrontmatter(source).body), shownTags),

@@ -1,0 +1,299 @@
+# Kore Native for Mac: what's new
+
+One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
+the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
+has), one `- ` line each. Settings, About Kore, What's new lists every version
+this way. Plain words for the person using the app.
+
+## 0.2.21 (2026-12-17)
+
+### Faster
+- Tasks no longer works everything out again each time you open it, and Daily's right sidebar finds the day's note at once.
+- On this day reads earlier years' notes in the background, so a day's page never waits for it.
+- Tab titles and the right sidebar find a note at once, even in a vault with thousands of notes.
+
+### Fixed
+- The sidebar matches Tauri: in dark mode its background sits level with the page instead of looking lighter, and the Types, Folders and Library titles are small and grey, with Tauri's spacing.
+
+## 0.2.20 (2026-12-16)
+
+### Faster
+- Going back to a page you just left is instant: Back, Forward, Daily and All notes come back already built, scrolled where you were, with the cursor where you left it.
+- Opening and closing the month takes one frame.
+- Tasks and Daily open up to three times faster and Graph nearly twice as fast, and the right sidebar fills in without holding up the page.
+- Pages you are not looking at do no work: the graph stops laying itself out until you come back to it.
+
+## 0.2.19 (2026-12-16)
+
+### New
+- Writing follows Tauri more closely: Return in a code block is only a new line, an empty nested item steps out a level, quotes and callouts go on to the next line, and Backspace right after a list, task, heading or quote marker takes it off whole. Shift-Return starts a new line inside the same item.
+- Code blocks are coloured: keywords, strings, comments and numbers, by the language the block names.
+- Code blocks read as one card, as in Tauri: the ``` lines show only while you write inside the block.
+- Tables read as a grid, as in Tauri, and always fit the page, with the right sidebar open too.
+- Tauri's editor keys: ⌘1 to ⌘6 for headings and ⌘0 for body text, ⇧⌘7, ⇧⌘8 and ⇧⌘9 for numbered, bulleted and checklist lines, ⌘] and ⌘[ to nest list items, ⇧⌘K to link a note.
+- Typing replaces as in Tauri: -> becomes →, -- becomes —, and (c), 1/2, != , << and >> become ©, ½, ≠, « and ». Backspace right after puts back what you typed. [] and + at the start of a line make a task.
+
+### Fixed
+- Kore Cloud sync is safer and quicker, as on the iPhone: a deletion coming from another device is held until the whole pull has arrived, so 20 or more of them always wait for your yes; edits go up at once.
+- A note with an odd line in its properties can no longer slip past `private: true`.
+
+## 0.2.18 (2026-12-16)
+
+### New
+- A grip by each block: rest the pointer on a line and six dots show left of it. Click them for the block's menu (Ask AI, Turn into, Change list style, Outdent, Indent, Move up and down, Zoom in, Copy link to line, Move to note…, Duplicate, Delete), or drag them to carry the block, with what sits under it, to another line.
+- ⌥↑ and ⌥↓ move the block under the caret past its neighbour, and a numbered list counts on.
+- Links to a heading or a line: [[Note#Heading]] and [[Note#^id]] open the note on that line and light it up. Copy link to line makes such a link; the ^id stays in the file, out of sight.
+- Move to note… sends a block, or a heading with its whole section, to the end of another note, and links to it follow. Undo brings it back.
+- Callouts and collections read as themselves in previews and chat answers.
+
+## 0.2.17 (2026-12-16)
+
+### New
+- Zoom into a block: ⌘⇧. shows only the heading's section, the list item with what sits under it, or the line under the caret, as a page of its own. A path above it leads back up; ⌘⇧, or Escape steps out one level. It is also in the right-click menu.
+- Kore links work on the Mac: a day (daily/2026-12-16), a note by name (note/Project Atlas), ⌘K opened on a search (search?q=), and append, checkbox and task?text= add a line to today's daily note.
+
+### Faster
+- All notes opens about a third faster, and Tasks, All notes and Graph come back with their last lists drawn at once.
+- The sidebar opens about a third faster: its folders and root notes are worked out once per change, not on every page change.
+
+## 0.2.16 (2026-12-16)
+
+### New
+- Activity: what you and your agents changed in the vault, by sitting and day, each agent named. Click a note to see its history at that change, or undo a whole sitting when nothing touched its notes since.
+- Renaming a tag shows what it will change before writing anything: notes, nested tags, bases, and a merge when the new name exists. Undo puts it all back.
+- Settings > Writing > Links: how a link pasted on its own line reads, for YouTube, X and other sites.
+- Settings > Vault > Search: Rebuild index, when results look stale.
+
+### Faster
+- Kore Cloud sends only the notes you changed, moments after you stop typing, instead of comparing the whole vault.
+- Spotlight gets only the notes changed since the last launch.
+
+### Fixed
+- Kore Cloud holds deletions only when 20 or more go at once, the same rule on every Kore app. Fewer go through as usual.
+- Attachments other apps change in the vault now reach Kore Cloud too.
+
+## 0.2.15 (2026-12-15)
+
+### New
+- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in Kore for Mac. With the sidebar closed, a slim rail keeps search, the pages and Settings.
+- Appearance redone: theme and colour scheme as small previews of the window, the accent as swatches, sizes as segmented pills.
+- Folders in cards look like Kore for Mac's: folder cards with their newest notes peeking out, then note and file cards in columns.
+- Graph laid out as in Kore for Mac: linked notes pull together, hubs are bigger and named first, labels never pile up. Drag to pan, pinch or ⌘-scroll to zoom, double-click to fit.
+- Notes, folders and pages change as other apps write to the vault (Claude Code, Obsidian, Kore for Mac, git), and notes made while Kore for Mac was closed show at launch.
+- Ticking a repeating task in a note adds its next occurrence, as in Kore for Mac.
+- Every button shows its press; a done task and a column snapping back knock the trackpad.
+
+### Faster
+- Changing the accent or colour scheme redraws in place: Settings no longer jumps, and the window is not rebuilt (about 70% faster).
+- All notes opens about 45% faster and Tasks about 40% faster on a 5,000-note vault.
+- The month view opens without the stutter: lighter tiles, months kept once read.
+- Every animation uses Kore Native's three springs, shared with the iPhone app.
+
+### Fixed
+- The sidebar opens and closes like Kore for Mac's: the column takes its width at once and its content slides in.
+- A folder whose notes are all in subfolders shows them instead of "No notes here yet".
+- Narrow month tiles show the day and its counts, never cut words.
+- The note's title no longer folds the whole note.
+
+## 0.2.14 (2026-12-14)
+
+### New
+- A note's tags and properties sit under its title, as in Kore for Mac, with "Add a property" and a quiet "Add tag" on plain notes.
+- "Ask about this note", "Ask about this day" and "Ask about this folder" at the foot of the right sidebar start a chat about that page, right there.
+- Local graph in a note's sidebar: the notes it links to and from, one or two steps out, with tags on request.
+- Mondays show "Week 51 · Dec 14 – 20" over the date, which opens the week's note. A line under the date separates it from the day's note.
+- All notes has a Show menu: everything, notes only, notes with no type, one type, or one kind of file (PDFs, images, web pages, canvases, bases). Files now appear in All notes.
+- Previews in ⌘K and the sidebar show the note as written: headings, tasks, callouts, date chips, tags and links.
+
+### Faster
+- Search answers on every keystroke and note opens redraw less (shared with Kore Native for iPhone).
+
+### Fixed
+- Page titles in the notes toolbar are never cut down to dots on a narrow window.
+- The notes table gives titles and types Kore for Mac's widths, so snippets have room.
+
+## 0.2.13 (2026-12-14)
+
+### New
+- Collections embedded in a note (a `collection` block) show as a live table card with the type's rows. Code shows the block as typed.
+- Calendar and Timeline views for types: a month grid of notes by date, and bars across weeks, months or quarters with a line for today.
+- Tasks: type "tomorrow 3pm p1" in Quick Add and Kore sets the due date, time and priority. Filter by priority and due date, double-click a task to edit it, right-click for Due, Priority, Make a bullet and Delete.
+- Note menu: Make private, Attach file, Copy deep link, Export as HTML, Open in New Tab and Open in New Window.
+- Fold a heading's section with ⌥⌘[ and unfold with ⌥⌘]. Focus mode (⌃⇧⌘F) dims everything but the paragraph you're writing.
+- The command palette has every command with its shortcut, and Help > Keyboard Shortcuts (⌘/) lists them all.
+- Rename a tag everywhere, from the tag's page or the type editor.
+- The type editor sets option colors, starting values, formulas, rollups and reverse relations, and the types a type builds on. Renaming an option updates the notes that use it; renaming a property offers to move the stored values.
+- Settings > Vault converts an Obsidian vault to Kore's layout into a new copy, with a preview first.
+- "Other AIs" is now "Connect Agents".
+
+### Fixed
+- Settings opens as a card over the window, as in Kore for Mac: the app stays visible under a light veil and the card appears in place instead of growing from below.
+- Every dialog (type editor, shortcuts, What's new, task editing, versions, meetings) is the same card over the window, instead of a sheet dropping from the title bar.
+- ⌘K no longer washes out the window behind it.
+- Date format, week start and task reminders are one setting everywhere in the app.
+- Saving a type keeps every line you didn't change.
+
+## 0.2.12 (2026-12-14)
+
+### New
+- Properties in the right sidebar are editable: every field of the note's types shows, empty ones too. Tick a checkbox, pick a select or status, toggle multi-select options, choose a date on a calendar, type text or numbers in place, and add a new property.
+- Images on a line of their own are drawn in the note (`![[photo.png]]` or `![](path)`, with a width when the embed gives one). Click the image to see the embed as typed.
+- Table cells edit in place: text, numbers, links, dates and multi-selects, beside checkboxes and selects.
+- Typing `[[` lists your notes as you type, newest first, with Create for a new name.
+- Rename and move notes from their menu. Folders get New note, New subfolder, Pin, Rename, Move and Move to Trash on right-click.
+
+### Fixed
+- Saving a type keeps the colors of its options.
+
+## 0.2.11 (2026-12-14)
+
+### New
+- Types: make a new one from the + beside Types in the sidebar, edit one from the gear on its page or its right-click menu, and turn a tag into a type from the gear on the tag's page. Name, icon, properties, their kind, options and the type a relation points at, then Save.
+- Select text and a pill shows under it: bold, italic, strikethrough, highlight, code, Link and Ask AI. Link (or ⌘K) finds a note or takes a web address.
+- Instinct wears its real logo in Connect Agents.
+
+### Fixed
+- Opening Incoming backlinks no longer jumps over the end of the note.
+
+## 0.2.10 (2026-12-14)
+
+### New
+- Folder and type tables have no grid lines: a row shows hover and selection as a soft rounded tone.
+
+### Fixed
+- Choosing an icon no longer puts it on top of the note's title.
+- After Add icon or a property change, the caret stays where it was, so the note's properties don't open as raw text.
+- Opening Incoming backlinks no longer draws the list over the note's text.
+
+## 0.2.9 (2026-12-14)
+
+### New
+- The design system now reaches every page: folders and types, chat, search, canvases, memory, library and files use the same lighter text as the rest of the app.
+- Search (⌘K): sentence-case section labels, and the selected result is a soft grey row instead of a purple one.
+- Folder and type tables: shorter rows with regular-weight titles.
+
+## 0.2.8 (2026-12-14)
+
+### New
+- Kore's design system, applied across the app. Text is lighter. The sidebar, the page and the right panel line up on the same edges, and rows are 28 high.
+- All notes: one line per note, so full titles fit, and the type shows as a quiet grey chip.
+- The note's right panel: soft cards without borders. Properties show their real values: tags as chips, a status in its colour, a person as a link, a date in words and a yes/no as a box. Versions take one line each.
+- Tasks: the title, the count and the buttons share one line. The views are chips, and a due date is a chip that turns red once it has passed.
+- Daily: the date pill is flat, the day you're on is filled in the calendar, and the week fits on one line.
+- Settings: the same rows as the sidebar, and the card is only as tall as its page.
+- Appearance, Corners: Sharp, Small, Default or Round, for every card, row and button.
+
+## 0.2.7 (2026-12-14)
+
+### New
+- Other AIs: Claude, ChatGPT, Grok and Instinct have an Add button. Claude opens its connector dialog with Kore filled in, ChatGPT and Grok open their page with your Kore link copied, and Instinct gets a message to send.
+
+### Fixed
+- A note changed somewhere else while you type no longer makes a copy. Edits on different lines merge. If the same lines changed, a prompt asks: Keep mine, Load theirs or Keep both.
+
+## 0.2.6 (2026-12-14)
+
+### New
+- Personalities: give the chat a name and a soul, as in Kore. Each personality keeps its own memory in agents/<name>/ and reads who you are (agents/user.md) and the shared facts before it answers. Settings, AI in Kore, Personalities.
+- Automations: Memory curator and Weekly review run on their own, daily or weekly at the time you pick, with the chat's engine. After three failures one pauses and tells you why.
+- Tools (MCP): add the same MCP servers as in Kore; Claude Code and Codex use them in chat. Secrets stay in the Keychain.
+- Prompts: select text and press ⇧⌘J for Kore's prompts (fix grammar, shorter, translate and more, plus your own). The answer shows in a card: Replace or Insert below.
+- GitHub backup: if your vault has a GitHub remote, Kore commits a minute after you stop typing, merges, and pushes with the GitHub sign-in of the Kore app. Settings, Sync shows the last backup and Back up now.
+- Continuous daily layout (Settings, Writing): every day one under the other, one scroll.
+- Who wrote each line: lines an agent wrote get a soft wash in its colour for a day after the run, or always if you turn it on in Writing.
+- Reminders for due tasks, and at 9:00 a note with how many are due today.
+- Handoff: the note open on one Mac shows up in the Dock of your other Mac, ready to continue there.
+- Appearance: interface and chat text size, row density, and a light tap when you flip a switch.
+
+### Fixed
+- Page titles across Tasks, Insights, Notes, Canvases, Graph and Memory share one size and weight.
+- The right panel steps aside on pages where it has nothing to show (Tasks, Insights, Graph and others); the corner button still opens it.
+- Link cards fill in as soon as their preview arrives, without reopening the note.
+- The chat's "Settings" links open the Settings card again.
+
+## 0.2.5 (2026-12-14)
+
+### New
+- Settings, redone the way Kore shows them: a card over the window (⌘,), eight pages down the left (Sync, AI in Kore, Other AIs, Connected apps, Appearance, Writing, Vault, About Kore), each section folding open and closed.
+- Sync: where your notes stand, Kore Cloud with your devices and the space used, Sync now, and Export or Restore a backup.
+- Connected apps: Granola and Readwise bring meetings and highlights into your vault as notes, as on the iPhone. Calendar access lives here too.
+- Appearance: ten colour schemes, the same as Kore's (Ash, Paper, Graphite, Ink, Space, Midnight, Codex and more), Default or Liquid Glass, sixteen accents, note text Small, Medium or Large.
+- Writing: Markdown syntax hidden, while editing or always; four fonts; three line spacings; start with a bullet; a bullet after a heading; date, week and time formats; where daily notes go; note templates; Quick Entry on or off.
+- Vault: Show in Finder, Forget vault and Delete vault. About Kore: version, updates and how much memory the app uses.
+- Rest the pointer on a [[link]] and a card shows the note it opens: title, opening lines, folder and when it changed. Click it to open.
+- Drag the edge of the sidebar or the right panel to resize it; double-click the edge for the default width.
+- On this day and Incoming backlinks start folded, as in Kore: folded backlinks show just the titles. Open one and it stays open until you quit.
+
+### Fixed
+- The right panel's button sits in the window's top-right corner, as in Kore, and the Ask bar at the foot of the panel is gone.
+- Link cards and the / menu show under the line you are on, also on notes with a cover.
+
+## 0.2.4 (2026-12-13)
+
+### New
+- Quick Entry from any app: ⇧⌘/ (or Kore in the menu bar) opens a small panel; Return adds the line to today's note, ⌘T makes it a to-do. The Kore window stays where it is.
+- Kore in the menu bar: Quick Entry, New note and Today, always one click away.
+- Spotlight: your notes show up in ⌘Space with Kore as the source; a click opens the note.
+- Services: select text in any app, then Services > Add to Kore Today.
+- Swipe back and forward with two fingers on the trackpad, as in Safari. The page changes the moment the swipe lands.
+- Shortcuts and Siri: Add to Today, New Note, Open Today, Quick Entry.
+- Share… on tabs and sidebar rows.
+
+## 0.2.3 (2026-12-13)
+
+### New
+- Updates arrive on their own: Kore Native downloads new versions in the background and opens the new one the next time you start it. Settings, About, Updates has the switch and Check now; the app menu has Check for Updates.
+- Shortcuts as in Kore: ⌘T Tasks, ⌘J Chat, ⇧⌘N new chat, ⇧⌘\ context panel, ⌃Tab and ⌃⇧Tab between tabs. A new tab is ⇧⌘T, and ⇧⌘G is Find Previous again.
+- Right-click on tabs and sidebar rows: open in a new tab, close other tabs, duplicate, show in Finder, copy path. The Go menu lists Canvases, Memory, Insights and Recently deleted.
+
+## 0.2.2 (2026-12-13)
+
+### New
+- Versions, with Kore Cloud on: every version of a note from any device or agent, in the right rail by day, with who wrote it and what changed. Click one to see it in the page, added words in green and removed ones struck in red, then go back or restore it. Restoring makes a new version, so nothing is lost.
+- Recently deleted, above the vault in the sidebar: notes deleted on any device or by an agent, each back with Restore.
+
+### Faster
+- Switching tabs shows the page first; the right rail follows a moment later.
+- Tabs you keep open are set aside rather than redrawn while hidden.
+
+### Fixed
+- Notes moved on another device no longer count as deletions in Kore Cloud.
+
+## 0.2.1 (2026-12-13)
+
+### New
+- Motion, Kore style: the front tab's pill and the sidebar's selected button glide to where you click, buttons sink a little when pressed, hovers fade in, the search palette settles into place with its selection gliding under the arrow keys, and a ticked task fills, then leaves as the list closes up. The page itself still changes on the same frame.
+- Liquid Glass preview: turn it on in Settings, About, Look.
+
+### Faster
+- Long notes style the part you see first and the rest in slices, so a huge note opens without a stall.
+- Saving happens off the main thread, and only re-reads tags and links when they changed.
+- Recent tabs stay ready, so switching back is instant.
+- All notes scrolls on a native table, with rows reused as you scroll.
+- Backlinks read only the notes that link to the page, not the whole vault.
+
+## 0.2.0 (2026-12-13)
+
+### New
+- Canvases: every board as a preview card, a new canvas from the page or the palette, and each board drawn as on Kore for Mac.
+- Type / in a note for the slash menu: headings, lists, callouts, tables, embeds, today's date, a picture, a new linked page or a template.
+- Memory: your agents' sessions as episodes, and an overview of what they are working on, open loops, decisions and recent memory writes.
+- Settings in Kore's pages: Sync, AI in Kore, Other AIs, Vault and About. Other AIs adds Kore to Claude Code and Cursor in one click and gives Codex its command.
+- PDFs, web pages and pictures in the vault open as pages of their own. A web page runs sandboxed: it can't read your notes or reach the internet.
+- Library in the sidebar: the skills, agents and memory files of Claude Code, Codex and your other coding agents, read-only.
+- The palette runs commands too: type > for Today, Tasks, Graph, Chat, Canvases, Memory, a new note or a new canvas.
+- What's new, from About Kore and the Help menu.
+- Insights: your totals, a writing heatmap, the most linked notes and your top types.
+- Pinch in on a daily note for the whole month: what you wrote, tasks done and notes made on each day.
+- A weekly note opens with its seven days as cards.
+- The day's side panel shows your calendar's meetings and On this day: the same date in past years and the notes you made on it.
+- Obsidian bases (.base files) open as database pages, with their saved views as tabs.
+- While Kore reads a big vault for the first time, the sidebar shows how far it got.
+
+### Fixed
+- Kore never sends a deletion to Kore Cloud from a partial read of the vault.
+
+## 0.1.0 (2026-12-12)
+
+### New
+- Kore Native for Mac: the vault, Daily notes, All notes, folders, types and their saved views, tags, Tasks, Graph, Chat with Claude Code or Codex, and Kore Cloud sync, in a native Mac app.

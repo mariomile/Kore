@@ -1,4 +1,10 @@
+#if KORE_MAC
+import AppKit
+private typealias RichFont = NSFont
+#else
 import UIKit
+private typealias RichFont = UIFont
+#endif
 import UniformTypeIdentifiers
 
 /// Rich text in and out of a note, which is Markdown on disk.
@@ -11,22 +17,29 @@ import UniformTypeIdentifiers
 enum RichText {
     static let markdownType = "net.daringfireball.markdown"
 
+    /// The system pasteboard, read by type on either platform.
+    #if KORE_MAC
+    typealias Board = NSPasteboard
+    #else
+    typealias Board = UIPasteboard
+    #endif
+
     // MARK: In
 
     /// The Markdown a pasteboard's rich text stands for; nil when it holds
     /// Markdown already, no rich text, or text that is all code (a copy
     /// from a code editor pastes as it is).
     @MainActor
-    static func markdown(from board: UIPasteboard) -> String? {
-        guard !board.contains(pasteboardTypes: [markdownType]) else { return nil }
+    static func markdown(from board: Board) -> String? {
+        guard board.data(markdownType) == nil else { return nil }
         let attributed: NSAttributedString?
         // HTML first: it names its headings (`<h2>`), where the RTF the
         // system makes from it only keeps a font size, and not always
         // the heading's. The HTML reader runs WebKit on the main thread:
         // fine for a copied passage; a whole page falls back to the RTF.
-        if let html = board.data(forPasteboardType: UTType.html.identifier), html.count < 400_000 {
+        if let html = board.data(UTType.html.identifier), html.count < 400_000 {
             return markdown(html: String(decoding: html, as: UTF8.self))
-        } else if let rtf = board.data(forPasteboardType: UTType.rtf.identifier) {
+        } else if let rtf = board.data(UTType.rtf.identifier) {
             attributed = try? NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
         } else {
             return nil
@@ -153,7 +166,7 @@ enum RichText {
     private static func bodySize(_ text: NSAttributedString) -> CGFloat {
         var weight: [CGFloat: Int] = [:]
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if let font = value as? UIFont { weight[font.pointSize, default: 0] += range.length }
+            if let font = value as? RichFont { weight[font.pointSize, default: 0] += range.length }
         }
         return weight.max { $0.value < $1.value }?.key ?? 17
     }
@@ -163,13 +176,26 @@ enum RichText {
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, stop in
             guard (text.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).count > 0 else { return }
             any = true
-            if !((value as? UIFont).map(isMono) ?? false) { code = false; stop.pointee = true }
+            if !((value as? RichFont).map(isMono) ?? false) { code = false; stop.pointee = true }
         }
         return any && code
     }
 
-    private static func isMono(_ font: UIFont) -> Bool {
-        font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) || font.fontName.lowercased().contains("mono") || font.fontName.lowercased().contains("courier") || font.fontName.lowercased().contains("menlo")
+    private static func isMono(_ font: RichFont) -> Bool {
+        trait(font, mono) || font.fontName.lowercased().contains("mono") || font.fontName.lowercased().contains("courier") || font.fontName.lowercased().contains("menlo")
+    }
+
+    /// A font's bold, italic and monospace traits, named per platform.
+    #if KORE_MAC
+    private typealias Traits = NSFontDescriptor.SymbolicTraits
+    private static let bold = Traits.bold, italic = Traits.italic, mono = Traits.monoSpace
+    #else
+    private typealias Traits = UIFontDescriptor.SymbolicTraits
+    private static let bold = Traits.traitBold, italic = Traits.traitItalic, mono = Traits.traitMonoSpace
+    #endif
+
+    private static func trait(_ font: RichFont?, _ trait: Traits) -> Bool {
+        font?.fontDescriptor.symbolicTraits.contains(trait) ?? false
     }
 
     /// A paragraph set larger than the body is a heading: much larger `#`,
@@ -178,10 +204,10 @@ enum RichText {
         guard range.length > 0, range.length < 200 else { return 0 }
         var size: CGFloat = 0, bold = true
         text.enumerateAttribute(.font, in: range) { value, run, _ in
-            guard let font = value as? UIFont else { bold = false; return }
+            guard let font = value as? RichFont else { bold = false; return }
             if (text.string as NSString).substring(with: run).trimmingCharacters(in: .whitespaces).isEmpty { return }
             size = max(size, font.pointSize)
-            if !font.fontDescriptor.symbolicTraits.contains(.traitBold) { bold = false }
+            if !trait(font, Self.bold) { bold = false }
         }
         if size >= body * 1.6 { return 1 }
         if size >= body * 1.3 { return 2 }
@@ -202,13 +228,12 @@ enum RichText {
             guard !core.isEmpty else { out += words; return }
             let lead = String(words.prefix { $0 == " " }), trail = String(words.reversed().prefix { $0 == " " })
             words = core
-            let font = attrs[.font] as? UIFont
-            let traits = font?.fontDescriptor.symbolicTraits ?? []
+            let font = attrs[.font] as? RichFont
             if let font, isMono(font) {
                 words = "`" + words + "`"
             } else {
-                if traits.contains(.traitItalic) { words = "*" + words + "*" }
-                if traits.contains(.traitBold), !plain { words = "**" + words + "**" }
+                if trait(font, italic) { words = "*" + words + "*" }
+                if trait(font, Self.bold), !plain { words = "**" + words + "**" }
             }
             if let strike = attrs[.strikethroughStyle] as? Int, strike != 0 { words = "~~" + words + "~~" }
             let link = (attrs[.link] as? URL)?.absoluteString ?? attrs[.link] as? String
@@ -227,11 +252,19 @@ enum RichText {
     /// Puts a note's passage on the pasteboard three ways.
     @MainActor
     static func copy(_ markdown: String) {
+        #if KORE_MAC
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(markdown, forType: NSPasteboard.PasteboardType(markdownType))
+        board.setString(html(markdown), forType: .html)
+        board.setString(plain(markdown), forType: .string)
+        #else
         UIPasteboard.general.setItems([[
             markdownType: markdown,
             UTType.html.identifier: html(markdown),
             UTType.utf8PlainText.identifier: plain(markdown),
         ]])
+        #endif
     }
 
     /// The passage as clean text: list dots and checkboxes as characters,
@@ -349,3 +382,14 @@ enum RichText {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
 }
+
+#if KORE_MAC
+extension NSPasteboard {
+    /// The item's data for a type identifier, as `UIPasteboard` reads it.
+    func data(_ type: String) -> Data? { data(forType: NSPasteboard.PasteboardType(type)) }
+}
+#else
+extension UIPasteboard {
+    func data(_ type: String) -> Data? { data(forPasteboardType: type) }
+}
+#endif

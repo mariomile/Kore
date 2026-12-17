@@ -30,6 +30,17 @@ Cascade layer order, low to high priority.
    ThemeProvider on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Focus anywhere in a `group` reveals its quiet parts (a row's count, a row's
+   actions). Tailwind's own variant wraps the group class in :where(), and
+   WebKit narrows a :focus-within change only by a class, id, tag or attribute
+   in the same compound: without one it restyles everything under each
+   ancestor of the focused element, which is the whole window (30-40 ms on a
+   long note, twice for every menu that takes focus). The bare class keeps it
+   to the groups themselves. A named group (`group-focus-within/name`) is not
+   supported and generates nothing: put `focus-within:` on the revealed
+   element itself. focus-within.test.tsx holds every stylesheet to this. */
+@custom-variant group-focus-within (&:is(.group:focus-within *));
+
 /* Kore keeps scrolling as an interaction, not as persistent chrome. Hide the
    native indicators everywhere while preserving wheel, trackpad, touch, and
    programmatic scrolling on every overflow container. */
@@ -50,6 +61,37 @@ Cascade layer order, low to high priority.
   z-index: 40;
 }
 
+/* A page's own top-right chrome steps left of the pane's corner buttons
+   (close the split, open the context rail) by the width the pane's card
+   publishes; none, and nothing moves. See pane-corner-controls.tsx. */
+@utility clear-pane-corner {
+  margin-right: var(--pane-corner-clear, 0px);
+}
+
+/* A touch control keeps Apple's 44pt minimum hit size whatever it draws: an
+   invisible box centered on it, at least 44pt each way. For controls in the
+   normal flow (it makes them `relative`) whose neighbours leave that room. */
+@utility touch-target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
+  }
+}
+
+/* The top inset of an iPhone header bar: the safe area plus 4px. Every bar
+   that opens with a 44pt row takes it, so Back and the controls beside it
+   sit at one height from one screen of the stack to the next. */
+@utility mobile-bar-inset {
+  padding-top: calc(env(safe-area-inset-top) + 0.25rem);
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the
@@ -62,6 +104,10 @@ Cascade layer order, low to high priority.
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-surface-inverse: var(--surface-inverse);
+  --color-folder-back: var(--folder-back);
+  --color-folder-front: var(--folder-front);
+  --color-folder-front-on-page: var(--folder-front-on-page);
+  --color-folder-paper: var(--folder-paper);
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
 
@@ -1110,10 +1156,17 @@ html:root {
 }
 
 /* A note named only by its file or frontmatter shows that name as its title
-   (`editor/inline-title-plugin.ts`): it reads as the title, and a click on it
+   (`editor/inline-title-plugin.ts`): it reads as the title and is edited in
+   place like one (`editor/note-inline-title.tsx`); read-only, a click on it
    lands in the body like a click on the page. */
 .kore-editor .kore-inline-title {
   cursor: text;
+}
+.kore-editor .kore-inline-title-field {
+  display: block;
+  outline: none;
+}
+.kore-editor .kore-inline-title-field[contenteditable='false'] {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1124,22 +1177,30 @@ html:root {
   @apply text-2xl;
 }
 
-/* Typed note fields live below the editable H1 without becoming part of the
-   Markdown document. The host slot is an editor sibling; its measured height
-   extends the title's normal bottom margin so the body continues beneath it. */
-.kore-note-properties-host {
-  position: relative;
+/* Typed note fields sit between the title and the body inside the editor's
+   flow (`editor/note-fields-plugin.ts` places them as a widget), without
+   becoming part of the Markdown. The title keeps its own bottom margin above
+   them; the body starts right under their padding, the way it starts under a
+   title with nothing between. */
+/* The fields are controls, not document content: the editor's document
+   styles (meowdown's list indents and markers, block spacing) stop at them,
+   so they look the same as anywhere else in the app. Declared in meowdown's
+   own sublayer, the one `revert-layer` rolls back. */
+@layer meowdown.editor {
+  .ProseMirror .kore-note-properties-slot,
+  .ProseMirror .kore-note-properties-slot * {
+    all: revert-layer;
+  }
 }
-.kore-note-properties-slot {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  left: 0;
-  visibility: hidden;
+/* The app's own type, not the editor's reading font and rhythm. */
+.kore-editor > .kore-note-properties-slot {
   padding-bottom: 1rem;
+  font-family: var(--font-sans);
+  line-height: 1.5;
 }
-.kore-note-properties-slot[data-positioned='true'] {
-  visibility: visible;
+.kore-editor > .kore-note-properties-slot + *,
+.kore-editor > .kore-note-properties-slot + .kore-membership-line + * {
+  margin-top: 0;
 }
 .kore-note-properties-slot > [aria-label='Properties'] {
   margin-bottom: 0;
@@ -1148,13 +1209,13 @@ html:root {
    while the title is hovered, the control is hovered or focused, or its picker
    is open. The slot's bottom padding shrinks so a fresh note keeps its title
    and body close together. */
-.kore-note-properties-slot:has([data-bare-properties]) {
+.kore-editor > .kore-note-properties-slot:has(> [data-bare-properties]) {
   padding-bottom: 0.25rem;
 }
 .kore-note-add-type {
   opacity: 0;
 }
-.kore-note-properties-host:has(h1:first-child:hover) .kore-note-add-type,
+.kore-editor > :is(h1, .kore-inline-title):hover + .kore-note-properties-slot .kore-note-add-type,
 .kore-note-add-type:hover,
 .kore-note-add-type:focus-visible,
 .kore-note-add-type[data-popup-open] {
@@ -1166,19 +1227,19 @@ html:root {
     opacity: 1;
   }
 }
-.kore-editor.kore-editor-has-properties > h1:first-child {
-  margin-bottom: calc(0.4em + var(--kore-note-properties-space, 0px));
-}
-/* A typed note with no title line shows its fields above the body. */
-.kore-editor.kore-editor-properties-top {
-  padding-top: var(--kore-note-properties-space, 0px);
-}
 
-/* Membership `#tag` lines sit in Type above the body. Leading or trailing
-   tag-only paragraphs are collapsed from editor-note-properties via a
-   stylesheet on the meowdown host (nth-child). CSS `:has` cannot tell a
-   tag-only line from a sentence that mentions a tag, and a class on the
-   ProseMirror node is stripped on the next view flush. */
+/* Membership `#tag` lines sit in Type above the body, so a leading or
+   trailing tag-only paragraph collapses while the fields show (the plugin
+   decorates it). */
+.kore-editor > .kore-membership-line {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* Screen titles (Notes, a folder, a tag, Tasks) are bar titles: the size of
    the controls beside them, on one row, so only the note subject is big
@@ -1407,6 +1468,35 @@ html:root {
   animation: kore-note-loading-reveal 160ms var(--ease-standard, ease) 180ms forwards;
 }
 
+/* A note whose editor is still putting itself together (editor/note-arrival):
+   unseen, so it arrives whole instead of body first and title after. Opacity,
+   not visibility: the editor takes the focus and is measured meanwhile. */
+[data-note-arriving] {
+  opacity: 0;
+}
+
+/* A page coming on screen in a pane (routing/page-entrance.ts): drawn on the
+   frame of the click, it settles in from a softer start, so nothing waits on
+   the motion. Opacity only, which the compositor runs. A note page that shows
+   after the click, held back until whole, settles in when it does. */
+[data-page-enter='a'],
+.kore-note-entrance:not([data-note-arriving]) {
+  animation: kore-page-enter-a var(--duration-base) var(--ease-swift);
+}
+[data-page-enter='b'] {
+  animation: kore-page-enter-b var(--duration-base) var(--ease-swift);
+}
+@keyframes kore-page-enter-a {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes kore-page-enter-b {
+  from {
+    opacity: 0.4;
+  }
+}
+
 /* AppBootScreen's gem: a slow opacity breathe so the splash says "working"
    without a rectangular sheen clipping the transparent mark. */
 .kore-boot-mark img {
@@ -1558,6 +1648,13 @@ html:root {
      to iOS, which is where saving and sharing live. */
   -webkit-touch-callout: none;
 }
+/* Once the resize box knows its proportions it owns the layout. Leaving
+   the image in flow makes WebKit lay out the long note as each lazy image
+   arrives, even when the box stays the same size. */
+.kore-editor .md-image-resizable[data-aspect-ratio][data-width] > img {
+  position: absolute;
+  inset: 0;
+}
 /* A picture written on the same line as text (`- caption ![](a.png)`, the
    shape the iPhone's paste leaves) would sit inline on the text's baseline: a
    screenshot-tall line with the bullet stranded at its top and the words at its
@@ -1572,16 +1669,16 @@ html:root {
 /* Editor image lightbox: zoom the clicked image into the full-window preview
    and back via the View Transition API (an instant swap where unsupported).
    The root snapshot is suppressed so only the image animates. */
-::view-transition-old(root),
-::view-transition-new(root) {
+html::view-transition-old(root),
+html::view-transition-new(root) {
   animation-duration: 0s;
 }
-::view-transition-group(kore-image-lightbox) {
+html::view-transition-group(kore-image-lightbox) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-::view-transition-old(kore-image-lightbox),
-::view-transition-new(kore-image-lightbox) {
+html::view-transition-old(kore-image-lightbox),
+html::view-transition-new(kore-image-lightbox) {
   height: 100%;
   object-fit: contain;
   overflow: clip;
@@ -2055,6 +2152,8 @@ html[data-sidebar-resizing] aside {
 /* A static picture takes the box of the editor's resizable image, which never
    outgrows its line and keeps a 2.5rem square while it has nothing to draw. */
 [data-static-day] .md-image-view-preview img {
+  /* The editor's natural size is a fallback. A saved resize wins inline. */
+  width: var(--md-image-width, auto);
   max-width: 100%;
   height: auto;
   object-fit: contain;
@@ -2131,9 +2230,7 @@ html[data-sidebar-resizing] aside {
     opacity: 0;
     pointer-events: none;
   }
-  :root[data-mobile-platform='ios']
-    .kore-note-properties-host:has(.ProseMirror-focused)
-    .kore-note-add-type {
+  :root[data-mobile-platform='ios'] .ProseMirror-focused .kore-note-add-type {
     opacity: 1;
     pointer-events: auto;
   }
@@ -2205,10 +2302,14 @@ html[data-sidebar-resizing] aside {
 .ProseMirror table.kore-block-selected {
   overflow: visible;
 }
+/* The card comes in whole: only its tint fades, never its opacity or size.
+   An opacity or transform animation gets a compositing layer of its own in
+   WebKit, which on iPhone drew the card's edges above and below the block a
+   beat before the part over the block, so the selection arrived in strips
+   (Mario, 2026-12-09). A colour change repaints the card as one shape. */
 @keyframes kore-block-select-in {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    background-color: transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2636,19 +2737,6 @@ html[data-sidebar-resizing] aside {
 /* A note tab kept drawn while another tab shows (warm-note-views.tsx): out
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */
-/* Mac two-finger swipe back (components/swipe-back.ts): the page on screen
-   follows --swipe-x over the page Back lands on, lifted by a shadow, and
-   slides the rest of the way out (or home) once let go. */
-:is([data-swipe='dragging'], [data-swipe='settling']) .kore-swipe-page {
-  transform: translateX(var(--swipe-x, 0px));
-  position: relative;
-  z-index: 1;
-  background: var(--color-background);
-  box-shadow: var(--shadow-md);
-}
-[data-swipe='settling'] .kore-swipe-page {
-  transition: transform var(--duration-base) var(--ease-swift);
-}
 .kore-warm-note {
   position: absolute;
   inset: 0;
@@ -2675,4 +2763,27 @@ html[data-sidebar-resizing] aside {
   .kore-month-zoom {
     animation: none;
   }
+}
+
+/* An earlier version shown against the one before it (`components/versions`):
+   what it added reads as a soft green wash, what it removed as struck text
+   on a soft red one. The diff's own marks are the only ones drawn here (the
+   note's highlights are escaped to plain text before rendering). No padding:
+   a wiki link splits one highlight into several, which must read as one run,
+   and neither the closing `==` nor the hidden source behind a link chip may
+   leave a sliver of tint. */
+.kore-version-diff mark {
+  border-radius: 0.25rem;
+  background: var(--color-success-soft);
+  color: inherit;
+}
+.kore-version-diff del {
+  border-radius: 0.25rem;
+  background: var(--color-danger-soft);
+  color: var(--color-text-muted);
+  text-decoration-color: var(--color-destructive);
+}
+.kore-version-diff :is(mark, del) .md-mark,
+.kore-version-diff .md-atom-view-content :is(mark, del) {
+  display: none;
 }

@@ -75,7 +75,9 @@ export function useTagRenameForm(tag: string): TagRenameForm {
 
   const changes = preview === null ? 0 : preview.plan.writes.length - preview.blocked.length
   const canSubmit =
-    preview !== null && !actions.isBusy && (changes > 0 || preview.plan.moves.length > 0)
+    preview !== null &&
+    !actions.isBusy &&
+    (changes > 0 || preview.plan.moves.length > 0 || preview.plan.baseWrites.length > 0)
 
   return {
     value,

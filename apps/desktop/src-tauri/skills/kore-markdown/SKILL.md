@@ -61,8 +61,7 @@ letters, digits, `/`, `_`, `-`. Where the tag sits decides what it means:
   the tag's rows and gets its fields. `tags:` is membership, not an
   ordinary property.
 - **Mention.** A `#tag` inside a sentence (`met Anna about #project-x`) is
-  only a reference: it is searchable and shows under the tag page's
-  "Mentioned in", but it does not make the note a row.
+  only a reference: it is searchable, but it does not make the note a row.
 
 The app's Type field writes `tags:`; `kore tag` and the editor write one
 trailing `#tag` line at the end of the body, which counts as membership. To

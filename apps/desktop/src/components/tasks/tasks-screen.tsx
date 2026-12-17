@@ -1,13 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactElement,
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useFocusOnMount } from '@/hooks/use-focus-on-mount'
 import { Archive, CalendarClock, Checklist, Flag, List, Plus, SearchOff } from '@/components/icons'
 import {
   countTasksByView,
@@ -368,12 +361,9 @@ export function TasksScreen(): ReactElement {
     [settings.dateFormat],
   )
 
-  // Move focus into the Tasks surface on mount so the shortcuts work the moment
-  // you navigate here — without it, focus would linger on the sidebar link that
-  // navigated, where the scoping guard (rightly) backs the shortcuts off.
-  useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true })
-  }, [])
+  // Without it, focus would linger on the sidebar link that navigated, where
+  // the scoping guard (rightly) backs the shortcuts off.
+  useFocusOnMount(rootRef)
 
   return (
     <div
@@ -384,7 +374,7 @@ export function TasksScreen(): ReactElement {
     >
       {/* One bar: title, views and controls share a row (Mario, 2026-12-06).
           It only wraps for the transient selection actions or a narrow pane. */}
-      <header className="flex min-h-14 flex-none flex-wrap items-center gap-x-1 gap-y-2 py-2.5 pr-7 pl-12">
+      <header className="clear-pane-corner flex min-h-14 flex-none flex-wrap items-center gap-x-1 gap-y-2 py-2.5 pr-7 pl-12">
         <h1 className="app-bar-title mr-3 text-text">Tasks</h1>
         <TaskViewTabs
           view={view}
@@ -492,7 +482,7 @@ export function TasksScreen(): ReactElement {
         )}
       >
         {isError ? (
-          <p role="alert" className="px-4 py-6 text-sm text-text-muted lg:px-12">
+          <p role="alert" className="py-6 pr-7 pl-12 text-sm text-text-muted">
             Couldn’t load tasks.
           </p>
         ) : ready && groups.length === 0 ? (

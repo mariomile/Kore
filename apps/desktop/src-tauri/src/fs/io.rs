@@ -934,7 +934,7 @@ mod tests {
     }
 
     #[test]
-    fn note_walk_finds_root_and_nested_markdown_and_prunes_reserved_hidden_paths() {
+    fn note_walk_finds_root_and_nested_markdown_and_prunes_hidden_paths() {
         let dir = tempdir().unwrap();
         bootstrap(dir.path()).unwrap();
         atomic_write(dir.path(), &dir.path().join("notes/a.md"), "a").unwrap();
@@ -943,6 +943,7 @@ mod tests {
         atomic_write(dir.path(), &dir.path().join("README.md"), "root").unwrap();
         atomic_write(dir.path(), &dir.path().join("Projects/deep/plan.md"), "n").unwrap();
         atomic_write(dir.path(), &dir.path().join("assets/caption.md"), "asset").unwrap();
+        atomic_write(dir.path(), &dir.path().join("assets/a.png.kore.md"), "d").unwrap();
         atomic_write(dir.path(), &dir.path().join(".obsidian/plugin.md"), "h").unwrap();
         atomic_write(dir.path(), &dir.path().join("Projects/upper.MD"), "u").unwrap();
         atomic_write(dir.path(), &dir.path().join("notes/skip.txt"), "c").unwrap();
@@ -955,7 +956,8 @@ mod tests {
         assert!(paths.contains(&"daily/2026-06-09.md"));
         assert!(paths.contains(&"templates/journal.md"));
         assert!(!paths.iter().any(|p| p.ends_with(".txt")));
-        assert!(!paths.iter().any(|p| p.starts_with("assets/")));
+        assert!(paths.contains(&"assets/caption.md"));
+        assert!(!paths.iter().any(|p| p.ends_with(".kore.md")));
         assert!(!paths.iter().any(|p| p.contains("/.")));
         assert!(!paths.iter().any(|p| p.ends_with(".MD")));
     }

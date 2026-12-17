@@ -33,34 +33,45 @@ function isScalar(value: unknown): value is string | number | boolean {
 }
 
 /**
- * Flatten a note's frontmatter into `note_properties` rows. Objects, nested
- * arrays, nulls, and non-finite numbers are skipped — storage is honest YAML,
- * and typing beyond scalar/list is the schema's job at display time (a
- * date-shaped string stays a string).
+ * One frontmatter value as its `note_properties` row, or `null` when the
+ * index skips it: objects, nested arrays, nulls, empty lists, and
+ * non-finite numbers — storage is honest YAML, and typing beyond
+ * scalar/list is the schema's job at display time (a date-shaped string
+ * stays a string). Reserved keys are the caller's to filter.
  */
+export function indexedPropertyValue(key: string, value: unknown): IndexedProperty | null {
+  if (isScalar(value)) {
+    return {
+      key,
+      value: String(value),
+      valueType: typeof value as 'string' | 'number' | 'boolean',
+      valueNumber: typeof value === 'number' ? value : null,
+    }
+  }
+  if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) {
+    return { key, value: JSON.stringify(value.map(String)), valueType: 'list', valueNumber: null }
+  }
+  return null
+}
+
+/** Whether `key` is Kore-owned and stays out of `note_properties`. */
+export function isUnindexedPropertyKey(key: string): boolean {
+  // The collection marker is Kore-owned and cannot be edited as a generic
+  // property, but its real scalar value stays in this existing projection
+  // so definitions can be discovered without reading every note.
+  return RESERVED_FRONTMATTER_KEYS.has(key) && key !== COLLECTION_DEFINITION_MARKER_KEY
+}
+
+/** Flatten a note's frontmatter into `note_properties` rows ({@link indexedPropertyValue}). */
 export function extractNoteProperties(frontmatter: Frontmatter): IndexedProperty[] {
   const properties: IndexedProperty[] = []
   for (const [key, value] of Object.entries(frontmatter)) {
-    // The collection marker is Kore-owned and cannot be edited as a generic
-    // property, but its real scalar value stays in this existing projection
-    // so definitions can be discovered without reading every note.
-    if (RESERVED_FRONTMATTER_KEYS.has(key) && key !== COLLECTION_DEFINITION_MARKER_KEY) {
+    if (isUnindexedPropertyKey(key)) {
       continue
     }
-    if (isScalar(value)) {
-      properties.push({
-        key,
-        value: String(value),
-        valueType: typeof value as 'string' | 'number' | 'boolean',
-        valueNumber: typeof value === 'number' ? value : null,
-      })
-    } else if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) {
-      properties.push({
-        key,
-        value: JSON.stringify(value.map(String)),
-        valueType: 'list',
-        valueNumber: null,
-      })
+    const indexed = indexedPropertyValue(key, value)
+    if (indexed !== null) {
+      properties.push(indexed)
     }
   }
   return properties

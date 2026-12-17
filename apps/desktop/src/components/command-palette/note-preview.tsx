@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { isAppError, readNote, splitFrontmatter } from '@kore/core'
+import { clipToPreviewSource, isAppError, readNote, splitFrontmatter } from '@kore/core'
 import { MarkdownPreview } from '@/editor/markdown-preview'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { formatDayLabel } from '@/lib/dates'
@@ -17,6 +17,13 @@ import type { NoteEntry } from './entries'
  * A missing file is not an error here — daily suggestions are valid jump
  * targets before their file exists (the lazy contract) — it previews as Empty.
  */
+
+/**
+ * About four screens of the pane: past that, a long note's preview only
+ * costs the palette its open (a 280k-character note cost ~800 ms of
+ * script at 4x CPU to parse and draw) for text nobody scrolls to. Open reads it all.
+ */
+const PREVIEW_SOURCE_BUDGET = 6000
 
 interface NotePreviewProps {
   /** The highlighted palette entry to preview. */
@@ -44,7 +51,9 @@ export function NotePreview({ entry }: NotePreviewProps): ReactElement {
     enabled: graph !== null,
   })
 
-  const body = data === null || data === undefined ? null : splitFrontmatter(data).body
+  const fullBody = data === null || data === undefined ? null : splitFrontmatter(data).body
+  const body = fullBody === null ? null : clipToPreviewSource(fullBody, PREVIEW_SOURCE_BUDGET)
+  const clipped = body !== fullBody
 
   let content: ReactElement | null
   if (isError) {
@@ -55,11 +64,16 @@ export function NotePreview({ entry }: NotePreviewProps): ReactElement {
     content = <p className="text-sm text-text-muted italic">Empty</p>
   } else {
     content = (
-      <MarkdownPreview
-        content={body}
-        resolveImageUrl={resolveImageUrl}
-        dateFormat={settings.dateFormat}
-      />
+      <>
+        <MarkdownPreview
+          content={body}
+          resolveImageUrl={resolveImageUrl}
+          dateFormat={settings.dateFormat}
+        />
+        {clipped ? (
+          <p className="mt-4 text-sm text-text-muted italic">Open the note to read the rest.</p>
+        ) : null}
+      </>
     )
   }
 

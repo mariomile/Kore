@@ -1,8 +1,9 @@
-import { useState, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { ChevronRight } from '@/components/icons'
 import { OnThisDayList } from '@/components/on-this-day/on-this-day-list'
 import { hasOnThisDay, useOnThisDay } from '@/components/on-this-day/use-on-this-day'
 import { useBacklinkNavigation } from '@/hooks/use-backlink-navigation'
+import { useSessionFlag } from '@/lib/use-session-flag'
 import { cn } from '@/lib/utils'
 
 interface OnThisDayProps {
@@ -17,11 +18,13 @@ interface OnThisDayProps {
  * in the same touch chrome: a 44pt header that folds the section. Tapping an
  * earlier year's card swipes the carousel to that date; a note opens the
  * note screen. Renders nothing when the vault has nothing for the day.
+ * Starts folded (Mario, 2026-12-13); unfolding holds for the session, on
+ * every slide of the carousel at once.
  */
 export function OnThisDay({ date, className }: OnThisDayProps): ReactElement | null {
   const onThisDay = useOnThisDay(date)
   const { openSource } = useBacklinkNavigation()
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useSessionFlag('kore.on-this-day-expanded', false)
   if (!hasOnThisDay(onThisDay)) {
     return null
   }

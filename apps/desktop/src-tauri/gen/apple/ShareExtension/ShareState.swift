@@ -14,6 +14,15 @@ enum SharedCapture {
     case files([SharedFile])
 }
 
+/// A page pushed over the sheet: the note search, the folder page, or one
+/// level of the folder tree. Kept as a path so Done returns to the sheet
+/// from any depth in one tap.
+enum ShareRoute: Hashable {
+    case notes
+    case folders
+    case folder(String)
+}
+
 enum ShareStatus: Equatable {
     /// Reading the shared item (a blink: no network is involved).
     case loading
@@ -43,6 +52,8 @@ final class ShareState: ObservableObject {
     @Published var look = ShareLook.card
     @Published var destination = ShareDestination.daily
     @Published var thought = ""
+    /// The pages pushed over the sheet, deepest last.
+    @Published var route: [ShareRoute] = []
     /// How many shared files are left out over `CaptureInbox.maxFiles`.
     @Published private(set) var filesLeftOut = 0
 
@@ -107,11 +118,65 @@ final class ShareState: ObservableObject {
         }
     }
 
+    /// The looks offered now. A page or a video saved as a note of its own
+    /// always keeps its whole text there, so the Text look is not offered.
+    var looks: [ShareLook] {
+        guard let kind else {
+            return []
+        }
+        if case .new = destination, kind != .post {
+            return kind.looks.filter { $0 != .text }
+        }
+        return kind.looks
+    }
+
+    /// The look shown chosen and saved: a remembered Text look reads as the
+    /// card in a note of its own, where the text comes anyway.
+    var shownLook: ShareLook {
+        looks.contains(look) ? look : .card
+    }
+
+    /// What a note of its own keeps beyond the link, for the Where row.
+    var newNoteKeeps: String {
+        switch kind {
+        case .video: return "New note \u{00B7} transcript saved"
+        case .page: return "New note \u{00B7} full text saved"
+        case .post: return "New note \u{00B7} post saved"
+        case nil: return "New note"
+        }
+    }
+
+    /// The folder page's top group: the folder chosen now, then the ones new
+    /// notes went in last. The chosen one leads even when the vault holds no
+    /// note there yet, so the page always shows where the note will go.
+    var recentFolders: [String] {
+        let recent = preferences.recentFolders(targets: targets)
+        guard case let .new(_, folder) = destination else {
+            return recent
+        }
+        return Array(([folder] + recent.filter { $0 != folder }).prefix(SharePreferences.recentFolderLimit))
+    }
+
+    /// Choose the folder a new note goes in, keeping its title.
+    func choose(folder: String) {
+        let title: String
+        if case let .new(current, _) = destination {
+            title = current
+        } else {
+            title = pageTitle
+        }
+        destination = .new(title: title, folder: folder)
+    }
+
     /// The page's title, or the first file's name: the default name of a new note.
     var pageTitle: String {
         switch capture {
         case let .link(url, title, _, _):
-            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            var trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // YouTube's page title ends with the site's name; the note is the video's.
+            if ShareContentKind.of(url: url) == .video, trimmed.hasSuffix(" - YouTube") {
+                trimmed = String(trimmed.dropLast(" - YouTube".count))
+            }
             return trimmed.isEmpty ? (URL(string: url)?.host ?? url) : trimmed
         case let .files(files):
             return files.first?.title ?? ""
@@ -170,7 +235,7 @@ final class ShareState: ObservableObject {
                     selection: selection,
                     metaDescription: metaDescription,
                     note: note.isEmpty ? nil : note,
-                    look: look,
+                    look: shownLook,
                     destination: destination
                 )
                 if let kind {

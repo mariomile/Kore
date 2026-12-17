@@ -49,6 +49,8 @@ export type Route =
   | { kind: 'memory' }
   // The vault's activity log: what you and each agent changed (Plan 33).
   | { kind: 'activity' }
+  // Notes deleted on any device that Kore Cloud still keeps, to restore.
+  | { kind: 'trash' }
   // The link map over the whole graph (not the graph *switcher* below).
   // `focus` opens it on one note's neighborhood (the note sidebar's local
   // graph hands off here).
@@ -59,8 +61,6 @@ export type Route =
   // The graph-switcher screen — a mobile settings sub-screen; desktop renders
   // it as the settings screen (its switcher lives in the sidebar footer).
   | { kind: 'graphs' }
-  // Desktop-only in-app terminal (local PTY + xterm). Mobile shows an error.
-  | { kind: 'terminal' }
   // Desktop-only built-in browser (an embedded child webview; one shared
   // session with the context rail's Browser panel).
   | { kind: 'browser' }
@@ -114,7 +114,7 @@ export function settingsGroupOf(route: Route): SettingsRouteGroup | null {
  * guards — so adding the next desktop-only route touches exactly this line.
  */
 export function isDesktopOnlyRoute(route: Route): boolean {
-  return route.kind === 'terminal' || route.kind === 'browser'
+  return route.kind === 'browser'
 }
 
 /**
@@ -141,8 +141,8 @@ export function routesEqual(a: Route, b: Route): boolean {
     case 'insights':
     case 'memory':
     case 'activity':
+    case 'trash':
     case 'graphs':
-    case 'terminal':
     case 'browser':
       return true
     case 'graphMap':

@@ -1,6 +1,7 @@
-import { isMassDeletion } from '@kore/core/sync/mass-deletion'
+import { isMassDeletion, pairMoves } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
+import type { DeletionPressure } from './cache'
 import type { NoteStore, WriteRequest } from './store'
 
 /**
@@ -10,7 +11,7 @@ import type { NoteStore, WriteRequest } from './store'
  * - `GET /sync/changes?since=<seq>&limit=<n>`: every write after `since`,
  *   oldest first, deletions as `source: null`. The client stores the last
  *   `seq` it applied and asks again while `more` is true.
- * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta? }] }`:
+ * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta?, purge? }] }`:
  *   compare-and-swap writes. `meta` is the note's title, tags and text as the
  *   app's own parser read them, which spares the Worker's CPU budget. Each comes back `ok` with its new version, or
  *   `conflict` with the note as it is now so the client keeps both sides,
@@ -18,8 +19,12 @@ import type { NoteStore, WriteRequest } from './store'
  *   Deletions that would make a mass deletion (the same rule as git sync,
  *   counted over the last hour so a wipe split across pushes is caught too)
  *   come back `rejected` and the response carries `paused`; the client asks
- *   the user and pushes again with `confirmDeletions: true`.
+ *   the user and pushes again with `confirmDeletions: true`. A deletion with
+ *   `purge: true` (the note became private) also forgets its kept versions.
+ *   A write with `why` (a restore) always keeps the text it replaces.
  * - `GET /sync/history?path=<p>&limit=<n>`: a note's kept versions, newest first.
+ *   With `source=1` each carries its text, and `live` says who wrote the
+ *   note's current text and when (null once it is deleted).
  * - `GET /sync/version?id=<id>`: one kept version with its text.
  * - `GET /sync/trash?limit=<n>`: deleted notes still kept, newest first. A
  *   note is restored by pushing its kept text with the tombstone's version.
@@ -129,6 +134,10 @@ const writeSchema = z.object({
   source: z.string().nullable(),
   baseVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   meta: metaSchema.nullish(),
+  /** With a deletion: the note became private, so its history leaves too. */
+  purge: z.boolean().optional(),
+  /** Why the app made this write (a restore): the history keeps the text it replaces. */
+  why: z.string().max(200).optional(),
 })
 
 const pushSchema = z.object({
@@ -141,7 +150,7 @@ interface ParsedPush {
   confirmDeletions: boolean
 }
 
-function parsePush(body: unknown): ParsedPush | string {
+function parsePush(body: unknown, device: string | null): ParsedPush | string {
   const parsed = pushSchema.safeParse(body)
   if (!parsed.success) {
     return z.prettifyError(parsed.error)
@@ -149,7 +158,7 @@ function parsePush(body: unknown): ParsedPush | string {
   const seen = new Set<string>()
   let unparsed = 0
   const writes: WriteRequest[] = []
-  for (const { path, source, baseVersion, meta } of parsed.data.writes) {
+  for (const { path, source, baseVersion, meta, purge, why } of parsed.data.writes) {
     if (seen.has(path)) {
       return `${path} appears twice in one push`
     }
@@ -157,7 +166,15 @@ function parsePush(body: unknown): ParsedPush | string {
     if (source !== null && (meta === undefined || meta === null)) {
       unparsed += 1
     }
-    writes.push({ path, source, baseVersion, meta: meta ?? undefined })
+    writes.push({
+      path,
+      source,
+      baseVersion,
+      meta: meta ?? undefined,
+      device,
+      why: why ?? null,
+      purge: source === null && purge === true,
+    })
   }
   if (unparsed > MAX_UNPARSED_PUSH_WRITES) {
     return `at most ${MAX_UNPARSED_PUSH_WRITES} writes without meta per push`
@@ -174,38 +191,66 @@ export interface PushResponse<Outcome> {
 /**
  * The shape every push shares (notes and files): writes refused up front
  * keep their reason; deletions that would make a mass deletion (counted
- * with those of the last hour) are held for the user's yes; the rest are
- * applied together, and the results come back in the request's order.
+ * with those of the last hour) are held for the user's yes, and once one is
+ * held every later deletion is held too until the user confirms (see
+ * `HOLD_MS`); the rest are applied together, and the results come back in
+ * the request's order.
  */
-export async function applyPush<Write extends { path: string }, Outcome>(options: {
+export async function applyPush<
+  Write extends { path: string; movedTo?: string | undefined },
+  Outcome,
+>(options: {
   writes: readonly Write[]
   /** Why each write is refused, or null when it may go in. */
   rejections: readonly (string | null)[]
   isDeletion: (write: Write) => boolean
+  /** A path new to Kore Cloud: with a deletion of the same name, a move. */
+  isCreation: (write: Write) => boolean
   confirmDeletions: boolean
-  pressure: () => Promise<{ live: number; recentlyDeleted: number }>
+  pressure: () => Promise<DeletionPressure>
+  /** Start or extend the hold (true), or lift it after the user's yes (false). */
+  hold: (held: boolean) => Promise<void>
   apply: (accepted: Write[]) => Promise<Outcome[]>
 }): Promise<PushResponse<Outcome>> {
-  const { writes } = options
   const reasons = [...options.rejections]
+  const accepted = (index: number): boolean => reasons[index] === null
+  // A move (a folder renamed) deletes and creates the same names: it takes
+  // nothing away, so it is never held and never counts toward a wipe.
+  const moves = pairMoves(
+    options.writes
+      .filter((write, index) => accepted(index) && options.isDeletion(write))
+      .map((write) => write.path),
+    options.writes
+      .filter((write, index) => accepted(index) && options.isCreation(write))
+      .map((write) => write.path),
+  )
+  const writes = options.writes.map((write) => {
+    const movedTo = options.isDeletion(write) ? moves.get(write.path) : undefined
+    return movedTo === undefined ? write : { ...write, movedTo }
+  })
+  const isLoss = (write: Write, index: number): boolean =>
+    accepted(index) && options.isDeletion(write) && write.movedTo === undefined
   let paused: { deleted: number; tracked: number } | null = null
-  const deletions = writes.filter(
-    (write, index) => reasons[index] === null && options.isDeletion(write),
-  ).length
+  const deletions = writes.filter(isLoss).length
   if (!options.confirmDeletions && deletions > 0) {
-    const { live, recentlyDeleted } = await options.pressure()
+    const { live, recentlyDeleted, held } = await options.pressure()
     const deleted = recentlyDeleted + deletions
     const tracked = live + recentlyDeleted
-    if (isMassDeletion(deleted, tracked)) {
+    if (held || isMassDeletion(deleted)) {
       paused = { deleted, tracked }
       for (const [index, write] of writes.entries()) {
-        if (reasons[index] === null && options.isDeletion(write)) {
+        if (isLoss(write, index)) {
           reasons[index] = MASS_DELETION_REASON
         }
       }
     }
   }
-  const outcomes = await options.apply(writes.filter((_, index) => reasons[index] === null))
+  const outcomes = await options.apply(writes.filter((_, index) => accepted(index)))
+  if (paused !== null) {
+    await options.hold(true)
+  } else if (options.confirmDeletions && deletions > 0) {
+    await options.hold(false)
+  }
   let next = 0
   return {
     ...(paused === null ? {} : { paused }),
@@ -221,14 +266,14 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
   }
 }
 
-async function push(request: Request, store: NoteStore): Promise<Response> {
+async function push(request: Request, store: NoteStore, device: string | null): Promise<Response> {
   let body: unknown
   try {
     body = await request.json()
   } catch {
     return badRequest('body is not JSON')
   }
-  const parsed = parsePush(body)
+  const parsed = parsePush(body, device)
   if (typeof parsed === 'string') {
     return badRequest(parsed)
   }
@@ -237,8 +282,10 @@ async function push(request: Request, store: NoteStore): Promise<Response> {
       writes: parsed.writes,
       rejections: parsed.writes.map(rejectWrite),
       isDeletion: (write) => write.source === null,
+      isCreation: (write) => write.source !== null && write.baseVersion === 0,
       confirmDeletions: parsed.confirmDeletions,
       pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+      hold: (held) => store.holdDeletions(held),
       apply: (accepted) => store.writeMany(accepted),
     }),
   )
@@ -258,7 +305,11 @@ async function history(url: URL, store: NoteStore): Promise<Response> {
   if (path === null || !isNotePath(path) || limit === null) {
     return badRequest('`path` must be a note path and `limit` at least 1')
   }
-  return json({ versions: await store.history(path, limit) })
+  if (url.searchParams.get('source') !== '1') {
+    return json({ versions: await store.history(path, limit) })
+  }
+  const [live, versions] = await Promise.all([store.live(path), store.history(path, limit, true)])
+  return json({ live, versions })
 }
 
 async function version(url: URL, store: NoteStore): Promise<Response> {
@@ -278,8 +329,15 @@ async function trash(url: URL, store: NoteStore): Promise<Response> {
   return json({ notes: await store.trash(limit) })
 }
 
-/** Handle `/sync/*` (already authenticated with the owner key). */
-export async function handleSync(request: Request, store: NoteStore): Promise<Response> {
+/**
+ * Handle `/sync/*` (already authenticated with the owner key or a device
+ * key). `device` names the device making the writes, for the history.
+ */
+export async function handleSync(
+  request: Request,
+  store: NoteStore,
+  device: string | null = null,
+): Promise<Response> {
   const url = new URL(request.url)
   if (request.method === 'GET') {
     switch (url.pathname) {
@@ -294,7 +352,7 @@ export async function handleSync(request: Request, store: NoteStore): Promise<Re
     }
   }
   if (url.pathname === '/sync/push' && request.method === 'POST') {
-    return await push(request, store)
+    return await push(request, store, device)
   }
   return json({ error: 'not found' }, 404)
 }

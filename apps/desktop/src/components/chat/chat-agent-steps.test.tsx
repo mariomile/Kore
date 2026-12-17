@@ -77,8 +77,14 @@ describe('ChatAgentSteps', () => {
     const view = await render(<ChatAgentSteps steps={settled} turnStatus="done" />)
     const header = view.getByRole('button', { name: /Worked · 3 steps/ })
     await expect.element(header).toHaveAttribute('aria-expanded', 'false')
-    await expect.element(view.getByText('· 1 failed')).toBeVisible()
+    await expect.element(view.getByText('· 1 didn’t work')).toBeVisible()
     await header.click()
+    // A failed step stays quiet: its error opens only from its own row.
+    expect(view.container.textContent).not.toContain('File is denied')
+    await view
+      .getByRole('list', { name: 'Agent steps' })
+      .getByRole('button', { name: /didn’t work/ })
+      .click()
     await expect.element(view.getByText('File is denied')).toBeVisible()
   })
 })

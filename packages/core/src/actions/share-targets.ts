@@ -12,10 +12,12 @@ import { db } from '../indexing/db'
 
 /** Most recently edited notes kept; enough to search a large vault by title. */
 const MAX_NOTES = 8_000
-/** Folders offered for a new note, most populated first. */
-const MAX_FOLDERS = 200
-/** Folder depth offered (`Projects/Kore` but not deeper). */
-const MAX_FOLDER_DEPTH = 2
+/**
+ * Folders offered for a new note, most populated first. Every depth is
+ * offered (the sheet browses them as a tree); this only bounds the file for
+ * a vault with an unusual number of folders.
+ */
+const MAX_FOLDERS = 5_000
 
 /** One note the share sheet can append to. */
 export interface ShareTargetNote {
@@ -25,7 +27,7 @@ export interface ShareTargetNote {
   readonly mtime: number
 }
 
-/** A folder a new note can be created in, with how many notes it holds. */
+/** A folder a new note can be created in, with how many notes it holds, subfolders included. */
 export interface ShareTargetFolder {
   /** Graph-relative, no trailing slash; `''` is the vault root. */
   readonly path: string
@@ -41,12 +43,12 @@ export interface ShareTargets {
   readonly newNoteFolder: string
 }
 
-/** The folders a set of note paths sits in, up to {@link MAX_FOLDER_DEPTH}. */
+/** Every folder a set of note paths sits in, at any depth, each counting the notes under it. */
 export function shareTargetFolders(paths: readonly string[]): ShareTargetFolder[] {
   const counts = new Map<string, number>()
   for (const path of paths) {
     const parts = path.split('/').slice(0, -1)
-    for (let depth = 1; depth <= Math.min(parts.length, MAX_FOLDER_DEPTH); depth += 1) {
+    for (let depth = 1; depth <= parts.length; depth += 1) {
       const folder = parts.slice(0, depth).join('/')
       counts.set(folder, (counts.get(folder) ?? 0) + 1)
     }
@@ -57,20 +59,27 @@ export function shareTargetFolders(paths: readonly string[]): ShareTargetFolder[
     .slice(0, MAX_FOLDERS)
 }
 
-/** Build the snapshot from the index: regular notes (no dailies or templates), newest first. */
+/**
+ * Build the snapshot from the index: regular notes (no dailies or templates),
+ * newest first. Folders come from every note, not only the listed ones, so a
+ * folder of old sources is offered with its real count.
+ */
 export async function buildShareTargets(): Promise<ShareTargets> {
-  const rows = await db
-    .selectFrom('notes')
-    .where('notes.kind', '=', 'note')
-    .select(['notes.path', 'notes.title', 'notes.mtime'])
-    .orderBy('notes.mtime', 'desc')
-    .orderBy('notes.path')
-    .limit(MAX_NOTES)
-    .execute()
+  const [rows, everyPath] = await Promise.all([
+    db
+      .selectFrom('notes')
+      .where('notes.kind', '=', 'note')
+      .select(['notes.path', 'notes.title', 'notes.mtime'])
+      .orderBy('notes.mtime', 'desc')
+      .orderBy('notes.path')
+      .limit(MAX_NOTES)
+      .execute(),
+    db.selectFrom('notes').where('notes.kind', '=', 'note').select('notes.path').execute(),
+  ])
   return {
     version: 1,
     notes: rows.map((row) => ({ path: row.path, title: row.title, mtime: row.mtime })),
-    folders: shareTargetFolders(rows.map((row) => row.path)),
+    folders: shareTargetFolders(everyPath.map((row) => row.path)),
     newNoteFolder: getVaultLayout().newNoteFolder,
   }
 }

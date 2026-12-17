@@ -406,12 +406,14 @@ actor GitHubSyncEngine {
     private func push(_ plan: Plan, remote: Remote, head: String, tree: String) async throws -> Bool {
         // What goes up is what the file holds now; its mtime is read first, so a
         // later edit shows as a change.
-        var sent: [String: (blob: String, modifiedMs: Int64, size: Int, mode: String)] = [:]
+        var sent: [String: GitHubSyncState.Entry] = [:]
         var edits: [GitHubAPI.TreeEdit] = []
+        let (api, link, vault) = (self.api, self.link, self.vault)
         let known = Set(remote.files.values.map(\.blob))
         let uploads = plan.uploads.filter { FileManager.default.fileExists(atPath: vault.url(for: $0.path).path) }
         let deletes = plan.deletes
-        let (api, link, vault) = (self.api, self.link, self.vault)
+        // Each upload comes back as its finished Entry: the macOS 26 compiler
+        // crashes (ClosureLifetimeFixup) on the tuple-shaped version.
         try await forEachParallel(uploads) { item in
             let url = vault.url(for: item.path)
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
@@ -419,10 +421,10 @@ actor GitHubSyncEngine {
             let data = try Data(contentsOf: url)
             let sha = GitHubAPI.blobSha(data)
             if !known.contains(sha) { _ = try await api.createBlob(link, data) }
-            return (item, (sha, mtime, data.count))
-        } each: { item, result in
-            sent[item.path] = (result.0, result.1, result.2, item.mode)
-            edits.append(.init(path: item.path, mode: item.mode, sha: result.0))
+            return (item, GitHubSyncState.Entry(blob: sha, modifiedMs: mtime, size: data.count, mode: item.mode))
+        } each: { item, entry in
+            sent[item.path] = entry
+            edits.append(.init(path: item.path, mode: item.mode, sha: entry.blob))
         }
         for path in deletes { edits.append(.init(path: path, mode: "100644", sha: nil)) }
 
@@ -432,7 +434,7 @@ actor GitHubSyncEngine {
         }
         let commit = try await api.createCommit(link, message: "Update notes", tree: base, parent: head)
         guard try await api.moveBranch(link, to: commit) == .moved else { return false }
-        for (path, item) in sent { state.set(path, .init(blob: item.blob, modifiedMs: item.modifiedMs, size: item.size, mode: item.mode)) }
+        for (path, entry) in sent { state.set(path, entry) }
         for path in deletes { state.forget(path) }
         state.arrived(head: commit, tree: base)
         return true

@@ -38,7 +38,7 @@ enum MacSemantic {
     }
 
     /// Embeds what is new or changed, and forgets excluded notes, in the background.
-    static func update(_ store: VaultStore) {
+    @MainActor static func update(_ store: VaultStore) {
         guard SemanticPrefs.enabled else { return }
         let root = store.vault.root
         let all = store.notes

@@ -83,12 +83,6 @@ struct MainWindow: View {
             }
         }
         .animation(MacTokens.smooth, value: session.showsQuickOpen)
-        .overlay {
-            if let dialog = session.dialog {
-                KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)
-            }
-        }
-        .animation(MacTokens.smooth, value: session.dialog?.id)
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }

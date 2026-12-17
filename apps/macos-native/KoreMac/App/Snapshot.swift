@@ -123,6 +123,7 @@ extension MacSession {
                     }
                 }
             }
+            if mode == "light", let window { await propertyClickCheck(window: window, dir: dir) }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
@@ -374,6 +375,54 @@ extension MacSession {
         NSApp.appearance = nil
         await MotionDemo.runIfAsked(self, window: window)
         NSApp.terminate(nil)
+    }
+
+    /// A note shaped like a real vault's (a title heading, loose `tldr`,
+    /// `company`, `up`, `pinned`): a real click on its `tldr` value must give
+    /// the field the keyboard, and Return must write the typed words to the
+    /// file. Logs `property_edit ok` or what failed, and shoots the panel.
+    private func propertyClickCheck(window: NSWindow, dir: URL) async {
+        guard let store else { return }
+        let path = "Inbox/Property click.md"
+        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n# Property click\n\nThe body.\n"
+        try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
+        try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
+        store.noteChangedOnDisk(path)
+        go(.note(path))
+        try? await Task.sleep(for: .milliseconds(1500))
+        Self.capture(window, to: dir.appendingPathComponent("light-properties.png"))
+        guard let text = Self.textView(in: window.contentView) as? MacNoteTextView, let panel = text.titleAccessory else {
+            print("[kore-mac] property_edit fail no-panel"); return
+        }
+        guard let field = Self.fields(in: panel).first(where: { $0.stringValue == "Short summary" }) else {
+            print("[kore-mac] property_edit fail no-field fields=\(Self.fields(in: panel).map(\.stringValue)) panel=\(panel.frame) hidden=\(panel.isHidden)"); return
+        }
+        let spot = field.convert(NSPoint(x: min(24, field.bounds.width / 2), y: field.bounds.midY), to: nil)
+        let hit = window.contentView?.hitTest(window.contentView?.convert(spot, from: nil) ?? spot)
+        print("[kore-mac] property_hit \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: kind, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) {
+                window.sendEvent(event)
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
+            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")"); return
+        }
+        editor.moveToEndOfDocument(nil)
+        editor.insertText(" edited", replacementRange: editor.selectedRange())
+        editor.insertNewline(nil)
+        try? await Task.sleep(for: .milliseconds(1200))
+        Self.capture(window, to: dir.appendingPathComponent("light-properties-edited.png"))
+        let saved = (try? store.vault.read(path)) ?? ""
+        print(saved.contains("tldr: Short summary edited") ? "[kore-mac] property_edit ok" : "[kore-mac] property_edit fail file=\(saved.prefix(120).debugDescription)")
+        window.makeFirstResponder(nil)
+    }
+
+    /// Every text field under `view`.
+    static func fields(in view: NSView) -> [NSTextField] {
+        (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap { fields(in: $0) }
     }
 
     static func textView(in view: NSView?) -> NSTextView? {

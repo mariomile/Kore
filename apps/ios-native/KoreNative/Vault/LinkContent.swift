@@ -7,8 +7,15 @@ enum LinkContent {
     /// The longest text a note keeps; a book-length page is cut at a paragraph.
     static let longest = 200_000
     /// The most read of one answer: an hour of captions is about 1 MB, a
-    /// photo well under this.
-    private static let largest = 20 * 1024 * 1024
+    /// page or a photo well under this.
+    private static let largest = 8 * 1024 * 1024
+    /// Every answer ends within a minute, also one that trickles in.
+    private static let session: URLSession = {
+        let settings = URLSessionConfiguration.ephemeral
+        settings.timeoutIntervalForRequest = 15
+        settings.timeoutIntervalForResource = 60
+        return URLSession(configuration: settings)
+    }()
 
     /// Nil when there is nothing to keep (no captions, a sign-in wall, a post
     /// that is gone). Throws when the network failed: worth trying again.
@@ -27,16 +34,25 @@ enum LinkContent {
 
     // MARK: Network
 
-    private static func load(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)? {
+    /// Nil for a refusal, another kind of file (`type`), or more than
+    /// `largest`: a link to a film stops at its headers.
+    private static func load(_ request: URLRequest, type: String? = nil) async throws -> (Data, HTTPURLResponse)? {
         var request = request
-        request.timeoutInterval = 15
         // Pages answer a browser; a bare client often gets a wall.
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
         guard let response = response as? HTTPURLResponse else { return nil }
         // The server's own trouble passes; a refusal does not.
         if response.statusCode >= 500 || response.statusCode == 429 { throw URLError(.badServerResponse) }
-        return (200..<300).contains(response.statusCode) && data.count <= largest ? (data, response) : nil
+        guard (200..<300).contains(response.statusCode), response.expectedContentLength <= largest,
+              type.map({ response.mimeType?.contains($0) ?? true }) ?? true else { return nil }
+        var data = Data()
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count > largest { return nil }
+        }
+        return (data, response)
     }
 
     private static func json(_ request: URLRequest) async throws -> [String: Any]? {
@@ -47,11 +63,11 @@ enum LinkContent {
     // MARK: Article
 
     private static func article(_ url: URL) async throws -> SourceNote.Content? {
+        guard ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
         // iOS refuses plain http; nearly every page answers over https too.
         var secure = URLComponents(url: url, resolvingAgainstBaseURL: false)
         secure?.scheme = "https"
-        guard let (data, response) = try await load(URLRequest(url: secure?.url ?? url)),
-              response.mimeType.map({ $0.contains("html") }) ?? true,
+        guard let (data, response) = try await load(URLRequest(url: secure?.url ?? url), type: "html"),
               let article = ArticleText(html: data, charset: response.textEncodingName, url: response.url ?? url) else { return nil }
         return .init(body: .article(bounded(article.markdown)), author: article.author, published: article.published)
     }
@@ -183,7 +199,7 @@ enum Captions {
         func parser(_ parser: XMLParser, foundCharacters text: String) { words += text }
 
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-            guard name == "text" || name == "p", let start else { return }
+            guard name == "text" || name == "p", let start, (0..<1_000_000).contains(start) else { return }
             // The words come escaped inside the XML (`&amp;#39;`): the inner layer.
             let text = HTMLNode.unescaped(words).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             if !text.isEmpty { lines.append(Line(start: start, text: text)) }
@@ -205,7 +221,8 @@ struct XPostAnswer {
     var isCut: Bool
 
     init?(_ json: [String: Any]) {
-        guard let text = json["text"] as? String, let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String else { return nil }
+        guard let text = json["text"] as? String, let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String,
+              handle.wholeMatch(of: /[A-Za-z0-9_]{1,15}/) != nil else { return nil }
         self.handle = handle
         name = user["name"] as? String ?? ""
         avatar = user["profile_image_url_https"] as? String
@@ -247,9 +264,9 @@ extension HTMLNode {
 
 extension PendingSourceNotes {
     /// Reads the content of the notes waiting in `vault` and writes it into
-    /// them, merged with what was edited since. A note that moved or is in
-    /// another vault waits, as does one the network failed. `wrote` hears
-    /// each path, on the caller's task.
+    /// them, merged with what was edited since. A note in another vault
+    /// waits, as does one the network failed; one moved or deleted meanwhile
+    /// is left as it is. `wrote` hears each path, on the caller's task.
     func fill(in vault: Vault, read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read, wrote: (String) async -> Void) async {
         for item in items() where holds(item, in: vault) {
             guard !Task.isCancelled else { return }

@@ -228,6 +228,4 @@ enum EmbedSyntax {
 
     // MARK: YouTube
 
-    /// The video a link plays (core embed-player.ts `youtubeId`).
-    static func youtubeId(_ link: String) -> String? { LinkIDs.youtube(link) }
 }

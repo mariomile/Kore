@@ -21,12 +21,7 @@ enum ShareLook: String, Codable {
         case post, video, page
 
         static func of(_ url: URL) -> Kind {
-            guard let host = url.host?.lowercased() else { return .page }
-            func on(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
-            let parts = url.pathComponents
-            if on("x.com") || on("twitter.com"), parts.count >= 4, parts[2] == "status", !parts[1].isEmpty { return .post }
-            if on("youtube.com") || on("youtu.be") { return .video }
-            return .page
+            LinkIDs.xPost(url) != nil ? .post : LinkIDs.youtube(url.absoluteString) != nil ? .video : .page
         }
 
         /// The looks offered, in the order the sheet lists them. Text needs

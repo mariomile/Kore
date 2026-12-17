@@ -81,7 +81,7 @@ final class PageFill: NSObject {
 
     /// Styles the text around `range` before the page moves there.
     func style(around range: NSRange) {
-        guard let view, !styler.pending.isEmpty else { return }
+        guard let view, view.markedTextRange == nil, !styler.pending.isEmpty else { return }
         let start = max(0, range.location - MarkdownStyler.slice)
         let end = min(view.textStorage.length, NSMaxRange(range) + MarkdownStyler.slice)
         guard start < end else { return }

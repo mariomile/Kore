@@ -456,7 +456,24 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        stepAroundId(from: old, to: clampToZoom(new))
+        stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+    }
+
+    /// The caret never lands in the frontmatter: Kore shows it only as the
+    /// properties above the text, never as raw YAML (Tauri hides it whole).
+    private func pastFrontmatter(_ range: NSRange) -> NSRange {
+        guard let fm = styler.frontmatter, range.location < NSMaxRange(fm) else { return range }
+        let end = max(NSMaxRange(range), NSMaxRange(fm))
+        return NSRange(location: NSMaxRange(fm), length: end - NSMaxRange(fm))
+    }
+
+    /// No spelling marks on text Kore hides (the frontmatter, a link's
+    /// brackets, a hidden `^id`): they drew as red dots under nothing.
+    func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
+        guard value != 0, let storage = textView.textStorage, NSMaxRange(range) <= storage.length, range.length > 0 else { return value }
+        if let fm = styler.frontmatter, NSIntersectionRange(fm, range).length > 0 { return 0 }
+        let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+        return (font?.pointSize ?? 12) < 1 ? 0 : value
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {

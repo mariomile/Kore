@@ -84,6 +84,10 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
+      # The Kore Cloud Worker Settings > Sync uploads to Cloudflare, built by ci/bundle-worker.sh.
+      - path: Worker
+        buildPhase: resources
+        optional: true
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
       - path: ../ios-native/KoreNative/Resources/Icons.xcassets
         group: Shared

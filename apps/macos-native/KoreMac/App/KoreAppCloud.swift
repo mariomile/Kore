@@ -8,10 +8,15 @@ import Security
 /// claims it as its own device, so it shows in Devices and can be removed
 /// alone. The owner key is read, never stored or sent anywhere else.
 enum KoreAppCloud {
-    struct Owner: Decodable, Sendable {
-        let url: String
-        let ownerKey: String
-        let vaultRoot: String
+    /// Kore's owner entry, field for field (`StoredKoreCloud` in app.ts).
+    /// `token` is the Cloudflare token, kept to update the Worker.
+    struct Owner: Codable, Sendable {
+        var url: String
+        var ownerKey: String
+        var accountId: String
+        var workerName: String
+        var vaultRoot: String
+        var token: String?
     }
 
     enum Problem: LocalizedError {
@@ -45,6 +50,20 @@ enum KoreAppCloud {
         Keychain.string(account).flatMap { try? JSONDecoder().decode(Owner.self, from: Data($0.utf8)) }
     }
 
+    /// Kept where Kore keeps it, so both apps see one Kore Cloud on this Mac.
+    static func save(_ owner: Owner) {
+        guard let data = try? JSONEncoder().encode(owner) else { return }
+        Keychain.setString(String(decoding: data, as: UTF8.self), account)
+    }
+
+    /// Forget the owner entry on this Mac (`forgetKoreCloud`): the Worker and its notes stay in Cloudflare.
+    static func forget() { Keychain.setString(nil, account) }
+
+    /// The address an agent adds as a custom connector.
+    static func connectorURL(_ owner: Owner) -> String {
+        owner.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/mcp"
+    }
+
     /// The same folder, however each app spelled it.
     static func sameRoot(_ a: String, _ b: URL) -> Bool {
         func folded(_ url: URL) -> String { url.standardizedFileURL.resolvingSymlinksInPath().path.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
@@ -55,21 +74,41 @@ enum KoreAppCloud {
     static func pairingLink(for vault: URL) async throws -> String {
         guard let owner = owner() else { throw Problem.none }
         guard sameRoot(owner.vaultRoot, vault) else { throw Problem.otherVault(owner.vaultRoot) }
-        guard let url = URL(string: owner.url + "/devices/pair") else { throw Problem.none }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(owner.ownerKey)", forHTTPHeaderField: "authorization")
-        request.setValue(CloudClient.clientName, forHTTPHeaderField: "x-kore-client")
-        request.timeoutInterval = 20
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        struct Answer: Decodable { let code: String }
-        guard status == 200, let code = try? JSONDecoder().decode(Answer.self, from: data).code else { throw Problem.refused(status) }
+        return try await pairing(owner).link
+    }
+
+    /// A single-use code for a new device, as the link its camera or a paste
+    /// opens (`kore://pair?url=…&code=…`), valid until `expires` (10 minutes).
+    static func pairing(_ owner: Owner) async throws -> (link: String, expires: Date?) {
+        let (data, status) = try await send("POST", "/devices/pair", owner)
+        struct Answer: Decodable { let code: String; let expiresAt: String? }
+        guard status == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw Problem.refused(status) }
         var link = URLComponents()
         link.scheme = "kore"
         link.host = "pair"
-        link.queryItems = [URLQueryItem(name: "url", value: owner.url), URLQueryItem(name: "code", value: code)]
+        link.queryItems = [URLQueryItem(name: "url", value: owner.url), URLQueryItem(name: "code", value: answer.code)]
         guard let made = link.string else { throw Problem.refused(status) }
-        return made
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let expires = answer.expiresAt.flatMap { iso.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        return (made, expires)
+    }
+
+    /// Takes another device off Kore Cloud (`DELETE /devices/<id>`, owner key):
+    /// its key stops working, its notes stay.
+    static func removeDevice(_ id: String, _ owner: Owner) async throws {
+        let escaped = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? id
+        let (_, status) = try await send("DELETE", "/devices/" + escaped, owner)
+        guard (200..<300).contains(status) else { throw Problem.refused(status) }
+    }
+
+    private static func send(_ method: String, _ path: String, _ owner: Owner) async throws -> (Data, Int) {
+        guard let url = URL(string: owner.url + path) else { throw Problem.none }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = method
+        request.setValue("Bearer \(owner.ownerKey)", forHTTPHeaderField: "authorization")
+        request.setValue(CloudClient.clientName, forHTTPHeaderField: "x-kore-client")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }

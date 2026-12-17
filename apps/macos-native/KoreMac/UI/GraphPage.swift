@@ -95,14 +95,19 @@ struct GraphPage: View {
     private func load() async {
         let notes = daily ? store.notes : store.undatedNotes
         let tags = store.noteTags, vault = store.vault, layout = store.daily
-        let built = await Task.detached(priority: .userInitiated) {
+        // The map, its paint (neighbours, label order) and the layout's start
+        // are all worked out off the main thread: on a 5,000-note vault they
+        // held the page's first frame.
+        let (built, builtPaint, start) = await Task.detached(priority: .userInitiated) {
             var built = GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
             for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
-            return built
+            let radii = built.incoming.map(GraphReadability.radius)
+            let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
+            return (built, GraphPaint(map: built), start)
         }.value
-        let radii = built.incoming.map(GraphReadability.radius)
-        let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
-        paint = GraphPaint(map: built)
+        var tinted = builtPaint
+        tinted.tint(built)
+        paint = tinted
         map = built
         hovered = nil
         view = GraphViewport()
@@ -262,9 +267,6 @@ struct GraphPaint {
         lowered = titles.map { $0.lowercased() }
         isDaily = map.nodes.map(\.isDaily)
         emphasis = map.nodes.map(\.emphasis)
-        colors = map.nodes.map { node in
-            node.tag.map { MacTokens.optionDot(OptionColor.hashed($0)) } ?? (node.isDaily ? MacTokens.textMuted : MacTokens.textSecondary)
-        }
         edges = map.edges
         neighbours = Array(repeating: [], count: map.nodes.count)
         for (a, b) in map.edges { neighbours[a].insert(b); neighbours[b].insert(a) }
@@ -272,6 +274,14 @@ struct GraphPaint {
         labelOrder = inbound.indices.sorted { inbound[$0] > inbound[$1] }
         always = Set(labelOrder.prefix(GraphReadability.alwaysLabeledHubs).filter { inbound[$0] > 0 })
         edgeAlpha = GraphReadability.edgeAlpha(map.edges.count)
+    }
+
+    /// The nodes' inks, on the main thread: tokens read the window's
+    /// accent and scheme, so the rest of the paint can be built off it.
+    @MainActor mutating func tint(_ map: GraphMap) {
+        colors = map.nodes.map { node in
+            node.tag.map { MacTokens.optionDot(OptionColor.hashed($0)) } ?? (node.isDaily ? MacTokens.textMuted : MacTokens.textSecondary)
+        }
     }
 
     private func isHub(_ i: Int) -> Bool { inbound[i] >= hubFrom }

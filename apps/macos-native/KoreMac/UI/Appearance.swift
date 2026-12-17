@@ -66,7 +66,11 @@ enum KoreTheme: String, CaseIterable, Identifiable {
 
 enum KoreAccent: String, CaseIterable, Identifiable {
     case indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
+    /// A colour picked by hand (Tauri's Custom): its inks are derived from it.
+    case custom
     var id: String { rawValue }
+    /// The sixteen hand-tuned accents.
+    static var presets: [KoreAccent] { allCases.filter { $0 != .custom } }
     var label: String { rawValue.capitalized }
 
     private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
@@ -78,6 +82,7 @@ enum KoreAccent: String, CaseIterable, Identifiable {
     func inks(dark: Bool) -> [MacTokens.Ink: NSColor]? {
         switch (self, dark) {
         case (.indigo, _): nil
+        case (.custom, _): MacAppearance.customInks(dark: dark)
         case (.violet, false): [.accent: Self.c(0x7C3AED), .accentFill: Self.c(0x7C3AED), .accentSoft: Self.c(0xEDE9FE), .accentSoftText: Self.c(0x6D28D9), .textOnAccent: Self.c(0xFFFFFF)]
         case (.violet, true): [.accent: Self.c(0x8B5CF6), .accentFill: Self.c(0x8B5CF6), .accentSoft: Self.c(0x4C1D95, 0.55), .accentSoftText: Self.c(0xDDD6FE), .textOnAccent: Self.c(0x0B0B0E)]
         case (.purple, false): [.accent: Self.c(0x9333EA), .accentFill: Self.c(0x9333EA), .accentSoft: Self.c(0xF3E8FF), .accentSoftText: Self.c(0x7E22CE), .textOnAccent: Self.c(0xFFFFFF)]
@@ -113,7 +118,7 @@ enum KoreAccent: String, CaseIterable, Identifiable {
 
     private static let table: [String: [MacTokens.Ink: NSColor]] = {
         var all: [String: [MacTokens.Ink: NSColor]] = [:]
-        for accent in allCases {
+        for accent in presets {
             for dark in [false, true] { if let inks = accent.inks(dark: dark) { all["\(accent.rawValue)\(dark)"] = inks } }
         }
         return all
@@ -121,7 +126,11 @@ enum KoreAccent: String, CaseIterable, Identifiable {
 
     /// The override for `ink`, built once (colours resolve on every draw).
     static func ink(_ ink: MacTokens.Ink, accent: KoreAccent, dark: Bool) -> NSColor? {
-        accent == .indigo ? nil : table["\(accent.rawValue)\(dark)"]?[ink]
+        switch accent {
+        case .indigo: nil
+        case .custom: MacAppearance.customInks(dark: dark)[ink]
+        default: table["\(accent.rawValue)\(dark)"]?[ink]
+        }
     }
 
     /// The swatch: the light accent.
@@ -150,6 +159,9 @@ enum MacAppearance {
     static let textSizeKey = "kore.mac.noteTextSize"
     static let fullWidthKey = "kore.mac.fullWidth"
     static let spellKey = "kore.mac.spellCheck"
+    /// The custom accent as `#rrggbb` (Tauri's customAccentColor).
+    nonisolated static let customAccentKey = "kore.mac.customAccent"
+    nonisolated static let customAccentDefault = "#4f46e5"
 
     /// Read on every colour resolve, so it is a plain static, not a lookup.
     /// The colour scheme's own inks, read on every colour resolve.
@@ -169,7 +181,28 @@ enum MacAppearance {
     /// After an accent change: every view draws again in place (MacInks).
     static func accentChanged() {
         accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        customCache = nil
         MacInks.shared.changed()
+    }
+
+    nonisolated(unsafe) private static var customCache: (light: [MacTokens.Ink: NSColor], dark: [MacTokens.Ink: NSColor])?
+
+    /// The custom accent's inks, derived once per pick (accent-color.ts
+    /// deriveAccentTokens): the colour itself, a translucent wash stronger in
+    /// dark, and a wash text darkened on light and lightened on dark.
+    nonisolated static func customInks(dark: Bool) -> [MacTokens.Ink: NSColor] {
+        if let customCache { return dark ? customCache.dark : customCache.light }
+        let hex = UserDefaults.standard.string(forKey: customAccentKey) ?? customAccentDefault
+        let base = AccentMix.color(hex) ?? AccentMix.color(customAccentDefault)!
+        func inks(_ dark: Bool) -> [MacTokens.Ink: NSColor] {
+            [.accent: base, .accentFill: base,
+             .accentSoft: base.withAlphaComponent(dark ? 0.28 : 0.16),
+             .accentSoftText: AccentMix.mix(base, toward: dark ? .white : .black, dark ? 0.55 : 0.3),
+             .textOnAccent: AccentMix.luminance(base) > 0.45 ? NSColor(srgbRed: 0x0B / 255, green: 0x0B / 255, blue: 0x0E / 255, alpha: 1) : .white]
+        }
+        let made = (light: inks(false), dark: inks(true))
+        customCache = made
+        return dark ? made.dark : made.light
     }
 
     /// After a size, width or writing change the open pages are built again
@@ -185,4 +218,32 @@ enum MacAppearance {
 
 extension Notification.Name {
     static let koreAppearanceChanged = Notification.Name("kore.mac.appearanceChanged")
+}
+
+/// sRGB arithmetic for the custom accent (accent-color.ts).
+enum AccentMix {
+    static func color(_ hex: String) -> NSColor? {
+        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
+    static func hex(_ color: NSColor) -> String {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func byte(_ v: CGFloat) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+    }
+
+    static func mix(_ color: NSColor, toward target: NSColor, _ amount: CGFloat) -> NSColor {
+        let a = color.usingColorSpace(.sRGB) ?? color, b = target.usingColorSpace(.sRGB) ?? target
+        func lerp(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * amount }
+        return NSColor(srgbRed: lerp(a.redComponent, b.redComponent), green: lerp(a.greenComponent, b.greenComponent), blue: lerp(a.blueComponent, b.blueComponent), alpha: 1)
+    }
+
+    /// Relative luminance (WCAG), to pick the text that sits on the accent.
+    static func luminance(_ color: NSColor) -> CGFloat {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func lin(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(c.redComponent) + 0.7152 * lin(c.greenComponent) + 0.0722 * lin(c.blueComponent)
+    }
 }

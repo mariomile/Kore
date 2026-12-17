@@ -244,6 +244,9 @@ final class MacSession {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                RemoteAccess.shared.attach(store.vault.root)
+                MacSemantic.update(store)
+                AssetOCR.watch(store.vault.root)
             }
         }
     }
@@ -302,6 +305,7 @@ final class MacSession {
         guard let store else { return }
         await store.load()
         await watcher?.reconcile(force: true)
+        MacSemantic.update(store)
     }
 
     func closeVault() {

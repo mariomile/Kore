@@ -178,7 +178,15 @@ struct QuickOpen: View {
         }
         Task {
             let found = await store.lookup(q)
-            if query.trimmingCharacters(in: .whitespaces) == q { results = Array(found.prefix(50)) }
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+            results = Array(found.prefix(50))
+            // Notes close in meaning join under the word matches, never repeating one.
+            guard q.count >= 3, SemanticPrefs.enabled else { return }
+            let paths = await SemanticIndex.shared.search(q, limit: 8)
+            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+            let shown = Set(results.map(\.path))
+            let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+            results += paths.filter { !shown.contains($0) }.compactMap { byPath[$0] }
         }
     }
 

@@ -73,7 +73,12 @@ final class MacLinkCompleter {
                 let long = TaskDates.iso.date(from: day.date).map { DatePrefs.mobileDayTitle($0) } ?? day.date
                 return .day(day.date, title: day.phrase ?? long, detail: day.phrase == nil ? nil : long)
             }
-            var rows = days + notes(q, in: store.notes).map { .note($0) }
+            let found = notes(q, in: store.notes)
+            var rows = days + found.map { .note($0) }
+            // Apple Contacts with no note of that name yet (Tauri's link menu).
+            rows += ContactSuggestions.matches(q).filter { contact in
+                !store.notes.contains { $0.displayTitle.caseInsensitiveCompare(contact.fullName) == .orderedSame }
+            }.map { .contact($0) }
             // No note by that name: one to make it, unless the words read as a date.
             if !q.isEmpty, days.isEmpty, !store.notes.contains(where: { $0.displayTitle.caseInsensitiveCompare(q) == .orderedSame }) {
                 rows.append(.create(q))
@@ -157,6 +162,16 @@ final class MacLinkCompleter {
             guard let made = try? vault.createLinkedNote(titled: title) else { NSSound.beep(); return }
             onCreated(made)
             written = Self.stem(made)
+        case .contact(let contact):
+            // Their person note, born with their email and phone as bullets.
+            guard let made = try? vault.createLinkedNote(titled: contact.fullName) else { NSSound.beep(); return }
+            let details = ContactSuggestions.details(contact)
+            if !details.isEmpty, let text = try? vault.read(made) {
+                let joined = text.isEmpty || text.hasSuffix("\n") ? text : text + "\n"
+                _ = try? vault.save(joined + (joined.isEmpty ? "" : "\n") + details + "\n", to: made, base: text)
+            }
+            onCreated(made)
+            written = Self.stem(made)
         }
         let replacement: String
         switch current.kind {
@@ -217,6 +232,8 @@ enum LinkRow: Equatable {
     /// A daily note: its day (`yyyy-MM-dd`), the phrase or long day, and the long day under a phrase.
     case day(String, title: String, detail: String?)
     case tag(String)
+    /// A person from Apple Contacts who has no note yet.
+    case contact(ContactSuggestions.Match)
 }
 
 @Observable
@@ -272,6 +289,11 @@ struct LinkList: View {
                 KoreIcon(name: "Hash", size: 16).foregroundStyle(lit ? MacTokens.accent : MacTokens.textSecondary)
                 Text(tag).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
+            case .contact(let contact):
+                KoreIcon(name: "User", size: 16).foregroundStyle(lit ? MacTokens.accent : MacTokens.textSecondary)
+                Text(contact.fullName).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                Text(contact.emails.first ?? contact.phones.first ?? "Contact").font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }
         }
         .padding(.horizontal, MacTokens.space2)

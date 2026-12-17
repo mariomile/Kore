@@ -79,10 +79,18 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
         group: Shared
+      # Apple Contacts in the [[ suggestions (Tauri's link menu).
+      - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
+        buildPhase: resources
+      # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
+      - path: ../desktop/src-tauri/skills
+        group: Shared
+        type: folder
         buildPhase: resources
       # The Kore Cloud Worker Settings > Sync uploads to Cloudflare, built by ci/bundle-worker.sh.
       - path: Worker
@@ -139,6 +147,7 @@ targets:
         # Handoff with the iPhone app (App/SystemServices.swift, Handoff).
         NSUserActivityTypes: [app.kore.note]
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
+        NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
             CFBundleURLSchemes: [korenativemac]

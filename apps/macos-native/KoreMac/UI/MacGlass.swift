@@ -11,6 +11,26 @@ enum MacGlass {
     static var on: Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
+/// Settings > Appearance > Glass intensity (Tauri's `data-glass-level`):
+/// how much of the desktop shows through Kore's veil over the material.
+/// Subtle keeps more of Kore's tone, Strong lets more of the glass through.
+enum GlassIntensity: String, CaseIterable, Identifiable {
+    case subtle, regular, strong
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    nonisolated static let key = "kore.mac.glassIntensity"
+
+    /// The veil's opacity over the blurred desktop. Dark keeps the ground a
+    /// step below the page card at every level (see WindowGround).
+    func veil(dark: Bool) -> Double {
+        switch self {
+        case .subtle: dark ? 0.92 : 0.6
+        case .regular: dark ? 0.86 : 0.42
+        case .strong: dark ? 0.76 : 0.26
+        }
+    }
+}
+
 extension View {
     /// Glass in `shape` when the glass look is on; else the view as it is.
     func koreGlass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = true) -> some View {
@@ -43,6 +63,7 @@ private struct KoreGlass<S: Shape>: ViewModifier {
 /// blurred behind the window under that same tone.
 struct WindowGround: View {
     @AppStorage(MacGlass.key) private var on = false
+    @AppStorage(GlassIntensity.key) private var intensity = GlassIntensity.regular.rawValue
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -52,7 +73,7 @@ struct WindowGround: View {
                 // The ground stays a step below the page card: in dark a
                 // light veil would lift the sidebar above the page and leave
                 // the card reading as a hole (Midnight's card is #0a0a0a).
-                MacTokens.surfaceApp.opacity(scheme == .dark ? 0.86 : 0.42)
+                MacTokens.surfaceApp.opacity((GlassIntensity(rawValue: intensity) ?? .regular).veil(dark: scheme == .dark))
             }
         } else {
             MacTokens.surfaceApp

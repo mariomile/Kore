@@ -106,6 +106,7 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        await settingsScroll()
         await actions()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
@@ -270,6 +271,36 @@ struct Bench {
         let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !($0.documentView is NSTextView) && !$0.isHiddenOrHasHiddenAncestor }
         guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
         await scrollPasses(scroll, metric: "listScrollFrame", step: 400, turn: false)
+    }
+
+    /// Settings scrolled on its longest pages, over the blurred window (Mario
+    /// 2026-12-17: "quando sono in settings e scrollo c'è un lag pazzesco"):
+    /// each step's time to the drawn frame, then where the main thread goes.
+    private mutating func settingsScroll() async {
+        session.showsSettings = true
+        for page in [SettingsSheet.Page.appearance, .agents, .sync] {
+            UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
+            try? await Task.sleep(for: .seconds(1.5))
+            let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !($0.documentView is NSTextView) && !$0.isHiddenOrHasHiddenAncestor }
+            guard let scroll = scrolls.last(where: { ($0.documentView?.frame.height ?? 0) > $0.contentView.bounds.height + 200 }) else {
+                print("[kore-bench] settings \(page.rawValue): no scroll found")
+                continue
+            }
+            await scrollPasses(scroll, metric: "settingsScrollFrame", step: 60, turn: true)
+            let sampler = Self.startSample(seconds: 3)
+            let clip = scroll.contentView
+            for step in 0..<60 {
+                let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+                let y = step % 20 < 10 ? clip.bounds.minY + 60 : clip.bounds.minY - 60
+                clip.scroll(to: NSPoint(x: 0, y: min(maxY, max(0, y))))
+                scroll.reflectScrolledClipView(clip)
+                await nextFrame()
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            Self.printMain(await Self.finish(sampler), label: "settings scroll \(page.rawValue)", minimum: 3)
+        }
+        session.showsSettings = false
+        try? await Task.sleep(for: .seconds(1))
     }
 
     /// The key actions Mario feels, each nine times: the time from asking to

@@ -8,6 +8,8 @@ extension MacSession {
     func snapshotIfAsked() async {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-KoreSnapshot"), i + 1 < args.count else { return }
+        // Every log line reaches CI even when the runner has to kill the app.
+        setvbuf(stdout, nil, _IOLBF, 0)
         let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let note = args.firstIndex(of: "-KoreSnapshotNote").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
@@ -123,6 +125,8 @@ extension MacSession {
                     }
                 }
             }
+            if mode == "light", let window { await propertyClickCheck(window: window, dir: dir) }
+            if let window { await previewsCheck(window: window, dir: dir, mode: mode) }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
@@ -374,6 +378,78 @@ extension MacSession {
         NSApp.appearance = nil
         await MotionDemo.runIfAsked(self, window: window)
         NSApp.terminate(nil)
+    }
+
+    /// A note shaped like a real vault's (a title heading, loose `tldr`,
+    /// `company`, `up`, `pinned`): a real click on its `tldr` value must give
+    /// the field the keyboard, and Return must write the typed words to the
+    /// file. Logs `property_edit ok` or what failed, and shoots the panel.
+    private func propertyClickCheck(window: NSWindow, dir: URL) async {
+        guard let store else { return }
+        let path = "Inbox/Property click.md"
+        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n# Property click\n\nThe body.\n"
+        try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
+        try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
+        store.noteChangedOnDisk(path)
+        go(.note(path))
+        try? await Task.sleep(for: .milliseconds(1500))
+        Self.capture(window, to: dir.appendingPathComponent("light-properties.png"))
+        guard let text = Self.textView(in: window.contentView) as? MacNoteTextView, let panel = text.titleAccessory else {
+            print("[kore-mac] property_edit fail no-panel"); return
+        }
+        guard let field = Self.fields(in: panel).first(where: { $0.stringValue == "Short summary" }) else {
+            print("[kore-mac] property_edit fail no-field fields=\(Self.fields(in: panel).map(\.stringValue)) panel=\(panel.frame) hidden=\(panel.isHidden)"); return
+        }
+        let spot = field.convert(NSPoint(x: min(24, field.bounds.width / 2), y: field.bounds.midY), to: nil)
+        let hit = window.contentView?.hitTest(window.contentView?.convert(spot, from: nil) ?? spot)
+        print("[kore-mac] property_hit \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        // Queued, not sent: a text field's mouseDown tracks the mouse until
+        // it pulls the mouseUp from the queue.
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: kind, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
+            print("[kore-mac] property_edit fail focus=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")"); return
+        }
+        editor.moveToEndOfDocument(nil)
+        editor.insertText(" edited", replacementRange: editor.selectedRange())
+        editor.insertNewline(nil)
+        try? await Task.sleep(for: .milliseconds(1200))
+        Self.capture(window, to: dir.appendingPathComponent("light-properties-edited.png"))
+        let saved = (try? store.vault.read(path)) ?? ""
+        print(saved.contains("tldr: Short summary edited") ? "[kore-mac] property_edit ok" : "[kore-mac] property_edit fail file=\(saved.prefix(120).debugDescription)")
+        window.makeFirstResponder(nil)
+    }
+
+    /// A pasted X post and a YouTube video with the snapshots Tauri saves,
+    /// one under a list item: both must draw as their Preview cards. Logs
+    /// `previews N` (the lines drawn as cards) and shoots the note.
+    private func previewsCheck(window: NSWindow, dir: URL, mode: String) async {
+        guard let store else { return }
+        let path = "Inbox/Previews.md"
+        let post = #"![](https://x.com/kore/status/1868000000000000000)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000000","createdAt":"2026-12-17T09:30:00.000Z","lang":"en","author":{"name":"Kore ✦","handle":"kore","avatar":"https://pbs.twimg.com/profile_images/none.jpg"},"body":[{"type":"text","text":"Notes that agents can read and write, in plain Markdown you own.\n\nNative on the Mac, at 120 Hz."}],"quote":{"id":"1867000000000000000","createdAt":"2026-12-16T18:00:00.000Z","author":{"name":"Ada","handle":"ada"},"body":[{"type":"text","text":"What would a memory vault for every agent look like?"}]}}}} -->"#
+        let video = #"![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"How Kore keeps every agent's memory","author_name":"Kore"}}} -->"#
+        let start = "# Previews\n\n- A post worth keeping\n  \(post)\n\n\(video)\n\nThe end.\n"
+        try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
+        try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
+        store.noteChangedOnDisk(path)
+        go(.note(path))
+        try? await Task.sleep(for: .milliseconds(2500))
+        var cards = 0
+        if let storage = Self.textView(in: window.contentView)?.textStorage {
+            storage.enumerateAttribute(.macPost, in: NSRange(location: 0, length: storage.length)) { value, _, _ in if value != nil { cards += 1 } }
+        }
+        print("[kore-mac] previews \(cards)")
+        Self.capture(window, to: dir.appendingPathComponent("\(mode)-previews.png"))
+    }
+
+    /// Every text field under `view`.
+    static func fields(in view: NSView) -> [NSTextField] {
+        (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap { fields(in: $0) }
     }
 
     static func textView(in view: NSView?) -> NSTextView? {

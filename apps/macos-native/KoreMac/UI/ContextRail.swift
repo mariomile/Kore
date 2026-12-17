@@ -70,7 +70,7 @@ private struct RailContent: View {
             }
         case .chat:
             ChatRail()
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base:
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .browser:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
     }
@@ -352,6 +352,7 @@ struct RailHeader: View {
     let icon: String
     let title: String
     let subtitle: String?
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         HStack(spacing: 10) {
@@ -377,6 +378,8 @@ struct RailHeader: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, MacTokens.space4)
+        // The panel's own toggle sits in this corner when the tabs are in the sidebar (pr-12).
+        .padding(.trailing, session.tabsInSidebar ? 48 - MacTokens.space4 : 0)
         .padding(.top, 14)
         .padding(.bottom, 6)
     }

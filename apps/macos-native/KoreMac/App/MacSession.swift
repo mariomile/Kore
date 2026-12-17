@@ -29,6 +29,8 @@ enum MacRoute: Hashable {
     case file(String)
     /// A read-only file from a coding agent's folder: its root id, its path.
     case library(String, String)
+    /// Kore's built-in browser, one session for the whole app.
+    case browser
 
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
@@ -51,6 +53,7 @@ enum MacRoute: Hashable {
         case .base: "open.base"
         case .file: "open.file"
         case .library: "open.library"
+        case .browser: "open.browser"
         }
     }
 
@@ -223,10 +226,15 @@ final class MacSession {
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
         Task {
-            await store.load()
+            // Sync starts on the list the vault closed with, as the iPhone's
+            // launch does: a pull never waits for the check of every file.
+            await store.showStored()
+            let checked = Task { await store.load() }
+            if !store.loaded { await checked.value }
+            resumeCloud()
+            await checked.value
             watcher.start()
             await watcher.reconcile()
-            resumeCloud()
             // Granola and Readwise, the shared runner; the Kore app writes
             // them itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
@@ -236,6 +244,9 @@ final class MacSession {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                RemoteAccess.shared.attach(store.vault.root)
+                MacSemantic.update(store)
+                AssetOCR.watch(store.vault.root)
             }
         }
     }
@@ -294,6 +305,7 @@ final class MacSession {
         guard let store else { return }
         await store.load()
         await watcher?.reconcile(force: true)
+        MacSemantic.update(store)
     }
 
     func closeVault() {
@@ -390,6 +402,7 @@ final class MacSession {
         case .base(let path, _): BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
+        case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         }
     }
 

@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.22'
-    CURRENT_PROJECT_VERSION: '202612171200'
+    MARKETING_VERSION: '0.2.24'
+    CURRENT_PROJECT_VERSION: '202612172130'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
 targets:
@@ -70,6 +70,7 @@ targets:
       - path: ../ios-native/KoreNative/UI/CodeHighlight.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
+      - path: ../ios-native/KoreNative/Vault/PostSnapshot.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
@@ -79,10 +80,18 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/Changelog.swift
         group: Shared
+      # Apple Contacts in the [[ suggestions (Tauri's link menu).
+      - path: ../ios-native/KoreNative/UI/ContactSuggestions.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
+        buildPhase: resources
+      # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
+      - path: ../desktop/src-tauri/skills
+        group: Shared
+        type: folder
         buildPhase: resources
       # The Kore Cloud Worker Settings > Sync uploads to Cloudflare, built by ci/bundle-worker.sh.
       - path: Worker
@@ -139,6 +148,7 @@ targets:
         # Handoff with the iPhone app (App/SystemServices.swift, Handoff).
         NSUserActivityTypes: [app.kore.note]
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
+        NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
             CFBundleURLSchemes: [korenativemac]

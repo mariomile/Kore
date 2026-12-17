@@ -5,6 +5,30 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.24 (2026-12-17)
+
+### New
+- Your own accent colour: pick any colour and Kore derives its hover, soft and text shades as Tauri does.
+- Glass intensity (subtle, regular, strong) when Liquid Glass is on.
+- Contacts in links: typing `[[` offers people from your Mac’s contacts, and picking one makes a person note with their email and phone (Settings, Connected apps, Calendar & contacts).
+- Connect Agents, Advanced: install Kore’s skills for Claude Code and other agents, turn on remote access through Tailscale Funnel with a setup prompt, a token and a key per agent (read-only, proposes changes, or reads and writes), and copy the vault’s GitHub repository for agents in the cloud.
+- Search by meaning in ⌘K, on this Mac with Apple’s own language model, with folders you can leave out.
+- Text in images and PDFs is read on this Mac and becomes searchable, for new files automatically or all at once with Backfill assets. Private notes are skipped.
+
+## 0.2.23 (2026-12-17)
+
+### New
+- A note's properties work as in Tauri and Notion: click any value to change it. Text wraps, dates open a calendar, select and status show coloured pills, links to notes show as note chips you can open, add or remove, and every field has its type's icon.
+- Empty fields fold behind "N empty", and "Add a property" asks a name and a type (on a typed note the field joins the type).
+- Sync matches Tauri: connect to Kore Cloud in one click when Kore already set it up on this Mac, or set it up from zero with a Cloudflare token. Add iPhone shows a QR code, other devices can be disconnected, and Settings shows Kore Cloud's space and the notes a paused deletion holds.
+- Pasted links and files get their cards in the vault, as Tauri files them, with the page's text when you want it (Settings, Writing).
+- Kore's built-in browser: links open inside Kore (Option-click opens them in your browser), with the search engine of your choice and a button to clip the page into today's note.
+- Your notes show at once on launch and sync starts on them right away.
+
+### Fixed
+- The sidebar's top and the right sidebar's toggle sit where Tauri has them.
+- No more red dot under the breadcrumb, and the caret never lands inside the hidden frontmatter.
+
 ## 0.2.22 (2026-12-17)
 
 ### New

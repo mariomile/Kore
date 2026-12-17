@@ -13,6 +13,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 card.url = url
                 return card
             }
+            if let post = string.attribute(.macPost, at: 0, effectiveRange: nil) as? MacPostEmbed {
+                let fragment = MacPostFragment(textElement: textElement, range: textElement.elementRange)
+                fragment.embed = post
+                return fragment
+            }
             var folded = false
             string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { folded = true; stop.pointee = true }
@@ -301,6 +306,19 @@ final class MacNoteTextView: NSTextView {
         _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
     }
 
+    /// The SwiftUI pieces laid over the text (header, properties, footer,
+    /// cards) take their own clicks first. TextKit 2 adds its fragment views
+    /// after them, above them in the subview order, and those would hand the
+    /// click to the text instead (a property field that never takes focus).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        let overlays = [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
+        for view in overlays where !view.isHidden && view.frame.contains(local) {
+            if let hit = view.hitTest(local) { return hit }
+        }
+        return super.hitTest(point)
+    }
+
     // MARK: Collection embeds
 
     /// Makes the card a collection fence stands for; `edit` shows the fence as typed.
@@ -541,7 +559,11 @@ final class MacNoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
-        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) { NSWorkspace.shared.open(u); return }
+        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) {
+            let flip = event.modifierFlags.contains(.option)
+            if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
+            return
+        }
         super.mouseDown(with: event)
     }
 
@@ -586,9 +608,14 @@ final class MacNoteTextView: NSTextView {
 
     // MARK: Paste
 
-    /// Saves a pasted picture's bytes into the vault's attachments (data,
-    /// file extension); its vault path, or nil when the write failed.
-    var saveAsset: ((Data, String) -> String?)?
+    /// Saves a pasted file's bytes into the vault's attachments (data, file
+    /// name, whether the name is the file's own or only `image.png` for a
+    /// copied picture) and files its card when that kind is collected
+    /// (PastedResources); its vault path, or nil when the write failed.
+    var saveFile: ((Data, String, Bool) -> String?)?
+
+    /// A web address pasted into the note, for its Links card.
+    var onPastedLink: ((String) -> Void)?
 
     /// Pictures and web copies paste too, not only plain text.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
@@ -625,17 +652,27 @@ final class MacNoteTextView: NSTextView {
         undoableTyping = nil
         let selection = selectedRange()
         let text = storage.string as NSString
-        if let (data, ext) = Self.picture(on: board) {
-            guard let path = saveAsset?(data, ext) else { NSSound.beep(); return true }
+        let files = Self.files(on: board)
+        if !files.isEmpty {
+            // A picture shows; any other file is a link to it, as Kore's editor writes a pasted file.
+            var links: [String] = []
+            for pasted in files {
+                guard let path = saveFile?(pasted.data, pasted.name, pasted.ownName) else { continue }
+                let destination = path.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+                let label = PastedResources.wikiLinkSafe(pasted.name).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+                links.append(PastedResources.Kind.of(file: pasted.name) == .image ? "![](\(destination))" : "[\(label)](\(destination))")
+            }
+            guard !links.isEmpty else { NSSound.beep(); return true }
             let before = selection.location > 0 ? text.character(at: selection.location - 1) : 10
             let after = NSMaxRange(selection) < text.length ? text.character(at: NSMaxRange(selection)) : 10
-            let embed = (before == 10 ? "" : "\n") + "![](\(path.replacingOccurrences(of: " ", with: "%20")))" + (after == 10 ? "" : "\n")
+            let embed = (before == 10 ? "" : "\n") + links.joined(separator: "\n") + (after == 10 ? "" : "\n")
             type(embed, in: selection, caret: selection.location + (embed as NSString).length)
             return true
         }
         let plain = board.string(forType: .string)
         let address = plain?.trimmingCharacters(in: .whitespacesAndNewlines)
         let isAddress = address?.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        if isAddress, let address { onPastedLink?(address) }
         if isAddress, let address {
             if selection.length == 0 {
                 let line = text.paragraphRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
@@ -677,20 +714,36 @@ final class MacNoteTextView: NSTextView {
         return true
     }
 
-    /// A picture on the pasteboard: its bytes and file extension. A file
-    /// copied in Finder counts only when it is an image (not its icon).
-    private static func picture(on board: NSPasteboard) -> (Data, String)? {
-        if let url = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first {
-            guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
-                  let data = try? Data(contentsOf: url) else { return nil }
-            return (data, url.pathExtension.lowercased())
+    /// The files on a pasteboard: those copied or dragged from Finder (any
+    /// kind, not their icons) under their own names, or a copied picture as
+    /// `image.png`.
+    private static func files(on board: NSPasteboard) -> [(data: Data, name: String, ownName: Bool)] {
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            return urls.compactMap { url in
+                guard !url.hasDirectoryPath, let data = try? Data(contentsOf: url) else { return nil }
+                return (data, url.lastPathComponent, true)
+            }
         }
         // Text with a picture beside it (a web copy) is text.
-        guard board.string(forType: .string) == nil else { return nil }
-        if let png = board.data(forType: .png) { return (png, "png") }
+        guard board.string(forType: .string) == nil else { return [] }
+        if let png = board.data(forType: .png) { return [(png, "image.png", false)] }
         if let tiff = board.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]) { return (png, "png") }
-        return nil
+           let png = rep.representation(using: .png, properties: [:]) { return [(png, "image.png", false)] }
+        return []
+    }
+
+    /// Files dropped from Finder land where they are dropped, saved and
+    /// linked as a paste of them is; text drags stay AppKit's.
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let board = sender.draggingPasteboard
+        guard sender.draggingSource as? NSTextView !== self, isEditable,
+              board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {
+            return super.performDragOperation(sender)
+        }
+        let spot = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        setSelectedRange(NSRange(location: min(spot, (string as NSString).length), length: 0))
+        window?.makeFirstResponder(self)
+        return pasteAsKore(board)
     }
 
     /// A typed space or tab runs Meowdown's typing rules (substitutions,

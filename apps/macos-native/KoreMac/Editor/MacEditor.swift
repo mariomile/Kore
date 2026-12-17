@@ -45,7 +45,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
-        text.saveAsset = { [vault] data, ext in try? vault.saveAsset(data, extension: ext) }
+        text.saveFile = { [vault, weak session, weak text] data, name, ownName in
+            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return nil }
+            return PastedResources.save(data, named: name, from: origin, in: vault) { data, name in
+                ownName ? try vault.keepAsset(data, named: name) : try vault.saveAsset(data, extension: (name as NSString).pathExtension)
+            }
+        }
+        text.onPastedLink = { [vault, weak session, weak text] address in
+            guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
+            PastedResources.collect(link: address, from: origin, in: vault)
+        }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }
@@ -238,6 +247,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
+    private var pictureWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
@@ -280,7 +290,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A link card's title arrived: lay out again the lines that show it.
         previewWatch = NotificationCenter.default.addObserver(forName: LinkPreviews.changed, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayout(.macCard) { ($0 as? String) == url } }
+            MainActor.assumeIsolated {
+                self?.relayout(.macCard) { ($0 as? String) == url }
+                // A Preview with no saved snapshot draws once its post or video is known.
+                if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
+            }
+        }
+        // A Preview's face, photo or poster arrived: its lines draw again.
+        pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
+            guard let source = note.object as? String else { return }
+            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
         }
     }
 
@@ -301,6 +320,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
+        if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
@@ -447,7 +467,24 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        stepAroundId(from: old, to: clampToZoom(new))
+        stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+    }
+
+    /// The caret never lands in the frontmatter: Kore shows it only as the
+    /// properties above the text, never as raw YAML (Tauri hides it whole).
+    private func pastFrontmatter(_ range: NSRange) -> NSRange {
+        guard let fm = styler.frontmatter, range.location < NSMaxRange(fm) else { return range }
+        let end = max(NSMaxRange(range), NSMaxRange(fm))
+        return NSRange(location: NSMaxRange(fm), length: end - NSMaxRange(fm))
+    }
+
+    /// No spelling marks on text Kore hides (the frontmatter, a link's
+    /// brackets, a hidden `^id`): they drew as red dots under nothing.
+    func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
+        guard value != 0, let storage = textView.textStorage, NSMaxRange(range) <= storage.length, range.length > 0 else { return value }
+        if let fm = styler.frontmatter, NSIntersectionRange(fm, range).length > 0 { return 0 }
+        let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+        return (font?.pointSize ?? 12) < 1 ? 0 : value
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {

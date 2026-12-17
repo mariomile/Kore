@@ -54,6 +54,8 @@
   "apps/desktop/src/styles/index.css": 10,
   "apps/extension/entrypoints/capture-content.content.ts": 3,
   "apps/extension/README.md": 2,
+  "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,
+  "apps/macos-native/KoreMac/Settings/AgentSkills.swift": 1,
   "CLAUDE.md": 4,
   "crates/embed/src/lib.rs": 1,
   "crates/graph-paths/src/lib.rs": 1,

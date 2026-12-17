@@ -5,8 +5,8 @@ import SwiftUI
 /// The window lays out for the new state once, at the click: the page is
 /// never resized again while the column travels. What moves afterwards is
 /// drawn from each column's progress, 0 closed to 1 open, on its spring:
-/// the page card's edges, the page inside it (kept centred in the card, so a
-/// centred note reads exactly as a live resize would), the tab strip, and
+/// the page card's edges, the page inside it (placed as a live resize would
+/// place it, see `GlidePage`), the tab strip, and
 /// the column itself, which comes out of the window's edge. Only position,
 /// clip and opacity change per frame, so the motion holds 120 Hz whatever
 /// the page costs to lay out, and a second click mid-flight turns the

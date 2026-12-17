@@ -119,36 +119,34 @@ struct SettingsSheet: View {
         // the parts that colour it), so the scroll and the card itself stay.
         HStack(spacing: 0) {
             navigator.id(look)
-            VStack(spacing: 0) {
-                // The page's title once, on a bar that stays put while the page
-                // scrolls under it, the close button at its end.
-                HStack(spacing: MacTokens.space3) {
-                    Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
-                    Spacer(minLength: 0)
-                    StripButton(icon: "Close", help: "Close  esc") { close() }
+            // The page scrolls under its title bar, which softens what passes
+            // beneath it (Tahoe's soft scroll edge): the title once, in the
+            // page's own column, the close button at the bar's end.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+                        .frame(maxWidth: 576, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, MacTokens.space6)
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .environment(\.settingsPageTitle, page.title)
+                        .id("\(page.rawValue)#\(look)")
                 }
-                .padding(.leading, MacTokens.pageGutter + MacTokens.space4)
-                .padding(.trailing, MacTokens.space3)
-                .frame(height: 52)
-                .id(look)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
-                            .frame(maxWidth: 576, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, MacTokens.space6)
-                        VStack(alignment: .leading, spacing: 0) { content }
-                            .environment(\.settingsPageTitle, page.title)
-                            .id("\(page.rawValue)#\(look)")
-                    }
-                    .frame(maxWidth: 672, alignment: .leading)
-                    .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
-                    .padding(.top, MacTokens.space1)
-                    .padding(.bottom, MacTokens.pageGutter)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.automatic)
+                .padding(.top, MacTokens.space1)
+                .padding(.bottom, MacTokens.pageGutter)
+                .modifier(PageColumn())
             }
+            .scrollIndicators(.automatic)
+            .safeAreaBar(edge: .top, spacing: 0) {
+                Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    .modifier(PageColumn())
+                    .frame(height: 52)
+                    .overlay(alignment: .trailing) {
+                        StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)
+                    }
+                    .id(look)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .background { MacTokens.surface.id(look) }
         }
         .background { MacTokens.surfaceApp.id(look) }
@@ -161,6 +159,17 @@ struct SettingsSheet: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(MacTokens.surfaceApp)
                 .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
+        }
+    }
+
+    /// The page's reading column, centred in the pane (Tauri's mx-auto
+    /// max-w-3xl px-12): the title and everything under it share one edge.
+    private struct PageColumn: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
+                .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
+                .frame(maxWidth: .infinity)
         }
     }
 

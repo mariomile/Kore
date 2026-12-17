@@ -176,6 +176,8 @@ private struct KoreCloudSection: View {
     @State private var joining = false
     @State private var problem: String?
     @State private var devices: CloudDevices?
+    /// Kore (Tauri) keeps a Kore Cloud on this Mac (attributes only: no prompt).
+    @State private var koreHasCloud = KoreAppCloud.available
 
     var body: some View {
         SettingsSection("Kore Cloud") {
@@ -197,14 +199,23 @@ private struct KoreCloudSection: View {
                     }
                 }
             } else {
-                SettingsField("Connect this Mac", "Paste the pairing link from Kore: Settings, Sync, Add iPhone, Copy link. It syncs this vault within seconds of every change.") {
+                if koreHasCloud {
+                    // Kore set Kore Cloud up on this Mac: join it in one click.
+                    SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore set up on this Mac, as a device of its own. macOS asks once whether Kore Native may read Kore’s key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
+                        SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", icon: "Cloud", kind: .primary, disabled: joining) { joinKore() }
+                    }
+                }
+                SettingsField(koreHasCloud ? "Or use a pairing link" : "Connect this Mac",
+                              koreHasCloud ? "From another Kore: Settings, Sync, Add device, Copy link."
+                                           : "Set up Kore Cloud in Kore (Settings, Sync) and connect here in one click, or paste a pairing link from any Kore: Settings, Sync, Add device, Copy link.") {
                     HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "kore://pair?…", text: $link, mono: true, width: 320)
-                        SettingsButton(title: joining ? "Connecting…" : "Connect", kind: .primary, disabled: joining || link.isEmpty) { join() }
+                        SettingsButton(title: joining && !link.isEmpty ? "Connecting…" : "Connect", kind: koreHasCloud ? .plain : .primary, disabled: joining || link.isEmpty) { join() }
                     }
-                    if let problem {
-                        Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-                    }
+                }
+                if let problem {
+                    Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -215,11 +226,7 @@ private struct KoreCloudSection: View {
     }
 
     private func join() {
-        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
-        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
-            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
-            return
-        }
+        guard allowed() else { return }
         joining = true
         problem = nil
         Task {
@@ -232,6 +239,34 @@ private struct KoreCloudSection: View {
             }
             joining = false
         }
+    }
+
+    /// Kore's own Kore Cloud: a pairing code from its Worker, claimed here.
+    private func joinKore() {
+        guard allowed(), let root = session.store?.vault.root else { return }
+        joining = true
+        problem = nil
+        Task {
+            do {
+                let made = try await KoreAppCloud.pairingLink(for: root)
+                try await cloud.connect(link: made)
+                session.resumeCloud()
+            } catch let failure as KoreAppCloud.Problem {
+                problem = failure.errorDescription
+            } catch {
+                problem = "Kore Cloud did not answer. Check the connection and try again."
+            }
+            joining = false
+        }
+    }
+
+    /// Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+    private func allowed() -> Bool {
+        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
+            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
+            return false
+        }
+        return true
     }
 }
 

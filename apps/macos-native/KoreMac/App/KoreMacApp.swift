@@ -146,7 +146,7 @@ struct NoteWindow: View {
                 .environment(store)
                 .frame(minWidth: 480, minHeight: 360)
                 .background(MacTokens.surface)
-                .navigationTitle(store.notes.first { $0.path == path }?.displayTitle ?? (path as NSString).lastPathComponent)
+                .navigationTitle(store.note(at: path)?.displayTitle ?? (path as NSString).lastPathComponent)
         } else {
             EmptyState(icon: "Note", title: "No note", detail: "Open a vault first.")
         }

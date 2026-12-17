@@ -426,7 +426,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
         case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
-            guard case .note(let path) = session.route, let note = store.notes.first(where: { $0.path == path }) else { return }
+            guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
             case .copyLink:
                 NSPasteboard.general.clearContents()

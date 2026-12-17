@@ -15,7 +15,7 @@ struct AskSubject {
     let subtitle: String?
 
     static func note(_ path: String, store: VaultStore) -> AskSubject? {
-        guard let note = store.notes.first(where: { $0.path == path }) else { return nil }
+        guard let note = store.note(at: path) else { return nil }
         return AskSubject(noun: "note", key: "note:" + path, focus: [note], instructions: "",
                           subtitle: "Focused on " + note.displayTitle)
     }
@@ -23,7 +23,7 @@ struct AskSubject {
     static func day(_ day: Date, store: VaultStore) -> AskSubject {
         let path = store.daily.path(for: day)
         let name = day.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
-        let note = store.notes.first { $0.path == path }
+        let note = store.note(at: path)
         return AskSubject(
             noun: "day", key: "day:" + path, focus: note.map { [$0] } ?? [],
             instructions: note == nil

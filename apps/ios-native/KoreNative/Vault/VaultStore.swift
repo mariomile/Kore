@@ -7,7 +7,19 @@ import WidgetKit
 @MainActor
 @Observable
 final class VaultStore {
-    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; notesVersion &+= 1 } }
+    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; byPath = nil; notesVersion &+= 1 } }
+    /// Each note's index in `notes` by path, built on first ask after a change.
+    @ObservationIgnored private var byPath: [String: Int]?
+
+    /// The listed note at `path`, without a scan of the whole list: views
+    /// ask it in every draw (a tab's title, the open note's rail).
+    func note(at path: String) -> NoteSummary? {
+        // Read through the observed list, so the caller redraws when it changes.
+        let notes = self.notes
+        let index = byPath ?? Dictionary(notes.enumerated().map { ($1.path, $0) }, uniquingKeysWith: { first, _ in first })
+        byPath = index
+        return index[path].map { notes[$0] }
+    }
     /// Bumped on every change to `notes`: lists derived from it (a sorted,
     /// filtered page) key their cache on this instead of redoing the work
     /// on every draw.

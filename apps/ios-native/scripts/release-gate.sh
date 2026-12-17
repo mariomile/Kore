@@ -77,4 +77,6 @@ cp -Rp "$here/build-perf/Build/Products/Release-iphonesimulator/Kore Native.app"
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"
+# What a quick gate leans on for the next 24 hours (scripts/quick-gate.sh).
+echo "$(git rev-parse HEAD) $(date +%s)" > "$here/build-gate.full"
 echo "gate: green. Shots in $work/shots"

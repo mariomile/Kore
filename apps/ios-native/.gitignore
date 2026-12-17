@@ -4,3 +4,5 @@ DerivedData/
 build-device/
 build-*/
 build-gate.stamp
+build-quick.stamp
+build-gate.full

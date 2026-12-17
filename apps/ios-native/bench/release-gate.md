@@ -8,6 +8,16 @@ apps/ios-native/scripts/release-gate.sh
 
 Commit first, then run the gate, then upload. The gate uses the agreed simulator, one test at a time, and shuts it down at the end.
 
+## Quick gate between full passes
+
+From 0.3.27 (Mario, 2026-12-17, card "Carico le build Native con il controllo rapido, e quello completo una volta al giorno?": "Sì, controllo rapido"), a batch of fixes ships after the quick gate instead of the full one:
+
+```bash
+apps/ios-native/scripts/quick-gate.sh
+```
+
+It runs in about 15 minutes: tokens and the design-system ratchet, the sync and save suites, the editor keys, the tests of every file changed since the last full pass (`Foo.swift` brings `FooTests`), then Daily, the caret in a long note and long property values in light and dark. A pass writes `build-quick.stamp`. `testflight.sh` uploads on a full pass of this exact code, or on a quick pass of it when `build-gate.full` (written by every full pass) names a commit this one grows from, less than 24 hours old. The full gate (Settings reach, every suite, perf budgets) runs once a day.
+
 ## What it checks
 
 | # | Check | Where | Fails when |

@@ -63,7 +63,7 @@ private struct RailContent: View {
         case .folder(let folder):
             FolderRail(folder: folder)
         case .allNotes, .type, .tag:
-            if let path = session.previewPath, let note = store.notes.first(where: { $0.path == path }) {
+            if let path = session.previewPath, let note = store.note(at: path) {
                 NotePreview(note: note).id(path)
             } else {
                 RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
@@ -84,7 +84,7 @@ private struct NoteRail: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        let note = store.notes.first { $0.path == path }
+        let note = store.note(at: path)
         let text = session.livePath == path ? session.liveText : ""
         ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
@@ -194,10 +194,10 @@ private struct DayRail: View {
     /// rail's rebuild after a page change is two short turns, not one long.
     @State private var below = false
 
-    /// The day's note: its path worked out once, not once per note checked.
+    /// The day's note, found by its path.
     static func dailyNote(for day: Date, in store: VaultStore) -> NoteSummary? {
         let path = store.daily.path(for: day)
-        return store.notes.first { $0.path == path }
+        return store.note(at: path)
     }
 
     var body: some View {

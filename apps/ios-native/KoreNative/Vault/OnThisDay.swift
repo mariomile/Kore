@@ -68,7 +68,19 @@ extension Vault {
 }
 
 extension VaultStore {
+    /// Worked out off the main thread: it reads up to fifty earlier dailies
+    /// and their opening lines from disk, and goes through every note's
+    /// created days, each time a daily's rail is built.
     func onThisDay(_ date: Date, yearLimit: Int = 10) async -> OnThisDay {
+        let created = await CreatedDays.shared.days(in: self)
+        let notes = self.notes, daily = self.daily, vault = self.vault
+        return await Task.detached(priority: .userInitiated) {
+            Self.onThisDay(date, yearLimit: yearLimit, notes: notes, created: created, daily: daily, vault: vault)
+        }.value
+    }
+
+    nonisolated private static func onThisDay(_ date: Date, yearLimit: Int, notes: [NoteSummary], created: [String: [String]],
+                                              daily: DailyLayout, vault: Vault) -> OnThisDay {
         let calendar = Calendar.current
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = c.year, let month = c.month, let day = c.day else { return OnThisDay() }
@@ -77,10 +89,12 @@ extension VaultStore {
         let byPath = Dictionary(notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         var result = OnThisDay()
         var years: [Int: (daily: NoteSummary?, made: [NoteSummary])] = [:]
-        for (path, days) in await CreatedDays.shared.days(in: self) {
+        // The templates folder, read once (core: kind = 'note' leaves templates out).
+        let templates = NoteTemplates.Layout.load(root: vault.root).folder + "/"
+        for (path, days) in created {
             guard let made = days.filter({ $0.hasSuffix(monthDay) && $0 <= iso }).min() else { continue }
-            // Notes only: not a daily, not a template (core: kind = 'note').
-            guard let note = byPath[path], daily.date(of: path) == nil, !NoteTemplates.isTemplate(path, in: vault) else { continue }
+            // Notes only: not a daily, not a template.
+            guard let note = byPath[path], daily.date(of: path) == nil, !path.hasPrefix(templates) else { continue }
             if made == iso { result.made.append(note) } else { years[Int(made.prefix(4)) ?? 0, default: (nil, [])].made.append(note) }
         }
         for back in 1...50 {

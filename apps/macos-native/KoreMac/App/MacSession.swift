@@ -376,7 +376,7 @@ final class MacSession {
         case .tasks: "Tasks"
         case .graph: "Graph"
         case .chat: chat.current.title
-        case .note(let path): store?.notes.first(where: { $0.path == path })?.displayTitle
+        case .note(let path): store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         case .folder(let folder): (folder as NSString).lastPathComponent
         case .type(let key): store?.type(key)?.name ?? key

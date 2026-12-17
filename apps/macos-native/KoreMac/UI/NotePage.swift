@@ -75,7 +75,7 @@ struct NotePage: View {
     }
 
     private var summary: NoteSummary {
-        store.notes.first { $0.path == path }
+        store.note(at: path)
             ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
     }
 

@@ -38,6 +38,17 @@ enum MotionDemo {
         let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
         await pause(1)
 
+        // The side columns glide with the page; a second toggle mid-flight
+        // turns the spring around. Then Settings out of its button and back.
+        if let note { session.go(.note(note)); await pause(1) }
+        for _ in 0..<2 { session.showsSidebar.toggle(); await pause(0.9) }
+        for _ in 0..<2 { session.toggleRail(); await pause(0.9) }
+        session.showsSidebar = false; await pause(0.15); session.showsSidebar = true; await pause(0.9)
+        session.showsSettings = true; await pause(1.2)
+        session.showsSettings = false; await pause(0.8)
+        session.go(.today)
+        await pause(0.6)
+
         // The sidebar's nav row: the selected disc glides button to button.
         for route in [MacRoute.allNotes, .tasks, .chat, .graph, .today] {
             session.go(route)

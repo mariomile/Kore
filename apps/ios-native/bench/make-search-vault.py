@@ -26,9 +26,9 @@ def write(path, text, age_days=0):
 
 write("Projects/Kore/Kore.md", f"---\nstatus: active\n---\n# Kore\n\nThe notes app. #product\n\n- [ ] Draft the Kore brief\n- [ ] Pick the launch date [[{d(3)}]] @09:30\n")
 write("Projects/Kore/Roadmap.md", "---\nstatus: reading\ntags:\n  - work/deep\n---\n# Roadmap\n\nThe plan for the next quarter. #planning\n\n- [ ] Review the roadmap with Ada\n")
-write("Knowledge/Deep work.md", "---\nstatus: reading\nrating: 5\n---\n# Deep work\n\nFocus without distraction. #work/deep #reading\n")
-write("Knowledge/Draft ideas.md", "# Draft ideas\n\nRough thoughts about the next quarter. #work #draft\n")
-write("Knowledge/Old idea.md", "# Old idea\n\nA thought from last month. #work\n", age_days=40)
+write("Knowledge/Deep work.md", "---\nstatus: reading\nrating: 5\ntags:\n  - work/deep\n  - reading\n---\n# Deep work\n\nFocus without distraction.\n")
+write("Knowledge/Draft ideas.md", "---\ntags:\n  - work\n  - draft\n---\n# Draft ideas\n\nRough thoughts about the next quarter.\n")
+write("Knowledge/Old idea.md", "---\ntags:\n  - work\n---\n# Old idea\n\nA thought from last month.\n", age_days=40)
 write("Pinned thing.md", "---\npinned: true\n---\n# Pinned thing\n\nAlways on top. #reading\n")
 
 with open(os.path.join(V, f"daily/{today.isoformat()}.md"), "a") as f:

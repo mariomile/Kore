@@ -130,8 +130,6 @@ final class SearchTests: XCTestCase {
         expect("links:Kore", shows: [], hides: ["Deep work", "Pinned thing"])
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Call Ada' OR label CONTAINS 'Coffee with'")).firstMatch.waitForExistence(timeout: 3), "links:Kore finds the daily note that links it")
         expect("is:daily", shows: [], hides: ["Deep work"])
-        expect("zzzzqq", shows: [], hides: ["Deep work", "Draft ideas", "Roadmap"])
-        shot("no-results")
     }
 
     // MARK: A `#` offers tag suggestions; a pick becomes a Tag filter

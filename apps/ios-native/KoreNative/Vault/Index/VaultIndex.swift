@@ -192,8 +192,9 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     private func list(into db: SQLite, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
-        // Until a first listing is done there is nothing to wait for.
-        let isFirst = try db.rows("SELECT 1 FROM meta", [], { _ in }).isEmpty
+        // Until a first listing is done there is nothing to wait for. Only a
+        // listing that ran to its end counts: one killed half way is first again.
+        let isFirst = try db.rows("SELECT 1 FROM meta WHERE key = 'listed'", [], { _ in }).isEmpty
         state.withLockUnchecked { $0.isReading = isFirst }
         defer { state.withLockUnchecked { $0.isReading = false } }
         guard let (notes, descriptions) = listing() else { throw Unreadable() }
@@ -240,6 +241,7 @@ final class VaultIndex: @unchecked Sendable {
         // Only a first listing is "Preparing notes": a re-read (an update
         // changed how notes read, iCloud touched files) keeps the list it has.
         try read(changed, into: db, layout: layout, of: notes.count, fromEmpty: isFirst, progress: progress)
+        if isFirst { try db.run("INSERT OR REPLACE INTO meta VALUES ('listed', '1')") }
         if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
     }
 

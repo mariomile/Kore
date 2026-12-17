@@ -21,16 +21,22 @@ final class FakeWorker: @unchecked Sendable {
     private var _failing = false
     /// Every sync call answers 500, as a Kore Cloud in trouble.
     var failing: Bool { get { lock.withLock { _failing } } set { lock.withLock { _failing = newValue } } }
-    /// The notes a first pull brings down.
-    let notes: [String: String]
+    /// Every write Kore Cloud holds, in order: its place is the change's seq.
+    private var log: [(path: String, source: String, version: Int)]
 
+    /// `notes` are what a first pull brings down.
     init(selfRevoke: Bool, notes: [String: String] = ["Welcome from the Mac.md": "# Welcome\n\nWritten on the Mac.\n"]) throws {
         self.selfRevoke = selfRevoke
-        self.notes = notes
+        log = notes.keys.sorted().map { (path: $0, source: notes[$0] ?? "", version: 1) }
         listener = try NWListener(using: .tcp, on: .any)
     }
 
     var devices: [Device] { lock.withLock { _devices } }
+
+    /// Another device's write, for the next pull to bring down.
+    func put(_ path: String, _ source: String) {
+        lock.withLock { log.append((path: path, source: source, version: log.filter { $0.path == path }.count + 1)) }
+    }
 
     /// Starts listening on 127.0.0.1; answers the Worker's base URL.
     func start() async throws -> String {
@@ -122,8 +128,8 @@ final class FakeWorker: @unchecked Sendable {
             return (200, json(["devices": list, "storage": NSNull(), "files": NSNull()]))
         case ("GET", "/sync/changes"):
             let since = Int(request.path.components(separatedBy: "since=").last?.split(separator: "&").first ?? "0") ?? 0
-            let rows = notes.keys.sorted().enumerated().map { ($0.offset + 1, $0.element) }.filter { $0.0 > since }
-            let changes = rows.map { ["path": $0.1, "source": notes[$0.1]!, "version": 1, "seq": $0.0] as [String: Any] }
+            let rows = lock.withLock { log }.enumerated().map { ($0.offset + 1, $0.element) }.filter { $0.0 > since }
+            let changes = rows.map { ["path": $0.1.path, "source": $0.1.source, "version": $0.1.version, "seq": $0.0] as [String: Any] }
             return (200, json(["changes": changes, "cursor": rows.last?.0 ?? since, "more": false]))
         case ("POST", "/sync/push"):
             let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]

@@ -44,6 +44,8 @@ struct KoreNativeApp: App {
     /// The tabs not on screen are built once the notes are loaded, so the
     /// first frame draws only the one you see.
     @State private var otherTabsBuilt = false
+    /// The vault whose launch passes ran: the foreground runs them again only after that.
+    @State private var launchedGeneration: Int?
     /// Bumped by New, Daily: brings the Daily tab back to today.
     @State private var toToday = 0
     /// The calendar day the app was last in front on (wake to today).
@@ -245,10 +247,13 @@ struct KoreNativeApp: App {
                     guard session.phase == .ready else { return }
                     // Sync starts on the list the vault closed with: a pull
                     // never waits for the check of every file behind it.
+                    let store = store
                     await store.showStored()
                     async let checked: Void = store.load()
                     if !store.loaded { await checked }
+                    guard !Task.isCancelled else { return }
                     otherTabsBuilt = true
+                    launchedGeneration = session.generation
                     store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
@@ -369,7 +374,7 @@ struct KoreNativeApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
                 if phase == .background { lastSeenDay = Calendar.current.startOfDay(for: .now) }
-                guard store.loaded else { return }
+                guard launchedGeneration == session.generation else { return }
                 if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }
                 if phase == .active {
                     cloud.resume()

@@ -68,10 +68,10 @@ struct Vault: Sendable {
     }
 
     /// The notes an earlier listing stored, at once and without waiting for
-    /// the folder: nil before a first listing (or when none can be read), so
+    /// the folder: nil until a first listing ran to its end (or when none can be read), so
     /// a launch shows the list it closed with while the check runs.
     func storedNotes() -> [NoteSummary]? {
-        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'stamp'", [], { _ in }).isEmpty else { return nil }
+        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'listed'", [], { _ in }).isEmpty else { return nil }
         let notes = index.rowsNow("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) })
         guard !notes.isEmpty else { return nil }
         var aliases: [String: [String]] = [:]

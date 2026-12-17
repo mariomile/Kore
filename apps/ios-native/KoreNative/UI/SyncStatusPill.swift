@@ -13,10 +13,13 @@ struct SyncStatusPill: View {
     /// A cycle shows its turning arrows only once it has run a second: the
     /// routine ones end before that and the tab bar stays still.
     @State private var longSync = false
+    /// What showed before the cycle began (offline, an error, a note to
+    /// review): it stays while a short cycle runs instead of blinking away.
+    @State private var held: SyncStatusLine?
 
     private var line: SyncStatusLine? {
         guard let line = currentLine else { return nil }
-        return line.kind == .syncing && !longSync ? nil : line
+        return line.kind == .syncing && !longSync ? held : line
     }
 
     private var syncing: Bool { currentLine?.kind == .syncing }
@@ -49,6 +52,9 @@ struct SyncStatusPill: View {
             }
         }
         .animation(.snappy, value: line?.kind)
+        .onChange(of: currentLine?.kind, initial: true) {
+            if currentLine?.kind != .syncing { held = currentLine }
+        }
         .task(id: syncing) {
             longSync = false
             guard syncing, (try? await Task.sleep(for: .seconds(1))) != nil else { return }

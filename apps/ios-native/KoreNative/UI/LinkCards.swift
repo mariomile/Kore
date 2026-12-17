@@ -324,7 +324,7 @@ final class LinkCard: NSObject {
             var x = body.minX
             let mark: CGFloat = 17
             let markRect = CGRect(x: x, y: foot + (Self.footer - mark) / 2, width: mark, height: mark)
-            if URL(string: url).map(LinkPreviews.isLinkedIn) == true, let logo = UIImage(named: "Brand-linkedin") {
+            if URL(string: url).map(LinkIDs.isLinkedIn) == true, let logo = UIImage(named: "Brand-linkedin") {
                 logo.draw(in: markRect)
                 x += mark + 7
             } else if let icon = preview.iconURL, let image = images?.image(icon, filling: markRect.size) {

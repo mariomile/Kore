@@ -268,11 +268,17 @@ final class ShareModel {
         context?.completeRequest(returningItems: [], completionHandler: nil)
     }
 
+    /// The note's text, empty when there is none yet. One that is there and
+    /// cannot be read stops the save: it would be written over.
+    nonisolated private static func current(_ url: URL) throws -> String {
+        FileManager.default.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
+    }
+
     /// Writes the share into today's note or the one picked; returns the paths it changed.
     nonisolated private static func write(_ content: Content, look: ShareLook, thought: String, quote: String?, to destination: ShareDestination, in vault: Vault) throws -> [String] {
         let path = if case .note(let picked, _) = destination { picked } else { vault.todayPath() }
         let url = vault.url(for: path)
-        var text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        var text = try current(url)
         switch content {
         case .link(let link, let title):
             let label = title.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
@@ -309,7 +315,7 @@ final class ShareModel {
         }
         let today = vault.todayPath()
         let url = vault.url(for: today)
-        let daily = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let daily = try current(url)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Vault.appending("- " + SourceNote.wikiLink(to: path, title: title), underHeading: linksHeading, in: daily).write(to: url, atomically: true, encoding: .utf8)
         return [path, today]
@@ -368,6 +374,7 @@ struct ShareCard: View {
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
                 Button("Cancel") { model.close() }
+                    .disabled(model.status == .saving)
                     .font(.kore(.row))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .frame(minHeight: KoreLayout.target)

@@ -390,8 +390,30 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("TYP-05", "|", "1. a\n2. |") { $0.type("1. a"); $0.ret() },
             EditorCase("TYP-06", "|", "> |") { $0.type("> ") },
             EditorCase("TYP-07", "x\n\n|", "x\n\n---\n|") { $0.type("---"); $0.ret() },
-            EditorCase("TYP-09", "|", "\"a\" -- b|") { $0.type("\"a\" -- b") },
+            EditorCase("TYP-09", "|", "\"a\" — b|") { $0.type("\"a\" -- b") },
+            EditorCase("TYP-14 arrows", "|", "a → b ← c ≠ ½ « d » ± © |") { $0.type("a -> b <- c != 1/2 << d >> +/- (c) ") },
+            EditorCase("TYP-14 Return", "|", "a →\n|") { $0.type("a ->"); $0.ret() },
+            EditorCase("TYP-14 Backspace undoes it", "|", "a -> |") { $0.type("a -> "); $0.backspace() },
+            EditorCase("TYP-14 then Backspace deletes", "|", "a ->|") { $0.type("a -> "); $0.backspace(2) },
+            EditorCase("TYP-14 never in inline code", "|", "`a -> |") { $0.type("`a -> ") },
+            EditorCase("TYP-14 never in a code block", "```\n|\n```\n", "```\na -> |\n```\n") { $0.type("a -> ") },
+            EditorCase("TYP-14 never in the properties", "---\na: |\n---\nb", "---\na: x -> |\n---\nb") { $0.type("x -> ") },
+            EditorCase("TYP-15 [] starts a task", "|", "- [ ] a|") { $0.type("[] a") },
+            EditorCase("TYP-15 [x] starts a ticked one", "|", "- [x] a|") { $0.type("[x] a") },
+            EditorCase("TYP-15 in a bullet", "- |", "- [ ] |") { $0.type("[] ") },
+            EditorCase("TYP-16 + starts a circle task", "|", "+ [ ] a|") { $0.type("+ a") },
+            EditorCase("RET-35 a third Return leaves the code", "```\na|\n```\nb", "```\na\n```\n|\nb") { $0.ret(); $0.ret(); $0.ret() },
+            EditorCase("RET-35 two stay in it", "```\na|\n```\nb", "```\na\n\n|\n```\nb") { $0.ret(); $0.ret() },
         ])
+    }
+
+    func testASubstitutionIsOneUndo() {
+        let h = EditorHarness("a ->|")
+        defer { h.tearDown() }
+        h.type(" ")
+        XCTAssertEqual(h.text, "a → ")
+        h.undo()
+        XCTAssertEqual(h.text, "a ->")
     }
 
     func testTYP10_pastedTabIsKeptByteExact() {

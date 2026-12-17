@@ -67,6 +67,23 @@ struct Vault: Sendable {
         return indexedNotes()
     }
 
+    /// The notes an earlier listing stored, at once and without waiting for
+    /// the folder: nil before a first listing (or when none can be read), so
+    /// a launch shows the list it closed with while the check runs.
+    func storedNotes() -> [NoteSummary]? {
+        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'stamp'", [], { _ in }).isEmpty else { return nil }
+        let notes = index.rowsNow("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) })
+        guard !notes.isEmpty else { return nil }
+        var aliases: [String: [String]] = [:]
+        for (path, alias) in index.rowsNow("SELECT note_path, alias FROM aliases ORDER BY rowid", [], { ($0.text(0), $0.text(1)) }) { aliases[path, default: []].append(alias) }
+        return notes.map { note in
+            guard let names = aliases[note.path] else { return note }
+            var note = note
+            note.aliases = names
+            return note
+        }
+    }
+
     /// Every note as the index has it, without another look at the folder.
     func indexedNotes() -> [NoteSummary] {
         guard let index, let notes = try? index.current("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) }) else { return listByWalking() }

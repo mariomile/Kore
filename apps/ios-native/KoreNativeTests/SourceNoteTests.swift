@@ -139,6 +139,15 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertEqual(try note("https://example.com/a?b=c", "A", .card).address, "https://example.com/a?b=c")
     }
 
+    /// What the sheet calls a video or a post is what its note reads.
+    func testKindsFollowTheLink() throws {
+        func kind(_ link: String) throws -> ShareLook.Kind { .of(try XCTUnwrap(URL(string: link))) }
+        XCTAssertEqual(try kind("https://youtu.be/dQw4w9WgXcQ"), .video)
+        XCTAssertEqual(try kind("https://www.youtube.com/@channel"), .page)
+        XCTAssertEqual(try kind("https://x.com/i/web/status/123"), .post)
+        XCTAssertEqual(try kind("https://x.com/someone"), .page)
+    }
+
     func testTodaysLink() {
         XCTAssertEqual(SourceNote.wikiLink(to: "Input/bitter-lesson.md", title: "Bitter | lesson [1]"), "[[bitter-lesson|Bitter lesson 1]]")
         XCTAssertEqual(SourceNote.wikiLink(to: "Input/Bitter lesson.md", title: "Bitter lesson"), "[[Bitter lesson]]")

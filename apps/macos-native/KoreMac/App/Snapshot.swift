@@ -8,6 +8,8 @@ extension MacSession {
     func snapshotIfAsked() async {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-KoreSnapshot"), i + 1 < args.count else { return }
+        // Every log line reaches CI even when the runner has to kill the app.
+        setvbuf(stdout, nil, _IOLBF, 0)
         let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let note = args.firstIndex(of: "-KoreSnapshotNote").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
@@ -400,10 +402,12 @@ extension MacSession {
         let spot = field.convert(NSPoint(x: min(24, field.bounds.width / 2), y: field.bounds.midY), to: nil)
         let hit = window.contentView?.hitTest(window.contentView?.convert(spot, from: nil) ?? spot)
         print("[kore-mac] property_hit \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        // Queued, not sent: a text field's mouseDown tracks the mouse until
+        // it pulls the mouseUp from the queue.
         for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let event = NSEvent.mouseEvent(with: kind, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) {
-                window.sendEvent(event)
+                NSApp.postEvent(event, atStart: false)
             }
         }
         try? await Task.sleep(for: .milliseconds(400))

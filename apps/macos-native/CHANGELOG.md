@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.25 (2026-12-18)
+
+### New
+- A pasted X post reads as the post, as in Tauri: the author’s face, name, handle and date, the words, photos and the post it quotes, also under a list item.
+- A YouTube link saved as a preview shows the video’s poster with its title, channel and play button.
+
+### Faster
+- Scrolling Settings keeps up with the display: the panel’s shadow no longer redraws on every frame.
+- Lists and Settings draw dates without making a new formatter for each row.
+
 ## 0.2.24 (2026-12-17)
 
 ### New

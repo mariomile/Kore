@@ -19,7 +19,7 @@ words for the person using the app: what they can now do, what works better.
 - "Preparing notes" only shows the very first time a vault is read, never after an update.
 - Kore Cloud starts syncing the moment the app opens or comes back, without the spinner for an ordinary check. The spinner shows only when a sync takes longer than a second.
 
-### Improved
+### Fixed
 - The share sheet closes with a round button, like the pages it opens.
 - Sharing a page only reads web addresses, stops at 8 MB and gives up on a server that hangs.
 - Two notes shared at the same moment never write over each other.

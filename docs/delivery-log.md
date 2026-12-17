@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.229.0 (2026-12-17): #1035 split panes as tabs with free tiling.
 - 0.228.0 (2026-12-16): #1030 share sheet full content to any folder; #1029 case-insensitive privacy, Worker 0.9.3.
 - 0.227.0 (2026-12-16): #1026 Worker 0.9.2, fail-closed privacy on installed Workers.
 - 0.226.0 (2026-12-16): #1024 paged deletions held until wipe ruled out, private survives broken frontmatter.

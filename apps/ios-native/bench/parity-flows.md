@@ -147,6 +147,7 @@ page), filled in the next pass.
 | Type page: new note and table footer | "+ New" row, lane and day new, footer count | ? | ½ not re-verified since 2026-12-11 audit | no |
 | Collection embed, canvas, .base | Live embed in a note; canvas read-only; base page | ? | ½ embed ✓; canvas cards draw raw markdown | CollectionFenceTests; CanvasFileTests; BaseEngineTests |
 | Note ••• menu | Bottom sheet: About, tag, icon, cover, Move, Focus, Versions, Pin, Lock, Share, Delete | ? | ½ system menu; Share only in the list long-press, not in the open note | UI NotePageTests, NoteAboutTests |
+| Keyboard bar | Flat 44 pt row: slash, list, checklist, link (Link selection on words), tag, outdent, indent, up, down, image; Hide keyboard pinned right; only up and down repeat (formatting-toolbar.tsx) | n/a | ✓ same tools, look and repeat. Intentional difference approved by Mario on 2026-12-17 ("Tienile"): on a selection Native swaps in bold, italic, strike, code, highlight and link; Tauri keeps the line tools | EditorUIRowsBTests PCK-26; UI FormatTests |
 | Focus mode | "Focus x" pill, nothing dimmed, keyboard closed | ? | ½ dims other blocks, opens keyboard | no |
 | Properties panel | Collapsed pill row by default | ? | ½ always expanded (kept by Mario) | UI PropertiesFoldTests |
 | Edit a property in place | Tap a value, edit it in place, typed editors | ? | ½ typed editors (text, number, date, choice, list, link, rating) ✓ but each opens its own page, not in place; a checkbox toggles from its row | no |

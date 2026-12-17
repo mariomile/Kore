@@ -2457,9 +2457,7 @@ struct NoteEditor: UIViewRepresentable {
             case .slash: insertTrigger("/", in: view)
             case .list: cycleList(in: view)
             case .task: cycleTask(in: view)
-            // Tauri's link button: the Link picker on words selected, else `[[`.
-            case .link:
-                if view.selectedRange.length > 0 { linkSelection(in: view) } else { insertTrigger("[[", in: view) }
+            case .link: insertTrigger("[[", in: view)
             case .tag:
                 if let onTag { onTag(); return }
                 insertTrigger("#", in: view)
@@ -2868,8 +2866,13 @@ struct NoteEditor: UIViewRepresentable {
             if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
             (textView as? NoteTextView)?.updateCaret()
             if FocusMode.shared.active { FocusMode.light(textView, active: true) }
-            // As Tauri's toolbar: no format tools on a selection, the link button links it.
-            bar?.setLinkLabel(selection: textView.selectedRange.length > 0)
+            let selected = textView.selectedRange
+            bar?.showFormats(selected.length > 0)
+            if selected.length > 0 {
+                let text = textView.textStorage.string as NSString
+                let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
+                bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
+            }
             guard textView.isFirstResponder else { return }
             CaretMemory.remember(textView.selectedRange, for: path)
             // The caret never rests inside a hidden list marker.

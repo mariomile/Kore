@@ -12,6 +12,12 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - Share into any folder: pick it in the share sheet, browse its subfolders or search by name. A video keeps its transcript, an article its text and an X post its words and photos.
 - A new note can go in any folder too, from the same pages.
+- Space used on the Sync page, as in Kore on the Mac: notes, history and trash apart, PDFs and images against their own limit, your Cloudflare plan, sizes in MB or GB.
+
+### Faster
+- Your notes are on screen as soon as the app opens, from the list kept last time, while it checks for changes behind them.
+- "Preparing notes" only shows the very first time a vault is read, never after an update.
+- Kore Cloud starts syncing the moment the app opens or comes back, without the spinner for an ordinary check. The spinner shows only when a sync takes longer than a second.
 
 ### Improved
 - The share sheet closes with a round button, like the pages it opens.

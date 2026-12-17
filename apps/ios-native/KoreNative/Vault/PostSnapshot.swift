@@ -88,12 +88,16 @@ final class PostSnapshot {
         return format.string(from: date)
     }
 
+    nonisolated(unsafe) private static let iso: (fractions: ISO8601DateFormatter, whole: ISO8601DateFormatter) = {
+        let fractions = ISO8601DateFormatter()
+        fractions.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let whole = ISO8601DateFormatter()
+        whole.formatOptions = [.withInternetDateTime]
+        return (fractions, whole)
+    }()
+
     private static func date(_ text: String) -> Date? {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: text) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        return iso.date(from: text)
+        iso.fractions.date(from: text) ?? iso.whole.date(from: text)
     }
 
     private static func number(_ value: Any?) -> Double? {

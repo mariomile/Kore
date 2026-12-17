@@ -1,16 +1,15 @@
+import AppKit
 import SwiftUI
 
 /// How the side columns open and close (the sidebar, the context rail).
 ///
 /// The window lays out for the new state once, at the click: the page is
 /// never resized again while the column travels. What moves afterwards is
-/// drawn from each column's progress, 0 closed to 1 open, on its spring:
-/// the page card's edges, the page inside it (placed as a live resize would
-/// place it, see `GlidePage`), the tab strip, and
-/// the column itself, which comes out of the window's edge. Only position,
-/// clip and opacity change per frame, so the motion holds 120 Hz whatever
-/// the page costs to lay out, and a second click mid-flight turns the
-/// spring around from where it is.
+/// position, clip and opacity alone. The page card rides Core Animation
+/// (`PageCard`), off the main thread; the light chrome around it (the tab
+/// strip, the sidebar, the rail) is drawn from each column's progress, 0
+/// closed to 1 open, on the same spring. A second click mid-flight turns
+/// both around from where they are.
 struct GlideShift: ViewModifier, Animatable {
     /// The column's progress, 0 closed to 1 open (past 1 while its spring overshoots).
     var progress: CGFloat
@@ -28,58 +27,80 @@ struct GlideShift: ViewModifier, Animatable {
     }
 }
 
-/// The page between the columns: its card's edges are where the columns are
-/// now, and the page, laid out for where they will be, sits in the card
-/// where a live resize would have put it. A page with a reading column
-/// keeps that column centred while the card is wider than it; any other
-/// page stays on the card's leading edge and its far side is clipped or
-/// uncovered, so text is never cut from the start of its lines.
-struct GlidePage: ViewModifier, Animatable {
-    var side: CGFloat
-    var rail: CGFloat
-    /// The card's leading and trailing edges at a progress, from the layout's.
-    let lead: (CGFloat) -> CGFloat
-    let trail: (CGFloat) -> CGFloat
-    /// The width the page centres its content in, nil when it fills the card.
-    let column: CGFloat?
-    let radius: CGFloat
-    let fill: Color
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(side, rail) }
-        set { side = newValue.first; rail = newValue.second }
+/// The page card between the columns. Its frame is always the layout's; when
+/// a column opens or closes, the card's edges start where they were and
+/// travel to where they are on a spring the render server runs, so a page
+/// however heavy never costs the main thread a frame of it. The page keeps
+/// the place a live resize would give it: on the card's leading edge, or
+/// with its reading column centred while the card is wider than that
+/// column, so text is never cut from the start of its lines. The springs
+/// add up: a second click mid-flight turns the card around from where it is.
+final class PageCard: NSView {
+    /// The room the columns take either side of the card.
+    struct Columns: Equatable {
+        var lead: CGFloat
+        var trail: CGFloat
     }
 
-    func body(content: Content) -> some View {
-        let card = GlideCard(lead: lead(side), trail: trail(rail), radius: radius)
-        content
-            .visualEffect { [column] page, proxy in
-                page.offset(x: Self.shift(width: proxy.size.width, lead: card.lead, trail: card.trail, column: column))
-            }
-            .background(card.fill(fill))
-            .clipShape(card)
+    /// The width the front page centres its content in, nil when it fills the card.
+    var column: CGFloat?
+    private var columns: Columns?
+    /// How far each edge starts from its place, and whether a column is opening.
+    private var pending: (lead: CGFloat, trail: CGFloat, arriving: Bool)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
     }
 
-    /// How far the page sits from its layout while the card's edges are `lead` and `trail` away from theirs.
-    nonisolated static func shift(width: CGFloat, lead: CGFloat, trail: CGFloat, column: CGFloat?) -> CGFloat {
-        guard let column else { return lead }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.backgroundColor = MacTokens.ns(.surface).cgColor
+        layer.cornerRadius = MacTokens.radiusXl
+        layer.cornerCurve = .continuous
+        layer.masksToBounds = true
+    }
+
+    /// The columns as the layout now has them: a change sets the card moving.
+    func follow(_ new: Columns) {
+        defer { columns = new }
+        guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
+        pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
+                   trail: (pending?.trail ?? 0) + new.trail - old.trail,
+                   arriving: new.lead > old.lead || new.trail > old.trail)
+        needsLayout = true
+    }
+
+    /// The layout has given the card its new frame: the springs start from the old one.
+    override func layout() {
+        super.layout()
+        guard let move = pending, let layer else { return }
+        pending = nil
+        let spring = move.arriving ? KoreTokensGen.Motion.arrive : KoreTokensGen.Motion.leave
+        let wider = move.trail - move.lead
+        Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
+        Self.settle(layer, "bounds.size.width", from: wider, spring)
+        guard let column else { return }
         func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
-        return lead + margin(width - lead + trail) - margin(width)
+        let shift = margin(bounds.width + wider) - margin(bounds.width)
+        for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift, spring) }
     }
-}
 
-/// The page card while a column travels: the rounded card of its layout,
-/// its leading and trailing edges moved by the distance still to go.
-struct GlideCard: Shape {
-    var lead: CGFloat
-    var trail: CGFloat
-    let radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var card = rect
-        card.origin.x += lead
-        card.size.width = max(0, card.width - lead + trail)
-        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: card)
+    /// Adds a spring that starts `from` away from the layer's own value and settles on it.
+    private static func settle(_ layer: CALayer, _ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) {
+        guard from != 0 else { return }
+        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
+        move.keyPath = key
+        move.isAdditive = true
+        move.fromValue = from
+        move.toValue = 0
+        move.duration = move.settlingDuration
+        layer.add(move, forKey: nil)
     }
 }
 

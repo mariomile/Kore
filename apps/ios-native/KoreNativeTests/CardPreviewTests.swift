@@ -41,7 +41,7 @@ final class CardPreviewTests: XCTestCase {
         XCTAssertEqual(Initials.of("Ada Lovelace"), "AL")
         XCTAssertEqual(Initials.of("tomola_group"), "TG")
         XCTAssertEqual(LinkPreviews.cleanLinkedInTitle("Ship small | Ada Labs posted on the topic | LinkedIn"), "Ship small")
-        XCTAssertTrue(LinkPreviews.isLinkedIn(URL(string: "https://lnkd.in/abc")!))
+        XCTAssertTrue(LinkIDs.isLinkedIn(URL(string: "https://lnkd.in/abc")!))
         XCTAssertEqual(LinkPreviews.linkedInEmbed(URL(string: "https://www.linkedin.com/feed/update/urn:li:activity:123/")!)?.absoluteString, "https://www.linkedin.com/embed/feed/update/urn:li:activity:123")
     }
 

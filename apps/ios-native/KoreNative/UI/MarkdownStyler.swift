@@ -1069,7 +1069,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         guard previewsAllowed, let preview = LinkPreviews.shared.preview(found.url) else { return false }
         let moments = preview.kind == .video && found.layout == .large
-            ? EmbedSyntax.youtubeId(found.url).map { LinkLooks.moments(in: s.string, id: $0) } ?? [] : []
+            ? LinkIDs.youtube(found.url).map { LinkLooks.moments(in: s.string, id: $0) } ?? [] : []
         // The fragment already starts at a list's indent: the card is drawn
         // from there, as wide as the room left.
         let card = LinkCard(url: found.url, preview: preview, width: contentWidth - indent, indent: 0, layout: found.layout, moments: moments)

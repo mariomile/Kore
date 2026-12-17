@@ -86,7 +86,7 @@ struct EmbeddedNoteCard: View {
                 text(markdown)
                 ScrollView { text(markdown) }.scrollIndicators(.automatic)
             }
-            .frame(maxHeight: Self.maxBody)
+            .frame(maxHeight: Self.maxBody, alignment: .top)
         }
     }
 

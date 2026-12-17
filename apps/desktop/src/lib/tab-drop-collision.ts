@@ -24,24 +24,25 @@ function area(args: Args, id: string | number): number {
   return rect === undefined ? Infinity : rect.width * rect.height
 }
 
-/**
- * Where the pointer sits across an edge band: 0 at the pane's outer edge,
- * 1 at the band's inner edge.
- */
-function depth(args: Args, id: string | number, pointer: Args['pointerCoordinates']): number {
+/** How far the pointer is, in pixels, from the outer edge of the side a band names. */
+function edgeDistance(
+  args: Args,
+  id: string | number,
+  pointer: Args['pointerCoordinates'],
+): number {
   const rect = args.droppableRects.get(id)
   if (rect === undefined || pointer === null) {
     return Infinity
   }
   switch (sideOf(id)) {
     case 'left':
-      return (pointer.x - rect.left) / rect.width
+      return pointer.x - rect.left
     case 'right':
-      return (rect.right - pointer.x) / rect.width
+      return rect.right - pointer.x
     case 'top':
-      return (pointer.y - rect.top) / rect.height
+      return pointer.y - rect.top
     default:
-      return (rect.bottom - pointer.y) / rect.height
+      return rect.bottom - pointer.y
   }
 }
 
@@ -62,7 +63,7 @@ export function tabDropCollision(args: Args): ReturnType<CollisionDetection> {
     }
     const pointer = args.pointerCoordinates
     return [...thinnest.values()].sort(
-      (left, right) => depth(args, left.id, pointer) - depth(args, right.id, pointer),
+      (left, right) => edgeDistance(args, left.id, pointer) - edgeDistance(args, right.id, pointer),
     )
   }
   if (zones.length > 0) {

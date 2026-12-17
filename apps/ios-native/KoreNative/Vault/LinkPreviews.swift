@@ -261,6 +261,8 @@ final class LinkPreviews {
         for link in ((json["entities"] as? [String: Any])?["urls"] as? [[String: Any]]) ?? [] {
             if let short = link["url"] as? String, let shown = link["display_url"] as? String { words = words.replacingOccurrences(of: short, with: shown) }
         }
+        // A long post: the card shows all of it, as Tauri's does.
+        if json["note_tweet"] != nil, let full = await XPostAnswer.fullText(id) { words = full }
         let photo = ((json["photos"] as? [[String: Any]])?.first?["url"] as? String)
             ?? ((json["mediaDetails"] as? [[String: Any]])?.first?["media_url_https"] as? String)
         let avatar = (user["profile_image_url_https"] as? String)?.replacingOccurrences(of: "_normal.", with: "_bigger.")

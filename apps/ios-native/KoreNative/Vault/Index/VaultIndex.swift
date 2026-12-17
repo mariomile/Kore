@@ -237,7 +237,9 @@ final class VaultIndex: @unchecked Sendable {
 
         // Newest first: what is likely asked for is there soonest.
         changed.sort { $0.modified > $1.modified }
-        try read(changed, into: db, layout: layout, of: notes.count, progress: progress)
+        // Only a first listing is "Preparing notes": a re-read (an update
+        // changed how notes read, iCloud touched files) keeps the list it has.
+        try read(changed, into: db, layout: layout, of: notes.count, fromEmpty: isFirst, progress: progress)
         if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
     }
 
@@ -256,7 +258,7 @@ final class VaultIndex: @unchecked Sendable {
         let files = notes.compactMap(file(at:))
         let gone = notes.subtracting(files.map(\.path))
         if !gone.isEmpty { try db.transaction { for path in gone { try remove(path, from: db) } } }
-        try read(files, into: db, layout: layout, of: files.count, progress: nil)
+        try read(files, into: db, layout: layout, of: files.count, fromEmpty: false, progress: nil)
     }
 
     private func notes(showing description: String, in db: SQLite) throws -> [String] {
@@ -265,14 +267,14 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Reads `files` in parallel and saves them batch by batch.
-    private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+    private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, fromEmpty: Bool, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
         state.withLockUnchecked { $0.isReading = files.count > Self.batch }
         defer { state.withLockUnchecked { $0.isReading = false } }
         var done = total - files.count
         var pacer = ProgressPacer()
         func report() {
             guard let progress else { return }
-            let next = FirstReadProgress(done: done, total: total, worked: done - (total - files.count), fromEmpty: true)
+            let next = FirstReadProgress(done: done, total: total, worked: done - (total - files.count), fromEmpty: fromEmpty)
             if pacer.admit(next, now: .now) { progress(next) }
         }
         report()

@@ -17,7 +17,6 @@ struct NoteEmbeds: View {
                     EmbeddedNoteCard(embed: embed, sourcePath: path)
                 }
             }
-            .padding(.top, MacTokens.space6)
         }
     }
 }
@@ -113,7 +112,12 @@ struct EmbeddedNoteCard: View {
         let next = await Task.detached(priority: .userInitiated) { () -> Shown in
             guard let source = try? vault.read(note.path) else { return .missing }
             guard let markdown = EmbedSyntax.transclusion(source, heading: heading) else { return .noHeading(title) }
-            return .body(markdown)
+            // The card's header names the note: its own `# Title` would say it twice.
+            var lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
+            if heading == nil, let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + note.title {
+                lines.removeFirst()
+            }
+            return .body(lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
         }.value
         set(next)
     }

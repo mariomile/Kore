@@ -142,8 +142,8 @@ struct Bench {
                 there(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
                 back(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
             }
-            // A first build spreads over many small views: show them all.
-            Self.printMain(await Self.finish(sampler), label: label, minimum: label.hasSuffix("first") ? 4 : 20)
+            // The cost spreads over many small views: show them all.
+            Self.printMain(await Self.finish(sampler), label: label, minimum: 4)
         }
     }
 

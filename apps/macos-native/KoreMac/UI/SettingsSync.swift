@@ -102,9 +102,12 @@ private struct StatusHero: View {
                 }
                 .padding(.top, 2)
             }
-            if let cloud, case .paused = cloud.status {
-                SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
-                    .padding(.leading, 58)
+            if let cloud, case .paused(let held) = cloud.status {
+                VStack(alignment: .leading, spacing: 10) {
+                    if case .outgoing(_, _, let paths) = held { PausedDeletionList(paths: paths) }
+                    SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
+                }
+                .padding(.leading, 58)
             }
             if cloud?.status == .needsDeviceVault {
                 SettingsButton(title: "Open a vault on this Mac…") { session.chooseVault() }
@@ -131,6 +134,50 @@ private struct StatusHero: View {
             switch held {
             case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
+            }
+        }
+    }
+}
+
+/// The notes a paused mass deletion is about (Tauri's PausedDeletionList),
+/// so what would go is seen before Delete them anyway: name, then folder,
+/// five at first.
+private struct PausedDeletionList: View {
+    let paths: [String]
+    @State private var expanded = false
+
+    var body: some View {
+        let sorted = paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let shown = expanded ? sorted : Array(sorted.prefix(5))
+        if !sorted.isEmpty {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(shown, id: \.self) { path in
+                            let folder = (path as NSString).deletingLastPathComponent
+                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                                Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                                    .layoutPriority(1)
+                                if !folder.isEmpty {
+                                    Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                                        .lineLimit(1).truncationMode(.middle)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .help(path)
+                        }
+                    }
+                    .padding(MacTokens.space1)
+                }
+                .frame(maxHeight: 288)
+                .fixedSize(horizontal: false, vertical: !expanded)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surfaceHover))
+                .accessibilityLabel("Notes that would be deleted")
+                if sorted.count > shown.count {
+                    SettingsButton(title: "Show all \(sorted.count)", icon: "ChevronDown", kind: .link) { expanded = true }
+                }
             }
         }
     }
@@ -200,7 +247,7 @@ private struct KoreCloudSection: View {
                         if owner != nil { AddDeviceRow { adding = true } }
                     }
                 }
-                if let storage = devices?.storage { SpaceMeter(used: storage.usedBytes, limit: storage.limitBytes) }
+                if let storage = devices?.storage { SpaceMeter(storage: storage, files: devices?.files) }
                 LabeledRow("Kore Cloud", cloud.access.map { "Connected to \($0.host)" }) {
                     HStack(spacing: MacTokens.space2) {
                         SettingsButton(title: "Sync now", icon: "Refresh", disabled: session.koreAppRunning) { cloud.syncSoon(force: true) }
@@ -372,26 +419,105 @@ private struct AddDeviceRow: View {
 
 /// Tauri's sync-storage-meter.tsx: how much of the free database is used.
 private struct SpaceMeter: View {
-    let used: Int
-    let limit: Int
+    let storage: CloudDevices.Storage
+    let files: CloudDevices.Files?
+
+    /// From here the meter turns amber (Tauri's NEAR_FULL).
+    private static let nearFull = 0.8
+
+    /// The parts, darkest first: one accent in three tones.
+    private static let parts: [(label: String, tone: Double, bytes: (CloudDevices.Storage.Parts) -> Int)] = [
+        ("Notes", 1, \.notes), ("History", 0.55, \.history), ("Trash", 0.25, \.trash),
+    ]
 
     var body: some View {
-        let share = limit > 0 ? min(1, Double(used) / Double(limit)) : 0
-        SettingsField("Space used", share > 0.9 ? "Almost full." : "Free on your Cloudflare.") {
-            VStack(alignment: .leading, spacing: 6) {
+        let share = storage.limitBytes > 0 ? min(1, Double(storage.usedBytes) / Double(storage.limitBytes)) : 0
+        let full = share >= Self.nearFull
+        let ink = full ? MacTokens.warning : MacTokens.accentFill
+        VStack(alignment: .leading, spacing: 10) {
+            Meter(title: "Space used", used: storage.usedBytes, limit: storage.limitBytes, full: full,
+                  segments: storage.parts.map { parts in Self.parts.map { (ink.opacity($0.tone), $0.bytes(parts)) }.filter { $0.1 > 0 } }
+                      ?? [(ink, storage.usedBytes)])
+            if let parts = storage.parts {
+                HStack(spacing: MacTokens.space4) {
+                    ForEach(Self.parts, id: \.label) { part in
+                        HStack(spacing: 6) {
+                            Circle().fill(ink.opacity(part.tone)).frame(width: 8, height: 8)
+                            Text(part.label).foregroundStyle(MacTokens.textMuted)
+                            Text(part.bytes(parts) > 0 ? Self.size(part.bytes(parts)) : "empty").monospacedDigit().foregroundStyle(MacTokens.text)
+                        }
+                    }
+                }
+                .font(MacTokens.font(MacTokens.textXs))
+            }
+            if let files {
+                let fileShare = files.limitBytes > 0 ? min(1, Double(files.usedBytes) / Double(files.limitBytes)) : 0
+                let filesFull = fileShare >= Self.nearFull
+                Meter(title: "PDFs and images", used: files.usedBytes, limit: files.limitBytes, full: filesFull,
+                      segments: files.usedBytes > 0 ? [(filesFull ? MacTokens.warning : MacTokens.accentFill, files.usedBytes)] : [])
+                    .padding(.top, MacTokens.space1)
+            }
+            Text(note(full: full))
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.vertical, 14)
+    }
+
+    private func note(full: Bool) -> String {
+        let plan = storage.plan == "paid" ? "Workers Paid on your Cloudflare."
+            : "\(full ? "Almost full." : "Free on your Cloudflare.") Upgrade to Workers Paid and the limit grows to 10 GB by itself."
+        let r2 = files == nil ? " PDFs and images sync once R2 file storage is on in your Cloudflare." : ""
+        // Cloudflare's daily limits reset at midnight UTC.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = utc.nextDate(after: Date(), matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime) ?? Date()
+        return "\(plan)\(r2) A busy day can pause sync until \(midnight.formatted(date: .omitted, time: .shortened)), nothing is lost or charged."
+    }
+
+    /// One bar: its title and "used of limit" over the parts, side by side.
+    private struct Meter: View {
+        let title: String
+        let used: Int
+        let limit: Int
+        let full: Bool
+        let segments: [(Color, Int)]
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                    Spacer()
+                    Text("\(used > 0 ? SpaceMeter.size(used) : "0 MB") of \(SpaceMeter.size(limit))")
+                        .font(MacTokens.font(MacTokens.textXs)).monospacedDigit()
+                        .foregroundStyle(full ? MacTokens.warning : MacTokens.textMuted)
+                }
                 GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(MacTokens.surfaceActive)
-                        Capsule().fill(share > 0.9 ? MacTokens.warning : MacTokens.accentFill).frame(width: max(6, proxy.size.width * share))
+                    HStack(spacing: 2) {
+                        ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                            Capsule().fill(segment.0)
+                                .frame(width: proxy.size.width * max(Double(segment.1) / Double(max(limit, 1)), 0.015))
+                        }
                     }
                 }
                 .frame(height: 6)
-                Text("\(Self.size(used)) of \(Self.size(limit))").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                .background(Capsule().fill(MacTokens.surfaceActive))
+                .clipShape(Capsule())
+                .accessibilityElement()
+                .accessibilityLabel(title)
+                .accessibilityValue("\(SpaceMeter.size(used)) of \(SpaceMeter.size(limit))")
             }
         }
     }
 
-    static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+    /// Cloudflare counts in binary units (its 500 MB is 500 × 1024²): "42 MB"
+    /// below a gigabyte, "1.2 GB" from there, never "0 MB" for a used part.
+    static func size(_ bytes: Int) -> String {
+        let mb = 1024.0 * 1024, gb = mb * 1024
+        if Double(bytes) >= gb { return "\((Double(bytes) / gb).formatted(.number.precision(.fractionLength(0...1)))) GB" }
+        return "\(max(1, Int((Double(bytes) / mb).rounded()))) MB"
+    }
 }
 
 /// Backup (Tauri's graph-backup-section.tsx): the whole vault in a zip, and a

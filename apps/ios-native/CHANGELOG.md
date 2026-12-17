@@ -20,6 +20,7 @@ words for the person using the app: what they can now do, what works better.
 - The thinking dots and the thinking line in chat hold still when Reduce Motion is on.
 - The type pills on a note open faster, and so does the Tasks page.
 - With VoiceOver, a note in a list now offers Pin, Move and Delete.
+- Folders kept out of search by meaning in Kore on the Mac stay out on this iPhone too.
 
 ## 0.3.26 (2026-12-17)
 

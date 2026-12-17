@@ -29,11 +29,8 @@ private struct Columns: View {
         _railBuilt = State(initialValue: session.railShown)
     }
 
-    /// The sidebar column's width in the layout, and at a progress.
-    private var sideWidth: CGFloat { session.showsSidebar ? session.sidebarWidth : CollapsedRail.width }
-    private static func sideWidth(at progress: CGFloat, open: CGFloat) -> CGFloat { CollapsedRail.width + (open - CollapsedRail.width) * progress }
-    /// The room the rail takes from the page: its card and the gap before it.
-    private var railRoom: CGFloat { session.railShown ? fullRailRoom : 0 }
+    private var sideWidth: CGFloat { session.sideColumn }
+    private var railRoom: CGFloat { session.railRoom }
     private var fullRailRoom: CGFloat { session.railWidth + MacTokens.space2 }
     /// How far the tab strip starts into the page column: past the traffic
     /// lights while the sidebar is closed (Tauri's pl-10).
@@ -67,13 +64,10 @@ private struct Columns: View {
                     .overlay(alignment: .topTrailing) {
                         if session.tabsInSidebar, !session.railShown {
                             RailToggle(shown: false).padding(.top, 14).padding(.trailing, 12)
+                                // On the card's trailing edge while the rail travels out.
+                                .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in -fullRailRoom * $0 }))
                         }
                     }
-                    .modifier(GlidePage(side: sideOpen, rail: railOpen,
-                                        lead: { [width = session.sidebarWidth, sideWidth] in Self.sideWidth(at: $0, open: width) - sideWidth },
-                                        trail: { [railRoom, fullRailRoom] in railRoom - fullRailRoom * $0 },
-                                        column: session.route.readingColumn,
-                                        radius: MacTokens.radiusXl, fill: MacTokens.surface))
                     .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
                     .padding(.bottom, MacTokens.space2)
@@ -169,6 +163,13 @@ private struct Columns: View {
     }
 }
 
+extension MacSession {
+    /// The room the sidebar column takes in the layout, open or collapsed.
+    var sideColumn: CGFloat { showsSidebar ? sidebarWidth : CollapsedRail.width }
+    /// The room the rail takes from the page: its card and the gap before it.
+    var railRoom: CGFloat { railShown ? railWidth + MacTokens.space2 : 0 }
+}
+
 extension MacRoute {
     /// The width a page centres its text in, for the pages that read as a
     /// document; nil for the ones that fill the card from its leading edge.
@@ -260,7 +261,8 @@ private struct TabPages: View {
             .filter { $0.id == front || kept.contains($0.id) }
             .map { KeptPages.Key(tab: $0.id, route: $0.route) }
         KeptPages(pages: pages, front: KeptPages.Key(tab: front, route: session.tabs[session.active].route),
-                  session: session, store: store)
+                  columns: PageCard.Columns(lead: session.sideColumn, trail: session.railRoom),
+                  column: session.route.readingColumn, session: session, store: store)
             .onChange(of: front, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -295,6 +297,9 @@ private struct KeptPages: NSViewRepresentable {
     /// The current page of each kept tab, which always stay built.
     let pages: [Key]
     let front: Key
+    /// The columns either side of the card, and the front page's reading column (`PageCard`).
+    let columns: PageCard.Columns
+    let column: CGFloat?
     let session: MacSession
     let store: VaultStore
     /// Pages a tab has left that stay built, most recent first.
@@ -319,13 +324,11 @@ private struct KeptPages: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        return view
-    }
+    func makeNSView(context: Context) -> PageCard { PageCard() }
 
-    func updateNSView(_ container: NSView, context: Context) {
+    func updateNSView(_ container: PageCard, context: Context) {
+        container.column = column
+        container.follow(columns)
         let hosts = context.coordinator
         CATransaction.begin()
         CATransaction.setDisableActions(true)

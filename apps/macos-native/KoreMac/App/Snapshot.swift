@@ -126,6 +126,7 @@ extension MacSession {
                 }
             }
             if mode == "light", let window { await propertyClickCheck(window: window, dir: dir) }
+            if let window { await previewsCheck(window: window, dir: dir, mode: mode) }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
@@ -422,6 +423,28 @@ extension MacSession {
         let saved = (try? store.vault.read(path)) ?? ""
         print(saved.contains("tldr: Short summary edited") ? "[kore-mac] property_edit ok" : "[kore-mac] property_edit fail file=\(saved.prefix(120).debugDescription)")
         window.makeFirstResponder(nil)
+    }
+
+    /// A pasted X post and a YouTube video with the snapshots Tauri saves,
+    /// one under a list item: both must draw as their Preview cards. Logs
+    /// `previews N` (the lines drawn as cards) and shoots the note.
+    private func previewsCheck(window: NSWindow, dir: URL, mode: String) async {
+        guard let store else { return }
+        let path = "Inbox/Previews.md"
+        let post = #"![](https://x.com/kore/status/1868000000000000000)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000000","createdAt":"2026-12-17T09:30:00.000Z","lang":"en","author":{"name":"Kore ✦","handle":"kore","avatar":"https://pbs.twimg.com/profile_images/none.jpg"},"body":[{"type":"text","text":"Notes that agents can read and write, in plain Markdown you own.\n\nNative on the Mac, at 120 Hz."}],"quote":{"id":"1867000000000000000","createdAt":"2026-12-16T18:00:00.000Z","author":{"name":"Ada","handle":"ada"},"body":[{"type":"text","text":"What would a memory vault for every agent look like?"}]}}}} -->"#
+        let video = #"![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)<!-- {"snapshot":{"kind":"youtube-video","data":{"title":"How Kore keeps every agent's memory","author_name":"Kore"}}} -->"#
+        let start = "# Previews\n\n- A post worth keeping\n  \(post)\n\n\(video)\n\nThe end.\n"
+        try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
+        try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
+        store.noteChangedOnDisk(path)
+        go(.note(path))
+        try? await Task.sleep(for: .milliseconds(2500))
+        var cards = 0
+        if let storage = Self.textView(in: window.contentView)?.textStorage {
+            storage.enumerateAttribute(.macPost, in: NSRange(location: 0, length: storage.length)) { value, _, _ in if value != nil { cards += 1 } }
+        }
+        print("[kore-mac] previews \(cards)")
+        Self.capture(window, to: dir.appendingPathComponent("\(mode)-previews.png"))
     }
 
     /// Every text field under `view`.

@@ -123,8 +123,17 @@ final class MacSession {
     var dialog: KoreDialogItem?
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false {
-        didSet { if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") } }
+        didSet {
+            if showsSettings { settingsBuilt = true }
+            if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") }
+        }
     }
+    /// Settings stays built while its card travels back to its button
+    /// (SettingsSheet says when it has arrived).
+    var settingsBuilt = false
+    /// Where the Settings button is in the window, with the sidebar open
+    /// and closed: the card grows out of it and goes back into it.
+    @ObservationIgnored var settingsOrigins: [Bool: CGPoint] = [:]
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {

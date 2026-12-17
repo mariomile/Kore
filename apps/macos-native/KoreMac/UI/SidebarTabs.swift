@@ -163,9 +163,8 @@ struct CollapsedRail: View {
             }
             .buttonStyle(KorePress())
             .help("\(session.vaultName)  ⌘\\")
-            RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) {
-                withAnimation(MacTokens.smooth) { session.showsSettings = true }
-            }
+            RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) { session.showsSettings = true }
+                .settingsOrigin(sidebarOpen: false)
             .padding(.bottom, MacTokens.space3)
         }
         .padding(.leading, MacTokens.space2)
@@ -194,25 +193,4 @@ private struct RailButton: View {
         .onHover { hovering = $0 }
         .help(help)
     }
-}
-
-/// How a side column comes in (Tauri's `kore-rail-in`): its content fades
-/// in from 8 pt off its edge over `--duration-base`. The column itself takes
-/// its width at once, so the page card relays out a single time instead of
-/// on every frame of a width animation.
-struct RailIn: ViewModifier {
-    let from: CGFloat
-    @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(x: shown || reduceMotion ? 0 : from)
-            .onAppear { withAnimation(MacTokens.snappy) { shown = true } }
-    }
-}
-
-extension View {
-    func railIn(from: CGFloat) -> some View { modifier(RailIn(from: from)) }
 }

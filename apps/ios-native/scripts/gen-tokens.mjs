@@ -332,11 +332,11 @@ w('        var xl: Double { radius + 4 }')
 w('        var xl2: Double { radius + 8 }')
 w('    }')
 w()
-w('    /// spacing.css motion: three springs and a fade. Nothing else moves.')
+w('    /// spacing.css motion: the springs and a fade. Nothing else moves.')
 w('    enum Motion {')
 w('        /// Damping 1 settles without overshoot; below 1 it overshoots.')
 w('        struct Spring: Sendable { let duration: Double; let damping: Double }')
-for (const name of ['snappy', 'smooth', 'bouncy']) {
+for (const name of ['snappy', 'smooth', 'bouncy', 'arrive', 'leave']) {
   const duration = ms(spaceVars[`--spring-${name}-duration`]) / 1000
   const damping = Number(spaceVars[`--spring-${name}-damping`])
   w(`        static let ${name} = Spring(duration: ${duration}, damping: ${damping})`)

@@ -98,13 +98,11 @@ struct RootView: View {
                     // changing a setting redraws its page in place, never
                     // makes the card appear again (Mario 2026-12-15, "bounce").
                     .overlay {
-                        if session.showsSettings {
+                        if session.settingsBuilt {
                             SettingsSheet(look: look)
                                 .environment(store)
-                                .transition(.opacity)
                         }
                     }
-                    .animation(MacTokens.smooth, value: session.showsSettings)
                     // Dialogs over everything, Settings included (Add iPhone opens from it).
                     .overlay {
                         if let dialog = session.dialog {

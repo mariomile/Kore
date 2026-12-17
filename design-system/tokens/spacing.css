@@ -87,6 +87,12 @@
   --spring-smooth-damping: 1; /* @kind other */
   --spring-bouncy-duration: 350ms; /* @kind other */
   --spring-bouncy-damping: 0.7; /* @kind other */
+  /* A panel arriving from where it lives (a side column, a card out of its
+     button) settles with a touch of life; leaving, it is quicker and plain. */
+  --spring-arrive-duration: 420ms; /* @kind other */
+  --spring-arrive-damping: 0.86; /* @kind other */
+  --spring-leave-duration: 320ms; /* @kind other */
+  --spring-leave-damping: 1; /* @kind other */
   --fade-duration: 150ms; /* @kind other */
 }
 

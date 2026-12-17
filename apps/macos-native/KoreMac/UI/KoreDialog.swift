@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Kore's dialog on Mac, as Tauri's Dialog (components/ui/dialog.tsx): a card
 /// over the whole window, which stays readable under a light scrim and a
-/// small blur, appearing in place (fade, 95 → 100%). Every dialog of the app
+/// soft focus, appearing in place (fade, 95 → 100%). Every dialog of the app
 /// goes through it, from any page, so they all look and move the same; the
 /// system sheet that drops from the title bar is never used.
 struct KoreDialogItem: Identifiable {
@@ -60,16 +60,30 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
     }
 }
 
+/// What sits between the window and a card over it (Settings, a dialog):
+/// Tauri's bg-scrim/25 (50 in dark) with backdrop-blur-sm. The soft focus is
+/// the system's own material at part strength, composited by the window
+/// server; the window's content is never blurred by SwiftUI frame by frame.
+struct KoreBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).opacity(0.5)
+            MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+        }
+    }
+}
+
 /// The window-wide layer that draws the open dialog (MainWindow).
 struct KoreDialogLayer: View {
     let item: KoreDialogItem
     @State private var shown = false
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+            KoreBackdrop()
                 .contentShape(Rectangle())
                 .onTapGesture { item.close() }
             item.view

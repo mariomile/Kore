@@ -106,7 +106,7 @@ struct RootView: View {
                     // Dialogs over everything, Settings included (Add iPhone opens from it).
                     .overlay {
                         if let dialog = session.dialog {
-                            KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)
+                            KoreDialogLayer(item: dialog).id(dialog.id).transition(KoreDialogTransition())
                                 .environment(store)
                         }
                     }

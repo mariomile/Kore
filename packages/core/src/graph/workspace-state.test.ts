@@ -1,29 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
-import type { OpenColumn } from '../workspace/layout'
+import type { WorkspaceTabs } from '../workspace/layout'
 import { createWorkspaceStatePublisher, workspaceNotes } from './workspace-state'
 
-const columns: OpenColumn[] = [
-  {
-    id: 'main',
-    panes: [
-      {
-        id: 'main',
-        activeKey: 'note:notes/Foo.md',
-        tabs: [
-          { kind: 'note', path: 'notes/Foo.md', pinned: false },
-          { kind: 'surface', surface: 'daily', date: null, pinned: true },
-          { kind: 'chat', conversationId: 'c1', pinned: false },
+const workspace: WorkspaceTabs = {
+  activeKey: 'split:s1',
+  tabs: [
+    { kind: 'surface', surface: 'daily', date: null, pinned: true },
+    {
+      kind: 'split',
+      id: 's1',
+      activePane: 'left',
+      pinned: false,
+      tree: {
+        kind: 'split',
+        id: 'row',
+        axis: 'row',
+        sizes: [0.5, 0.5],
+        children: [
+          { kind: 'pane', id: 'left', page: { kind: 'note', path: 'notes/Foo.md', pinned: false } },
+          { kind: 'pane', id: 'right', page: { kind: 'chat', conversationId: 'c1', pinned: false } },
         ],
       },
-      {
-        id: 'right',
-        activeKey: 'chat:c1',
-        tabs: [{ kind: 'note', path: 'notes/Foo.md', pinned: false }],
-      },
-    ],
-  },
-]
+    },
+    { kind: 'note', path: 'notes/Bar.md', pinned: false },
+  ],
+}
 
 describe('workspace state', () => {
   beforeEach(() => {
@@ -34,12 +36,16 @@ describe('workspace state', () => {
     setBridge(null)
   })
 
-  it('lists note tabs in strip order, deduped, and the focused pane active note', () => {
-    expect(workspaceNotes(columns, 'main', '2026-11-05')).toEqual({
+  it('lists note tabs in strip order with split pages, and the focused pane note', () => {
+    expect(workspaceNotes(workspace, '2026-11-05')).toEqual({
       activeNote: 'notes/Foo.md',
-      openNotes: ['daily/2026-11-05.md', 'notes/Foo.md'],
+      openNotes: ['daily/2026-11-05.md', 'notes/Foo.md', 'notes/Bar.md'],
     })
-    expect(workspaceNotes(columns, 'right', '2026-11-05').activeNote).toBeNull()
+    const chatFocused: WorkspaceTabs = {
+      ...workspace,
+      tabs: workspace.tabs.map((tab) => (tab.kind === 'split' ? { ...tab, activePane: 'right' } : tab)),
+    }
+    expect(workspaceNotes(chatFocused, '2026-11-05').activeNote).toBeNull()
   })
 
   it('debounces writes and skips unchanged snapshots', async () => {

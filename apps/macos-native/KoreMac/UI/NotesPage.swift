@@ -193,14 +193,14 @@ struct NotesPage: View {
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return FolderTree.index(store.notes)[folder] ?? [] }
+        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = FolderTree.index(store.notes)
+            let tree = MacFolderTree.index(store.notes)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in

@@ -60,6 +60,7 @@ for scheme in light dark; do
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
     -derivedDataPath build-ui -only-testing:KoreNativeUITests/ReachTests -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
+    -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
   grep -q "Executed 6 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "gate: screens $scheme did not run the 6 tests" >&2; exit 1; }

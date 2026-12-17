@@ -13,16 +13,7 @@ words for the person using the app: what they can now do, what works better.
 - Share into any folder: pick it in the share sheet, browse its subfolders or search by name. A video keeps its transcript, an article its text and an X post its words and photos.
 - A new note can go in any folder too, from the same pages.
 
-### Faster
-- Very long notes open on their first screen right away, and the rest gets ready while you read.
-- Typing in the middle of a very long note keeps up with you.
-
-### Fixed
-- The page keeps its length while you scroll a long note, so the scroll bar no longer jumps.
-- Going to a heading or a search result far down a long note lands on it.
-- When a note changes on another device, the line you are reading stays where it is.
-
-## 0.3.25 (2026-12-16)
+## 0.3.25 (2026-12-17)
 
 ### New
 - Search reads every word of every note on this iPhone, right from the first day. Filters such as `prop:status=open`, `links:Atlas` and `#work` work too, and Chat searches the same way.
@@ -30,15 +21,20 @@ words for the person using the app: what they can now do, what works better.
 - Daily notes kept in another folder, or named another way, are recognized without setting anything up.
 
 ### Faster
+- Very long notes open on their first screen right away, and the rest gets ready while you read.
+- Typing in the middle of a very long note is as quick as in a short one.
+- The app opens sooner.
 - The first open reads your vault once and remembers it, so lists, backlinks, tags and tasks no longer go through every file.
 - Swiping from day to day is smooth, also when the days are full of saved posts and tasks: the days beside are ready before you get there.
 - Pictures are there when you reach them, and stay ready when you come back to a note.
 
 ### Fixed
 - The properties of a note stay inside the page, however long a value is.
-- Tap anywhere in a note and the cursor appears there once, instead of showing up higher and then moving.
+- Tap anywhere in a note and the cursor appears there once, instead of showing up higher and then moving, and its line stays just above the keyboard.
 - A saved X post is one neat card: its headings read as headings, it ends right after its last line or picture, and "On this day" sits below it.
-- Long notes scroll all the way to their end.
+- Long notes scroll all the way to their end, and keep their length while you scroll, so the scroll bar no longer jumps.
+- Going to a heading or a search result far down a long note lands on it.
+- When a note changes on another device, the line you are reading stays where it is.
 - The dots under the days of the week are no longer cut.
 - Backlinks find every link to a note: by title, by another name, by folder, or from its properties. With two notes of the same name, a link counts for one of them only.
 - Types and tags count the same notes as on the Mac. Templates, daily notes and simple mentions stay out of the counts.

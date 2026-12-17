@@ -75,15 +75,30 @@ struct KoreBackdrop: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the dialog drawn here is on screen, false while it comes and goes.
+    @Entry var koreDialogShown = true
+}
+
+/// How a dialog comes and goes: the layer is told which way it is heading,
+/// so the scrim fades while the card settles into place and sinks back out
+/// of it. The same spring carries both ways, and turns around mid-flight.
+struct KoreDialogTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.environment(\.koreDialogShown, phase.isIdentity)
+    }
+}
+
 /// The window-wide layer that draws the open dialog (MainWindow).
 struct KoreDialogLayer: View {
     let item: KoreDialogItem
-    @State private var shown = false
+    @Environment(\.koreDialogShown) private var shown
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             KoreBackdrop()
+                .opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { item.close() }
             item.view
@@ -96,7 +111,6 @@ struct KoreDialogLayer: View {
                 .opacity(shown ? 1 : 0)
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(MacTokens.smooth) { shown = true } }
         .background {
             Button("Close") { item.close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }

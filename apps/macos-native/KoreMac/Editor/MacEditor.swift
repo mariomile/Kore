@@ -247,6 +247,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
+    private var pictureWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
@@ -289,7 +290,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A link card's title arrived: lay out again the lines that show it.
         previewWatch = NotificationCenter.default.addObserver(forName: LinkPreviews.changed, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayout(.macCard) { ($0 as? String) == url } }
+            MainActor.assumeIsolated {
+                self?.relayout(.macCard) { ($0 as? String) == url }
+                // A Preview with no saved snapshot draws once its post or video is known.
+                if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
+            }
+        }
+        // A Preview's face, photo or poster arrived: its lines draw again.
+        pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
+            guard let source = note.object as? String else { return }
+            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
         }
     }
 
@@ -310,6 +320,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
+        if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 

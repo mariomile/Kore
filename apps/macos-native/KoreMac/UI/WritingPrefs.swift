@@ -171,10 +171,16 @@ enum DateDisplay {
         }
     }
 
+    /// One formatter per pattern: making a DateFormatter costs more than
+    /// using it, and every row of a list asks for a date.
+    private static let formatters = NSCache<NSString, DateFormatter>()
+
     private static func format(_ date: Date, _ pattern: String) -> String {
+        if let f = formatters.object(forKey: pattern as NSString) { return f.string(from: date) }
         let f = DateFormatter()
         f.locale = english
         f.dateFormat = pattern
+        formatters.setObject(f, forKey: pattern as NSString)
         return f.string(from: date)
     }
 

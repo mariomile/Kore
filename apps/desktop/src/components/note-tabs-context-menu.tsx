@@ -8,7 +8,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { openTabForRoute, tabKey, tabsEqual } from '@/providers/open-tab'
+import { tabKey, tabsEqual } from '@/providers/open-tab'
 import { useOpenTabs } from '@/providers/open-tabs-provider'
 import { useOptionalPanes, type PanesValue } from '@/providers/panes-provider'
 
@@ -61,18 +61,7 @@ export function TabContextMenu({ children }: TabContextMenuProps): ReactElement 
  * gets an empty pane beside it instead, ready for whatever goes there.
  */
 function openBeside(panes: PanesValue, tab: OpenPageTab, side: PaneSide): void {
-  const from = panes.activePane.id
-  if (panes.split === null && isMainPage(panes, tab)) {
-    panes.splitPane(from, side)
-    return
-  }
-  panes.dropPage(tab, { nodeId: from, zone: side })
-}
-
-function isMainPage(panes: PanesValue, tab: OpenPageTab): boolean {
-  const route = panes.main.router.getSnapshot().route
-  const shown = openTabForRoute(route)
-  return shown !== null && tabsEqual(shown, tab)
+  panes.dropPage(tab, { nodeId: panes.activePane.id, zone: side })
 }
 
 function TabContextMenuItems({ tab }: { tab: OpenTab }): ReactElement {

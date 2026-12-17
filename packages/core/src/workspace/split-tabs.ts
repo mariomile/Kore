@@ -329,3 +329,29 @@ export function equalizeSplit(workspace: WorkspaceTabs, splitId: string): Worksp
     return tree === split.tree ? split : { ...split, tree }
   })
 }
+
+/**
+ * Close every page `gone` matches, wherever it is: its tab of its own, or
+ * the split pane showing it (the split settling as `closeSplitPane` does).
+ * For pages that stopped existing, such as a deleted note or conversation.
+ */
+export function closePages(
+  workspace: WorkspaceTabs,
+  gone: (page: OpenPageTab) => boolean,
+): WorkspaceTabs {
+  let next = workspace
+  for (const tab of workspace.tabs) {
+    if (tab.kind !== 'split') {
+      if (gone(tab)) {
+        next = replaceTab(next, openTabKey(tab), null)
+      }
+      continue
+    }
+    for (const leaf of paneLeaves(tab.tree)) {
+      if (leaf.page !== null && gone(leaf.page)) {
+        next = closeSplitPane(next, tab.id, leaf.id)
+      }
+    }
+  }
+  return next
+}

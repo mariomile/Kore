@@ -23,8 +23,27 @@ const layoutStore = vi.hoisted(() => {
   const empty = { tabs: [], activeKey: null }
   let tabs: Record<string, unknown> = {}
   const listeners = new Set<() => void>()
+  /** Mutations held back while the stored layout is "still loading". */
+  let held: (() => void)[] | null = null
   return {
     empty,
+    hold(): void {
+      held = []
+    },
+    release(): void {
+      const replay = held ?? []
+      held = null
+      for (const run of replay) {
+        run()
+      }
+    },
+    queue(run: () => void): void {
+      if (held === null) {
+        run()
+      } else {
+        held.push(run)
+      }
+    },
     get: (root: string): unknown => tabs[root] ?? empty,
     subscribe(listener: () => void): () => void {
       listeners.add(listener)
@@ -40,6 +59,7 @@ const layoutStore = vi.hoisted(() => {
     },
     reset(): void {
       tabs = {}
+      held = null
     },
   }
 })
@@ -51,11 +71,13 @@ vi.mock('@/providers/workspace-layout-provider', () => ({
     ),
   useUpdateWorkspaceLayout:
     () => (root: string, mutate: (current: WorkspaceTabs) => WorkspaceTabs) => {
-      const current = layoutStore.get(root) as WorkspaceTabs
-      const next = mutate(current)
-      if (next !== current) {
-        layoutStore.set(root, next)
-      }
+      layoutStore.queue(() => {
+        const current = layoutStore.get(root) as WorkspaceTabs
+        const next = mutate(current)
+        if (next !== current) {
+          layoutStore.set(root, next)
+        }
+      })
     },
 }))
 vi.mock('@/providers/graph-provider', () => ({
@@ -205,6 +227,73 @@ describe('PanesProvider', () => {
       result.current.dropPage(d, { nodeId: left!.id, zone: 'center' })
     })
     expect(routeOf(result.current, left!.id)).toEqual({ kind: 'note', path: 'notes/d.md' })
+  })
+
+  it('drops the page on screen on an edge as an empty pane beside it', async () => {
+    seedOnPage(a)
+    const { result, act } = await renderHook(usePanes, { wrapper: wrapperOn(routeA) })
+    await act(() => {
+      result.current.dropPage(a, { nodeId: MAIN_PANE_ID, zone: 'right' })
+    })
+    const [kept, fresh] = paneLeaves(splitOnScreen(result.current).tree)
+    expect(kept!.page).toEqual(a)
+    expect(fresh!.page).toBeNull()
+  })
+
+  it('arrives in the pane showing a dropped page with the dropped payload', async () => {
+    const day: OpenPageTab = {
+      kind: 'surface',
+      surface: 'daily',
+      date: '2026-12-01',
+      pinned: false,
+    }
+    const { result, act } = await splitAB()
+    const [left] = paneLeaves(splitOnScreen(result.current).tree)
+    await act(() => {
+      result.current.paneHandle(left!.id).router.navigate({ kind: 'daily', date: '2026-12-01' })
+    })
+    await act(() => {
+      result.current.recordPanePage(left!.id, { kind: 'daily', date: '2026-12-01' }, day)
+    })
+    await act(() => {
+      result.current.dropPage(
+        { ...day, date: '2026-12-05' },
+        { nodeId: MAIN_PANE_ID, zone: 'right' },
+      )
+    })
+    expect(routeOf(result.current, left!.id)).toEqual({ kind: 'daily', date: '2026-12-05' })
+  })
+
+  it('sends a chat route to the pane that already shows the chat', async () => {
+    const chat: OpenPageTab = { kind: 'chat', conversationId: 'c1', pinned: false }
+    const { result, act } = await splitAB()
+    const [left, right] = paneLeaves(splitOnScreen(result.current).tree)
+    await act(() => {
+      result.current.recordPanePage(right!.id, { kind: 'chat' }, chat)
+    })
+    await act(() => {
+      result.current.setActivePane(left!.id)
+    })
+    await act(() => {
+      result.current.paneHandle(left!.id).router.navigate({ kind: 'chat' })
+    })
+    expect(routeOf(result.current, left!.id)).toEqual(routeA)
+    expect(result.current.activePane.id).toBe(right!.id)
+  })
+
+  it('shows a split asked for while the stored layout is still loading', async () => {
+    seedOnPage(a)
+    const { result, act } = await renderHook(usePanes, { wrapper: wrapperOn(routeA) })
+    layoutStore.hold()
+    await act(() => {
+      result.current.splitPane(MAIN_PANE_ID, 'right')
+    })
+    expect(result.current.split).toBeNull()
+    await act(async () => {
+      layoutStore.release()
+      await Promise.resolve()
+    })
+    expect(paneLeaves(splitOnScreen(result.current).tree)).toHaveLength(2)
   })
 
   it('settles back into one page tab when the second-last pane closes', async () => {

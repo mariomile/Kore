@@ -78,8 +78,9 @@ export function useOpenTabItems(): OpenTabItem[] {
   const { indexing } = useGraph()
   const items = useTabTitles(tabs)
   const { noteRows, notesResolved } = useTabNoteRows(tabs)
+  // Notes shown in split panes heal too.
   const notePaths = useMemo(
-    () => tabs.flatMap((tab) => (tab.kind === 'note' ? [tab.path] : [])),
+    () => shownPages(tabs).flatMap((tab) => (tab.kind === 'note' ? [tab.path] : [])),
     [tabs],
   )
   // Healing: a tab whose note the index no longer knows is dropped — but

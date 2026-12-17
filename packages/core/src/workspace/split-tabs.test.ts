@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { openTabKey, type OpenPageTab, type OpenSplitTab, type WorkspaceTabs } from './layout'
 import { paneLeaves } from './pane-tree'
 import {
+  closePages,
   closeSplitPane,
   moveSplitPaneToTab,
   setSplitPanePage,
@@ -68,6 +69,22 @@ describe('split tabs', () => {
     expect(one.activeKey).toBe('note:b.md')
     // A split's pin stays with the page it settles into.
     expect(one.tabs[0]?.pinned).toBe(true)
+  })
+
+  it('closes a gone page in its own tab and in a split pane', () => {
+    const three = splitSplitPane(split, 's', 'p2', 'bottom', note('c.md'), {
+      pane: 'p3',
+      node: 'n2',
+    })
+    const gone = (path: string) => (page: OpenPageTab) => page.kind === 'note' && page.path === path
+    const paneClosed = closePages(three, gone('c.md'))
+    expect(pages(splitOf(paneClosed))).toEqual(['note:a.md', 'note:b.md'])
+    // The split down to one pane settles into that page.
+    const settled = closePages(paneClosed, gone('b.md'))
+    expect(settled.tabs.map(openTabKey)).toEqual(['note:a.md', 'surface:tasks'])
+    const tabClosed = closePages(settled, (page) => page.kind === 'surface')
+    expect(tabClosed.tabs.map(openTabKey)).toEqual(['note:a.md'])
+    expect(closePages(tabClosed, gone('nope.md'))).toBe(tabClosed)
   })
 
   it('moves a pane out into its own tab after the split', () => {

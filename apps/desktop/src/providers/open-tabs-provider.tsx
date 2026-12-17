@@ -7,7 +7,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { mapPaneLeaves, type OpenTab, type WorkspaceTabs } from '@kore/core'
+import {
+  closePages,
+  mapPaneLeaves,
+  type OpenPageTab,
+  type OpenTab,
+  type WorkspaceTabs,
+} from '@kore/core'
 import { onChatConversationDeleted } from '@/lib/chat-events'
 import { onNoteMoved, withMovedPath } from '@/lib/note-moves'
 import { useOptionalChatSession } from '@/providers/chat-provider'
@@ -282,11 +288,21 @@ export function OpenTabsProvider({
     [updateTabs],
   )
 
+  /** Close pages that stopped existing: their own tabs and the split panes showing them. */
+  const closeGonePages = useCallback(
+    (gone: (page: OpenPageTab) => boolean) => {
+      if (root !== null) {
+        updateLayout(root, (workspace) => closePages(workspace, gone))
+      }
+    },
+    [root, updateLayout],
+  )
+
   const pruneTab = useCallback(
     (path: string) => {
-      updateTabs((current) => current.filter((tab) => !(tab.kind === 'note' && tab.path === path)))
+      closeGonePages((page) => page.kind === 'note' && page.path === path)
     },
-    [updateTabs],
+    [closeGonePages],
   )
 
   useEffect(() => {
@@ -329,8 +345,10 @@ export function OpenTabsProvider({
       if (deleted !== undefined) {
         closeTab(deleted)
       }
+      // A split pane showing it closes too.
+      closeGonePages((page) => page.kind === 'chat' && page.conversationId === conversationId)
     })
-  }, [mirror, tabs, closeTab])
+  }, [mirror, tabs, closeTab, closeGonePages])
 
   const cycle = useCallback(
     (step: 1 | -1) => {

@@ -22,6 +22,7 @@ import {
   setSplitPanePage,
   splitPageTab,
   splitPaneHolding,
+  splitPages,
   splitSplitPane,
   swapSplitPane,
   type OpenPageTab,
@@ -78,6 +79,23 @@ function activeTabRoute(workspace: WorkspaceTabs): Route {
     : routeForOpenTab(active)
 }
 
+type PaneHolder = NonNullable<ReturnType<typeof splitPaneHolding>>
+
+/**
+ * The split pane already showing the page `route` arrives at. A chat route
+ * names no conversation: the window has one chat session, so a pane
+ * showing any chat holds it.
+ */
+function paneHoldingRoute(workspace: WorkspaceTabs, route: Route): PaneHolder | null {
+  const page =
+    route.kind === 'chat'
+      ? workspace.tabs
+          .flatMap((tab) => (tab.kind === 'split' ? splitPages(tab) : []))
+          .find((shown) => shown.kind === 'chat')
+      : openTabForRoute(route)
+  return page === undefined || page === null ? null : splitPaneHolding(workspace, tabKey(page))
+}
+
 export function PanesProvider({ initialRoute, children }: PanesProviderProps): ReactElement {
   const { graph } = useGraph()
   const root = graph?.root ?? null
@@ -110,21 +128,35 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
       : null
 
   /**
-   * Apply one change to the graph's tabs and hand back what it produced, or
-   * null when it could not apply now (no graph, or the stored layout is
-   * still loading and the change queued behind it).
+   * Apply one change to the graph's tabs, then hand what it produced to
+   * `then`: at once, or once the stored layout has loaded when the change
+   * queued behind it. Without a graph nothing happens.
    */
   const write = useCallback(
-    (change: (workspace: WorkspaceTabs) => WorkspaceTabs): WorkspaceTabs | null => {
+    (
+      change: (workspace: WorkspaceTabs) => WorkspaceTabs,
+      then?: (next: WorkspaceTabs) => void,
+    ): void => {
       if (root === null) {
-        return null
+        return
       }
-      let result: WorkspaceTabs | null = null
+      let applied: WorkspaceTabs | null = null
+      let returned = false
       updateLayout(root, (workspace) => {
-        result = change(workspace)
-        return result
+        const next = change(workspace)
+        if (returned) {
+          // Replayed once the stored layout loaded, inside the store's own
+          // update: follow it up after the store is done.
+          queueMicrotask(() => then?.(next))
+        } else {
+          applied = next
+        }
+        return next
       })
-      return result
+      returned = true
+      if (applied !== null) {
+        then?.(applied)
+      }
     },
     [root, updateLayout],
   )
@@ -153,11 +185,7 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
   // a split pane already shows is focused there (and arrives there) instead.
   const intercept = useCallback(
     (paneId: string, route: Route): boolean => {
-      const page = openTabForRoute(route)
-      if (page === null) {
-        return false
-      }
-      const holder = splitPaneHolding(storedRef.current, tabKey(page))
+      const holder = paneHoldingRoute(storedRef.current, route)
       if (holder === null || holder.pane === paneId) {
         return false
       }
@@ -260,10 +288,14 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
         const ids = { split: newId('split'), firstPane: newId('pane'), pane, node }
         createHandle(ids.firstPane, main.router.getSnapshot().route)
         createHandle(pane, route)
-        const next = write((workspace) => splitPageTab(workspace, pageKey, side, page, ids))
-        if (next !== null && findSplitTab(next, ids.split) !== null) {
-          main.router.navigate({ kind: 'split', id: ids.split })
-        }
+        write(
+          (workspace) => splitPageTab(workspace, pageKey, side, page, ids),
+          (next) => {
+            if (findSplitTab(next, ids.split) !== null) {
+              main.router.navigate({ kind: 'split', id: ids.split })
+            }
+          },
+        )
         return
       }
       createHandle(pane, route)
@@ -274,28 +306,32 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
     [main, currentSplit, createHandle, write],
   )
 
-  /**
-   * The one-page rule for a page about to open beside: a pane that already
-   * shows it is focused instead (arriving at `route` there), and the page the
-   * main pane shows needs nothing. True when either took care of it.
-   */
-  const pageAlreadyShown = useCallback(
-    (page: OpenPageTab, route: Route | null): boolean => {
-      const key = tabKey(page)
-      const holder = splitPaneHolding(storedRef.current, key)
-      if (holder !== null) {
-        showPane(holder.split.id, holder.pane, route)
-        return true
+  /** Focus the pane that already shows a page, arriving at `route` there. */
+  const focusHolder = useCallback(
+    (holder: PaneHolder | null, route: Route): boolean => {
+      if (holder === null) {
+        return false
       }
-      return currentSplit() === null && key === storedRef.current.activeKey
+      showPane(holder.split.id, holder.pane, route)
+      return true
     },
-    [showPane, currentSplit],
+    [showPane],
+  )
+
+  /** Whether `page` is the one the main pane shows (no split on screen). */
+  const isMainPage = useCallback(
+    (page: OpenPageTab): boolean =>
+      currentSplit() === null && tabKey(page) === storedRef.current.activeKey,
+    [currentSplit],
   )
 
   const openInPane = useCallback(
     (route: Route, { from, placement = 'right' }: { from: string; placement?: PaneSide }) => {
+      if (focusHolder(paneHoldingRoute(storedRef.current, route), route)) {
+        return
+      }
       const page = openTabForRoute(route)
-      if (page !== null && pageAlreadyShown(page, route)) {
+      if (page !== null && isMainPage(page)) {
         return
       }
       const onScreen = currentSplit()
@@ -310,7 +346,7 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
       }
       openBeside(from, placement, page, route)
     },
-    [pageAlreadyShown, currentSplit, paneHandle, write, openBeside],
+    [focusHolder, isMainPage, currentSplit, paneHandle, write, openBeside],
   )
 
   const splitPane = useCallback(
@@ -325,11 +361,20 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
       const route = routeForOpenTab(page)
       if (zone === 'center') {
         paneHandle(nodeId).router.navigate(route)
-      } else if (!pageAlreadyShown(page, null)) {
-        openBeside(nodeId, zone, page, route)
+        return
       }
+      // The one-page rule: the pane showing it is focused instead.
+      if (focusHolder(splitPaneHolding(storedRef.current, tabKey(page)), route)) {
+        return
+      }
+      if (isMainPage(page)) {
+        // The page on screen gets an empty pane beside it.
+        splitPane(nodeId, zone)
+        return
+      }
+      openBeside(nodeId, zone, page, route)
     },
-    [paneHandle, pageAlreadyShown, openBeside],
+    [paneHandle, focusHolder, isMainPage, splitPane, openBeside],
   )
 
   /**
@@ -343,10 +388,14 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
       if (onScreen === null) {
         return
       }
-      const next = write((workspace) => change(workspace, onScreen.id))
-      if (next !== null && next.activeKey !== tabKey(onScreen)) {
-        main.router.navigate(activeTabRoute(next))
-      }
+      write(
+        (workspace) => change(workspace, onScreen.id),
+        (next) => {
+          if (next.activeKey !== tabKey(onScreen)) {
+            main.router.navigate(activeTabRoute(next))
+          }
+        },
+      )
     },
     [main, currentSplit, write],
   )

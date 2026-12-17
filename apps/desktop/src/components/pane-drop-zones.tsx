@@ -84,8 +84,7 @@ export function PaneDropZones({ nodeId, shape = 'pane' }: PaneDropZonesProps): R
   )
   // The edge bands sit over the middle one and win the collision (see
   // `tabDropCollision`), so the middle only has to cover the card. Corners
-  // belong to two bands; dnd-kit's centre-distance sort sends the pointer to
-  // whichever edge it sits deeper in.
+  // belong to two bands, and go to the side whose outer edge is nearer.
   return (
     <div
       data-testid={center ? 'pane-drop-zones' : 'split-drop-rim'}

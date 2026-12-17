@@ -123,13 +123,11 @@ struct LocalGraph: Sendable {
         var links = Set<[String]>()
         var hidden = 0
         var frontier = [centre]
-        let index = await Task.detached(priority: .userInitiated) { GraphMap.resolver(notes) }.value
         for level in 1...max(1, min(2, depth)) {
             var next: [NoteSummary] = []
             for note in frontier {
                 let outgoing = await Task.detached(priority: .userInitiated) {
-                    let text = (try? vault.read(note.path)) ?? ""
-                    return Vault.linkTargets(text).compactMap { index[$0].map { notes[$0].path } }
+                    Array(vault.outgoingLinks(of: note.path))
                 }.value
                 let incoming = await store.backlinks(to: note).map(\.note.path)
                 for other in Set(outgoing + incoming) where other != note.path {

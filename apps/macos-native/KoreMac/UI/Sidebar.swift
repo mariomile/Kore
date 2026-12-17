@@ -70,8 +70,8 @@ struct Sidebar: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
         }
-        .task(id: store.tagsRevision) {
-            tags = await store.tags() ?? []
+        .task(id: store.revision) {
+            tags = await store.tags()
             SidebarLists.tags = tags
         }
     }
@@ -123,7 +123,7 @@ struct Sidebar: View {
     /// under the folders, with no icon of their own).
     private var folders: some View {
         Shelf(title: "Folders") {
-            FolderTree(parent: "", depth: 0, children: lists.folders)
+            MacFolderTree(parent: "", depth: 0, children: lists.folders)
             ForEach(lists.rootNotes) { note in
                 SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
                     .routeMenu(.note(note.path))
@@ -165,7 +165,7 @@ struct SidebarLists {
         let lists = SidebarLists(
             version: store.notesVersion,
             pinned: notes.filter(\.pinned),
-            folders: FolderTree.index(notes),
+            folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
         if cached?.store != id { tags = [] }
@@ -319,7 +319,7 @@ struct SidebarRow: View {
 }
 
 /// The folder tree, built from the notes' folders (hidden and Kore folders out).
-struct FolderTree: View {
+struct MacFolderTree: View {
     let parent: String
     let depth: Int
     let children: [String: [String]]
@@ -394,7 +394,7 @@ private struct FolderBranch: View {
             RouteFileItems(route: .folder(folder))
         }
         if open && hasChildren {
-            FolderTree(parent: folder, depth: depth + 1, children: children)
+            MacFolderTree(parent: folder, depth: depth + 1, children: children)
         }
     }
 }

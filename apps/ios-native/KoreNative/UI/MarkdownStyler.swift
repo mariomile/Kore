@@ -2249,19 +2249,6 @@ final class MarkerFragment: NSTextLayoutFragment {
     }
 }
 
-/// One styling pass's lazy list walks, by paragraph start: the item each
-/// paragraph's walk up reached (nil: none). Long runs of continuation lines
-/// then cost one walk, not one per line of up to 30 paragraphs each.
-final class LazyWalks {
-    struct Item { let depth: Int; let steps: Int }
-    var found: [Int: Item?] = [:]
-    /// The X post last met, and the indented lines last found to be in none:
-    /// each of a post's lines asks which post it is in, and a post can be
-    /// hundreds of lines long.
-    var post: NSRange?
-    var noPost: NSRange?
-}
-
 extension NSTextLayoutFragment {
     /// The paragraph's own lines. After a note's final newline TextKit hangs
     /// the empty last line on the last paragraph's fragment, set down by that

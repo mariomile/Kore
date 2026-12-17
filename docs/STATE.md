@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-17 (afternoon): Kore Native iPhone sync as quick as Tauri, for 0.3.26 (branch claude/project-thread-8mb9ds, not master)
+
+- Mario: Native iPhone sync felt slower than Tauri ("Preparing notes", then the spinner). Causes: the list waited for a full folder check before showing and sync started after it; "Preparing notes" showed on every big re-read (every update); the foreground pass turned the pill every time.
+- Landed: launch shows the list the index stored (`Vault.storedNotes`, `VaultStore.showStored`) and pulls at once; "Preparing notes" only for a first listing that never finished (meta `listed`); the return-to-app pass is quiet and turns the pill only after a second; the pill keeps offline or error through a short retry; coming back during a backoff keeps its retry time; launch passes run once per vault. Space used is Tauri's meter (notes, history, trash, PDFs and images, plan, GB) from the Mac's `CloudDevices` decode (95ndvb 220ea359).
+- Measured on the simulator, 5,000 notes: warm launch on Today with no Preparing; after every file changed it still opens straight away and reads behind. Against a Kore Cloud on this Mac: edit to Kore Cloud 307 ms, another device's write on screen 11 ms after return (`SyncSpeedTests.testEditsAndOtherDevicesWritesArriveWithinASecond`, both under 1 s). The perf gate now fails a launch with an index that shows Preparing (`first_read_shown`).
+- Not done: a stale stored row of a note deleted while the app was closed can open for the moment before the check removes it.
+
 ## 2026-12-16 (late): long notes on the iPhone, for 0.3.26 (detached from `kn-scroll`, not merged)
 
 - Landed: the iPhone half of PR 1033 on the 0.3.25 code. A note is styled where it shows and fills in behind the reader (`UI/PageFill.swift`, `PageHeights.swift`, `NoteScan.swift`), a reload replaces only the lines that differ and keeps the reading position, a table is measured once per pass. It replaces `kn-longnote` (0468dd71f), which the PR grew from: do not merge both.

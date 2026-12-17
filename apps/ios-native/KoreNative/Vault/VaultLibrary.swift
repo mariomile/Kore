@@ -64,6 +64,21 @@ enum VaultLibrary {
 
     static func remember(_ root: URL) {
         Vault.shared?.set(root.path, forKey: pathKey)
+        #if os(iOS)
+        // A folder opened from Files is the app's to reach, not the share
+        // sheet's: its path alone opens nothing there. The bookmark does.
+        Vault.shared?.set(isOurs(root) ? nil : try? root.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil), forKey: bookmarkKey)
+        #endif
+    }
+
+    /// The active vault's bookmark for the app's extensions, when its folder
+    /// is outside the App Group.
+    static let bookmarkKey = "vault.bookmark"
+
+    /// True for a folder inside the App Group, which every extension can reach.
+    static func isOurs(_ root: URL) -> Bool {
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) else { return false }
+        return root.standardizedFileURL.path.hasPrefix(group.standardizedFileURL.path + "/")
     }
 
     // MARK: Where things live

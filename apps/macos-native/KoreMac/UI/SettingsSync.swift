@@ -181,6 +181,7 @@ private struct KoreCloudSection: View {
     @State private var koreHasCloud = KoreAppCloud.available
     /// The Kore Cloud this Mac set up for this vault (owner entry), once connected.
     @State private var owner: KoreAppCloud.Owner?
+    @State private var adding = false
 
     var body: some View {
         SettingsSection("Kore Cloud") {
@@ -188,10 +189,15 @@ private struct KoreCloudSection: View {
                 SettingsField("Devices", "Every device that syncs this vault through your Kore Cloud.") {
                     VStack(alignment: .leading, spacing: 0) {
                         if let devices {
-                            ForEach(devices.devices) { device in DeviceRow(device: device, mine: device.id == cloud.access?.deviceId) }
+                            ForEach(devices.devices) { device in
+                                let mine = device.id == cloud.access?.deviceId
+                                // The Mac that set Kore Cloud up holds the owner key: it alone adds and removes devices.
+                                DeviceRow(device: device, mine: mine, onRemove: owner == nil || mine ? nil : { remove(device) })
+                            }
                         } else {
                             Text("Loading…").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).frame(height: 44)
                         }
+                        if owner != nil { AddDeviceRow { adding = true } }
                     }
                 }
                 if let storage = devices?.storage { SpaceMeter(used: storage.usedBytes, limit: storage.limitBytes) }
@@ -219,15 +225,23 @@ private struct KoreCloudSection: View {
                     }
                 }
                 SettingsField("Or use a pairing link",
-                              "Already have a Kore Cloud? From any Kore: Settings, Sync, Add device, Copy link.") {
+                              "Already have a Kore Cloud? From any Kore: Settings, Sync, Add iPhone, Copy link.") {
                     HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "kore://pair?…", text: $link, mono: true, width: 320)
                         SettingsButton(title: joining && !link.isEmpty ? "Connecting…" : "Connect", disabled: joining || link.isEmpty) { join() }
                     }
                 }
-                if let problem {
-                    Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-                        .fixedSize(horizontal: false, vertical: true)
+            }
+            if let problem {
+                Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MacTokens.space4).padding(.bottom, MacTokens.space3)
+            }
+        }
+        .koreDialog(isPresented: $adding) {
+            if let owner {
+                AddDeviceDialog(owner: owner, cloud: cloud, known: Set(devices?.devices.map(\.id) ?? [])) {
+                    Task { devices = try? await cloud.devices() }
                 }
             }
         }
@@ -237,6 +251,18 @@ private struct KoreCloudSection: View {
                 owner = KoreAppCloud.owner().flatMap { KoreAppCloud.sameRoot($0.vaultRoot, root) ? $0 : nil }
             }
             devices = try? await cloud.devices()
+        }
+    }
+
+    private func remove(_ device: CloudDevice) {
+        guard let owner else { return }
+        Task {
+            do {
+                try await KoreAppCloud.removeDevice(device.id, owner)
+                devices = try? await cloud.devices()
+            } catch {
+                problem = "Kore Cloud did not remove \(device.name). Try again in a moment."
+            }
         }
     }
 
@@ -288,16 +314,59 @@ private struct KoreCloudSection: View {
 private struct DeviceRow: View {
     let device: CloudDevice
     let mine: Bool
+    /// Disconnects it, on the Mac with the owner key (Tauri's DeviceMenu).
+    var onRemove: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
-            KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 16).foregroundStyle(MacTokens.textSecondary)
+            ZStack {
+                Circle().fill(MacTokens.surfaceActive)
+                KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 16).foregroundStyle(MacTokens.textSecondary)
+            }
+            .frame(width: 32, height: 32)
             Text(device.name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
             Spacer()
             Text(mine ? "This device" : device.lastSeen.map { "Seen \(RelativeDay.recency($0).lowercased())" } ?? "")
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            if let onRemove {
+                Menu {
+                    Button("Disconnect", role: .destructive, action: onRemove)
+                } label: {
+                    KoreIcon(name: "MoreHorizontal", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 24, height: 24)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("\(device.name) options")
+            }
         }
         .frame(minHeight: 44)
+    }
+}
+
+/// Tauri's Add iPhone row under the devices: the accent, a round plus.
+private struct AddDeviceRow: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space3) {
+                ZStack {
+                    Circle().fill(MacTokens.accentSoft)
+                    KoreIcon(name: "Plus", size: 16)
+                }
+                .frame(width: 32, height: 32)
+                Text("Add iPhone").font(MacTokens.font(MacTokens.textSm, .medium))
+                Spacer()
+            }
+            .foregroundStyle(hovering ? MacTokens.accent.opacity(0.85) : MacTokens.accent)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
     }
 }
 

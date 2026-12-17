@@ -17,7 +17,15 @@ enum ContactSuggestions {
 
     static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
 
-    static var readable: Bool { CNContactStore.authorizationStatus(for: .contacts) == .authorized || CNContactStore.authorizationStatus(for: .contacts) == .limited }
+    static var readable: Bool {
+        let status = CNContactStore.authorizationStatus(for: .contacts)
+        #if os(iOS)
+        return status == .authorized || status == .limited
+        #else
+        // macOS has no limited contacts access.
+        return status == .authorized
+        #endif
+    }
 
     /// Up to `limit` contacts whose name matches `query`, when the switch is
     /// on and access was given. Never asks for access here: Settings does.

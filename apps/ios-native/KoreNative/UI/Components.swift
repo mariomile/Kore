@@ -228,6 +228,11 @@ struct NoteRowButton<Content: View>: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: tap)
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: note.pinned ? "Unpin" : "Pin") {
+                    Task { await store.setPinned(!note.pinned, note: note) }
+                }
+                .accessibilityAction(named: "Move") { moving = true }
+                .accessibilityAction(named: "Delete") { confirmDelete = true }
         } else {
             Button(action: tap) { content() }
                 .buttonStyle(RowPressStyle())

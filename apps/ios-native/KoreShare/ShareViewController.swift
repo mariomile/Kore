@@ -387,7 +387,7 @@ struct ShareCard: View {
                     preview
                     if case .link(let url, _) = model.content, model.status != .loading { ShareHow(model: model, url: url) }
                     TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .lineLimit(1...4)
                         .focused($typing)
                         .padding(.horizontal, Tokens.space4)
@@ -398,7 +398,7 @@ struct ShareCard: View {
                         .accessibilityIdentifier("share-thought")
                     if model.choosesDestination, model.status != .loading { ShareWhere(model: model) }
                     Text(footnote)
-                        .font(.inter(13))
+                        .font(.kore(.secondary))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .padding(.horizontal, Tokens.space2)
                 }
@@ -464,8 +464,8 @@ struct ShareCard: View {
         HStack(alignment: .top, spacing: Tokens.space3) {
             KoreIcon(name: icon, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(3)
-                if let detail { Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1) }
+                Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(3)
+                if let detail { Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1) }
             }
             Spacer(minLength: 0)
         }

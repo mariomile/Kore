@@ -149,6 +149,8 @@ page), filled in the next pass.
 | Note ••• menu | Bottom sheet: About, tag, icon, cover, Move, Focus, Versions, Pin, Lock, Share, Delete | ? | ½ system menu; Share only in the list long-press, not in the open note | UI NotePageTests, NoteAboutTests |
 | Focus mode | "Focus x" pill, nothing dimmed, keyboard closed | ? | ½ dims other blocks, opens keyboard | no |
 | Properties panel | Collapsed pill row by default | ? | ½ always expanded (kept by Mario) | UI PropertiesFoldTests |
+| Edit a property in place | Tap a value, edit it in place, typed editors | ? | ½ typed editors (text, number, date, choice, list, link, rating) ✓ but each opens its own page, not in place; a checkbox toggles from its row | no |
+| No spell-check underline on hidden frontmatter | The collapsed frontmatter is never spell-checked | ? | ✗ spellCheckingType follows the one Editor setting for the whole text; nothing excludes the collapsed frontmatter | no |
 | Link cards | Picture, description, domain, look buttons | ? | ½ compact in lists | LinkLooksTests; UI LinkLookTests, HoldLinkTests |
 | Search | Pull-to-search, operators, filters, semantic, error retry | ? | ✓ GlobalSearch, SearchQuery | SearchQueryTests; UI SearchTests (testOperators, testCouldntLoadOffersTryAgain) |
 | Tasks views and edit | Current/Overdue/Upcoming, projects, filters, edit sheet, archive | ? | ½ tabs Inbox, Today, Upcoming, Projects, All, Done differ in names and grouping; the rest ✓ | TaskViewTests; UI SearchTests.testTasks, testEmptyTasksOffersAddATask |

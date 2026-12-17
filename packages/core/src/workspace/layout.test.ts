@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { workspaceLayoutSchema } from './layout'
 
-const legacy = (panes: unknown[][]): unknown =>
-  panes.map((column, index) => ({ id: `c${index}`, panes: column }))
+function legacy(panes: unknown[][]): unknown {
+  return panes.map((column, index) => ({ id: `c${index}`, panes: column }))
+}
 
 describe('workspaceLayoutSchema', () => {
   it('reads a one-pane columns layout as its tab list, dropping a malformed graph', () => {
@@ -17,7 +18,9 @@ describe('workspaceLayoutSchema', () => {
     expect(
       workspaceLayoutSchema.parse({
         '/g': legacy([[{ id: 'main', activeKey: 'note:notes/alpha.md', tabs }]]),
-        '/broken': legacy([[{ id: 'main', activeKey: null, tabs: [{ kind: 'chat', pinned: false }] }]]),
+        '/broken': legacy([
+          [{ id: 'main', activeKey: null, tabs: [{ kind: 'chat', pinned: false }] }],
+        ]),
       }),
     ).toEqual({
       '/g': { tabs, activeKey: 'note:notes/alpha.md' },
@@ -36,7 +39,9 @@ describe('workspaceLayoutSchema', () => {
           ],
         },
       }),
-    ).toEqual({ '/g': { activeKey: null, tabs: [{ kind: 'note', path: 'notes/a.md', pinned: false }] } })
+    ).toEqual({
+      '/g': { activeKey: null, tabs: [{ kind: 'note', path: 'notes/a.md', pinned: false }] },
+    })
   })
 
   it('turns the panes of a columns layout into one split tab of their pages', () => {
@@ -78,14 +83,22 @@ describe('workspaceLayoutSchema', () => {
             axis: 'row',
             sizes: [0.5, 0.5],
             children: [
-              { kind: 'pane', id: 'main', page: { kind: 'note', path: 'notes/a.md', pinned: false } },
+              {
+                kind: 'pane',
+                id: 'main',
+                page: { kind: 'note', path: 'notes/a.md', pinned: false },
+              },
               {
                 kind: 'split',
                 id: 'split-c1',
                 axis: 'column',
                 sizes: [0.5, 0.5],
                 children: [
-                  { kind: 'pane', id: 'right', page: { kind: 'note', path: 'notes/b.md', pinned: false } },
+                  {
+                    kind: 'pane',
+                    id: 'right',
+                    page: { kind: 'note', path: 'notes/b.md', pinned: false },
+                  },
                   { kind: 'pane', id: 'below', page: null },
                 ],
               },
@@ -107,13 +120,20 @@ describe('workspaceLayoutSchema', () => {
               id: 's',
               activePane: 'p',
               pinned: true,
-              tree: { kind: 'pane', id: 'p', page: { kind: 'note', path: 'notes/a.md', pinned: false } },
+              tree: {
+                kind: 'pane',
+                id: 'p',
+                page: { kind: 'note', path: 'notes/a.md', pinned: false },
+              },
             },
           ],
         },
       }),
     ).toEqual({
-      '/g': { activeKey: 'note:notes/a.md', tabs: [{ kind: 'note', path: 'notes/a.md', pinned: true }] },
+      '/g': {
+        activeKey: 'note:notes/a.md',
+        tabs: [{ kind: 'note', path: 'notes/a.md', pinned: true }],
+      },
     })
     expect(workspaceLayoutSchema.parse('nope')).toEqual({})
   })

@@ -500,6 +500,7 @@ export {
   type WorkspaceSurface,
 } from '../workspace/layout'
 export * from '../workspace/pane-tree'
+export * from '../workspace/split-tabs'
 export {
   moveSavedCollectionView,
   shiftSavedCollectionView,

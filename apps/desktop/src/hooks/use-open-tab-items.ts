@@ -14,6 +14,8 @@ import {
   listChatConversations,
   noteExists,
   openNoteTabTitle,
+  paneLeaves,
+  type OpenPageTab,
   type OpenTab,
   pdfDisplayName,
   tagDisplayName,
@@ -29,7 +31,21 @@ import { useOpenTabs } from '@/providers/open-tabs-provider'
 export interface OpenTabItem {
   tab: OpenTab
   title: string
+  /** A split's other pages, `·`-joined, under its focused page's title. */
+  subtitle?: string
 }
+
+/** The pages `tabs` show: a split stands for every page in its panes. */
+function shownPages(tabs: readonly OpenTab[]): OpenPageTab[] {
+  return tabs.flatMap((tab) =>
+    tab.kind === 'split'
+      ? paneLeaves(tab.tree).flatMap((leaf) => (leaf.page === null ? [] : [leaf.page]))
+      : [tab],
+  )
+}
+
+/** What a pane still to be filled is called in a split's subtitle. */
+const EMPTY_PANE_TITLE = 'New pane'
 
 /** The index rows of the notes `tabs` are titled by (note and local-graph tabs). */
 function useTabNoteRows(tabs: readonly OpenTab[]) {
@@ -37,7 +53,9 @@ function useTabNoteRows(tabs: readonly OpenTab[]) {
   const bridgeReady = useBridgeReady()
   const titlePaths = useMemo(
     () =>
-      tabs.flatMap((tab) => (tab.kind === 'note' || tab.kind === 'localGraph' ? [tab.path] : [])),
+      shownPages(tabs).flatMap((tab) =>
+        tab.kind === 'note' || tab.kind === 'localGraph' ? [tab.path] : [],
+      ),
     [tabs],
   )
   const { data: noteRows, isSuccess: notesResolved } = useQuery({
@@ -102,10 +120,11 @@ export function useTabTitles(tabs: readonly OpenTab[]): OpenTabItem[] {
   const bridgeReady = useBridgeReady()
   const drafts = useDraftTitles()
   const { noteRows } = useTabNoteRows(tabs)
-  const hasChatTabs = tabs.some((tab) => tab.kind === 'chat')
+  const pages = useMemo(() => shownPages(tabs), [tabs])
+  const hasChatTabs = pages.some((tab) => tab.kind === 'chat')
   const htmlPaths = useMemo(
-    () => tabs.flatMap((tab) => (tab.kind === 'file' && isHtmlPath(tab.path) ? [tab.path] : [])),
-    [tabs],
+    () => pages.flatMap((tab) => (tab.kind === 'file' && isHtmlPath(tab.path) ? [tab.path] : [])),
+    [pages],
   )
   const generation = graph?.generation ?? null
   // Read with the page screen's own query, so an open page names its tab
@@ -133,51 +152,56 @@ export function useTabTitles(tabs: readonly OpenTab[]): OpenTabItem[] {
     const chatTitles = new Map(
       conversations?.map((conversation) => [conversation.id, conversation.title]) ?? [],
     )
-    return tabs.map((tab): OpenTabItem => {
+    const pageTitle = (tab: OpenPageTab): string => {
       switch (tab.kind) {
         case 'note':
-          return {
-            tab,
-            title: displayNoteTitle(
-              openNoteTabTitle(tab.path, noteRows?.get(tab.path)?.title, drafts.get(tab.path)),
-            ),
-          }
+          return displayNoteTitle(
+            openNoteTabTitle(tab.path, noteRows?.get(tab.path)?.title, drafts.get(tab.path)),
+          )
         case 'chat':
-          return { tab, title: chatTitles.get(tab.conversationId) ?? 'New chat' }
+          return chatTitles.get(tab.conversationId) ?? 'New chat'
         case 'base':
-          return { tab, title: tab.path === null ? 'Bases' : baseDisplayName(tab.path) }
+          return tab.path === null ? 'Bases' : baseDisplayName(tab.path)
         case 'canvas':
-          return { tab, title: tab.path === null ? 'Canvases' : canvasDisplayName(tab.path) }
+          return tab.path === null ? 'Canvases' : canvasDisplayName(tab.path)
         case 'localGraph':
           // Led by "Graph" so it still reads apart from the note's own tab
           // once the strip truncates it.
-          return {
-            tab,
-            title: `Graph · ${displayNoteTitle(openNoteTabTitle(tab.path, noteRows?.get(tab.path)?.title, drafts.get(tab.path)))}`,
-          }
+          return `Graph · ${displayNoteTitle(openNoteTabTitle(tab.path, noteRows?.get(tab.path)?.title, drafts.get(tab.path)))}`
         case 'file':
-          return {
-            tab,
-            title: isHtmlPath(tab.path)
-              ? (htmlTitles.get(tab.path) ?? htmlDisplayName(tab.path))
-              : pdfDisplayName(tab.path),
-          }
+          return isHtmlPath(tab.path)
+            ? (htmlTitles.get(tab.path) ?? htmlDisplayName(tab.path))
+            : pdfDisplayName(tab.path)
         case 'library':
-          return { tab, title: libraryFileTitle(tab.path) }
+          return libraryFileTitle(tab.path)
         case 'surface':
           // The All Notes surface routed to a tag is that tag's own page —
           // the strip names the tag, not the generic surface.
-          return {
-            tab,
-            title:
-              tab.surface === 'allNotes' && tab.filter.kind === 'inbox'
-                ? 'Inbox'
-                : tab.surface === 'allNotes' && tab.filter.kind === 'tag'
-                  ? tagDisplayName(tab.filter.tag)
-                  : tab.surface === 'allNotes' && tab.filter.kind === 'folder'
-                    ? folderDisplayName(tab.filter.folder)
-                    : SURFACE_TAB_LABEL[tab.surface],
-          }
+          return tab.surface === 'allNotes' && tab.filter.kind === 'inbox'
+            ? 'Inbox'
+            : tab.surface === 'allNotes' && tab.filter.kind === 'tag'
+              ? tagDisplayName(tab.filter.tag)
+              : tab.surface === 'allNotes' && tab.filter.kind === 'folder'
+                ? folderDisplayName(tab.filter.folder)
+                : SURFACE_TAB_LABEL[tab.surface]
+      }
+    }
+    return tabs.map((tab): OpenTabItem => {
+      if (tab.kind !== 'split') {
+        return { tab, title: pageTitle(tab) }
+      }
+      // A split reads as its focused page, with the others under it.
+      const leaves = paneLeaves(tab.tree)
+      const lead = leaves.find((leaf) => leaf.id === tab.activePane) ?? leaves[0]
+      const titleOf = (page: OpenPageTab | null): string =>
+        page === null ? EMPTY_PANE_TITLE : pageTitle(page)
+      return {
+        tab,
+        title: titleOf(lead?.page ?? null),
+        subtitle: leaves
+          .filter((leaf) => leaf !== lead)
+          .map((leaf) => titleOf(leaf.page))
+          .join(' · '),
       }
     })
   }, [tabs, noteRows, conversations, drafts, htmlTitles])

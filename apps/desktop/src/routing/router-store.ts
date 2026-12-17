@@ -88,6 +88,13 @@ export interface RouterStore {
    * the store subscribed exactly once, not zero or two times.
    */
   connect(): () => void
+  /**
+   * Let the owner take over arrivals: `intercept` sees every route this store
+   * is about to show (navigate, Back, Forward, a trail pick) and returns true
+   * when it handled it elsewhere, which leaves this store where it is. The
+   * split panes use it so a page is never shown in two panes at once.
+   */
+  setIntercept(intercept: ((route: Route) => boolean) | null): void
 }
 
 interface HistoryEntry {
@@ -135,6 +142,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   const caretById = new Map<number, SavedCaret>()
   const listeners = new Set<() => void>()
   const viewBacks = new Map<object, () => void>()
+  let intercept: ((route: Route) => boolean) | null = null
 
   function current(): HistoryEntry {
     return stack[index]!
@@ -173,8 +181,11 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   }
 
   function navigate(route: Route, options?: NavigateOptions): void {
-    revision += 1
     const target = normalizeRoute(route)
+    if (intercept?.(target) === true) {
+      return
+    }
+    revision += 1
     const surface = surfaceForRoute(target)
     // A surface restore only means something when coming from OFF the surface;
     // the Daily tab clicked while already on the stream is an explicit
@@ -246,6 +257,9 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     if (index === 0) {
       return // nothing behind us — must not advance the navigation revision
     }
+    if (intercept?.(stack[index - 1]!.route) === true) {
+      return
+    }
     revision += 1
     arrivalFocusEditor = false
     index -= 1
@@ -269,6 +283,9 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
 
   function go(target: number): void {
     if (target === index || target < 0 || target >= stack.length) {
+      return
+    }
+    if (intercept?.(stack[target]!.route) === true) {
       return
     }
     revision += 1
@@ -325,6 +342,9 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
       }
     },
     getSnapshot: () => snapshot,
+    setIntercept(next) {
+      intercept = next
+    },
     navigate,
     back,
     forward,

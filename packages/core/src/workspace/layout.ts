@@ -3,6 +3,7 @@ import { noteListFilterSchema, type NoteListFilter } from '../indexing/note-list
 import { call } from '../ipc/invoke'
 import { weekFromWeeklyPath } from '../graph/weekly'
 import { normalizeSizes, paneLeaves, type PaneTree } from './pane-tree'
+import { settleSplitTab } from './split-tabs'
 
 /**
  * The main window's workspace layout: per graph, the columns of panes and the
@@ -291,7 +292,9 @@ const openPageTabSchema: z.ZodType<OpenPageTab> = z.union([
 const RETIRED_SURFACE = 'terminal'
 
 function isRetiredTab(tab: unknown): boolean {
-  return typeof tab === 'object' && tab !== null && 'surface' in tab && tab.surface === RETIRED_SURFACE
+  return (
+    typeof tab === 'object' && tab !== null && 'surface' in tab && tab.surface === RETIRED_SURFACE
+  )
 }
 
 function withoutRetiredTabs(list: unknown): unknown {
@@ -314,7 +317,9 @@ const paneTreeSchema: z.ZodType<PaneTree<OpenPageTab>> = z.lazy(() =>
     z.object({
       kind: z.literal('pane'),
       id: z.string().min(1),
-      page: z.preprocess((page) => (isRetiredTab(page) ? null : page), openPageTabSchema.nullable()).catch(null),
+      page: z
+        .preprocess((page) => (isRetiredTab(page) ? null : page), openPageTabSchema.nullable())
+        .catch(null),
     }),
     z
       .object({
@@ -340,24 +345,6 @@ const openSplitTabStoredSchema: z.ZodType<OpenSplitTab> = z.object({
   activePane: z.string().catch(''),
   pinned: z.boolean().catch(false),
 })
-
-/**
- * A split that lost all but one pane reads back as that pane's page (or not
- * at all when it was a launcher), so the list never holds a one-page split.
- */
-function settleSplit(tab: OpenTab): OpenTab | null {
-  if (tab.kind !== 'split') {
-    return tab
-  }
-  const leaves = paneLeaves(tab.tree)
-  if (leaves.length > 1) {
-    return leaves.some((leaf) => leaf.id === tab.activePane)
-      ? tab
-      : { ...tab, activePane: leaves[0]!.id }
-  }
-  const page = leaves[0]?.page ?? null
-  return page === null ? null : { ...page, pinned: tab.pinned }
-}
 
 /** Before split tabs, a layout was columns of panes, each with its own strip. */
 const legacyColumnsSchema = z.array(
@@ -387,12 +374,18 @@ function fromLegacyColumns(columns: z.infer<typeof legacyColumnsSchema>): Worksp
   if (first === undefined) {
     return { tabs: [], activeKey: null }
   }
-  const activePage = (pane: { tabs: OpenPageTab[]; activeKey: string | null }): OpenPageTab | null =>
-    pane.tabs.find((tab) => openTabKey(tab) === pane.activeKey) ?? null
+  const activePage = (pane: {
+    tabs: OpenPageTab[]
+    activeKey: string | null
+  }): OpenPageTab | null => pane.tabs.find((tab) => openTabKey(tab) === pane.activeKey) ?? null
   if (kept.flatMap((column) => column.panes).length < 2) {
     return { tabs: first.tabs, activeKey: first.activeKey }
   }
-  const leaf = (pane: { id: string; tabs: OpenPageTab[]; activeKey: string | null }): PaneTree<OpenPageTab> => {
+  const leaf = (pane: {
+    id: string
+    tabs: OpenPageTab[]
+    activeKey: string | null
+  }): PaneTree<OpenPageTab> => {
     const page = activePage(pane)
     return { kind: 'pane', id: pane.id, page: page === null ? null : { ...page, pinned: false } }
   }
@@ -411,8 +404,20 @@ function fromLegacyColumns(columns: z.infer<typeof legacyColumnsSchema>): Worksp
   const tree: PaneTree<OpenPageTab> =
     columnTrees.length === 1
       ? columnTrees[0]!
-      : { kind: 'split', id: 'split-root', axis: 'row', children: columnTrees, sizes: normalizeSizes(columnTrees.map(() => 1)) }
-  const split: OpenSplitTab = { kind: 'split', id: 'restored', tree, activePane: first.id, pinned: false }
+      : {
+          kind: 'split',
+          id: 'split-root',
+          axis: 'row',
+          children: columnTrees,
+          sizes: normalizeSizes(columnTrees.map(() => 1)),
+        }
+  const split: OpenSplitTab = {
+    kind: 'split',
+    id: 'restored',
+    tree,
+    activePane: first.id,
+    pinned: false,
+  }
   const inSplit = new Set(
     paneLeaves(tree).flatMap((entry) => (entry.page === null ? [] : [openTabKey(entry.page)])),
   )
@@ -446,7 +451,7 @@ const workspaceTabsSchema: z.ZodType<WorkspaceTabs> = z.union([
       .transform(({ tabs, activeKey }) => {
         let active = activeKey
         const settledTabs = tabs.flatMap((tab) => {
-          const settled = settleSplit(tab)
+          const settled = tab.kind === 'split' ? settleSplitTab(tab) : tab
           if (settled !== tab && openTabKey(tab) === activeKey) {
             active = settled === null ? null : openTabKey(settled)
           }

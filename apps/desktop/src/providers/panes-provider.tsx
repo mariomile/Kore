@@ -1,130 +1,81 @@
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from 'react'
-import type { OpenColumn, OpenTab } from '@kore/core'
-import { createValueStore, type ValueStore } from '@/lib/value-store'
+import {
+  closeSplitPane,
+  directionToward,
+  equalizeSplit as equalizeSplitTab,
+  findPaneLeaf,
+  findSplitTab,
+  focusSplitPane,
+  moveSplitPaneToTab,
+  neighbourPane,
+  paneLeaves,
+  resizeSplitNode,
+  setSplitPanePage,
+  splitPageTab,
+  splitPaneHolding,
+  splitSplitPane,
+  swapSplitPane,
+  type OpenPageTab,
+  type OpenSplitTab,
+  type PaneDirection,
+  type PaneSide,
+  type WorkspaceTabs,
+} from '@kore/core'
 import { useGraph } from '@/providers/graph-provider'
 import type { NoteFindActions } from '@/providers/note-find-provider'
-import { openTabForRoute, routeForOpenTab, tabKey, tabsEqual } from '@/providers/open-tab'
-import {
-  addTabTo,
-  emptyPane,
-  findPane,
-  flatPanes,
-  insertPaneNextTo,
-  layoutIdsKey,
-  MAIN_PANE_ID,
-  removePane,
-  removeTabFrom,
-  restoredRoute,
-  type PaneLocation,
-  type PanePlacement,
-} from '@/providers/pane-layout'
+import { openTabForRoute, routeForOpenTab, tabKey } from '@/providers/open-tab'
 import { useUpdateWorkspaceLayout, useWorkspaceLayout } from '@/providers/workspace-layout-provider'
-import type { Route } from '@/routing/route'
-import { createRouterStore, type RouterStore } from '@/routing/router-store'
+import { routesEqual, type Route } from '@/routing/route'
+import {
+  createPaneHandle,
+  MAIN_PANE_ID,
+  PanesContext,
+  type PaneDropZone,
+  type PanesValue,
+  type WorkspacePaneHandle,
+} from './panes-context'
+
+export * from './panes-context'
 
 /**
- * The workspace's columns of panes (split panes design, 2026-09-14, part 2).
- * The *layout* is the graph's persisted workspace layout; the live stores
- * behind each pane (router history, focused daily day) are created here and
- * outlive re-renders, and the active pane is ephemeral. Tab contents are the
- * `OpenTabsProvider`'s business; this provider owns pane entries and moves a
- * whole tab from one pane to another.
+ * The workspace's panes (free tiling, Mario 2026-12-17). The window shows one
+ * tab at a time in its main pane; a split is a tab too (Arc style), whose
+ * panes tile freely, each showing one page with its own history. The layout
+ * itself is the graph's persisted tab list (`@kore/core` split-tabs keeps its
+ * rules); the live stores behind each pane (router history, focused daily
+ * day) are created here and live as long as their pane does.
+ *
+ * One rule holds across every gesture: a page is on screen in one place
+ * only. Each pane's router asks this provider before it arrives anywhere,
+ * and a page another pane already shows goes to that pane instead, so two
+ * editor sessions never open on one file.
  */
 
-export interface WorkspacePaneHandle {
-  readonly id: string
-  readonly router: RouterStore
-  readonly focusedDaily: ValueStore<string | null>
-}
-
-/** One column of the workspace: panes stacked top to bottom. */
-export interface WorkspaceColumn {
-  readonly id: string
-  readonly panes: readonly WorkspacePaneHandle[]
-}
-
-/** Where a dragged tab lands on a pane: its strip, or a new pane beside it. */
-export type DropZone = 'center' | 'right' | 'below'
-export type FocusDirection = 'left' | 'right' | 'up' | 'down'
-
-export interface PanesValue {
-  readonly columns: readonly WorkspaceColumn[]
-  /** Every pane, column-major: column 0 top to bottom, then column 1. */
-  readonly panes: readonly WorkspacePaneHandle[]
-  readonly activePane: WorkspacePaneHandle
-  setActivePane(id: string): void
-  /**
-   * Open `route` next to `from`: the next column at the same row (`'right'`,
-   * the default) or the next pane of `from`'s own column (`'below'`),
-   * creating that column or pane when there is none. A route whose tab is
-   * already open in some pane (`from` included) navigates and activates
-   * *that* pane instead, so nothing is ever mounted twice.
-   */
-  openInPane(route: Route, options: { from: string; placement?: PanePlacement }): void
-  /**
-   * Move a whole tab out of `from`. `center` hands it to `to.paneId`'s strip;
-   * `right` and `below` create a new pane next to `to.paneId` for it. The
-   * target navigates to the tab and becomes active; a source left without
-   * tabs closes, one still showing the moved tab falls back to its neighbour.
-   */
-  moveTab(tab: OpenTab, options: { from: string; to: { paneId: string; zone: DropZone } }): void
-  /** Move the active pane's active tab into a new pane beside or under it. */
-  moveActiveTab(direction: 'right' | 'down'): void
-  /**
-   * The id of the pane whose persisted tabs already hold `route`'s tab, or
-   * null when no live pane does. A tab key lives in at most one pane, so
-   * callers route a link at its holder rather than opening a second editor
-   * session on the same path.
-   */
-  holderOf(route: Route): string | null
-  /** Close a pane (and its column when it empties); the last pane never closes. */
-  closePane(id: string): void
-  focusPane(target: FocusDirection): void
-  /** A pane's Find actions, so window-level ⌘F/⌘G reach the active pane. */
-  registerFindActions(id: string, actions: NoteFindActions | null): void
-  activeFindActions(): NoteFindActions | null
-}
-
-const PanesContext = createContext<PanesValue | null>(null)
-const PaneIdContext = createContext<string | null>(null)
-
 interface PanesProviderProps {
-  /** The first pane's launch route; defaults to today. */
+  /** The main pane's launch route; defaults to today. */
   initialRoute?: Route | undefined
   children: ReactNode
 }
 
-function createPaneHandle(id: string, route: Route | undefined): WorkspacePaneHandle {
-  return {
-    id,
-    router: createRouterStore(route),
-    focusedDaily: createValueStore<string | null>(null),
-  }
+function newId(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID()}`
 }
 
-/** Where a live pane sits in the grid, or null when it is not rendered. */
-function gridLocation(columns: readonly WorkspaceColumn[], paneId: string): PaneLocation | null {
-  const column = columns.findIndex((entry) => entry.panes.some((pane) => pane.id === paneId))
-  const row = column === -1 ? -1 : columns[column]!.panes.findIndex((pane) => pane.id === paneId)
-  return row === -1 ? null : { column, row }
-}
-
-/** A column's pane at `row`, clamped to its last one. */
-function paneInColumn(
-  column: WorkspaceColumn | undefined,
-  row: number,
-): WorkspacePaneHandle | undefined {
-  return column === undefined ? undefined : column.panes[Math.min(row, column.panes.length - 1)]
+/** Where the main pane goes when the split it showed is gone: the active tab, else today. */
+function activeTabRoute(workspace: WorkspaceTabs): Route {
+  const active = workspace.tabs.find((tab) => tabKey(tab) === workspace.activeKey)
+  return active === undefined || active.kind === 'split'
+    ? { kind: 'today' }
+    : routeForOpenTab(active)
 }
 
 export function PanesProvider({ initialRoute, children }: PanesProviderProps): ReactElement {
@@ -133,279 +84,355 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
   const stored = useWorkspaceLayout(root)
   const updateLayout = useUpdateWorkspaceLayout()
 
-  // Read inside memos and callbacks instead of depended on: `stored` is
-  // rewritten on every tab write in any pane, and depending on it would give
-  // `PanesValue` a new identity per navigation.
+  // Read inside callbacks instead of depended on: `stored` is rewritten on
+  // every navigation, and depending on it would give every callback a new
+  // identity per page change.
   const storedRef = useRef(stored)
   storedRef.current = stored
 
+  const [main] = useState(() => createPaneHandle(MAIN_PANE_ID, initialRoute))
+  const mainRoute = useSyncExternalStore(
+    main.router.subscribe,
+    () => main.router.getSnapshot().route,
+  )
+  const splitId = mainRoute.kind === 'split' ? mainRoute.id : null
+  const split = splitId === null ? null : findSplitTab(stored, splitId)
+
   const handles = useRef(new Map<string, WorkspacePaneHandle>())
   const findActions = useRef(new Map<string, NoteFindActions>())
-  // Note-move following is subscribed from an effect, never at construction,
-  // so a StrictMode mount→cleanup→re-mount leaves each router connected
-  // exactly once: the unsubscribe per pane id lives here.
-  const connections = useRef(new Map<string, () => void>())
+  const [zoom, setZoom] = useState<{ split: string; pane: string } | null>(null)
+  const zoomed =
+    zoom !== null &&
+    split !== null &&
+    zoom.split === split.id &&
+    findPaneLeaf(split.tree, zoom.pane) !== null
+      ? zoom.pane
+      : null
 
-  const layoutKey = useMemo(() => layoutIdsKey(stored, (id) => handles.current.has(id)), [stored])
-
-  // Handles are created once per id and reused across renders. The first
-  // pane launches on today (or the window's own initial route); a *restored*
-  // pane reopens its last active tab.
-  const columns = useMemo<WorkspaceColumn[]>(
-    () =>
-      layoutKey.split('|').map((entry, columnIndex) => {
-        const separator = entry.indexOf(':')
-        return {
-          id: entry.slice(0, separator),
-          panes: entry
-            .slice(separator + 1)
-            .split(',')
-            .map((id, paneIndex) => {
-              const existing = handles.current.get(id)
-              if (existing !== undefined) {
-                return existing
-              }
-              const first = columnIndex === 0 && paneIndex === 0
-              const persisted = findPane(storedRef.current, id)
-              const restored = persisted === null ? null : restoredRoute(persisted)
-              const handle = createPaneHandle(id, first ? initialRoute : (restored ?? undefined))
-              handles.current.set(id, handle)
-              return handle
-            }),
-        }
-      }),
-    [layoutKey, initialRoute],
-  )
-
-  const panes = useMemo(() => columns.flatMap((column) => column.panes), [columns])
-
-  // `panes` is never empty by construction (the key synthesizes `main`).
-  const [activeId, setActiveId] = useState<string>(() => panes[0]!.id)
-  const activePane = panes.find((pane) => pane.id === activeId) ?? panes[0]!
-  // Correct a ghost active id (its pane never made it into the list: a write
-  // skipped for a null graph root, a restored first pane whose id is not
-  // `main`) while rendering, so the stored id and the resolved pane cannot
-  // drift apart. Every reader already goes through `activePane`.
-  if (activeId !== activePane.id) {
-    setActiveId(activePane.id)
-  }
-
-  // Connect the live panes' routers to note moves, and drop the handles whose
-  // pane entry disappeared from the layout. The cleanup unsubscribes everything
-  // this run connected; the next run reconnects from scratch.
-  useEffect(() => {
-    const live = new Set(panes.map((pane) => pane.id))
-    for (const pane of panes) {
-      if (!connections.current.has(pane.id)) {
-        connections.current.set(pane.id, pane.router.connect())
-      }
-    }
-    for (const id of handles.current.keys()) {
-      if (live.has(id)) {
-        continue
-      }
-      connections.current.get(id)?.()
-      connections.current.delete(id)
-      handles.current.delete(id)
-      findActions.current.delete(id)
-    }
-    return () => {
-      for (const disconnect of connections.current.values()) {
-        disconnect()
-      }
-      connections.current.clear()
-    }
-  }, [panes])
-
-  const writeLayout = useCallback(
-    (mutate: (columns: readonly OpenColumn[]) => readonly OpenColumn[]) => {
+  /**
+   * Apply one change to the graph's tabs and hand back what it produced, or
+   * null when it could not apply now (no graph, or the stored layout is
+   * still loading and the change queued behind it).
+   */
+  const write = useCallback(
+    (change: (workspace: WorkspaceTabs) => WorkspaceTabs): WorkspaceTabs | null => {
       if (root === null) {
-        return
-      }
-      updateLayout(root, (graphColumns) => {
-        // Nothing persisted yet: the live layout is the base, so a split
-        // writes the whole document rather than one lone pane.
-        const base =
-          graphColumns.length === 0
-            ? columns.map((column) => ({
-                id: column.id,
-                panes: column.panes.map((pane) => emptyPane(pane.id)),
-              }))
-            : graphColumns
-        const next = mutate(base)
-        return next === base ? graphColumns : next
-      })
-    },
-    [root, updateLayout, columns],
-  )
-
-  const setActivePane = useCallback((id: string) => {
-    setActiveId(id)
-  }, [])
-
-  const holderOf = useCallback(
-    (route: Route): string | null => {
-      const tab = openTabForRoute(route)
-      if (tab === null) {
         return null
       }
-      // Only rendered panes can hold a tab: a persisted pane the restore
-      // filter dropped must not win the lookup, or the key would end up in
-      // two panes at once.
-      const openTabsById = new Map(
-        flatPanes(storedRef.current).map((entry) => [entry.id, entry.tabs]),
-      )
-      const holder = panes.find((pane) =>
-        (openTabsById.get(pane.id) ?? []).some((open) => tabsEqual(open, tab)),
-      )
-      return holder?.id ?? null
+      let result: WorkspaceTabs | null = null
+      updateLayout(root, (workspace) => {
+        result = change(workspace)
+        return result
+      })
+      return result
     },
-    [panes],
+    [root, updateLayout],
   )
 
-  // The handle exists before the layout write, so the new pane can be
-  // activated and navigated in the same gesture.
-  const createPane = useCallback((route: Route | undefined): string => {
-    const id = `pane-${crypto.randomUUID()}`
-    handles.current.set(id, createPaneHandle(id, route))
-    return id
+  /** Bring a split pane on screen and focus it, arriving at `route` there. */
+  const showPane = useCallback(
+    (targetSplit: string, paneId: string, route: Route | null) => {
+      write((workspace) => focusSplitPane(workspace, targetSplit, paneId))
+      const snapshot = main.router.getSnapshot().route
+      if (snapshot.kind !== 'split' || snapshot.id !== targetSplit) {
+        main.router.navigate({ kind: 'split', id: targetSplit })
+      }
+      const pane = handles.current.get(paneId)
+      if (
+        route !== null &&
+        pane !== undefined &&
+        !routesEqual(pane.router.getSnapshot().route, route)
+      ) {
+        pane.router.navigate(route)
+      }
+    },
+    [main, write],
+  )
+
+  // The one-page rule, asked by every pane's router before it arrives: a page
+  // a split pane already shows is focused there (and arrives there) instead.
+  const intercept = useCallback(
+    (paneId: string, route: Route): boolean => {
+      const page = openTabForRoute(route)
+      if (page === null) {
+        return false
+      }
+      const holder = splitPaneHolding(storedRef.current, tabKey(page))
+      if (holder === null || holder.pane === paneId) {
+        return false
+      }
+      showPane(holder.split.id, holder.pane, route)
+      return true
+    },
+    [showPane],
+  )
+  const interceptRef = useRef(intercept)
+  interceptRef.current = intercept
+
+  const createHandle = useCallback((id: string, route: Route): WorkspacePaneHandle => {
+    const handle = createPaneHandle(id, route)
+    handle.router.setIntercept((target) => interceptRef.current(id, target))
+    handles.current.set(id, handle)
+    return handle
   }, [])
 
+  const paneHandle = useCallback(
+    (id: string): WorkspacePaneHandle => {
+      if (id === MAIN_PANE_ID) {
+        return main
+      }
+      const existing = handles.current.get(id)
+      if (existing !== undefined) {
+        return existing
+      }
+      // A pane restored from disk (or one whose split came back) reopens its
+      // page, or the launcher when it was still empty.
+      const holder = storedRef.current.tabs.flatMap((tab) =>
+        tab.kind === 'split' ? [findPaneLeaf(tab.tree, id)] : [],
+      )[0]
+      const page = holder?.page ?? null
+      return createHandle(id, page === null ? { kind: 'launcher' } : routeForOpenTab(page))
+    },
+    [main, createHandle],
+  )
+
+  useEffect(() => {
+    main.router.setIntercept((target) => interceptRef.current(MAIN_PANE_ID, target))
+    const disconnect = main.router.connect()
+    return () => {
+      main.router.setIntercept(null)
+      disconnect()
+    }
+  }, [main])
+
+  // A split route whose tab is gone (closed from another surface) leaves the
+  // main pane on the active tab, else today.
+  useEffect(() => {
+    if (splitId === null || split !== null || root === null) {
+      return
+    }
+    main.router.navigate(activeTabRoute(stored))
+  }, [splitId, split, stored, root, main])
+
+  // Drop the stores of panes no split holds anymore.
+  useEffect(() => {
+    const live = new Set(
+      stored.tabs.flatMap((tab) =>
+        tab.kind === 'split' ? paneLeaves(tab.tree).map((leaf) => leaf.id) : [],
+      ),
+    )
+    for (const id of handles.current.keys()) {
+      if (!live.has(id)) {
+        handles.current.get(id)?.router.setIntercept(null)
+        handles.current.delete(id)
+        findActions.current.delete(id)
+      }
+    }
+  }, [stored])
+
+  const activePane = split === null ? main : paneHandle(zoomed ?? split.activePane)
+
+  /** The split on screen, read at call time. */
+  const currentSplit = useCallback((): OpenSplitTab | null => {
+    const current = main.router.getSnapshot().route
+    return current.kind === 'split' ? findSplitTab(storedRef.current, current.id) : null
+  }, [main])
+
+  /**
+   * Put `page` (shown at `route`; null: the launcher) on `side` of `target`:
+   * a node of the split on screen, or the main pane, whose page and the new
+   * one then become a split tab.
+   */
+  const openBeside = useCallback(
+    (target: string, side: PaneSide, page: OpenPageTab | null, route: Route) => {
+      const pane = newId('pane')
+      const node = newId('node')
+      const onScreen = currentSplit()
+      if (onScreen === null) {
+        // The main pane's page, which the new one joins in a split.
+        const { tabs, activeKey } = storedRef.current
+        const shown = tabs.find((tab) => tabKey(tab) === activeKey)
+        if (shown === undefined || shown.kind === 'split') {
+          main.router.navigate(route)
+          return
+        }
+        const pageKey = tabKey(shown)
+        const ids = { split: newId('split'), firstPane: newId('pane'), pane, node }
+        createHandle(ids.firstPane, main.router.getSnapshot().route)
+        createHandle(pane, route)
+        const next = write((workspace) => splitPageTab(workspace, pageKey, side, page, ids))
+        if (next !== null && findSplitTab(next, ids.split) !== null) {
+          main.router.navigate({ kind: 'split', id: ids.split })
+        }
+        return
+      }
+      createHandle(pane, route)
+      write((workspace) =>
+        splitSplitPane(workspace, onScreen.id, target, side, page, { pane, node }),
+      )
+    },
+    [main, currentSplit, createHandle, write],
+  )
+
+  /**
+   * The one-page rule for a page about to open beside: a pane that already
+   * shows it is focused instead (arriving at `route` there), and the page the
+   * main pane shows needs nothing. True when either took care of it.
+   */
+  const pageAlreadyShown = useCallback(
+    (page: OpenPageTab, route: Route | null): boolean => {
+      const key = tabKey(page)
+      const holder = splitPaneHolding(storedRef.current, key)
+      if (holder !== null) {
+        showPane(holder.split.id, holder.pane, route)
+        return true
+      }
+      return currentSplit() === null && key === storedRef.current.activeKey
+    },
+    [showPane, currentSplit],
+  )
+
   const openInPane = useCallback(
-    (route: Route, { from, placement = 'right' }: { from: string; placement?: PanePlacement }) => {
-      const holderId = holderOf(route)
-      const holder = holderId === null ? undefined : panes.find((pane) => pane.id === holderId)
-      if (holder !== undefined) {
-        holder.router.navigate(route)
-        setActiveId(holder.id)
+    (route: Route, { from, placement = 'right' }: { from: string; placement?: PaneSide }) => {
+      const page = openTabForRoute(route)
+      if (page !== null && pageAlreadyShown(page, route)) {
         return
       }
-      // The pane that already sits where the split would go takes the route.
-      const at = gridLocation(columns, from)
-      const target =
-        at === null
-          ? undefined
-          : placement === 'below'
-            ? columns[at.column]!.panes[at.row + 1]
-            : paneInColumn(columns[at.column + 1], at.row)
-      if (target !== undefined) {
-        target.router.navigate(route)
-        setActiveId(target.id)
-        return
+      const onScreen = currentSplit()
+      if (onScreen !== null && from !== MAIN_PANE_ID) {
+        // The pane already sitting on that side takes the page.
+        const neighbour = neighbourPane(onScreen.tree, from, directionToward(placement))
+        if (neighbour !== null) {
+          paneHandle(neighbour).router.navigate(route)
+          write((workspace) => focusSplitPane(workspace, onScreen.id, neighbour))
+          return
+        }
       }
-      const id = createPane(route)
-      setActiveId(id)
-      writeLayout((current) => insertPaneNextTo(current, from, placement, emptyPane(id)))
+      openBeside(from, placement, page, route)
     },
-    [holderOf, panes, columns, createPane, writeLayout],
+    [pageAlreadyShown, currentSplit, paneHandle, write, openBeside],
   )
 
-  const moveTab = useCallback(
-    (tab: OpenTab, { from, to }: { from: string; to: { paneId: string; zone: DropZone } }) => {
-      if (to.zone === 'center' && to.paneId === from) {
-        return
-      }
-      // The source's strip as persisted: which tab it falls back to, and
-      // whether it empties, are decided before the write rewrites it.
-      const source = findPane(storedRef.current, from)
-      const sourceTabs = source?.tabs ?? []
-      const movedIndex = sourceTabs.findIndex((open) => tabsEqual(open, tab))
-      const remaining = sourceTabs.filter((open) => !tabsEqual(open, tab))
-      const fallback =
-        movedIndex === -1 ? null : (remaining[movedIndex] ?? remaining[movedIndex - 1] ?? null)
-      const sourceShowedTab = source !== null && source.activeKey === tabKey(tab)
-
-      const placement: PanePlacement | null = to.zone === 'center' ? null : to.zone
-      const created = placement === null ? null : createPane(routeForOpenTab(tab))
-      const targetId = created ?? to.paneId
-      // A source stripped of its last tab closes: the target is always
-      // another pane, so the layout never runs out. A tab that never reached
-      // the source's persisted strip closes nothing.
-      const emptiesSource = movedIndex !== -1 && remaining.length === 0 && from !== targetId
-
-      writeLayout((current) => {
-        const withTarget =
-          created === null || placement === null
-            ? current
-            : insertPaneNextTo(current, to.paneId, placement, emptyPane(created))
-        const moved = addTabTo(removeTabFrom(withTarget, from, tab), targetId, tab)
-        return emptiesSource ? removePane(moved, from) : moved
-      })
-
-      if (created === null) {
-        handles.current.get(targetId)?.router.navigate(routeForOpenTab(tab))
-      }
-      // Never navigate a pane the write removed: its OpenTabsProvider would
-      // persist the arrival and resurrect the pane.
-      if (!emptiesSource && sourceShowedTab) {
-        handles.current
-          .get(from)
-          ?.router.navigate(fallback === null ? { kind: 'today' } : routeForOpenTab(fallback))
-      }
-      setActiveId(targetId)
+  const splitPane = useCallback(
+    (id: string, side: PaneSide) => {
+      openBeside(id, side, null, { kind: 'launcher' })
     },
-    [createPane, writeLayout],
+    [openBeside],
   )
 
-  const moveActiveTab = useCallback(
-    (direction: 'right' | 'down') => {
-      const source = findPane(storedRef.current, activePane.id)
-      if (source === null || source.activeKey === null) {
-        return
+  const dropPage = useCallback(
+    (page: OpenPageTab, { nodeId, zone }: { nodeId: string; zone: PaneDropZone }) => {
+      const route = routeForOpenTab(page)
+      if (zone === 'center') {
+        paneHandle(nodeId).router.navigate(route)
+      } else if (!pageAlreadyShown(page, null)) {
+        openBeside(nodeId, zone, page, route)
       }
-      const tab = source.tabs.find((open) => tabKey(open) === source.activeKey)
-      if (tab === undefined) {
-        return
-      }
-      moveTab(tab, {
-        from: activePane.id,
-        to: { paneId: activePane.id, zone: direction === 'right' ? 'right' : 'below' },
-      })
     },
-    [activePane, moveTab],
+    [paneHandle, pageAlreadyShown, openBeside],
+  )
+
+  /**
+   * Apply one change to the split on screen. When the change moves the
+   * window off it (the split settled into a page, or a pane left as its own
+   * tab), the main pane follows to the tab now active.
+   */
+  const changeSplit = useCallback(
+    (change: (workspace: WorkspaceTabs, splitId: string) => WorkspaceTabs) => {
+      const onScreen = currentSplit()
+      if (onScreen === null) {
+        return
+      }
+      const next = write((workspace) => change(workspace, onScreen.id))
+      if (next !== null && next.activeKey !== tabKey(onScreen)) {
+        main.router.navigate(activeTabRoute(next))
+      }
+    },
+    [main, currentSplit, write],
+  )
+
+  const setActivePane = useCallback(
+    (id: string) => {
+      changeSplit((workspace, splitId) => focusSplitPane(workspace, splitId, id))
+    },
+    [changeSplit],
+  )
+
+  const recordPanePage = useCallback(
+    (paneId: string, route: Route, page: OpenPageTab | null) => {
+      if (page === null && route.kind !== 'launcher') {
+        return // a route with no page of its own leaves the pane's page as it was
+      }
+      changeSplit((workspace, splitId) => setSplitPanePage(workspace, splitId, paneId, page))
+    },
+    [changeSplit],
   )
 
   const closePane = useCallback(
     (id: string) => {
-      if (panes.length <= 1) {
-        return
-      }
-      const at = gridLocation(columns, id)
-      if (at === null) {
-        return
-      }
-      if (id === activePane.id) {
-        // The focus falls back down the column, then up it, then to the same
-        // row of the column that takes this one's place.
-        const column = columns[at.column]!
-        const neighbour =
-          column.panes[at.row + 1] ??
-          column.panes[at.row - 1] ??
-          paneInColumn(columns[at.column + 1] ?? columns[at.column - 1], at.row)
-        if (neighbour !== undefined) {
-          setActiveId(neighbour.id)
-        }
-      }
-      writeLayout((current) => removePane(current, id))
+      changeSplit((workspace, splitId) => closeSplitPane(workspace, splitId, id))
     },
-    [panes, columns, activePane, writeLayout],
+    [changeSplit],
   )
 
-  const focusPane = useCallback(
-    (target: FocusDirection) => {
-      const at = gridLocation(columns, activePane.id)
-      if (at === null) {
+  const movePaneToTab = useCallback(
+    (id: string) => {
+      changeSplit((workspace, splitId) => moveSplitPaneToTab(workspace, splitId, id))
+    },
+    [changeSplit],
+  )
+
+  const swapPane = useCallback(
+    (id: string) => {
+      changeSplit((workspace, splitId) => swapSplitPane(workspace, splitId, id))
+    },
+    [changeSplit],
+  )
+
+  const toggleZoom = useCallback(
+    (id: string) => {
+      const onScreen = currentSplit()
+      if (onScreen === null) {
         return
       }
+      setZoom((current) =>
+        current?.split === onScreen.id && current.pane === id
+          ? null
+          : { split: onScreen.id, pane: id },
+      )
+      changeSplit((workspace, splitId) => focusSplitPane(workspace, splitId, id))
+    },
+    [currentSplit, changeSplit, setZoom],
+  )
+
+  const resizeSplit = useCallback(
+    (nodeId: string, sizes: readonly number[]) => {
+      changeSplit((workspace, splitId) => resizeSplitNode(workspace, splitId, nodeId, sizes))
+    },
+    [changeSplit],
+  )
+
+  const equalizeSplit = useCallback(() => {
+    changeSplit(equalizeSplitTab)
+  }, [changeSplit])
+
+  // The resolved active pane, read by callbacks that must stay stable.
+  const activeIdRef = useRef(activePane.id)
+  useEffect(() => {
+    activeIdRef.current = activePane.id
+  })
+
+  const focusPane = useCallback(
+    (direction: PaneDirection) => {
+      const onScreen = currentSplit()
       const next =
-        target === 'up' || target === 'down'
-          ? columns[at.column]!.panes[target === 'down' ? at.row + 1 : at.row - 1]
-          : paneInColumn(columns[target === 'right' ? at.column + 1 : at.column - 1], at.row)
-      if (next !== undefined) {
-        setActiveId(next.id)
+        onScreen === null ? null : neighbourPane(onScreen.tree, activeIdRef.current, direction)
+      if (next !== null) {
+        setZoom(null)
+        changeSplit((workspace, splitId) => focusSplitPane(workspace, splitId, next))
       }
     },
-    [columns, activePane],
+    [currentSplit, changeSplit, setZoom],
   )
 
   const registerFindActions = useCallback((id: string, actions: NoteFindActions | null) => {
@@ -416,13 +443,6 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
     }
   }, [])
 
-  // The *resolved* active pane, not the raw id: `activeId` can name a pane
-  // that never reached the persisted layout (a write skipped for a null graph
-  // root, a restored first pane whose id is not `main`).
-  const activeIdRef = useRef(activePane.id)
-  useEffect(() => {
-    activeIdRef.current = activePane.id
-  })
   const activeFindActions = useCallback(
     () => findActions.current.get(activeIdRef.current) ?? null,
     [],
@@ -430,29 +450,43 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
 
   const value = useMemo<PanesValue>(
     () => ({
-      columns,
-      panes,
+      main,
+      split,
+      zoomed,
       activePane,
+      paneHandle,
       setActivePane,
       openInPane,
-      moveTab,
-      moveActiveTab,
-      holderOf,
+      splitPane,
+      dropPage,
+      recordPanePage,
       closePane,
+      toggleZoom,
+      swapPane,
+      movePaneToTab,
+      resizeSplit,
+      equalizeSplit,
       focusPane,
       registerFindActions,
       activeFindActions,
     }),
     [
-      columns,
-      panes,
+      main,
+      split,
+      zoomed,
       activePane,
+      paneHandle,
       setActivePane,
       openInPane,
-      moveTab,
-      moveActiveTab,
-      holderOf,
+      splitPane,
+      dropPage,
+      recordPanePage,
       closePane,
+      toggleZoom,
+      swapPane,
+      movePaneToTab,
+      resizeSplit,
+      equalizeSplit,
       focusPane,
       registerFindActions,
       activeFindActions,
@@ -460,47 +494,4 @@ export function PanesProvider({ initialRoute, children }: PanesProviderProps): R
   )
 
   return <PanesContext value={value}>{children}</PanesContext>
-}
-
-/** The pane model. Use within a PanesProvider. */
-export function usePanes(): PanesValue {
-  const context = use(PanesContext)
-  if (!context) {
-    throw new Error('usePanes must be used within a PanesProvider')
-  }
-  return context
-}
-
-/** The pane model when one is mounted, else null (mobile, the note window). */
-export function useOptionalPanes(): PanesValue | null {
-  return use(PanesContext)
-}
-
-/** The id of the enclosing pane, or null outside any `PaneScope`. */
-export function useScopedPaneId(): string | null {
-  return use(PaneIdContext)
-}
-
-/** Mark a subtree as rendering inside one pane. */
-export function PaneScope({ id, children }: { id: string; children: ReactNode }): ReactElement {
-  return <PaneIdContext value={id}>{children}</PaneIdContext>
-}
-
-/** The id of the enclosing pane, or the active pane's id outside any pane. */
-export function usePaneId(): string {
-  const scoped = useScopedPaneId()
-  const panes = use(PanesContext)
-  return scoped ?? panes?.activePane.id ?? MAIN_PANE_ID
-}
-
-/**
- * Whether the enclosing pane is the one the chrome follows. True wherever no
- * pane model is mounted (mobile, the note window). Routed views read it to
- * decide whether an arrival may take the caret: a pane the user is not in must
- * never pull focus out of the pane they are in.
- */
-export function usePaneIsActive(): boolean {
-  const panes = use(PanesContext)
-  const paneId = usePaneId()
-  return panes === null || panes.activePane.id === paneId
 }

@@ -89,20 +89,27 @@ vi.mock('@/providers/focused-daily-provider', () => ({
 // The pane row is `workspace-pane.test.tsx`'s subject; here only the frame
 // around it is under test, so one stub pane stands in for the model and the
 // per-pane providers the real pane mounts.
-vi.mock('@/providers/panes-provider', () => ({
-  usePanes: () => ({
-    panes: [{ id: 'main' }],
-    columns: [{ id: 'main', panes: [{ id: 'main' }] }],
-    activePane: { id: 'main' },
-    setActivePane: vi.fn(),
-    moveTab: vi.fn(),
-  }),
-  useOptionalPanes: () => null,
-  usePaneId: () => 'main',
-  useScopedPaneId: () => 'main',
-  PaneScope: ({ children }: { children: ReactNode }) => children,
-}))
-vi.mock('@/providers/open-tabs-provider', () => ({
+vi.mock('@/providers/panes-provider', async () => {
+  const { createRouterStore } = await import('@/routing/router-store')
+  const main = { id: 'main', router: createRouterStore(), focusedDaily: null }
+  return {
+    MAIN_PANE_ID: 'main',
+    usePanes: () => ({
+      main,
+      split: null,
+      zoomed: null,
+      activePane: main,
+      setActivePane: vi.fn(),
+      dropPage: vi.fn(),
+    }),
+    useOptionalPanes: () => null,
+    usePaneId: () => 'main',
+    useScopedPaneId: () => 'main',
+    PaneScope: ({ children }: { children: ReactNode }) => children,
+  }
+})
+vi.mock('@/providers/open-tabs-provider', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/providers/open-tabs-provider')>()),
   OpenTabsProvider: ({ children }: { children: ReactNode }) => children,
 }))
 vi.mock('@/providers/note-find-provider', () => ({

@@ -44,7 +44,8 @@ function contextFor(notePath: string | null, generation: number | null): Command
     closeActiveTab: vi.fn(),
     closePane: vi.fn(),
     focusPane: vi.fn(),
-    moveActiveTab: vi.fn(),
+    splitPane: vi.fn(),
+    zoomPane: vi.fn(),
     clearScrollState: vi.fn(),
   }
 }

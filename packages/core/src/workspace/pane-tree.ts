@@ -15,6 +15,11 @@ export type PaneSide = 'left' | 'right' | 'top' | 'bottom'
 
 export type PaneDirection = 'left' | 'right' | 'up' | 'down'
 
+/** The direction that leads from a pane to whatever sits on `side` of it. */
+export function directionToward(side: PaneSide): PaneDirection {
+  return side === 'top' ? 'up' : side === 'bottom' ? 'down' : side
+}
+
 /** One pane. `page` is what it shows; null is the launcher of a new pane. */
 export interface PaneLeaf<Page> {
   readonly kind: 'pane'
@@ -88,7 +93,9 @@ export function setPanePage<Page>(
   id: string,
   page: Page | null,
 ): PaneTree<Page> {
-  return mapPaneLeaves(tree, (leaf) => (leaf.id === id && leaf.page !== page ? { ...leaf, page } : leaf))
+  return mapPaneLeaves(tree, (leaf) =>
+    leaf.id === id && leaf.page !== page ? { ...leaf, page } : leaf,
+  )
 }
 
 /**
@@ -156,26 +163,26 @@ export function removePaneLeaf<Page>(tree: PaneTree<Page>, id: string): PaneTree
   let changed = false
   const children: PaneTree<Page>[] = []
   const sizes: number[] = []
-  tree.children.forEach((child, index) => {
+  for (const [index, child] of tree.children.entries()) {
     const next = removePaneLeaf(child, id)
     if (next !== child) {
       changed = true
     }
     if (next === null) {
-      return
+      continue
     }
     const share = tree.sizes[index] ?? 1 / tree.children.length
     if (next.kind === 'split' && next.axis === tree.axis) {
-      next.children.forEach((grandchild, inner) => {
+      for (const [inner, grandchild] of next.children.entries()) {
         children.push(grandchild)
         sizes.push(share * (next.sizes[inner] ?? 1 / next.children.length))
-      })
+      }
       changed = true
-      return
+      continue
     }
     children.push(next)
     sizes.push(share)
-  })
+  }
   if (!changed) {
     return tree
   }
@@ -226,7 +233,11 @@ export function equalizePaneSplits<Page>(tree: PaneTree<Page>): PaneTree<Page> {
 }
 
 /** Exchange the places of two panes. */
-export function swapPaneLeaves<Page>(tree: PaneTree<Page>, first: string, second: string): PaneTree<Page> {
+export function swapPaneLeaves<Page>(
+  tree: PaneTree<Page>,
+  first: string,
+  second: string,
+): PaneTree<Page> {
   const one = findPaneLeaf(tree, first)
   const two = findPaneLeaf(tree, second)
   if (one === null || two === null || one === two) {
@@ -244,16 +255,26 @@ export function paneRects<Page>(tree: PaneTree<Page>): Map<string, PaneRect> {
       return
     }
     let offset = 0
-    node.children.forEach((child, index) => {
+    for (const [index, child] of node.children.entries()) {
       const share = node.sizes[index] ?? 1 / node.children.length
       visit(
         child,
         node.axis === 'row'
-          ? { x: rect.x + offset * rect.width, y: rect.y, width: share * rect.width, height: rect.height }
-          : { x: rect.x, y: rect.y + offset * rect.height, width: rect.width, height: share * rect.height },
+          ? {
+              x: rect.x + offset * rect.width,
+              y: rect.y,
+              width: share * rect.width,
+              height: rect.height,
+            }
+          : {
+              x: rect.x,
+              y: rect.y + offset * rect.height,
+              width: rect.width,
+              height: share * rect.height,
+            },
       )
       offset += share
-    })
+    }
   }
   visit(tree, { x: 0, y: 0, width: 1, height: 1 })
   return rects

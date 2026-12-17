@@ -20,7 +20,8 @@ const findNextInNote = vi.hoisted(() => vi.fn())
 const findPreviousInNote = vi.hoisted(() => vi.fn())
 const closePane = vi.hoisted(() => vi.fn())
 const focusPane = vi.hoisted(() => vi.fn())
-const moveActiveTab = vi.hoisted(() => vi.fn())
+const splitPane = vi.hoisted(() => vi.fn())
+const toggleZoom = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/windows/open-in-new-window', () => ({ openRouteInNewWindow }))
 // ⌘F/⌘G reach the active pane's Find session through the panes model.
@@ -30,7 +31,8 @@ vi.mock('@/providers/panes-provider', async (importOriginal) => ({
     activePane: { id: 'main' },
     closePane,
     focusPane,
-    moveActiveTab,
+    splitPane,
+    toggleZoom,
     activeFindActions: () => ({
       openForPath: openNoteFindForPath,
       next: findNextInNote,
@@ -89,7 +91,8 @@ beforeEach(() => {
   findPreviousInNote.mockClear()
   closePane.mockClear()
   focusPane.mockClear()
-  moveActiveTab.mockClear()
+  splitPane.mockClear()
+  toggleZoom.mockClear()
 })
 
 function PaletteFocusProbe() {
@@ -302,12 +305,17 @@ describe('app shortcuts', () => {
     expect(focusPane).toHaveBeenCalledWith('right')
   })
 
-  it('⌥⌘⇧↓ moves the active tab to a new pane below', async () => {
+  it(String.raw`⌥⌘\ splits the active pane right, ⌥⌘⇧\ down, and ⌥⌘↩ zooms it`, async () => {
     const { act } = await shortcutsHook()
 
-    await act(() => press('ArrowDown', { altKey: true, shiftKey: true }))
+    await act(() => press('\\', { altKey: true, code: 'Backslash' }))
+    expect(splitPane).toHaveBeenCalledWith('main', 'right')
 
-    expect(moveActiveTab).toHaveBeenCalledWith('down')
+    await act(() => press('\\', { altKey: true, shiftKey: true, code: 'Backslash' }))
+    expect(splitPane).toHaveBeenCalledWith('main', 'bottom')
+
+    await act(() => press('Enter', { altKey: true }))
+    expect(toggleZoom).toHaveBeenCalledWith('main')
   })
 
   it('defers ⌘K to a focused editor that already handled it', async () => {

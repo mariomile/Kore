@@ -155,19 +155,25 @@ function ActivePaneRouter({ children }: { children: ReactNode }): ReactElement {
  * context rail describes and the tab model the palette's tab commands drive.
  * Below {@link ChatProvider}, which `OpenTabsProvider` reads.
  *
- * This binding is read-mostly. The pane's own binding of the same pane id
- * owns the writes (the route-to-tab record, the note-move and chat-deleted
- * healing); running them from here too would do each one twice.
+ * The tab binding here only reads. The main pane's own binding owns the
+ * writes (the route-to-tab record, the note-move and chat-deleted healing);
+ * running them from here too would do each one twice.
  */
 function ActivePaneChrome({ children }: { children: ReactNode }): ReactElement {
-  const { activePane } = usePanes()
+  const { activePane, main } = usePanes()
   const { graph } = useGraph()
   const { route } = useRouter()
   useWorkspaceStatePublisher()
   useRecordNoteOpens(graph?.root ?? null, route)
   return (
     <FocusedDailyProvider store={activePane.focusedDaily}>
-      <OpenTabsProvider paneId={activePane.id}>{children}</OpenTabsProvider>
+      {/* The window's tabs are the main pane's: bound to its router, then
+      the chrome is handed the active pane's router back. */}
+      <RouterProvider store={main.router}>
+        <OpenTabsProvider mirror>
+          <RouterProvider store={activePane.router}>{children}</RouterProvider>
+        </OpenTabsProvider>
+      </RouterProvider>
     </FocusedDailyProvider>
   )
 }

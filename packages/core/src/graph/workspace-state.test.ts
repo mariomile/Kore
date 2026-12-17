@@ -19,7 +19,11 @@ const workspace: WorkspaceTabs = {
         sizes: [0.5, 0.5],
         children: [
           { kind: 'pane', id: 'left', page: { kind: 'note', path: 'notes/Foo.md', pinned: false } },
-          { kind: 'pane', id: 'right', page: { kind: 'chat', conversationId: 'c1', pinned: false } },
+          {
+            kind: 'pane',
+            id: 'right',
+            page: { kind: 'chat', conversationId: 'c1', pinned: false },
+          },
         ],
       },
     },
@@ -43,7 +47,9 @@ describe('workspace state', () => {
     })
     const chatFocused: WorkspaceTabs = {
       ...workspace,
-      tabs: workspace.tabs.map((tab) => (tab.kind === 'split' ? { ...tab, activePane: 'right' } : tab)),
+      tabs: workspace.tabs.map((tab) =>
+        tab.kind === 'split' ? { ...tab, activePane: 'right' } : tab,
+      ),
     }
     expect(workspaceNotes(chatFocused, '2026-11-05').activeNote).toBeNull()
   })

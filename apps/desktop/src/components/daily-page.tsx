@@ -106,7 +106,9 @@ export function DailyPage({ target }: DailyStreamProps): ReactElement {
           the editor must not take it back. */}
         <section
           data-testid="daily-page"
-          className="flex min-h-full flex-col py-8"
+          // In a narrow pane the date pill would sit on the heading: the
+          // day drops below it.
+          className="flex min-h-full flex-col py-8 @max-[46rem]/pane:pt-16"
           onPointerDownCapture={() => {
             focusRequest.current = null
           }}

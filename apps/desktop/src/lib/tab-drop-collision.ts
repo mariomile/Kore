@@ -17,7 +17,13 @@ export function tabDropCollision(
   const zones = within.filter((hit) => String(hit.id).startsWith('zone:'))
   const edge = zones.filter((hit) => !String(hit.id).endsWith(':center'))
   if (edge.length > 0) {
-    return edge
+    // Where bands overlap, the thinnest wins: a split's outer rim over the
+    // pane band under it.
+    const area = (id: string | number): number => {
+      const rect = args.droppableRects.get(id)
+      return rect === undefined ? Infinity : rect.width * rect.height
+    }
+    return [...edge].sort((left, right) => area(left.id) - area(right.id))
   }
   if (zones.length > 0) {
     return zones
@@ -25,5 +31,11 @@ export function tabDropCollision(
   if (within.length === 0) {
     return []
   }
-  return closestCenter(args)
+  // Over a pill: reorder among pills, never toward a pane's zone.
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(
+      (container) => !String(container.id).startsWith('zone:'),
+    ),
+  })
 }

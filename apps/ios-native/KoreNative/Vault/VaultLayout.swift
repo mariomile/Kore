@@ -42,8 +42,9 @@ extension Vault {
         let folder = attachmentFolder
         let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         var path = folder + "/" + name, n = 2
-        while let there = try? Data(contentsOf: url(for: path)) {
-            if there == data { return path }
+        // An evicted file is taken too: its bytes are in iCloud, not here.
+        while Vault.present(url(for: path)) {
+            if (try? Data(contentsOf: url(for: path))) == data { return path }
             path = "\(folder)/\(stem)-\(n).\(ext)"
             n += 1
         }
@@ -74,7 +75,9 @@ extension Vault {
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         while true {
             do {
-                // Never over a note that landed there meanwhile (sync, another share).
+                // Never over a note that landed there meanwhile (sync, another
+                // share), nor over one iCloud evicted.
+                if Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
                 try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
                 Vault.wrote(url(for: path))
                 return path

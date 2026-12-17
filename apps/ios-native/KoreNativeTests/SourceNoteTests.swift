@@ -223,4 +223,19 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertEqual(try vault.keepAsset(Data("a".utf8), named: "x-avatar-karpathy.jpg"), "assets/x-avatar-karpathy.jpg")
         XCTAssertEqual(try vault.keepAsset(Data("b".utf8), named: "x-avatar-karpathy.jpg"), "assets/x-avatar-karpathy-2.jpg")
     }
+
+    /// An evicted file is only a `.name.icloud` placeholder here, and still taken.
+    func testANoteOrPictureInICloudOnlyIsNotWrittenOver() throws {
+        let (vault, _) = try place()
+        let folder = vault.url(for: "Input")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(".me-at-the-zoo.md.icloud"))
+        XCTAssertEqual(try vault.createNote(titled: "Me at the zoo", in: "Input", text: "# Me at the zoo\n"), "Input/me-at-the-zoo-2.md")
+        try Data().write(to: folder.appendingPathComponent(".Idea.md.icloud"))
+        XCTAssertEqual(try vault.createNote(named: "Idea", in: "Input"), "Input/Idea 2.md")
+        let assets = vault.url(for: vault.attachmentFolder)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        try Data().write(to: assets.appendingPathComponent(".x-avatar-a.jpg.icloud"))
+        XCTAssertEqual(try vault.keepAsset(Data("a".utf8), named: "x-avatar-a.jpg"), vault.attachmentFolder + "/x-avatar-a-2.jpg")
+    }
 }

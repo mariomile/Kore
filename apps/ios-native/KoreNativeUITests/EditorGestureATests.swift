@@ -109,7 +109,7 @@ final class EditorGestureATests: XCTestCase {
         pt(163, ySay).doubleTap()
         p(0.8)
         shot("sel04")
-        XCTAssertTrue(app.keyboards.firstMatch.exists || app.buttons["format-bold"].firstMatch.exists, "SEL-04: the note is still open with a selection (the link did not open)")
+        XCTAssertTrue(app.keyboards.firstMatch.exists || app.buttons["format-link"].firstMatch.exists, "SEL-04: the note is still open with a selection (the link did not open)")
         let after = typeOver()
         XCTAssertTrue(after.contains("[[Z Link]]"), "SEL-04: the word under the finger was selected, the link did not open\n\(after)")
     }
@@ -125,31 +125,14 @@ final class EditorGestureATests: XCTestCase {
     }
 
     /// SEL-06
-    func testSEL06_tripleTapOnAListItemSelectsTheItemAndOffersFormatTools() {
+    func testSEL06_tripleTapOnAListItemSelectsTheItemAndKeepsTheBar() {
         launch()
         tripleTap(pt(120, yItem1))
         p(0.8)
-        XCTAssertTrue(app.buttons["format-bold"].firstMatch.waitForExistence(timeout: 3), "SEL-06: the bar offers format tools")
+        XCTAssertTrue(app.buttons["format-link"].firstMatch.waitForExistence(timeout: 3), "SEL-06: the bar stays, its link button for the words")
         let after = typeOver()
         XCTAssertFalse(after.contains("announcement"), "SEL-06: the item's text was selected\n\(after)")
         XCTAssertTrue(after.contains("- Record the demo"), "SEL-06: the next item is intact\n\(after)")
-    }
-
-    /// SEL-07
-    func testSEL07_boldOnATripleTappedHeadingNeverWritesStarsBeforeTheHashes() {
-        launch()
-        tripleTap(pt(120, yHeading))
-        p(0.8)
-        let bold = app.buttons["format-bold"].firstMatch
-        XCTAssertTrue(bold.waitForExistence(timeout: 3), "SEL-07: the bar offers Bold")
-        bold.tap()
-        p(1)
-        let after = waitFile("saved") { $0.contains("Section") }
-        XCTAssertFalse(after.contains("**## "), "SEL-07: never `**## Title**`\n\(after)")
-        // XCUITest has no true triple tap (a tap then a double tap may select
-        // one word): the heading stays a heading with its stars inside. The
-        // whole-line case is testSEL07_boldOverAWholeHeadingLine (unit).
-        XCTAssertNotNil(after.range(of: #"\n## (\*\*Section heading\*\*|Section \*\*heading\*\*|Section heading)\n"#, options: .regularExpression), "SEL-07: the stars go inside the heading\n\(after)")
     }
 
     /// SEL-10

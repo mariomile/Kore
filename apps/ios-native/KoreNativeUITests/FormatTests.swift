@@ -49,27 +49,6 @@ final class FormatTests: XCTestCase {
         XCTAssertTrue(text.contains(needle), "\(message)\n\(text)")
     }
 
-    /// Selected words turn the bar into format tools; each tap writes the
-    /// Markdown, and the tool reads as on while the words have it.
-    func testTheBarFormatsTheSelection() {
-        selectBeta()
-        let bold = app.buttons["format-bold"].firstMatch
-        XCTAssertTrue(bold.waitForExistence(timeout: 3), "the format tools replace the line tools while words are selected")
-        shot("bar")
-        bold.tap()
-        waitForText("Ship the **beta** to", "Bold wraps the selection")
-        XCTAssertTrue(bold.isSelected, "Bold reads as on while the words are bold")
-        shot("bold")
-        app.buttons["format-italic"].firstMatch.tap()
-        waitForText("Ship the ***beta*** to", "Italic adds one star around bold")
-        bold.tap()
-        waitForText("Ship the *beta* to", "Bold again takes its two stars off")
-        app.buttons["format-highlight"].firstMatch.tap()
-        waitForText("Ship the *==beta==* to", "Highlight wraps the selected words inside the stars")
-        p(0.5)
-        shot("highlight")
-    }
-
     /// Find in Note opens UIKit's find bar with replace; a replace saves.
     func testFindAndReplaceSaves() {
         app.buttons["Note actions"].firstMatch.tap()
@@ -108,8 +87,8 @@ final class FormatTests: XCTestCase {
     /// them into `[[Note|words]]`.
     func testLinkSelectionToANote() {
         selectBeta()
-        let link = app.buttons["format-webLink"].firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 3), "the format tools include Link selection")
+        let link = app.buttons["format-link"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 3), "the link button links the selection")
         XCTAssertEqual(link.label, "Link selection")
         link.tap()
         let field = app.textFields["link-search"].firstMatch
@@ -128,7 +107,7 @@ final class FormatTests: XCTestCase {
     /// A bare domain in the Link sheet offers the web page first, with https.
     func testLinkSelectionToAWebPage() {
         selectBeta()
-        app.buttons["format-webLink"].firstMatch.tap()
+        app.buttons["format-link"].firstMatch.tap()
         let field = app.textFields["link-search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), "the Link sheet opens")
         app.buttons["Clear"].firstMatch.tap()

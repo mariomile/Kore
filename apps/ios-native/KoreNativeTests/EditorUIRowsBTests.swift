@@ -812,11 +812,12 @@ final class EditorUIRowsBTests: XCTestCase {
         EditorHarness.spin(0.1)
         XCTAssertTrue(barButton(h, "format-outdent")?.isEnabled ?? false, "PCK-26: a nested item can outdent")
         XCTAssertFalse(barButton(h, "format-moveUp")?.isEnabled ?? true, "PCK-26: a first child has no sibling above")
-        // With a selection the bar turns to the format tools.
+        // With a selection the bar keeps its tools, as Tauri's: the link button links the words.
         h.select(NSRange(location: 2, length: 1))
         EditorHarness.spin(0.4)
-        XCTAssertFalse(barButton(h, "format-bold")?.isHidden ?? true, "PCK-26: Bold shows with a selection")
-        XCTAssertTrue(barButton(h, "format-slash")?.isHidden ?? false, "PCK-26: the line tools give way")
+        XCTAssertTrue(barButton(h, "format-bold")?.isHidden ?? true, "PCK-26: no format tools on a selection")
+        XCTAssertFalse(barButton(h, "format-slash")?.isHidden ?? true, "PCK-26: the line tools stay")
+        XCTAssertEqual(barButton(h, "format-link")?.accessibilityLabel, "Link selection")
     }
 
     func testPCK34_aLinkCommandInsideAnExistingLinkDoesNotNestAnotherLink() {

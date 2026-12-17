@@ -72,12 +72,12 @@ final class LinkPreviews {
         if url.host?.lowercased() == "lnkd.in", let target = await shortLinkTarget(url) {
             return await fetch(target)
         }
-        if let id = xPostID(url) { return await fetchPost(id) }
+        if let id = LinkIDs.xPost(url) { return await fetchPost(id) }
         if LinkIDs.youtube(url.absoluteString) != nil { return await fetchVideo(url) }
         // A LinkedIn feed link goes to the sign-in wall; its embed page is public.
         let url = linkedInEmbed(url) ?? url
         guard var preview = await fetchPage(url) else { return nil }
-        if isLinkedIn(url) {
+        if LinkIDs.isLinkedIn(url) {
             preview.title = cleanLinkedInTitle(preview.title)
             preview.site = "LinkedIn"
         }
@@ -104,7 +104,7 @@ final class LinkPreviews {
     /// stays on LinkedIn (the page itself is the card then).
     private static func shortLinkTarget(_ url: URL) async -> URL? {
         guard let (html, final) = await load(url) else { return nil }
-        if final.host?.lowercased() != "lnkd.in", !isLinkedIn(final) { return final }
+        if final.host?.lowercased() != "lnkd.in", !LinkIDs.isLinkedIn(final) { return final }
         return shortLinkTarget(in: html)
     }
 
@@ -116,14 +116,9 @@ final class LinkPreviews {
         return next
     }
 
-    /// LinkedIn, including its `lnkd.in` short links (Kore's isLinkedInUrl).
-    static func isLinkedIn(_ url: URL) -> Bool {
-        LinkIDs.isLinkedIn(url)
-    }
-
     /// The public embed page for a `/feed/update/urn:li:…` link.
     static func linkedInEmbed(_ url: URL) -> URL? {
-        guard isLinkedIn(url), let urn = url.path.firstMatch(#"^/feed/update/(urn:li:(?:activity|share|ugcPost):\d+)/?$"#) else { return nil }
+        guard LinkIDs.isLinkedIn(url), let urn = url.path.firstMatch(#"^/feed/update/(urn:li:(?:activity|share|ugcPost):\d+)/?$"#) else { return nil }
         return URL(string: "https://www.linkedin.com/embed/feed/update/\(urn)")
     }
 
@@ -159,9 +154,6 @@ final class LinkPreviews {
         return LinkPreview(kind: .page, title: title, description: meta("og:description") ?? meta("description"),
                            site: meta("og:site_name") ?? host, imageURL: image, fetched: Date(), iconURL: icon(html, url: url))
     }
-
-    /// The post id an X (or twitter.com) status link addresses.
-    static func xPostID(_ url: URL) -> String? { LinkIDs.xPost(url) }
 
     /// The page's touch icon or favicon, else the site's `/favicon.ico`.
     static func icon(_ html: String, url: URL) -> String? {

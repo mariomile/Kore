@@ -71,14 +71,18 @@ extension Vault {
         let stem = slugged ? Self.slug(title) : Self.titleStem(title)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + stem + ".md", n = 2
-        while FileManager.default.fileExists(atPath: url(for: path).path) {
-            path = dir + (slugged ? "\(stem)-\(n)" : "\(stem) \(n)") + ".md"
-            n += 1
-        }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return path
+        while true {
+            do {
+                // Never over a note that landed there meanwhile (sync, another share).
+                try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
+                Vault.wrote(url(for: path))
+                return path
+            } catch CocoaError.fileWriteFileExists {
+                path = dir + (slugged ? "\(stem)-\(n)" : "\(stem) \(n)") + ".md"
+                n += 1
+            }
+        }
     }
 
     /// The note an unresolved `[[title]]` creates, as Kore's

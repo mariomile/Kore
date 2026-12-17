@@ -1864,7 +1864,7 @@ struct NoteEditor: UIViewRepresentable {
         func previewLine(of id: String, in text: NSString) -> NSRange? {
             func isPreview(_ offset: Int) -> NSRange? {
                 guard offset < text.length, let spot = LinkLooks.spot(in: text, at: offset), spot.look == .preview,
-                      EmbedSyntax.youtubeId(spot.url) == id else { return nil }
+                      LinkIDs.youtube(spot.url) == id else { return nil }
                 return text.lineRange(for: NSRange(location: offset, length: 0))
             }
             if let line = isPreview(playerLine) { return line }
@@ -1888,7 +1888,7 @@ struct NoteEditor: UIViewRepresentable {
             let line = text.substring(with: text.lineRange(for: NSRange(location: min(at, text.length - 1), length: 0)))
             guard line.contains("youtu.be/"), let url = EditorSyntax.bareURL.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))
                 .map({ (line as NSString).substring(with: $0.range) }) ?? line.components(separatedBy: "(").dropFirst().first?.components(separatedBy: ")").first,
-                  let id = EmbedSyntax.youtubeId(url), let preview = previewLine(of: id, in: text) else { return }
+                  let id = LinkIDs.youtube(url), let preview = previewLine(of: id, in: text) else { return }
             styler.restyleLines(view.textStorage, at: [preview.location])
         }
 
@@ -3074,7 +3074,7 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             if let hit = fragment(at: point, in: view), let card = hit.fragment.linkCard, let frame = hit.fragment.linkCardFrame,
-               frame.contains(hit.point), card.preview.kind == .video, card.layout == .large, let id = EmbedSyntax.youtubeId(card.url) {
+               frame.contains(hit.point), card.preview.kind == .video, card.layout == .large, let id = LinkIDs.youtube(card.url) {
                 let local = CGPoint(x: hit.point.x - frame.minX, y: hit.point.y - frame.minY)
                 switch card.chips.first(where: { $0.rect.insetBy(dx: -4, dy: -6).contains(local) })?.chip {
                 case .moment(let seconds)?: play(id, from: seconds, in: view)

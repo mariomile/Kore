@@ -39,11 +39,8 @@ struct LinkSpot: Equatable {
 enum LinkLooks {
     /// A video or a post Kore can show as the real thing.
     static func isPreviewable(_ url: String) -> Bool {
-        EmbedSyntax.youtubeId(url) != nil || URL(string: url).flatMap(xPostID) != nil
+        LinkIDs.youtube(url) != nil || URL(string: url).flatMap(LinkIDs.xPost) != nil
     }
-
-    /// The post id an X (or twitter.com) status link addresses.
-    static func xPostID(_ url: URL) -> String? { LinkIDs.xPost(url) }
 
     /// `![](url)` of a video or a post, alone on its line, with the snapshot
     /// comment Tauri writes right after it (`<!-- {"snapshot":…} -->`).
@@ -185,7 +182,7 @@ enum LinkLooks {
     /// The look a pasted address takes on a line of its own, by site
     /// (Settings, Links): YouTube and X read as the real thing by default.
     static func defaultLook(for url: String, defaults: UserDefaults = .standard) -> LinkLook {
-        let key = EmbedSyntax.youtubeId(url) != nil ? "links.youtube" : URL(string: url).flatMap(xPostID) != nil ? "links.x" : "links.other"
+        let key = LinkIDs.youtube(url) != nil ? "links.youtube" : URL(string: url).flatMap(LinkIDs.xPost) != nil ? "links.x" : "links.other"
         let fallback: LinkLook = key == "links.other" ? .card : .preview
         return defaults.string(forKey: key).flatMap(LinkLook.init(rawValue:)) ?? fallback
     }
@@ -268,7 +265,7 @@ enum LinkLooks {
     }
 
     static func moment(_ url: String) -> (id: String, seconds: Int)? {
-        guard let id = EmbedSyntax.youtubeId(url), let parts = URLComponents(string: url),
+        guard let id = LinkIDs.youtube(url), let parts = URLComponents(string: url),
               let t = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
         let digits = t.hasSuffix("s") ? String(t.dropLast()) : t
         return Int(digits).map { (id, $0) }

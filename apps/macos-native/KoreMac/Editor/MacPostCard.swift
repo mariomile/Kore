@@ -254,7 +254,8 @@ final class MacPostEmbed: NSObject {
         let titleHeight = min(Self.measure(title, textWidth), ceil(titleFont.boundingRectForFont.height * 2))
         let channelHeight: CGFloat = video.channel == nil ? 0 : (size * 0.875 * 1.35).rounded() + 2
         let fade = CGRect(x: box.minX, y: box.minY, width: box.width, height: 14 + titleHeight + channelHeight + 40)
-        NSGradient(starting: NSColor.black.withAlphaComponent(0.72), ending: NSColor.black.withAlphaComponent(0))?.draw(in: fade, angle: 90)
+        NSGradient(starting: NSColor.black.withAlphaComponent(0.72), ending: NSColor.black.withAlphaComponent(0))?
+            .draw(from: CGPoint(x: fade.midX, y: fade.minY), to: CGPoint(x: fade.midX, y: fade.maxY), options: [])
         if !video.title.isEmpty {
             title.draw(with: CGRect(x: box.minX + 16, y: box.minY + 14, width: textWidth, height: titleHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }

@@ -47,6 +47,15 @@ jobs:
           latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$latest"
           xcodebuild -version
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
+        run: apps/macos-native/ci/bundle-worker.sh
       - name: Signing keychain
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}

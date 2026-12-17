@@ -168,7 +168,8 @@ private struct MethodTile: View {
     }
 }
 
-/// Kore Cloud: pair with the pairing link, then the devices that sync and the space used.
+/// Kore Cloud: set it up, join Kore's or pair with a link; then the devices
+/// that sync, the space used, and the Kore Cloud this Mac set up.
 private struct KoreCloudSection: View {
     let cloud: KoreCloudSync
     @Environment(MacSession.self) private var session
@@ -178,6 +179,8 @@ private struct KoreCloudSection: View {
     @State private var devices: CloudDevices?
     /// Kore (Tauri) keeps a Kore Cloud on this Mac (attributes only: no prompt).
     @State private var koreHasCloud = KoreAppCloud.available
+    /// The Kore Cloud this Mac set up for this vault (owner entry), once connected.
+    @State private var owner: KoreAppCloud.Owner?
 
     var body: some View {
         SettingsSection("Kore Cloud") {
@@ -198,19 +201,28 @@ private struct KoreCloudSection: View {
                         SettingsButton(title: "Disconnect", kind: .danger) { cloud.disconnect() }
                     }
                 }
+                if let owner {
+                    SettingsField("Your Kore Cloud", "Set up from this Mac in your own Cloudflare account. Agents reach your notes at this address even when this Mac is off.") {
+                        KoreCloudOwnerRows(cloud: cloud, owner: owner) { self.owner = nil; koreHasCloud = false }
+                    }
+                }
             } else {
+                if !koreHasCloud {
+                    SettingsField("Set up Kore Cloud", "Keep “\(session.store?.vault.root.lastPathComponent ?? "this vault")” reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account, and Kore runs nothing. Notes sync both ways within seconds, and private notes never leave this Mac.") {
+                        KoreCloudSetupField(cloud: cloud) { koreHasCloud = KoreAppCloud.available }
+                    }
+                }
                 if koreHasCloud {
                     // Kore set Kore Cloud up on this Mac: join it in one click.
                     SettingsField("Connect this Mac", "Joins the Kore Cloud that Kore set up on this Mac, as a device of its own. macOS asks once whether Kore Native may read Kore’s key. Notes sync within seconds of every change, and private notes never leave this Mac.") {
                         SettingsButton(title: joining ? "Connecting…" : "Connect to Kore Cloud", icon: "Cloud", kind: .primary, disabled: joining) { joinKore() }
                     }
                 }
-                SettingsField(koreHasCloud ? "Or use a pairing link" : "Connect this Mac",
-                              koreHasCloud ? "From another Kore: Settings, Sync, Add device, Copy link."
-                                           : "Set up Kore Cloud in Kore (Settings, Sync) and connect here in one click, or paste a pairing link from any Kore: Settings, Sync, Add device, Copy link.") {
+                SettingsField("Or use a pairing link",
+                              "Already have a Kore Cloud? From any Kore: Settings, Sync, Add device, Copy link.") {
                     HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "kore://pair?…", text: $link, mono: true, width: 320)
-                        SettingsButton(title: joining && !link.isEmpty ? "Connecting…" : "Connect", kind: koreHasCloud ? .plain : .primary, disabled: joining || link.isEmpty) { join() }
+                        SettingsButton(title: joining && !link.isEmpty ? "Connecting…" : "Connect", disabled: joining || link.isEmpty) { join() }
                     }
                 }
                 if let problem {
@@ -220,7 +232,10 @@ private struct KoreCloudSection: View {
             }
         }
         .task(id: cloud.connected) {
-            guard cloud.connected else { devices = nil; return }
+            guard cloud.connected else { devices = nil; owner = nil; return }
+            if KoreAppCloud.available, let root = session.store?.vault.root {
+                owner = KoreAppCloud.owner().flatMap { KoreAppCloud.sameRoot($0.vaultRoot, root) ? $0 : nil }
+            }
             devices = try? await cloud.devices()
         }
     }

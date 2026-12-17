@@ -105,6 +105,9 @@ struct GraphPage: View {
             let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
             return (built, GraphPaint(map: built), start)
         }.value
+        // Left before the map was ready: nothing to show, and no main-thread
+        // work landing on the page that is on screen now.
+        guard !Task.isCancelled else { return }
         var tinted = builtPaint
         tinted.tint(built)
         paint = tinted

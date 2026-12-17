@@ -141,12 +141,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
-        if touched.contains("```") || touched.contains("~~~") || (lines.location == 0 && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false) {
+        let whole = touched.contains("```") || touched.contains("~~~") || (lines.location == 0 && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        if !whole {
+            shiftBlocks(at: editedRange.location, by: delta)
+            if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
+        }
+        // An input method is composing (Japanese, Chinese, dictation, an
+        // accent held down): styling now would wipe its underline and move
+        // its text. The lines wait until it commits (flushComposition).
+        if composing?() == true {
+            if whole { heldAll = true }
+            held = held.map { min($0, editedRange.location) } ?? editedRange.location
+            return
+        }
+        if whole {
             restyleAll(textStorage)
             return
         }
-        shiftBlocks(at: editedRange.location, by: delta)
-        if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
@@ -155,6 +166,29 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             range = NSUnionRange(range, table.block)
         }
         style(textStorage, in: range)
+    }
+
+    /// True while the text view holds marked (composing) text.
+    var composing: (() -> Bool)?
+    /// Where the edits made while composing start; their lines style on commit.
+    private var held: Int?
+    private var heldAll = false
+
+    /// The composition committed or ended: style what it typed.
+    func flushComposition(_ storage: NSTextStorage, caret at: Int) {
+        guard let from = held else { return }
+        held = nil
+        let all = heldAll
+        heldAll = false
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        if all { restyleAll(storage); return }
+        let text = storage.string as NSString
+        let low = min(from, at, text.length), high = min(max(from, at), text.length)
+        var range = text.paragraphRange(for: NSRange(location: low, length: high - low))
+        if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
+        if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        style(storage, in: range)
     }
 
     /// Styles the title line again (its gap changed).

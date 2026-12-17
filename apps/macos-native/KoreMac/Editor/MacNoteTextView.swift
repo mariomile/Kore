@@ -698,9 +698,26 @@ final class MacNoteTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         undoableTyping = nil
         super.insertText(string, replacementRange: replacementRange)
+        flushComposition()
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        flushComposition()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        flushComposition()
+    }
+
+    /// Once nothing is being composed, the lines typed meanwhile take their style.
+    private func flushComposition() {
+        guard !hasMarkedText(), let storage = textStorage, let styler = storage.delegate as? MacMarkdownStyler else { return }
+        styler.flushComposition(storage, caret: selectedRange().location)
     }
 
     /// The substitution just made, while the caret sits right after it.

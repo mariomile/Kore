@@ -88,6 +88,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textLayoutManager?.delegate = session.layout
         session.layout.host = text
         text.textStorage?.delegate = session.styler
+        session.styler.composing = { [weak text] in text?.hasMarkedText() ?? false }
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }

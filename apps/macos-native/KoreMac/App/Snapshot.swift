@@ -115,6 +115,12 @@ extension MacSession {
                     Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-slash.png"))
                     text.insertText("", replacementRange: NSRange(location: end, length: 2))
                     window.makeFirstResponder(nil)
+                    // The note's end: its `![[Ada Lovelace]]` embed card under the text.
+                    if let clip = text.enclosingScrollView?.contentView {
+                        text.scroll(NSPoint(x: 0, y: max(0, text.bounds.height - clip.bounds.height)))
+                        try? await Task.sleep(for: .milliseconds(900))
+                        Self.capture(window, to: dir.appendingPathComponent("\(mode)-embed.png"))
+                    }
                 }
             }
             showsQuickOpen = true

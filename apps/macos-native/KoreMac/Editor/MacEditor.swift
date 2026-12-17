@@ -106,6 +106,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onColumnWidth = { [weak session, weak text] width in
             guard let session, let storage = text?.textStorage else { return }
             session.styler.setColumnWidth(width, in: storage)
+            if session.footerWidth.width != width { session.footerWidth.width = width }
         }
         let host = ColumnHost(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]
@@ -126,7 +127,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         if let footer {
-            let foot = ColumnHost(rootView: footer)
+            let foot = ColumnHost(rootView: AnyView(ColumnFrame(column: session.footerWidth, content: footer)))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
             text.footer = foot
@@ -183,7 +184,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             host.rootView = header
         }
         if let footer, let foot = session.footer as? NSHostingView<AnyView> {
-            foot.rootView = footer
+            foot.rootView = AnyView(ColumnFrame(column: session.footerWidth, content: footer))
         }
         if let accessory = session.titleAccessory as? NSHostingView<AnyView> {
             accessory.rootView = titleAccessory ?? AnyView(EmptyView())
@@ -219,6 +220,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     weak var textView: MacNoteTextView?
     var header: NSView?
     var footer: NSView?
+    /// The text column's width, which the footer lays out at: its wrapped
+    /// lines (an embed's body) then measure their real height.
+    let footerWidth = ColumnWidth()
     var titleAccessory: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
@@ -761,6 +765,19 @@ final class PassthroughClipView: NSClipView {
 
 /// A hosting view that tells the text view when its SwiftUI content changes
 /// height, so the column is laid out again on the next turn of the run loop.
+/// The editor's text column width, as the footer reads it.
+@Observable final class ColumnWidth {
+    var width: CGFloat = MacTokens.readingWidth
+}
+
+/// Content laid out at the column's width, so a hosting view's fitting
+/// size is its height at that width, not at its one-line ideal width.
+struct ColumnFrame: View {
+    let column: ColumnWidth
+    let content: AnyView
+    var body: some View { content.frame(width: column.width, alignment: .topLeading) }
+}
+
 final class ColumnHost<Content: View>: NSHostingView<Content> {
     var onResize: (() -> Void)?
     private var pending = false

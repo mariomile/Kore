@@ -59,7 +59,10 @@ final class QuickEntry {
         }
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        if let screen = NSScreen.main {
+        // On the display the pointer is on: the shortcut can be pressed from
+        // any app, and the key window's screen may be another one.
+        let pointer = NSEvent.mouseLocation
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.22 - panel.frame.height))
         }

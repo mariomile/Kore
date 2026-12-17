@@ -58,6 +58,8 @@ struct NoteProperties: View {
                     .padding(.top, MacTokens.space1)
                 }
                 .padding(.bottom, MacTokens.space2)
+                // Folding and unfolding the empty fields slides, never jumps.
+                .animation(MacTokens.snappy, value: unfolded)
             }
         }
     }
@@ -200,6 +202,7 @@ private struct PropertyRowView<Value: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         }
         .font(MacTokens.row)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var label: some View {
@@ -207,6 +210,7 @@ private struct PropertyRowView<Value: View>: View {
             KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted)
             Text(name).lineLimit(1).truncationMode(.tail)
         }
+        .help(name)
         .foregroundStyle(hovering && menu != nil ? MacTokens.text : MacTokens.textSecondary)
         .padding(.horizontal, 6)
         .frame(minHeight: 28)

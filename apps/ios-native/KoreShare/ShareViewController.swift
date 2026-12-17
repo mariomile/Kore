@@ -146,14 +146,10 @@ final class ShareModel {
             content = .files(files)
         } else if let page {
             content = .link(page.url, title: page.title.isEmpty ? pageTitle ?? page.url.host() ?? page.url.absoluteString : Self.oneLine(page.title))
-        } else if let url = await Self.firstURL(providers) {
-            content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
-        } else if let text = await Self.firstText(providers) {
-            // A bare link shared as text (many apps do) is still a link.
-            if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.hasPrefix("http") == true {
-                content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
-            } else {
-                content = .text(text)
+        } else if let shared = await SharedItems.read(providers) {
+            switch shared {
+            case .link(let url): content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
+            case .text(let text): content = .text(text)
             }
         }
         if case .link(let url, let title) = content { content = .link(url, title: SourceNote.title(title, of: url)) }
@@ -178,50 +174,10 @@ final class ShareModel {
         return nil
     }
 
-    private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await object(URL.self, from: provider), !url.isFileURL { return url }
-        }
-        return nil
-    }
-
-    private static func firstText(_ providers: [NSItemProvider]) async -> String? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-            // Apps share text as a string, styled text, or only its UTF-8 bytes.
-            var text = await object(String.self, from: provider)
-            if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
-                text = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
-                        done.resume(returning: (object as? NSAttributedString)?.string)
-                    }
-                }
-            }
-            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
-                text = String(data: data, encoding: .utf8)
-            }
-            if let text,
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
-        }
-        return nil
-    }
-
-    private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
-    where T._ObjectiveCType: NSItemProviderReading {
-        await withCheckedContinuation { done in
-            _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
-        }
-    }
-
     /// A title on one line: Safari's titles can carry line breaks, which
     /// would break the `- [Title](url)` bullet.
     nonisolated private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
-    private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
-        await withCheckedContinuation { done in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
-        }
     }
 
     // MARK: Saving

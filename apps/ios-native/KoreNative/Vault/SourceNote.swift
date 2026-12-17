@@ -7,6 +7,17 @@ import Foundation
 /// content, at once; the app reads the content later and writes it again whole
 /// (`PendingSourceNotes`).
 struct SourceNote: Codable, Equatable, Sendable {
+    /// The link a text share means: the whole text when it is one web
+    /// address (many apps share a link that way), or the X post inside it
+    /// (X shares "words https://x.com/…/status/…").
+    static func link(sharedAs text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: trimmed), url.scheme?.lowercased().hasPrefix("http") == true, url.host() != nil { return url }
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+        return detector.matches(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed))
+            .lazy.compactMap(\.url).first { LinkIDs.xPost($0) != nil }
+    }
+
     /// The note's `id` property.
     var id = SourceNote.newID()
     let url: URL

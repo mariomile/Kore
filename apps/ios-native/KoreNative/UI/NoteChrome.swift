@@ -338,6 +338,12 @@ final class NoteTextView: UITextView {
     /// on a short page with the keyboard up scrolled every line out of view.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         guard !styledAway else { return }
+        // The scroll that goes with the place UIKit wanted (`selectedTextRange`
+        // below): the end of the note, however far from the line tapped.
+        if CACurrentMediaTime() < caretHeld, let caret = selectedTextRange?.end {
+            bring(caretRect(for: caret), animated: animated)
+            return
+        }
         // UIKit wants the caret in view, and it is screens away (an undo):
         // where is only a guess until the page is there.
         if abs(rect.midY - contentOffset.y) > 3 * bounds.height, let caret = selectedTextRange?.end, rect.intersects(caretRect(for: caret).insetBy(dx: -1, dy: -1)) {

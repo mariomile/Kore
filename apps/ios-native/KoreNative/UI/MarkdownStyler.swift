@@ -1068,7 +1068,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             ? LinkIDs.youtube(found.url).map { LinkLooks.moments(in: s.string, id: $0) } ?? [] : []
         // The fragment already starts at a list's indent: the card is drawn
         // from there, as wide as the room left.
-        let card = LinkCard(url: found.url, preview: preview, width: contentWidth - indent, indent: 0, layout: found.layout, moments: moments)
+        // A post preview draws its saved snapshot (the date, every photo, the quoted post).
+        let post = preview.kind == .post && found.layout == .large ? PostSnapshot.of(line: lineText, url: found.url) : nil
+        let card = LinkCard(url: found.url, preview: preview, width: contentWidth - indent, indent: 0, layout: found.layout, moments: moments, post: post)
         if !active { s.addAttributes(Self.hidden, range: line) }
         // Tauri's saved snapshot stays out of the way while the line is edited.
         if active, case let lineString = (s.string as NSString).substring(with: line) as NSString, case let open = lineString.range(of: "<!--"), open.location != NSNotFound {

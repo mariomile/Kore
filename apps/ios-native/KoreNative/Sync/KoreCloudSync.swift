@@ -179,7 +179,9 @@ final class KoreCloudSync {
                 MainActor.assumeIsolated { self?.localChanged(all ? nil : [String(path.dropFirst(root.count))]) }
             }
         }
-        syncSoon(force: true)
+        // The look at every file a foreground owes runs quietly, as Tauri's
+        // pill never turns for a routine pass: only a long one or a problem shows.
+        if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
     }
 
@@ -397,6 +399,11 @@ final class KoreCloudSync {
         // the pill stays on Synced instead of flipping after every pause.
         let quiet = if case .synced = status { !work.shown } else { !work.shown && shownPause == .files }
         if case .paused = status {} else if !quiet { status = .syncing }
+        // A quiet pass that runs long (a day of changes from the Mac) says so after a second.
+        let slow: Task<Void, Never>? = quiet && work.cycle != nil ? Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(1))) != nil, let self, case .synced = self.status else { return }
+            self.status = .syncing
+        } : nil
         var outcome: Status
         do {
             var paused: CloudSyncEngine.Paused?
@@ -444,6 +451,7 @@ final class KoreCloudSync {
             failures = 0
             retryAt = nil
         }
+        slow?.cancel()
         step = nil
         settle(outcome)
         notesInSync = await engine.trackedCount
@@ -551,7 +559,9 @@ final class KoreCloudSync {
             while !Task.isCancelled {
                 let base = (self?.liveUp ?? true) ? Self.idlePoll : Self.activePoll
                 let failures = self?.failures ?? 0
-                let delay = failures == 0 ? base : max(base, Self.backoff(failures))
+                let wait = failures == 0 ? base : max(base, Self.backoff(failures))
+                // Coming back during a backoff keeps its retry time instead of starting it again.
+                let delay = self?.retryAt.map { max(.zero, min(wait, $0 - ContinuousClock.now)) } ?? wait
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled, let self else { return }
                 // Every file is compared twice a minute at most: the net under

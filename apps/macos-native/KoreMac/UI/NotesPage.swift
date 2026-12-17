@@ -57,7 +57,7 @@ struct NotesPage: View {
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
-                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.tagsRevision,
+                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
                               files: files, tagged: tagged.count)
         let listing = Self.kept[scope] ?? Listing()
         if listing.key != key {
@@ -161,7 +161,7 @@ struct NotesPage: View {
 
     /// All notes through the Show pill.
     private var shown: [NoteSummary] {
-        let notes = store.undatedNotes
+        let notes = store.notes
         let asRows = { (files: [VaultFile]) in
             files.map { NoteSummary(path: $0.path, title: $0.name, preview: "", modified: $0.modified, folder: $0.folder) }
         }
@@ -193,14 +193,14 @@ struct NotesPage: View {
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return FolderTree.index(store.notes)[folder] ?? [] }
+        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = FolderTree.index(store.notes)
+            let tree = MacFolderTree.index(store.notes)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in

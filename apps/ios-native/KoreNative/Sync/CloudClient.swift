@@ -119,9 +119,21 @@ struct CloudDevice: Decodable, Identifiable, Sendable {
 
 /// What `GET /devices` answers: the devices and the database's size.
 struct CloudDevices: Decodable, Sendable {
-    struct Storage: Decodable, Sendable { let usedBytes: Int; let limitBytes: Int }
+    struct Storage: Decodable, Sendable {
+        /// What the database holds, split (Worker 0.8.6+; absent before).
+        struct Parts: Decodable, Sendable { let notes: Int; let history: Int; let trash: Int }
+        let usedBytes: Int
+        let limitBytes: Int
+        /// `free` or `paid`, the account's Workers plan as the owner's Mac read it.
+        let plan: String?
+        let parts: Parts?
+    }
+    /// PDFs, images and other attachments in R2, against its own free tier.
+    struct Files: Decodable, Sendable { let usedBytes: Int; let limitBytes: Int }
     let devices: [CloudDevice]
     let storage: Storage?
+    /// Nil while R2 file storage is off on the account (or on older Workers).
+    let files: Files?
 }
 
 /// An agent approved on Kore Cloud's consent page (`GET /agents`).

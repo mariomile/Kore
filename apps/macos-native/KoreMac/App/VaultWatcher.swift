@@ -119,10 +119,12 @@ final class VaultWatcher {
 
     // MARK: Launch
 
-    /// After a list read from Tauri's index: what changed on disk since.
-    /// Only file dates are read (no text) and off the main thread.
+    /// What changed on disk since the list was read, when asked (the vault's
+    /// folder came back, a wake from sleep). At launch the index has already
+    /// caught up with the disk as it listed the notes. Only file dates are
+    /// read (no text) and off the main thread.
     func reconcile(force: Bool = false) async {
-        guard force || store.source == .index else { return }
+        guard force else { return }
         let known = Dictionary(store.notes.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
         let rootURL = store.vault.root
         let disk = await Task.detached(priority: .utility) { () -> [String: Date] in

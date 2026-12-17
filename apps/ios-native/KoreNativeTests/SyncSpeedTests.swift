@@ -230,6 +230,55 @@ final class SyncSpeedTests: XCTestCase {
         cloud.disconnect()
     }
 
+    /// The figures for the release gate, against a Kore Cloud on this Mac:
+    /// an edit reaches it within a second (the 300 ms typing pause included),
+    /// and another device's write is on screen within a second of coming back
+    /// to the app, with the pill on Synced the whole time.
+    @MainActor
+    func testEditsAndOtherDevicesWritesArriveWithinASecond() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")
+        defer { CloudAccess.saved = saved; UserDefaults.standard.set(paired, forKey: "cloud.vault") }
+        let store = VaultStore(vault: vault, id: "device:Vaults/Latency-\(UUID().uuidString.prefix(6))")
+        await store.load()
+        let cloud = KoreCloudSync(store: store)
+        store.onLocalChange = { cloud.localChanged($0) }
+        try await cloud.connect(link: "kore://pair?url=\(url)&code=\(worker.startPairing())")
+        for _ in 0..<100 { if case .synced = cloud.status { break }; try await Task.sleep(for: .milliseconds(50)) }
+        guard case .synced = cloud.status else { return XCTFail("first sync: \(cloud.status)") }
+        try await Task.sleep(for: .milliseconds(400))
+
+        try write("Mine.md", "# Mine\n")
+        store.noteChangedOnDisk("Mine.md")
+        let typed = ContinuousClock.now
+        while !worker.pushed.contains(where: { $0.path == "Mine.md" }), ContinuousClock.now - typed < .seconds(5) { try await Task.sleep(for: .milliseconds(10)) }
+        let up = ContinuousClock.now - typed
+
+        // What the app does with a pulled note (KoreNativeApp's onReceive).
+        let heard = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { note in
+            guard let path = note.object as? String, note.userInfo?["listed"] == nil else { return }
+            MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
+        }
+        defer { NotificationCenter.default.removeObserver(heard) }
+        worker.put("Theirs.md", "# Theirs\n\nFrom the Mac.\n")
+        var turned = false
+        cloud.resume()
+        let back = ContinuousClock.now
+        while !store.notes.contains(where: { $0.path == "Theirs.md" }), ContinuousClock.now - back < .seconds(5) {
+            if case .syncing = cloud.status { turned = true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let down = ContinuousClock.now - back
+        func ms(_ d: Duration) -> Double { Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
+        print(String(format: "[sync-bench] edit to Kore Cloud %.0f ms, Kore Cloud to screen on return %.0f ms", ms(up), ms(down)))
+        XCTAssertLessThan(up, .seconds(1), "edit to Kore Cloud")
+        XCTAssertLessThan(down, .seconds(1), "another device's write on screen")
+        XCTAssertFalse(turned, "a routine pass on return never shows Syncing")
+        cloud.disconnect()
+    }
+
     /// Many notes from Kore Cloud land in the list without reading the vault again.
     @MainActor
     func testABigBatchUpdatesOnlyItsRows() async throws {

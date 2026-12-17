@@ -94,5 +94,7 @@ describe('tabDropCollision', () => {
     expect(ids.toSorted()).toEqual(['zone:main:bottom', 'zone:split:right'])
     // Nearer the bottom edge than the right one: bottom comes first.
     expect(idsAt(310, 230)[0]).toBe('zone:main:bottom')
+    // The thin rim wins its corner when the pointer is nearer its edge.
+    expect(tabDropCollision(argsAt(395, 200, rim))[0]?.id).toBe('zone:split:right')
   })
 })

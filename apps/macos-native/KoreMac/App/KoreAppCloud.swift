@@ -8,10 +8,15 @@ import Security
 /// claims it as its own device, so it shows in Devices and can be removed
 /// alone. The owner key is read, never stored or sent anywhere else.
 enum KoreAppCloud {
-    struct Owner: Decodable, Sendable {
-        let url: String
-        let ownerKey: String
-        let vaultRoot: String
+    /// Kore's owner entry, field for field (`StoredKoreCloud` in app.ts).
+    /// `token` is the Cloudflare token, kept to update the Worker.
+    struct Owner: Codable, Sendable {
+        var url: String
+        var ownerKey: String
+        var accountId: String
+        var workerName: String
+        var vaultRoot: String
+        var token: String?
     }
 
     enum Problem: LocalizedError {
@@ -43,6 +48,20 @@ enum KoreAppCloud {
     /// Kore's owner entry. macOS asks once whether this app may read it.
     static func owner() -> Owner? {
         Keychain.string(account).flatMap { try? JSONDecoder().decode(Owner.self, from: Data($0.utf8)) }
+    }
+
+    /// Kept where Kore keeps it, so both apps see one Kore Cloud on this Mac.
+    static func save(_ owner: Owner) {
+        guard let data = try? JSONEncoder().encode(owner) else { return }
+        Keychain.setString(String(decoding: data, as: UTF8.self), account)
+    }
+
+    /// Forget the owner entry on this Mac (`forgetKoreCloud`): the Worker and its notes stay in Cloudflare.
+    static func forget() { Keychain.setString(nil, account) }
+
+    /// The address an agent adds as a custom connector.
+    static func connectorURL(_ owner: Owner) -> String {
+        owner.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/mcp"
     }
 
     /// The same folder, however each app spelled it.

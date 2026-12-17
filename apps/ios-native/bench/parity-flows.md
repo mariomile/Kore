@@ -18,78 +18,92 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
-| Status at a glance | Sync overview: state, last sync, notes in sync, method tiles | ✓ | ? | CI shot |
-| Set up Kore Cloud from zero | Set up Kore Cloud opens Cloudflare's token page (permissions filled), paste token, Kore deploys the Worker, creates the database, uploads notes with a progress bar, keeps the token in the keychain | ✗ | n/a (iPhone pairs) | |
+| Status at a glance | Sync overview: state, last sync, notes in sync, method tiles | ✓ | ✓ SyncPage hero, Sync with tiles, devices; iCloud tile reads "Off with Kore Cloud" (Tauri: "Apple only") and tiles open sheets, Tauri scrolls to GitHub | CI shot; UI SyncTests.testSyncPageOpens; SyncRowTests |
+| Set up Kore Cloud from zero | Set up Kore Cloud opens Cloudflare's token page (permissions filled), paste token, Kore deploys the Worker, creates the database, uploads notes with a progress bar, keeps the token in the keychain | ½ KoreCloudSetupField: token page, Cloudflare provision (D1, KV, R2, Worker, workers.dev), owner entry in Kore's keychain slot, then this Mac joins and its sync uploads the notes (no upload bar: Sync shows notes in sync); needs a real Cloudflare test | n/a (iPhone pairs) | KoreCloudSetupTests (token page, upload body, key) |
 | Join the Kore Cloud this Mac already has | (Tauri is the owner) | ½ one click via Kore's keychain entry, 86972622; needs a real Kore Cloud test | n/a | |
-| Join with a pairing link | Paste or scan `kore://pair` | ✓ | ? | |
-| Add a device (QR) | Add iPhone: a QR code and Copy link, code valid ten minutes | ✗ | ? | |
-| Devices list | Every device with kind and last seen; remove one | ½ no remove | ? | |
-| Space used | Meter of database and PDFs and images | ½ database only | ? | |
-| Update the Worker | "A newer Kore Cloud is ready": paste the token again, then it updates itself | ✗ | n/a | |
-| Forget on this device | Forget on this Mac, notes stay | ✓ (Disconnect) | ? | |
-| Paused deletions | Notes that would be deleted, listed, Delete them anyway | ½ no list of notes | ? | |
-| Notes that need review | Conflicted notes listed with links | ? | ? | |
-| Versions of a note | Kore Cloud versions in the rail, preview, restore | ✓ | ? | CI shot |
-| Recently deleted | List, restore | ✓ | ? | CI shot |
-| GitHub sync | Connect GitHub (token, existing or new repository), sync, conflicts | ½ Mac has git backup, no GitHub connect dialog | ? | |
-| iCloud Drive | Off with Kore Cloud (Mario 2026-12-13) | ✓ | ? | |
+| Join with a pairing link | Paste or scan `kore://pair` | ✓ | ✓ in-app QR scan and paste field, accepts kore:// and korenative:// | PairingFlowTests.testEveryFormOfThePairingLinkParses, testPairPullAndDisconnectLeavesTheDeviceList; UI SyncTests.testConnectSyncDisconnect |
+| Add a device (QR) | Add iPhone: a QR code and Copy link, code valid ten minutes | ✗ | n/a (Tauri iPhone: "Add an iPhone from Kore on your Mac") |  |
+| Devices list | Every device with kind and last seen; remove one | ½ no remove | ½ list and Seen ago ✓; no remove (Tauri iPhone has none either); refreshes every 30 s and after a sync, not on focus | PairingFlowTests.testPairPullAndDisconnectLeavesTheDeviceList |
+| Space used | Meter of database and PDFs and images | ½ database only | ½ one bar, MB only; missing Notes/History/Trash split, PDFs and images meter, plan line, GB units (CloudDevices decodes only usedBytes, limitBytes) |  |
+| Update the Worker | "A newer Kore Cloud is ready": paste the token again, then it updates itself | ½ KoreCloudOwnerRows: updates itself with the kept token, asks for it when none; Update service; Forget on this Mac; connector address with Copy; needs a real test | n/a | KoreCloudSetupTests.testUpdateKeepsTheSecretOnTheWorker |
+| Forget on this device | Forget on this Mac, notes stay | ✓ (Disconnect) | ✓ Disconnect this iPhone (Tauri iPhone has no such row; Native extra) | PairingFlowTests.testDisconnectOnAnOlderWorkerStillForgetsHere, testDisconnectWithNoWorkerIsQuick |
+| Paused deletions | Notes that would be deleted, listed, Delete them anyway | ½ no list of notes | ✓ hero lists up to 8 paths, Delete them anyway | UI SyncTests.testPausedDeletions; DeletionHoldTests; SyncSafetyTests.testAYesDeletesOnlyTheNotesShown |
+| Notes that need review | Conflicted notes listed with links | ? | ✗ no conflicted-notes count, no list on the Sync page, pill never says Needs review for conflicts (ConflictNoteView only opens a marker note) | ConflictMarkersTests (parse, resolve only) |
+| Versions of a note | Kore Cloud versions in the rail, preview, restore | ✓ | ✓ ••• menu, Versions sheet, preview, Back to current, Restore (CloudVersionsScreens) | CI shot; no iPhone test |
+| Recently deleted | List, restore | ✓ | ✓ row in Notes home, round restore button | CI shot; no iPhone test |
+| GitHub sync | Connect GitHub (token, existing or new repository), sync, conflicts | ½ Mac has git backup, no GitHub connect dialog | ✓ Connect GitHub sheet (device flow or token), rows Repository, Status, Sync now, Delete files anyway, Disconnect; no "Needs review" count | UI VaultTests.testOpenFromGitHub (open from GitHub only) |
+| iCloud Drive | Off with Kore Cloud (Mario 2026-12-13) | ✓ | ✓ off with Kore Cloud, vault moves to this iPhone; iCloud section with Check now | VaultSwitchSyncTests.testKoreCloudPausesOnAnICloudVaultAndSyncsOneOnThisIPhone; UI VaultTests.testICloudFirstRun |
 | Backup | Export and restore zip | ✓ | ? | |
+| Join consent text | Says notes live on the iPhone outside iCloud Drive, "This replaces the Kore Cloud this iPhone syncs with now", Kore Cloud's version is kept and the copy goes to trash | ? | ½ footer has the keep/trash/private line; no "replaces" or outside-iCloud sentence |  |
+| Join with a link already used | Drawer says already connected, nothing to do | ? | ✗ only guards auto-open when connected |  |
+| Move notes to this iPhone | Button when the vault is in iCloud Drive; Kore Cloud fills the new vault | ? | ✓ hero button, VaultSession.moveCloudToDevice | VaultSwitchSyncTests.testKoreCloudPausesOnAnICloudVaultAndSyncsOneOnThisIPhone (state, not the button) |
+| Sync pill | Round button above the tab bar only for GitHub backup states; Kore Cloud cycles never show it | ? | ½ shows Kore Cloud and GitHub, sits in the tab bar; foreground pass now quiet and pill waits 1 s before Syncing: fix in c6b33ad19, untested | no |
+| Foreground resume | No forced pass; live channel and poll keep going | ? | ½ resume() forced a full visible pass: now quiet, fix in c6b33ad19, untested | no |
+| Remote changes arrive | Push 300 ms after typing, live channel, poll 3 s / 30 s | ? | ✓ same constants (KoreCloudSync) | SyncSpeedTests.testAnEditSendsOnlyItselfAndPullsNothing |
+| Whole-vault compare | One reconcile at start, then the file watcher names paths | ? | ½ no watcher on iOS: full compare every 30 s and on resume | SyncSpeedTests (scan false vs full) |
+| Preparing notes | Pill "Preparing notes… N of M" only on a first index of 100+ files | ? | ½ same label and thresholds; the launch now shows the stored list at once and shows it only on a vault's first listing: fix in c6b33ad19, untested | FirstReadTests.testShownOnlyForABigReadThatReallyRead, testTicksArePacedButStartEndAndTotalGoAtOnce |
+| Sync step detail | Getting ready, Saving, Downloading, Applying, Uploading, "since 08:41" | ? | ½ only Downloading and Uploading, no time |  |
+| Offline and back online | Online event runs a cycle | ? | ½ backoff 3 s to 5 min, no reachability trigger |  |
+| Sync now | Not on the iPhone for Kore Cloud | ? | ½ Native has Sync now and Notes in sync (extra) |  |
+| Background sync | Last flush as the app leaves; no wake | ? | ½ flush ✓; BGTask wake is Native extra, never deletes | BackgroundSyncTests |
+| Attachments over sync | PDFs and images up to 95 MB, notes first | ? | ✓ CloudFileSyncEngine | CloudFileSyncTests |
+| Private notes and conflicts | Private never sent; merge or keep both inline | ? | ✓ NoteMerge, ConflictMarkers | SyncSafetyTests.testAPrivateNoteKeepsAnEditFromKoreCloudInlineAndNeverSendsIt, testTextsTheMergeRefusesKeepBothInline |
 
 ## AI in Kore
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
-| Who answers | Pick a provider, add one (provider, model id, key) | ? model id field | ? | |
-| How it works | Changes notes for you, instructions | ✓ | ? | |
-| Prompts | Saved prompts | ✓ | ? | |
-| Tools (MCP) | Let Kore chat use your MCP servers; add by server name, command or URL, transport | ½ no add form | ? | |
+| Who answers | Pick a provider, add one (provider, model id, key) | ? model id field | ✓ providers list, Add AI provider, keychain | UI AIFlowTests; AITests |
+| How it works | Changes notes for you, instructions | ✓ | ✓ instructions Default/Custom | no iPhone test |
+| Prompts | Saved prompts | ✓ | ✓ | no iPhone test |
+| Tools (MCP) | Let Kore chat use your MCP servers; add by server name, command or URL, transport | ½ no add form | n/a (not in the Tauri iPhone settings) |  |
 | Personalities | List, edit | ✓ | ? | |
-| Automations | List, edit, frequency, last run | ✓ | ? | |
-| Voice memos | Transcription model, auto-format | ? auto-format | ? | |
+| Automations | List, edit, frequency, last run | ✓ | ✓ AutomationsSettings | SettingsParityTests.testRoutinesRoundTripInKoresDocumentShape, testTheDraftBuildsAndEditsRoutines |
+| Voice memos | Transcription model, auto-format | ? auto-format | ✓ not compared option by option | no iPhone test |
 
 ## Connect Agents
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Add Kore to an agent | Claude, ChatGPT, Grok steps; copy JSON, instructions, key, Claude Code command | ? copy buttons | ? | |
-| Remote access | Token, URL, setup prompt; block writes from remote agents | ✗ | ? | |
-| What the new agent may do | Read only or write, per agent | ✗ | ? | |
-| Repository access | GitHub repository URL for agents | ✗ | ? | |
-| Agent skills | Install Kore's skills | ✗ | ? | |
+| Remote access | Token, URL, setup prompt; block writes from remote agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
+| What the new agent may do | Read only or write, per agent | ✗ | n/a (macOS only in Tauri) |  |
+| Repository access | GitHub repository URL for agents | ✗ | n/a (Advanced, macOS only in Tauri) |  |
+| Agent skills | Install Kore's skills | ✗ | n/a (Advanced, macOS only in Tauri) |  |
 | Memory (cyber-brain) | Memory kit field | ? | ? | |
-| What they know about you | Agent knowledge page | ✓ | ? | |
+| What they know about you | Agent knowledge page | ✓ | ✓ Memory page | UI AgentsTests.testAgentsAndMemory |
 
 ## Connected apps
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
-| Granola | Connect, folder, frequency, heading, link in daily note | ½ no frequency, heading, link options | ? | |
-| Readwise | Connect, same options | ½ same | ? | |
-| Calendar events | Today's meetings in Daily | ✓ | ? | |
-| Contacts | People from Contacts | ✗ | ? | |
+| Granola | Connect, folder, frequency, heading, link in daily note | ½ no frequency, heading, link options | ½ connect and sync ✓; folder, frequency, heading, link options not compared | UI AgentsTests.testConnectedApps |
+| Readwise | Connect, same options | ½ same | ½ same as Granola | UI AgentsTests.testConnectedApps |
+| Calendar events | Today's meetings in Daily | ✓ | ½ DayEvents ✓; setting worded differently from Tauri's "Show today's meetings" | no iPhone test |
+| Contacts | People from Contacts | ✗ | ✓ ContactSuggestions | ContactSuggestionsTests |
 
 ## Appearance
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
-| Theme, color scheme, accent | Presets | ✓ | ? | |
+| Theme, color scheme, accent | Presets | ✓ | ✓ | UI SettingsShotsTests (shots only) |
 | Custom accent color | Picker | ✗ | ? | |
-| Corners, density, text size, font | | ✓ | ? | |
-| Glass intensity | Slider | ✗ | ? | |
-| Tabs in sidebar | | ? | ? | |
+| Corners, density, text size, font | | ✓ | ✓ theme, accent, text size, font, line spacing, corners, haptics | UI SettingsShotsTests (shots only) |
+| Glass intensity | Slider | ✗ | n/a (not in the Tauri iPhone Appearance group) |  |
+| Tabs in sidebar | | ? | n/a |  |
 
 ## Writing
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
-| Editor | Markdown syntax, font, line spacing, full-width notes, spell check, smooth caret, start with a bullet, bullet after a heading, show who wrote each line | ½ smooth caret missing; others ? | ? | |
-| Date & time | Date format, start week on, time format | ✓ | ? | |
-| Daily notes | Folder, file name, heading | ✓ | ? | |
-| Note templates | Templates folder, list, template name | ✓ | ? | |
-| Tasks | Due-task reminders | ? | ? | |
-| Links | Link looks | ✓ | ? | |
-| Pasted links & files | Save pasted links, images, PDFs, other files; keep the page text | ✗ | ? | |
-| Browser | Open links in the in-app browser, search engine | ✗ | ? | |
+| Editor | Markdown syntax, font, line spacing, full-width notes, spell check, smooth caret, start with a bullet, bullet after a heading, show who wrote each line | ½ smooth caret missing; others ? | ✓ toggles Start with a bullet, Bullet after a heading, Smooth caret, Autocorrect, Check spelling | UI WritingTests.testStartWithBullet, testBulletAfterHeading |
+| Date & time | Date format, start week on, time format | ✓ | ✓ | SettingsParityTests.testDateLabelsAsDatesTs, testTimeFollowsTheSetting, testWeekStartSetsTheCalendarsFirstWeekday |
+| Daily notes | Folder, file name, heading | ✓ | ✓ folder and file name; heading not checked | SettingsParityTests.testTheDateFormatReachesTheTemplateDate |
+| Note templates | Templates folder, list, template name | ✓ | ✓ | NoteTemplatesTests; SettingsParityTests.testTheTemplatesFolderFollowsTheVaultsObsidianSetting |
+| Tasks | Due-task reminders | ? | ✓ due reminders | SettingsParityTests.testTaskRemindersFollowTheSetting |
+| Links | Link looks | ✓ | ✓ YouTube, X, other | LinkLooksTests; UI LinkLookTests |
+| Pasted links & files | Save pasted links, images, PDFs, other files; keep the page text | ✗ | n/a (not in the Tauri iPhone settings) |  |
+| Browser | Open links in the in-app browser, search engine | ✗ | n/a (not in the Tauri iPhone settings) |  |
 | Quick Entry | Shortcut | ✓ | n/a | |
 
 ## Vault
@@ -99,16 +113,16 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Search | Rebuild index | ✓ | ? | |
 | Semantic search | On or off, model download with progress, excluded folders | ✗ | ? | |
 | OCR assets | Describe PDFs and images, automatically for new ones | ✗ | ? | |
-| Obsidian compatibility | | ? | ? | |
-| Convert to Kore layout | Folder mapping (daily, templates, attachments), leave out a folder, continue the vault's Git history | ½ ConvertSettings; mapping fields ? | ? | |
-| Danger zone | Forget, delete vault (type its name) | ✓ | ? | |
+| Obsidian compatibility | | ? | ✓ VaultCompat, ObsidianImportPlan | SettingsParityTests (plan tests) |
+| Convert to Kore layout | Folder mapping (daily, templates, attachments), leave out a folder, continue the vault's Git history | ½ ConvertSettings; mapping fields ? | ✓ ConvertSettings with folder mapping and leave-out | SettingsParityTests.testMovesDailiesAttachmentsAndTemplatesAndKeepsTheRest and following |
+| Danger zone | Forget, delete vault (type its name) | ✓ | ✓ Delete vault, type its name | UI VaultTests.testDeviceOnlyThenDelete |
 
 ## About
 
 | Flow | Tauri behaviour | Mac | iPhone | Tested |
 |---|---|---|---|---|
 | Updates | Install updates automatically, new version | ✓ | n/a (TestFlight) | |
-| What's new | Changelog | ✓ | ? | |
+| What's new | Changelog | ✓ | ✓ | ChangelogTests; UI WhatsNewTests |
 
 ## Pages
 
@@ -116,6 +130,36 @@ Tauri routes: activity, allNotes, base, browser, canvas, chat, daily, file,
 graphMap, insights, library, localGraph, memory, note, notes, search,
 settings, tasks, today, trash. Each needs its own rows (every action on the
 page), filled in the next pass.
+
+### iPhone page actions
+
+| Flow | Tauri behaviour | Mac | iPhone | Tested |
+|---|---|---|---|---|
+| Daily: header, week strip, swipe days | Calendar strip, day carousel | ? | ✓ TodayScreen, DayPager | DayPagerTests; UI DailyHeaderTests, DailyParityTests, DailyScreenTests |
+| Daily: month picker | Months as plain text, current filled | ? | ½ every month a grey pill | UI MonthZoomTests |
+| Daily: On this day | Excerpt joined, cut at 3 lines | ? | ½ keeps the line break | OnThisDayCoreTests |
+| Daily: heading fold chevron | Chevron after every heading | ? | ½ only on the caret's heading | no |
+| Notes home, All notes, filters | Pins, folders, list/grid, tag/updated/kind filters | ? | ✓ NotesHome, NoteList, FilterSheets | UI OrganizationTests.testNotesHomeAndAllNotes; UI SearchTests.testTagSuggestionsAndFilters, testUpdatedRange |
+| Sort sheet | Last updated, Last opened, Title | ? | ½ no Last opened | no |
+| Folder page | Breadcrumb title, toggle in header, A to Z, peeking cards | ? | ½ Z to A, toggle on second row; peek cards ✓ | FolderPeekTests; UI FolderPagesTests |
+| Folder actions and pins | Pin, rename, move, delete | ? | ✓ | UI SearchTests.testFolderActions; UI PinsTests.testFolderActionsPin |
+| Type pages: layouts and view options | Table, board, calendar, timeline, gallery; filter, sort, group, fields | ? | ✓ TypeLayoutViews, TypeViewSheets | TypeViewStateTests; UI TypeLayoutsTests, TypeTableTests |
+| Type page: new note and table footer | "+ New" row, lane and day new, footer count | ? | ½ not re-verified since 2026-12-11 audit | no |
+| Collection embed, canvas, .base | Live embed in a note; canvas read-only; base page | ? | ½ embed ✓; canvas cards draw raw markdown | CollectionFenceTests; CanvasFileTests; BaseEngineTests |
+| Note ••• menu | Bottom sheet: About, tag, icon, cover, Move, Focus, Versions, Pin, Lock, Share, Delete | ? | ½ system menu; Share only in the list long-press, not in the open note | UI NotePageTests, NoteAboutTests |
+| Focus mode | "Focus x" pill, nothing dimmed, keyboard closed | ? | ½ dims other blocks, opens keyboard | no |
+| Properties panel | Collapsed pill row by default | ? | ½ always expanded (kept by Mario) | UI PropertiesFoldTests |
+| Link cards | Picture, description, domain, look buttons | ? | ½ compact in lists | LinkLooksTests; UI LinkLookTests, HoldLinkTests |
+| Search | Pull-to-search, operators, filters, semantic, error retry | ? | ✓ GlobalSearch, SearchQuery | SearchQueryTests; UI SearchTests (testOperators, testCouldntLoadOffersTryAgain) |
+| Tasks views and edit | Current/Overdue/Upcoming, projects, filters, edit sheet, archive | ? | ½ tabs Inbox, Today, Upcoming, Projects, All, Done differ in names and grouping; the rest ✓ | TaskViewTests; UI SearchTests.testTasks, testEmptyTasksOffersAddATask |
+| Capture sheet | Field, Daily/Task/Note chips, mic, send | ? | ✓ CaptureSheet (plus a folder pill) | UI CaptureTests.testTypedLineLandsOnTodaysDaily, testTaskChipAddsATaskToToday, testNoteChipCreatesAndOpensANoteTitledByTheLine |
+| Capture inbox | Share and Siri spool to an inbox relayed on the next foreground | ? | ✗ extension and intents write the vault directly | no |
+| Siri and Shortcuts | Add quick note | ? | ½ AddToTodayIntent, NewNoteIntent, record intents | no |
+| Share a link | Where: Today / note / folder; How: looks by kind; remembered; full content saved | ? | ✓ KoreShare | SharedPageTests, SourceNoteTests, LinkContentTests; UI TourTests.test08Share |
+| Share an X post | Handle card "Post on X" in the sheet | ? | ½ single link row in the sheet | no |
+| Today widget and Live Activity | Small, medium, large; record widget; recording Live Activity with Stop | ? | ✓ plus lock-screen families and controls (extra) | no |
+| Deep links | today, tasks, daily, search, note, append, checkbox, task; bad link shows a toast | ? | ½ verbs ✓; a malformed link shows nothing | PairingFlowTests (pair only) |
+| Onboarding | iCloud, this device, open folder, GitHub; Kore Cloud join by link | ? | ½ choices ✓; with Kore Cloud on only "Make a vault on this iPhone" | UI VaultTests.testICloudFirstRun, testLaunchPathSkipsOnboarding |
 
 ## Editor
 

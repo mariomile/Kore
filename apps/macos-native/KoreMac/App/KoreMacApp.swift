@@ -105,6 +105,14 @@ struct RootView: View {
                         }
                     }
                     .animation(MacTokens.smooth, value: session.showsSettings)
+                    // Dialogs over everything, Settings included (Add iPhone opens from it).
+                    .overlay {
+                        if let dialog = session.dialog {
+                            KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)
+                                .environment(store)
+                        }
+                    }
+                    .animation(MacTokens.smooth, value: session.dialog?.id)
             } else {
                 VaultChooser()
             }

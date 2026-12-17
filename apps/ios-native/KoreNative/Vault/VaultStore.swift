@@ -140,6 +140,8 @@ final class VaultStore {
     /// there) stays quiet, as Tauri's refresh pass does.
     private func heard(_ progress: FirstReadProgress) {
         guard !loaded else { return }
+        // The release gate fails a launch with an index that shows this.
+        if progress.shown, firstRead?.shown != true { Perf.shared.record("first_read_shown", ms: Perf.msSinceProcessStart()) }
         firstRead = progress
     }
 

@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.21 (2026-12-17)
+
+### Faster
+- Tasks no longer works everything out again each time you open it, and Daily's right sidebar finds the day's note at once.
+- On this day reads earlier years' notes in the background, so a day's page never waits for it.
+- Tab titles and the right sidebar find a note at once, even in a vault with thousands of notes.
+
+### Fixed
+- The sidebar matches Tauri: in dark mode its background sits level with the page instead of looking lighter, and the Types, Folders and Library titles are small and grey, with Tauri's spacing.
+
 ## 0.2.20 (2026-12-16)
 
 ### Faster

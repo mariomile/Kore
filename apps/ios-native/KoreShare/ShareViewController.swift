@@ -119,7 +119,11 @@ final class ShareModel {
     func load() async {
         let vault = Vault.resolve()
         let list = Task.detached(priority: .userInitiated) { vault.listNotes() }
-        async let folders: Void = folder.load(vault)
+        // Today needs no folders: Save waits for them only when a folder is the place.
+        Task { [folder] in
+            await folder.load(vault)
+            folder.folder = RecentFolders().last(in: folder.tree)
+        }
         let items = context?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari names the page in the item's title or content text.
@@ -155,8 +159,6 @@ final class ShareModel {
         if case .link(let url, let title) = content { content = .link(url, title: SourceNote.title(title, of: url)) }
         newTitle = suggestedTitle
         notes = await list.value
-        await folders
-        folder.folder = RecentFolders().last(in: folder.tree)
         destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
         recallLook()
         if content != nil {
@@ -311,7 +313,7 @@ final class ShareModel {
         case .files(let files):
             path = try vault.createNote(titled: title, in: folder, text: "# \(title)\n\n" + embeds(files, thought: thought, in: vault) + "\n")
         case .text:
-            return []
+            preconditionFailure("Text is saved in today's note, never as a note of its own")
         }
         let today = vault.todayPath()
         let url = vault.url(for: today)
@@ -366,6 +368,8 @@ struct ShareCard: View {
         }
         .tint(Color(token: Tokens.accent))
     }
+
+    private var canSave: Bool { model.status == .ready && (model.destination != .new || model.folder.loaded) }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
@@ -424,8 +428,8 @@ struct ShareCard: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .opacity(model.status == .ready || model.status == .saving || model.status == .saved ? 1 : 0.4)
-        .disabled(model.status != .ready)
+        .opacity(canSave || model.status == .saving || model.status == .saved ? 1 : 0.4)
+        .disabled(!canSave)
         .animation(.snappy, value: model.status)
         .accessibilityLabel(model.status == .saved ? "Saved" : saveTitle)
         .accessibilityIdentifier("share-save")

@@ -240,17 +240,22 @@ struct Vault: Sendable {
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2
-        while FileManager.default.fileExists(atPath: url(for: path).path) {
-            path = "\(dir)\(base) \(n).md"
-            n += 1
-        }
         var text = pinned ? "---\npinned: true\n---\n" : ""
         text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
         if !body.isEmpty { text += "\n" + body + "\n" }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return path
+        while true {
+            do {
+                // Never over a note there, evicted to iCloud or landed meanwhile.
+                if Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
+                try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
+                Vault.wrote(url(for: path))
+                return path
+            } catch CocoaError.fileWriteFileExists {
+                path = "\(dir)\(base) \(n).md"
+                n += 1
+            }
+        }
     }
 
     /// Stores a file in `attachments/`, Obsidian's usual place, under a

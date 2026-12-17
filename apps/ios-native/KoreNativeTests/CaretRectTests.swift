@@ -15,6 +15,25 @@ final class CaretRectTests: XCTestCase {
         h.tearDown()
     }
 
+    /// At the start of a line's words the caret stands just before the first
+    /// letter, never on it: TextKit put it halfway through the collapsed
+    /// marker's negative kern, over the letter (Mario, 2026-12-17, a bullet).
+    func testTheCaretNeverCutsTheFirstLetter() {
+        for (id, marked) in [("CAR-30a", "|czqrdg"), ("CAR-30b", "- |czqrdg"), ("CAR-30c", "- [ ] |czqrdg"), ("CAR-30d", "1. |czqrdg"),
+                             ("CAR-30e", "> |czqrdg"), ("CAR-30f", "## |czqrdg"), ("CAR-30g", "a\n\t- |czqrdg")] {
+            let h = EditorHarness(marked)
+            let view = h.view
+            let caret = h.caretRect
+            let at = view.selectedRange.location
+            guard let start = view.position(from: view.beginningOfDocument, offset: at),
+                  let end = view.position(from: start, offset: 1), let range = view.textRange(from: start, to: end) else { XCTFail(id); continue }
+            let letter = view.firstRect(for: range)
+            XCTAssertLessThanOrEqual(caret.midX, letter.minX + 0.5, "\(id): \(marked.debugDescription) caret \(caret) letter \(letter)")
+            XCTAssertGreaterThanOrEqual(caret.midX, letter.minX - 2.5, "\(id): \(marked.debugDescription) caret \(caret) letter \(letter)")
+            h.tearDown()
+        }
+    }
+
     func testCaretOnSyntaxOnlyLines() {
         assertFullCaret("> |", id: "CAR-16a")
         assertFullCaret("|> ", id: "CAR-16b")

@@ -7,6 +7,14 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.27 (2026-12-17)
+
+### New
+- Typing shortcuts as in Kore on the Mac: an arrow typed as -> becomes a real arrow, two hyphens a long dash, (c) a copyright sign, on the space after them and never inside code.
+- [] or [x] and a space start a task; + and a space a circle task.
+- Backspace right after a replacement puts back what you typed, and one undo takes it away.
+- A third Return at the end of a code block leaves the block, as on the Mac.
+
 ## 0.3.26 (2026-12-17)
 
 ### New

@@ -10,8 +10,18 @@ struct SyncStatusPill: View {
     @Environment(GitHubSync.self) private var github
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
+    /// A cycle shows its turning arrows only once it has run a second: the
+    /// routine ones end before that and the tab bar stays still.
+    @State private var longSync = false
 
     private var line: SyncStatusLine? {
+        guard let line = currentLine else { return nil }
+        return line.kind == .syncing && !longSync ? nil : line
+    }
+
+    private var syncing: Bool { currentLine?.kind == .syncing }
+
+    private var currentLine: SyncStatusLine? {
         let cloudLine = SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected)
         let githubLine = SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
         // Harness only, `-KoreDemoSyncStatus error|review|offline`: shows that state.
@@ -39,6 +49,11 @@ struct SyncStatusPill: View {
             }
         }
         .animation(.snappy, value: line?.kind)
+        .task(id: syncing) {
+            longSync = false
+            guard syncing, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            longSync = true
+        }
     }
 
     /// One glyph per state, told apart by shape first and colour second: the

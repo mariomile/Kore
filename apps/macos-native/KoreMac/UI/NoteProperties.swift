@@ -197,7 +197,8 @@ private struct PropertyRowView<Value: View>: View {
         // the first line; one-line values centre in the same 28 pt row.
         HStack(alignment: .top, spacing: MacTokens.space2) {
             label
-                .frame(width: 128, minHeight: 28, alignment: .leading)
+                .frame(width: 128, alignment: .leading)
+                .frame(minHeight: 28, alignment: .topLeading)
             value()
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         }

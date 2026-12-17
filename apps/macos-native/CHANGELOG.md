@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.24 (2026-12-17)
+
+### New
+- Your own accent colour: pick any colour and Kore derives its hover, soft and text shades as Tauri does.
+- Glass intensity (subtle, regular, strong) when Liquid Glass is on.
+- Contacts in links: typing `[[` offers people from your Mac’s contacts, and picking one makes a person note with their email and phone (Settings, Connected apps, Calendar & contacts).
+- Connect Agents, Advanced: install Kore’s skills for Claude Code and other agents, turn on remote access through Tailscale Funnel with a setup prompt, a token and a key per agent (read-only, proposes changes, or reads and writes), and copy the vault’s GitHub repository for agents in the cloud.
+- Search by meaning in ⌘K, on this Mac with Apple’s own language model, with folders you can leave out.
+- Text in images and PDFs is read on this Mac and becomes searchable, for new files automatically or all at once with Backfill assets. Private notes are skipped.
+
 ## 0.2.23 (2026-12-17)
 
 ### New

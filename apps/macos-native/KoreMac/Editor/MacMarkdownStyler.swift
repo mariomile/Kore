@@ -206,7 +206,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
@@ -215,6 +215,26 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.beginEditing()
         lines.rangeView.forEach { style(storage, in: NSRange($0)) }
         storage.endEditing()
+    }
+
+    /// A Preview's post or video arrived from the web: its lines draw it.
+    func restylePreviews(of url: String, in storage: NSTextStorage) {
+        let text = storage.string as NSString
+        var at = 0
+        storage.beginEditing()
+        while at < text.length {
+            let found = text.range(of: "![](" + url + ")", range: NSRange(location: at, length: text.length - at))
+            guard found.location != NSNotFound else { break }
+            let line = text.paragraphRange(for: found)
+            style(storage, in: line)
+            at = NSMaxRange(line)
+        }
+        storage.endEditing()
+    }
+
+    /// The nesting a line's leading spaces put it at (two spaces or a tab a level).
+    static func leadingIndent(_ raw: String) -> CGFloat {
+        CGFloat(raw.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2)
     }
 
     func restyleAll(_ storage: NSTextStorage) {
@@ -746,6 +766,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
+        // `![](url)` of an X post or a YouTube video is the real thing
+        // (Tauri's Preview look), drawn from the snapshot Tauri saved after
+        // it; the caret on it shows the line as typed, the snapshot muted.
+        if let preview = LinkLooks.preview(raw) {
+            if !active, let post = MacPostEmbed.make(raw, column: columnWidth, indent: Self.leadingIndent(raw) * listStep) {
+                var attrs = Self.hidden
+                let p = NSMutableParagraphStyle()
+                p.minimumLineHeight = post.size.height; p.maximumLineHeight = post.size.height
+                p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
+                attrs[.paragraphStyle] = p
+                attrs[.macPost] = post
+                attrs[.macURL] = post.url
+                s.addAttributes(attrs, range: content)
+                return
+            }
+            if active, preview.comment != NSNotFound, preview.comment < content.length {
+                let head = NSRange(location: content.location, length: preview.comment)
+                styleInline(s, text, head, active: active, base: body)
+                s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted)],
+                                range: NSRange(location: content.location + preview.comment, length: content.length - preview.comment))
+                return
+            }
+        }
+
         // A link on a line of its own reads as a card (links-storage.md: the
         // bare address is the card look); the caret on it shows the address.
         if !active, let url = Self.cardURL(raw) {
@@ -1107,6 +1151,8 @@ extension NSAttributedString.Key {
     static let macBlock = NSAttributedString.Key("app.kore.mac.block")
     /// A link card's address, on a line that is only that link.
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
+    /// A Preview line's post or video (`MacPostEmbed`).
+    static let macPost = NSAttributedString.Key("app.kore.mac.post")
     /// An image embed on a line that is only that embed.
     static let macImage = NSAttributedString.Key("app.kore.mac.image")
     /// A collection fence's first line: the card the text view lays over it.

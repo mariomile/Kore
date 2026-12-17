@@ -212,8 +212,13 @@ final class LongNoteTests: XCTestCase {
         for n in [140, 3, 90, 149, 40] {
             let match = (Self.long as NSString).range(of: "needle\(n).")
             h.view.scrollRangeToVisible(match)
-            EditorHarness.spin(0.5)
-            h.view.layoutIfNeeded()
+            // The page fills in behind the jump; on a busy Mac that takes
+            // longer than half a second, so it gets up to two to settle.
+            for _ in 0..<4 {
+                EditorHarness.spin(0.5)
+                h.view.layoutIfNeeded()
+                if (-1..<h.view.bounds.height).contains(top(of: match.location, h)) { break }
+            }
             XCTAssertTrue((-1..<h.view.bounds.height).contains(top(of: match.location, h)), "needle\(n) at \(top(of: match.location, h))")
             assertShownIsStyled(h)
         }

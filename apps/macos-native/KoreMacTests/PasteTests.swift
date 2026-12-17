@@ -69,9 +69,29 @@ import XCTest
         board.setData(image.representation(using: .png, properties: [:]), forType: .png)
         let text = view("before", selected: NSRange(location: 6, length: 0))
         var saved: String?
-        text.saveAsset = { _, ext in saved = ext; return "attachments/pasted 1.\(ext)" }
+        text.saveFile = { _, name, ownName in saved = name; XCTAssertFalse(ownName); return "attachments/pasted 1.png" }
         XCTAssertTrue(text.pasteAsKore(board))
-        XCTAssertEqual(saved, "png")
+        XCTAssertEqual(saved, "image.png")
         XCTAssertEqual(text.string, "before\n![](attachments/pasted%201.png)")
+    }
+
+    func testAFileFromFinderIsSavedUnderItsNameAndLinked() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Plan (v2).pdf")
+        try Data("%PDF".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        board.writeObjects([file as NSURL])
+        let text = view("", selected: NSRange(location: 0, length: 0))
+        text.saveFile = { _, name, ownName in XCTAssertTrue(ownName); return "assets/" + name }
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(text.string, "[Plan (v2).pdf](assets/Plan%20%28v2%29.pdf)")
+    }
+
+    func testAPastedAddressIsOfferedForItsCard() {
+        board.setString("https://kore.app/x", forType: .string)
+        let text = view("", selected: NSRange(location: 0, length: 0))
+        var offered: String?
+        text.onPastedLink = { offered = $0 }
+        XCTAssertTrue(text.pasteAsKore(board))
+        XCTAssertEqual(offered, "https://kore.app/x")
     }
 }

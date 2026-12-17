@@ -219,12 +219,15 @@ final class SourceNoteTests: XCTestCase {
         let today = "daily/2026-12-17.md"
         try FileManager.default.createDirectory(at: vault.url(for: today).deletingLastPathComponent(), withIntermediateDirectories: true)
         try "# Today\n\n## [[Links]]\n\(card)\n".write(to: vault.url(for: today), atomically: true, encoding: .utf8)
+        // The same post shared again with a thought: its own card, left for its own item.
+        try "# Today\n\n## [[Links]]\n\(card)\n\(card)\n\n  Read later\n".write(to: vault.url(for: today), atomically: true, encoding: .utf8)
         try pending.add(.init(note: post, path: today, card: card))
         let words = String(repeating: "Long post words. ", count: 40)
         await pending.fill(in: vault, read: { _, _ in .init(body: .post(.init(name: "Andrej Karpathy", handle: "karpathy", avatar: nil, posted: nil, words: words, images: [])), author: "@karpathy") }, wrote: { _ in })
         let filled = try vault.read(today)
         XCTAssertTrue(filled.hasPrefix("# Today\n\n## [[Links]]\n- **Andrej Karpathy** [@karpathy](https://x.com/karpathy)"), filled)
         XCTAssertTrue(filled.contains("  > " + words.trimmingCharacters(in: .whitespaces)), "the whole text")
+        XCTAssertTrue(filled.hasSuffix("\n\(card)\n\n  Read later\n"), "the other share is untouched: \(filled)")
         XCTAssertTrue(pending.items().isEmpty)
     }
 

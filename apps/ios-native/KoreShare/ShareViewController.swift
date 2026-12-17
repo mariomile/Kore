@@ -240,10 +240,10 @@ final class ShareModel {
         switch content {
         case .link(let link, let title):
             let label = title.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
-            // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
             // An X post as its card: its link alone now, the app writes the
             // post in when it has read it (Tauri's placedCaptureBlock).
             let post = look == .text && LinkIDs.xPost(link) != nil ? SourceNote(url: link, title: title, look: look, selection: quote ?? "", thought: thought) : nil
+            // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
             let line = post?.card(with: nil) ?? look.markdown(address: SourceNote.destination(link.absoluteString), label: label, thought: thought, quote: quote)
             text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
             if let post { try? PendingSourceNotes.shared?.add(.init(note: post, path: path, card: line)) }

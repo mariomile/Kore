@@ -228,7 +228,7 @@ struct XPostAnswer {
     /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
     static func fullText(_ id: String) async -> String? {
         guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
+              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
               let tweet = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tweet"] as? [String: Any],
               tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty else { return nil }
         return text
@@ -289,7 +289,10 @@ extension PendingSourceNotes {
                 if let content = try await read(item.note, vault), holds(item, in: vault) {
                     if let card = item.card {
                         let base = try vault.read(item.path)
-                        _ = try vault.save(base.replacingOccurrences(of: card, with: item.note.card(with: content)), to: item.path, base: base)
+                        // Its own line only: the same post shared twice is two lines.
+                        if let at = Self.line(card, in: base) {
+                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.card(with: content)), to: item.path, base: base)
+                        }
                     } else {
                         _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
                     }
@@ -304,6 +307,21 @@ extension PendingSourceNotes {
 
     private func holds(_ item: Item, in vault: Vault) -> Bool {
         guard let text = try? vault.read(item.path) else { return false }
-        return text.contains(item.card ?? "\nid: \(item.note.id)\n")
+        if let card = item.card { return Self.line(card, in: text) != nil }
+        return text.contains("\nid: \(item.note.id)\n")
+    }
+
+    /// The first place `card` stands as whole lines: never the head of a
+    /// longer card of the same post.
+    private static func line(_ card: String, in text: String) -> Range<String.Index>? {
+        var from = text.startIndex
+        while let at = text.range(of: card, range: from..<text.endIndex) {
+            let starts = at.lowerBound == text.startIndex || text[text.index(before: at.lowerBound)] == "\n"
+            let rest = text[at.upperBound...]
+            // A card with a thought goes on with a blank line and an indented one.
+            if starts, rest.isEmpty || rest.hasPrefix("\n"), !rest.hasPrefix("\n\n  ") { return at }
+            from = at.upperBound
+        }
+        return nil
     }
 }

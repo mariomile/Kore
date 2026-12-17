@@ -36,7 +36,7 @@ node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
 unit="PairingFlowTests SyncSpeedTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests DeletionHoldTests NoteSaveTests SaveShapeTests EditorKeysTests FirstReadTests VaultIndexTests"
-for f in $(git diff --name-only "$full" HEAD -- KoreNative KoreShare KoreWidgets 2>/dev/null | grep '\.swift$'); do
+for f in $( { git diff --name-only "$full" -- KoreNative KoreShare KoreWidgets; git ls-files --others --exclude-standard -- KoreNative KoreShare KoreWidgets; } 2>/dev/null | grep '\.swift$'); do
   t="$(basename "$f" .swift)Tests"
   [ -f "KoreNativeTests/$t.swift" ] && case " $unit " in *" $t "*) ;; *) unit="$unit $t" ;; esac
 done

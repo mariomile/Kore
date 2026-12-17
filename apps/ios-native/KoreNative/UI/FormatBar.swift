@@ -216,12 +216,13 @@ final class FormatBar: UIView {
         ])
     }
 
-    /// The format tools in place of the line tools while words are
-    /// selected, and back. Crossfades, so the capsule never jumps.
     /// Tauri's label for the link button: "Link selection" over words selected.
     func setLinkLabel(selection: Bool) {
         buttons[.link]?.accessibilityLabel = selection ? "Link selection" : Action.link.label
     }
+
+    /// The format tools in place of the line tools while words are
+    /// selected, and back. Crossfades, so the bar never jumps.
 
     func showFormats(_ on: Bool) {
         guard on != showingFormats else { return }

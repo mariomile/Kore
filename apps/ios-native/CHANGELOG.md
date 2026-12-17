@@ -24,7 +24,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - The properties of a note stay inside the page, however long a value is.
-- Tap anywhere in a note and the cursor appears there once, instead of showing up higher and then moving.
+- Tap anywhere in a note and the cursor appears there once, instead of showing up higher and then moving, and its line stays just above the keyboard.
 - A saved X post is one neat card: its headings read as headings, it ends right after its last line or picture, and "On this day" sits below it.
 - Long notes scroll all the way to their end, and keep their length while you scroll, so the scroll bar no longer jumps.
 - Going to a heading or a search result far down a long note lands on it.

@@ -95,6 +95,23 @@ final class CaretTests: XCTestCase {
         p(2)
     }
 
+    /// A tap low on a long note brings its line just above the keyboard. The
+    /// page went to the end of the note and back, and left the line under the
+    /// bar at the top.
+    func testATapInALongNoteKeepsItsPlace() throws {
+        let line = "Lights off, windows closed, heating down to eighteen, and the report went to the usual folder."
+        try openEpisode(ending: String(repeating: "\n\n" + line, count: 400))
+        app.swipeUp(velocity: .fast)
+        p(2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
+        let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
+        XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
+        p(1.2)
+        let keyboard = app.keyboards.firstMatch.frame.minY
+        XCTAssertLessThan(caret.frame.maxY, keyboard - 40, "the line is above the keyboard and its bar: \(caret.frame)")
+        XCTAssertGreaterThan(caret.frame.minY, keyboard - 160, "and no further up than it needs: \(caret.frame)")
+    }
+
     /// A tap shows the caret once, where it stays. It drew first where the
     /// note was last left, then jumped under the finger.
     func testATapPlacesTheCaretOnce() throws {

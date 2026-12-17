@@ -223,10 +223,15 @@ final class MacSession {
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
         Task {
-            await store.load()
+            // Sync starts on the list the vault closed with, as the iPhone's
+            // launch does: a pull never waits for the check of every file.
+            await store.showStored()
+            let checked = Task { await store.load() }
+            if !store.loaded { await checked.value }
+            resumeCloud()
+            await checked.value
             watcher.start()
             await watcher.reconcile()
-            resumeCloud()
             // Granola and Readwise, the shared runner; the Kore app writes
             // them itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }

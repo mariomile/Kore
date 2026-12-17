@@ -8,6 +8,7 @@ struct ChatThinkingLine: View {
     let live: Bool
     @State private var open = false
     @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let summary = thinking.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,7 +36,7 @@ struct ChatThinkingLine: View {
                     .transition(.opacity)
             }
         }
-        .onAppear { if working { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
+        .onAppear { if working, !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
         .onChange(of: working) { _, now in if !now { withAnimation(.default) { dim = false } } }
     }
 

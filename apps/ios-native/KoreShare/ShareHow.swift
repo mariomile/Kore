@@ -9,7 +9,7 @@ struct ShareHow: View {
         let kind = ShareLook.Kind.of(url)
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Text("How")
-                .font(.inter(13, .medium))
+                .font(.kore(.secondary, .medium))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .padding(.horizontal, Tokens.space2)
             HStack(spacing: Tokens.space2) {
@@ -20,7 +20,7 @@ struct ShareHow: View {
                         ShareLook.remember(look, for: kind, inFolder: model.destination == .new)
                     } label: {
                         Text(look.label(for: kind))
-                            .font(.inter(14, .medium))
+                            .font(.kore(.control, .medium))
                             .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
                             .padding(.horizontal, Tokens.space4)
                             .frame(height: 36)

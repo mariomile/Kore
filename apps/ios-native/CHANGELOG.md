@@ -15,6 +15,13 @@ words for the person using the app: what they can now do, what works better.
 - Backspace right after a replacement puts back what you typed, and one undo takes it away.
 - A third Return at the end of a code block leaves the block, as on the Mac.
 
+### Fixed
+- Property names, values and the share sheet now follow your Text Size setting, and so does the Search button on Notes.
+- The thinking dots and the thinking line in chat hold still when Reduce Motion is on.
+- The buttons on the Sync page are rounded pills like the rest of the app.
+- The type pills on a note open faster, and so does the Tasks page.
+- With VoiceOver, a note in a list now offers Pin, Move and Delete.
+
 ## 0.3.26 (2026-12-17)
 
 ### New

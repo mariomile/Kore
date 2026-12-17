@@ -404,10 +404,7 @@ struct TasksScreen: View, Equatable {
     /// A daily note's title is its file name (`2026-12-03`): show the day
     /// the way Today does instead ("Today", "Yesterday", "Tuesday, 1 December").
     static func heading(_ title: String) -> String {
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.dateFormat = "yyyy-MM-dd"
-        guard title.count == 10, let day = parser.date(from: title) else { return title }
+        guard title.count == 10, let day = TaskDates.iso.date(from: title) else { return title }
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }

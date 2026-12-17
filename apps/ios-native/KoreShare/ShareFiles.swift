@@ -133,7 +133,7 @@ struct FilesPreview: View {
             }
             if leftOut > 0 {
                 Text("Kore saves the first \(SharedFile.maxFiles) of \(SharedFile.maxFiles + leftOut).")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .frame(maxWidth: .infinity)
             }
@@ -194,11 +194,11 @@ private struct FileRow: View {
                 .background(Circle().fill(Color(token: Tokens.surfaceActive)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.name)
-                    .font(.inter(16, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                 Text(detail)
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)
             }

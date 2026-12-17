@@ -958,6 +958,7 @@ struct FailedToolRow: View {
 /// Three dots that breathe while the first words are on their way.
 private struct ThinkingDots: View {
     @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<3) { i in
@@ -965,7 +966,7 @@ private struct ThinkingDots: View {
                     .fill(Color(token: Tokens.textMuted))
                     .frame(width: 7, height: 7)
                     .opacity(on ? 1 : 0.3)
-                    .animation(.easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
             }
         }
         .frame(minHeight: KoreLayout.glyphSlot)

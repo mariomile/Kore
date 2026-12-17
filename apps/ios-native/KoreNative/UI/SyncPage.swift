@@ -179,17 +179,25 @@ struct SyncControls: View {
                         .accessibilityIdentifier("sync-held-paths")
                     }
                     if cloud.status == .needsDeviceVault {
-                        KorePill(title: "Move notes to this iPhone", kind: .primary) {
+                        Button {
                             moving = true
                             do { try session.moveCloudToDevice() } catch { self.error = error.localizedDescription }
                             moving = false
+                        } label: {
+                            Text("Move notes to this iPhone").font(.kore(.control, .medium)).frame(minHeight: KoreLayout.rowSingle).padding(.horizontal, Tokens.space2)
                         }
+                        .buttonStyle(.glass)
+                        .tint(Color(token: Tokens.accent))
                         .disabled(moving)
                         .padding(.top, Tokens.space2)
                         .accessibilityIdentifier("sync-move-to-device")
                     }
                     if overview?.pausedDeletion != nil {
-                        KorePill(title: "Delete them anyway") { confirmCloudDeletions = true }
+                        Button(role: .destructive) { confirmCloudDeletions = true } label: {
+                            Text("Delete them anyway").font(.kore(.control, .medium)).frame(minHeight: KoreLayout.rowSingle).padding(.horizontal, Tokens.space2)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(Color(token: Tokens.destructive))
                         .padding(.top, Tokens.space2)
                         .confirmationDialog("Delete these notes?", isPresented: $confirmCloudDeletions, titleVisibility: .visible) {
                             Button("Delete", role: .destructive) { cloud.confirmDeletions() }
@@ -742,14 +750,19 @@ struct ConnectGitHubSheet: View {
     }
 
     private func primary(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        KorePill(title: title, kind: .primary, action: action)
-            .frame(maxWidth: .infinity)
-            .disabled(!enabled)
+        Button(action: action) {
+            Text(title).font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color(token: Tokens.accentFill))
+        .disabled(!enabled)
     }
 
     private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
-        KorePill(title: title, action: action)
-            .frame(maxWidth: .infinity)
+        Button(action: action) {
+            Text(title).font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.glass)
     }
 
     private func quietLink(_ title: String, action: @escaping () -> Void) -> some View {
@@ -897,9 +910,12 @@ struct ConnectGitHubSheet: View {
                     .foregroundStyle(Color(token: Tokens.destructive))
             }
             Section {
-                KorePill(title: "Sync to a public repo") { Task { await wizard.confirmPublic() } }
-                    .frame(maxWidth: .infinity)
-                    .disabled(wizard.pending)
+                Button(role: .destructive) { Task { await wizard.confirmPublic() } } label: {
+                    Text("Sync to a public repo").font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.glass)
+                .tint(Color(token: Tokens.destructive))
+                .disabled(wizard.pending)
                 secondary("Choose another repo") { wizard.backToRepo() }
             }
             .listRowBackground(Color.clear)

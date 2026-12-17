@@ -24,6 +24,7 @@ words for the person using the app: what they can now do, what works better.
 - Sharing a page only reads web addresses, stops at 8 MB and gives up on a server that hangs.
 - Two notes shared at the same moment never write over each other.
 - Tags and types open from any screen straight onto their list.
+- A tap in a long note keeps the caret where you tapped, even when the keyboard is slow to come up. It could jump to the end of the note.
 
 ## 0.3.25 (2026-12-17)
 

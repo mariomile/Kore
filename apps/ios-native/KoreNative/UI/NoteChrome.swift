@@ -796,6 +796,9 @@ final class NoteTextView: UITextView {
     /// Until when the caret stays where the tap that opened the note for
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
+    /// UIKit's second placement comes as the keyboard finishes coming up,
+    /// which can be later than the hold: the hold lasts until just after it.
+    private var keyboardShown: NSObjectProtocol?
 
     /// The app's own moves always count.
     override var selectedRange: NSRange {
@@ -829,6 +832,13 @@ final class NoteTextView: UITextView {
         if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 0.6
+            keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, CACurrentMediaTime() < self.caretHeld else { return }
+                    self.caretHeld = CACurrentMediaTime() + 0.3
+                }
+            }
         }
         // The page scrolls to the caret: that text has its style first.
         fill?.style(around: selectedRange)

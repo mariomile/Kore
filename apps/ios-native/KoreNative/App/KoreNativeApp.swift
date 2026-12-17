@@ -337,10 +337,11 @@ struct KoreNativeApp: App {
                     dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
                 }
-                // A tag chip: All notes, filtered by it (the list reads the same ping).
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { _ in
+                // A tag chip: All notes, filtered by it.
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
+                    guard let tag = note.object as? String else { return }
                     tab = .all
-                    allPath = NavigationPath()
+                    allPath = NavigationPath([NoteListScreen.Place(tags: [tag])])
                 }
                 // A breadcrumb segment in a note's bar: that folder's page,
                 // pushed over the note on Notes, from another tab on Notes.
@@ -353,9 +354,10 @@ struct KoreNativeApp: App {
                     allPath.append(NoteListScreen.Place(folder: folder))
                 }
                 // A type pill's "Open all": that type's page on Notes.
-                .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { _ in
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
+                    guard let key = note.object as? String else { return }
                     tab = .all
-                    allPath = NavigationPath()
+                    allPath = NavigationPath([NoteListScreen.Place(typeKey: key)])
                 }
             }
 

@@ -10,6 +10,7 @@ struct NotePage: View {
     @Environment(VaultStore.self) private var store
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
+    @State private var embeds: [EmbedSyntax.NoteEmbed] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
 
@@ -22,7 +23,11 @@ struct NotePage: View {
                                      })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(IncomingBacklinks(links: backlinks).environment(session)),
+                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
+                      NoteEmbeds(embeds: embeds, path: path)
+                      IncomingBacklinks(links: backlinks)
+                  }
+                  .environment(session).environment(store)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle && session.livePath == path
@@ -39,6 +44,8 @@ struct NotePage: View {
                       if opens != opensWithTitle { opensWithTitle = opens }
                       let look = NoteAppearance(text)
                       if look != appearance { appearance = look }
+                      let found = EmbedSyntax.noteEmbeds(in: text)
+                      if found != embeds { embeds = found }
                   },
                   handle: handle,
                   types: store.types,
@@ -71,6 +78,7 @@ struct NotePage: View {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
                 opensWithTitle = NotePage.opensWithHeading(text)
+                embeds = EmbedSyntax.noteEmbeds(in: text)
             }
     }
 

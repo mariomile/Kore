@@ -322,16 +322,6 @@ struct NoteListScreen: View {
             path = NavigationPath()
             path.append(Place(query: words))
         }
-        .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
-            guard isRoot, let opened = note.object as? String else { return }
-            openTag(opened)
-        }
-        // "Open all" on a note's type pill: that type's page.
-        .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
-            guard isRoot, let key = note.object as? String else { return }
-            path = NavigationPath()
-            path.append(Place(typeKey: key))
-        }
         // The Notes tab tapped while on its root: back to the home.
         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
             guard isRoot else { return }

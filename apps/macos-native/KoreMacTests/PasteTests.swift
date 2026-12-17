@@ -56,11 +56,11 @@ import XCTest
     }
 
     func testAWebCopyArrivesAsMarkdown() {
-        board.setString("<p><b>Bold</b> and <a href=\"https://kore.app\">a link</a></p>", forType: .html)
+        board.setString("<p><b>Bold</b> and <a href=\"https://kore.app/docs\">a link</a></p>", forType: .html)
         board.setString("Bold and a link", forType: .string)
         let text = view("", selected: NSRange(location: 0, length: 0))
         XCTAssertTrue(text.pasteAsKore(board))
-        XCTAssertEqual(text.string, "**Bold** and [a link](https://kore.app)")
+        XCTAssertEqual(text.string, "**Bold** and [a link](https://kore.app/docs)")
     }
 
     func testAPictureIsSavedAndEmbedded() {

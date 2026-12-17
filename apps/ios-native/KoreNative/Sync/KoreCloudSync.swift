@@ -179,7 +179,9 @@ final class KoreCloudSync {
                 MainActor.assumeIsolated { self?.localChanged(all ? nil : [String(path.dropFirst(root.count))]) }
             }
         }
-        syncSoon(force: true)
+        // The look at every file a foreground owes runs quietly, as Tauri's
+        // pill never turns for a routine pass: only a long one or a problem shows.
+        if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
     }
 

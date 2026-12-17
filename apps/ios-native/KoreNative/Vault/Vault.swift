@@ -51,16 +51,6 @@ struct Vault: Sendable {
     /// each time a vault opens, and the widgets, the share sheet and Shortcuts
     /// read it here. Before any launch it is where earlier builds kept it.
     static func resolve() -> Vault {
-        #if os(iOS)
-        // A folder opened from Files: its bookmark opens it for this process.
-        if let data = shared?.data(forKey: VaultLibrary.bookmarkKey) {
-            var stale = false
-            if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
-                _ = url.startAccessingSecurityScopedResource()
-                return Vault(root: url)
-            }
-        }
-        #endif
         if let path = shared?.string(forKey: VaultLibrary.pathKey), !path.isEmpty {
             return Vault(root: URL(fileURLWithPath: path, isDirectory: true))
         }

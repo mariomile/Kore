@@ -541,7 +541,11 @@ final class MacNoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
-        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) { NSWorkspace.shared.open(u); return }
+        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) {
+            let flip = event.modifierFlags.contains(.option)
+            if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
+            return
+        }
         super.mouseDown(with: event)
     }
 

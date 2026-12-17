@@ -316,6 +316,7 @@ struct PageView: View {
         case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
         case .file(let path): FilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
+        case .browser: BrowserPage()
         }
     }
 }

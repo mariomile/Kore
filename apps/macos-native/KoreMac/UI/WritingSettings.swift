@@ -65,6 +65,25 @@ struct WritingSettings: View {
         TaskRemindersSettings()
         LinksSettings()
         PastedResourcesSettings()
+        BrowserSettings()
+    }
+}
+
+// MARK: Browser
+
+/// Settings > Writing > Browser (browser-section.tsx): the search engine of
+/// Kore's browser, and whether web links in notes open there.
+private struct BrowserSettings: View {
+    @AppStorage(MacBrowser.engineKey) private var engine = MacBrowser.Engine.duckduckgo.rawValue
+    @AppStorage(MacBrowser.inAppKey) private var inApp = true
+
+    var body: some View {
+        SettingsSection("Browser") {
+            SettingsField("Search engine", "Used when you type a query instead of a URL in the browser address bar.") {
+                OptionCards(MacBrowser.Engine.allCases, selected: $engine, columns: 3, label: \.label, detail: \.detail)
+            }
+            SettingsSwitch("Open links in the in-app browser", "Web links in notes open here. Option-click always does the opposite.", isOn: $inApp)
+        }
     }
 }
 

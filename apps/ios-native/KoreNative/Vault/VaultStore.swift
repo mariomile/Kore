@@ -226,16 +226,21 @@ final class VaultStore {
 
     func loadTasks() async {
         Perf.shared.begin("tasks_load")
-        let vault = self.vault, fresh = written
-        let loaded = try? await Task.detached(priority: .userInitiated) { try vault.scanTasks(fresh: fresh) }.value
+        let vault = self.vault, fresh = written, listed = tasks
+        // A scan that found what is already listed changes nothing: Tasks
+        // reloads each time it comes on screen, and a new array would regroup
+        // every view on the main thread for the same tasks. The comparison
+        // runs off the main thread too.
+        enum Scan: Sendable { case failed, same, found([TaskItem]) }
+        let scan = await Task.detached(priority: .userInitiated) { () -> Scan in
+            guard let found = try? vault.scanTasks(fresh: fresh) else { return .failed }
+            return found == listed ? .same : .found(found)
+        }.value
         Perf.shared.end("tasks_load")
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
-        tasksFailed = loaded == nil
-        // A scan that found what is already listed changes nothing: Tasks
-        // reloads each time it comes on screen, and a new array would regroup
-        // every view on the main thread for the same tasks.
-        guard let loaded, loaded != tasks else { return }
+        if case .failed = scan { tasksFailed = true } else { tasksFailed = false }
+        guard case .found(let loaded) = scan else { return }
         tasks = loaded
         await TaskReminders.reschedule(loaded)
     }
@@ -273,8 +278,12 @@ final class VaultStore {
 
     func loadCompletedTasks() async {
         let vault = self.vault
-        let done = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
-        if done != completedTasks { completedTasks = done }
+        let listed = completedTasks
+        let done = await Task.detached(priority: .userInitiated) { () -> [TaskItem]? in
+            let found = vault.completedTasks()
+            return found == listed ? nil : found
+        }.value
+        if let done { completedTasks = done }
     }
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.

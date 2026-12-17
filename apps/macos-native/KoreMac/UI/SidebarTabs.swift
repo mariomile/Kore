@@ -22,6 +22,7 @@ extension MacRoute {
         case .base: "LayoutGrid"
         case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
         case .library: "Book"
+        case .browser: "Globe"
         }
     }
 }

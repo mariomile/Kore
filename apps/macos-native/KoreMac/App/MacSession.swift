@@ -29,6 +29,8 @@ enum MacRoute: Hashable {
     case file(String)
     /// A read-only file from a coding agent's folder: its root id, its path.
     case library(String, String)
+    /// Kore's built-in browser, one session for the whole app.
+    case browser
 
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
@@ -51,6 +53,7 @@ enum MacRoute: Hashable {
         case .base: "open.base"
         case .file: "open.file"
         case .library: "open.library"
+        case .browser: "open.browser"
         }
     }
 
@@ -395,6 +398,7 @@ final class MacSession {
         case .base(let path, _): BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
+        case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
         }
     }
 

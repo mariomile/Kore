@@ -103,7 +103,7 @@ the editor audit `bench/spec/editor-audit-2026-12-16/`.
 | Tasks | Due-task reminders | ? | ✓ due reminders | SettingsParityTests.testTaskRemindersFollowTheSetting |
 | Links | Link looks | ✓ | ✓ YouTube, X, other | LinkLooksTests; UI LinkLookTests |
 | Pasted links & files | Save pasted links, images, PDFs, other files; keep the page text | ✓ PastedResources: same `notes/resource-<hash>.md` cards and `tags/<kind>.md` types as Tauri, sources per note, private notes never fetched; files pasted or dropped from Finder are saved and linked (were only pictures) | n/a (not in the Tauri iPhone settings) | PastedResourcesTests; PasteTests.testAFileFromFinderIsSavedUnderItsNameAndLinked |
-| Browser | Open links in the in-app browser, search engine | ✗ | n/a (not in the Tauri iPhone settings) |  |
+| Browser | Open links in the in-app browser, search engine | ½ BrowserPage: one shared session, Back, Forward, Reload, address bar that searches (DuckDuckGo, Google, Bing), Clip puts the page’s link in today’s note (Tauri’s clip also keeps the page text), Open in default browser; links in notes, chat and embeds open there, Option-click the other way | n/a (not in the Tauri iPhone settings) | BrowserTests |
 | Quick Entry | Shortcut | ✓ | n/a | |
 
 ## Vault

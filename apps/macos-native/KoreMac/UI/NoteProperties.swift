@@ -1,89 +1,90 @@
 import SwiftUI
 
-/// The open note's tags and properties under its title, editable as in
-/// Tauri's note-properties-header: the Tags row, every field its types
-/// declare (empty ones too, so a value can be set), then the loose keys of
-/// its frontmatter. Each edit goes through the live editor, so the text, the
-/// caret and the save loop stay one.
+/// The open note's tags and properties under its title, as Tauri's
+/// note-field-list: the Tags row, the fields its types declare, a little
+/// air, then the loose keys of its frontmatter. Every row is an icon for its
+/// kind, its name, and its value edited in place; empty fields fold behind
+/// one quiet "N empty" toggle, and "Add a property" sits beside it. Each
+/// edit goes through the live editor, so the text, the caret and the save
+/// loop stay one.
 struct NoteProperties: View {
     let path: String
     let text: String
     /// Whether the pointer is on the title (reveals "Add tag").
     var reveal = true
     @State private var hoveringAdd = false
+    /// The note whose folded fields are open: another note folds them again.
+    @State private var unfoldedOn: String?
+    @State private var adding = false
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
-    /// The page's chrome (the note header), not properties.
-    private static let chrome: Set<String> = ["icon", "cover", "cover_y"]
-
     var body: some View {
-        let values = Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
-        let order = NoteText.frontmatterValues(text).map(\.key).filter { !Self.chrome.contains($0) }
-        let fields = Self.unique(store.types(of: path).flatMap(\.properties))
-        let loose = order.filter { key in !fields.contains { $0.key == key } }
+        let types = store.types(of: path)
+        let lines = PropertyLine.lines(values: NoteText.frontmatterValues(text), types: types)
         let tags = store.noteTags[path] ?? []
+        let unfolded = unfoldedOn == path
+        let shown = unfolded ? lines : lines.filter { !$0.isEmpty }
+        let folded = lines.count - lines.filter { !$0.isEmpty }.count
+        let typed = shown.filter(\.typed)
+        let loose = shown.filter { !$0.typed }
         Group {
-            if tags.isEmpty, fields.isEmpty, loose.isEmpty {
+            if tags.isEmpty, lines.isEmpty {
                 // A plain note stays a title and a body: a quiet "Add tag"
                 // shows while the pointer is on the title, holding its height
                 // so the body never shifts (Tauri's bare properties).
-                TagAdder(carried: tags, label: "Add tag", add: addTag)
-                    .opacity(reveal || hoveringAdd ? 1 : 0.001)
-                    .onHover { hoveringAdd = $0 }
+                HStack(spacing: MacTokens.space1) {
+                    TagAdder(carried: tags, label: "Add tag", add: addTag)
+                    addButton(types: types)
+                }
+                .opacity(reveal || hoveringAdd || adding ? 1 : 0.001)
+                .onHover { hoveringAdd = $0 }
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !tags.isEmpty {
-                        row(label: "Tags", key: "tags", removable: false) {
-                            HStack(spacing: MacTokens.space1) {
-                                ForEach(tags, id: \.self) { tag in
-                                    TagChips(tags: [tag], max: 1)
-                                        .contextMenu { Button("Remove #\(tag)") { removeTag(tag) } }
-                                }
-                                TagAdder(carried: tags, label: nil, add: addTag)
+                VStack(alignment: .leading, spacing: 2) {
+                    PropertyRowView(icon: "Hash", name: "Tags", menu: nil) {
+                        TagsValue(tags: tags, add: addTag, remove: removeTag)
+                    }
+                    ForEach(typed) { line in row(line) }
+                    if !typed.isEmpty, !loose.isEmpty { Color.clear.frame(height: MacTokens.space2) }
+                    ForEach(loose) { line in row(line) }
+                    HStack(spacing: MacTokens.space1) {
+                        addButton(types: types)
+                        if folded > 0 {
+                            GhostAction(icon: "ChevronDown", title: unfolded ? "Show less" : "\(folded) empty", turned: !unfolded) {
+                                unfoldedOn = unfolded ? nil : path
                             }
                         }
                     }
-                    ForEach(fields, id: \.key) { field in
-                        row(label: field.name, key: field.key) {
-                            PropertyEditor(key: field.key, field: field, value: values[field.key], set: set)
-                        }
-                    }
-                    ForEach(loose.filter { $0 != "tags" }, id: \.self) { key in
-                        row(label: RailProperty.label(key), key: key) {
-                            PropertyEditor(key: key, field: nil, value: values[key], set: set)
-                        }
-                    }
-                    AddPropertyPill { addProperty() }
-                        .padding(.top, MacTokens.space1)
-                    // Tauri's line between the properties and the body.
-                    Rectangle().fill(MacTokens.border).frame(height: 1)
-                        .padding(.top, MacTokens.space4)
+                    .padding(.top, MacTokens.space1)
                 }
                 .padding(.bottom, MacTokens.space2)
             }
         }
     }
 
-    private func row(label: String, key: String, removable: Bool = true, @ViewBuilder editor: () -> some View) -> some View {
-        HStack(alignment: .center, spacing: MacTokens.space3) {
-            Text(label).foregroundStyle(MacTokens.textSecondary)
-                .frame(width: 128, alignment: .leading).lineLimit(1)
-            editor()
-            Spacer(minLength: 0)
+    private func row(_ line: PropertyLine) -> some View {
+        let clear: () -> Void = { set(line.key, nil) }
+        let menu: (String, () -> Void)? = line.typed ? (line.isEmpty ? nil : ("Clear value", clear)) : ("Remove property", clear)
+        return PropertyRowView(icon: PropertyLine.icon(line.type), name: line.name, menu: menu) {
+            PropertyValue(line: line, path: path, set: set)
         }
-        .font(MacTokens.row)
-        .frame(minHeight: MacTokens.rowSingle)
-        .contextMenu {
-            if removable { Button("Remove \(label)") { set(key, nil) } }
-        }
+    }
+
+    private func addButton(types: [NoteType]) -> some View {
+        GhostAction(icon: "Plus", title: "Add a property") { adding = true }
+            .popover(isPresented: $adding, arrowEdge: .bottom) {
+                AddPropertyForm(typeName: types.first.map { "#" + $0.tag }) { name, kind in
+                    adding = false
+                    addProperty(name: name, kind: kind, type: types.first)
+                }
+            }
     }
 
     private func addTag(_ tag: String) { rewrite { NoteText.addingTag($0, tag: tag) } }
     private func removeTag(_ tag: String) { rewrite { NoteText.removingTag($0, tag: tag) } }
 
     /// Writes one key through the open editor; the file itself when the
-    /// rail outlives its editor for a frame.
+    /// panel outlives its editor for a frame.
     private func set(_ key: String, _ value: FrontmatterValue?) {
         rewrite { NoteText.settingProperty($0, key: key, value: value) }
     }
@@ -100,114 +101,433 @@ struct NoteProperties: View {
         store.noteChangedOnDisk(path)
     }
 
-    private func addProperty() {
-        guard let name = FileActions.ask("Add property", message: "A name for the new property.", ok: "Add") else { return }
+    /// A typed note's new field joins its type's schema (Tauri's
+    /// addTagProperty), so every note of the type gets it; a note with no
+    /// type gets a loose key. Either way the new, empty field shows at once.
+    private func addProperty(name: String, kind: String, type: NoteType?) {
         let key = NoteField.key(for: name)
-        guard !key.isEmpty, !Self.chrome.contains(key) else { return }
-        set(key, .string(""))
-    }
-
-    /// A field two types both declare shows once, the first type's.
-    private static func unique(_ fields: [SchemaProperty]) -> [SchemaProperty] {
-        var seen = Set<String>()
-        return fields.filter { seen.insert($0.key).inserted && !chrome.contains($0.key) }
+        guard !key.isEmpty, !NoteField.reserved.contains(key) else { return }
+        unfoldedOn = path
+        if let type {
+            var definition = store.vault.typeDefinition(type.tag)
+            guard !definition.properties.contains(where: { $0.key == key }) else { return }
+            definition.properties.append(TypeProperty(name: name.trimmingCharacters(in: .whitespaces), key: key, type: kind))
+            guard (try? store.vault.save(definition)) != nil else { return }
+            store.noteChangedOnDisk(definition.path)
+            Task { await store.reloadTypes() }
+        } else {
+            set(key, kind == "checkbox" ? .bool(false) : .string(""))
+        }
     }
 }
 
-/// One property's value, edited in place by its kind.
-private struct PropertyEditor: View {
-    let key: String
-    let field: SchemaProperty?
-    let value: FrontmatterValue?
-    let set: (String, FrontmatterValue?) -> Void
-    @State private var picksDate = false
+// MARK: The rows
 
-    private var kind: String {
-        if let field { return field.type }
-        switch value {
-        case .bool: return "checkbox"
-        case .number: return "number"
-        case .list: return key == "tags" ? "tags" : "list"
-        default: return "text"
+/// One field as the panel lists it: declared by a type, or a loose key whose
+/// kind is read from its value (core's inferred property types).
+struct PropertyLine: Identifiable, Equatable {
+    let key: String
+    let name: String
+    /// Kore's property type (`text`, `select`, `relations`…).
+    let type: String
+    let value: FrontmatterValue?
+    /// Declared by one of the note's types.
+    let typed: Bool
+    var options: [String] = []
+    var colors: [String: String] = [:]
+    /// A relation's type: its picker lists only that type's notes.
+    var target: String?
+    var id: String { key }
+
+    static let readOnly: Set<String> = ["rollup", "reverse", "formula", "created", "updated"]
+
+    /// Nothing to read. Checkboxes never count: unchecked is an answer.
+    var isEmpty: Bool {
+        guard type != "checkbox" else { return false }
+        guard let value else { return true }
+        return value.items.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// The type's fields (each once, the first type's), then the loose keys.
+    static func lines(values: [(key: String, value: FrontmatterValue)], types: [NoteType]) -> [PropertyLine] {
+        let stored = Dictionary(values.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        var lines: [PropertyLine] = []
+        for property in types.flatMap(\.properties) where !NoteField.reserved.contains(property.key) && !lines.contains(where: { $0.key == property.key }) {
+            lines.append(PropertyLine(key: property.key, name: property.name, type: property.type, value: stored[property.key],
+                                      typed: true, options: property.options, colors: property.colors, target: property.target))
+        }
+        let rest = values.filter { entry in !lines.contains { $0.key == entry.key } }
+        for field in NoteField.fields(values: rest, schemas: []) {
+            lines.append(PropertyLine(key: field.key, name: field.name, type: kindName(field.kind), value: field.value, typed: false))
+        }
+        return lines
+    }
+
+    private static func kindName(_ kind: NoteField.Kind) -> String {
+        switch kind {
+        case .text: "text"
+        case .number: "number"
+        case .checkbox: "checkbox"
+        case .date: "date"
+        case .select: "select"
+        case .multiselect: "multiselect"
+        case .rating: "rating"
+        case .relation: "relation"
+        case .relations: "relations"
         }
     }
 
+    /// Kore's `PROPERTY_TYPE_ICONS`.
+    static func icon(_ type: String) -> String { CollectionCell.icon(type) }
+}
+
+/// A row: the kind's glyph and the field's name (a menu when the field can be
+/// cleared or removed), then its value.
+private struct PropertyRowView<Value: View>: View {
+    let icon: String
+    let name: String
+    let menu: (String, () -> Void)?
+    @ViewBuilder let value: () -> Value
+    @State private var hovering = false
+
     var body: some View {
-        switch kind {
+        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+            label
+                .frame(width: 128, alignment: .leading)
+            value()
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        }
+        .font(MacTokens.row)
+    }
+
+    @ViewBuilder private var label: some View {
+        let face = HStack(spacing: MacTokens.space2) {
+            KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted)
+            Text(name).lineLimit(1).truncationMode(.tail)
+        }
+        .foregroundStyle(hovering && menu != nil ? MacTokens.text : MacTokens.textSecondary)
+        .padding(.horizontal, 6)
+        .frame(minHeight: 28)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
+            .fill(hovering && menu != nil ? MacTokens.surfaceHover : .clear))
+        .contentShape(Rectangle())
+        if let menu {
+            Menu { Button(menu.0, action: menu.1) } label: { face }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .onHover { hovering = $0 }
+        } else {
+            face.fixedSize()
+        }
+    }
+}
+
+/// The quiet ghost actions under the fields: Add a property, N empty.
+private struct GhostAction: View {
+    let icon: String
+    let title: String
+    /// The fold chevron points right while the fields are folded.
+    var turned = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: icon, size: 14).rotationEffect(.degrees(turned ? -90 : 0))
+                Text(title)
+            }
+            .font(MacTokens.row)
+            .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 28)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .animation(MacTokens.snappy, value: turned)
+    }
+}
+
+// MARK: Values
+
+/// One field's value, edited in place by its kind (Tauri's PropertyValueEditor).
+private struct PropertyValue: View {
+    let line: PropertyLine
+    let path: String
+    let set: (String, FrontmatterValue?) -> Void
+    @State private var picking = false
+
+    var body: some View {
+        switch line.type {
         case "checkbox":
-            let on = checked
-            Button { set(key, .bool(!on)) } label: { RailProperty(value: .bool(on), field: field, key: key) }
-                .buttonStyle(.plain)
+            Button { set(line.key, .bool(!checked)) } label: {
+                RailProperty(value: .bool(checked), field: nil, key: line.key).frame(minHeight: 28)
+            }
+            .buttonStyle(.korePlain)
+            .accessibilityLabel(line.name)
         case "select", "status":
             Menu {
-                ForEach(field?.options ?? [], id: \.self) { option in
-                    Toggle(option, isOn: Binding(get: { value?.text == option }, set: { _ in set(key, .string(option)) }))
+                ForEach(choices, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { line.value?.text == option }, set: { _ in set(line.key, .string(option)) }))
                 }
-                if value != nil, value?.text.isEmpty == false {
-                    Divider()
-                    Button("Clear") { set(key, nil) }
-                }
-            } label: { shown }
-            .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                Divider()
+                Button("New option…") { if let option = askOption() { set(line.key, .string(option)) } }
+                if !line.isEmpty { Button("Clear") { set(line.key, nil) } }
+            } label: { pills }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         case "multiselect":
             let picked = items
             Menu {
-                ForEach(field?.options ?? [], id: \.self) { option in
+                ForEach(choices, id: \.self) { option in
                     Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
                         let next = on ? picked + [option] : picked.filter { $0 != option }
-                        set(key, next.isEmpty ? nil : .list(next))
+                        set(line.key, next.isEmpty ? nil : .list(next))
                     }))
                 }
-            } label: { shown }
-            .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                Divider()
+                Button("New option…") { if let option = askOption(), !picked.contains(option) { set(line.key, .list(picked + [option])) } }
+                if !picked.isEmpty { Button("Clear") { set(line.key, nil) } }
+            } label: { pills }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         case "date":
-            Button { picksDate = true } label: { shown }
-                .buttonStyle(.plain)
-                .popover(isPresented: $picksDate, arrowEdge: .leading) {
-                    DateField(day: Self.isoDay.date(from: value?.text ?? ""),
-                              pick: { day in set(key, .string(Self.isoDay.string(from: day))) },
-                              clear: { set(key, nil); picksDate = false })
+            Button { picking = true } label: { dateFace }
+                .buttonStyle(.korePlain)
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    DateField(day: NoteProperties.isoDay.date(from: String((line.value?.text ?? "").prefix(10))),
+                              pick: { day in set(line.key, .string(NoteProperties.isoDay.string(from: day))) },
+                              clear: { set(line.key, nil); picking = false })
                 }
-        case "tags", "relation", "person", "formula", "rollup", "reverse", "created", "modified":
-            if let value, !value.text.isEmpty { RailProperty(value: value, field: field, key: key) } else { empty }
+        case "rating":
+            RatingField(value: rating) { n in set(line.key, n == 0 ? nil : .number(Double(n))) }
+        case "relation", "relations", "person":
+            RelationField(line: line, set: set)
+        case _ where PropertyLine.readOnly.contains(line.type):
+            if let value = line.value, !line.isEmpty { RailProperty(value: value, field: nil, key: line.key) } else { empty }
         default:
-            InlineField(text: value?.text ?? "", numeric: kind == "number", list: kind == "list") { typed in
-                let words = typed.trimmingCharacters(in: .whitespaces)
-                if words.isEmpty { set(key, field == nil ? .string("") : nil); return }
-                switch kind {
-                case "number": set(key, Double(words).map { .number($0) } ?? .string(words))
-                case "list": set(key, .list(words.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }))
-                default: set(key, .string(words))
-                }
+            InlineField(text: line.value?.text ?? "", numeric: line.type == "number", list: false, wraps: true) { typed in
+                let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                if words.isEmpty { set(line.key, line.typed ? nil : .string("")); return }
+                set(line.key, line.type == "number" ? (Double(words).map { .number($0) } ?? .string(words)) : .string(words))
             }
         }
     }
 
     private var checked: Bool {
-        switch value {
-        case .bool(let on): return on
-        case .none: return false
-        case .some(let other): return !other.text.isEmpty && other.text != "false"
+        switch line.value {
+        case .bool(let on): on
+        case .none: false
+        case .some(let other): ["true", "yes", "1"].contains(other.text.lowercased())
         }
     }
 
-    private var items: [String] {
-        switch value {
-        case .list(let items): return items
-        case .string(let text) where !text.isEmpty: return [text]
-        default: return []
+    private var items: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
+
+    private var rating: Int {
+        if case .number(let n) = line.value { return max(0, min(5, Int(n))) }
+        return Int(line.value?.text ?? "") ?? 0
+    }
+
+    /// The type's options; a loose field offers the values it holds.
+    private var choices: [String] {
+        var all = line.options
+        for item in items where !all.contains(item) { all.append(item) }
+        return all
+    }
+
+    @ViewBuilder private var pills: some View {
+        let picked = items
+        HStack(spacing: MacTokens.space1) {
+            if picked.isEmpty { empty }
+            ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors) }
+        }
+        .frame(minHeight: 28)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var dateFace: some View {
+        if let raw = line.value?.text, let day = NoteProperties.isoDay.date(from: String(raw.prefix(10))) {
+            Text(day.formatted(.dateTime.day().month(.abbreviated).year())).foregroundStyle(MacTokens.text)
+                .frame(minHeight: 28).contentShape(Rectangle())
+        } else {
+            empty.frame(minHeight: 28).contentShape(Rectangle())
         }
     }
 
-    @ViewBuilder private var shown: some View {
-        if let value, !value.text.isEmpty { RailProperty(value: value, field: field, key: key) } else { empty }
+    private var empty: some View { Text("Empty").foregroundStyle(MacTokens.textMuted) }
+
+    private func askOption() -> String? {
+        guard let name = FileActions.ask("New option", message: "An option for \(line.name).", ok: "Add") else { return nil }
+        let option = name.trimmingCharacters(in: .whitespaces)
+        return option.isEmpty ? nil : option
+    }
+}
+
+/// A relation: its notes as chips (a click opens one, × drops it), then "+"
+/// to pick another note, of the field's type when it has one.
+private struct RelationField: View {
+    let line: PropertyLine
+    let set: (String, FrontmatterValue?) -> Void
+    @State private var picking = false
+    @Environment(MacSession.self) private var session
+
+    private var links: [String] { line.value?.items.filter { !$0.isEmpty } ?? [] }
+    private var many: Bool { line.type == "relations" || (line.type != "relation" && line.type != "person") || links.count > 1 }
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(links, id: \.self) { link in
+                NoteChip(label: NoteField.linkLabel(link), open: { session.openLink(Self.target(link)) }, remove: {
+                    let rest = links.filter { $0 != link }
+                    set(line.key, rest.isEmpty ? nil : (many ? .list(rest) : .string(rest[0])))
+                })
+            }
+            if links.isEmpty || many {
+                Button { picking = true } label: {
+                    Group {
+                        if links.isEmpty { Text("Empty").foregroundStyle(MacTokens.textMuted) } else {
+                            KoreIcon(name: "Plus", size: 12).foregroundStyle(MacTokens.textMuted)
+                        }
+                    }
+                    .frame(minWidth: 24, minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.korePlain)
+                .accessibilityLabel("Add a note to \(line.name)")
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    NoteLinkPicker(type: line.target) { note in
+                        picking = false
+                        let link = "[[\(Self.name(of: note))]]"
+                        guard !links.contains(link) else { return }
+                        set(line.key, many ? .list(links + [link]) : .string(link))
+                    }
+                }
+            }
+        }
+        .frame(minHeight: 28)
     }
 
-    private var empty: some View {
-        Text("Empty").foregroundStyle(MacTokens.textMuted)
+    /// `[[Target|Alias]]` → `Target`.
+    static func target(_ link: String) -> String {
+        let inner = link.hasPrefix("[[") && link.hasSuffix("]]") ? String(link.dropFirst(2).dropLast(2)) : link
+        return inner.components(separatedBy: "|").first ?? inner
     }
 
-    static var isoDay: DateFormatter { NoteProperties.isoDay }
+    /// A note's link name is its file name (#872).
+    static func name(of note: NoteSummary) -> String {
+        ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+}
+
+/// A note in a relation: its icon and title on a soft chip.
+private struct NoteChip: View {
+    let label: String
+    let open: () -> Void
+    let remove: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            Button(action: open) {
+                HStack(spacing: MacTokens.space1) {
+                    KoreIcon(name: "Note", size: 12).foregroundStyle(MacTokens.textMuted)
+                    Text(label).lineLimit(1).foregroundStyle(MacTokens.text)
+                }
+            }
+            .buttonStyle(.korePlain)
+            Button(action: remove) { KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.textMuted) }
+                .buttonStyle(.korePlain)
+                .opacity(hovering ? 1 : 0)
+                .accessibilityLabel("Remove \(label)")
+        }
+        .font(MacTokens.secondary)
+        .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The notes a relation can point at: a filter field over the vault (or the
+/// field's type), most recent first.
+private struct NoteLinkPicker: View {
+    let type: String?
+    let pick: (NoteSummary) -> Void
+    @Environment(VaultStore.self) private var store
+    @State private var query = ""
+
+    var body: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let pool = type.flatMap { $0.isEmpty ? nil : store.notes(ofType: $0) } ?? store.notes
+        let notes = q.isEmpty
+            ? Array(pool.sorted { $0.modified > $1.modified }.prefix(8))
+            : Array(pool.filter { $0.matches(q) }.prefix(8))
+        VStack(alignment: .leading, spacing: 2) {
+            FilterField(text: $query, placeholder: "Link a note", width: 248)
+                .padding(.bottom, MacTokens.space1)
+            ForEach(notes) { note in
+                RailRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
+                    .padding(.horizontal, MacTokens.space1)
+            }
+            if notes.isEmpty {
+                Text("No notes match.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).padding(MacTokens.space2)
+            }
+        }
+        .padding(MacTokens.space3)
+        .frame(width: 272)
+    }
+}
+
+/// Five stars; the one already picked clears it.
+private struct RatingField: View {
+    let value: Int
+    let pick: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(1...5, id: \.self) { n in
+                Button { pick(n == value ? 0 : n) } label: {
+                    Text(n <= value ? "★" : "☆").foregroundStyle(n <= value ? MacTokens.accent : MacTokens.textMuted)
+                        .frame(width: 18, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.korePlain)
+                .accessibilityLabel("\(n) stars")
+            }
+        }
+    }
+}
+
+/// The note's tags as chips (× drops one), then the round "+".
+private struct TagsValue: View {
+    let tags: [String]
+    let add: (String) -> Void
+    let remove: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
+            TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, add: add)
+        }
+        .frame(minHeight: 28)
+    }
+}
+
+private struct TagChip: View {
+    let tag: String
+    let remove: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            TagChips(tags: [tag], max: 1)
+            if hovering {
+                Button(action: remove) { KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.textMuted) }
+                    .buttonStyle(.korePlain)
+                    .accessibilityLabel("Remove #\(tag)")
+            }
+        }
+        .onHover { hovering = $0 }
+        .contextMenu { Button("Remove #\(tag)", action: remove) }
+    }
 }
 
 extension NoteProperties {
@@ -220,17 +540,21 @@ extension NoteProperties {
 }
 
 /// A text value typed in place: written on Return or when focus leaves.
+/// Long text wraps over as many lines as it needs.
 struct InlineField: View {
     let text: String
     let numeric: Bool
     let list: Bool
+    /// A note's panel wraps long text over lines; a table cell keeps one.
+    var wraps = false
     let commit: (String) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Empty", text: $draft)
+        TextField("Empty", text: $draft, axis: wraps ? .vertical : .horizontal)
             .textFieldStyle(.plain)
+            .lineLimit(wraps ? 12 : 1)
             .foregroundStyle(MacTokens.text)
             .monospacedDigit()
             .focused($focused)
@@ -238,6 +562,8 @@ struct InlineField: View {
             .onChange(of: focused) { _, now in if !now { send() } }
             .onAppear { draft = text }
             .onChange(of: text) { _, now in if !focused { draft = now } }
+            .frame(minHeight: wraps ? 28 : nil)
+            .accessibilityLabel(list ? "List" : numeric ? "Number" : "Text")
     }
 
     private func send() {
@@ -267,21 +593,77 @@ struct DateField: View {
     }
 }
 
-/// "+ Add a property" under a note's properties (Tauri's add-property button).
-private struct AddPropertyPill: View {
+/// Tauri's AddPropertyPopover: a name and a kind. On a typed note the
+/// field joins the type (named in the placeholder).
+private struct AddPropertyForm: View {
+    let typeName: String?
+    let add: (String, String) -> Void
+    @State private var name = ""
+    @State private var kind = "text"
+    @FocusState private var focused: Bool
+
+    private static let kinds: [(String, String)] = [
+        ("text", "Text"), ("number", "Number"), ("checkbox", "Checkbox"), ("date", "Date"),
+        ("select", "Select"), ("multiselect", "Multi-select"), ("status", "Status"), ("relation", "Relation"),
+        ("relations", "Relations"), ("url", "URL"), ("email", "Email"), ("rating", "Rating"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            TextField(typeName.map { "New \($0) property" } ?? "Property name", text: $name)
+                .textFieldStyle(.plain)
+                .font(MacTokens.row)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surfaceHover))
+                .focused($focused)
+                .onSubmit(submit)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 2) {
+                ForEach(Self.kinds, id: \.0) { entry in
+                    // Typeless notes keep a value in the file, so only kinds a loose key can hold.
+                    if typeName != nil || ["text", "number", "checkbox", "date"].contains(entry.0) {
+                        KindOption(icon: PropertyLine.icon(entry.0), label: entry.1, picked: kind == entry.0) { kind = entry.0 }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Add", action: submit)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(NoteField.key(for: name).isEmpty)
+            }
+        }
+        .padding(MacTokens.space3)
+        .frame(width: 280)
+        .onAppear { focused = true }
+    }
+
+    private func submit() {
+        guard !NoteField.key(for: name).isEmpty else { return }
+        add(name, kind)
+    }
+}
+
+private struct KindOption: View {
+    let icon: String
+    let label: String
+    let picked: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: MacTokens.space1) {
-                KoreIcon(name: "Plus", size: 12)
-                Text("Add a property").font(MacTokens.row)
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: icon, size: 14).foregroundStyle(picked ? MacTokens.accent : MacTokens.textMuted)
+                Text(label).foregroundStyle(MacTokens.text)
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(MacTokens.textSecondary)
+            .font(MacTokens.row)
             .padding(.horizontal, MacTokens.space2)
-            .frame(height: 26)
-            .background(Capsule().fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous)
+                .fill(picked ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
         .onHover { hovering = $0 }

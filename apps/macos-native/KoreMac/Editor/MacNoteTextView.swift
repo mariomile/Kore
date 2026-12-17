@@ -301,6 +301,19 @@ final class MacNoteTextView: NSTextView {
         _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
     }
 
+    /// The SwiftUI pieces laid over the text (header, properties, footer,
+    /// cards) take their own clicks first. TextKit 2 adds its fragment views
+    /// after them, above them in the subview order, and those would hand the
+    /// click to the text instead (a property field that never takes focus).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        let overlays = [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
+        for view in overlays where !view.isHidden && view.frame.contains(local) {
+            if let hit = view.hitTest(local) { return hit }
+        }
+        return super.hitTest(point)
+    }
+
     // MARK: Collection embeds
 
     /// Makes the card a collection fence stands for; `edit` shows the fence as typed.

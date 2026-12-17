@@ -73,12 +73,12 @@ final class LinkCard: NSObject {
     }
 
     private static func cardTitle(_ p: LinkPreview) -> NSAttributedString {
-        NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
+        NSAttributedString(string: limited(p.title, chars: 110), attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func cardDescription(_ p: LinkPreview) -> NSAttributedString? {
         guard let d = p.description, !d.isEmpty, d != p.title else { return nil }
-        return NSAttributedString(string: limited(d, lines: 2, chars: 140), attributes: [.font: Tokens.inter(15), .foregroundColor: Tokens.textSecondary])
+        return NSAttributedString(string: limited(d, chars: 140), attributes: [.font: Tokens.inter(15), .foregroundColor: Tokens.textSecondary])
     }
 
     /// The host a card names beside its site: `lnkd.in`, `github.com`.
@@ -130,18 +130,19 @@ final class LinkCard: NSObject {
 
     /// A row's title: a post reads as its words.
     private static func title(_ p: LinkPreview) -> NSAttributedString {
-        NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
+        NSAttributedString(string: limited(p.title, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func rowTitle(_ p: LinkPreview) -> NSAttributedString {
         guard p.kind == .post, let words = p.description, !words.isEmpty else { return title(p) }
-        return NSAttributedString(string: limited(words, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
+        return NSAttributedString(string: limited(words, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func description(_ p: LinkPreview) -> NSAttributedString? {
         guard let d = p.description, !d.isEmpty else { return nil }
         let post = p.kind == .post
-        return NSAttributedString(string: limited(d, lines: post ? 8 : 2, chars: post ? 420 : 140), attributes: [
+        // A post shows its whole text, as Tauri's card does (post-embeds.css: no clamp).
+        return NSAttributedString(string: post ? d.replacingOccurrences(of: "\n\n", with: "\n") : limited(d, chars: 140), attributes: [
             .font: Tokens.inter(post ? 15 : 13), .foregroundColor: post ? Tokens.text : Tokens.textSecondary,
         ])
     }
@@ -161,7 +162,7 @@ final class LinkCard: NSObject {
     }
 
     /// Long text cut at a word with an ellipsis, so the card's height is known.
-    private static func limited(_ text: String, lines: Int, chars: Int) -> String {
+    private static func limited(_ text: String, chars: Int) -> String {
         let flat = text.replacingOccurrences(of: "\n\n", with: "\n")
         guard flat.count > chars else { return flat }
         let cut = flat.prefix(chars)

@@ -105,9 +105,7 @@ enum LinkContent {
         guard let url = LinkPreviews.postURL(id), let answer = try await json(URLRequest(url: url)), var post = XPostAnswer(answer) else { return nil }
         // X's endpoint cuts a long post at its first 280 characters; this one
         // answers the whole text.
-        if post.isCut, let full = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-           let tweet = try? await json(URLRequest(url: full))?["tweet"] as? [String: Any],
-           tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty { post.words = text }
+        if post.isCut, let text = await XPostAnswer.fullText(id) { post.words = text }
         var images: [String] = []
         for (index, image) in post.images.enumerated() {
             images.append(await keep(image, as: "x-\(id)-\(index + 1)", in: vault) ?? image)
@@ -226,6 +224,15 @@ struct XPostAnswer {
     var images: [String]
     /// A long post, answered with its first 280 characters.
     var isCut: Bool
+
+    /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
+    static func fullText(_ id: String) async -> String? {
+        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let tweet = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tweet"] as? [String: Any],
+              tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty else { return nil }
+        return text
+    }
 
     init?(_ json: [String: Any]) {
         guard let text = json["text"] as? String, let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String,

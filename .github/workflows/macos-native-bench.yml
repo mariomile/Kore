@@ -7,7 +7,7 @@ name: macOS native bench
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-53193o]
     paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-bench.yml']
   workflow_dispatch:
 

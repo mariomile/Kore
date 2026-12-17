@@ -68,10 +68,10 @@ struct Vault: Sendable {
     }
 
     /// The notes an earlier listing stored, at once and without waiting for
-    /// the folder: nil before a first listing (or when none can be read), so
+    /// the folder: nil until a first listing ran to its end (or when none can be read), so
     /// a launch shows the list it closed with while the check runs.
     func storedNotes() -> [NoteSummary]? {
-        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'stamp'", [], { _ in }).isEmpty else { return nil }
+        guard let index, !index.rowsNow("SELECT 1 FROM meta WHERE key = 'listed'", [], { _ in }).isEmpty else { return nil }
         let notes = index.rowsNow("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'note' ORDER BY n.mtime DESC, n.path", [], { NoteSummary($0) })
         guard !notes.isEmpty else { return nil }
         var aliases: [String: [String]] = [:]
@@ -257,17 +257,22 @@ struct Vault: Sendable {
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2
-        while FileManager.default.fileExists(atPath: url(for: path).path) {
-            path = "\(dir)\(base) \(n).md"
-            n += 1
-        }
         var text = pinned ? "---\npinned: true\n---\n" : ""
         text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
         if !body.isEmpty { text += "\n" + body + "\n" }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: path))
-        return path
+        while true {
+            do {
+                // Never over a note there, evicted to iCloud or landed meanwhile.
+                if Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
+                try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
+                Vault.wrote(url(for: path))
+                return path
+            } catch CocoaError.fileWriteFileExists {
+                path = "\(dir)\(base) \(n).md"
+                n += 1
+            }
+        }
     }
 
     /// Stores a file in `attachments/`, Obsidian's usual place, under a

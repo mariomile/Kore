@@ -748,7 +748,7 @@ struct NoteListScreen: View {
                 editingType = type
             } label: { Label("Edit \(type.name) type", image: "Sliders") }
             Button {
-                if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { path.append(definition) }
+                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { path.append(definition) }
             } label: { Label("Open its note", image: "Note") }
             if let home = type.homeFolder {
                 Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }

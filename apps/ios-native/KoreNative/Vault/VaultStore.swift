@@ -7,7 +7,19 @@ import WidgetKit
 @MainActor
 @Observable
 final class VaultStore {
-    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; notesVersion &+= 1 } }
+    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; byPath = nil; notesVersion &+= 1 } }
+    /// Each note's index in `notes` by path, built on first ask after a change.
+    @ObservationIgnored private var byPath: [String: Int]?
+
+    /// The listed note at `path`, without a scan of the whole list: views
+    /// ask it in every draw (a tab's title, the open note's rail).
+    func note(at path: String) -> NoteSummary? {
+        // Read through the observed list, so the caller redraws when it changes.
+        let notes = self.notes
+        let index = byPath ?? Dictionary(notes.enumerated().map { ($1.path, $0) }, uniquingKeysWith: { first, _ in first })
+        byPath = index
+        return index[path].map { notes[$0] }
+    }
     /// Bumped on every change to `notes`: lists derived from it (a sorted,
     /// filtered page) key their cache on this instead of redoing the work
     /// on every draw.
@@ -176,7 +188,10 @@ final class VaultStore {
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
         tasksFailed = loaded == nil
-        guard let loaded else { return }
+        // A scan that found what is already listed changes nothing: Tasks
+        // reloads each time it comes on screen, and a new array would regroup
+        // every view on the main thread for the same tasks.
+        guard let loaded, loaded != tasks else { return }
         tasks = loaded
         await TaskReminders.reschedule(loaded)
     }
@@ -213,7 +228,8 @@ final class VaultStore {
 
     func loadCompletedTasks() async {
         let vault = self.vault
-        completedTasks = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
+        let done = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
+        if done != completedTasks { completedTasks = done }
     }
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.
@@ -265,7 +281,7 @@ final class VaultStore {
 
     /// The row for a task's note, also for daily notes the list leaves out.
     func note(for task: TaskItem) -> NoteSummary {
-        notes.first(where: { $0.path == task.notePath })
+        note(at: task.notePath)
             ?? NoteSummary(path: task.notePath, title: task.noteTitle, preview: "", modified: task.noteModified, folder: (task.notePath as NSString).deletingLastPathComponent)
     }
 
@@ -278,7 +294,7 @@ final class VaultStore {
 
     /// A note at `path`: the list's entry, else one read from its file.
     func summary(at path: String) -> NoteSummary {
-        notes.first { $0.path == path } ?? vault.summary(of: path)
+        note(at: path) ?? vault.summary(of: path)
             ?? NoteSummary(path: path, title: NoteNaming.stem(path), preview: "", modified: Date(), folder: Vault.folder(of: path))
     }
 

@@ -97,9 +97,9 @@ struct TasksScreen: View, Equatable {
                 } header: {
                     HStack(spacing: Tokens.space1) {
                         Button {
-                            guard group.notePath != nil else { return }
+                            guard let path = group.notePath else { return }
                             Perf.shared.begin("note_open")
-                            openNote(store.notes.first { $0.path == group.notePath } ?? store.note(for: group.tasks[0]))
+                            openNote(store.note(at: path) ?? store.note(for: group.tasks[0]))
                         } label: {
                             // Tauri's group header: an icon per kind, the name, the count.
                             // The icon over the rings, the name on the tasks' text edge.

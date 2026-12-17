@@ -191,7 +191,7 @@ struct TypedNoteHeader: View {
             Button { model.present(.types) } label: { Label("Search types", image: "Search") }
             Button { model.present(.types) } label: { Label("Add a type", image: "Plus") }
             Button {
-                if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
+                if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) { model.openNote(definition) }
             } label: { Label("Edit \(type.name) fields", image: "Sliders") }
             Button {
                 NotificationCenter.default.post(name: .koreOpenType, object: type.key)

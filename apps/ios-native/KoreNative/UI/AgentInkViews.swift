@@ -203,7 +203,7 @@ struct InkChanges: View {
         if let day = store.dailyDate(of: path) {
             return DatePrefs.mobileDayTitle(day)
         }
-        return store.notes.first { $0.path == path }?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return store.note(at: path)?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     private static func detail(_ run: AgentRun, _ path: String) -> String {

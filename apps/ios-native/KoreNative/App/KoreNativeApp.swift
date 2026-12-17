@@ -439,7 +439,7 @@ struct KoreNativeApp: App {
         case .all:
             // Opened on this phone, latest first, as Tauri's noteOpens.
             let notes = store.opens.sorted { $0.value > $1.value }
-                .compactMap { open in open.key.hasSuffix(".md") ? store.notes.first { $0.path == open.key } : nil }
+                .compactMap { open in open.key.hasSuffix(".md") ? store.note(at: open.key) : nil }
                 .prefix(6)
             guard !notes.isEmpty else { return [QuickItem(title: "No notes opened yet", icon: "Note", disabled: true) {}] }
             return notes.map { note in
@@ -628,7 +628,7 @@ struct KoreNativeApp: App {
 
     /// Opens a note by its vault path on the All notes tab, as a tap would.
     private func openNote(at target: String) {
-        guard let note = store.notes.first(where: { $0.path == target }) ?? store.vault.summary(of: target) else { return }
+        guard let note = store.note(at: target) ?? store.vault.summary(of: target) else { return }
         tab = .all
         allPath = NavigationPath()
         Perf.shared.begin("note_open")

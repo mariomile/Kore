@@ -7,7 +7,7 @@ import { RouterProvider, useRouter } from '@/routing/router'
 
 const gitActivity = vi.hoisted(() => vi.fn<() => Promise<ActivityPage>>())
 const gitNoteHistory = vi.hoisted(() => vi.fn(() => Promise.resolve([])))
-const undoSitting = vi.hoisted(() => vi.fn())
+const undoSittings = vi.hoisted(() => vi.fn())
 const listProposals = vi.hoisted(() => vi.fn<() => Promise<Proposal[]>>())
 const acceptProposal = vi.hoisted(() => vi.fn<() => Promise<void>>())
 const rejectProposal = vi.hoisted(() => vi.fn<() => Promise<void>>())
@@ -16,7 +16,7 @@ vi.mock('@kore/core', async (importOriginal) => ({
   hasBridge: () => true,
   gitActivity,
   gitNoteHistory,
-  undoSitting,
+  undoSittings,
   listProposals,
   acceptProposal,
   rejectProposal,
@@ -48,6 +48,7 @@ function commit(
     timeMs: NOW - minutesAgo * MINUTE,
     authorName: author,
     authorEmail: '',
+    byOwner: agent === undefined,
     summary: 'Update notes',
     trailers: agent === undefined ? [] : [{ key: 'Kore-Agent', value: agent }],
     files: [{ path, kind: 'modified' }],
@@ -77,7 +78,7 @@ const EDIT: Proposal = {
 
 beforeEach(() => {
   gitActivity.mockReset().mockResolvedValue(PAGE)
-  undoSitting.mockReset()
+  undoSittings.mockReset()
   listProposals.mockReset().mockResolvedValue([])
   acceptProposal.mockReset().mockResolvedValue(undefined)
   rejectProposal.mockReset().mockResolvedValue(undefined)
@@ -129,14 +130,14 @@ describe('ActivityScreen', () => {
   })
 
   it('undoes a sitting after confirming', async () => {
-    undoSitting.mockResolvedValue({ kind: 'undone', notes: ['notes/Inbox.md'] })
+    undoSittings.mockResolvedValue({ kind: 'undone', notes: ['notes/Inbox.md'] })
     const view = await renderScreen()
     await view.getByRole('button', { name: 'Undo Grok bot’s changes' }).click()
     await expect.element(view.getByText('Undo Grok bot’s changes?')).toBeVisible()
     await view.getByRole('button', { name: 'Undo', exact: true }).click()
     await vi.waitFor(() =>
-      expect(undoSitting).toHaveBeenCalledWith(
-        expect.objectContaining({ commits: ['c2', 'c1'] }),
+      expect(undoSittings).toHaveBeenCalledWith(
+        [expect.objectContaining({ commits: ['c2', 'c1'] })],
         1,
         expect.anything(),
       ),
@@ -144,7 +145,7 @@ describe('ActivityScreen', () => {
   })
 
   it('names the notes that block an undo and writes nothing', async () => {
-    undoSitting.mockResolvedValue({
+    undoSittings.mockResolvedValue({
       kind: 'conflict',
       conflicts: [{ path: 'notes/Inbox.md', reason: 'changedSince' }],
     })

@@ -26,7 +26,9 @@ const captionTrackSchema = z.object({
 
 const playerAnswerSchema = z.object({
   playabilityStatus: z.object({ status: z.string() }).optional(),
-  videoDetails: z.object({ title: z.string().optional() }).optional(),
+  videoDetails: z
+    .object({ title: z.string().optional(), author: z.string().optional() })
+    .optional(),
   captions: z
     .object({
       playerCaptionsTracklistRenderer: z
@@ -42,6 +44,8 @@ type CaptionTrack = z.infer<typeof captionTrackSchema>
 export interface YouTubeTranscript {
   /** The video's title, from the player answer. */
   readonly title: string | null
+  /** The channel that published it, from the player answer. */
+  readonly author: string | null
   /** The caption track's label, e.g. `English (auto-generated)`. */
   readonly trackName: string
   /** Timestamped paragraphs, one per minute of speech. */
@@ -164,6 +168,7 @@ export async function fetchYouTubeTranscript(videoId: string): Promise<YouTubeTr
   if (markdown === '') return null
   return {
     title: answer.data.videoDetails?.title?.trim() || null,
+    author: answer.data.videoDetails?.author?.trim() || null,
     trackName: trackName(track),
     markdown,
   }

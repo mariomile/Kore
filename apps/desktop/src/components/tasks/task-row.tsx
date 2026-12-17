@@ -130,7 +130,7 @@ export function TaskRow({
       data-task-key={taskKey(task)}
       onClick={selectFromRow}
       className={cn(
-        'group/task relative flex min-h-10 items-start gap-3 bg-surface px-4 py-2 transition-colors duration-100 lg:px-12',
+        'group/task relative flex min-h-10 items-start gap-3 bg-surface py-2 pr-7 pl-12 transition-colors duration-100',
         !editing && 'cursor-pointer',
         selected
           ? 'bg-accent-soft ring-1 ring-inset ring-accent/20 dark:ring-accent/10'

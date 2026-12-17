@@ -22,6 +22,8 @@ const MAX_INDENT_STEPS = 3
 interface NoteOutlineRailProps {
   /** The view holding the note, so the rail lists that note's headings only. */
   scope: RefObject<HTMLElement | null>
+  /** Hidden tabs keep their headings without forcing layout to locate the current one. */
+  trackCurrent?: boolean
   /** Positioning: where the rail floats inside its relative parent. */
   className?: string
   /** Called as the jump list opens — the iPhone's light haptic. */
@@ -50,10 +52,11 @@ interface NoteOutlineRailProps {
  */
 export function NoteOutlineRail({
   scope,
+  trackCurrent = true,
   className,
   onOpen,
 }: NoteOutlineRailProps): ReactElement | null {
-  const { entries, current, reveal } = useDocumentOutline({ scope, trackCurrent: true })
+  const { entries, current, reveal } = useDocumentOutline({ scope, trackCurrent })
   const keyboardVisible = useKeyboardVisible()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)

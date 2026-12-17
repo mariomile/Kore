@@ -1,0 +1,36 @@
+# Kore Native for Mac (prototype)
+
+A fully native Mac Kore: SwiftUI for the window, AppKit and TextKit 2 for
+the editor, for macOS 27. It is the Mac sibling of `apps/ios-native` (Kore
+Native for iPhone). The Tauri Mac app is the spec: same vault, same
+features, the UX renewed only where native does better (the system's
+sidebar and inspector panes with Liquid Glass, real menus and shortcuts,
+Finder, the find bar, the system text engine).
+
+## What it shares
+
+- **The vault**: plain Markdown in a folder you pick (an Obsidian vault
+  opens as it is), written in place, atomically, with Kore's
+  compare-before-write rule (#437).
+- **The model code**: the iPhone app's `Vault/`, `Search/`, `Sync/` and the
+  platform-free editor syntax files compile here in place (see
+  `project.yml`). Nothing is copied. Those folders stay free of UIKit and
+  SwiftUI; anything with a UI is written for the Mac in `KoreMac/`.
+- **The index**: `.kore/index.sqlite`, when the Tauri app has written one
+  (full-text search, backlinks, tags, tasks).
+- **The design tokens**: `KoreMac/UI/MacTokens.swift` mirrors
+  `design-system/tokens/` at the Mac's sizes; icons are Kore's Solar set.
+
+## Run
+
+```bash
+brew install xcodegen          # once
+cd apps/macos-native && xcodegen
+scripts/heavy xcodebuild -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+  -derivedDataPath build build
+open "build/Build/Products/Release/Kore Native.app" --args -KoreVaultPath /path/to/vault
+```
+
+`-KoreSnapshot <dir>` writes light and dark screenshots of the main pages
+and quits (CI uses it). `korenativemac://today`, `//all`, `//tasks` and
+`//open?path=<path>` navigate.

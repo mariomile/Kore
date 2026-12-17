@@ -133,7 +133,7 @@ export function CalendarStrip({
           <Button
             variant="ghost"
             size="icon"
-            className="size-9 rounded-full bg-surface-hover"
+            className="touch-target size-9 rounded-full bg-surface-hover"
             aria-label="Settings"
             onClick={openSettings}
           >
@@ -151,7 +151,7 @@ export function CalendarStrip({
             <button
               type="button"
               aria-label="Change month"
-              className="flex min-w-0 items-center gap-1"
+              className="touch-target flex min-w-0 items-center gap-1"
               onClick={openMonthPicker}
             >
               <MonthTitle month={monthOf(headerDate)} />
@@ -169,7 +169,7 @@ export function CalendarStrip({
             aria-hidden={!showToday || undefined}
             inert={!showToday}
             className={cn(
-              'rounded-full bg-surface-hover transition-opacity duration-150 motion-reduce:transition-none',
+              'touch-target rounded-full bg-surface-hover transition-opacity duration-150 motion-reduce:transition-none',
               showToday ? 'opacity-100' : 'pointer-events-none opacity-0',
             )}
             onClick={jumpToToday}
@@ -182,7 +182,7 @@ export function CalendarStrip({
             variant="ghost"
             size="sm"
             aria-label={`Open week ${visibleWeek.week}`}
-            className="rounded-full bg-surface-hover tabular-nums"
+            className="touch-target rounded-full bg-surface-hover tabular-nums"
             onClick={openWeek}
           >
             W{visibleWeek.week}

@@ -7,13 +7,12 @@
 import type { SyncDeletions } from './commands'
 
 /**
- * A merge or push that would delete at least this many files, or at least a
- * quarter of the vault (and no fewer than {@link MASS_DELETION_MIN_FILES}),
- * waits for the user's yes.
+ * A merge or push that would delete at least this many files waits for the
+ * user's yes, whatever the vault's size. It was 100 files or a quarter of the
+ * vault until a device trickled 486 notes away in waves of 99 that each got
+ * under it (December 2026); Mario set 20 for every app on 2026-12-15.
  */
-const MASS_DELETION_FILES = 100
-const MASS_DELETION_MIN_FILES = 20
-const MASS_DELETION_SHARE = 0.25
+const MASS_DELETION_FILES = 20
 
 /** A merge (`incoming`) or push (`outgoing`) paused before a mass deletion. */
 export class MassDeletionError extends Error {
@@ -28,14 +27,47 @@ export class MassDeletionError extends Error {
 }
 
 /**
- * Whether deleting `deleted` of `tracked` files needs the user's yes. Shared
- * by git sync and Kore Cloud, which applies it on the server to every writer.
+ * Whether deleting `deleted` files needs the user's yes. Shared by git sync
+ * and Kore Cloud, which applies it on the server to every writer.
  */
-export function isMassDeletion(deleted: number, tracked: number): boolean {
-  return (
-    deleted >= MASS_DELETION_FILES ||
-    (deleted >= MASS_DELETION_MIN_FILES && deleted >= tracked * MASS_DELETION_SHARE)
-  )
+export function isMassDeletion(deleted: number): boolean {
+  return deleted >= MASS_DELETION_FILES
+}
+
+/** A path's file name, its folders dropped: what moving a folder keeps. */
+function fileName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1)
+}
+
+/**
+ * The deletions in a set of writes that are half of a move: the same set
+ * creates a file of the same name in another folder, as moving or renaming
+ * a folder does. Each creation pairs with one deletion; deleted path →
+ * created path. A move takes nothing away, so the guard leaves moves out of
+ * its count (renaming a folder of 100 notes once paused sync, 2026-12-13).
+ */
+export function pairMoves(
+  deleted: readonly string[],
+  created: readonly string[],
+): Map<string, string> {
+  const byName = new Map<string, string[]>()
+  for (const path of created) {
+    const name = fileName(path)
+    const paths = byName.get(name)
+    if (paths === undefined) {
+      byName.set(name, [path])
+    } else {
+      paths.push(path)
+    }
+  }
+  const moves = new Map<string, string>()
+  for (const path of deleted) {
+    const target = byName.get(fileName(path))?.shift()
+    if (target !== undefined) {
+      moves.set(path, target)
+    }
+  }
+  return moves
 }
 
 /** Throw {@link MassDeletionError} when `direction`'s deletions need the user's yes. */
@@ -44,7 +76,47 @@ export function assertNoMassDeletion(
   counts: SyncDeletions,
 ): void {
   const deleted = counts[direction]
-  if (isMassDeletion(deleted, counts.tracked)) {
+  if (isMassDeletion(deleted)) {
     throw new MassDeletionError(direction, deleted, counts.tracked)
+  }
+}
+
+/**
+ * A device's outgoing deletions, decided as one set. When the set is a mass
+ * deletion, or Kore Cloud has already held some back, every deletion stays on
+ * the device until the user says yes. Without this, batches sent one by one
+ * get under the server's guard piecemeal, and a device retrying held
+ * deletions passes just under the threshold more each time the server's one-hour
+ * window frees up: a slow wipe instead of a pause.
+ */
+export interface DeletionHold {
+  /** Split `writes` into what may go now and the deletions kept back. */
+  split<Write>(
+    writes: readonly Write[],
+    isDeletion: (write: Write) => boolean,
+  ): { send: Write[]; held: Write[] }
+  /** Kore Cloud held deletions back: keep holding until {@link DeletionHold.release}. */
+  hold(): void
+  /** The user's yes. */
+  release(): void
+}
+
+export function createDeletionHold(): DeletionHold {
+  let holding = false
+  return {
+    split(writes, isDeletion) {
+      const held = writes.filter(isDeletion)
+      if (held.length === 0 || (!holding && !isMassDeletion(held.length))) {
+        return { send: [...writes], held: [] }
+      }
+      holding = true
+      return { send: writes.filter((write) => !isDeletion(write)), held }
+    },
+    hold() {
+      holding = true
+    },
+    release() {
+      holding = false
+    },
   }
 }

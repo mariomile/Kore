@@ -12,6 +12,7 @@ import type { Route } from '@/routing/route'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import '@/test-utils/locator'
 import { RouteContent } from './route-content'
+import { NavigateArrows } from './sidebar/navigate-arrows'
 import { act } from '@/test-utils/act'
 
 /**
@@ -377,68 +378,97 @@ describe('RouteContent', () => {
     await view.unmount()
   })
 
-  describe('two-finger swipe back', () => {
-    let router: ReturnType<typeof useRouter> | null = null
-    function RouterGrab(): null {
-      router = useRouter()
-      return null
-    }
+  let router: ReturnType<typeof useRouter> | null = null
+  function RouterGrab(): null {
+    router = useRouter()
+    return null
+  }
 
-    async function onNoteB(): Promise<HTMLElement> {
-      files['notes/a.md'] = '# A\n'
-      files['notes/b.md'] = '# B\n'
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      await render(
-        <QueryClientProvider client={client}>
-          <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
-            <PaletteProvider>
-              <RouteContent />
-              <RouterGrab />
-            </PaletteProvider>
-          </RouterProvider>
-        </QueryClientProvider>,
-      )
-      await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
-      act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
-      await expect.element(page.getByLabelText('Editing notes/b.md')).toBeVisible()
-      return document.querySelector<HTMLElement>('[data-swipe]')!
-    }
+  async function onNoteA(): Promise<void> {
+    files['notes/a.md'] = '# A\n'
+    files['notes/b.md'] = '# B\n'
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await render(
+      <QueryClientProvider client={client}>
+        <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
+          <PaletteProvider>
+            <RouteContent />
+            <NavigateArrows />
+            <RouterGrab />
+          </PaletteProvider>
+        </RouterProvider>
+      </QueryClientProvider>,
+    )
+    await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
+  }
 
-    function swipe(surface: HTMLElement, distance: number): void {
-      for (let moved = 0; moved < distance; moved += 50) {
+  async function onNoteB(): Promise<void> {
+    await onNoteA()
+    act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+    await expect.element(page.getByLabelText('Editing notes/b.md')).toBeVisible()
+  }
+
+  it('takes the pointer off a note in the commit that hides it', async () => {
+    await onNoteA()
+    const editor = page.getByTestId('fake-editor').element()
+    editor.classList.add('ProseMirror')
+    // The pane's own leave, not the one the engine sends when the test
+    // pointer happens to rest on the note.
+    const pointerLeft = vi.fn()
+    editor.addEventListener('pointerout', (event) => {
+      if (!event.isTrusted) pointerLeft()
+    })
+
+    await act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+    expect(pointerLeft).toHaveBeenCalledOnce()
+    expect(editor.closest('[data-warm-note="notes/a.md"]')).not.toBeNull()
+  })
+
+  describe('page entrance', () => {
+    /** The animation the pane's surface plays: a new one for every entrance. */
+    const entrance = (): string =>
+      getComputedStyle(document.querySelector('[data-pane-surface]')!).animationName
+
+    it('settles every new page in from the commit that shows it', async () => {
+      await onNoteA()
+      expect(entrance()).toBe('none')
+
+      await act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+      const first = entrance()
+      expect(first).toMatch(/^kore-page-enter-/)
+      await act(() => router!.navigate({ kind: 'chat' }))
+      expect(entrance()).toMatch(/^kore-page-enter-/)
+      expect(entrance()).not.toBe(first)
+    })
+
+    it('plays none for the same page or between days', async () => {
+      await onNoteA()
+      await act(() => router!.navigate({ kind: 'note', path: 'notes/a.md' }))
+      expect(entrance()).toBe('none')
+
+      await act(() => router!.navigate({ kind: 'today' }))
+      const today = entrance()
+      await act(() => router!.navigate({ kind: 'daily', date: '2026-02-03' }))
+      expect(entrance()).toBe(today)
+    })
+  })
+
+  describe('history', () => {
+    it('lists the pages behind on a right-click of the back arrow', async () => {
+      await onNoteB()
+      await page.getByRole('button', { name: 'Go back' }).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'A' }).click()
+      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
+    })
+
+    it('leaves the page put on a two-finger swipe', async () => {
+      await onNoteB()
+      const surface = document.querySelector<HTMLElement>('[data-pane-surface]')!
+      for (let moved = 0; moved < surface.clientWidth; moved += 50) {
         surface.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -50, deltaY: 0 }))
       }
-    }
-
-    it('slides the page over the live previous note and goes back past a third', async () => {
-      const surface = await onNoteB()
-      swipe(surface, surface.clientWidth / 2)
-      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
-      // The note Back lands on is kept warm and drawn under the page.
-      expect(document.querySelector('[data-warm-note="notes/a.md"]')?.className).toContain(
-        'absolute',
-      )
-      await expect.element(page.getByRole('navigation', { name: 'History' })).toBeVisible()
-      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
-      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
-      await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
-    })
-
-    it('slides home when let go before a third, staying on the page', async () => {
-      const surface = await onNoteB()
-      swipe(surface, 100)
-      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
-      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
+      await new Promise((resolve) => setTimeout(resolve, 400))
       expect(router!.route).toEqual({ kind: 'note', path: 'notes/b.md' })
-    })
-
-    it('ignores vertical scrolling and pinches', async () => {
-      const surface = await onNoteB()
-      surface.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -10, deltaY: 80 }))
-      surface.dispatchEvent(
-        new WheelEvent('wheel', { bubbles: true, deltaX: -80, deltaY: 0, ctrlKey: true }),
-      )
-      expect(surface.dataset['swipe']).toBe('idle')
     })
   })
 })

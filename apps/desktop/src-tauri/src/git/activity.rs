@@ -56,6 +56,24 @@ pub struct ActivityCommit {
     pub files: Vec<ActivityFile>,
 }
 
+/// The git identity the repository commits the owner's own work under.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct GitIdentity {
+    pub name: String,
+    pub email: String,
+}
+
+/// The owner's configured identity (`user.name` / `user.email`, local or
+/// global config); `None` when git has none set. Telling the owner's commits
+/// apart from other writers' is `@kore/core`'s policy.
+pub(super) fn owner_identity(repo: &git2::Repository) -> Option<GitIdentity> {
+    let signature = repo.signature().ok()?;
+    Some(GitIdentity {
+        name: signature.name().ok()?.to_owned(),
+        email: signature.email().ok()?.to_owned(),
+    })
+}
+
 /// A page of the log. `next` is the cursor for the following (older) page,
 /// `None` at the first commit.
 #[derive(Debug, Serialize)]
@@ -63,6 +81,7 @@ pub struct ActivityCommit {
 pub struct ActivityPage {
     pub commits: Vec<ActivityCommit>,
     pub next: Option<String>,
+    pub owner: Option<GitIdentity>,
 }
 
 /// Up to `limit` commits following first parents, starting at `HEAD` or,
@@ -89,6 +108,7 @@ pub(super) fn activity(root: &Path, after: Option<&str>, limit: usize) -> AppRes
     while let Some(commit) = current {
         if commits.len() == limit {
             return Ok(ActivityPage {
+                owner: owner_identity(&repo),
                 next: commits
                     .last()
                     .map(|last: &ActivityCommit| last.commit.clone()),
@@ -102,6 +122,7 @@ pub(super) fn activity(root: &Path, after: Option<&str>, limit: usize) -> AppRes
     Ok(ActivityPage {
         commits,
         next: None,
+        owner: owner_identity(&repo),
     })
 }
 

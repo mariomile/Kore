@@ -8,7 +8,7 @@ const AI_PATHS = [siClaude.path, OPENAI_PATH, GROK_PATH] as const
 
 /**
  * The one picture that tells the two AI pages apart: on AI in Kore the
- * models flow into Kore (they answer inside it); on Other AIs Kore flows
+ * models flow into Kore (they answer inside it); on Connect Agents Kore flows
  * out to them (they read and write your memory from their own apps).
  */
 export function AiDirectionHero({ into }: { into: 'kore' | 'others' }): ReactElement {

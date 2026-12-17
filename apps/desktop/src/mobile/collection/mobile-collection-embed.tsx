@@ -341,7 +341,7 @@ function EmbedViewToggle({
             aria-pressed={view === entry}
             onClick={() => onChange(entry)}
             className={cn(
-              "relative z-20 flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] transition-colors duration-150 motion-reduce:transition-none",
+              'touch-target z-20 flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-150 motion-reduce:transition-none',
               view === entry ? 'text-text' : 'text-text-muted',
             )}
           >

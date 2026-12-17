@@ -1,0 +1,55 @@
+import AppKit
+import SwiftUI
+
+/// Kore's motion on the Mac (docs/design.md, Native apps): the shared three
+/// springs and a fade from Design/KoreMotion.swift, never constants of the
+/// Mac's own. Springs are interruptible, and only transform and opacity move.
+/// Under Reduce Motion every spring becomes the fade. Motion runs beside the
+/// change, never in front of it: a page is on screen the moment it is asked
+/// for, and the chrome around it catches up.
+extension MacTokens {
+    /// Presses, rows, chips, hovers turning into a selection, tab changes.
+    static var snappy: Animation { Animation.koreSnappy.reduced(reduceMotion) }
+    /// Larger surfaces: panels, sheets, pages, the month zoom.
+    static var smooth: Animation { Animation.koreSmooth.reduced(reduceMotion) }
+    /// A small reward only: a task checked, a pin set.
+    static var bouncy: Animation { Animation.koreBouncy.reduced(reduceMotion) }
+    /// Colour and opacity alone: hover tones, labels coming and going.
+    static var fade: Animation { .koreFade }
+
+    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+}
+
+/// A press: the control sinks a little while held and settles back on release.
+struct KorePress: ButtonStyle {
+    var scale: CGFloat = 0.96
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(MacTokens.snappy, value: configuration.isPressed)
+    }
+}
+
+/// The plain button of Kore's own controls (rows, chips, links, cards):
+/// no chrome, and a press you can see, its content dimming while held and
+/// coming back on the snappy spring. Icon buttons sink instead (KorePress).
+struct KorePlain: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(configuration.isPressed ? nil : MacTokens.snappy, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == KorePlain {
+    static var korePlain: KorePlain { KorePlain() }
+}
+
+extension View {
+    /// A hover or selection tone that fades instead of snapping.
+    func toneFade<V: Equatable>(_ value: V) -> some View {
+        animation(MacTokens.fade, value: value)
+    }
+}

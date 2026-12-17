@@ -222,9 +222,8 @@ export function CollectionTable({
     () => type.properties.map((property) => columnAggregate(property, entries ?? [])),
     [type.properties, entries],
   )
-  // The rows' open-task badges (the project pulse) — one batched read.
-  const entryPaths = useMemo(() => (entries ?? []).map((entry) => entry.path), [entries])
-  const taskCounts = useOpenTaskCounts(entryPaths)
+  // The rows' open-task badges (the project pulse) — one vault-wide read.
+  const taskCounts = useOpenTaskCounts()
   // Grouped, the virtualizer renders shelf headers between the rows; the
   // index map turns the selection's flat row index back into an item index
   // so keyboard navigation still pulls off-screen rows into view.
@@ -613,7 +612,15 @@ export function CollectionTable({
         </span>
         {showAddColumn ? (
           <span className="flex h-full items-center justify-center border-r border-border transition-colors hover:bg-surface-hover/60">
-            <AddPropertyPopover onAdd={onAddProperty} onEditSchema={onEditSchema} />
+            <AddPropertyPopover
+              onAdd={onAddProperty}
+              onEditSchema={onEditSchema}
+              triggerLabel="Add property"
+              triggerTitle="Add a property"
+              triggerClassName="flex h-full w-full min-h-6 min-w-6 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text"
+            >
+              <Plus aria-hidden className="size-3.5" />
+            </AddPropertyPopover>
           </span>
         ) : null}
         <span aria-hidden className="h-full" />

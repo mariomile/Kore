@@ -177,7 +177,6 @@ export {
   isAttachmentPath,
   isSafeVisibleGraphPath,
   classifyGraphPath,
-  mayContainNotes,
   isTemplatePath,
   dateFromDailyPath,
   noteFileStem,
@@ -203,6 +202,7 @@ export {
 export {
   wikiNoteReference,
   markdownNoteReference,
+  vaultNoteHref,
   noteLinkHeading,
   noteLinkFragment,
   noteBasenameKey,
@@ -391,6 +391,9 @@ export {
   browserSearchUrl,
   browserOpenLinksInAppSchema,
   pasteCollects,
+  pastedLinkLook,
+  pasteLinkSite,
+  type PasteLinkSite,
   weekStartDow,
   savedSearchSchema,
   savedSearchesSchema,
@@ -538,18 +541,6 @@ export {
   type PersonContactResolution,
   type PersonResolution,
 } from '../contacts/person'
-export {
-  ptyOpen,
-  ptyWrite,
-  ptyAck,
-  ptyResize,
-  ptyClose,
-  subscribePtyData,
-  subscribePtyExit,
-  type PtyOpenResult,
-  type PtyDataEvent,
-  type PtyExitEvent,
-} from '../pty/commands'
 export {
   browserEmbedShow,
   browserEmbedBounds,

@@ -1,11 +1,18 @@
-import { gitActivity, groupSittings, type ActivityCommit, type ActivitySitting } from './activity'
+import {
+  gitActivity,
+  groupSittings,
+  type ActivityCommit,
+  type ActivitySitting,
+  type SittingNote,
+} from './activity'
 import { WHY_TRAILER } from './agent-commits'
 
 /**
  * Agent ink: what agents wrote lately, read back from the backup's signed
  * history (Plan 33, A1) so a person sees it where it landed. Each agent run
  * (a sitting) stays inked until the person keeps it or undoes it; the ones
- * since the owner last worked are summed up as "while you were away".
+ * since the owner last worked are summed up as "while you were away"
+ * ({@link awayRuns}).
  * Nothing new is stored in the vault: the `Kore-Agent` trailer is the
  * provenance, the same one every client reads.
  */
@@ -23,8 +30,11 @@ export interface InkedSitting extends ActivitySitting {
 export interface AgentInk {
   /** Agent runs inside the window and not kept yet, newest first. */
   readonly sittings: readonly InkedSitting[]
-  /** Of those, the runs since the owner last committed anything. */
-  readonly away: readonly InkedSitting[]
+  /**
+   * When the owner's newest commit ended (0 without one): the fallback for
+   * "since you last worked" on a device that has not seen the owner write.
+   */
+  readonly ownerCommitMs: number
   /** Each inked commit's run, for a line's blame to find. */
   readonly byCommit: ReadonlyMap<string, InkedSitting>
   /** The reason the agent gave for an inked commit (its `Kore-Why`), when it gave one. */
@@ -35,6 +45,16 @@ export interface AgentInk {
 
 function isInked(sitting: ActivitySitting): sitting is InkedSitting {
   return sitting.author.kind === 'agent'
+}
+
+/** Each commit's `Kore-Why` reason, for the commits that gave one. */
+function reasonsOf(commits: readonly ActivityCommit[]): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const { commit, trailers } of commits) {
+    const why = trailers.find((trailer) => trailer.key === WHY_TRAILER)?.value.trim()
+    if (why !== undefined && why !== '') reasons.set(commit, why)
+  }
+  return reasons
 }
 
 /** {@link AgentInk} from the log's newest commits (newest first). */
@@ -49,21 +69,17 @@ export function agentInkFrom(
     (sitting): sitting is InkedSitting =>
       isInked(sitting) && sitting.endMs >= since && !kept.has(sitting.id),
   )
-  const ownerLast = all.find((sitting) => sitting.author.kind === 'owner')?.endMs ?? 0
+  const ownerCommitMs = all.find((sitting) => sitting.author.kind === 'owner')?.endMs ?? 0
   const byCommit = new Map<string, InkedSitting>()
   const paths = new Set<string>()
   for (const sitting of sittings) {
     for (const commit of sitting.commits) byCommit.set(commit, sitting)
     for (const note of sitting.notes) paths.add(note.path)
   }
-  const whyByCommit = new Map<string, string>()
-  for (const { commit, trailers } of commits) {
-    const why = trailers.find((trailer) => trailer.key === WHY_TRAILER)?.value.trim()
-    if (byCommit.has(commit) && why !== undefined && why !== '') whyByCommit.set(commit, why)
-  }
+  const whyByCommit = new Map([...reasonsOf(commits)].filter(([commit]) => byCommit.has(commit)))
   return {
     sittings,
-    away: sittings.filter((sitting) => sitting.startMs > ownerLast),
+    ownerCommitMs,
     byCommit,
     whyByCommit,
     paths,
@@ -77,6 +93,31 @@ export async function loadRecentActivity(generation: number): Promise<ActivityCo
   } catch {
     return []
   }
+}
+
+/**
+ * The inked runs that started after `sinceMs`, for "while you were away".
+ * Notes under `bookkeeping` (the memory kit's own folder: its run log,
+ * transit, agent memory) are left out of each run, and a run that touched
+ * nothing else is left out of the card: it is in Activity, but it is not
+ * news. Undo still takes back the whole run.
+ */
+export function awayRuns(
+  sittings: readonly InkedSitting[],
+  sinceMs: number,
+  bookkeeping: string | null,
+): InkedSitting[] {
+  const prefix = bookkeeping === null ? null : `${bookkeeping.replace(/\/+$/, '')}/`
+  return sittings.flatMap((sitting) => {
+    if (sitting.startMs <= sinceMs) {
+      return []
+    }
+    const notes =
+      prefix === null
+        ? sitting.notes
+        : sitting.notes.filter((note) => !note.path.startsWith(prefix))
+    return notes.length === 0 ? [] : [{ ...sitting, notes }]
+  })
 }
 
 function count(n: number, noun: string): string {
@@ -104,5 +145,41 @@ export function agentInkSummary(sittings: readonly InkedSitting[]): string[] {
       added.size > 0 ? `added ${edited.size > 0 ? added.size : count(added.size, 'note')}` : null,
     ].filter((part) => part !== null)
     return parts.length === 0 ? [] : [`${name} ${parts.join(' and ')}.`]
+  })
+}
+
+/** What one agent run did to the notes a page is about (Details' "Agents"). */
+export interface AgentTouch {
+  readonly agent: string
+  /** When the run ended, epoch ms. */
+  readonly endMs: number
+  /** The notes it touched among those asked about, with their net change. */
+  readonly notes: readonly SittingNote[]
+  /** The reason it gave (`Kore-Why`) on the newest of those commits, when it gave one. */
+  readonly why: string | null
+}
+
+/**
+ * Agent runs since `sinceMs` that touched a note `matches` accepts (one note,
+ * or every note under a folder), newest first. Read from the same commit log
+ * as agent ink, but kept runs stay listed: this is the page's history of who
+ * worked on it, not a review queue.
+ */
+export function agentTouches(
+  commits: readonly ActivityCommit[],
+  matches: (path: string) => boolean,
+  sinceMs: number,
+): AgentTouch[] {
+  const whyOf = reasonsOf(commits)
+  return groupSittings(commits).flatMap((sitting) => {
+    if (sitting.author.kind !== 'agent' || sitting.endMs < sinceMs) {
+      return []
+    }
+    const notes = sitting.notes.filter((note) => note.kind !== 'deleted' && matches(note.path))
+    if (notes.length === 0) {
+      return []
+    }
+    const why = notes.map((note) => whyOf.get(note.commit)).find((reason) => reason !== undefined)
+    return [{ agent: sitting.author.name, endMs: sitting.endMs, notes, why: why ?? null }]
   })
 }

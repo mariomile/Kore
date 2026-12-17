@@ -208,7 +208,7 @@ struct TaskButton: View {
 struct AddToTodayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: TodayWidgetKind.addToToday) {
-            ControlWidgetButton(action: OpenURLIntent(KoreLink.capture)) {
+            ControlWidgetButton(action: OpenURLIntent(WidgetLink.capture)) {
                 Label("Add to Today", systemImage: "checklist")
             }
         }
@@ -220,7 +220,7 @@ struct AddToTodayControl: ControlWidget {
 struct NewNoteControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: TodayWidgetKind.newNote) {
-            ControlWidgetButton(action: OpenURLIntent(KoreLink.newNote)) {
+            ControlWidgetButton(action: OpenURLIntent(WidgetLink.newNote)) {
                 Label("New Note", systemImage: "square.and.pencil")
             }
         }
@@ -229,7 +229,7 @@ struct NewNoteControl: ControlWidget {
     }
 }
 
-private enum KoreLink {
+private enum WidgetLink {
     static let capture = URL(string: "korenative://capture")!
     static let newNote = URL(string: "korenative://new")!
 }

@@ -213,3 +213,42 @@ export function noteBasenameKey(path: string): string {
   const filename = path.split('/').at(-1) ?? path
   return foldKey(filename.replace(MARKDOWN_EXTENSION_RE, ''))
 }
+
+/**
+ * A link an agent wrote to a vault file, as the vault-root Markdown href
+ * ({@link markdownNoteReference} reads `/x` from the root), or null when it
+ * points anywhere else. Agents spell note links three ways: relative to the
+ * vault (`Active/Plan.md`), as the file's absolute path on disk
+ * (`/Users/…/vault/Active/Plan.md`, which CLI agents favour), or as a
+ * `file://` URL of that path. A chat answer has no note of its own, so a
+ * relative href reads from the vault root too.
+ */
+export function vaultNoteHref(href: string, root: string): string | null {
+  const trimmed = href.trim()
+  const fileUrl = /^file:\/\/(?:localhost)?(?=\/)/i.exec(trimmed)
+  const raw = fileUrl === null ? trimmed : trimmed.slice(fileUrl[0].length)
+  const windowsDrive = /^[a-z]:[\\/]/i.test(raw)
+  if (!windowsDrive && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    return null
+  }
+  const slashed = raw.replaceAll('\\', '/')
+  const base = `${root.replaceAll('\\', '/').replace(/\/+$/, '')}/`
+  const decoded = safeDecode(slashed)
+  for (const candidate of [slashed, decoded]) {
+    if (candidate.toLowerCase().startsWith(base.toLowerCase())) {
+      return `/${encodeURI(safeDecode(candidate.slice(base.length)))}`
+    }
+  }
+  if (windowsDrive || fileUrl !== null) {
+    return null
+  }
+  return slashed.startsWith('/') ? slashed : `/${slashed}`
+}
+
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}

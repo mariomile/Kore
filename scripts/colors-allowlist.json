@@ -43,10 +43,6 @@
     "count": 40,
     "reason": "Categorical palette for select options (TDR 0005): ten hues by design, while the design system has one accent and no category ramp."
   },
-  "apps/desktop/src/components/terminal/terminal-screen.tsx": {
-    "count": 22,
-    "reason": "xterm.js theme (Tomorrow Night): the terminal wants concrete ANSI colors and draws on its own canvas."
-  },
   "apps/desktop/src/dev/seed-job-search.ts": {
     "count": 4,
     "reason": "Dev-only seed vault: the colors are inside the seeded HTML note's own content, not app UI."

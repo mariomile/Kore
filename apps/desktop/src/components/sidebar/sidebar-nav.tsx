@@ -13,6 +13,7 @@ import {
   SortableContext,
   useSortable,
 } from '@dnd-kit/sortable'
+import { isModEvent } from '@meowdown/core'
 import { errorMessage, moveSidebarItem, SIDEBAR_NAV_IDS, type SidebarNavItem } from '@kore/core'
 import { Chat, Checklist, Graph, Note, Notebook, Pencil } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
@@ -24,6 +25,7 @@ import { openNativeContextMenu } from '@/lib/native-menu/context-menu'
 import { startOperation } from '@/lib/operations'
 import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { cn } from '@/lib/utils'
+import { useOptionalPanes } from '@/providers/panes-provider'
 import { useSettings } from '@/providers/settings-provider'
 import { isWeeklyNoteRoute, type Route } from '@/routing/route'
 import { useMemoryKitActive } from '@/hooks/use-memory-kit'
@@ -34,6 +36,8 @@ export interface NavRowSpec {
   label: string
   icon: ReactNode
   commandId: string
+  /** The page the row opens, for ⌘-click and "Open to the Right" (a split pane). */
+  route: Route
   active: boolean
 }
 
@@ -64,6 +68,7 @@ export function navRowSpec(
         label,
         icon: <Pencil className="size-4" />,
         commandId: 'nav.today',
+        route: { kind: 'today' },
         active:
           // A week is the daily surface zoomed out: it lights Daily notes.
           (route.kind === 'today' || route.kind === 'daily' || isWeeklyNoteRoute(route)) &&
@@ -77,6 +82,7 @@ export function navRowSpec(
         label,
         icon: <Note className="size-4" />,
         commandId: 'nav.allNotes',
+        route: { kind: 'allNotes', filter: { kind: 'all' } },
         active:
           (route.kind === 'allNotes' &&
             route.filter.kind !== 'tag' &&
@@ -88,6 +94,7 @@ export function navRowSpec(
         label,
         icon: <Checklist className="size-4" />,
         commandId: 'nav.tasks',
+        route: { kind: 'tasks' },
         active: route.kind === 'tasks',
       }
     case 'chat':
@@ -96,6 +103,7 @@ export function navRowSpec(
         label,
         icon: <Chat className="size-4" />,
         commandId: 'chat.open',
+        route: { kind: 'chat' },
         active: route.kind === 'chat',
       }
     case 'graph':
@@ -103,6 +111,7 @@ export function navRowSpec(
         label,
         icon: <Graph className="size-4" />,
         commandId: 'nav.graphMap',
+        route: { kind: 'graphMap' },
         active: route.kind === 'graphMap',
       }
     case 'memory':
@@ -110,6 +119,7 @@ export function navRowSpec(
         label,
         icon: <Notebook className="size-4" />,
         commandId: 'nav.memory',
+        route: { kind: 'memory' },
         active: route.kind === 'memory',
       }
   }
@@ -151,6 +161,18 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
   const { updateSettingsWith } = useSettings()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const visible = useVisibleSidebarNav()
+  // A row opens beside the focused page too, the way ⌘-click on a note does
+  // (Mario, 2026-12-11: the Chat in split). The note window has no panes.
+  const panes = useOptionalPanes()
+  const openToSide = useMemo(
+    () =>
+      panes === null
+        ? null
+        : (route: Route): void => {
+            panes.openInPane(route, { from: panes.activePane.id })
+          },
+    [panes],
+  )
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent): void => {
@@ -172,7 +194,7 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
   )
 
   const openMenu = useCallback(
-    (id: SidebarNavItem, index: number): void => {
+    (id: SidebarNavItem, index: number, route: Route): void => {
       const move = (direction: 'up' | 'down') => () => {
         updateSettingsWith((current) => ({
           sidebarNav: moveSidebarItem(
@@ -184,6 +206,9 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
         }))
       }
       const items = [
+        ...(openToSide === null
+          ? []
+          : [{ text: 'Open to the Right', action: () => openToSide(route) }]),
         ...(index > 0 ? [{ text: 'Move Left', action: move('up') }] : []),
         ...(index < visible.length - 1 ? [{ text: 'Move Right', action: move('down') }] : []),
         {
@@ -202,7 +227,7 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
         startOperation('Opening sidebar menu').fail(errorMessage(cause))
       })
     },
-    [updateSettingsWith, visible.length],
+    [openToSide, updateSettingsWith, visible.length],
   )
 
   return (
@@ -210,18 +235,27 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <DragHaptics />
         <SortableContext items={visible} strategy={horizontalListSortingStrategy}>
-          {visible.map((id, index) => (
-            <SortableNavRow
-              key={id}
-              id={id}
-              spec={navRowSpec(id, { route, hasActivePinnedNote })}
-              onRun={(commandId) => void runCommand(commandId, context)}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                openMenu(id, index)
-              }}
-            />
-          ))}
+          {visible.map((id, index) => {
+            const spec = navRowSpec(id, { route, hasActivePinnedNote })
+            return (
+              <SortableNavRow
+                key={id}
+                id={id}
+                spec={spec}
+                onRun={(event) => {
+                  if (openToSide !== null && isModEvent(event)) {
+                    openToSide(spec.route)
+                  } else {
+                    void runCommand(spec.commandId, context)
+                  }
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  openMenu(id, index, spec.route)
+                }}
+              />
+            )
+          })}
         </SortableContext>
       </DndContext>
     </nav>
@@ -231,7 +265,7 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
 interface SortableNavRowProps {
   id: SidebarNavItem
   spec: NavRowSpec
-  onRun: (commandId: string) => void
+  onRun: (event: MouseEvent<HTMLElement>) => void
   onContextMenu: (event: MouseEvent<HTMLElement>) => void
 }
 
@@ -255,9 +289,7 @@ function SortableNavRow({ id, spec, onRun, onContextMenu }: SortableNavRowProps)
               type="button"
               aria-label={spec.label}
               aria-current={spec.active ? 'page' : undefined}
-              onClick={() => {
-                onRun(spec.commandId)
-              }}
+              onClick={onRun}
               className={cn(
                 'flex size-8 items-center justify-center rounded-full outline-none select-none',
                 'transition-[background-color,color,scale] duration-150 ease-swift active:scale-[0.96]',

@@ -182,16 +182,23 @@ final class VaultStore {
 
     func loadTasks() async {
         Perf.shared.begin("tasks_load")
-        let vault = self.vault
-        let loaded = try? await Task.detached(priority: .userInitiated) { try vault.scanTasks() }.value
+        let vault = self.vault, listed = tasks
+        // A scan that found what is already listed changes nothing: Tasks
+        // reloads each time it comes on screen, and a new array would regroup
+        // every view on the main thread for the same tasks. The comparison
+        // runs off the main thread too.
+        enum Scan: Sendable { case failed, same, found([TaskItem]) }
+        let scan = await Task.detached(priority: .userInitiated) { () -> Scan in
+            guard let found = try? vault.scanTasks() else { return .failed }
+            return found == listed ? .same : .found(found)
+        }.value
         Perf.shared.end("tasks_load")
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
-        tasksFailed = loaded == nil
-        // A scan that found what is already listed changes nothing: Tasks
-        // reloads each time it comes on screen, and a new array would regroup
-        // every view on the main thread for the same tasks.
-        guard let loaded, loaded != tasks else { return }
+        // Set only on a change: an observed write redraws Tasks even when equal.
+        let failed: Bool = if case .failed = scan { true } else { false }
+        if tasksFailed != failed { tasksFailed = failed }
+        guard case .found(let loaded) = scan else { return }
         tasks = loaded
         await TaskReminders.reschedule(loaded)
     }
@@ -228,8 +235,13 @@ final class VaultStore {
 
     func loadCompletedTasks() async {
         let vault = self.vault
-        let done = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
-        if done != completedTasks { completedTasks = done }
+        let listed = completedTasks
+        // Compared off the main thread; an equal list is not written again.
+        let done = await Task.detached(priority: .userInitiated) { () -> [TaskItem]? in
+            let found = vault.completedTasks()
+            return found == listed ? nil : found
+        }.value
+        if let done { completedTasks = done }
     }
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.

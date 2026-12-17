@@ -11,6 +11,7 @@ import { MobileDaily } from '@/mobile/screens/daily'
 import { MobileFolder } from '@/mobile/screens/folder'
 import { MobileGraphs } from '@/mobile/screens/graphs'
 import { MobileMemory } from '@/mobile/screens/memory'
+import { MobileTrash } from '@/mobile/screens/trash'
 import { MobileNote } from '@/mobile/screens/note'
 import { MobileNotesHome } from '@/mobile/screens/notes-home'
 import { MobileSettings } from '@/mobile/screens/settings'
@@ -56,13 +57,12 @@ export function MobileScreen({
 }: MobileScreenProps): ReactElement {
   const today = useToday()
 
-  // Desktop-only routes (terminal, browser) share one honest fallback —
+  // Desktop-only routes (the browser) share one honest fallback —
   // never a silent redirect to the daily screen.
   if (isDesktopOnlyRoute(route)) {
     return (
       <div className="flex h-full items-center justify-center px-6 text-sm text-text-muted">
-        {route.kind === 'terminal' ? 'The terminal' : 'The built-in browser'} is available on
-        desktop.
+        The built-in browser is available on desktop.
       </div>
     )
   }
@@ -125,6 +125,8 @@ export function MobileScreen({
       return <MobileGraphs key="graphs" />
     case 'memory':
       return <MobileMemory key="memory" />
+    case 'trash':
+      return <MobileTrash key="trash" />
     default:
       return <MobileDaily key="daily" date={today} />
   }

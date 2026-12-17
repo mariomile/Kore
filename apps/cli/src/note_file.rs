@@ -315,7 +315,7 @@ pub(crate) fn symlink_free_path(root: &Path, rel_path: &str) -> std::io::Result<
 
 /// Every eligible `.md` in the graph, recursively — the shared vault walk
 /// (`kore_graph_paths::walk_catalog`), same contract as the desktop
-/// listing: hidden, reserved, and ignored trees are pruned, symlinks are
+/// listing: hidden and ignored trees are pruned, symlinks are
 /// skipped, and paths come back graph-relative and forward-slashed. One
 /// unreadable directory costs itself, not the listing; everything the walk
 /// refused is reported once on stderr so results stay explainable without
@@ -351,8 +351,9 @@ mod tests {
             ("Projects/deep/plan.md", "nested"),
             ("daily/2026-07-14.md", "daily"),
             ("templates/meeting.md", "template"),
-            ("assets/caption.md", "reserved"),
-            ("audio-memos/transcript.md", "reserved"),
+            ("assets/caption.md", "filed with attachments"),
+            ("assets/photo.png.kore.md", "description"),
+            ("audio-memos/transcript.md", "filed with recordings"),
             (".obsidian/plugin.md", "hidden"),
             ("Projects/.private/secret.md", "hidden"),
             ("Projects/upper.MD", "upper"),
@@ -371,6 +372,8 @@ mod tests {
             vec![
                 "Projects/deep/plan.md",
                 "README.md",
+                "assets/caption.md",
+                "audio-memos/transcript.md",
                 "daily/2026-07-14.md",
                 "templates/meeting.md",
             ]

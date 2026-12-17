@@ -20,9 +20,16 @@ pub use walk::{
     KORE_IGNORE_FILE, LEGACY_IGNORE_FILE,
 };
 
-/// Root trees reserved for Kore-managed attachments and recordings.
-/// Markdown under either tree is content, not a note.
-pub const RESERVED_NOTE_TREES: [&str; 2] = ["assets", "audio-memos"];
+/// The root tree Kore stores pasted and dropped attachments in.
+pub const ASSETS_DIR: &str = "assets";
+
+/// Suffix of an asset's description file (Plan 20): Markdown Kore writes
+/// beside an asset under [`ASSETS_DIR`], the one Markdown that is never a note.
+pub const DESCRIPTION_SUFFIX: &str = ".kore.md";
+
+/// The description suffix before the Kore rename; still never a note until
+/// opening the vault renames the file.
+pub const LEGACY_DESCRIPTION_SUFFIX: &str = ".reflect.md";
 
 /// Local attachment formats supported by Kore: Obsidian-compatible media
 /// plus common document, text, data, and archive formats. Never executable
@@ -47,17 +54,20 @@ pub enum GraphPathKind {
 
 /// Classify a graph-relative wire path.
 ///
-/// Notes require an exactly lowercase `.md` suffix. Attachments match their
-/// extension case-insensitively (ASCII only, mirroring the TypeScript side).
-/// Absolute paths, traversal components, redundant separators, and any
-/// dot-prefixed component are rejected rather than normalized.
+/// Notes require an exactly lowercase `.md` suffix, and Markdown is a note
+/// wherever it lives except an asset's description
+/// (`assets/…/x.png.kore.md`), which is the asset's metadata. Attachments
+/// match their extension case-insensitively (ASCII only, mirroring the
+/// TypeScript side). Absolute paths, traversal components, redundant
+/// separators, and any dot-prefixed component are rejected rather than
+/// normalized.
 pub fn classify(path: &str) -> Option<GraphPathKind> {
     let components = wire_components(path)?;
     let first = *components.first()?;
     let file_name = *components.last()?;
     let (_, extension) = file_name.rsplit_once('.')?;
-    if extension == "md" && !is_reserved_note_tree(first) {
-        return Some(GraphPathKind::Note);
+    if extension == "md" {
+        return (!is_asset_description(first, file_name)).then_some(GraphPathKind::Note);
     }
     ATTACHMENT_EXTENSIONS
         .iter()
@@ -76,23 +86,19 @@ pub fn is_attachment(path: &str) -> bool {
 }
 
 /// Whether every component of a wire path is a visible, normal relative
-/// component. [`classify`] implies this; walkers use it alone for paths that
-/// are tracked without being notes (e.g. `audio-memos/` recordings).
+/// component. [`classify`] implies this; folder commands and walkers use it
+/// alone for paths that are not classified files (folders, `audio-memos/`
+/// recordings).
 pub fn is_safe_visible(path: &str) -> bool {
     wire_components(path).is_some()
 }
 
-/// Whether a graph-relative wire directory can contain eligible notes.
-///
-/// Walkers call this before descending, pruning hidden and reserved trees at
-/// their root instead of traversing them and filtering every leaf.
-pub fn may_contain_notes(path: &str) -> bool {
-    match wire_components(path) {
-        Some(components) => components
-            .first()
-            .is_some_and(|first| !is_reserved_note_tree(first)),
-        None => false,
-    }
+/// Whether `folder` is a graph-relative folder notes may be created in:
+/// every segment passes [`is_note`]'s rules (no `..`, leading `/`, backslash,
+/// empty or hidden segment). Asks [`is_note`] about a note inside the folder,
+/// like core's `isNoteFolder`, so no rule is copied.
+pub fn is_note_folder(folder: &str) -> bool {
+    is_note(&format!("{folder}/note.md"))
 }
 
 /// Convert a native relative path into its canonical wire form.
@@ -193,10 +199,10 @@ pub fn is_dataless(_meta: &std::fs::Metadata) -> bool {
     false
 }
 
-fn is_reserved_note_tree(component: &str) -> bool {
-    RESERVED_NOTE_TREES
-        .iter()
-        .any(|reserved| component.eq_ignore_ascii_case(reserved))
+fn is_asset_description(first: &str, file_name: &str) -> bool {
+    first.eq_ignore_ascii_case(ASSETS_DIR)
+        && (file_name.ends_with(DESCRIPTION_SUFFIX)
+            || file_name.ends_with(LEGACY_DESCRIPTION_SUFFIX))
 }
 
 fn has_windows_drive_prefix(path: &str) -> bool {
@@ -320,5 +326,38 @@ mod tests {
         assert_eq!(icloud_placeholder_target("a.md.icloud"), None);
         assert_eq!(icloud_placeholder_target(".a.md"), None);
         assert_eq!(icloud_placeholder_target(".icloud"), None);
+    }
+}
+
+#[cfg(test)]
+mod note_folder_tests {
+    use super::is_note_folder;
+
+    #[test]
+    fn accepts_visible_folders_and_rejects_escaping_or_hidden_ones() {
+        for folder in [
+            "projects",
+            "projects/acme",
+            "tags",
+            "templates",
+            "inbox",
+            "assets",
+        ] {
+            assert!(is_note_folder(folder), "{folder}");
+        }
+        for folder in [
+            "../x",
+            "a/../x",
+            "/abs",
+            r"a\b",
+            ".kore",
+            "a/.hidden",
+            "a//b",
+            "a/",
+            "",
+            "C:/x",
+        ] {
+            assert!(!is_note_folder(folder), "{folder}");
+        }
     }
 }

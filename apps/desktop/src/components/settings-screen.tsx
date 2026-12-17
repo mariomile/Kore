@@ -25,6 +25,7 @@ import { IntegrationsPage } from './settings/integrations-page'
 import { IntegrationsSection } from './settings/integrations-section'
 import { SyncOverviewSection } from './settings/sync-overview-section'
 import { KoreCloudSection } from './settings/kore-cloud-section'
+import { LinksSection } from './settings/links-section'
 import { McpSection } from './settings/mcp-section'
 import { PastedResourcesSection } from './settings/pasted-resources-section'
 import { ObsidianImportSection } from './settings/obsidian-import-section'
@@ -49,6 +50,7 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   browser: BrowserSection,
   templates: TemplatesSection,
   tasks: TasksSection,
+  links: LinksSection,
   'pasted-resources': PastedResourcesSection,
   search: SearchSection,
   'ai-providers': AiProvidersSection,

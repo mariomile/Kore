@@ -134,9 +134,17 @@ export const frontmatterSchema = z
   })
   // `sensitivity: private` is the same hard block as `private: true`, folded
   // into the one flag every gate already reads.
+  // The keys count in any case (`Private: true` too), as on Kore Native: a
+  // privacy flag errs toward private.
   .transform((data): typeof data => {
-    if (!data.private && isSensitivityPrivate(data['sensitivity'])) {
-      data.private = true
+    for (const [key, value] of Object.entries(data)) {
+      const name = key.toLowerCase()
+      if (
+        (name === 'private' && coercePrivate(value)) ||
+        (name === 'sensitivity' && isSensitivityPrivate(value))
+      ) {
+        data.private = true
+      }
     }
     return data
   })

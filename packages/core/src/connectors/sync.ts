@@ -70,8 +70,7 @@ export interface ConnectorSyncResult {
 
 /**
  * Normalize a user-entered destination folder to a graph-relative path, or
- * throw a `parse` error for one that would leave the graph, hide the notes,
- * or land in a reserved tree.
+ * throw a `parse` error for one that would leave the graph or hide the notes.
  */
 export function normalizeConnectorFolder(folder: string): string {
   const trimmed = folder

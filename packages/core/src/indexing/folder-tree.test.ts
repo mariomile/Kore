@@ -6,6 +6,7 @@ import {
   findFolder,
   folderTreeAffectedBy,
   hasOwnFolders,
+  isProtectedFolder,
   noteFolderCrumbs,
   sameNameFolderHints,
   folderParentCrumbs,
@@ -49,6 +50,25 @@ describe('hasOwnFolders', () => {
     ])
     expect(hasOwnFolders(kore)).toBe(false)
     expect(hasOwnFolders(buildFolderTree([{ path: 'CRM/People/Ada.md', title: 'Ada' }]))).toBe(true)
+  })
+
+  it('is not moved by the folders Kore files attachments and recordings in', () => {
+    const kore = buildFolderTree(
+      [{ path: 'notes/idea.md', title: 'Idea' }],
+      ['assets', 'audio-memos'],
+    )
+    expect(hasOwnFolders(kore)).toBe(false)
+  })
+})
+
+describe('isProtectedFolder', () => {
+  it('keeps the folders Kore writes attachments and recordings into in place', () => {
+    expect(isProtectedFolder('assets')).toBe(true)
+    expect(isProtectedFolder('Assets')).toBe(true)
+    expect(isProtectedFolder('audio-memos')).toBe(true)
+    // A folder made inside it is the person's own.
+    expect(isProtectedFolder('assets/Scans')).toBe(false)
+    expect(isProtectedFolder('Projects')).toBe(false)
   })
 })
 

@@ -1,9 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject, type UIEvent } from 'react'
-
-/** How long a remount keeps chasing its saved scroll offset. Local note reads
- *  resolve in milliseconds; past this the offset is treated as unreachable
- *  (the content shrank since it was saved) and the user's scrolling takes over. */
-export const RESTORE_DEADLINE_MS = 2000
+import { chaseScrollOffset, type ScrollChase } from '@/lib/scroll-chase'
 
 export interface ScrollRestoreOptions {
   /** The saved offset's key in `memory` (e.g. the slide's ISO day). */
@@ -41,11 +37,10 @@ export interface ScrollRestore {
 
 /**
  * Remount scroll restoration for an asynchronously-filling container: on mount
- * the saved offset is re-applied on every content growth until it is reachable
- * — a single scroll would be clamped away while the content is still short.
- * The chase ends when the offset is reached, the user touches the container
- * (pointerdown), {@link ScrollRestore.resetToTop} intervenes, or
- * {@link RESTORE_DEADLINE_MS} passes.
+ * the saved offset is chased as the content grows (see
+ * {@link chaseScrollOffset}), until it is reached, the user touches the
+ * container, {@link ScrollRestore.resetToTop} or
+ * {@link ScrollRestore.cancelRestore} intervenes, or the deadline passes.
  */
 export function useScrollRestore({
   key,
@@ -53,12 +48,11 @@ export function useScrollRestore({
   containerRef,
   contentRef,
 }: ScrollRestoreOptions): ScrollRestore {
-  // True while a remount restore is converging on the saved offset — scroll
-  // events it causes must not overwrite the memory with clamped values.
-  const restoringRef = useRef(false)
-  // Cancels the in-flight restore, if any — a jump-to-top reset must not race
-  // an observer still re-applying the old offset as content grows.
-  const stopRestoringRef = useRef<(() => void) | null>(null)
+  // The latest remount restore. While it is still converging on the saved
+  // offset, the scroll events it causes must not overwrite the memory with
+  // clamped values, and a jump-to-top reset must stop it first: it would
+  // re-apply the old offset as content grows.
+  const restoreRef = useRef<ScrollChase | null>(null)
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -70,40 +64,14 @@ export function useScrollRestore({
     if (saved <= 0) {
       return
     }
-    restoringRef.current = true
-    let observer: ResizeObserver | null = null
-    let deadline: ReturnType<typeof setTimeout> | null = null
-    const stop = (): void => {
-      restoringRef.current = false
-      if (stopRestoringRef.current === stop) {
-        stopRestoringRef.current = null
-      }
-      if (deadline !== null) {
-        clearTimeout(deadline)
-      }
-      observer?.disconnect()
-      container.removeEventListener('pointerdown', stop)
-    }
-    stopRestoringRef.current = stop
-    const apply = (): void => {
-      container.scrollTop = saved
-      if (container.scrollTop >= saved - 1) {
-        stop()
-      }
-    }
-    apply()
-    if (restoringRef.current) {
-      observer = new ResizeObserver(apply)
-      observer.observe(content)
-      container.addEventListener('pointerdown', stop, { passive: true })
-      deadline = setTimeout(stop, RESTORE_DEADLINE_MS)
-    }
-    return stop
+    const chase = chaseScrollOffset(container, [content], saved)
+    restoreRef.current = chase
+    return chase.stop
   }, [key, memory, containerRef, contentRef])
 
   const handleScroll = useCallback(
     (event: UIEvent<HTMLElement>) => {
-      if (!restoringRef.current) {
+      if (restoreRef.current?.active !== true) {
         memory.set(key, event.currentTarget.scrollTop)
       }
     },
@@ -111,7 +79,7 @@ export function useScrollRestore({
   )
 
   const resetToTop = useCallback(() => {
-    stopRestoringRef.current?.()
+    restoreRef.current?.stop()
     memory.delete(key)
     if (containerRef.current) {
       containerRef.current.scrollTop = 0
@@ -119,7 +87,7 @@ export function useScrollRestore({
   }, [key, memory, containerRef])
 
   const cancelRestore = useCallback(() => {
-    stopRestoringRef.current?.()
+    restoreRef.current?.stop()
   }, [])
 
   return { handleScroll, resetToTop, cancelRestore }

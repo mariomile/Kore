@@ -30,6 +30,7 @@ import {
   type LooseFile,
   type FolderTreeFolder,
 } from '@kore/core'
+import { useFocusOnMount } from '@/hooks/use-focus-on-mount'
 import { Check, Settings, Sliders } from '@/components/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
@@ -91,7 +92,6 @@ import { FolderSettingsMenu } from './folder-settings-menu'
 import { FolderSubfolders } from './folder-subfolders'
 import { NewFolderNoteButton } from './new-folder-note-button'
 import { NewNoteButton } from './new-note-button'
-import { TagMentionsSection } from './tag-mentions-section'
 import { TagTasksSection } from './tag-tasks-section'
 import { TagPageDescription } from './tag-page-description'
 import { TagPageTitle } from './tag-page-title'
@@ -552,11 +552,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
     scrollToIndex,
   })
 
-  // Move focus into the surface on mount so the shortcuts work the moment you
-  // navigate here, without first clicking the list (mirrors the Tasks view).
-  useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true })
-  }, [])
+  useFocusOnMount(rootRef)
 
   // Exactly one selected row is the side peek: the context rail previews it
   // (Details has nothing else to say on this route). Cleared on the way out.
@@ -599,7 +595,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
           <TagPageTitle tag={tag} icon={tagType?.icon} />
         )}
         {tag === null ? (
-          <div className="flex flex-none items-center gap-2">
+          <div className="clear-pane-corner flex flex-none items-center gap-2">
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (
@@ -629,7 +625,6 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
       </header>
       <TagPageDescription tag={tag} />
       <TagTasksSection tag={tag} />
-      <TagMentionsSection tag={tag} />
       {collectionAvailable && tag !== null ? (
         <div className="flex flex-none flex-wrap items-center justify-between gap-3 pb-3 pl-12 pr-7">
           <CollectionViewTabs

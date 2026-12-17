@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useEffect, useRef, type ReactElement } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -94,12 +94,14 @@ export function MobileFormattingToolbar(): ReactElement | null {
         />
         <ToolbarButton
           label="Move up"
+          repeats
           icon={<ArrowUp className="size-5" />}
           disabled={!capabilities.canMoveUp}
           onPress={commands.moveUp}
         />
         <ToolbarButton
           label="Move down"
+          repeats
           icon={<ArrowDown className="size-5" />}
           disabled={!capabilities.canMoveDown}
           onPress={commands.moveDown}
@@ -128,17 +130,33 @@ export function MobileFormattingToolbar(): ReactElement | null {
   )
 }
 
+/** How long a held move button waits before it starts repeating. */
+const REPEAT_DELAY_MS = 500
+/**
+ * The pace of a held move's repeats: four steps a second, slow enough to
+ * watch the block travel and lift the finger where it should land.
+ */
+const REPEAT_INTERVAL_MS = 250
+
 function ToolbarButton({
   label,
   icon,
   disabled = false,
+  repeats = false,
   onPress,
 }: {
   label: string
   icon: ReactElement
   disabled?: boolean
+  /**
+   * Holding the button repeats it (the moves, as on Kore Native). Indent
+   * and outdent stay one step a tap: the list commands nest without a
+   * limit, so a held indent buried the row in empty lists.
+   */
+  repeats?: boolean
   onPress: () => void
 }): ReactElement {
+  const repeat = useHoldToRepeat(onPress, disabled)
   return (
     <button
       type="button"
@@ -148,9 +166,21 @@ function ToolbarButton({
       // compatibility mousedown) stops the tap from moving focus, so the
       // keyboard — and with it this toolbar — can't dismiss mid-tap. The
       // dismiss button drops the keyboard explicitly via `editor.blur()`.
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        event.preventDefault()
+        if (repeats) {
+          repeat.start()
+        }
+      }}
+      onPointerUp={repeat.stop}
+      onPointerCancel={repeat.stop}
+      onPointerLeave={repeat.stop}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
+        // A hold already stepped as many times as it was held.
+        if (repeat.consumeClick()) {
+          return
+        }
         haptic('action')
         onPress()
       }}
@@ -159,4 +189,53 @@ function ToolbarButton({
       {icon}
     </button>
   )
+}
+
+/**
+ * Kore Native's held toolbar button: after a short wait the action repeats
+ * until the finger lifts or the button disables (the block reached the
+ * document's edge), each step with the button's tap haptic.
+ */
+function useHoldToRepeat(
+  onPress: () => void,
+  disabled: boolean,
+): { start: () => void; stop: () => void; consumeClick: () => boolean } {
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const repeatedRef = useRef(false)
+  const latestRef = useRef({ onPress, disabled })
+  latestRef.current = { onPress, disabled }
+
+  const stop = (): void => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  useEffect(() => stop, [])
+
+  const step = (): void => {
+    if (latestRef.current.disabled) {
+      stop()
+      return
+    }
+    repeatedRef.current = true
+    haptic('action')
+    latestRef.current.onPress()
+    timerRef.current = setTimeout(step, REPEAT_INTERVAL_MS)
+  }
+
+  return {
+    start: () => {
+      stop()
+      repeatedRef.current = false
+      timerRef.current = setTimeout(step, REPEAT_DELAY_MS)
+    },
+    stop,
+    consumeClick: () => {
+      const repeated = repeatedRef.current
+      repeatedRef.current = false
+      return repeated
+    },
+  }
 }

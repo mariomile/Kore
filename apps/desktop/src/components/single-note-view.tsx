@@ -107,7 +107,8 @@ export function SingleNoteView({
             lazy
             autoFocus={arrival.autoFocus}
             restoreCaret
-            className="flex grow flex-col"
+            // A note that shows after the click settles in as it does (index.css).
+            className="kore-note-entrance flex grow flex-col"
             gutterClassName="kore-content-gutter"
             editorClassName="grow"
           />
@@ -117,7 +118,11 @@ export function SingleNoteView({
           against it (Plan 28). */}
       <ScrollVeil scrollElement={scrollElement} />
       {/* Below `md` the margin the rail floats in doesn't exist. */}
-      <NoteOutlineRail scope={rootRef} className="right-1.5 hidden md:block" />
+      <NoteOutlineRail
+        scope={rootRef}
+        trackCurrent={shown !== false}
+        className="right-1.5 hidden md:block"
+      />
     </div>
   )
 }

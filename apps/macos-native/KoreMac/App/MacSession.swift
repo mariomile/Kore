@@ -1,0 +1,565 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// Where the window is: Tauri's routes (apps/desktop/src/routing/route.ts),
+/// the subset this build draws.
+enum MacRoute: Hashable {
+    case today
+    case day(Date)
+    case allNotes
+    case tasks
+    case graph
+    case chat
+    case note(String)
+    case folder(String)
+    case type(String)
+    case tag(String)
+    case canvases
+    case canvas(String)
+    case memory
+    case insights
+    /// What you and your agents changed, from the vault's Git history.
+    case activity
+    /// Notes deleted anywhere that Kore Cloud still keeps.
+    case trash
+    /// An Obsidian base (`.base`) and the view a link named.
+    case base(String, String?)
+    /// A PDF, web page or picture in the vault, read as a page.
+    case file(String)
+    /// A read-only file from a coding agent's folder: its root id, its path.
+    case library(String, String)
+
+    /// The signpost a visit to this page is measured under (ActionSignpost).
+    var signpost: String {
+        switch self {
+        case .today, .day: "open.daily"
+        case .allNotes: "open.allNotes"
+        case .tasks: "open.tasks"
+        case .graph: "open.graph"
+        case .chat: "open.chat"
+        case .note: "open.note"
+        case .folder: "open.folder"
+        case .type: "open.type"
+        case .tag: "open.tag"
+        case .canvases: "open.canvases"
+        case .canvas: "open.canvas"
+        case .memory: "open.memory"
+        case .insights: "open.insights"
+        case .activity: "open.activity"
+        case .trash: "open.trash"
+        case .base: "open.base"
+        case .file: "open.file"
+        case .library: "open.library"
+        }
+    }
+
+    /// Today is a day like any other once it is not today any more.
+    var isDaily: Bool {
+        switch self {
+        case .today, .day: true
+        default: false
+        }
+    }
+
+    /// Pages with nothing for the right rail to describe until something is
+    /// picked: the rail steps aside there by itself (design system 9).
+    var railIsEmpty: Bool {
+        switch self {
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base: true
+        default: false
+        }
+    }
+}
+
+/// The app's state above one vault: which vault is open, the route with its
+/// back and forward history, and the window's panels.
+@MainActor
+@Observable
+final class MacSession {
+    private(set) var store: VaultStore?
+    /// Kore Cloud for the open vault (the shared engine the iPhone runs).
+    private(set) var cloud: KoreCloudSync?
+    /// The Kore app (Tauri) is open: it syncs this Mac's vault itself, so
+    /// this app holds its own sync off rather than run a second one.
+    private(set) var koreAppRunning = false
+    /// The open tabs, each a page with its own back and forward (Tauri's
+    /// tab strip); `active` is the one in front.
+    private(set) var tabs: [MacTab] = [MacTab(route: .today)]
+    private(set) var active = 0
+    var route: MacRoute { tabs[active].route }
+
+    /// The chat (shared with the iPhone's model), kept across pages.
+    let chat: ChatController
+    var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
+    }
+    /// A page whose empty rail the user opened anyway with the toggle.
+    private var railOpenedOn: MacRoute?
+    /// The rail on screen: the user's choice, minus pages with nothing in it.
+    var railShown: Bool { showsInspector && (!route.railIsEmpty || railOpenedOn == route) }
+    /// ⇧⌘\ and the corner button: open or close the rail as it looks now.
+    /// On an empty page it opens for that page only and leaves the choice
+    /// everywhere else as it was.
+    func toggleRail() {
+        guard route.railIsEmpty else { showsInspector.toggle(); return }
+        if railShown { railOpenedOn = nil } else { railOpenedOn = route; showsInspector = true }
+    }
+    var showsQuickOpen = false
+    /// What ⌘K opens with typed in (a `search?q=` link), taken once.
+    var quickOpenSeed: String?
+    /// The What's new sheet, from About Kore or the Help menu.
+    var showsWhatsNew = false
+    /// Help > Keyboard Shortcuts, and the palette's command.
+    var showsShortcuts = false
+    /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
+    var editingType: EditingType?
+    /// The tag being renamed across the vault, nil when that dialog is closed.
+    var renamingTag: RenamingTag?
+    /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
+    var dialog: KoreDialogItem?
+    /// Settings, a card over the window as in Tauri (⌘,).
+    var showsSettings = false {
+        didSet { if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") } }
+    }
+
+    /// Settings (the card over the window) on one page.
+    func openSettings(_ page: SettingsSheet.Page) {
+        UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
+        showsSettings = true
+    }
+    /// Daily zoomed out to its month.
+    var showsMonth = false {
+        didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
+    }
+    /// The row picked on a notes table, read in the rail's preview.
+    var previewPath: String?
+    /// The page whose rail is a conversation about it (AskSubject.key).
+    var askingOn: String?
+    /// The open page's text as typed, for the inspector (outline, words).
+    var liveText = ""
+    var livePath = ""
+    /// The open note's editor, so the rail's property edits go through it.
+    @ObservationIgnored weak var liveHandle: EditorHandle?
+    /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
+    @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
+    /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
+    var versionPreview: VersionPreview?
+    /// Incoming backlinks and On this day start folded each session; opened
+    /// once, they stay open across notes and days until Kore quits (Tauri #1007).
+    var backlinksOpen = false
+    var onThisDayOpen = false
+
+    /// The sidebar's and the rail's widths, dragged at their edges (Tauri's
+    /// sidebar-resize-handle: 200 to 800, the rail from 240; double-click resets).
+    var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
+        didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
+    }
+    var railWidth = UserDefaults.standard.object(forKey: "kore.mac.railWidth") as? CGFloat ?? MacTokens.railWidth {
+        didSet { UserDefaults.standard.set(railWidth, forKey: "kore.mac.railWidth") }
+    }
+
+    var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar")
+            if showsSidebar != oldValue { ActionSignpost.begin(showsSidebar ? "sidebarOpen" : "sidebarClose") }
+        }
+    }
+
+    /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
+    /// open tabs list in the sidebar and the tab bar goes, so pages use the
+    /// full height. With the sidebar collapsed the bar comes back.
+    static let sidebarTabsKey = "kore.mac.sidebarTabs"
+    var sidebarTabs = UserDefaults.standard.bool(forKey: MacSession.sidebarTabsKey) {
+        didSet { UserDefaults.standard.set(sidebarTabs, forKey: Self.sidebarTabsKey) }
+    }
+    var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
+
+    static let vaultKey = "kore.mac.vaultPath"
+
+    init() {
+        // Claude Code joins the models before the chat reads its saved choice.
+        HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host]
+        // Deletions go to Kore Cloud as Tauri sends them: only a mass deletion
+        // (100 notes, or 20 that are a quarter of the vault) waits for a yes
+        // (Mario 2026-12-15, "allineala a Tauri").
+        chat = ChatController()
+        defer { watchKoreApp(); MacSession.current = self }
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
+            open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
+        } else if let path = UserDefaults.standard.string(forKey: Self.vaultKey),
+                  FileManager.default.fileExists(atPath: path) {
+            open(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+        }
+    }
+
+    /// The app's one session, for the system's ways in (Spotlight, Services,
+    /// Quick Entry, App Intents) that arrive outside the SwiftUI tree.
+    @MainActor static weak var current: MacSession?
+
+    var vaultName: String { store?.vault.root.lastPathComponent ?? "Kore" }
+
+    // MARK: Vault
+
+    /// Other apps' writes into the open vault (App/VaultWatcher.swift).
+    @ObservationIgnored private var watcher: VaultWatcher?
+
+    func open(_ root: URL, remember: Bool = true) {
+        let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
+        self.store = store
+        tabs = [MacTab(route: .today)]
+        active = 0
+        if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
+        Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey)
+        cloud?.suspend()
+        let cloud = KoreCloudSync(store: store)
+        self.cloud = cloud
+        store.onLocalChange = { [weak cloud] paths in
+            cloud?.localChanged(paths)
+            GitBackup.shared.noteSaved()
+        }
+        watcher?.stop()
+        let watcher = VaultWatcher(store: store)
+        self.watcher = watcher
+        Task {
+            await store.load()
+            watcher.start()
+            await watcher.reconcile()
+            resumeCloud()
+            // Granola and Readwise, the shared runner; the Kore app writes
+            // them itself while it is open.
+            ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false {
+                ConnectorSync.shared.attach(store)
+                Routines.shared.attach(store)
+                GitBackup.shared.attach(store)
+            }
+        }
+    }
+
+    // MARK: Kore Cloud
+
+    static let koreAppID = "app.kore.desktop"
+
+    /// Syncs when this Mac is paired and the Kore app is not open; called on
+    /// launch, when the app comes forward, and when Kore opens or quits.
+    func resumeCloud() {
+        koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        guard let cloud, cloud.connected, ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false else { return }
+        if koreAppRunning { cloud.suspend() } else { cloud.resume() }
+    }
+
+    private var watchers: [NSObjectProtocol] = []
+
+    /// Follows the Kore app opening and quitting.
+    func watchKoreApp() {
+        guard watchers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            watchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == MacSession.koreAppID else { return }
+                MainActor.assumeIsolated { self?.resumeCloud() }
+            })
+        }
+    }
+
+    func chooseVault() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Open vault"
+        panel.message = "Pick the folder of Markdown notes to open. Obsidian vaults open as they are."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+        if KoreCloudSync.isOn, KoreCloudSync.isICloud(url.standardizedFileURL.path) {
+            let alert = NSAlert()
+            alert.messageText = "This folder is in iCloud Drive"
+            alert.informativeText = "Kore Cloud syncs a folder on this Mac only, never one in iCloud Drive. You can open it, but it won't sync with Kore Cloud."
+            alert.addButton(withTitle: "Choose another folder")
+            alert.addButton(withTitle: "Open without sync")
+            if alert.runModal() == .alertFirstButtonReturn { return chooseVault() }
+        }
+        open(url)
+    }
+
+    /// Settings > Vault > Search: the list read from the files again and
+    /// squared with the disk, then Spotlight told what moved. Notes are
+    /// never changed.
+    func rebuildIndex() async {
+        guard let store else { return }
+        await store.load()
+        await watcher?.reconcile(force: true)
+    }
+
+    func closeVault() {
+        watcher?.stop()
+        watcher = nil
+        cloud?.suspend()
+        cloud = nil
+        store = nil
+        UserDefaults.standard.removeObject(forKey: Self.vaultKey)
+    }
+
+    // MARK: Navigation
+
+    func go(_ next: MacRoute) {
+        guard next != route else { return }
+        ActionSignpost.begin(next.signpost)
+        tabs[active].visit(next)
+        if case .note(let path) = next { store?.recordOpen(path) }
+    }
+
+    var canGoBack: Bool { !tabs[active].back.isEmpty }
+    var canGoForward: Bool { !tabs[active].forward.isEmpty }
+
+    func goBack() { tabs[active].goBack() }
+    func goForward() { tabs[active].goForward() }
+
+    // MARK: Tabs
+
+    /// ⇧⌘T: a new tab on Today, after the one in front.
+    func newTab(_ route: MacRoute = .today) {
+        ActionSignpost.begin("tabNew")
+        tabs.insert(MacTab(route: route), at: active + 1)
+        active += 1
+    }
+
+    /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
+    func stepTab(_ by: Int) {
+        guard !tabs.isEmpty else { return }
+        active = (active + by + tabs.count) % tabs.count
+    }
+
+    func select(_ tab: MacTab.ID) {
+        if let i = tabs.firstIndex(where: { $0.id == tab }), i != active { ActionSignpost.begin("tabSwitch"); active = i }
+    }
+
+    /// ⌘W: the last tab never closes, it goes back to Today.
+    func close(_ tab: MacTab.ID) {
+        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
+        guard tabs.count > 1 else { tabs[0] = MacTab(route: .today); return }
+        tabs.remove(at: i)
+        if active >= tabs.count || i < active { active = max(0, active - 1) }
+    }
+
+    func closeActiveTab() { close(tabs[active].id) }
+
+    /// A tab dragged onto another in the sidebar's Tabs shelf takes its place;
+    /// the tab in front stays in front.
+    func moveTab(_ tab: MacTab.ID, to target: MacTab.ID) {
+        guard tab != target, let from = tabs.firstIndex(where: { $0.id == tab }),
+              let to = tabs.firstIndex(where: { $0.id == target }) else { return }
+        let front = tabs[active].id
+        tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        active = tabs.firstIndex(where: { $0.id == front }) ?? 0
+    }
+
+    /// Keeps one tab and closes the rest.
+    func closeOthers(_ tab: MacTab.ID) {
+        guard let kept = tabs.first(where: { $0.id == tab }) else { return }
+        tabs = [kept]
+        active = 0
+    }
+
+    /// The label a tab shows: Tauri's titles (Daily notes, All notes, the
+    /// note's title, the folder's name).
+    func title(of route: MacRoute) -> String {
+        switch route {
+        case .today: "Daily notes"
+        case .day(let day): day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        case .allNotes: "All notes"
+        case .tasks: "Tasks"
+        case .graph: "Graph"
+        case .chat: chat.current.title
+        case .note(let path): store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        case .folder(let folder): (folder as NSString).lastPathComponent
+        case .type(let key): store?.type(key)?.name ?? key
+        case .tag(let tag): "#\(tag)"
+        case .canvases: "Canvases"
+        case .canvas(let path): CanvasDocument.displayName(path)
+        case .memory: "Memory"
+        case .insights: "Insights"
+        case .activity: "Activity"
+        case .trash: "Recently deleted"
+        case .base(let path, _): BaseFile.displayName(path)
+        case .file(let path): (path as NSString).lastPathComponent
+        case .library(_, let path): Library.title(path)
+        }
+    }
+
+    /// Opens a `[[link]]` target: a note by title, path or alias; a date
+    /// opens that day; a name with no note makes one (Kore's create-on-click).
+    func openLink(_ target: String) {
+        guard let store else { return }
+        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
+        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        // `[[#Heading]]`: a line of the note in front.
+        if bare.isEmpty {
+            if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
+            return
+        }
+        if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
+        if openFile(bare) { return }
+        if let match = linkedNote(bare) {
+            go(.note(match.path))
+            if let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: match.path) }
+            return
+        }
+        if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+    }
+
+    /// A link's `#Heading` or `#^id`, for the note it opens: an editor
+    /// already showing that note goes there now, one still loading takes it
+    /// when it has (`takeLinkFragment`).
+    private func land(on fragment: String, in path: String) {
+        linkFragment = (path, fragment)
+        NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["fragment": fragment])
+    }
+
+    /// The fragment a link left for the note at `path`, taken once.
+    func takeLinkFragment(for path: String) -> String? {
+        guard let pending = linkFragment, pending.path == path else { return nil }
+        linkFragment = nil
+        return pending.fragment
+    }
+
+    /// The note a `[[link]]` names (title, path, file name or alias), if any.
+    func linkedNote(_ target: String) -> NoteSummary? {
+        guard let store else { return nil }
+        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
+        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        let folded = bare.lowercased()
+        return store.notes.first { note in
+            note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
+                || note.title.lowercased() == folded
+                || ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == folded
+                || note.aliases.contains { $0.lowercased() == folded }
+        }
+    }
+
+    /// A link to a file that is not a note: a canvas opens as a board, a PDF,
+    /// web page or picture as a page of its own, anything else in its own app.
+    /// False when the target is no such file.
+    func openFile(_ target: String) -> Bool {
+        guard let store else { return false }
+        // `[[Projects.base#Board]]` names a base's view.
+        let parts = target.split(separator: "#", maxSplits: 1).map(String.init)
+        let file = parts.first ?? target
+        let ext = (file as NSString).pathExtension.lowercased()
+        guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(file) else { return false }
+        let root = store.vault.root.standardizedFileURL.path
+        let path = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
+        switch VaultFile.Kind(extension: ext) {
+        case .canvas: go(.canvas(path))
+        case .base: go(.base(path, parts.count > 1 ? parts[1] : nil))
+        case .pdf, .web, .image: go(.file(path))
+        default: NSWorkspace.shared.open(url)
+        }
+        return true
+    }
+
+    /// A row of a notes list: a note opens as a note, a file as its page.
+    func openPath(_ path: String) {
+        if !openFile(path) { go(.note(path)) }
+    }
+
+    /// ⌥⌘← and ⌥⌘→ on a day page.
+    func stepDay(_ days: Int) {
+        let current: Date
+        switch route {
+        case .today: current = Date()
+        case .day(let d): current = d
+        default: return
+        }
+        let next = Calendar.current.date(byAdding: .day, value: days, to: current) ?? current
+        go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+    }
+
+    func newNote() {
+        guard let store, let note = store.newNote() else { return }
+        go(.note(note.path))
+    }
+
+    static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    // MARK: URLs (korenativemac://open?path=…, //today, //all, //tasks, and Kore's
+    // own grammar: //daily/<date>, //search?q=, //note/<target>, //append, //checkbox, //task?text=)
+
+    func handle(_ url: URL) {
+        if KoreLink.owns(url) { return open(KoreLink.parse(url)) }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch url.host {
+        case "today": go(.today)
+        case "all": go(.allNotes)
+        case "tasks": go(.tasks)
+        case "graph": go(.graph)
+        case "chat": go(.chat)
+        case "canvases": go(.canvases)
+        case "memory": go(.memory)
+        case "insights": go(.insights)
+        case "activity": go(.activity)
+        case "open":
+            if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
+        default: break
+        }
+    }
+
+    private func open(_ link: KoreLink?) {
+        switch link {
+        case .daily(let day): go(.day(day))
+        case .search(let query):
+            quickOpenSeed = query
+            showsQuickOpen = true
+        case .note(let target):
+            if let note = linkedNote(target) { go(.note(note.path)) }
+        case .capture(let line):
+            // The line lands at the end of today's daily, as a typed edit would.
+            guard let store else { return }
+            let path = store.daily.path(for: .now)
+            guard (try? store.vault.append(line, to: path)) != nil else { return }
+            store.noteChangedOnDisk(path)
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        case nil: break
+        }
+    }
+}
+
+/// One tab: the page it shows and the pages behind and ahead of it.
+struct MacTab: Identifiable, Equatable {
+    let id = UUID()
+    private(set) var route: MacRoute
+    private(set) var back: [MacRoute] = []
+    private(set) var forward: [MacRoute] = []
+
+    init(route: MacRoute) { self.route = route }
+
+    mutating func visit(_ next: MacRoute) {
+        back.append(route)
+        if back.count > 100 { back.removeFirst() }
+        forward = []
+        route = next
+    }
+
+    mutating func goBack() {
+        guard let previous = back.popLast() else { return }
+        forward.append(route)
+        route = previous
+    }
+
+    mutating func goForward() {
+        guard let next = forward.popLast() else { return }
+        back.append(route)
+        route = next
+    }
+}

@@ -14,7 +14,8 @@ const resolveExistingWikiTarget = vi.hoisted(() => vi.fn())
 const resolveOrCreateNoteWithTitle = vi.hoisted(() => vi.fn())
 const openAsset = vi.hoisted(() => vi.fn(async () => {}))
 const operationFail = vi.hoisted(() => vi.fn())
-const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail })))
+const operationWarn = vi.hoisted(() => vi.fn())
+const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail, warn: operationWarn })))
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   resolveWikiTarget,
@@ -70,6 +71,7 @@ beforeEach(() => {
   resolveOrCreateNoteWithTitle.mockReset()
   openAsset.mockClear()
   operationFail.mockReset()
+  operationWarn.mockReset()
   startOperation.mockClear()
   lastHandler = null
   navigate = null
@@ -348,6 +350,27 @@ describe('useWikiLinkNavigation', () => {
     )
     expect(currentRoute(view)).toContain('"today"')
     expect(resolveWikiTarget).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it('asks to try again, without failing, while the vault is read for the first time', async () => {
+    resolveOrCreateNoteWithTitle.mockResolvedValue({
+      kind: 'unavailable',
+      paths: [],
+      reason: 'indexing',
+    })
+    const view = await renderHost(7)
+
+    lastHandler?.({ target: 'Business ideas', openInSplit: false })
+
+    await vi.waitFor(() =>
+      expect(operationWarn).toHaveBeenCalledWith(
+        'Kore is still preparing your notes. Try “Business ideas” again in a moment.',
+      ),
+    )
+    expect(startOperation).toHaveBeenCalledWith('Opening link')
+    expect(operationFail).not.toHaveBeenCalled()
+    expect(currentRoute(view)).toContain('"today"')
     await view.unmount()
   })
 

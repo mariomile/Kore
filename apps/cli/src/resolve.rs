@@ -252,6 +252,7 @@ mod tests {
         std::fs::write(temp.path().join("Projects/.hidden/secret.md"), "secret").expect("write");
         std::fs::create_dir_all(temp.path().join("assets")).expect("mkdir");
         std::fs::write(temp.path().join("assets/caption.md"), "caption").expect("write");
+        std::fs::write(temp.path().join("assets/photo.png.kore.md"), "described").expect("write");
         let root = temp.path().canonicalize().expect("canonical root");
 
         assert_eq!(
@@ -263,7 +264,11 @@ mod tests {
             Some("Projects/plan.md")
         );
         assert_eq!(as_graph_path("Projects/.hidden/secret.md", &root), None);
-        assert_eq!(as_graph_path("assets/caption.md", &root), None);
+        assert_eq!(
+            as_graph_path("assets/caption.md", &root).as_deref(),
+            Some("assets/caption.md")
+        );
+        assert_eq!(as_graph_path("assets/photo.png.kore.md", &root), None);
     }
 
     #[test]

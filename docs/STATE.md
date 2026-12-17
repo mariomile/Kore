@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-17 — 0.229.1
+
+- Shipped #1037 corner tab drops pick the nearer outer edge (split panes follow-up).
+
 ## 2026-12-17 — 0.229.0
 
 - Shipped #1035 split panes as tabs with free tiling (Mac).

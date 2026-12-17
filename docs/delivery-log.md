@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.229.1 (2026-12-17): #1037 corner tab drops pick the nearer edge.
 - 0.229.0 (2026-12-17): #1035 split panes as tabs with free tiling.
 - 0.228.0 (2026-12-16): #1030 share sheet full content to any folder; #1029 case-insensitive privacy, Worker 0.9.3.
 - 0.227.0 (2026-12-16): #1026 Worker 0.9.2, fail-closed privacy on installed Workers.

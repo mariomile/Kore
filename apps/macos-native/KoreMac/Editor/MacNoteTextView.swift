@@ -13,6 +13,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 card.url = url
                 return card
             }
+            if let post = string.attribute(.macPost, at: 0, effectiveRange: nil) as? MacPostEmbed {
+                let fragment = MacPostFragment(textElement: textElement, range: textElement.elementRange)
+                fragment.embed = post
+                return fragment
+            }
             var folded = false
             string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { folded = true; stop.pointee = true }

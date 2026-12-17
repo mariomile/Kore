@@ -69,7 +69,7 @@ struct MainWindow: View {
         .blur(radius: session.showsSettings || session.dialog != nil ? 4 : 0)
         // The context panel's toggle: the window's top-right corner, as Tauri.
         .overlay(alignment: .topTrailing) {
-            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
+            StripButton(icon: "PanelLeft", mirrored: true, size: 14, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
                 .frame(height: MacTokens.titleBar)
                 .padding(.trailing, MacTokens.space2)
         }

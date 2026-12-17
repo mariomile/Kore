@@ -34,14 +34,20 @@ struct TabStrip: View {
         // with the rail closed the strip leaves it room.
         .padding(.trailing, session.railShown ? 0 : 36)
         // Collapsed, the strip starts past the traffic lights over the 44 pt rail (Tauri's pl-10).
-        .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width)
+        // Full screen hides the lights and the strip takes its edge back.
+        .padding(.leading, session.showsSidebar || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width)
     }
 }
 
-/// A round 28 pt icon button on the strip.
+/// Tauri's app-icon-button: a plain 28 pt icon, no fill until hovered
+/// (surface-hover), the same on the strip, the sidebar's top row and page
+/// headers. The panel toggles draw 14 pt, the rest 16.
 struct StripButton: View {
     let icon: String
     var mirrored = false
+    var size: CGFloat = 16
+    /// The history arrows rest in the muted ink (Tauri's text-text-muted).
+    var muted = false
     let help: String
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
@@ -49,12 +55,11 @@ struct StripButton: View {
 
     var body: some View {
         Button(action: action) {
-            KoreIcon(name: icon, size: 16)
+            KoreIcon(name: icon, size: size)
                 .scaleEffect(x: mirrored ? -1 : 1)
-                .foregroundStyle(enabled ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.6))
+                .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(hovering && enabled && !MacGlass.on ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-                .koreGlass(Circle())
+                .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
         .buttonStyle(KorePress())

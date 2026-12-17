@@ -148,7 +148,7 @@ page), filled in the next pass.
 | Collection embed, canvas, .base | Live embed in a note; canvas read-only; base page | ? | ½ embed ✓; canvas cards draw raw markdown | CollectionFenceTests; CanvasFileTests; BaseEngineTests |
 | Note ••• menu | Bottom sheet: About, tag, icon, cover, Move, Focus, Versions, Pin, Lock, Share, Delete | ? | ½ system menu; Share only in the list long-press, not in the open note | UI NotePageTests, NoteAboutTests |
 | Focus mode | "Focus x" pill, nothing dimmed, keyboard closed | ? | ½ dims other blocks, opens keyboard | no |
-| Properties panel | Collapsed pill row by default | ? | ½ always expanded (kept by Mario) | UI PropertiesFoldTests |
+| Properties panel | Collapsed pill row by default (iPhone); Mac: note-field-list, every value edited in place, "N empty" fold, Add a property | ✓ NoteProperties (glyphs, pills, note chips, calendar, wrap, fold, add to type) | ½ always expanded (kept by Mario) | UI PropertiesFoldTests; Mac CI real click on a tldr value, typed + Return reaches the file (property_edit ok) |
 | Link cards | Picture, description, domain, look buttons | ? | ½ compact in lists | LinkLooksTests; UI LinkLookTests, HoldLinkTests |
 | Search | Pull-to-search, operators, filters, semantic, error retry | ? | ✓ GlobalSearch, SearchQuery | SearchQueryTests; UI SearchTests (testOperators, testCouldntLoadOffersTryAgain) |
 | Tasks views and edit | Current/Overdue/Upcoming, projects, filters, edit sheet, archive | ? | ½ tabs Inbox, Today, Upcoming, Projects, All, Done differ in names and grouping; the rest ✓ | TaskViewTests; UI SearchTests.testTasks, testEmptyTasksOffersAddATask |

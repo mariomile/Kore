@@ -191,9 +191,11 @@ private struct PropertyRowView<Value: View>: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+        // Top-aligned: a value that wraps grows down while its name stays on
+        // the first line; one-line values centre in the same 28 pt row.
+        HStack(alignment: .top, spacing: MacTokens.space2) {
             label
-                .frame(width: 128, alignment: .leading)
+                .frame(width: 128, minHeight: 28, alignment: .leading)
             value()
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         }

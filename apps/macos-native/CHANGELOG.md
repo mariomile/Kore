@@ -5,6 +5,20 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.23 (2026-12-17)
+
+### New
+- A note's properties work as in Tauri and Notion: click any value to change it. Text wraps, dates open a calendar, select and status show coloured pills, links to notes show as note chips you can open, add or remove, and every field has its type's icon.
+- Empty fields fold behind "N empty", and "Add a property" asks a name and a type (on a typed note the field joins the type).
+- Sync matches Tauri: connect to Kore Cloud in one click when Kore already set it up on this Mac, or set it up from zero with a Cloudflare token. Add iPhone shows a QR code, other devices can be disconnected, and Settings shows Kore Cloud's space and the notes a paused deletion holds.
+- Pasted links and files get their cards in the vault, as Tauri files them, with the page's text when you want it (Settings, Writing).
+- Kore's built-in browser: links open inside Kore (Option-click opens them in your browser), with the search engine of your choice and a button to clip the page into today's note.
+- Your notes show at once on launch and sync starts on them right away.
+
+### Fixed
+- The sidebar's top and the right sidebar's toggle sit where Tauri has them.
+- No more red dot under the breadcrumb, and the caret never lands inside the hidden frontmatter.
+
 ## 0.2.22 (2026-12-17)
 
 ### New

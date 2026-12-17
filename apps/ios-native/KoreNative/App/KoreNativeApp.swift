@@ -243,7 +243,11 @@ struct KoreNativeApp: App {
                 .animation(.smooth, value: session.phase)
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
-                    await store.load()
+                    // Sync starts on the list the vault closed with: a pull
+                    // never waits for the check of every file behind it.
+                    await store.showStored()
+                    async let checked: Void = store.load()
+                    if !store.loaded { await checked }
                     otherTabsBuilt = true
                     store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                     cloud.resume()

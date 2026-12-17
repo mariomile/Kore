@@ -13,7 +13,7 @@ struct ShareView: View {
     @EnvironmentObject var state: ShareState
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $state.route) {
             Group {
                 switch state.status {
                 case .loading:
@@ -27,6 +27,13 @@ struct ShareView: View {
                 }
             }
             .background(KoreColor.app.ignoresSafeArea())
+            .navigationDestination(for: ShareRoute.self) { route in
+                switch route {
+                case .notes: NotePicker()
+                case .folders: FolderPage()
+                case let .folder(path): FolderLevel(path: path)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if state.status != .saved {
@@ -57,7 +64,7 @@ private struct ShareForm: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if state.files.isEmpty {
-                    LinkPreview(capture: state.capture, look: state.look, kind: state.kind)
+                    LinkPreview(capture: state.capture, look: state.shownLook, kind: state.kind)
                 } else {
                     FilesPreview(files: state.files, leftOut: state.filesLeftOut)
                 }
@@ -66,10 +73,17 @@ private struct ShareForm: View {
                 if state.hasDestination {
                     SectionLabel("Where")
                     WhereGroup()
+                    if case .new = state.destination, let kind = state.kind {
+                        Footnote(keepsHint(kind))
+                    }
                 }
                 if let kind = state.kind {
                     SectionLabel("How")
-                    LookPicker(kind: kind, selection: $state.look)
+                    LookPicker(
+                        kind: kind,
+                        looks: state.looks,
+                        selection: Binding(get: { state.shownLook }, set: { state.look = $0 })
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -90,7 +104,15 @@ private struct ShareForm: View {
         switch state.destination {
         case .daily: return "Save to Today"
         case let .note(_, title): return "Save to \(title)"
-        case let .new(title, _): return title.isEmpty ? "Save as new note" : "Save as \u{201C}\(title)\u{201D}"
+        case let .new(_, folder): return "Save to \(folder.isEmpty ? "Vault" : ShareTargets.folderName(folder))"
+        }
+    }
+
+    private func keepsHint(_ kind: ShareContentKind) -> String {
+        switch kind {
+        case .video: return "The full transcript goes in the note, with link, author and date as properties."
+        case .page: return "The full text goes in the note, with link, author and date as properties."
+        case .post: return "The post goes in the note, with link, author and date as properties."
         }
     }
 }
@@ -374,9 +396,7 @@ private struct WhereGroup: View {
             } label: {
                 ChoiceRow(icon: "calendar", title: "Today", detail: todayDetail, selected: state.destination == .daily)
             }
-            NavigationLink {
-                NotePicker()
-            } label: {
+            NavigationLink(value: ShareRoute.notes) {
                 ChoiceRow(
                     icon: "doc.text",
                     title: noteTitle ?? "A note\u{2026}",
@@ -385,12 +405,10 @@ private struct WhereGroup: View {
                     disclosure: noteTitle == nil
                 )
             }
-            NavigationLink {
-                NewNoteForm()
-            } label: {
+            NavigationLink(value: ShareRoute.folders) {
                 ChoiceRow(
-                    icon: "plus",
-                    title: "New note",
+                    icon: "folder",
+                    title: newTitle,
                     detail: newDetail,
                     selected: isNew,
                     disclosure: !isNew
@@ -426,20 +444,30 @@ private struct WhereGroup: View {
         return false
     }
 
-    private var newDetail: String {
+    private var newTitle: String {
         if case let .new(_, folder) = state.destination {
-            return folder.isEmpty ? "In the vault\u{2019}s top folder" : "In \(folder)"
+            return ShareTargets.breadcrumb(folder)
         }
-        return state.files.isEmpty ? "Named after the page, in a folder" : "Named after the file, in a folder"
+        return "A folder\u{2026}"
+    }
+
+    private var newDetail: String {
+        if isNew {
+            return state.newNoteKeeps
+        }
+        return "A new note in any folder"
     }
 }
 
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     let icon: String
     let title: String
     let detail: String
     let selected: Bool
     var disclosure = false
+    /// Room kept at the row's end for a control drawn over it (a folder's
+    /// "open" button), so the checkmark sits before it.
+    var trailingInset: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 12) {
@@ -473,7 +501,8 @@ private struct ChoiceRow: View {
                     .foregroundColor(KoreColor.muted)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, 12 + trailingInset)
         .frame(minHeight: 54)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -485,7 +514,7 @@ private struct ChoiceRow: View {
     }
 }
 
-private struct NotePicker: View {
+struct NotePicker: View {
     @EnvironmentObject var state: ShareState
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -546,113 +575,16 @@ private struct NotePicker: View {
     }
 }
 
-private struct NewNoteForm: View {
-    @EnvironmentObject var state: ShareState
-    @Environment(\.dismiss) private var dismiss
-    @FocusState private var titleFocused: Bool
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                TextField("Title", text: titleBinding)
-                    .font(.title3.weight(.semibold))
-                    .focused($titleFocused)
-                    .submitLabel(.done)
-                    .onSubmit { dismiss() }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 54)
-                    .background(KoreColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                SectionLabel("Folder")
-                VStack(spacing: 0) {
-                    ForEach(folders, id: \.self) { folder in
-                        Button {
-                            setFolder(folder)
-                        } label: {
-                            ChoiceRow(
-                                icon: "folder",
-                                title: folder.isEmpty ? "Vault top folder" : folder,
-                                detail: detail(for: folder),
-                                selected: currentFolder == folder
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(4)
-                .background(KoreColor.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                Text("Today gets a link to the new note.")
-                    .font(.footnote)
-                    .foregroundColor(KoreColor.muted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
-        }
-        .background(KoreColor.app.ignoresSafeArea())
-        .navigationTitle("New note")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }.font(.body.weight(.semibold))
-            }
-        }
-        .onAppear {
-            if case .new = state.destination {} else { state.chooseNewNote() }
-        }
-    }
-
-    /// The vault's default folder and the last one used first, then the most populated.
-    private var folders: [String] {
-        var ordered: [String] = []
-        for folder in [currentFolder, state.targets.newNoteFolder] + state.targets.folders.map(\.path) + [""]
-        where !ordered.contains(folder) {
-            ordered.append(folder)
-        }
-        return Array(ordered.prefix(40))
-    }
-
-    private var currentFolder: String {
-        if case let .new(_, folder) = state.destination { return folder }
-        return state.targets.newNoteFolder
-    }
-
-    private var titleBinding: Binding<String> {
-        Binding(
-            get: {
-                if case let .new(title, _) = state.destination { return title }
-                return state.pageTitle
-            },
-            set: { state.destination = .new(title: $0, folder: currentFolder) }
-        )
-    }
-
-    private func setFolder(_ folder: String) {
-        if case let .new(title, _) = state.destination {
-            state.destination = .new(title: title, folder: folder)
-        }
-    }
-
-    private func detail(for folder: String) -> String {
-        guard let count = state.targets.folders.first(where: { $0.path == folder })?.count else {
-            return folder == state.targets.newNoteFolder ? "Where Kore puts new notes" : "Folder"
-        }
-        return count == 1 ? "1 note" : "\(count) notes"
-    }
-}
-
 // MARK: - how
 
 private struct LookPicker: View {
     let kind: ShareContentKind
+    let looks: [ShareLook]
     @Binding var selection: ShareLook
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(kind.looks, id: \.self) { look in
+            ForEach(looks, id: \.self) { look in
                 Button {
                     selection = look
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -766,7 +698,7 @@ private struct LookGlyph: View {
 
 // MARK: - chrome
 
-private struct SectionLabel: View {
+struct SectionLabel: View {
     let title: String
 
     init(_ title: String) {
@@ -806,7 +738,7 @@ private struct SaveButton: View {
     }
 }
 
-private struct PressScale: ButtonStyle {
+struct PressScale: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.98 : 1)

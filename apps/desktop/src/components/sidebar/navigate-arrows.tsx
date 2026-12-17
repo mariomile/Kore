@@ -1,6 +1,7 @@
-import type { ReactElement } from 'react'
+import type { ComponentType, ReactElement } from 'react'
 import { ChevronLeft, ChevronRight } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
+import { HistoryMenu } from '@/components/sidebar/history-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keybindingFor } from '@/lib/commands/app-commands'
 import { useRouter } from '@/routing/router'
@@ -15,7 +16,7 @@ const BUTTON_CLASS =
 /**
  * The sidebar's back/forward history arrows (the original app's
  * `NavigateArrows`): ghost chevron buttons over the router's history stack,
- * disabled at either end of it.
+ * disabled at either end of it. A right-click lists the pages that way.
  */
 export function NavigateArrows(): ReactElement {
   const { back, forward, canBack, canForward } = useRouter()
@@ -26,48 +27,67 @@ export function NavigateArrows(): ReactElement {
     // window drag; window-drag-control keeps them above it without outranking
     // same-z overlays mounted later, such as the command palette.
     <div className="window-drag-control flex items-center">
-      <Tooltip>
-        {/* Span wrapper keeps pointer events alive when the button is disabled,
-            so the tooltip still opens at the start of the history stack. */}
-        <TooltipTrigger
-          render={
-            <span>
-              <button
-                type="button"
-                aria-label="Go back"
-                disabled={!canBack}
-                onClick={back}
-                className={BUTTON_CLASS}
-              >
-                <ChevronLeft aria-hidden className="size-4" />
-              </button>
-            </span>
-          }
-        />
-        <TooltipContent>
-          Go back {BACK_BINDING && <ShortcutKeys binding={BACK_BINDING} />}
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <span>
-              <button
-                type="button"
-                aria-label="Go forward"
-                disabled={!canForward}
-                onClick={forward}
-                className={BUTTON_CLASS}
-              >
-                <ChevronRight aria-hidden className="size-4" />
-              </button>
-            </span>
-          }
-        />
-        <TooltipContent>
-          Go forward {FORWARD_BINDING && <ShortcutKeys binding={FORWARD_BINDING} />}
-        </TooltipContent>
-      </Tooltip>
+      <Arrow
+        direction="back"
+        label="Go back"
+        icon={ChevronLeft}
+        binding={BACK_BINDING}
+        disabled={!canBack}
+        onClick={back}
+      />
+      <Arrow
+        direction="forward"
+        label="Go forward"
+        icon={ChevronRight}
+        binding={FORWARD_BINDING}
+        disabled={!canForward}
+        onClick={forward}
+      />
     </div>
+  )
+}
+
+function Arrow({
+  direction,
+  label,
+  icon: Icon,
+  binding,
+  disabled,
+  onClick,
+}: {
+  direction: 'back' | 'forward'
+  label: string
+  icon: ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+  binding: ReturnType<typeof keybindingFor>
+  disabled: boolean
+  onClick: () => void
+}): ReactElement {
+  return (
+    <HistoryMenu direction={direction}>
+      <span className="flex">
+        <Tooltip>
+          {/* Span wrapper keeps pointer events alive when the button is disabled,
+              so the tooltip still opens at the start of the history stack. */}
+          <TooltipTrigger
+            render={
+              <span>
+                <button
+                  type="button"
+                  aria-label={label}
+                  disabled={disabled}
+                  onClick={onClick}
+                  className={BUTTON_CLASS}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </button>
+              </span>
+            }
+          />
+          <TooltipContent>
+            {label} {binding && <ShortcutKeys binding={binding} />}
+          </TooltipContent>
+        </Tooltip>
+      </span>
+    </HistoryMenu>
   )
 }

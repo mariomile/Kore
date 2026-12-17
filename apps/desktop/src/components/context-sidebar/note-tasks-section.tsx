@@ -63,10 +63,7 @@ export function NoteTasksSection({ path }: NoteTasksSectionProps): ReactElement 
     <SidebarSection storageKey="note-tasks" title="Tasks">
       <ul className="space-y-1">
         {tasks.map((task) => (
-          <li
-            key={`${task.notePath} ${task.markerOffset}`}
-            className="flex items-start gap-2 px-1.5"
-          >
+          <li key={`${task.notePath} ${task.markerOffset}`} className="flex items-start gap-2 px-3">
             <button
               type="button"
               aria-label={`Complete task: ${task.text}`}

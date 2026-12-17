@@ -49,8 +49,10 @@ describe('applyIndexChanges', () => {
         { path: 'notes/good.md', kind: 'upsert' },
       ],
       3,
-      (_error, change) => {
-        failures.push({ change })
+      {
+        onError: (_error, change) => {
+          failures.push({ change })
+        },
       },
     )
 
@@ -268,7 +270,7 @@ describe('subscribeIndexChanges', () => {
     const pass = new Promise<void>((resolve) => {
       endPass = resolve
     })
-    await subscribeIndexChanges(1, undefined, undefined, undefined, pass)
+    await subscribeIndexChanges(1, { heldUntil: pass })
     const placeholder = 'notes/01m7r5y5hah6wv8yw1863caw71.md'
     emitChanges([{ path: placeholder, kind: 'upsert', modifiedMs: 1 }])
     emitChanges([
@@ -297,7 +299,7 @@ describe('subscribeIndexChanges', () => {
     const pass = new Promise<void>((_resolve, reject) => {
       failPass = reject
     })
-    await subscribeIndexChanges(1, undefined, undefined, undefined, pass)
+    await subscribeIndexChanges(1, { heldUntil: pass })
     emitChanges([{ path: 'notes/x.md', kind: 'upsert' }])
     failPass(new Error('pass failed'))
     await vi.waitFor(() => expect(applied).toEqual(['notes/x.md']))
@@ -324,7 +326,7 @@ describe('subscribeIndexChanges', () => {
       return command === 'note_read' ? '# content' : null
     })
 
-    await subscribeIndexChanges(1, undefined, undefined, () => canApply)
+    await subscribeIndexChanges(1, { canApply: () => canApply })
     emitChanges([{ path: 'notes/started-visible.md', kind: 'upsert' }])
     emitChanges([{ path: 'notes/queued.md', kind: 'upsert' }])
     await vi.waitFor(() => expect(order).toContain('read:notes/started-visible.md'))
@@ -358,8 +360,10 @@ describe('subscribeIndexChanges', () => {
       return null
     })
 
-    await subscribeIndexChanges(1, (changes) => {
-      order.push(`applied:${changes.map((change) => change.path).join(',')}`)
+    await subscribeIndexChanges(1, {
+      onApplied: (changes) => {
+        order.push(`applied:${changes.map((change) => change.path).join(',')}`)
+      },
     })
     // A recordings-only batch never reaches the queue or onApplied; a mixed
     // batch applies (and reports) only its notes.
@@ -559,9 +563,10 @@ describe('applyIndexChanges move healing (Plan 17)', () => {
         { path: NEW, kind: 'upsert' },
       ],
       7,
-      undefined,
-      (from, to) => {
-        moves.push([from, to])
+      {
+        onMoved: (from, to) => {
+          moves.push([from, to])
+        },
       },
     )
 

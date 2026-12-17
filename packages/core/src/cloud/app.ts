@@ -83,6 +83,40 @@ export function sameVaultRoot(a: string, b: string): boolean {
   return vaultRootKey(a) === vaultRootKey(b)
 }
 
+/**
+ * Whether a vault root lives in iCloud Drive: the app's container and the
+ * user-visible iCloud Drive folder both sit under `…/Library/Mobile
+ * Documents/` on macOS and iOS.
+ */
+export function isICloudRoot(root: string): boolean {
+  return root.includes('/Mobile Documents/')
+}
+
+/**
+ * Whether Kore Cloud may sync a phone's vault at `root`. On an iPhone it
+ * keeps its vault on the iPhone, never in iCloud Drive (Mario, 2026-12-13):
+ * iOS takes notes it thinks you won't open off the phone, a sync that finds
+ * a note missing takes it for a deletion, and two syncs writing one folder
+ * fight over it. Between 9 and 11 December that took 486 notes out of a
+ * vault. Kore Cloud already carries every note to every device.
+ */
+export function koreCloudCanSyncPhoneVault(root: string): boolean {
+  return !isICloudRoot(root)
+}
+
+/**
+ * Point this device's Kore Cloud at `vaultRoot` (the phone's own vault when
+ * it leaves iCloud Drive). The next start syncs it from scratch: its sync
+ * state is kept per vault, so nothing remembered about the old folder can
+ * read as a deletion in the new one.
+ */
+export async function moveKoreCloudToVault(vaultRoot: string): Promise<void> {
+  const access = await loadKoreCloudAccess()
+  if (access !== null) {
+    await moveStoredVaultRoot(access.role, vaultRoot)
+  }
+}
+
 /** The Kore Cloud this app turned on, or null. */
 export async function loadKoreCloud(): Promise<StoredKoreCloud | null> {
   return await getJsonSecret(KORE_CLOUD_SECRET, storedSchema)

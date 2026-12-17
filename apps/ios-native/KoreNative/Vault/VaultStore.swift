@@ -235,8 +235,13 @@ final class VaultStore {
 
     func loadCompletedTasks() async {
         let vault = self.vault
-        let done = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
-        if done != completedTasks { completedTasks = done }
+        let listed = completedTasks
+        // Compared off the main thread; an equal list is not written again.
+        let done = await Task.detached(priority: .userInitiated) { () -> [TaskItem]? in
+            let found = vault.completedTasks()
+            return found == listed ? nil : found
+        }.value
+        if let done { completedTasks = done }
     }
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.

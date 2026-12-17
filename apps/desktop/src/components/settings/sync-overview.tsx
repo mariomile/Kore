@@ -17,6 +17,7 @@ import {
   CloudOff,
   GithubMark,
   Monitor,
+  MoreHorizontal,
   Phone,
   Plus,
   Refresh,
@@ -30,9 +31,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { formatAgo } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
 import { CopyButton } from './copy-button'
+import { PausedDeletionList } from './paused-deletion-list'
 import { BrandMark } from './provider-brands'
 
 /**
@@ -99,10 +107,13 @@ export function SyncStatusHero({
   primary,
   status,
   onConfirmDeletions,
+  onMoveToPhoneVault,
 }: {
   primary: SyncPrimary
   status: SyncOverviewStatus | null
   onConfirmDeletions: () => void
+  /** Only where a phone can move its notes out of iCloud Drive (see `needsPhoneVault`). */
+  onMoveToPhoneVault?: () => void
 }): ReactElement {
   // Read once per mount: "2 minutes ago" needs no ticking clock here.
   const [now] = useState(Date.now)
@@ -131,11 +142,22 @@ export function SyncStatusHero({
           {statusDetail(primary, status, now)}
         </span>
         {status?.pausedDeletion !== undefined ? (
-          <div className="mt-2">
-            <Button size="sm" variant="destructive" onClick={onConfirmDeletions}>
+          <div className="mt-2 flex flex-col gap-2.5">
+            <PausedDeletionList paths={status.pausedDeletion.paths} />
+            <Button
+              size="sm"
+              variant="destructive"
+              className="self-start"
+              onClick={onConfirmDeletions}
+            >
               Delete them anyway
             </Button>
           </div>
+        ) : null}
+        {status?.needsPhoneVault === true && onMoveToPhoneVault !== undefined ? (
+          <Button size="sm" className="mt-2 self-start" onClick={onMoveToPhoneVault}>
+            Move notes to this iPhone
+          </Button>
         ) : null}
       </div>
     </div>
@@ -222,19 +244,25 @@ export function SyncMethodTiles({
   )
 }
 
-/** Every device that syncs, each with its icon; with `onAdd`, an Add iPhone row. */
+/**
+ * Every device that syncs, each with its icon; with `onAdd`, an Add iPhone
+ * row; with `onRemove`, a menu on every other device to disconnect it.
+ */
 export function SyncDeviceList({
   devices,
   onAdd,
+  onRemove,
 }: {
   devices: readonly SyncDevice[]
   onAdd?: () => void
+  onRemove?: (device: SyncDevice & { id: string }) => void
 }): ReactElement {
   const [now] = useState(Date.now)
   return (
     <div className="flex flex-col gap-1">
       {devices.map((device) => {
         const DeviceIcon = device.kind === 'mac' ? Monitor : Phone
+        const { id } = device
         return (
           <div key={device.id ?? 'this-mac'} className="flex min-h-11 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-active text-text-secondary">
@@ -244,6 +272,9 @@ export function SyncDeviceList({
             <span className="shrink-0 text-xs text-text-muted">
               {device.isThisDevice ? 'This device' : `Seen ${formatAgo(device.lastSeenAt, now)}`}
             </span>
+            {onRemove !== undefined && id !== null && !device.isThisDevice ? (
+              <DeviceMenu name={device.name} onRemove={() => onRemove({ ...device, id })} />
+            ) : null}
           </div>
         )
       })}
@@ -260,6 +291,31 @@ export function SyncDeviceList({
         </button>
       ) : null}
     </div>
+  )
+}
+
+/** A device's menu, holding the one thing to do with it: disconnect it. */
+function DeviceMenu({ name, onRemove }: { name: string; onRemove: () => void }): ReactElement {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="rounded-full"
+            aria-label={`${name} options`}
+          >
+            <MoreHorizontal aria-hidden />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" sideOffset={4} className="w-36">
+        <DropdownMenuItem variant="destructive" onClick={onRemove}>
+          Disconnect
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

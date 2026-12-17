@@ -334,6 +334,7 @@ export {
   appendEvent,
   buildHistory,
   isToolPending,
+  isFoldableToolPart,
   conversationContextNotes,
   NO_REPLY_NOTICE,
   settleNoteEdit,

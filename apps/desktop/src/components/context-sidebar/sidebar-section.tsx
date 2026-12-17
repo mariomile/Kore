@@ -49,6 +49,8 @@ interface SidebarSectionProps {
   /** Session-storage key suffix persisting this section's open state. */
   storageKey: string
   title: string
+  /** Whether the section starts open in a session that never toggled it. */
+  defaultOpen?: boolean
   /** Commands of this section's own, listed first in the header menu. */
   menuItems?: readonly SidebarSectionMenuItem[]
   children: ReactNode
@@ -56,8 +58,9 @@ interface SidebarSectionProps {
 
 const STORAGE_PREFIX = 'kore.context-sidebar.'
 
-function readOpenState(storageKey: string): boolean {
-  return window.sessionStorage.getItem(STORAGE_PREFIX + storageKey) !== 'closed'
+function readOpenState(storageKey: string, defaultOpen: boolean): boolean {
+  const stored = window.sessionStorage.getItem(STORAGE_PREFIX + storageKey)
+  return stored === null ? defaultOpen : stored !== 'closed'
 }
 
 const headerControlClass =
@@ -66,9 +69,14 @@ const headerControlClass =
 /**
  * One collapsible sidebar section (the old app's `SidebarItem` shape): a
  * quiet sentence-case header whose disclosure chevron sits on the right and —
- * while the section is open — only appears on hover. Open by default,
- * open/closed state persisted per section for the session so a collapsed
- * section stays collapsed while navigating between days and notes.
+ * while the section is open — only appears on hover. Open by default (unless
+ * `defaultOpen` says otherwise), open/closed state persisted per section for
+ * the session so a collapsed section stays collapsed while navigating
+ * between days and notes.
+ *
+ * Two edges hold the rail together: the label sits on the rail header's
+ * edge (`px-4`), and every row inside the card insets its content by `px-3`,
+ * so text and icons line up from one section to the next.
  *
  * Inside the Details panel the header is also the drag handle (a click still
  * toggles: the drag starts only once the pointer travels), and a "…" menu on
@@ -78,10 +86,11 @@ const headerControlClass =
 export function SidebarSection({
   storageKey,
   title,
+  defaultOpen = true,
   menuItems = [],
   children,
 }: SidebarSectionProps): ReactElement {
-  const [open, setOpen] = useState(() => readOpenState(storageKey))
+  const [open, setOpen] = useState(() => readOpenState(storageKey, defaultOpen))
   const [menuOpen, setMenuOpen] = useState(false)
   const arrangement = use(DetailsSectionArrangementContext)
 
@@ -95,7 +104,7 @@ export function SidebarSection({
   const hasMenu = arrangement !== null || menuItems.length > 0
   return (
     <section aria-label={title} className="space-y-2">
-      <div className="group flex items-center gap-1 px-3.5">
+      <div className="group flex items-center gap-1 px-4">
         <button
           type="button"
           ref={arrangement?.handle.ref}

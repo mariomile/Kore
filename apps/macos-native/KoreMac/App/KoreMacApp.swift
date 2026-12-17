@@ -1,0 +1,154 @@
+import AppKit
+import CoreText
+import SwiftUI
+
+/// Kore Native for Mac. One window per vault, a sidebar, the page in tabs,
+/// and the context rail, as the Tauri Mac app lays them out; the menu bar carries
+/// every command with the Tauri shortcuts.
+@main
+struct KoreMacApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var session = MacSession()
+
+    var body: some Scene {
+        WindowGroup("Kore", id: "main") {
+            RootView()
+                .environment(session)
+                .frame(minWidth: 760, minHeight: 480)
+                .onOpenURL { session.handle($0) }
+        }
+        .windowStyle(.hiddenTitleBar)
+        // The sunken ground drags the window, as Tauri's drag regions do.
+        .windowBackgroundDragBehavior(.enabled)
+        .defaultSize(width: 1280, height: 820)
+        .commands { KoreCommands(session: session) }
+
+        // A note in a window of its own (note-action-commands' open in new window).
+        WindowGroup("Note", id: "note", for: String.self) { $path in
+            NoteWindow(path: path ?? "").environment(session)
+        }
+        .defaultSize(width: 760, height: 820)
+
+        // Kore in the menu bar: Quick Entry and today's note from anywhere.
+        MenuBarExtra {
+            Button("Quick Entry") { QuickEntry.shared.show() }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
+            Button("New Note") { session.newNote(); NSApp.activate() }
+            Button("Today") { session.go(.today); NSApp.activate() }
+            Divider()
+            Button("Open Kore Native") { NSApp.activate() }
+        } label: {
+            Image("NotePlus-s").renderingMode(.template)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Fonts.register()
+        MacAppearance.migrateDateKeys()
+        MacAppearance.applyTheme()
+        MacReminders.install()
+        _ = McpServers.shared
+    }
+
+    private let services = KoreServices()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = Updates.shared
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
+        QuickEntry.shared.registerHotKey()
+        SwipeNavigation.install()
+    }
+
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        SpotlightOpen.handle(userActivity)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// The Inter cuts ship in the bundle's Fonts folder (the iPhone's own files).
+enum Fonts {
+    static func register() {
+        guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Fonts"),
+              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        for file in files where file.pathExtension == "ttf" {
+            CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
+        }
+    }
+}
+
+/// What the window shows: the vault, or the first-run chooser.
+struct RootView: View {
+    @Environment(MacSession.self) private var session
+    /// Bumped when the accent, note size or width changes, so every page
+    /// draws again with it.
+    @State private var look = 0
+
+    var body: some View {
+        Group {
+            if let store = session.store {
+                MainWindow()
+                    .environment(store)
+                    .id("\(store.vaultID)#\(look)")
+                    // Settings sits outside the tree a look change rebuilds:
+                    // changing a setting redraws its page in place, never
+                    // makes the card appear again (Mario 2026-12-15, "bounce").
+                    .overlay {
+                        if session.showsSettings {
+                            SettingsSheet(look: look)
+                                .environment(store)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(MacTokens.smooth, value: session.showsSettings)
+            } else {
+                VaultChooser()
+            }
+        }
+        .background(MacTokens.surface)
+        .task { await session.snapshotIfAsked() }
+        .task { await Bench.runIfAsked(session) }
+        .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }
+    }
+}
+
+
+/// Due-task reminders on the Mac: the shared scheduler, off until Settings
+/// > Writing > Tasks turns it on (Tauri's `taskReminders`, false by default).
+enum MacReminders {
+    /// Kore's own setting name, the one the shared DatePrefs reads.
+    static let key = DatePrefs.taskRemindersKey
+
+    static func install() {
+        let d = UserDefaults.standard
+        if d.object(forKey: "kore.mac.taskReminders") != nil {
+            if d.object(forKey: key) == nil { d.set(d.bool(forKey: "kore.mac.taskReminders"), forKey: key) }
+            d.removeObject(forKey: "kore.mac.taskReminders")
+        }
+        TaskReminders.install()
+        TaskReminders.dailySummary = true
+    }
+}
+
+/// A note on its own: the editor, nothing around it. Links still open in
+/// the main window, where the vault's pages are.
+struct NoteWindow: View {
+    let path: String
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        if let store = session.store, !path.isEmpty {
+            NotePage(path: path)
+                .environment(store)
+                .frame(minWidth: 480, minHeight: 360)
+                .background(MacTokens.surface)
+                .navigationTitle(store.note(at: path)?.displayTitle ?? (path as NSString).lastPathComponent)
+        } else {
+            EmptyState(icon: "Note", title: "No note", detail: "Open a vault first.")
+        }
+    }
+}

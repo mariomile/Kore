@@ -101,6 +101,46 @@ final class ShareChoicesTests: XCTestCase {
             .new(title: "Page", folder: "Input"))
     }
 
+    func testFolderTreeListsOneLevelAtATimeWithSetAsideFoldersLast() {
+        let targets = ShareTargets(
+            version: 1,
+            notes: [],
+            folders: [
+                .init(path: "Input", count: 5),
+                .init(path: "Input/Videos", count: 3),
+                .init(path: "Input/Videos/2026", count: 1),
+                .init(path: "Input/Clippings", count: 2),
+                .init(path: "_system", count: 9),
+                .init(path: "Active", count: 4),
+                .init(path: "Archive", count: 7),
+            ],
+            newNoteFolder: "inbox")
+        XCTAssertEqual(targets.subfolders(of: "").map(\.path), ["Active", "Input", "_system", "Archive"])
+        XCTAssertEqual(targets.subfolders(of: "Input").map(\.path), ["Input/Clippings", "Input/Videos"])
+        XCTAssertEqual(targets.subfolderCount(of: "Input"), 2)
+        XCTAssertEqual(targets.noteCount(in: "Input/Videos"), 3)
+        XCTAssertEqual(ShareTargets.breadcrumb("Input/Videos"), "Input \u{203A} Videos")
+        XCTAssertEqual(ShareTargets.breadcrumb(""), "Vault")
+        XCTAssertEqual(targets.searchFolders("vid").map(\.path), ["Input/Videos", "Input/Videos/2026"])
+        XCTAssertEqual(targets.searchFolders("input 2026").map(\.path), ["Input/Videos/2026"])
+        XCTAssertEqual(targets.searchFolders("").map(\.path), [])
+    }
+
+    func testRecentFoldersPutTheLastUsedFirstAndDropFoldersThatAreGone() throws {
+        let suite = "share-recent-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = SharePreferences(defaults: defaults)
+        let targets = ShareTargets(
+            version: 1, notes: [],
+            folders: [.init(path: "Input/Videos", count: 1), .init(path: "inbox", count: 1)],
+            newNoteFolder: "inbox")
+        XCTAssertEqual(preferences.recentFolders(targets: targets), ["inbox"])
+        preferences.remember(destination: .new(title: "A", folder: "Gone"))
+        preferences.remember(destination: .new(title: "B", folder: "Input/Videos"))
+        XCTAssertEqual(preferences.recentFolders(targets: targets), ["Input/Videos", "inbox"])
+    }
+
     private func encode(_ destination: ShareDestination) throws -> [String: String] {
         let data = try JSONEncoder().encode(destination)
         return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: String])

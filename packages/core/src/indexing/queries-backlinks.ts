@@ -1,7 +1,11 @@
 import type { Database } from '@kore/db'
 import { sql, type Selectable } from 'kysely'
 import { readNote } from '../graph/commands'
-import { blockContextLinesAt, prepareBlockContext, type BlockContextSource } from './block-context'
+import {
+  blockContextLinesAt,
+  prepareBlockContextPaced,
+  type BlockContextSource,
+} from './block-context'
 import { db } from './db'
 import { extractSnippetTasks, type SnippetTask } from './snippet-tasks'
 import type { BacklinkSort } from '../settings/schema-collections'
@@ -91,20 +95,20 @@ const PREPARED_SOURCE_LIMIT = 32
 const preparedSources = new Map<string, { content: string; source: BlockContextSource }>()
 
 /**
- * {@link prepareBlockContext}, reusing the last parse of `path` while its
+ * {@link prepareBlockContextPaced}, reusing the last parse of `path` while its
  * content is unchanged. Every autosave refetches the backlinks of every open
  * note, and each refetch reads all their sources again: without this, one
  * keystroke burst re-parsed every unchanged source note, a long one costing
  * hundreds of milliseconds on the main thread. Keyed by content, so an edit,
  * an external change or a graph switch can never serve a stale tree.
  */
-function preparedSource(path: string, content: string): BlockContextSource {
+async function preparedSource(path: string, content: string): Promise<BlockContextSource> {
   const cached = preparedSources.get(path)
-  preparedSources.delete(path)
   const source =
     cached !== undefined && cached.content === content
       ? cached.source
-      : prepareBlockContext(content)
+      : await prepareBlockContextPaced(content)
+  preparedSources.delete(path)
   preparedSources.set(path, { content, source })
   const oldest = preparedSources.keys().next().value
   if (preparedSources.size > PREPARED_SOURCE_LIMIT && oldest !== undefined) {
@@ -269,7 +273,7 @@ export async function getBacklinksWithContext(
   await Promise.all(
     pageSources.map(async ({ sourcePath }) => {
       try {
-        sources.set(sourcePath, preparedSource(sourcePath, await readNote(sourcePath)))
+        sources.set(sourcePath, await preparedSource(sourcePath, await readNote(sourcePath)))
       } catch {
         sources.set(sourcePath, null)
       }

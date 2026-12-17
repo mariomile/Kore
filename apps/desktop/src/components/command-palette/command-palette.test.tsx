@@ -1,9 +1,10 @@
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, type ReactNode } from 'react'
 import type { CommandContext } from '@/lib/commands/types'
+import { setIndexProgress } from '@/lib/index-progress'
 import { formatBinding, isApplePlatform } from '@/lib/keybindings'
 import type { NoteRoute } from '@/routing/route'
 import { RouterProvider, useRouter } from '@/routing/router'
@@ -79,6 +80,10 @@ beforeEach(() => {
   savedSearchesState.updates = []
   readNote.mockReset().mockResolvedValue('')
   openRouteInNewWindow.mockReset().mockResolvedValue(true)
+})
+
+afterEach(() => {
+  setIndexProgress(null)
 })
 
 function OpenOnMount({ query }: { query: string }) {
@@ -173,6 +178,17 @@ describe('CommandPalette', () => {
     expect(view.getByText('No results').query()).toBeNull() // body hits still in flight
     release([])
     await expect.element(view.getByText('No results')).toBeInTheDocument()
+  })
+
+  it('while a vault is first read, says "No results yet" and how far the read is', async () => {
+    setIndexProgress({ done: 1_280, total: 5_166, worked: 1_280, fromEmpty: true })
+    suggestWikiTargets.mockResolvedValue([])
+    searchWithFilters.mockResolvedValue([])
+    const { view } = await renderPalette('rust')
+    await expect.element(view.getByText('No results yet')).toBeInTheDocument()
+    // The footer's corner trades the filter syntax for the read's progress.
+    await expect.element(view.getByText('Preparing notes… 1,280 of 5,166')).toBeInTheDocument()
+    expect(view.getByText(/"phrase" -word/).query()).toBeNull()
   })
 
   it('a failed index query shows an error, not "No results"', async () => {

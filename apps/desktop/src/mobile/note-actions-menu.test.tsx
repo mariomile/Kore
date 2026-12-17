@@ -125,6 +125,10 @@ vi.mock('@/editor/use-asset-persistence', () => ({
   useAssetPersistence: () => ({ saveFile: vi.fn(async () => null) }),
 }))
 
+vi.mock('@/mobile/note-about-drawer', () => ({
+  NoteAboutDrawer: ({ path }: { path: string }) => <div data-testid="about">{path}</div>,
+}))
+
 const { NoteActionsMenu } = await import('./note-actions-menu')
 
 let currentNoteRow: {
@@ -186,6 +190,16 @@ describe('NoteActionsMenu', () => {
     await vi.waitFor(() =>
       expect(commitNoteFrontmatter).toHaveBeenCalledWith('notes/meeting.md', { icon: '🚀' }, 7),
     )
+  })
+
+  it('opens the note details from About this note and closes the actions', async () => {
+    const { view } = await mount()
+
+    await openActions()
+    await view.getByRole('button', { name: 'About this note' }).click()
+
+    await expect.element(view.getByTestId('about')).toHaveTextContent('notes/meeting.md')
+    await expect.element(view.getByRole('button', { name: 'Pin' })).not.toBeInTheDocument()
   })
 
   it('offers no icon or cover on a daily note', async () => {

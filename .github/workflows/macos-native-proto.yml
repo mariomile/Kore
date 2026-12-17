@@ -1,0 +1,123 @@
+# Compile check and screenshots for the native Mac prototype (apps/macos-native)
+# on its experiment branch only: unsigned, no secrets. Never merged to master.
+name: macOS native prototype build
+
+on:
+  push:
+    branches: [claude/project-thread-95ndvb]
+    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: macos-native-proto-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+          sw_vers
+      - name: Generate the project (macOS 26 SDK on the runner)
+        working-directory: apps/macos-native
+        run: |
+          brew install xcodegen
+          # The runner has no macOS 27 SDK yet: build for 26 here; the Mac builds for 27.
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+      - name: Build
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*KoreMac|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Unit tests
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" test.log
+      - name: Screenshots (synthetic vault)
+        working-directory: apps/macos-native
+        run: |
+          python3 ../ios-native/ci/make-vault.py "$PWD/ci-vault"
+          python3 ci/seed-types.py "$PWD/ci-vault"
+          # A Git history, so the rail's History has versions to list.
+          g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }
+          g init -q && g add -A && g commit -qm "Kore sync"
+          # Mac-only: a callout in the note shot, to check the tinted block.
+          printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
+          # And a table and a code block, for the grid and the code colours.
+          printf '\n| Step | Owner | When |\n| --- | --- | --- |\n| Beta | [[Ada Lovelace]] | Dec 20 |\n| Ten teams | Mario | Jan 8 |\n\n```swift\nlet teams = 10 // first wave\nfunc launch() { print("ship") }\n```\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
+          g commit -qam "Launch plan callout"
+          # An icon and a cover on the note shot (a soft gradient PNG, no image tools needed).
+          python3 - "$PWD/ci-vault" <<'PY'
+          import sys, zlib, struct, pathlib
+          root = pathlib.Path(sys.argv[1]); w, h = 960, 320
+          rows = b"".join(b"\x00" + bytes(c for x in range(w) for c in (int(120 + 80 * x / w), int(140 + 60 * y / h), 230)) for y in range(h))
+          chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+          (root / "attachments").mkdir(exist_ok=True); (root / "attachments" / "atlas.png").write_bytes(png)
+          note = root / "Projects" / "Project Atlas.md"; text = note.read_text() + "\n```collection\ntag: project\n```\n\n![[atlas.png]]\n\n![[Ada Lovelace]]\n"
+          head = "icon: 🚀\ncover: attachments/atlas.png\n"
+          note.write_text("---\n" + head + text[4:] if text.startswith("---\n") else "---\n" + head + "---\n" + text)
+          PY
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES \
+              -KoreMotionDemo "$PWD/shots/motion.mov" \
+              -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
+          for i in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          kill $(cat app.pid) 2>/dev/null || true
+          ls -la shots || true
+      - name: Motion demo (screen recording)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          [ -n "$app" ] || exit 0
+          mkdir -p shots
+          ls -la shots/motion.mov || exit 0
+          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
+          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
+          ls -la "$f"
+          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png)
+            sips -Z 1400 -s format jpeg -s formatOptions 60 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: shots
+          path: apps/macos-native/shots
+          if-no-files-found: ignore
+      - name: Errors
+        if: failure()
+        working-directory: apps/macos-native
+        run: |
+          grep -E "error:" build.log | sort -u | head -150
+          # A compiler crash prints no "error:" line: show its stack dump.
+          grep -nE "Stack dump|PLEASE submit|nonzero exit|signal|Assertion|fatal" build.log | head -40
+          grep -B2 -A25 -m2 "Stack dump" build.log | cut -c1-300 || true

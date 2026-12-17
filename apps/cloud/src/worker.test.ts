@@ -31,8 +31,12 @@ function rpc(body: unknown, token: string) {
 
 let registered = 0
 
-/** The whole OAuth sign-in an agent like Claude does; returns its access token. */
-async function connectAgent(choice: { name: string; access: 'read' | 'write' }): Promise<string> {
+/** The whole OAuth sign-in an agent like Claude does, approved with `key`; returns its access token. */
+async function connectAgent(choice: {
+  name: string
+  access: 'read' | 'write'
+  key?: string
+}): Promise<string> {
   const registration = (await (
     await fetchWorker('/oauth/register', {
       method: 'POST',
@@ -78,7 +82,7 @@ async function connectAgent(choice: { name: string; access: 'read' | 'write' }):
       }),
     })
   expect((await submit('wrong')).status).toBe(401)
-  const approved = await submit(KEY)
+  const approved = await submit(choice.key ?? KEY)
   expect(approved.status).toBe(302)
   const location = new URL(approved.headers.get('location') ?? '')
   expect(`${location.origin}${location.pathname}`).toBe(REDIRECT)
@@ -114,6 +118,25 @@ describe('Kore Cloud Worker', () => {
       }),
     })
     expect(ok.status).toBe(200)
+  })
+
+  it('keeps the text one app wrote when another app on the owner key replaces it', async () => {
+    const push = (source: string, baseVersion: number, client: string) =>
+      fetchWorker('/sync/push', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${KEY}`, 'x-kore-client': client },
+        body: JSON.stringify({ writes: [{ path: 'notes/two-apps.md', source, baseVersion }] }),
+      })
+    expect((await push('# One\n', 0, 'kore')).status).toBe(200)
+    expect((await push('# One more\n', 1, 'kore')).status).toBe(200)
+    expect((await push('# Two\n', 2, 'kore-native-mac')).status).toBe(200)
+    const history = (await (
+      await fetchWorker('/sync/history?path=notes/two-apps.md', {
+        headers: { authorization: `Bearer ${KEY}` },
+      })
+    ).json()) as { versions: { version: number }[] }
+    // Version 2 is kept although the writer (the owner) did not change.
+    expect(history.versions.map((entry) => entry.version)).toEqual([2, 1])
   })
 
   it('answers MCP for the raw access key', async () => {
@@ -160,6 +183,22 @@ describe('Kore Cloud Worker', () => {
       await fetchWorker('/sync/changes?since=0', { headers: { authorization: `Bearer ${KEY}` } })
     ).json()) as { changes: { path: string; author: string | null }[] }
     expect(feed.changes.at(-1)).toMatchObject({ path: 'notes/pricing.md', author: 'Claude phone' })
+  })
+
+  it('lets a paired phone approve an agent with its own key', async () => {
+    const owner = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }
+    const { code } = (await (
+      await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+    ).json()) as { code: string }
+    const { key } = (await (
+      await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
+      })
+    ).json()) as { key: string }
+    const token = await connectAgent({ name: 'From the phone', access: 'write', key })
+    expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, token)).status).toBe(200)
   })
 
   it('keeps a read-only agent away from write tools', async () => {
@@ -312,6 +351,40 @@ describe('devices', () => {
     const revoke = await fetchWorker(`/devices/${device.id}`, { method: 'DELETE', headers: owner })
     expect(revoke.status).toBe(204)
     expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
+  })
+
+  it('lets a paired device disconnect itself, and only itself', async () => {
+    const join = async (name: string) => {
+      const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+      const { code } = (await pair.json()) as { code: string }
+      const claim = await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name, kind: 'iphone' }),
+      })
+      return (await claim.json()) as { key: string; device: { id: string } }
+    }
+    const phone = await join('iPhone')
+    const ipad = await join('iPad')
+    const asPhone = { authorization: `Bearer ${phone.key}` }
+
+    const other = await fetchWorker(`/devices/${ipad.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(other.status).toBe(403)
+    const self = await fetchWorker(`/devices/${phone.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(self.status).toBe(204)
+    expect((await fetchWorker('/sync/changes?since=0', { headers: asPhone })).status).toBe(401)
+    const listed = (await (await fetchWorker('/devices', { headers: owner })).json()) as {
+      devices: { id: string }[]
+    }
+    expect(listed.devices.map((entry) => entry.id)).not.toContain(phone.device.id)
+    expect(listed.devices.map((entry) => entry.id)).toContain(ipad.device.id)
+    expect((await fetchWorker(`/devices/${ipad.device.id}`, { method: 'DELETE' })).status).toBe(401)
   })
 
   it('refuses a malformed claim and anonymous listing', async () => {

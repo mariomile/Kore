@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { DayDigest } from '@kore/core'
 import { addDaysIso, todayIso } from '@/lib/dates'
 import { RouterProvider, useRouter } from '@/routing/router'
 import '@/test-utils/locator'
+import { pinch } from '@/test-utils/pinch'
 import { MonthZoom } from './month-zoom'
 
 /** The daily page zoomed out to its month: tiles, opening a day, leaving. */
@@ -34,6 +35,13 @@ vi.mock('@/providers/settings-provider', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/providers/settings-provider')>()),
   useSettings: () => ({ settings: { dateFormat: 'mdy', weekStartDay: 'monday' } }),
 }))
+
+// The stage below is 1200 wide; the default 900px viewport would leave the
+// weekend columns off screen, where a pinch's elementFromPoint finds no tile
+// (the pinch test failed whenever "yesterday" fell on a Saturday or Sunday).
+beforeEach(async () => {
+  await page.viewport(1200, 900)
+})
 
 afterEach(async () => {
   await cleanup()
@@ -87,16 +95,10 @@ describe('MonthZoom', () => {
     const { onClose } = renderZoom()
     await expect.element(page.getByText('Shipped the importer')).toBeVisible()
     const box = tile(otherDay).getBoundingClientRect()
-    const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
-    tile(otherDay).dispatchEvent(
-      new WheelEvent('wheel', {
-        ...at,
-        deltaY: -60,
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    )
+    pinch(tile(otherDay), 'out', {
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+    })
     await expect.element(page.getByTestId('route')).toHaveTextContent(otherDay)
     expect(onClose).toHaveBeenCalledOnce()
   })

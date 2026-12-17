@@ -125,7 +125,12 @@ describe('streamCodexKoreChat', () => {
 
     expect(events.slice(0, 3)).toEqual([
       { type: 'tool-call', call: { id: 'call_1', kind: 'read' } },
-      { type: 'tool-error', toolCallId: 'call_1', message: 'This note is private.' },
+      {
+        type: 'tool-error',
+        toolCallId: 'call_1',
+        toolName: 'read_note',
+        message: 'This note is private.',
+      },
       { type: 'text-delta', text: 'It is private.' },
     ])
     expect(events.at(-1)?.type).toBe('complete')

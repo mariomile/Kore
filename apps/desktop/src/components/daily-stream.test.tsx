@@ -242,13 +242,22 @@ describe('DailyStream', () => {
       expect(row).toBeInstanceOf(HTMLElement)
       return row
     })
-    await act(() => {
-      stream.scrollTop -= 8000
-    })
-    await vi.waitFor(() =>
-      expect(focusedPane?.getBoundingClientRect().top).toBeGreaterThan(
-        stream.getBoundingClientRect().bottom,
-      ),
+    // The anchor holds today in place while the days around it settle: virtua
+    // puts it back on every row it measures, until 150 ms pass without one. A
+    // scroll made before that is undone, so scroll until one holds for longer.
+    const scrolledAway = (): boolean =>
+      (focusedPane?.getBoundingClientRect().top ?? 0) > stream.getBoundingClientRect().bottom
+    await vi.waitFor(
+      async () => {
+        if (!scrolledAway()) {
+          await act(() => {
+            stream.scrollTop -= 8000
+          })
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        expect(scrolledAway()).toBe(true)
+      },
+      { timeout: 5000 },
     )
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(stream.querySelectorAll('.kore-note-loading')).toHaveLength(1)

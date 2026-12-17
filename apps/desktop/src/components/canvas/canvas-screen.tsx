@@ -3,12 +3,11 @@ import { canvasDisplayName } from '@kore/core'
 import { LayoutTemplate } from '@/components/icons'
 import { PageLoading } from '@/components/page-loading'
 import { EmptyState } from '@/components/ui/empty-state'
-import { PageHeader } from '@/components/ui/page-header'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { MobilePushedFileFrame } from '@/mobile/pushed-file-frame'
-import { useRouter } from '@/routing/router'
 import { CanvasBoard } from './canvas-board'
-import { useCanvasDocument, useCanvasEditor, useCanvasFiles } from './use-canvas'
+import { CanvasIndex } from './canvas-index'
+import { useCanvasDocument, useCanvasEditor } from './use-canvas'
 
 interface CanvasScreenProps {
   /** The `.canvas` file, or null for the list of every canvas. */
@@ -50,50 +49,5 @@ function CanvasFileScreen({ path }: { path: string }): ReactElement {
     </MobilePushedFileFrame>
   ) : (
     <div className="flex h-full min-h-0 flex-col">{body}</div>
-  )
-}
-
-/** Every `.canvas` file in the vault, each opening its canvas. */
-function CanvasIndex(): ReactElement {
-  const { navigate } = useRouter()
-  const { paths, failed } = useCanvasFiles()
-  return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto">
-      <PageHeader
-        title="Canvases"
-        description="Canvas boards in this vault, from Obsidian or drawn by an agent."
-      />
-      {failed ? (
-        <p role="alert" className="pr-7 pl-12 text-sm text-text-muted">
-          Couldn’t list the canvases.
-        </p>
-      ) : paths === undefined ? (
-        <PageLoading label="Loading canvases" />
-      ) : paths.length === 0 ? (
-        <EmptyState
-          icon={LayoutTemplate}
-          title="No canvases yet"
-          description="A canvas you draw in Obsidian shows up here the moment its file is in the vault."
-          className="my-auto"
-        />
-      ) : (
-        <ul className="flex max-w-3xl flex-col pr-7 pb-10 pl-10">
-          {paths.map((path) => (
-            <li key={path}>
-              <button
-                type="button"
-                onClick={() => {
-                  navigate({ kind: 'canvas', path })
-                }}
-                className="flex w-full min-w-0 items-baseline gap-3 rounded-md px-2 py-1.5 text-left hover:bg-surface-hover"
-              >
-                <span className="text-[13px] font-medium text-text">{canvasDisplayName(path)}</span>
-                <span className="min-w-0 truncate text-xs text-text-muted">{path}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   )
 }

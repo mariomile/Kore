@@ -1422,16 +1422,7 @@ struct NoteEditor: UIViewRepresentable {
         private func slashQuery(in view: UITextView) -> (range: NSRange, query: String)? {
             let caret = view.selectedRange
             guard caret.length == 0 else { return nil }
-            let text = view.textStorage.string as NSString
-            let line = text.lineRange(for: NSRange(location: min(caret.location, max(0, text.length - 1)), length: 0))
-            guard caret.location >= line.location, caret.location - line.location <= 400 else { return nil }
-            let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location)) as NSString
-            let slash = before.range(of: "/", options: .backwards)
-            guard slash.location != NSNotFound else { return nil }
-            if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
-            let query = before.substring(from: slash.location + 1)
-            guard query.count <= 24, query.range(of: #"^([A-Za-z0-9]+ ?[A-Za-z0-9]*)?$"#, options: .regularExpression) != nil else { return nil }
-            return (NSRange(location: line.location + slash.location, length: caret.location - line.location - slash.location), query)
+            return SlashCommand.query(in: view.textStorage.string as NSString, caret: caret.location)
         }
 
         private func updateSlash(in view: UITextView) {

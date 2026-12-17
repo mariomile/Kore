@@ -1,0 +1,1173 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// Hands TextKit 2 a `MacMarkerFragment` for every list line whose marker is hidden.
+final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
+    weak var host: NSTextView?
+
+    func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
+            let string = paragraph.attributedString
+            if let url = string.attribute(.macCard, at: 0, effectiveRange: nil) as? String {
+                let card = MacLinkCardFragment(textElement: textElement, range: textElement.elementRange)
+                card.url = url
+                return card
+            }
+            var folded = false
+            string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+                if value != nil { folded = true; stop.pointee = true }
+            }
+            if folded { return MacFoldedFragment(textElement: textElement, range: textElement.elementRange) }
+            if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
+                let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
+                image.embed = embed
+                image.host = host
+                return image
+            }
+            if string.attribute(.macEmbed, at: 0, effectiveRange: nil) != nil {
+                // A lazy styling pass may have added a card after the last scroll.
+                DispatchQueue.main.async { [weak host] in (host as? MacNoteTextView)?.placeEmbedsSoon(updateTitle: false) }
+            }
+            let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
+            var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
+                || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
+            string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+                if value != nil { chips = true; stop.pointee = true }
+            }
+            guard marker != nil || chips else { return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange) }
+            let fragment = MacMarkerFragment(textElement: textElement, range: textElement.elementRange)
+            fragment.marker = marker
+            fragment.padding = host?.textContainer?.lineFragmentPadding ?? 0
+            fragment.host = host
+            return fragment
+        }
+        return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
+    }
+}
+
+/// A list line that draws its bullet dot or round checkbox in the gutter,
+/// centred on the first line's capitals: Kore's markers, not characters.
+final class MacMarkerFragment: NSTextLayoutFragment {
+    var marker: MacListMarker?
+    var padding: CGFloat = 0
+    weak var host: NSView?
+    static let box: CGFloat = 16
+
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds
+            .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
+            .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+    }
+
+    /// The text column's width (the container's), for blocks that span it.
+    private var columnWidth: CGFloat {
+        (host as? NSTextView)?.textContainer?.size.width ?? layoutFragmentFrame.width
+    }
+
+    /// The marker's frame in this fragment's coordinates.
+    var markerFrame: CGRect? {
+        guard let marker, let line = textLineFragments.first else { return nil }
+        let bounds = line.typographicBounds
+        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
+        let centerY = bounds.minY + line.glyphOrigin.y - cap / 2
+        let x = -layoutFragmentFrame.minX + padding + marker.center
+        let size: CGFloat = marker.kind == .bullet ? 5 : Self.box
+        return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
+    }
+
+    /// Tags' and dates' pills, behind their text, one per line they sit on.
+    private func drawChips(at point: CGPoint, in context: CGContext) {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString else { return }
+        var fills: [MacChip: CGColor] = [:]
+        var ink = NSColor.labelColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            fills[.accent] = MacTokens.ns(.accentSoft).cgColor
+            fills[.neutral] = MacTokens.chipNS.cgColor
+            ink = MacTokens.ns(.text)
+        }
+        let font = MacTokens.inter(MacMarkdownStyler.bodySize)
+        string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+            guard let raw = value as? Int, let chip = MacChip(rawValue: raw), let fill = fills[chip] else { return }
+            for line in textLineFragments {
+                let span = NSIntersectionRange(line.characterRange, range)
+                guard span.length > 0 else { continue }
+                let left = line.typographicBounds.minX
+                let x0 = left + line.locationForCharacter(at: span.location).x - MacChip.padding
+                let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
+                let baseline = line.typographicBounds.minY + line.glyphOrigin.y
+                let rect = CGRect(x: point.x + x0, y: point.y + baseline - font.ascender - 1,
+                                  width: x1 - x0, height: font.ascender - font.descender + 2)
+                context.setFillColor(fill)
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: MacChip.radius, cornerHeight: MacChip.radius, transform: nil))
+                context.fillPath()
+                if let label = string.attribute(.macChipLabel, at: range.location, effectiveRange: nil) as? String,
+                   let chipFont = string.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont {
+                    let attributed = NSAttributedString(string: label, attributes: [.font: chipFont, .foregroundColor: ink])
+                    let origin = CGPoint(x: point.x + x0 + MacChip.padding, y: point.y + baseline - chipFont.ascender)
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+                    attributed.draw(at: origin)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            }
+        }
+    }
+
+    /// A table row's slice of Tauri's grid: the outline, a rule under every
+    /// row and the column edges, in the border ink, on whole pixels.
+    private func drawTable(_ row: MacTableRow, at point: CGPoint, in context: CGContext) {
+        var ink = NSColor.gray.cgColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            ink = MacTokens.borderNS.cgColor
+        }
+        let frame = layoutFragmentFrame
+        let scale = host?.window?.backingScaleFactor ?? 2
+        let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
+        let top = snap(point.y + (row.first ? MacTokens.space2 : 0))
+        let bottom = snap(point.y + frame.height - (row.last ? MacTokens.space2 : 0))
+        guard bottom - top > 1 else { return }
+        let left = point.x - frame.minX + padding
+        let width = columnWidth - 2 * padding
+        let w: CGFloat = 1
+        context.saveGState()
+        context.setFillColor(ink)
+        if row.first { context.fill(CGRect(x: left, y: top, width: width, height: w)) }
+        context.fill(CGRect(x: left, y: bottom - w, width: width, height: w))
+        context.fill(CGRect(x: left, y: top, width: w, height: bottom - top))
+        context.fill(CGRect(x: left + width - w, y: top, width: w, height: bottom - top))
+        for edge in row.edges.dropFirst().dropLast() {
+            context.fill(CGRect(x: left + edge - w / 2, y: top, width: w, height: bottom - top))
+        }
+        context.restoreGState()
+    }
+
+    /// A callout line's slice of its tinted block, and the title's icon.
+    private func drawBlock(at point: CGPoint, in context: CGContext) {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0 else { return }
+        if let row = string.attribute(.macTable, at: 0, effectiveRange: nil) as? MacTableRow {
+            drawTable(row, at: point, in: context)
+            return
+        }
+        guard let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
+        var tint = NSColor.gray, fill = NSColor.gray.cgColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray
+            // A code block takes the code ink (Meowdown's --meowdown-code-bg); a callout its kind's tint.
+            fill = block.kind == MacBlock.code ? MacTokens.chipNS.cgColor : tint.withAlphaComponent(0.09).cgColor
+        }
+        // A fragment's frame starts at its text's indent: the block spans
+        // the whole text column, from the container's left edge.
+        let frame = layoutFragmentFrame
+        let left = point.x - frame.minX
+        let top = block.first ? MacBlock.outer : 0
+        let bottom = block.last ? MacBlock.outer : 0
+        let rect = CGRect(x: left, y: point.y + top, width: columnWidth, height: frame.height - top - bottom)
+        context.saveGState()
+        context.setFillColor(fill)
+        let r = MacBlock.radius
+        let path = CGMutablePath()
+        let tl = block.first ? r : 0, bl = block.last ? r : 0
+        path.move(to: CGPoint(x: rect.minX + tl, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - tl, y: rect.minY))
+        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + tl), radius: tl) }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bl))
+        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - bl, y: rect.maxY), radius: bl) }
+        path.addLine(to: CGPoint(x: rect.minX + bl, y: rect.maxY))
+        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - bl), radius: bl) }
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tl))
+        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + tl, y: rect.minY), radius: tl) }
+        path.closeSubpath()
+        context.addPath(path)
+        context.fillPath()
+        context.restoreGState()
+        guard block.first, block.kind != MacBlock.code, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
+        let size: CGFloat = 16
+        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
+        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - cap / 2
+        let iconRect = CGRect(x: left + MacBlock.padding, y: point.y + centerY - size / 2, width: size, height: size)
+        guard let mask = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        context.saveGState()
+        // The view is flipped; a CGImage mask draws upright only unflipped.
+        context.translateBy(x: iconRect.minX, y: iconRect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        let local = CGRect(origin: .zero, size: iconRect.size)
+        context.clip(to: local, mask: mask)
+        context.setFillColor(tint.cgColor)
+        context.fill(local)
+        context.restoreGState()
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        drawBlock(at: point, in: context)
+        drawChips(at: point, in: context)
+        super.draw(at: point, in: context)
+        guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
+        var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            ink = MacTokens.ns(.textSecondary).cgColor
+            accent = MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor
+            onAccent = MacTokens.ns(.textOnAccent).cgColor
+            muted = MacTokens.ns(.textMuted).cgColor
+        }
+        context.saveGState()
+        switch marker.kind {
+        case .bullet:
+            context.setFillColor(ink)
+            context.fillEllipse(in: frame)
+        case .todo:
+            context.setStrokeColor(muted)
+            context.setLineWidth(1.5)
+            context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
+        case .done:
+            context.setFillColor(accent)
+            context.fillEllipse(in: frame)
+            context.setStrokeColor(onAccent)
+            context.setLineWidth(1.6)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            // The view is flipped: y grows down.
+            context.move(to: CGPoint(x: frame.minX + frame.width * 0.28, y: frame.minY + frame.height * 0.52))
+            context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.44, y: frame.minY + frame.height * 0.68))
+            context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.73, y: frame.minY + frame.height * 0.36))
+            context.strokePath()
+        case .ordered:
+            break
+        }
+        context.restoreGState()
+    }
+}
+
+/// The note's text view: TextKit 2, the Kore reading column centred in the
+/// page, clicks on links and checkboxes, Kore's Markdown shortcuts.
+final class MacNoteTextView: NSTextView {
+    /// The laid-out frame of the line starting at `range`, in this view.
+    func firstRectForLine(_ range: NSRange) -> NSRect? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        return fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
+    var onLink: ((String) -> Void)?
+    var onToggleTask: ((Int) -> Void)?
+    /// ⌘⇧J: the AI menu on the selection.
+    var onAIMenu: (() -> Void)?
+    /// ⌘K with text selected: link it to a note or a web address. Returns
+    /// false with nothing selected, so ⌘K keeps its usual meaning.
+    var onLinkMenu: (() -> Bool)?
+    /// The header (title, properties) drawn above the text, inside the scroll.
+    var header: NSView? {
+        didSet { oldValue?.removeFromSuperview(); if let header { addSubview(header) }; layoutColumn() }
+    }
+    /// The footer (incoming backlinks) drawn under the text, inside the scroll.
+    var footer: NSView? {
+        didSet { oldValue?.removeFromSuperview(); if let footer { addSubview(footer) }; layoutColumn() }
+    }
+    /// The note's properties, laid between its title heading and its body.
+    var titleAccessory: NSView? {
+        didSet { oldValue?.removeFromSuperview(); if let titleAccessory { addSubview(titleAccessory) }; placeEmbedsSoon() }
+    }
+    /// A block zoom's breadcrumb: while set it takes the header's place, and
+    /// the header and the properties step aside (block-zoom.css).
+    var zoomBar: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let zoomBar { addSubview(zoomBar) }
+            header?.isHidden = zoomBar != nil
+            layoutColumn()
+        }
+    }
+    /// The room the title heading should keep under it for the accessory.
+    var onTitleGap: ((CGFloat) -> Void)?
+    private var titleGapAsked: CGFloat = 0
+    private var headerHeight: CGFloat = MacTokens.space6
+    private var footerHeight: CGFloat = MacTokens.space6
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutColumn()
+    }
+
+    /// The text starts under the header; the inset's height is split so the
+    /// view's height (text + 2 × inset) leaves room for header and footer.
+    /// One row of a longer page: showing the caret scrolls that page.
+    var embedded = false
+
+    override func scrollRangeToVisible(_ range: NSRange) {
+        guard embedded else { return super.scrollRangeToVisible(range) }
+        guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
+              let outer = enclosingScrollView?.superview else { return }
+        _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
+    }
+
+    // MARK: Collection embeds
+
+    /// Makes the card a collection fence stands for; `edit` shows the fence as typed.
+    var makeEmbed: ((MacEmbedBlock, @escaping () -> Void) -> NSView)?
+    private var embedViews: [ObjectIdentifier: NSView] = [:]
+    private var placing = false
+    private var needsTitlePlacement = false
+    private var scrollWatch: NSObjectProtocol?
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = true
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
+        layoutColumn()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
+        if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
+        guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        placeEmbedsSoon()
+        // TextKit lays the text out as it scrolls into view: the cards follow.
+        scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placeEmbedsSoon(updateTitle: false) }
+        }
+    }
+
+    /// Places the cards once the edit or caret move in progress is laid out.
+    func placeEmbedsSoon(updateTitle: Bool = true) {
+        if updateTitle { needsTitlePlacement = true }
+        guard !placing, !isHiddenOrHasHiddenAncestor else { return }
+        placing = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.placing = false
+            if self.window != nil, !self.isHiddenOrHasHiddenAncestor { self.placeEmbeds() }
+        }
+    }
+
+    /// TextKit's viewport includes its overdraw. A daily stream row instead
+    /// lays out its entire text, with scrolling handled by the outer stream.
+    private var embedRange: NSRange? {
+        guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return nil }
+        if embedded { return NSRange(location: 0, length: storage.length) }
+        guard let viewport = manager.textViewportLayoutController.viewportRange else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        guard start >= 0, start <= end, end <= storage.length else { return nil }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Lays each collection card over the line its fence keeps for it.
+    private func placeEmbeds() {
+        guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return }
+        var seen = Set<ObjectIdentifier>()
+        let padding = textContainer?.lineFragmentPadding ?? 0
+        let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
+        if needsTitlePlacement {
+            needsTitlePlacement = false
+            placeTitleAccessory(width: width, padding: padding)
+        }
+        guard let viewport = embedRange else { return }
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, _ in
+            guard let block = value as? MacEmbedBlock, seen.insert(ObjectIdentifier(block)).inserted,
+                  let location = content.location(content.documentRange.location, offsetBy: range.location) else { return }
+            manager.ensureLayout(for: NSTextRange(location: location))
+            guard let fragment = manager.textLayoutFragment(for: location) else { return }
+            let lineTop = fragment.textLineFragments.first?.typographicBounds.minY ?? 0
+            let id = ObjectIdentifier(block)
+            let card: NSView
+            if let made = embedViews[id] { card = made } else {
+                guard let made = makeEmbed?(block, { [weak self, weak block] in if let block { self?.editEmbed(block) } }) else { return }
+                addSubview(made)
+                embedViews[id] = made
+                card = made
+            }
+            let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + lineTop,
+                               width: width, height: block.height)
+            if card.frame != frame { card.frame = frame }
+        }
+        for (id, view) in embedViews where !seen.contains(id) {
+            view.removeFromSuperview()
+            embedViews[id] = nil
+        }
+    }
+
+    /// Puts the properties under the title heading, and asks the title for
+    /// exactly their height (plus a gap) of room.
+    private func placeTitleAccessory(width: CGFloat, padding: CGFloat) {
+        guard let accessory = titleAccessory, let storage = textStorage,
+              let manager = textLayoutManager, let content = manager.textContentManager else { return }
+        let text = storage.string as NSString
+        let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
+        let line = text.paragraphRange(for: NSRange(location: min(start, text.length), length: 0))
+        let heading = zoomBar == nil && start < text.length && text.substring(with: line).hasPrefix("# ")
+        let height = heading ? accessory.fittingSize.height : 0
+        accessory.isHidden = height < 1
+        let gap = height < 1 ? 0 : height + MacTokens.space4
+        if gap != titleGapAsked {
+            titleGapAsked = gap
+            onTitleGap?(gap)
+        }
+        guard height >= 1, let location = content.location(content.documentRange.location, offsetBy: line.location) else { return }
+        manager.ensureLayout(for: NSTextRange(location: location))
+        guard let fragment = manager.textLayoutFragment(for: location) else { return }
+        let bottom = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
+        let frame = NSRect(x: textContainerOrigin.x + padding,
+                           y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + bottom + MacTokens.space4,
+                           width: width, height: height)
+        if accessory.frame != frame { accessory.frame = frame }
+    }
+
+    /// Puts the caret on the fence's first field, which shows it as typed.
+    private func editEmbed(_ block: MacEmbedBlock) {
+        guard let storage = textStorage, let viewport = embedRange else { return }
+        var start: Int?
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
+            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
+        }
+        guard let start else { return }
+        let text = string as NSString
+        let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: min(NSMaxRange(opener), text.length), length: 0))
+    }
+
+    override var textContainerOrigin: NSPoint {
+        NSPoint(x: textContainerInset.width, y: headerHeight)
+    }
+
+    /// Centres a `readingWidth` column, with at least `space8` either side.
+    /// The text column's width, each time the column is laid out.
+    var onColumnWidth: ((CGFloat) -> Void)?
+
+    func layoutColumn() {
+        guard !isHiddenOrHasHiddenAncestor else { return }
+        // Full width (Settings > Writing) stretches the text to a small edge margin.
+        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
+        let width = max(0, bounds.width - 2 * side)
+        onColumnWidth?(width)
+        // The text's own height, from the inset in place now (view = text + 2 × inset).
+        let textHeight = max(0, bounds.height - 2 * textContainerInset.height)
+        headerHeight = (zoomBar ?? header).map { h -> CGFloat in
+            h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
+            return h.frame.height + MacTokens.space6
+        } ?? MacTokens.space6
+        footerHeight = footer.map { f -> CGFloat in
+            let height = f.fittingSize.height
+            // Hang the footer from the end of the text, never from the view's
+            // bottom: opening it grows it downwards, and the view follows.
+            f.frame = NSRect(x: side, y: headerHeight + textHeight + MacTokens.space6, width: width, height: height)
+            return height + 2 * MacTokens.space6
+        } ?? MacTokens.space6
+        let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
+        if textContainerInset != inset {
+            textContainerInset = inset
+            // The text's height moved: let the view resize, which places the footer again.
+            DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
+        }
+        placeEmbedsSoon()
+    }
+
+    // MARK: Link hover (Tauri's wiki-link-hover-preview)
+
+    /// A `[[link]]` the pointer has rested on for a moment, with its glyphs'
+    /// rect in this view; nil when the pointer leaves it.
+    var onHoverLink: ((String?, NSRect) -> Void)?
+    private var hovered: String?
+    private var hoverTimer: Timer?
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        placeGrip(at: point)
+        let target = attribute(.macLink, at: point) as? String
+        guard target != hovered else { return }
+        hovered = target
+        hoverTimer?.invalidate()
+        guard let target else { onHoverLink?(nil, .zero); return }
+        let rect = linkRect(at: point)
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onHoverLink?(target, rect) }
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hideGrip()
+        hoverTimer?.invalidate()
+        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+    }
+
+    /// The link's glyphs under `point`, in view coordinates.
+    private func linkRect(at point: NSPoint) -> NSRect {
+        let index = characterIndexForInsertion(at: point)
+        guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
+        var range = NSRange()
+        let at = min(max(0, index), storage.length - 1)
+        guard storage.attribute(.macLink, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
+              || (at > 0 && storage.attribute(.macLink, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
+        else { return NSRect(origin: point, size: .zero) }
+        return glyphRect(for: range) ?? NSRect(origin: point, size: .zero)
+    }
+
+    /// The first line of `range` in view coordinates. `firstRect(forCharacterRange:)`
+    /// ignores the header-shifted `textContainerOrigin`, so it lands above the text.
+    func glyphRect(for range: NSRange) -> NSRect? {
+        guard let tlm = textLayoutManager, let content = tlm.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return nil }
+        var first: NSRect?
+        tlm.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
+            first = frame; return false
+        }
+        return first?.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        hoverTimer?.invalidate()
+        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+        let point = convert(event.locationInWindow, from: nil)
+        if let start = taskBox(at: point) { onToggleTask?(start); return }
+        if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
+        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) { NSWorkspace.shared.open(u); return }
+        super.mouseDown(with: event)
+    }
+
+    /// The attribute under a point, only when the point is on its glyphs.
+    private func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
+        let index = characterIndexForInsertion(at: point)
+        guard let storage = textStorage, storage.length > 0 else { return nil }
+        for i in [index, index - 1] where i >= 0 && i < storage.length {
+            if let value = storage.attribute(key, at: i, effectiveRange: nil) {
+                let local = glyphRect(for: NSRange(location: i, length: 1)) ?? .zero
+                if local.insetBy(dx: -2, dy: -2).contains(point) { return value }
+            }
+        }
+        return nil
+    }
+
+    /// The task line start when `point` is on a drawn checkbox.
+    private func taskBox(at point: NSPoint) -> Int? {
+        guard let layout = textLayoutManager else { return nil }
+        let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
+              let frame = fragment.markerFrame, fragment.marker?.kind == .todo || fragment.marker?.kind == .done else { return nil }
+        let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -6, dy: -6)
+        guard hit.contains(container), let content = layout.textContentManager else { return nil }
+        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+    }
+
+    // MARK: Markdown keys
+
+    /// Return continues a list (an empty item ends it), as Kore's editor.
+    /// Whether an offset sits inside a ``` fence (the styler knows): text
+    /// rules for lists and quotes stay out of code.
+    var inFence: ((Int) -> Bool)?
+
+    /// One typed replacement, the caret at `caret` after it.
+    private func type(_ string: String, in range: NSRange, caret: Int) {
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return }
+        storage.replaceCharacters(in: range, with: string)
+        didChangeText()
+        setSelectedRange(NSRange(location: caret, length: 0))
+    }
+
+    // MARK: Paste
+
+    /// Saves a pasted picture's bytes into the vault's attachments (data,
+    /// file extension); its vault path, or nil when the write failed.
+    var saveAsset: ((Data, String) -> String?)?
+
+    /// Pictures and web copies paste too, not only plain text.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + [.png, .tiff, .html, .rtf, .fileURL, NSPasteboard.PasteboardType(RichText.markdownType)]
+    }
+
+    override func paste(_ sender: Any?) {
+        if !pasteAsKore(NSPasteboard.general) { super.paste(sender) }
+    }
+
+    /// A copy carries the Markdown (for Kore and Obsidian), HTML for Mail
+    /// and Notes, and clean text for Messages, as the iPhone's does.
+    override func copy(_ sender: Any?) {
+        let selection = selectedRange()
+        guard selection.length > 0, let storage = textStorage else { return super.copy(sender) }
+        RichText.copy((storage.string as NSString).substring(with: selection))
+    }
+
+    override func cut(_ sender: Any?) {
+        let selection = selectedRange()
+        guard selection.length > 0, isEditable else { return super.cut(sender) }
+        copy(sender)
+        type("", in: selection, caret: selection.location)
+    }
+
+    /// Paste as Tauri pastes (the iPhone's NoteEditor.paste): a picture is
+    /// saved to the vault's attachments and embedded; a web address over
+    /// selected words links them, alone on an empty line it takes its
+    /// site's look (Settings, Links); in code everything is plain text; a
+    /// Kore or web copy arrives as its Markdown; more lines pasted into a
+    /// list item stay in that item. False leaves the paste to AppKit.
+    func pasteAsKore(_ board: NSPasteboard) -> Bool {
+        guard let storage = textStorage, isEditable else { return false }
+        undoableTyping = nil
+        let selection = selectedRange()
+        let text = storage.string as NSString
+        if let (data, ext) = Self.picture(on: board) {
+            guard let path = saveAsset?(data, ext) else { NSSound.beep(); return true }
+            let before = selection.location > 0 ? text.character(at: selection.location - 1) : 10
+            let after = NSMaxRange(selection) < text.length ? text.character(at: NSMaxRange(selection)) : 10
+            let embed = (before == 10 ? "" : "\n") + "![](\(path.replacingOccurrences(of: " ", with: "%20")))" + (after == 10 ? "" : "\n")
+            type(embed, in: selection, caret: selection.location + (embed as NSString).length)
+            return true
+        }
+        let plain = board.string(forType: .string)
+        let address = plain?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isAddress = address?.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        if isAddress, let address {
+            if selection.length == 0 {
+                let line = text.paragraphRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
+                if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
+                    let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
+                    type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
+                    return true
+                }
+            } else {
+                let words = text.substring(with: selection)
+                if !words.contains("\n"), !words.contains("]") {
+                    let link = "[\(words)](\(address))"
+                    type(link, in: selection, caret: selection.location + (link as NSString).length)
+                    return true
+                }
+            }
+        }
+        if inFence?(selection.location) == true {
+            guard let plain else { return false }
+            type(plain, in: selection, caret: selection.location + (plain as NSString).length)
+            return true
+        }
+        // Kore's own copy (or Obsidian's) brings its Markdown; rich text
+        // from Safari, Mail, Notes or Pages arrives as Markdown.
+        let own = board.data(RichText.markdownType).map { String(decoding: $0, as: UTF8.self) }
+        guard var pasted = own ?? RichText.markdown(from: board) ?? plain else { return false }
+        // Lines pasted into a list item stay in it, under its text (Tauri:
+        // `- a` + `x⏎y` is `- ax` and `  y`), never new items.
+        let line = text.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        if pasted.contains("\n"), let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
+            let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
+            pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
+        }
+        type(pasted, in: selection, caret: selection.location + (pasted as NSString).length)
+        return true
+    }
+
+    /// A picture on the pasteboard: its bytes and file extension. A file
+    /// copied in Finder counts only when it is an image (not its icon).
+    private static func picture(on board: NSPasteboard) -> (Data, String)? {
+        if let url = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first {
+            guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return (data, url.pathExtension.lowercased())
+        }
+        // Text with a picture beside it (a web copy) is text.
+        guard board.string(forType: .string) == nil else { return nil }
+        if let png = board.data(forType: .png) { return (png, "png") }
+        if let tiff = board.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) { return (png, "png") }
+        return nil
+    }
+
+    /// A typed space or tab runs Meowdown's typing rules (substitutions,
+    /// `[] ` tasks); Backspace right after a substitution undoes it.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        undoableTyping = nil
+        super.insertText(string, replacementRange: replacementRange)
+        flushComposition()
+        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
+        guard typed == " " || typed == "\t", !hasMarkedText() else { return }
+        applyTypingRule(TypingRules.afterSpace)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        flushComposition()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        flushComposition()
+    }
+
+    /// Once nothing is being composed, the lines typed meanwhile take their style.
+    private func flushComposition() {
+        guard !hasMarkedText(), let storage = textStorage, let styler = storage.delegate as? MacMarkdownStyler else { return }
+        styler.flushComposition(storage, caret: selectedRange().location)
+    }
+
+    /// The substitution just made, while the caret sits right after it.
+    private var undoableTyping: (range: NSRange, original: String)?
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+    }
+
+    /// Applies `rule` to the caret's line up to the caret; true when it changed it.
+    @discardableResult
+    private func applyTypingRule(_ rule: (String) -> TypingRules.Edit?) -> Bool {
+        guard let storage = textStorage, selectedRange().length == 0 else { return false }
+        let caret = selectedRange().location
+        guard inFence?(caret) != true else { return false }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        guard let edit = rule(text.substring(with: NSRange(location: line.location, length: caret - line.location))) else { return false }
+        let range = NSRange(location: line.location + edit.range.location, length: edit.range.length)
+        let length = (edit.replacement as NSString).length
+        type(edit.replacement, in: range, caret: caret + length - range.length)
+        undoableTyping = edit.undoable ? (NSRange(location: range.location, length: length), edit.original) : nil
+        return true
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        guard let storage = textStorage else { return super.insertNewline(sender) }
+        // In code, Return is a new line and nothing else.
+        if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
+        undoableTyping = nil
+        applyTypingRule(TypingRules.atReturn)
+        let text = storage.string as NSString
+        let sel = selectedRange()
+        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
+        let content = MacMarkdownStyler.trimmingNewline(line, text)
+        let raw = text.substring(with: content)
+        // Return at the end of a heading starts a bullet (Settings > Writing).
+        if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
+           raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
+            insertText("\n- ", replacementRange: sel)
+            return
+        }
+        // A quote or a callout goes on; an empty quote line ends it.
+        if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
+            let marker = String(raw[quote])
+            if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
+                type("", in: content, caret: content.location)
+            } else {
+                let lead = marker.hasSuffix(" ") ? marker : marker + " "
+                insertText("\n" + lead, replacementRange: sel)
+            }
+            return
+        }
+        guard let item = ListItem.parse(raw) else { return super.insertNewline(sender) }
+        let marker = (raw as NSString).substring(to: item.markerLength)
+        if content.length == item.markerLength {
+            // An empty nested item steps out a level; at the top, Return ends the list.
+            if item.depth > 0, let unit = Self.indentUnit(raw) {
+                type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
+            } else {
+                type("", in: content, caret: content.location)
+            }
+            return
+        }
+        var next = marker.replacingOccurrences(of: "[x]", with: "[ ]").replacingOccurrences(of: "[X]", with: "[ ]")
+        if item.kind == .ordered, let n = Int(marker.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) {
+            let lead = marker.prefix { $0 == " " || $0 == "\t" }
+            let punct = marker.trimmingCharacters(in: .whitespaces).contains(")") ? ")" : "."
+            next = "\(lead)\(n + 1)\(punct) "
+        }
+        insertText("\n" + next, replacementRange: sel)
+    }
+
+    /// The length of a line's first indent level: a tab, or two spaces.
+    private static func indentUnit(_ raw: String) -> Int? {
+        raw.hasPrefix("\t") ? 1 : raw.hasPrefix("  ") ? 2 : nil
+    }
+
+    /// Shift-Return: a new line in the same block, never U+2028 in the file.
+    /// In a list item the line lines up under the item's text.
+    override func insertLineBreak(_ sender: Any?) {
+        guard let storage = textStorage else { return }
+        let text = storage.string as NSString
+        let sel = selectedRange()
+        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        var hang = ""
+        if inFence?(sel.location) != true, let item = ListItem.parse(raw) {
+            let marker = (raw as NSString).substring(to: item.markerLength)
+            let indent = marker.prefix { $0 == " " || $0 == "\t" }
+            hang = String(indent) + String(repeating: " ", count: (marker as NSString).length - (String(indent) as NSString).length)
+        }
+        insertText("\n" + hang, replacementRange: sel)
+    }
+
+    /// Backspace right after a block's marker (list, task, heading, quote)
+    /// takes the marker off whole and keeps the text; a nested item first
+    /// steps out a level (Meowdown's list keymap).
+    override func deleteBackward(_ sender: Any?) {
+        guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
+        let text = storage.string as NSString
+        let caret = selectedRange().location
+        if let undo = undoableTyping {
+            undoableTyping = nil
+            if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {
+                type(undo.original, in: undo.range, caret: undo.range.location + (undo.original as NSString).length)
+                return
+            }
+        }
+        guard caret > 0, inFence?(caret) != true else { return super.deleteBackward(sender) }
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        let offset = caret - line.location
+        if let item = ListItem.parse(raw), offset == item.markerLength {
+            if item.depth > 0, let unit = Self.indentUnit(raw) {
+                type("", in: NSRange(location: line.location, length: unit), caret: caret - unit)
+            } else {
+                let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
+                type("", in: NSRange(location: line.location + indent, length: item.markerLength - indent), caret: line.location + indent)
+            }
+            return
+        }
+        if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
+           offset == (String(raw[block]) as NSString).length {
+            type("", in: NSRange(location: line.location, length: offset), caret: line.location)
+            return
+        }
+        super.deleteBackward(sender)
+    }
+
+    /// Tab and Shift-Tab nest a list item.
+    override func insertTab(_ sender: Any?) {
+        if !indentListLine(by: 1) { super.insertTab(sender) }
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if !indentListLine(by: -1) { super.insertBacktab(sender) }
+    }
+
+    private func indentListLine(by step: Int) -> Bool {
+        guard let storage = textStorage else { return false }
+        let text = storage.string as NSString
+        let sel = selectedRange()
+        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
+        guard ListItem.parse(text.substring(with: line)) != nil else { return false }
+        if step > 0 {
+            let at = NSRange(location: line.location, length: 0)
+            guard shouldChangeText(in: at, replacementString: "\t") else { return true }
+            storage.replaceCharacters(in: at, with: "\t")
+            didChangeText()
+            setSelectedRange(NSRange(location: sel.location + 1, length: sel.length))
+        } else {
+            let first = line.length > 0 ? text.character(at: line.location) : 0
+            let remove = first == 9 ? 1 : (text.substring(with: line).hasPrefix("  ") ? 2 : 0)
+            guard remove > 0 else { return true }
+            let r = NSRange(location: line.location, length: remove)
+            guard shouldChangeText(in: r, replacementString: "") else { return true }
+            storage.replaceCharacters(in: r, with: "")
+            didChangeText()
+            setSelectedRange(NSRange(location: max(line.location, sel.location - remove), length: sel.length))
+        }
+        return true
+    }
+
+    /// Wraps the selection in a Markdown mark (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H).
+    func wrap(_ mark: String) {
+        let sel = selectedRange()
+        guard let storage = textStorage else { return }
+        let text = storage.string as NSString
+        let inner = text.substring(with: sel)
+        let m = mark.count
+        // Already wrapped: unwrap.
+        if sel.location >= m, NSMaxRange(sel) + m <= text.length,
+           text.substring(with: NSRange(location: sel.location - m, length: m)) == mark,
+           text.substring(with: NSRange(location: NSMaxRange(sel), length: m)) == mark {
+            let outer = NSRange(location: sel.location - m, length: sel.length + 2 * m)
+            insertText(inner, replacementRange: outer)
+            setSelectedRange(NSRange(location: outer.location, length: sel.length))
+            return
+        }
+        insertText(mark + inner + mark, replacementRange: sel)
+        setSelectedRange(NSRange(location: sel.location + m, length: sel.length))
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let block = BlockKey(event), onBlockKey?(block) == true { return true }
+        if flags == .command {
+            switch key {
+            case "b": wrap("**"); return true
+            case "i": wrap("*"); return true
+            case "e": wrap("`"); return true
+            case "k" where selectedRange().length > 0: if onLinkMenu?() == true { return true }
+            case "\r": toggleTaskAtCaret(); return true
+            default: break
+            }
+        } else if flags == [.command, .option], key == "[" || key == "]" {
+            // ⌥⌘[ folds the heading's section, ⌥⌘] opens it (heading-fold-plugin).
+            onFold?(key == "]")
+            return true
+        } else if flags == [.command, .shift], event.keyCode == 47 || event.keyCode == 43 {
+            // ⌘⇧. zooms into the caret's block, ⌘⇧, back out one level
+            // (block-zoom-plugin). By key code: Shift turns the keys into > and <.
+            onZoom?(event.keyCode == 47)
+            return true
+        } else if flags == [.command, .shift] {
+            switch key {
+            case "x": wrap("~~"); return true
+            case "h": wrap("=="); return true
+            case "j": onAIMenu?(); return onAIMenu != nil
+            case "k": insertWikiLink(); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// ⌘1…6, ⌘0, ⌘⇧7/8/9, ⌘] and ⌘[: true when the key did its work.
+    var onBlockKey: ((BlockKey) -> Bool)?
+
+    /// ⌘⇧K: `[[` and `]]` around the selection, the caret inside, so the
+    /// note suggestions open (Tauri's insert wikilink).
+    private func insertWikiLink() {
+        let sel = selectedRange()
+        let inner = (string as NSString).substring(with: sel)
+        insertText("[[" + inner + "]]", replacementRange: sel)
+        setSelectedRange(NSRange(location: sel.location + 2, length: (inner as NSString).length))
+    }
+
+    /// Folds (false) or opens (true) the caret's heading section.
+    var onFold: ((Bool) -> Void)?
+    var onUnfoldAll: (() -> Void)?
+    /// Zooms into the caret's block (true) or out one level (false).
+    var onZoom: ((Bool) -> Void)?
+    /// ⌥↑ / ⌥↓: swaps the caret's block with its sibling above (true) or below.
+    var onMoveBlock: ((Bool) -> Bool)?
+    /// The block line a pointer at a point shows the grip for (BlockHandle).
+    var onGripLine: ((NSPoint) -> NSRange?)?
+    /// A list level's width (the styler's listStep), for the marker column.
+    var onGripStep: (() -> CGFloat)?
+    private(set) lazy var grip: BlockGrip = {
+        let g = BlockGrip(frame: .zero)
+        g.isHidden = true
+        return g
+    }()
+    private(set) lazy var dropLine = BlockDropLine(frame: .zero)
+    /// A grip drag is under way: the grip stays where it was picked up.
+    var gripDragging = false
+
+    override func keyDown(with event: NSEvent) {
+        // meowdown's Alt-ArrowUp / Alt-ArrowDown: "Move the block or list item".
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        // Typing hides the grip until the pointer moves again.
+        hideGrip()
+        if flags == .option, event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
+            if !move(event.keyCode == 126) { NSSound.beep() }
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        menu.insertItem(.separator(), at: 0)
+        if zoomBar != nil {
+            let out = NSMenuItem(title: "Zoom Out", action: #selector(zoomOutAction), keyEquivalent: ",")
+            out.keyEquivalentModifierMask = [.command, .shift]; out.target = self
+            menu.insertItem(out, at: 0)
+        }
+        for (title, up) in [("Move Block Down", false), ("Move Block Up", true)] {
+            let move = NSMenuItem(title: title, action: up ? #selector(moveUpAction) : #selector(moveDownAction),
+                                  keyEquivalent: String(Character(UnicodeScalar(up ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!)))
+            move.keyEquivalentModifierMask = [.option]; move.target = self
+            menu.insertItem(move, at: 0)
+        }
+        let zoom = NSMenuItem(title: "Zoom Into Block", action: #selector(zoomInAction), keyEquivalent: ".")
+        zoom.keyEquivalentModifierMask = [.command, .shift]; zoom.target = self
+        menu.insertItem(zoom, at: 0)
+        menu.insertItem(.separator(), at: 0)
+        let all = NSMenuItem(title: "Unfold All Sections", action: #selector(unfoldAllAction), keyEquivalent: "")
+        all.target = self
+        menu.insertItem(all, at: 0)
+        let open = NSMenuItem(title: "Unfold Section", action: #selector(unfoldAction), keyEquivalent: "]")
+        open.keyEquivalentModifierMask = [.command, .option]; open.target = self
+        menu.insertItem(open, at: 0)
+        let fold = NSMenuItem(title: "Fold Section", action: #selector(foldAction), keyEquivalent: "[")
+        fold.keyEquivalentModifierMask = [.command, .option]; fold.target = self
+        menu.insertItem(fold, at: 0)
+        return menu
+    }
+
+    @objc private func foldAction() { onFold?(false) }
+    @objc private func unfoldAction() { onFold?(true) }
+    @objc private func unfoldAllAction() { onUnfoldAll?() }
+    @objc private func zoomInAction() { onZoom?(true) }
+    @objc private func zoomOutAction() { onZoom?(false) }
+    @objc private func moveUpAction() { _ = onMoveBlock?(true) }
+    @objc private func moveDownAction() { _ = onMoveBlock?(false) }
+
+    // MARK: Focus mode (focus-mode-plugin)
+
+    private lazy var veil: FocusVeil = {
+        let v = FocusVeil()
+        v.autoresizingMask = [.width, .height]
+        return v
+    }()
+
+    /// Dims every paragraph but the caret's, while the editor has focus.
+    func updateFocusVeil() {
+        guard MacAppearance.focusMode, window?.firstResponder === self,
+              let manager = textLayoutManager, let content = manager.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: min(selectedRange().location, (string as NSString).length)) else {
+            if veil.superview != nil { veil.removeFromSuperview() }
+            return
+        }
+        let text = string as NSString
+        let paragraph = text.paragraphRange(for: NSRange(location: min(selectedRange().location, text.length), length: 0))
+        var hole = NSRect.zero
+        manager.ensureLayout(for: NSTextRange(location: location))
+        if let start = content.location(content.documentRange.location, offsetBy: paragraph.location),
+           let end = content.location(start, offsetBy: paragraph.length),
+           let range = NSTextRange(location: start, end: end) {
+            manager.enumerateTextLayoutFragments(from: range.location, options: [.ensuresLayout]) { fragment in
+                guard fragment.rangeInElement.location.compare(range.endLocation) == .orderedAscending else { return false }
+                hole = hole == .zero ? fragment.layoutFragmentFrame : hole.union(fragment.layoutFragmentFrame)
+                return true
+            }
+        }
+        hole = hole.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        hole = NSRect(x: 0, y: hole.minY - 2, width: bounds.width, height: hole.height + 4)
+        if veil.superview == nil { veil.frame = bounds; addSubview(veil) }
+        veil.hole = hole
+        veil.color = backgroundColor
+    }
+
+    /// ⌘↩ ticks the task on the caret's line, or makes the line a task.
+    func toggleTaskAtCaret() {
+        guard let storage = textStorage else { return }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
+        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        if let item = ListItem.parse(raw), item.kind == .todo || item.kind == .done {
+            onToggleTask?(line.location)
+            return
+        }
+        let lead = raw.prefix { $0 == " " || $0 == "\t" }
+        let rest = raw.dropFirst(lead.count)
+        let body = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? String(rest)
+        let replaced = "\(lead)- [ ] \(body)"
+        let r = MacMarkdownStyler.trimmingNewline(line, text)
+        insertText(replaced, replacementRange: r)
+    }
+}
+
+/// A link on its own line, drawn as Kore's link card (link-card-plugin.ts):
+/// the site's title over its description, the site under them, on a
+/// rounded sunken card. The preview arrives once and is kept for a week.
+final class MacLinkCardFragment: NSTextLayoutFragment {
+    var url = ""
+
+    override var renderingSurfaceBounds: CGRect {
+        let frame = layoutFragmentFrame
+        return CGRect(x: 0, y: 0, width: max(frame.width, textLayoutManager?.textContainer?.size.width ?? frame.width), height: frame.height)
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        let width = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
+        let height = MacMarkdownStyler.cardHeight
+        let box = CGRect(x: point.x, y: point.y, width: width, height: height)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        defer { NSGraphicsContext.current = previous }
+        let path = NSBezierPath(roundedRect: box, xRadius: 12, yRadius: 12)
+        MacTokens.ns(.surfaceApp).setFill()
+        path.fill()
+        MacTokens.ns(.textMuted).withAlphaComponent(0.18).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        let preview = LinkPreviews.shared.preview(url)
+        let host = LinkLooks.host(url)
+        let icon = NSImage(named: "Globe")
+        let tile = CGRect(x: box.minX + 14, y: box.midY - 16, width: 32, height: 32)
+        MacTokens.ns(.surface).setFill()
+        NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+        if let icon {
+            let ink = MacTokens.ns(.textSecondary)
+            let tinted = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                icon.draw(in: rect)
+                ink.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: CGRect(x: tile.midX - 8, y: tile.midY - 8, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        let left = tile.maxX + 12
+        let room = max(0, box.maxX - left - 14)
+        let title = (preview?.title).flatMap { $0.isEmpty ? nil : $0 } ?? host
+        let detail = preview?.description.flatMap { $0.isEmpty ? nil : $0 }
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textSm, .medium), .foregroundColor: MacTokens.ns(.text), .paragraphStyle: line]
+        let mutedAttrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted), .paragraphStyle: line]
+        let rows: [(String, [NSAttributedString.Key: Any])] = [(title, titleAttrs)] + (detail.map { [($0, mutedAttrs)] } ?? []) + [(host, mutedAttrs)]
+        let rowHeight: CGFloat = 17
+        var y = box.midY - CGFloat(rows.count) * rowHeight / 2
+        for (text, attrs) in rows {
+            (text as NSString).draw(with: CGRect(x: left, y: y, width: room, height: rowHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+            y += rowHeight
+        }
+    }
+}
+
+
+/// A folded heading: the heading, then a "…" pill saying its section is shut.
+final class MacFoldedFragment: NSTextLayoutFragment {
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        super.draw(at: point, in: context)
+        guard let line = textLineFragments.last else { return }
+        let bounds = line.typographicBounds
+        let pill = CGRect(x: point.x + bounds.maxX + 8, y: point.y + bounds.midY - 9, width: 30, height: 18)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        defer { NSGraphicsContext.current = previous }
+        MacTokens.ns(.surfaceHover).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textXs, .medium), .foregroundColor: MacTokens.ns(.textSecondary)]
+        let dots = "…" as NSString
+        let size = dots.size(withAttributes: attrs)
+        dots.draw(at: CGPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attrs)
+    }
+}
+
+/// The veil focus mode lays over the text, open over the caret's paragraph.
+final class FocusVeil: NSView {
+    var hole: NSRect = .zero { didSet { if hole != oldValue { needsDisplay = true } } }
+    var color: NSColor = .textBackgroundColor
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(rect: bounds)
+        path.append(NSBezierPath(rect: hole).reversed)
+        color.withAlphaComponent(0.7).setFill()
+        path.fill()
+    }
+}

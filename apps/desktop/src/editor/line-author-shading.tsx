@@ -158,7 +158,7 @@ function Shading({
 
   return undoing === null ? null : (
     <UndoSittingDialog
-      sitting={undoing}
+      sittings={[undoing]}
       authorName={undoing.author.name}
       generation={generation}
       onClose={() => setUndoing(null)}

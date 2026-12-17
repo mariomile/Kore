@@ -21,10 +21,6 @@ struct NoteEntityQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [NoteEntity] { [] }
 }
 
-func noteChanged(_ path: String) {
-    VaultChangeSignal.post(path)
-}
-
 import SwiftUI
 
 /// iOS 27 on-screen awareness: a no-op on the iOS 26 SDK.

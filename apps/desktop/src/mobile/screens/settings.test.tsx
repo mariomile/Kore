@@ -29,7 +29,7 @@ import { MobileSettings } from './settings'
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   hasBridge: () => true,
-  listNotes: vi.fn(async () => [{ path: 'notes/a.md' }, { path: 'notes/b.md' }]),
+  countNotes: vi.fn(async () => 2),
   getConflictedNotes: vi.fn(async () => []),
 }))
 
@@ -159,7 +159,7 @@ describe('MobileSettings', () => {
     for (const title of [
       'Sync',
       'AI in Kore',
-      'Other AIs',
+      'Connect Agents',
       'Connected apps',
       'Appearance',
       'Writing',

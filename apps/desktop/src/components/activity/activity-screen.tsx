@@ -220,7 +220,7 @@ export function ActivityScreen(): ReactElement {
 
         {undoing !== null && generation !== null ? (
           <UndoSittingDialog
-            sitting={undoing}
+            sittings={[undoing]}
             authorName={authorLabel(undoing.author)}
             generation={generation}
             onClose={() => setUndoing(null)}

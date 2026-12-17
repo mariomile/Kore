@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setBridge } from '../ipc/bridge'
-import { countOpenTasksForNotes, getOpenTasksForNote, getTaskProjectLinks } from './queries-tasks'
+import { countOpenTasks, getOpenTasksForNote, getTaskProjectLinks } from './queries-tasks'
 import { applyProjection, connectIndex, openMigratedIndex, project } from './flow-test-harness'
 
 /**
@@ -100,7 +100,7 @@ describe('getOpenTasksForNote', () => {
   })
 })
 
-describe('countOpenTasksForNotes', () => {
+describe('countOpenTasks', () => {
   it('counts own and linked open tasks per note, by the same membership rule', async () => {
     applyProjection(database, project('notes/casa-nuova.md', PROJECT_SOURCE, 1))
     applyProjection(database, project('notes/lavoro.md', '# Lavoro\n', 2))
@@ -119,17 +119,14 @@ describe('countOpenTasksForNotes', () => {
       ),
     )
 
-    const counts = await countOpenTasksForNotes([
-      'notes/casa-nuova.md',
-      'notes/lavoro.md',
-      'daily/2026-09-01.md',
-      'notes/missing.md',
-    ])
-
     // Casa Nuova: one own checkbox + one linked; Lavoro: one linked (the
-    // completed one excluded); the daily note counts nothing — its link is
-    // a due date; absent notes are simply absent.
-    expect(counts).toEqual({ 'notes/casa-nuova.md': 2, 'notes/lavoro.md': 1 })
+    // completed one excluded); 2026-09-01 counts nothing, its link is a due
+    // date; the day of the tasks counts its own three open checkboxes.
+    await expect(countOpenTasks()).resolves.toEqual({
+      'notes/casa-nuova.md': 2,
+      'notes/lavoro.md': 1,
+      'daily/2026-08-30.md': 3,
+    })
   })
 })
 
@@ -144,9 +141,7 @@ describe('the SQL line bound', () => {
     )
 
     await expect(getOpenTasksForNote('notes/casa-nuova.md')).resolves.toHaveLength(1)
-    await expect(countOpenTasksForNotes(['notes/casa-nuova.md'])).resolves.toEqual({
-      'notes/casa-nuova.md': 1,
-    })
+    await expect(countOpenTasks()).resolves.toMatchObject({ 'notes/casa-nuova.md': 1 })
   })
 })
 

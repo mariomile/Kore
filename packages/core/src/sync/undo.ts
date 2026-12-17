@@ -104,3 +104,28 @@ export async function undoSitting(
   await gitCommitAll('Undo changes', generation)
   return { kind: 'undone', notes: preview.files.map((file) => file.path) }
 }
+
+/**
+ * Undo several sittings of one author, newest first, so each one finds its
+ * notes as the next newer one left them. Stops at the first sitting that
+ * cannot be undone and reports it, with the notes already put back by the
+ * newer ones; those undos stay, each its own change in the log.
+ */
+export async function undoSittings(
+  sittings: readonly ActivitySitting[],
+  generation: number,
+  options: UndoSittingOptions = {},
+): Promise<UndoSittingResult> {
+  const notes: string[] = []
+  const newestFirst = sittings.toSorted((a, b) => b.endMs - a.endMs)
+  for (const sitting of newestFirst) {
+    const result = await undoSitting(sitting, generation, options)
+    if (result.kind === 'conflict') {
+      return result
+    }
+    if (result.kind === 'undone') {
+      notes.push(...result.notes.filter((path) => !notes.includes(path)))
+    }
+  }
+  return notes.length === 0 ? { kind: 'nothing' } : { kind: 'undone', notes }
+}

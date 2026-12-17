@@ -1,0 +1,88 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// The editor's speed work (PR 1033's Mac half): a table measured once per
+/// styling pass, a long note's first load styled head first, and the rest
+/// held while its page is out of sight.
+@MainActor final class EditorWorkTests: XCTestCase {
+    private let table = "| Name | Notes |\n| --- | --- |\n| A | short |\n| Longer name | x |\n"
+
+    private func advanceAll(_ text: NSString, width: CGFloat, measured: inout Int) -> EditorSyntax.TableLayout? {
+        var layout = EditorSyntax.TableLayout()
+        var i = 0
+        while i < text.length {
+            let line = text.paragraphRange(for: NSRange(location: i, length: 0))
+            guard layout.advance(text, line, active: false, width: width, pad: 12, measure: { cell, _ in
+                measured += 1
+                return CGFloat(cell.count * 7)
+            }) else { return nil }
+            i = NSMaxRange(line)
+        }
+        return layout
+    }
+
+    func testATableIsMeasuredOncePerPass() throws {
+        var measured = 0
+        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 600, measured: &measured))
+        // Three rows with two cells each; the separator row is never measured.
+        XCTAssertEqual(measured, 6)
+        XCTAssertTrue(layout.last)
+        XCTAssertEqual(layout.edges.count, 3)
+        // The grid spans the column, as Tauri's does.
+        XCTAssertEqual(try XCTUnwrap(layout.edges.last), 600, accuracy: 0.5)
+    }
+
+    func testATableWiderThanThePageHasNoGrid() throws {
+        var measured = 0
+        let layout = try XCTUnwrap(advanceAll(table as NSString, width: 60, measured: &measured))
+        XCTAssertTrue(layout.edges.isEmpty)
+    }
+
+    func testPlainTextIsNoTable() {
+        var layout = EditorSyntax.TableLayout()
+        let text = "just a line\n" as NSString
+        XCTAssertFalse(layout.advance(text, NSRange(location: 0, length: text.length), active: false, width: 600, pad: 12) { _, _ in 1 })
+    }
+
+    func testNoFenceMeansNoFenceScan() {
+        XCTAssertTrue(MacMarkdownStyler.fenceRanges(String(repeating: "plain words\n", count: 200) as NSString, from: 0).isEmpty)
+        XCTAssertEqual(MacMarkdownStyler.fenceRanges("```\ncode\n```\n" as NSString, from: 0).count, 1)
+    }
+
+    /// A long note's last line, a heading far past the first slice.
+    private func longNote() -> String {
+        String(repeating: "A plain line of words to fill the note.\n", count: 600) + "# Far heading\n"
+    }
+
+    private func headingSize(_ storage: NSTextStorage) -> CGFloat {
+        let at = (storage.string as NSString).range(of: "Far heading").location
+        return (storage.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.pointSize ?? 0
+    }
+
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    func testALongNoteStylesItsTailWhileShown() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: longNote())
+        spin(1)
+        XCTAssertGreaterThan(headingSize(storage), MacMarkdownStyler.bodySize)
+    }
+
+    func testAPausedPageHoldsItsTailAndPicksItUpWhenShown() {
+        let styler = MacMarkdownStyler()
+        styler.tailPaused = true
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: longNote())
+        spin(0.5)
+        XCTAssertLessThanOrEqual(headingSize(storage), MacMarkdownStyler.bodySize)
+        styler.tailPaused = false
+        spin(1)
+        XCTAssertGreaterThan(headingSize(storage), MacMarkdownStyler.bodySize)
+    }
+}

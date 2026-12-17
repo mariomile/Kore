@@ -1,0 +1,188 @@
+import AppKit
+import SwiftUI
+
+/// Settings > Appearance (Tauri's appearance-section.tsx): the theme, the
+/// accent from Kore's sixteen (design-system/tokens/colors.css, the
+/// `data-accent` blocks, light and dark), and the note text size
+/// (`editorTextSize`: small 14, medium 16, large 18).
+enum KoreTheme: String, CaseIterable, Identifiable {
+    // Ordered as Tauri lists them: the OS default, then light to dark.
+    case system, light, ash, paper, dark, graphite, ink, space, midnight, codex
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+
+    /// The glyph on its card (appearance-section.tsx THEME_OPTIONS).
+    var icon: String {
+        switch self {
+        case .system: "Monitor"
+        case .light: "Sun"
+        case .ash: "SunDim"
+        case .paper: "Notebook"
+        case .dark: "Sym-moon"
+        case .graphite, .codex: "Circle"
+        case .ink: "Book"
+        case .space: "Sparkles"
+        case .midnight: "Sym-moon-stars"
+        }
+    }
+
+    /// Light family or dark family; nil follows macOS.
+    var isDark: Bool? {
+        switch self {
+        case .system: nil
+        case .light, .ash, .paper: false
+        default: true
+        }
+    }
+
+    private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    /// What the variant changes on its family (colors.css `:root[data-theme]`).
+    var inks: [MacTokens.Ink: NSColor]? {
+        switch self {
+        case .system, .light, .dark: nil
+        case .ash: [.surface: Self.c(0xFFFFFF), .surfaceApp: Self.c(0xF6F6F7), .surfaceHover: Self.c(0x17171A, 0.05), .surfaceActive: Self.c(0x17171A, 0.08),
+                    .text: Self.c(0x17171A), .textSecondary: Self.c(0x5C5C63), .textMuted: Self.c(0x8C8C94)]
+        case .paper: [.surface: Self.c(0xFDFBF6), .surfaceApp: Self.c(0xFAF6ED), .surfaceHover: Self.c(0xD6C8AF, 0.28), .surfaceActive: Self.c(0xD6C8AF, 0.28),
+                      .text: Self.c(0x3C3527), .textSecondary: Self.c(0x7A6E5A), .textMuted: Self.c(0x978A73)]
+        case .graphite: [.surface: Self.c(0x1F1F1F), .surfaceApp: Self.c(0x171717), .surfaceHover: Self.c(0xFFFFFF, 0.055), .surfaceActive: Self.c(0xFFFFFF, 0.085),
+                         .text: Self.c(0xE8E8E8), .textSecondary: Self.c(0xA1A1A1), .textMuted: Self.c(0x6E6E6E)]
+        case .ink: [.surface: Self.c(0x201D19), .surfaceApp: Self.c(0x16130F), .surfaceHover: Self.c(0xF0E2C8, 0.06), .surfaceActive: Self.c(0xF0E2C8, 0.1),
+                    .text: Self.c(0xF0E6D4), .textSecondary: Self.c(0xB3A690), .textMuted: Self.c(0x7D7263)]
+        case .space: [.surface: Self.c(0x0B0A1F), .surfaceApp: Self.c(0x030014), .surfaceHover: Self.c(0x9465FF, 0.09), .surfaceActive: Self.c(0x9465FF, 0.14),
+                      .text: Self.c(0xF4F0FF), .textSecondary: Self.c(0xF4F0FF, 0.6), .textMuted: Self.c(0xF4F0FF, 0.38),
+                      // Space keeps its own purple unless another accent is chosen.
+                      .accent: Self.c(0x9465FF), .accentFill: Self.c(0x712FFF), .accentSoft: Self.c(0x712FFF, 0.28), .accentSoftText: Self.c(0xCFB8FF),
+                      .textOnAccent: Self.c(0xFFFFFF)]
+        case .midnight: [.surface: Self.c(0x0A0A0A), .surfaceApp: Self.c(0x000000), .surfaceHover: Self.c(0xFFFFFF, 0.06), .surfaceActive: Self.c(0xFFFFFF, 0.09),
+                         .text: Self.c(0xECECEC), .textSecondary: Self.c(0x9C9C9C), .textMuted: Self.c(0x6E6E6E)]
+        case .codex: [.surface: Self.c(0x060606), .surfaceApp: Self.c(0x060606), .surfaceHover: Self.c(0x1B1B1B), .surfaceActive: Self.c(0x1B1B1B),
+                      .text: Self.c(0xEDEDED), .textSecondary: Self.c(0x9E9E9E), .textMuted: Self.c(0x686868)]
+        }
+    }
+}
+
+enum KoreAccent: String, CaseIterable, Identifiable {
+    case indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+
+    private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    /// The accent inks this accent replaces; nil for indigo, which keeps
+    /// each theme's own stock accent.
+    func inks(dark: Bool) -> [MacTokens.Ink: NSColor]? {
+        switch (self, dark) {
+        case (.indigo, _): nil
+        case (.violet, false): [.accent: Self.c(0x7C3AED), .accentFill: Self.c(0x7C3AED), .accentSoft: Self.c(0xEDE9FE), .accentSoftText: Self.c(0x6D28D9), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.violet, true): [.accent: Self.c(0x8B5CF6), .accentFill: Self.c(0x8B5CF6), .accentSoft: Self.c(0x4C1D95, 0.55), .accentSoftText: Self.c(0xDDD6FE), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.purple, false): [.accent: Self.c(0x9333EA), .accentFill: Self.c(0x9333EA), .accentSoft: Self.c(0xF3E8FF), .accentSoftText: Self.c(0x7E22CE), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.purple, true): [.accent: Self.c(0xA855F7), .accentFill: Self.c(0xA855F7), .accentSoft: Self.c(0x581C87, 0.55), .accentSoftText: Self.c(0xE9D5FF), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.pink, false): [.accent: Self.c(0xDB2777), .accentFill: Self.c(0xDB2777), .accentSoft: Self.c(0xFCE7F3), .accentSoftText: Self.c(0xBE185D), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.pink, true): [.accent: Self.c(0xEC4899), .accentFill: Self.c(0xEC4899), .accentSoft: Self.c(0x831843, 0.55), .accentSoftText: Self.c(0xFBCFE8), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.rose, false): [.accent: Self.c(0xE11D48), .accentFill: Self.c(0xE11D48), .accentSoft: Self.c(0xFFE4E6), .accentSoftText: Self.c(0xBE123C), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.rose, true): [.accent: Self.c(0xF43F5E), .accentFill: Self.c(0xF43F5E), .accentSoft: Self.c(0x881337, 0.55), .accentSoftText: Self.c(0xFECDD3), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.red, false): [.accent: Self.c(0xDC2626), .accentFill: Self.c(0xDC2626), .accentSoft: Self.c(0xFEE2E2), .accentSoftText: Self.c(0xB91C1C), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.red, true): [.accent: Self.c(0xEF4444), .accentFill: Self.c(0xEF4444), .accentSoft: Self.c(0x7F1D1D, 0.55), .accentSoftText: Self.c(0xFECACA), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.orange, false): [.accent: Self.c(0xEA580C), .accentFill: Self.c(0xEA580C), .accentSoft: Self.c(0xFFEDD5), .accentSoftText: Self.c(0xC2410C), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.orange, true): [.accent: Self.c(0xF97316), .accentFill: Self.c(0xF97316), .accentSoft: Self.c(0x7C2D12, 0.6), .accentSoftText: Self.c(0xFED7AA), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.amber, false): [.accent: Self.c(0xD97706), .accentFill: Self.c(0xD97706), .accentSoft: Self.c(0xFEF3C7), .accentSoftText: Self.c(0xB45309), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.amber, true): [.accent: Self.c(0xF59E0B), .accentFill: Self.c(0xF59E0B), .accentSoft: Self.c(0x78350F, 0.55), .accentSoftText: Self.c(0xFDE68A), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.lime, false): [.accent: Self.c(0x65A30D), .accentFill: Self.c(0x65A30D), .accentSoft: Self.c(0xECFCCB), .accentSoftText: Self.c(0x4D7C0F), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.lime, true): [.accent: Self.c(0x84CC16), .accentFill: Self.c(0x84CC16), .accentSoft: Self.c(0x365314, 0.6), .accentSoftText: Self.c(0xD9F99D), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.green, false): [.accent: Self.c(0x059669), .accentFill: Self.c(0x059669), .accentSoft: Self.c(0xD1FAE5), .accentSoftText: Self.c(0x047857), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.green, true): [.accent: Self.c(0x10B981), .accentFill: Self.c(0x10B981), .accentSoft: Self.c(0x064E3B, 0.6), .accentSoftText: Self.c(0xA7F3D0), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.emerald, false): [.accent: Self.c(0x10B981), .accentFill: Self.c(0x10B981), .accentSoft: Self.c(0xD1FAE5), .accentSoftText: Self.c(0x047857), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.emerald, true): [.accent: Self.c(0x34D399), .accentFill: Self.c(0x34D399), .accentSoft: Self.c(0x064E3B, 0.6), .accentSoftText: Self.c(0xA7F3D0), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.teal, false): [.accent: Self.c(0x0D9488), .accentFill: Self.c(0x0D9488), .accentSoft: Self.c(0xCCFBF1), .accentSoftText: Self.c(0x0F766E), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.teal, true): [.accent: Self.c(0x14B8A6), .accentFill: Self.c(0x14B8A6), .accentSoft: Self.c(0x134E4A, 0.6), .accentSoftText: Self.c(0x99F6E4), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.cyan, false): [.accent: Self.c(0x0891B2), .accentFill: Self.c(0x0891B2), .accentSoft: Self.c(0xCFFAFE), .accentSoftText: Self.c(0x0E7490), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.cyan, true): [.accent: Self.c(0x22D3EE), .accentFill: Self.c(0x22D3EE), .accentSoft: Self.c(0x164E63, 0.6), .accentSoftText: Self.c(0xA5F3FC), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.sky, false): [.accent: Self.c(0x0284C7), .accentFill: Self.c(0x0284C7), .accentSoft: Self.c(0xE0F2FE), .accentSoftText: Self.c(0x0369A1), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.sky, true): [.accent: Self.c(0x38BDF8), .accentFill: Self.c(0x38BDF8), .accentSoft: Self.c(0x0C4A6E, 0.6), .accentSoftText: Self.c(0xBAE6FD), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.blue, false): [.accent: Self.c(0x2563EB), .accentFill: Self.c(0x2563EB), .accentSoft: Self.c(0xDBEAFE), .accentSoftText: Self.c(0x1D4ED8), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.blue, true): [.accent: Self.c(0x3B82F6), .accentFill: Self.c(0x3B82F6), .accentSoft: Self.c(0x1E3A8A, 0.55), .accentSoftText: Self.c(0xBFDBFE), .textOnAccent: Self.c(0x0B0B0E)]
+        case (.slate, false): [.accent: Self.c(0x475569), .accentFill: Self.c(0x475569), .accentSoft: Self.c(0xE2E8F0), .accentSoftText: Self.c(0x334155), .textOnAccent: Self.c(0xFFFFFF)]
+        case (.slate, true): [.accent: Self.c(0x94A3B8), .accentFill: Self.c(0x94A3B8), .accentSoft: Self.c(0x334155, 0.6), .accentSoftText: Self.c(0xE2E8F0), .textOnAccent: Self.c(0x0B0B0E)]
+        }
+    }
+
+    private static let table: [String: [MacTokens.Ink: NSColor]] = {
+        var all: [String: [MacTokens.Ink: NSColor]] = [:]
+        for accent in allCases {
+            for dark in [false, true] { if let inks = accent.inks(dark: dark) { all["\(accent.rawValue)\(dark)"] = inks } }
+        }
+        return all
+    }()
+
+    /// The override for `ink`, built once (colours resolve on every draw).
+    static func ink(_ ink: MacTokens.Ink, accent: KoreAccent, dark: Bool) -> NSColor? {
+        accent == .indigo ? nil : table["\(accent.rawValue)\(dark)"]?[ink]
+    }
+
+    /// The swatch: the light accent.
+    var swatch: Color { Color(nsColor: inks(dark: false)?[.accent] ?? Self.c(0x4F46E5)) }
+}
+
+enum NoteTextSize: String, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    /// Prose size; headings keep their steps above it.
+    var scale: CGFloat {
+        switch self {
+        case .small: MacTokens.textSm / MacTokens.textBase
+        case .medium: 1
+        case .large: MacTokens.textLg / MacTokens.textBase
+        }
+    }
+}
+
+/// The stored choices, read by the tokens and the editor, and their effect.
+@MainActor
+enum MacAppearance {
+    static let themeKey = "kore.mac.theme"
+    static let accentKey = "kore.mac.accent"
+    static let textSizeKey = "kore.mac.noteTextSize"
+    static let fullWidthKey = "kore.mac.fullWidth"
+    static let spellKey = "kore.mac.spellCheck"
+
+    /// Read on every colour resolve, so it is a plain static, not a lookup.
+    /// The colour scheme's own inks, read on every colour resolve.
+    nonisolated(unsafe) static var schemeInks = (KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system).inks
+    nonisolated(unsafe) static var accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+    nonisolated(unsafe) static var textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
+    static var fullWidth: Bool { UserDefaults.standard.bool(forKey: fullWidthKey) }
+
+    /// Puts the stored theme on the app (nil follows macOS).
+    static func applyTheme() {
+        let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
+        schemeInks = theme.inks
+        NSApp.appearance = theme.isDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
+        MacInks.shared.changed()
+    }
+
+    /// After an accent change: every view draws again in place (MacInks).
+    static func accentChanged() {
+        accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        MacInks.shared.changed()
+    }
+
+    /// After a size, width or writing change the open pages are built again
+    /// with it (RootView keys its tree on this): their text is laid out anew.
+    static func changed() {
+        accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
+        textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
+        resetNoteFonts()
+        MacInks.shared.changed()
+        NotificationCenter.default.post(name: .koreAppearanceChanged, object: nil)
+    }
+}
+
+extension Notification.Name {
+    static let koreAppearanceChanged = Notification.Name("kore.mac.appearanceChanged")
+}

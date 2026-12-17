@@ -349,7 +349,7 @@ function FolderRow({ folder, depth, context }: FolderChildrenProps): ReactElemen
         data-folder-path={folder.path}
         className={cn(
           SIDEBAR_TREE_ROW_CLASS,
-          'flex w-full items-center gap-3 rounded-md transition-colors duration-[50ms]',
+          'group flex w-full items-center gap-3 rounded-md transition-colors duration-[50ms]',
           sidebarRowState(active),
         )}
         style={{ paddingLeft: sidebarTreePadding(depth) }}
@@ -383,8 +383,7 @@ function FolderRow({ folder, depth, context }: FolderChildrenProps): ReactElemen
           <span
             className={cn(
               'flex-none text-2xs tabular-nums text-text-muted transition-opacity duration-[50ms]',
-              !active &&
-                'opacity-0 group-hover/tree-row:opacity-100 group-focus-within/tree-row:opacity-100',
+              !active && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
             )}
           >
             {folder.noteCount}

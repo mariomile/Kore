@@ -47,7 +47,7 @@ targets:
       - path: ../ios-native/KoreNative/Design
         group: Shared
         # The iPhone's UIKit components: the Mac draws its own (UI/MacTokens).
-        excludes: [KoreComponents.swift]
+        excludes: [KoreComponents.swift, KorePage.swift]
       - path: ../ios-native/KoreNative/Search
         group: Shared
       - path: ../ios-native/KoreNative/Sync

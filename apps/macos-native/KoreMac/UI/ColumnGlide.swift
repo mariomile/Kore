@@ -29,13 +29,19 @@ struct GlideShift: ViewModifier, Animatable {
 }
 
 /// The page between the columns: its card's edges are where the columns are
-/// now, and the page, laid out for where they will be, stays centred in it.
+/// now, and the page, laid out for where they will be, sits in the card
+/// where a live resize would have put it. A page with a reading column
+/// keeps that column centred while the card is wider than it; any other
+/// page stays on the card's leading edge and its far side is clipped or
+/// uncovered, so text is never cut from the start of its lines.
 struct GlidePage: ViewModifier, Animatable {
     var side: CGFloat
     var rail: CGFloat
     /// The card's leading and trailing edges at a progress, from the layout's.
     let lead: (CGFloat) -> CGFloat
     let trail: (CGFloat) -> CGFloat
+    /// The width the page centres its content in, nil when it fills the card.
+    let column: CGFloat?
     let radius: CGFloat
     let fill: Color
 
@@ -46,9 +52,19 @@ struct GlidePage: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let card = GlideCard(lead: lead(side), trail: trail(rail), radius: radius)
-        content.offset(x: (card.lead + card.trail) / 2)
+        content
+            .visualEffect { [column] page, proxy in
+                page.offset(x: Self.shift(width: proxy.size.width, lead: card.lead, trail: card.trail, column: column))
+            }
             .background(card.fill(fill))
             .clipShape(card)
+    }
+
+    /// How far the page sits from its layout while the card's edges are `lead` and `trail` away from theirs.
+    nonisolated static func shift(width: CGFloat, lead: CGFloat, trail: CGFloat, column: CGFloat?) -> CGFloat {
+        guard let column else { return lead }
+        func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
+        return lead + margin(width - lead + trail) - margin(width)
     }
 }
 

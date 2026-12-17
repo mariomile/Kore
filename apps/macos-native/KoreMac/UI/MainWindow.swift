@@ -72,6 +72,7 @@ private struct Columns: View {
                     .modifier(GlidePage(side: sideOpen, rail: railOpen,
                                         lead: { [width = session.sidebarWidth, sideWidth] in Self.sideWidth(at: $0, open: width) - sideWidth },
                                         trail: { [railRoom, fullRailRoom] in railRoom - fullRailRoom * $0 },
+                                        column: session.route.readingColumn,
                                         radius: MacTokens.radiusXl, fill: MacTokens.surface))
                     .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
@@ -165,6 +166,18 @@ private struct Columns: View {
             }
             .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
             .padding(.bottom, MacTokens.space2)
+    }
+}
+
+extension MacRoute {
+    /// The width a page centres its text in, for the pages that read as a
+    /// document; nil for the ones that fill the card from its leading edge.
+    var readingColumn: CGFloat? {
+        switch self {
+        case .note, .today, .day: MacAppearance.fullWidth ? nil : MacTokens.readingWidth + 2 * MacTokens.pageGutter
+        case .chat: MacTokens.readingWidth + 2 * MacTokens.pageGutter
+        default: nil
+        }
     }
 }
 

@@ -57,7 +57,7 @@ struct NotesPage: View {
 
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
-                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.tagsRevision,
+                              store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
                               files: files, tagged: tagged.count)
         let listing = Self.kept[scope] ?? Listing()
         if listing.key != key {
@@ -161,7 +161,7 @@ struct NotesPage: View {
 
     /// All notes through the Show pill.
     private var shown: [NoteSummary] {
-        let notes = store.undatedNotes
+        let notes = store.notes
         let asRows = { (files: [VaultFile]) in
             files.map { NoteSummary(path: $0.path, title: $0.name, preview: "", modified: $0.modified, folder: $0.folder) }
         }

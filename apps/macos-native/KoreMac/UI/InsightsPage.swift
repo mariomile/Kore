@@ -69,7 +69,7 @@ struct InsightsPage: View {
         .task(id: store.revision) {
             if store.tasks == nil { await store.loadTasks() }
             if store.completedTasks == nil { await store.loadCompletedTasks() }
-            tags = Array((await store.tags() ?? []).sorted { $0.count > $1.count }.prefix(10))
+            tags = Array((await store.tags()).sorted { $0.count > $1.count }.prefix(10))
             let notes = store.notes
             let vault = store.vault
             files = await Task.detached(priority: .utility) { Self.markdownFiles(in: vault.root) }.value

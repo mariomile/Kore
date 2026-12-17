@@ -117,6 +117,13 @@ struct SourceNote: Codable, Equatable, Sendable {
     /// item that says who wrote it and when and links the [[X posts]] note,
     /// under it, quoted, the words and the photos, then the thought. Until
     /// the post is read, the link alone.
+    /// The post's card on its own, for a note the share adds it to (Tauri's
+    /// placedCaptureBlock): until the post is read, its link alone.
+    func card(with content: Content?) -> String {
+        if case .post(let post) = content?.body { return card(post) }
+        return card(nil)
+    }
+
     private func card(_ post: Post?) -> String {
         var byline: [String] = []
         if let post {
@@ -206,6 +213,9 @@ struct PendingSourceNotes {
         let note: SourceNote
         /// Where the sheet wrote it, in the vault.
         let path: String
+        /// A post's card the sheet added to a note it did not make (today's,
+        /// or one picked), as first written: the app writes the read card in its place.
+        var card: String? = nil
     }
 
     /// Older than this, the page is not coming back.

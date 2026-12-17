@@ -16,11 +16,13 @@ words for the person using the app: what they can now do, what works better.
 - A third Return at the end of a code block leaves the block, as on the Mac.
 
 ### Fixed
+- An X post shared to Today is saved as its whole card, as in Kore's main app: who wrote it, all its words and its photos, under Links. It is also saved when X sends the link with words around it.
+- An X card shows the whole post, long posts too, where it stopped mid-sentence.
+- The bar over the keyboard matches Kore's main iPhone app: flat, the tools side by side from the left.
 - Property names, values and the share sheet now follow your Text Size setting, and so does the Search button on Notes.
 - The thinking dots and the thinking line in chat hold still when Reduce Motion is on.
 - The type pills on a note open faster, and so does the Tasks page.
 - With VoiceOver, a note in a list now offers Pin, Move and Delete.
-- An X post shared from the X app is saved as its post, also when X sends it with words around the link.
 - Folders kept out of search by meaning in Kore on the Mac stay out on this iPhone too.
 
 ## 0.3.26 (2026-12-17)

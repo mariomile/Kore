@@ -30,24 +30,25 @@ enum ShareLook: String, Codable {
         /// can be its Markdown card.
         func looks(quoting: Bool, inFolder: Bool) -> [ShareLook] {
             switch self {
-            case .post: inFolder ? [.link, .text, .embed] : [.link, .embed]
+            case .post: [.link, .text, .embed]
             case .video: [.link, .embed, .card]
             case .page: [.link, .card, .large] + (quoting && !inFolder ? [.text] : [])
             }
         }
 
-        /// A post in a folder starts as its card: readable in any Markdown
-        /// app and by any agent, where the embed is a bare URL outside Kore.
+        /// A post starts as its card, in a folder and in a note alike, as in
+        /// Tauri: readable in any Markdown app and by any agent, where the
+        /// embed is a bare URL outside Kore.
         fileprivate func defaultLook(inFolder: Bool) -> ShareLook {
             switch self {
-            case .post: inFolder ? .text : .embed
+            case .post: .text
             case .video: .embed
             case .page: .card
             }
         }
 
         fileprivate func key(inFolder: Bool) -> String {
-            "share.look." + (self == .post && inFolder ? "post-card" : rawValue)
+            "share.look." + (self == .post ? "post-card" : rawValue)
         }
     }
 

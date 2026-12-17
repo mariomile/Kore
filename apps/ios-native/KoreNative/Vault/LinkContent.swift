@@ -287,7 +287,12 @@ extension PendingSourceNotes {
             do {
                 // The note may be gone by the time the page has answered.
                 if let content = try await read(item.note, vault), holds(item, in: vault) {
-                    _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                    if let card = item.card {
+                        let base = try vault.read(item.path)
+                        _ = try vault.save(base.replacingOccurrences(of: card, with: item.note.card(with: content)), to: item.path, base: base)
+                    } else {
+                        _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                    }
                     await wrote(item.path)
                 }
                 remove(item)
@@ -298,6 +303,7 @@ extension PendingSourceNotes {
     }
 
     private func holds(_ item: Item, in vault: Vault) -> Bool {
-        (try? vault.read(item.path))?.contains("\nid: \(item.note.id)\n") == true
+        guard let text = try? vault.read(item.path) else { return false }
+        return text.contains(item.card ?? "\nid: \(item.note.id)\n")
     }
 }

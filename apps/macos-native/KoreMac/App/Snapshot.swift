@@ -169,10 +169,19 @@ extension MacSession {
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
+            // The update card as a new version's first launch shows it, then
+            // What's new opened from it (the card's job is then done).
+            UserDefaults.standard.removeObject(forKey: UpdateCard.dismissedKey)
+            justUpdated = true
+            try? await Task.sleep(for: .milliseconds(900))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-update-card.png")) }
             showsWhatsNew = true
             try? await Task.sleep(for: .milliseconds(1200))
-            if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
             showsWhatsNew = false
+            justUpdated = false
+            try? await Task.sleep(for: .milliseconds(300))
+            print("[kore-mac] update card after What's new: \(UserDefaults.standard.string(forKey: UpdateCard.dismissedKey) == WhatsNew.version ? "hidden" : "STILL SHOWN")")
             try? await Task.sleep(for: .milliseconds(600))
             QuickEntry.shared.show()
             try? await Task.sleep(for: .milliseconds(1000))

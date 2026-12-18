@@ -86,3 +86,29 @@ import XCTest
         XCTAssertGreaterThan(headingSize(storage), MacMarkdownStyler.bodySize)
     }
 }
+
+/// A note written `---…---`, a blank line, `# Title` (Mario's Priorità P0):
+/// its heading is still the title, as in Tauri, so the properties sit under
+/// it and the title has no grip.
+@MainActor final class TitleLineTests: XCTestCase {
+    private let note = "---\nstatus: active\ntags:\n  - type/goal\n---\n\n# Priorità P0\n\n#type/reference\n\nSonno // Dieta\n" as NSString
+
+    func testTheTitleIsFoundPastBlankLines() throws {
+        let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
+        XCTAssertEqual(note.substring(with: title), "# Priorità P0\n")
+        XCTAssertNil(MacMarkdownStyler.titleLine("---\na: 1\n---\n\nPlain first line\n# Later\n" as NSString))
+        XCTAssertNotNil(MacMarkdownStyler.titleLine("# Bare title\nBody\n" as NSString))
+    }
+
+    func testTheTitleAfterABlankLineIsStyledAsTheTitleAndHasNoGrip() throws {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note as String)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
+        let size = (storage.attribute(.font, at: title.location + 3, effectiveRange: nil) as? NSFont)?.pointSize ?? 0
+        XCTAssertGreaterThan(size, MacTokens.text2xl, "the H1 is drawn at the title's size")
+        XCTAssertNil(styler.gripBlock(at: title, in: note))
+    }
+}

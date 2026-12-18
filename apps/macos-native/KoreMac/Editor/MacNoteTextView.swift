@@ -458,9 +458,9 @@ final class MacNoteTextView: NSTextView {
         guard let accessory = titleAccessory, let storage = textStorage,
               let manager = textLayoutManager, let content = manager.textContentManager else { return }
         let text = storage.string as NSString
-        let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
-        let line = text.paragraphRange(for: NSRange(location: min(start, text.length), length: 0))
-        let heading = zoomBar == nil && start < text.length && text.substring(with: line).hasPrefix("# ")
+        let title = MacMarkdownStyler.titleLine(text)
+        let line = title ?? NSRange(location: 0, length: 0)
+        let heading = zoomBar == nil && title != nil
         let height = heading ? accessory.fittingSize.height : 0
         accessory.isHidden = height < 1
         let gap = height < 1 ? 0 : height + MacTokens.space4

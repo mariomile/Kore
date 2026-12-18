@@ -82,7 +82,8 @@ final class ShareInboxTests: XCTestCase {
         XCTAssertEqual(VaultLibrary.deviceVaults(base: group, documents: documents).map(\.name), ["Both", "Kore", "New"])
         func place(_ folder: String) -> String { VaultLibrary.deviceRoot(folder, base: group, documents: documents).path }
         XCTAssertEqual(place("Vaults/Kore"), documents.appendingPathComponent("Vaults/Kore").path)
-        XCTAssertEqual(place("Vaults/Both"), group.appendingPathComponent("Vaults/Both").path)
+        XCTAssertEqual(place("Vaults/Both"), documents.appendingPathComponent("Vaults/Both").path, "never hidden by an older copy")
+        XCTAssertEqual(place("Vaults/New"), group.appendingPathComponent("Vaults/New").path)
         XCTAssertEqual(place("Vaults/Fresh"), group.appendingPathComponent("Vaults/Fresh").path, "a new one goes to the shared storage")
     }
 

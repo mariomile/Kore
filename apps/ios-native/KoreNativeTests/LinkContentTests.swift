@@ -150,7 +150,7 @@ final class LinkContentTests: XCTestCase {
         let tweet: [String: Any] = [
             "id": "1", "created_timestamp": 1_770_075_000,
             "author": ["name": "Andrej Karpathy", "screen_name": "karpathy", "avatar_url": "https://pbs.twimg.com/profile_images/1/face_200x200.jpg"],
-            "raw_text": ["text": "Q&A see https://t.co/a https://t.co/pic", "display_text_range": [0, 39], "facets": [
+            "raw_text": ["text": "@ada Q&A see https://t.co/a https://t.co/pic", "display_text_range": [5, 44], "facets": [
                 ["type": "url", "original": "https://t.co/a", "display": "example.com/vibe", "replacement": "https://example.com/vibe"],
                 ["type": "media", "original": "https://t.co/pic"], ["type": "media", "original": "https://t.co/pic"],
             ]],

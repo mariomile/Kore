@@ -81,12 +81,12 @@ enum VaultLibrary {
     /// there: the notes never move, and Files keeps showing them.
     private static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
-    /// Where a vault of this device is: in the shared storage, else in
-    /// Documents when only that has it.
+    /// Where a vault of this device is: Documents when it is there (a copy an
+    /// older signed build left in the shared storage is the staler one), else
+    /// the shared storage, where new ones go.
     static func deviceRoot(_ folder: String, base: URL = localBase, documents: URL = documents) -> URL {
-        let shared = base.appendingPathComponent(folder, isDirectory: true), old = documents.appendingPathComponent(folder, isDirectory: true)
-        let fm = FileManager.default
-        return !fm.fileExists(atPath: shared.path) && fm.fileExists(atPath: old.path) ? old : shared
+        let old = documents.appendingPathComponent(folder, isDirectory: true)
+        return FileManager.default.fileExists(atPath: old.path) ? old : base.appendingPathComponent(folder, isDirectory: true)
     }
 
     /// The folder of a vault; nil for iCloud while the container is unknown.
@@ -122,14 +122,18 @@ enum VaultLibrary {
     }
 
     /// Those builds' shared settings, the open vault among them, are in the
-    /// app's own preferences: copied to the App Group once.
+    /// app's own preferences: copied to the App Group once, over what a signed
+    /// build may have left there before them.
     static func adoptOldSettings() {
         let fm = FileManager.default, adopted = "settings.adopted"
         guard fm.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) != nil, let group = Vault.shared, !group.bool(forKey: adopted) else { return }
-        group.set(true, forKey: adopted)
         let file = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Preferences/\(Vault.appGroup).plist")
-        guard let old = NSDictionary(contentsOf: file) as? [String: Any] else { return }
-        for (key, value) in old where group.object(forKey: key) == nil { group.set(value, forKey: key) }
+        if fm.fileExists(atPath: file.path) {
+            // Unreadable now: the next launch tries again.
+            guard let old = NSDictionary(contentsOf: file) as? [String: Any] else { return }
+            for (key, value) in old { group.set(value, forKey: key) }
+        }
+        group.set(true, forKey: adopted)
     }
 
     // MARK: New vaults

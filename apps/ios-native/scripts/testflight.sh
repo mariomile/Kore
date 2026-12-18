@@ -82,7 +82,7 @@ export_archive() {
 
 # The same export kept here first: nothing is sent unless the app and both
 # extensions, as signed for Apple, hold the App Group.
-sed 's|<string>upload</string>|<string>export</string>|' apps/ios-native/scripts/export-upload.plist > "$out/export-check.plist"
+plutil -replace destination -string export -o "$out/export-check.plist" apps/ios-native/scripts/export-upload.plist
 export_archive "$out/export-check.plist" "$out/check"
 unzip -qo "$out"/check/*.ipa -d "$out/check"
 for bundle in "Kore Native.app" "Kore Native.app/PlugIns/KoreShare.appex" "Kore Native.app/PlugIns/KoreWidgets.appex"; do

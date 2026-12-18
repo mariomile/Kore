@@ -269,7 +269,7 @@ private struct PropertyValue: View {
         switch line.type {
         case "checkbox":
             Button { set(line.key, .bool(!checked)) } label: {
-                PropertyValue(value: .bool(checked), field: nil, key: line.key).frame(minHeight: 28)
+                PropertyDisplay(value: .bool(checked), field: nil, key: line.key).frame(minHeight: 28)
             }
             .buttonStyle(.korePlain)
             .accessibilityLabel(line.name)
@@ -310,7 +310,7 @@ private struct PropertyValue: View {
         case "relation", "relations", "person":
             RelationField(line: line, set: set)
         case _ where PropertyLine.readOnly.contains(line.type):
-            if let value = line.value, !line.isEmpty { PropertyValue(value: value, field: nil, key: line.key) } else { empty }
+            if let value = line.value, !line.isEmpty { PropertyDisplay(value: value, field: nil, key: line.key) } else { empty }
         default:
             InlineField(text: line.value?.text ?? "", numeric: line.type == "number", list: false, wraps: true) { typed in
                 let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -721,7 +721,7 @@ private struct TagAdder: View {
 
 /// A property's value as Kore shows it: tags as tag chips, a select in its
 /// colour, a [[link]] as a link, a date in words, a yes/no as a box.
-struct PropertyValue: View {
+struct PropertyDisplay: View {
     let value: FrontmatterValue
     let field: SchemaProperty?
     let key: String

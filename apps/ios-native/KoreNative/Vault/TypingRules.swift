@@ -98,7 +98,8 @@ enum TypingRules {
     /// item or the paste is one line.
     static func pasteInItem(_ pasted: String, line: String, caret: Int) -> (text: String, replacesItem: Bool)? {
         let ns = line as NSString
-        guard let item = pastedOnItem.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        // Before the item's text (its marker is hidden there) the paste is a plain one.
+        guard let item = pastedOnItem.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)), caret >= item.range.length else { return nil }
         let isBlank = { (l: String) in l.trimmingCharacters(in: .whitespaces).isEmpty }
         var lines = pasted.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         while lines.count > 1, isBlank(lines[lines.count - 1]) { lines.removeLast() }
@@ -113,7 +114,7 @@ enum TypingRules {
             let isEmpty = item.range.length == ns.length && caret == ns.length
             return (isEmpty ? block : "\n" + block, isEmpty)
         }
-        // A task's lines start under its box, as Meowdown writes them.
+        // A task's lines start under its box, not its words, as Meowdown writes them.
         let inside = indent + String(repeating: " ", count: item.range(at: 2).length)
         return (([lines[0]] + lines.dropFirst().map { indented(inside, $0) }).joined(separator: "\n"), false)
     }

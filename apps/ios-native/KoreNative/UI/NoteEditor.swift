@@ -661,7 +661,7 @@ struct NoteEditor: UIViewRepresentable {
         var beforeZoom: NoteTextView.Place?
         /// The templates `/query` can pick, read when the menu opens.
         private var slashTemplates: [NoteTemplates.Entry]?
-        /// Where "Image from Photos" and "Attach file" put the embed once one is picked.
+        /// Where "Image from Photos" puts the embed once a photo is picked.
         private var imageInsertAt: Int?
         /// The keyboard's frame on screen, so the menu never opens under it.
         private var keyboard: CGRect = .null
@@ -1593,7 +1593,7 @@ struct NoteEditor: UIViewRepresentable {
                 imageInsertAt = at
                 pickImage(from: view)
             case .file:
-                imageInsertAt = at
+                view.selectedRange = NSRange(location: at, length: 0)
                 pickFiles(from: view)
             case .callout(let kind):
                 // Tauri's formatCalloutBlock, the caret on its body line.
@@ -2009,18 +2009,28 @@ struct NoteEditor: UIViewRepresentable {
             top?.present(picker, animated: true)
         }
 
-        /// Puts the files in the vault and their embeds at `location`, each
-        /// as a dropped file.
-        func attach(_ urls: [URL], at location: Int) {
+        /// Puts the picker's own copies of the files in the vault and their
+        /// embeds at the caret, which follows the note if a sync changes it
+        /// meanwhile. A picture goes where pictures go; any other file is
+        /// moved off the main thread, never read into memory.
+        func attach(_ urls: [URL]) {
+            let vault = vault
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let files = urls.compactMap { url in (try? Data(contentsOf: url)).map { (data: $0, name: url.lastPathComponent) } }
-                DispatchQueue.main.async {
-                    guard let self, let view = self.textView else { return }
-                    if files.count < urls.count { Haptics.notify(.error) }
-                    guard !files.isEmpty else { return }
-                    view.selectedRange = NSRange(location: min(location, view.textStorage.length), length: 0)
-                    for file in files { self.dropFile(file.data, named: file.name) }
+                let placed: [() -> Void] = urls.map { url in
+                    let name = url.lastPathComponent
+                    if EditorSyntax.imageExtensions.contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
+                        try? FileManager.default.removeItem(at: url)
+                        return { self?.dropFile(data, named: name) }
+                    }
+                    let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                    guard let saved = try? vault.moveAttachment(from: url) else { return { Haptics.notify(.error) } }
+                    return {
+                        self?.warnIfLarge(name, bytes: bytes)
+                        self?.embedAttachment(saved)
+                    }
                 }
+                // Together, so one undo takes them all back.
+                DispatchQueue.main.async { placed.forEach { $0() } }
             }
         }
 
@@ -2119,7 +2129,7 @@ struct NoteEditor: UIViewRepresentable {
             let own = board.data(forPasteboardType: RichText.markdownType).flatMap { String(data: $0, encoding: .utf8) }
             let incoming = own ?? RichText.markdown(from: board)
             // Lines pasted into a list item stay in that item.
-            if let lines = incoming ?? board.string, let (range, listed) = listPaste(lines, at: selection, in: view) {
+            if let lines = incoming ?? board.string, !isProtected(selection.location, in: view), let (range, listed) = listPaste(lines, at: selection, in: view) {
                 view.edit(range, listed)
                 view.selectedRange = NSRange(location: range.location + (listed as NSString).length, length: 0)
                 renumber(around: range.location, in: view)
@@ -2525,6 +2535,7 @@ struct NoteEditor: UIViewRepresentable {
                 setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
                 addOccurrences(since: before, in: view)
             case .circleTask:
+                guard !isProtected(view.selectedRange.location, in: view) else { Haptics.notify(.warning); return }
                 let before = view.textStorage.string
                 setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
                 addOccurrences(since: before, in: view)
@@ -2563,6 +2574,13 @@ struct NoteEditor: UIViewRepresentable {
             commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
         }
 
+        /// In code or in the properties, where Markdown's own rules do not run.
+        private func isProtected(_ location: Int, in view: UITextView) -> Bool {
+            let protected = BlockDrag.protectedRanges(view.textStorage.string as NSString)
+            return protected.fences.contains { NSLocationInRange(location, $0) }
+                || protected.frontmatter.map { NSLocationInRange(location, $0) } == true
+        }
+
         /// Cmd-Shift-K: `[[` before the selected words, the note suggestions
         /// open on them. Never in code or in the properties.
         private func insertWikiLink(in view: UITextView) {
@@ -2572,11 +2590,8 @@ struct NoteEditor: UIViewRepresentable {
             // The spaces around the words stay outside the link.
             while selection.length > 0, isSpace(selection.location) { selection = NSRange(location: selection.location + 1, length: selection.length - 1) }
             while selection.length > 0, isSpace(NSMaxRange(selection) - 1) { selection.length -= 1 }
-            let protected = BlockDrag.protectedRanges(text)
             let raw = text.substring(with: selection)
-            guard !protected.fences.contains(where: { NSLocationInRange(selection.location, $0) }),
-                  protected.frontmatter.map({ NSLocationInRange(selection.location, $0) }) != true,
-                  !raw.contains("\n"), let link = TypingRules.wikilink(over: EmbedSyntax.plain(raw)) else { Haptics.notify(.warning); return }
+            guard !isProtected(selection.location, in: view), !raw.contains("\n"), let link = TypingRules.wikilink(over: EmbedSyntax.plain(raw)) else { Haptics.notify(.warning); return }
             commit(InlineFormat.Edit(range: selection, text: link, selection: NSRange(location: selection.location + (link as NSString).length, length: 0)), in: view)
         }
 
@@ -3521,12 +3536,8 @@ struct NoteEditor: UIViewRepresentable {
 
 extension NoteEditor.Coordinator: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let at = imageInsertAt else { return }
-        imageInsertAt = nil
-        attach(urls, at: at)
+        attach(urls)
     }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { imageInsertAt = nil }
 }
 
 // MARK: - Block selection

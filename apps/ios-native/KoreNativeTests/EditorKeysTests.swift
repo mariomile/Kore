@@ -389,6 +389,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("LST-18 a ticked square task", "- [x] a|", "+ [ ] a|") { $0.command(.circleTask) },
             EditorCase("LST-18 a number", "1. a|", "+ [ ] a|") { $0.command(.circleTask) },
             EditorCase("LST-18 nested", "- a\n  - b|", "- a\n  + [ ] b|") { $0.command(.circleTask) },
+            EditorCase("LST-18 never in code", "```\na|\n```", "```\na|\n```") { $0.command(.circleTask) },
             EditorCase("LST-18 one undo", "a|", "a|") { $0.command(.circleTask); $0.undo() },
         ])
         runText([

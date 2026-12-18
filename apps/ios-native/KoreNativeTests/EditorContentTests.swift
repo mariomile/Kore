@@ -401,6 +401,8 @@ final class EditorContentTests: XCTestCase {
             ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
+            // In the properties a list is YAML: the paste stays as it was copied.
+            ("---\ntags:\n  - a|\n---\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\n"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)
@@ -411,6 +413,7 @@ final class EditorContentTests: XCTestCase {
         }
         XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "a", caret: 1), "PST-02: only on a list item")
         XCTAssertNil(TypingRules.pasteInItem("x\n", line: "- a", caret: 3), "PST-02: one line pastes as it is")
+        XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "- a", caret: 0), "PST-02: before the marker the item keeps it")
     }
 
     func testPST03_pasteAMarkdownListStylesAtOnce() {
@@ -729,13 +732,13 @@ final class EditorContentTests: XCTestCase {
         h.backspace(7)
         let picked = h.root.appendingPathComponent("picked", isDirectory: true)
         try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
-        let urls = ["plan.pdf", "notes.zip"].map { picked.appendingPathComponent($0) }
+        let urls = ["plan #2.pdf", "notes.zip"].map { picked.appendingPathComponent($0) }
         for url in urls { try Data("file".utf8).write(to: url) }
-        h.coordinator.attach(urls, at: 6)
+        h.coordinator.attach(urls)
         let deadline = Date().addingTimeInterval(2)
         while !h.text.contains("notes.zip"), Date() < deadline { EditorHarness.spin(0.01) }
-        XCTAssertEqual(h.text, "intro\n![[plan.pdf]]\n![[notes.zip]]\n", "PCK-41: one embed a line")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("attachments/plan.pdf").path), "PCK-41: the file is in the vault")
+        XCTAssertEqual(h.text, "intro\n![[plan -2.pdf]]\n![[notes.zip]]\n", "PCK-41: one embed a line, no name that breaks its link")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("attachments/plan -2.pdf").path), "PCK-41: the file is in the vault")
         h.undo()
         XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
     }
@@ -754,6 +757,8 @@ final class EditorContentTests: XCTestCase {
         let deadline = Date().addingTimeInterval(10)
         while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
         XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
+        h.caret(at(h, "x^2"))
+        XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil), "SYN-30: only the source while it is written")
     }
 
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {

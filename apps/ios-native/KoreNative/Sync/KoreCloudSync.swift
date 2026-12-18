@@ -31,7 +31,9 @@ final class KoreCloudSync {
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
     /// What the running cycle is on, while one runs.
-    private(set) var step: SyncStep?
+    private(set) var step: SyncProgress?
+    /// Kore Cloud no longer takes this device's key: it was removed there.
+    private(set) var refused = false
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
@@ -138,10 +140,37 @@ final class KoreCloudSync {
         UserDefaults.standard.set(vaultID, forKey: pairedKey)
     }
 
-    /// Claims the device key in a pairing link from the Mac and keeps it.
+    /// What a pairing link for the Kore Cloud at `url` means here.
+    enum Invite {
+        /// No Kore Cloud on this device yet: just connect.
+        case first
+        /// The one this vault syncs with already: nothing to do.
+        case known
+        /// The same one, after it removed this device.
+        case again
+        /// Kore Cloud syncs another vault here, or can't sync this one.
+        case moves
+        /// Another Kore Cloud takes over.
+        case replaces
+    }
+
+    func invite(to url: String) -> Invite {
+        guard let saved = CloudAccess.saved else { return .first }
+        guard access != nil, status != .needsDeviceVault else { return .moves }
+        guard saved.url == url else { return .replaces }
+        return refused ? .again : .known
+    }
+
+    /// Claims the device key in a pairing link from the Mac and keeps it. The
+    /// key it takes the place of leaves its Kore Cloud's list, best effort.
     static func claim(link: String) async throws {
         guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
-        CloudAccess.saved = try await CloudClient.claim(url: invite.url, code: invite.code, name: deviceName)
+        let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: deviceName)
+        let old = CloudAccess.saved
+        CloudAccess.saved = access
+        if let old, (old.url, old.deviceId) != (access.url, access.deviceId) {
+            Task { await CloudClient(access: old).revokeSelf() }
+        }
     }
 
     var connected: Bool { access != nil }
@@ -156,6 +185,14 @@ final class KoreCloudSync {
         guard let access, status != .needsDeviceVault else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         await engine?.noteReason(path, why: why)
+    }
+
+    /// The last text of a note this iPhone and Kore Cloud share, with its
+    /// version, from the sync that is running.
+    func agreed(on path: String) async -> (version: Int, source: String)? {
+        guard let access, status != .needsDeviceVault else { return nil }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        return await engine?.agreed(on: path)
     }
 
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
@@ -289,7 +326,8 @@ final class KoreCloudSync {
         }
         running = Task { [weak self] in
             await self?.runOnce(work)
-            guard let self else { return }
+            // Cancelled by a disconnect: what runs now is not this one's to end.
+            guard let self, !Task.isCancelled else { return }
             self.running = nil
             self.runQueued()
         }
@@ -404,7 +442,9 @@ final class KoreCloudSync {
             guard (try? await Task.sleep(for: .seconds(1))) != nil, let self, case .synced = self.status else { return }
             self.status = .syncing
         } : nil
+        defer { slow?.cancel() }
         var outcome: Status
+        var refused = false
         do {
             var paused: CloudSyncEngine.Paused?
             if let cycle = work.cycle {
@@ -414,7 +454,11 @@ final class KoreCloudSync {
                 let yes = confirmed == .notes
                 if yes { confirmed = nil }
                 paused = try await engine.sync(confirmDeletions: yes, scan: cycle == .full) { [weak self] step in
-                    Task { @MainActor in self?.step = step }
+                    let progress = SyncProgress(step: step)
+                    Task { @MainActor in
+                        guard let self, self.engine === engine else { return }
+                        self.step = progress
+                    }
                 }
                 if cycle == .full {
                     if Self.stoppedShort(paused) { editedAll = editedAll || all } else { comparedAt = .now }
@@ -425,6 +469,7 @@ final class KoreCloudSync {
             }
             outcome = paused.map(Status.paused) ?? .synced(Date())
         } catch let error as CloudError {
+            if case .http(401, _, _) = error { refused = true }
             if case .unreachable = error { outcome = .offline(error.localizedDescription) } else { outcome = .failed(error.localizedDescription) }
         } catch {
             outcome = .failed(error.localizedDescription)
@@ -435,7 +480,7 @@ final class KoreCloudSync {
         case .offline, .failed:
             unsent = true
             if all { editedAll = true }
-        default: break
+        default: self.refused = false
         }
         // Attachments sync even when the notes could not (Kore: "attachments
         // reconcile even when the note reconcile fails").
@@ -451,7 +496,7 @@ final class KoreCloudSync {
             failures = 0
             retryAt = nil
         }
-        slow?.cancel()
+        if refused { self.refused = true }
         step = nil
         settle(outcome)
         notesInSync = await engine.trackedCount
@@ -486,7 +531,7 @@ final class KoreCloudSync {
         }
         runningFiles = Task { [weak self] in
             await self?.runFilesOnce(work)
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             self.runningFiles = nil
             let next = self.queuedFiles
             self.queuedFiles = Work()
@@ -578,8 +623,12 @@ final class KoreCloudSync {
     /// vault. An iCloud vault never gets here: VaultSession pairs a new vault
     /// on this iPhone instead.
     func connect(link: String) async throws {
+        let had = Self.isOn
         try await Self.claim(link: link)
         guard let access = CloudAccess.saved else { throw CloudError.badLink }
+        // It takes over from another Kore Cloud or another vault: the old
+        // engine and sync state go before the new one starts.
+        if had { stop() }
         Self.pair(vaultID: store.vaultID)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }
@@ -595,25 +644,34 @@ final class KoreCloudSync {
     @discardableResult
     func disconnect() -> Task<Int?, Never>? {
         let leaving = access.map { CloudClient(access: $0) }
-        suspend()
+        stop()
+        CloudAccess.saved = nil
+        UserDefaults.standard.removeObject(forKey: Self.pairedKey)
+        guard let leaving else { return nil }
+        return Task { await leaving.revokeSelf() }
+    }
+
+    /// Ends every run and forgets what was synced, so nothing of it (a retry
+    /// time, a question, an edit to send) reaches what connects next.
+    private func stop() {
         running?.cancel()
         running = nil
+        (unsent, edited, editedAll) = (false, [], false)
+        suspend()
         runningFiles?.cancel()
         runningFiles = nil
-        (queued, queuedFiles, filesHeld) = (Work(), Work(), nil)
+        (queued, queuedFiles, filesHeld, filesProblem) = (Work(), Work(), nil, nil)
+        (confirmed, shownPause, comparedAt) = (nil, nil, nil)
+        (failures, retryAt, refused, step) = (0, nil, false, nil)
         if let attachmentWatch { NotificationCenter.default.removeObserver(attachmentWatch) }
         attachmentWatch = nil
         engine = nil
         fileEngine = nil
         filesOn = nil
-        CloudAccess.saved = nil
-        UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         CloudSyncState.eraseAll()
         access = nil
         status = .off
         notesInSync = 0
-        guard let leaving else { return nil }
-        return Task { await leaving.revokeSelf() }
     }
 }
 

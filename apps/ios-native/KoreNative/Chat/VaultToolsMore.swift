@@ -95,7 +95,7 @@ extension VaultTools {
             return try setNoteType(path: try string("path"), tag: try string("tag"), remove: input["remove"] as? Bool ?? false)
         case "list_tag_icons": return listTagIcons()
         case "set_tag_icon":
-            guard input.keys.contains("icon"), input["icon"] is String || input["icon"] is NSNull else { throw ToolError.badInput("icon must be a name, an emoji or null") }
+            guard input.keys.contains("icon"), input["icon"] is String || input["icon"] is NSNull else { throw ToolError.badInput("icon must be a name or null") }
             return try setTagIcon(tag: try string("tag"), icon: input["icon"] as? String)
         case "set_tag_schema":
             guard let properties = input["properties"] as? [Any] else { throw ToolError.badInput("properties must be a list") }

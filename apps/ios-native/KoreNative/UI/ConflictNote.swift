@@ -44,9 +44,10 @@ struct ConflictNoteView: View {
 
     private func notice(labels: (ours: String, theirs: String)?, many: Bool) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            HStack(alignment: .top, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 KoreIcon(name: "Info", size: 18)
                     .foregroundStyle(Color(token: Tokens.accent))
+                    .onFirstTextLine(capHeight: Tokens.inter(14, .semibold).capHeight)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This note was edited on two devices at once.")
                         .font(.inter(14, .semibold))

@@ -793,6 +793,7 @@ private struct MessageView: View {
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                         KoreIcon(name: "Info", size: 16)
+                            .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
                         Text(error).font(.kore(.control))
                         Spacer(minLength: 0)
                         Button("Retry", action: retry)

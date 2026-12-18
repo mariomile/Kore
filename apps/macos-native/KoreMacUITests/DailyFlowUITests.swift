@@ -3,12 +3,12 @@ import XCTest
 /// End-to-end flows on the real app (Mario 2026-12-18: no release without
 /// them): the built app, a vault on disk, mouse and keys as a person uses
 /// them. CI passes the vault as `TEST_RUNNER_KORE_UITEST_VAULT`.
-final class DailyFlowUITests: XCTestCase {
+class KoreFlowTestCase: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    private func launch() -> XCUIApplication {
+    func launch() -> XCUIApplication {
         let app = XCUIApplication()
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
@@ -18,13 +18,19 @@ final class DailyFlowUITests: XCTestCase {
         return app
     }
 
-    private func shot(_ app: XCUIApplication, _ name: String) {
+    func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
 
+    func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+}
+
+final class DailyFlowUITests: KoreFlowTestCase {
     /// On this day opened on a short daily: the page scrolls until the
     /// card's last line shows; a day forward and back, it is still there and
     /// still reachable. (Before: the card hung past the page's end, and came

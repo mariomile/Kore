@@ -516,6 +516,7 @@ struct NoteCard<Chips: View>: View {
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
+        .accessibilityIdentifier("note.card")
     }
 }
 

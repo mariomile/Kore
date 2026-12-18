@@ -1,0 +1,29 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/icon-button.elyx" as buttons
+import "icons/Close.svg" as closeIcon
+
+// KoreSheet top: grabber, centred headline, optional leading text action,
+// trailing close X ALWAYS. Corner controls centre on the corner's centre.
+export sheetHeader = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Sheet header: Reset, centred title, close.",
+  width: 377px,
+  height: 60px,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+  padding-left: 8px,
+  padding-right: 8px,
+  children: [reset, sheetTitle, close],
+
+  reset = frame {
+    width: l.layout.hit, height: l.layout.hit,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: resetLabel,
+    resetLabel = text {contents: "Reset", font-size: t.size.control, font-style: "Medium", fill: c.colors.accent}
+  },
+  sheetTitle = text {contents: "Sort", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+  close = frame : buttons.glassButton {glyph {contents: closeIcon}}
+}

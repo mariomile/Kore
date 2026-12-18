@@ -1,0 +1,41 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/pill.elyx" as pills
+
+// Note row: a free row on the app background (no card). Title medium,
+// preview secondary, time meta; type as a neutral chip. Min 64 (Mac 44).
+@variants(noteRowPlain)
+export noteRow = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Note row: title medium, preview, type chip, time.",
+  width: 361px,
+  min-height: l.layout.rowNote,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}},
+  padding: [10px, l.layout.rowInset],
+  corner-radius: r.radius.xl,
+  children: [noteText, time],
+
+  noteText = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 2px}},
+    children: [noteTitle, noteLine],
+
+    noteTitle = text {contents: "Project Atlas", font-size: t.size.row, font-style: "Medium", fill: c.colors.text},
+    noteLine = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [typeChip, preview],
+      typeChip = frame : pills.typeChip {},
+      preview = text {contents: "A new onboarding for small teams", font-size: t.size.secondary, font-style: t.weight.secondary, fill: c.colors.text-secondary}
+    }
+  },
+  time = text {contents: "08:56", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-muted}
+}
+
+noteRowPlain = frame : noteRow {
+  top: 88px,
+  doc: "A note without a type: preview only.",
+  noteText {noteTitle {contents: "Writing well"}, noteLine {typeChip {display: .none}, preview {contents: "Short sentences. One idea per paragraph."}}}
+}

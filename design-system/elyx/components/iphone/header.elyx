@@ -1,0 +1,41 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "components/icon-button.elyx" as buttons
+
+// Page headers (KorePage templates 2 and 3). Collection: glass back + LEFT
+// one-line title with its count in meta. Document: glass back and ••• with
+// the muted path centred between them.
+@variants(documentHeader)
+export collectionHeader = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Collection header: back, left title + count.",
+  width: 361px,
+  height: l.layout.hit,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+  children: [back, titleGroup, more],
+
+  back = frame : buttons.glassBack {},
+  titleGroup = frame {
+    width: 100%,
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+    children: [pageTitle, pageCount, path],
+    pageTitle = text {contents: "All notes", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+    pageCount = text {contents: "128", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-muted},
+    path = text {display: .none, contents: "Projects", font-size: t.size.secondary, font-style: t.weight.secondary, fill: c.colors.text-muted}
+  },
+  more = frame : buttons.glassButton {display: .none}
+}
+
+documentHeader = frame : collectionHeader {
+  top: 72px,
+  doc: "Document header: back, centred muted path, more.",
+  titleGroup {
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+    pageTitle {display: .none},
+    pageCount {display: .none},
+    path {display: .visible}
+  },
+  more {display: .visible}
+}

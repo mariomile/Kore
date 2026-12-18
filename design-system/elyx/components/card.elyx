@@ -1,0 +1,14 @@
+import "tokens/colors.elyx" as c
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+
+// KoreCard: a rounded group on `surface`. Navigation and settings rows sit in
+// one; rows inside use the card radius minus the inset (16 - 4 = 12).
+export card = frame {
+  doc: "Card: surface, radius 2xl, inset 4. Rows go inside.",
+  width: 361px,
+  layout: {stack: {direction: .column}},
+  padding: l.layout.cardInset,
+  fill: c.colors.surface,
+  corner-radius: r.radius.xl2
+}

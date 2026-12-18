@@ -1,0 +1,38 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Search.svg" as searchIcon
+
+// Search pill: the tab-root page control. Glass on the floating layer,
+// a filled surface-hover field inside content. Never outlined.
+@variants(searchField)
+export searchPill = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Search pill, glass, at the top of a tab root.",
+  width: 361px,
+  height: l.layout.hit,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+  padding-left: 14px,
+  padding-right: 14px,
+  fill: opacity(c.colors.surface, 72%),
+  border: {color: opacity(c.colors.text, 8%), width: 0.5px},
+  shadow: {drop-shadow: {color: opacity(c.colors.text, 6%), offset: point(0px, 2px), blur-radius: 12px, spread: 0px, style: .smooth}},
+  filter: {type: .glass, depth: 0.25, refraction: 0.4, light-intensity: 0.5},
+  corner-radius: r.radius.full,
+  children: [searchGlyph, placeholder],
+
+  searchGlyph = asset {contents: searchIcon, width: 18px, height: 18px, fill: c.colors.text-muted},
+  placeholder = text {contents: "Search anything", font-size: t.size.control, font-style: t.weight.control, fill: c.colors.text-muted}
+}
+
+searchField = frame : searchPill {
+  top: 64px,
+  doc: "In content (Mac toolbar, sheets): surface-hover, no glass.",
+  height: l.layout.iconButton,
+  fill: c.colors.surface-hover,
+  border: .nil,
+  shadow: .nil,
+  filter: .nil
+}

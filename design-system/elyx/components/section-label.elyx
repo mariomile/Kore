@@ -1,0 +1,24 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+
+// SectionLabel: secondary role, sentence case, count in muted after a space,
+// optional text action trailing. Aligns with row content, not the card edge.
+@variants(sectionLabelAction)
+export sectionLabel = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Section label with count.",
+  width: 345px,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+  children: [label, count, action],
+
+  label = text {contents: "Folders", font-size: t.size.secondary, font-style: t.weight.secondary, fill: c.colors.text-secondary},
+  count = text {width: 100%, contents: "4", font-size: t.size.secondary, font-style: t.weight.secondary, fill: c.colors.text-muted},
+  action = text {display: .none, contents: "Edit", font-size: t.size.secondary, font-style: "Medium", fill: c.colors.accent}
+}
+
+sectionLabelAction = frame : sectionLabel {
+  top: 40px,
+  doc: "With a trailing text action.",
+  action {display: .visible}
+}

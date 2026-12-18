@@ -1,0 +1,16 @@
+{
+  "color": { "space": "sRGB", "depth": "RGBA8", "encoding": "rgb" },
+  "defaults": {
+    "text": {
+      "font": { "family": "Inter", "style": "Regular" },
+      "fontSize": 16,
+      "fontWeight": 400
+    }
+  },
+  "assets": { "include": ["icons"] },
+  "files": { "include": ["."] },
+  "exports": {
+    "./components/*": "./components/*",
+    "./screens/*": "./screens/*"
+  }
+}

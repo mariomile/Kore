@@ -1,0 +1,41 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/radius.elyx" as r
+import "tokens/layout.elyx" as l
+
+// KoreSegmented: track surface-hover, the selected segment a raised thumb.
+// Content, never glass.
+export segmented = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Segmented: track surface-hover, raised thumb.",
+  width: 345px,
+  height: l.layout.control,
+  layout: {stack: {direction: .row, align-items: .stretch, item-gap: 2px}},
+  padding: 2px,
+  fill: c.colors.surface-hover,
+  corner-radius: r.radius.full,
+  children: [one, two, three],
+
+  one = frame {
+    width: 33.33%,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.colors.surface,
+    corner-radius: r.radius.full,
+    shadow: {drop-shadow: {color: opacity(c.colors.text, 10%), offset: point(0px, 1px), blur-radius: 3px, spread: 0px, style: .smooth}},
+    children: oneLabel,
+    oneLabel = text {contents: "Notes", font-size: t.size.control, font-style: "Medium", fill: c.colors.text}
+  },
+  two = frame {
+    width: 33.33%,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: twoLabel,
+    twoLabel = text {contents: "Folders", font-size: t.size.control, font-style: t.weight.control, fill: c.colors.text-secondary}
+  },
+  three = frame {
+    width: 33.33%,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: threeLabel,
+    threeLabel = text {contents: "Types", font-size: t.size.control, font-style: t.weight.control, fill: c.colors.text-secondary}
+  }
+}

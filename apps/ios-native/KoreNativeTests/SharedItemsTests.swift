@@ -43,7 +43,7 @@ final class SharedItemsTests: XCTestCase {
     func testAPageWhoseCopyIsGoneIsReadFromItsFile() async throws {
         let home = FileManager.default.temporaryDirectory
         let file = home.appendingPathComponent("\(UUID().uuidString).html"), gone = home.appendingPathComponent("\(UUID().uuidString).html")
-        try Data("<html><head><style>p{}</style></head><body><h1>Shopping</h1><p>Remember the\n  m<b>il</b>k</p><table><tr><td>A</td><td>1</td></tr></table></body></html>".utf8).write(to: file)
+        try Data("<html><head><style>p{}</style></head><body><h1>Shopping</h1><p>Remember the\n  m<b>il</b>k</p><table><tr><td>A</td><td>1</td></tr></table><button>Print</button></body></html>".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         func provider(_ place: URL) -> NSItemProvider {
             let provider = NSItemProvider()

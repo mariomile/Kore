@@ -28,13 +28,7 @@ enum SharedItems {
     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
             var text = await words(provider)
-            if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
-                text = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
-                        done.resume(returning: (object as? NSAttributedString)?.string)
-                    }
-                }
-            }
+            if text == nil { text = await styled(provider) }
             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
         }
         return nil
@@ -43,11 +37,18 @@ enum SharedItems {
     /// Read as an item, not as a string object: the text an app hands to the
     /// system sheet travels archived, and an object takes the archive's bytes
     /// for the words. A text file comes as its place on disk, and it is what
-    /// the file says that is shared.
+    /// the file says that is shared: from the copy iOS makes, or, as that one
+    /// can be gone by now, from the file itself.
     private static func words(_ provider: NSItemProvider) async -> String? {
         guard let type = [UTType.plainText, .html].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
-        return await withCheckedContinuation { done in
-            provider.loadItem(forTypeIdentifier: type.identifier) { item, _ in
+        if let words = await item(type, as: type, from: provider) { return words }
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return nil }
+        return await item(.fileURL, as: type, from: provider)
+    }
+
+    private static func item(_ offered: UTType, as type: UTType, from provider: NSItemProvider) async -> String? {
+        await withCheckedContinuation { done in
+            provider.loadItem(forTypeIdentifier: offered.identifier) { item, _ in
                 let words: String? = switch item {
                 case let text as String: text
                 case let styled as NSAttributedString: styled.string
@@ -58,6 +59,22 @@ enum SharedItems {
                 done.resume(returning: words)
             }
         }
+    }
+
+    /// Styled text, without its style. Only iOS reads it from a provider.
+    private static func styled(_ provider: NSItemProvider) async -> String? {
+        #if os(iOS)
+        guard provider.canLoadObject(ofClass: NSAttributedString.self) else { return nil }
+        return await withCheckedContinuation { done in
+            _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
+                // A file that can't be read comes as its address, which isn't words.
+                let words = (object as? NSAttributedString)?.string
+                done.resume(returning: words?.hasPrefix("file://") == true ? nil : words)
+            }
+        }
+        #else
+        return nil
+        #endif
     }
 
     private static func read(_ bytes: Data, as type: UTType) -> String? {

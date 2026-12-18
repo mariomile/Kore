@@ -118,10 +118,10 @@ import WebKit
     func reload() { view?.reload() }
 
     /// The page as a link in today's note.
-    func clip() async {
-        guard let url else { return }
+    @discardableResult func clip() async -> Bool {
+        guard let url else { return false }
         let label = PastedResources.wikiLinkSafe(title).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
-        _ = await QuickEntry.add("[\(label.isEmpty ? (URL(string: url)?.host() ?? url) : label)](\(url))", asTask: false)
+        return await QuickEntry.add("[\(label.isEmpty ? (URL(string: url)?.host() ?? url) : label)](\(url))", asTask: false)
     }
 
     // MARK: WebKit
@@ -197,8 +197,9 @@ struct BrowserPage: View {
                 .padding(.horizontal, MacTokens.space1)
                 StripButton(icon: clipped ? "Check" : "Sym-bookmark", size: 14, help: "Clip to note: saves this page to today’s daily note") {
                     Task {
-                        await browser.clip()
-                        clipped = true
+                        let saved = await browser.clip()
+                        MacSession.current?.notify(saved ? "Clipped to today’s daily note" : "Could not clip the page", failed: !saved)
+                        clipped = saved
                         try? await Task.sleep(for: .seconds(1.5))
                         clipped = false
                     }

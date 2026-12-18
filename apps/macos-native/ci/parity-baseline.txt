@@ -58,7 +58,6 @@ Conversion summary | bases/convert-to-types.tsx
 What didn’t carry over | bases/convert-to-types.tsx
 Clip failed | browser/browser-pane.tsx
 Clip to note — saves this page to today’s daily note | browser/browser-pane.tsx
-Clipped to today’s daily note | browser/browser-pane.tsx
 Fit canvas | canvas/canvas-board.tsx
 Card text | canvas/canvas-card.tsx
 Group name | canvas/canvas-card.tsx

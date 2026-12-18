@@ -68,9 +68,31 @@ for plist in "$app/Info.plist" "$app/PlugIns/KoreWidgets.appex/Info.plist" "$app
   [ "$got" = "$version ($build)" ] || { echo "error: $plist is $got, expected $version ($build)" >&2; exit 1; }
 done
 
-scripts/heavy xcodebuild -exportArchive -archivePath "$out/KoreNative.xcarchive" \
-  -exportOptionsPlist apps/ios-native/scripts/export-upload.plist -exportPath "$out/export" \
-  -allowProvisioningUpdates
+# The archive is unsigned, and the export signs with the entitlements it finds
+# in it: without these the share sheet and the widgets reach no shared storage
+# (every build up to 0.3.28). Extensions first, the app around them last.
+for bundle in "$app"/PlugIns/*.appex "$app"; do
+  codesign -f -s - --entitlements apps/ios-native/scripts/app-group.entitlements "$bundle"
+done
+
+export_archive() {
+  scripts/heavy xcodebuild -exportArchive -archivePath "$out/KoreNative.xcarchive" \
+    -exportOptionsPlist "$1" -exportPath "$2" -allowProvisioningUpdates
+}
+
+# The same export kept here first: nothing is sent unless the app and both
+# extensions, as signed for Apple, hold the App Group.
+sed 's|<string>upload</string>|<string>export</string>|' apps/ios-native/scripts/export-upload.plist > "$out/export-check.plist"
+export_archive "$out/export-check.plist" "$out/check"
+unzip -qo "$out"/check/*.ipa -d "$out/check"
+for bundle in "Kore Native.app" "Kore Native.app/PlugIns/KoreShare.appex" "Kore Native.app/PlugIns/KoreWidgets.appex"; do
+  codesign -d --entitlements - --xml "$out/check/Payload/$bundle" 2>/dev/null | grep -q '<string>group.app.kore.native.proto</string>' \
+    || { echo "error: $bundle is signed without the App Group: not uploaded" >&2; exit 1; }
+done
+echo "signed with the App Group: app, KoreShare, KoreWidgets"
+rm -rf "$out/check"
+
+export_archive apps/ios-native/scripts/export-upload.plist "$out/export"
 printf '%s\n' "$notes" > "$out/what-to-test.txt"
 echo "Uploaded Kore Native $version ($build). Commit apps/ios-native/project.yml."
 echo "What to Test (App Store Connect, TestFlight, build $build, Test Details): $out/what-to-test.txt"

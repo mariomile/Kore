@@ -1,7 +1,9 @@
 import Foundation
 
 /// A frontmatter value, typed as the `yaml` package types it.
-enum FrontmatterNode: Equatable {
+/// `Sendable` is written out: inferred for a type that holds itself, it fails
+/// some builds with "circular reference", depending on how files are batched.
+enum FrontmatterNode: Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)

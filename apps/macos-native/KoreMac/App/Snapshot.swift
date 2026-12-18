@@ -178,6 +178,25 @@ extension MacSession {
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
+            // The Rex study's shots: ⌘K on a word, the strip with a few tabs,
+            // then the moment right after one closes.
+            quickOpenSeed = "atlas"
+            showsQuickOpen = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-search-atlas.png")) }
+            showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(500))
+            if let note {
+                newTab(.note(note))
+                newTab(.tasks)
+                try? await Task.sleep(for: .milliseconds(1000))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs.png")) }
+                closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(900))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-closed.png")) }
+                closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(400))
+            }
             // The update card as a new version's first launch shows it, then
             // What's new opened from it (the card's job is then done).
             UserDefaults.standard.removeObject(forKey: UpdateCard.dismissedKey)

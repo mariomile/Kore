@@ -140,6 +140,8 @@ final class MacSession {
     var historyPath: String?
     /// The Git commit the history opens on (a sitting picked on Activity), taken once.
     var historyCommit: String?
+    /// ••• > Add a property on this note: its properties open the form.
+    var addingPropertyOn: String?
     /// Incoming backlinks and On this day start folded each session; opened
     /// once, they stay open across notes and days until Kore quits (Tauri #1007).
     var backlinksOpen = false

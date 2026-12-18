@@ -76,6 +76,20 @@ private struct PageMenu: View {
                         run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
                     }
                 }
+                if isNote {
+                    gap
+                    MenuRow(icon: "Hash", title: "Add tag") {
+                        run {
+                            let carried = store.noteTags[path] ?? []
+                            _ = NSMenu(MenuAction.addTag(carried: carried, store: store) { tag in
+                                FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
+                            }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                        }
+                    }
+                    MenuRow(icon: "Plus", title: "Add a property") {
+                        run { session.focusPane(pane); session.addingPropertyOn = path }
+                    }
+                }
                 gap
                 actions(path)
             }

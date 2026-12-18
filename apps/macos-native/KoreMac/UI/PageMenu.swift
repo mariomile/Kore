@@ -49,7 +49,6 @@ private struct PageMenu: View {
     @Environment(VaultStore.self) private var store
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
     @State private var foot: Foot?
-    @State private var sharing = false
     /// The note's text, read once as the menu opens.
     @State private var text = ""
 
@@ -142,6 +141,7 @@ private struct PageMenu: View {
         }
         .help("Locks this note out of AI. Backup and sync still include it.")
         if !locked, GitBackup.token() != nil {
+            let sharing = session.sharingNotes.contains(path)
             MenuRow(icon: "Cloud", title: sharing ? "Publishing…" : gist == nil ? "Share with private link" : "Unpublish link", active: gist != nil) {
                 share(path, gist)
             }
@@ -226,11 +226,11 @@ private struct PageMenu: View {
     }
 
     private func share(_ path: String, _ gist: NoteGist.Record?) {
-        sharing = true
+        guard session.sharingNotes.insert(path).inserted else { return }
         let title = store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let text = text
         Task {
-            defer { sharing = false }
+            defer { session.sharingNotes.remove(path) }
             do {
                 if let gist {
                     try await NoteGist.unpublish(gist, token: GitBackup.token())

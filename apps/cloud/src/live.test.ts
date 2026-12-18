@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { fakeKV } from './kv-fake'
 import { LIVE_PROTOCOL, PUSH_DELAY_MS, VaultLive, sendableCloseCode } from './live'
-import type { ApnsSend } from './push'
+import { PushRegistry, type ApnsSend } from './push'
 import { NoteStore } from './store'
 import worker, { type Env } from './worker'
 
@@ -156,6 +156,30 @@ describe('silent pushes', () => {
     await object.alarm()
     expect(sent.map((push) => push.token)).toEqual(['b'.repeat(64)])
     expect(sent[0]?.seq).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps a sooner alarm a write set while the push was being sent', async () => {
+    const { local, phone } = await pushEnv()
+    await phone('a'.repeat(64))
+    await new PushRegistry(local.DB).markPending(null)
+    let alarm: number | null = null
+    const object = new VaultLive(
+      {
+        storage: {
+          getAlarm: async () => alarm,
+          setAlarm: async (at: number) => void (alarm = at),
+        },
+      } as never,
+      {
+        ...local,
+        APNS_SEND: async () => {
+          await object.schedulePush()
+          return { status: 503, reason: null }
+        },
+      },
+    )
+    await object.alarm()
+    expect(alarm).toBeLessThanOrEqual(Date.now() + PUSH_DELAY_MS)
   })
 
   it('pulls a later trailing alarm forward for a new write, never pushes one back', async () => {

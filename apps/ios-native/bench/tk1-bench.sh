@@ -43,14 +43,14 @@ for round in $(seq 1 "$rounds"); do
     flag=(); [ "$engine" = tk1 ] && flag=(-KoreTK1 YES)
     xcrun simctl terminate "$D" "$ID" 2>/dev/null; sleep 2
     : > "$console"
-    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES "${flag[@]}" > "$console" 2>&1 &)
-    wait_for launch_to_list 60 0 || { say "$engine round $round: no launch"; continue; }
+    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES ${flag[@]+"${flag[@]}"} > "$console" 2>&1 &)
+    wait_for launch_to_list 60 0 || { say "$engine round $round: no launch"; tail -40 "$console" | sed "s/^/$engine console: /"; continue; }
     sleep 6
     for i in 1 2 3 4 5; do
       open_note "Small.md"; sleep 1.5
       b=$(size)
       open_note "Long/Five thousand lines.md"
-      wait_for note_open_frame 15 "$b" || say "$engine open $i: no line"
+      wait_for note_open_frame 15 "$b" || { say "$engine open $i: no line"; [ "$i" = 1 ] && tail -40 "$console" | sed "s/^/$engine console: /"; }
       sleep 1.5
       echo "$engine open $(values note_open_frame "$b" | head -1)" >> "$work/rows.txt"
     done

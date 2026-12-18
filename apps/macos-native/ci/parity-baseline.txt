@@ -395,12 +395,6 @@ The frontmatter key notes store this property under | tags/tag-property-settings
 New tag name | tags/tag-rename-dialog.tsx
 Chat proposes properties from its notes | tags/tag-suggest-row.tsx
 New-row template | tags/tag-template-field.tsx
-Current tasks | tasks/task-filters-menu.tsx
-Other tasks | tasks/task-filters-menu.tsx
-Pinned tasks | tasks/task-filters-menu.tsx
-Show archived tasks | tasks/task-filters-menu.tsx
-Upcoming tasks | tasks/task-filters-menu.tsx
-No tasks | tasks/task-list.tsx
 Choose the project or section to move the selected tasks to | tasks/task-move-picker.tsx
 No section | tasks/task-move-picker.tsx
 Add task | tasks/task-quick-add.tsx
@@ -408,15 +402,10 @@ Call Anna tomorrow at 3pm p1 #Project | tasks/task-quick-add.tsx
 Understood | tasks/task-quick-add.tsx
 Priority: none → ! → !! | tasks/task-row.tsx
 Clear date | tasks/task-schedule-calendar.tsx
-A checkbox in any note becomes a task here. | tasks/tasks-screen.tsx
 Add a task in plain words (Q) | tasks/tasks-screen.tsx
 Couldn’t load tasks. | tasks/tasks-screen.tsx
 Cycle the selection | tasks/tasks-screen.tsx
 Drop the checkbox, keeping the line as a plain bullet — leaves the Tasks list | tasks/tasks-screen.tsx
-No matching tasks | tasks/tasks-screen.tsx
-No tasks to show | tasks/tasks-screen.tsx
-Search or #tag… | tasks/tasks-screen.tsx
-Try another word or tag, or clear the search. | tasks/tasks-screen.tsx
 A markdown file in your vault's | templates/template-create-dialog.tsx
 Choose a template to insert at the cursor | templates/template-picker.tsx
 Insert template | templates/template-picker.tsx

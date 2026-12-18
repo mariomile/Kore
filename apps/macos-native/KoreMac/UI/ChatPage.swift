@@ -44,13 +44,16 @@ struct ChatPage: View {
                 Button("New chat") { chat.newChat() }
                 Button("Copy chat") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(chat.current.markdown, forType: .string)
+                    let copied = NSPasteboard.general.setString(chat.current.markdown, forType: .string)
+                    session.notify(copied ? "Chat copied" : "Could not copy the chat", failed: !copied)
                 }
                 .disabled(chat.isEmpty || chat.streaming)
                 Button("Save as note") {
                     if let path = chat.saveAsNote(vault: store.vault) {
                         store.noteChangedOnDisk(path)
                         session.go(.note(path))
+                    } else {
+                        session.notify("Could not save the chat as a note", failed: true)
                     }
                 }
                 .disabled(chat.isEmpty)
@@ -663,9 +666,9 @@ private struct ChatList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     section("Pinned", filter(chat.history.pinned))
-                    section("Recents", filter(chat.history.recents))
+                    section("Recent chats", filter(chat.history.recents))
                     if chat.history.conversations.isEmpty {
-                        Text("Your chats show up here.")
+                        Text("No past chats")
                             .font(MacTokens.font(MacTokens.textXs))
                             .foregroundStyle(MacTokens.textMuted)
                             .padding(MacTokens.space3)

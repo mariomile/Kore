@@ -506,6 +506,25 @@ final class MacSession {
         justClosed = closed
     }
 
+    /// A short notice at the foot of the page (Tauri's toast): "Chat
+    /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    struct Notice: Equatable, Identifiable {
+        let id = UUID()
+        let text: String
+        var failed = false
+    }
+
+    private(set) var notice: Notice?
+
+    func notify(_ text: String, failed: Bool = false) {
+        let notice = Notice(text: text, failed: failed)
+        self.notice = notice
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            if self?.notice?.id == notice.id { self?.notice = nil }
+        }
+    }
+
     /// The pill's time is up, or it was dismissed.
     func forgetJustClosed(_ id: MacTab.ID) {
         if justClosed?.id == id { justClosed = nil }

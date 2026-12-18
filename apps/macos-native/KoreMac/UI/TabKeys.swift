@@ -130,3 +130,30 @@ struct ReopenPill: View {
         }
     }
 }
+
+/// A session notice, in the Reopen pill's shape: a check or an alert, then
+/// the words. It reads the same over every page and stays out of the way.
+struct NoticePill: View {
+    let notice: MacSession.Notice
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            KoreIcon(name: notice.failed ? "AlertTriangle" : "Check", size: 14)
+                .foregroundStyle(notice.failed ? MacTokens.destructive : MacTokens.accent)
+            Text(notice.text)
+                .font(MacTokens.font(MacTokens.textSm))
+                .foregroundStyle(MacTokens.textSecondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .frame(height: 34)
+        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+        .frame(maxWidth: 420)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}

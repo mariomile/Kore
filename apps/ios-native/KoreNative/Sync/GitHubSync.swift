@@ -27,7 +27,7 @@ final class GitHubSync {
     private(set) var link = GitHubLink.saved
     private(set) var signedIn = GitHubAuth.saved != nil
     private(set) var status: Status = .idle
-    private(set) var step: SyncStep?
+    private(set) var step: SyncProgress?
     private(set) var lastSyncedAt: Date?
     private(set) var tooLarge: [String] = []
 
@@ -137,7 +137,8 @@ final class GitHubSync {
         var large: [String] = []
         do {
             let result = try await engine.sync(confirmDeletions: confirm) { [weak self] step in
-                Task { @MainActor in self?.step = step }
+                let progress = SyncProgress(step: step)
+                Task { @MainActor in self?.step = progress }
             }
             outcome = result.paused.map(Status.paused) ?? .idle
             large = result.tooLarge

@@ -27,6 +27,8 @@ final class VaultStore {
     /// Bumped on every change to `tasks` or `completedTasks`, for the same caches.
     private(set) var tasksVersion = 0
     private(set) var loaded = false
+    /// The notes two devices edited at once, until someone picks what to keep.
+    private(set) var conflicts: [ConflictedNote] = []
     /// How far the first read of the vault is, while there is one (Tauri #975).
     private(set) var firstRead: FirstReadProgress?
     /// The first read's progress while it is worth showing, else nil.
@@ -123,6 +125,13 @@ final class VaultStore {
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(listed.count)")
         await loadOrganization()
+        await loadConflicts()
+    }
+
+    private func loadConflicts() async {
+        let vault = self.vault
+        let found = await Task.detached(priority: .utility) { vault.conflictedNotes() }.value
+        if found != conflicts { conflicts = found }
     }
 
     /// The list this vault closed with, at once, as Tauri's list answers
@@ -437,6 +446,7 @@ final class VaultStore {
         vault.index?.wrote([path])
         forgetShapes { $0 == path }
         notes.removeAll { $0.path == path }
+        conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
@@ -474,6 +484,7 @@ final class VaultStore {
             moved.append(next)
             return next
         }
+        conflicts = conflicts.map { $0.path.hasPrefix(prefix) ? ConflictedNote(path: destination + "/" + $0.path.dropFirst(prefix.count), title: $0.title) : $0 }
         noteTags = Dictionary(noteTags.map { key, tags in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, tags) }, uniquingKeysWith: { a, _ in a })
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
@@ -502,6 +513,7 @@ final class VaultStore {
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
         forgetShapes { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
+        conflicts.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
@@ -632,6 +644,7 @@ final class VaultStore {
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+        await loadConflicts()
         Task.detached(priority: .background) {
             for path in removed { await NoteSearchIndex.remove(path) }
             for (note, _) in read { await NoteSearchIndex.update(note) }
@@ -710,6 +723,9 @@ final class VaultStore {
             Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         }
         if next != notes { notes = next }
+        let known = conflicts.first { $0.path == path }
+        let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
+        if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
     }
 }

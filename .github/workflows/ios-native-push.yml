@@ -92,6 +92,7 @@ jobs:
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -only-testing:KoreNativeTests/PushSyncTests \
+            -only-testing:KoreNativeTests/PairingFlowTests \
             -only-testing:KoreNativeTests/BackgroundSyncTests \
             -only-testing:KoreNativeTests/SyncSafetyTests \
             -only-testing:KoreNativeTests/SyncSpeedTests \

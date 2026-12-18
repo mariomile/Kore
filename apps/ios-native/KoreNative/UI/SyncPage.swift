@@ -156,11 +156,12 @@ struct SyncControls: View {
     }
 
     private var overview: SyncOverview? {
-        switch primary {
+        let state = switch primary {
         case .koreCloud: SyncOverview(cloud.status)
         case .github: SyncOverview(github.status, lastSyncedAt: github.lastSyncedAt)
-        default: nil
+        default: SyncOverview?.none
         }
+        return state?.reviewing(!store.conflicts.isEmpty)
     }
 
     // MARK: Hero
@@ -397,14 +398,14 @@ struct SyncControls: View {
 /// One line of state, the same whatever carries the vault (`SyncOverviewStatus`).
 private struct SyncOverview {
     enum Tone {
-        case inSync, syncing, offline, paused, error, on, off
+        case inSync, review, syncing, offline, paused, error, on, off
 
         var icon: String {
             switch self {
             case .inSync: "CheckCircle"
             case .syncing: "Refresh"
             case .offline: "CloudOff"
-            case .paused, .error: "AlertTriangle"
+            case .review, .paused, .error: "AlertTriangle"
             case .on: "Cloud"
             case .off: "CloudOff"
             }
@@ -414,7 +415,7 @@ private struct SyncOverview {
             switch self {
             case .inSync: Color(token: Tokens.success)
             case .syncing: Color(token: Tokens.accent)
-            case .paused: Color(token: Tokens.warning)
+            case .review, .paused: Color(token: Tokens.warning)
             case .error: Color(token: Tokens.destructive)
             case .offline, .on, .off: Color(token: Tokens.textSecondary)
             }
@@ -424,7 +425,7 @@ private struct SyncOverview {
             switch self {
             case .inSync: Color(token: Tokens.success).opacity(0.14)
             case .syncing: Color(token: Tokens.accentSoft)
-            case .paused: Color(token: Tokens.warning).opacity(0.14)
+            case .review, .paused: Color(token: Tokens.warning).opacity(0.14)
             case .error: Color(token: Tokens.destructive).opacity(0.14)
             case .offline, .on, .off: Color(token: Tokens.surfaceActive)
             }
@@ -440,6 +441,7 @@ private struct SyncOverview {
     var headline: String {
         switch tone {
         case .inSync: "Everything is in sync"
+        case .review: "Needs review"
         case .syncing: "Syncing…"
         case .offline: "Offline for now"
         case .paused: "Sync is paused"
@@ -467,6 +469,11 @@ private struct SyncOverview {
                 self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             }
         }
+    }
+
+    /// In sync, but with notes that still hold both versions: not all is well yet.
+    func reviewing(_ needed: Bool) -> SyncOverview {
+        needed && tone == .inSync ? SyncOverview(tone: .review, lastChangeAt: lastChangeAt) : self
     }
 
     /// GitHub's state. A pause says its own words: the way out is in the GitHub group.

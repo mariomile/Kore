@@ -69,7 +69,6 @@ final class PageCard: NSView {
     /// The columns as the layout now has them: a change sets the card moving.
     func follow(_ new: Columns) {
         defer { columns = new }
-        print("[kore-mac] glide follow \(String(describing: columns)) -> \(new) window \(window != nil) reduce \(MacTokens.reduceMotion)")
         guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
         pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
                    trail: (pending?.trail ?? 0) + new.trail - old.trail,
@@ -97,7 +96,6 @@ final class PageCard: NSView {
         pending = nil
         let spring = move.arriving ? KoreTokensGen.Motion.arrive : KoreTokensGen.Motion.leave
         let wider = move.trail - move.lead
-        print("[kore-mac] glide start lead \(move.lead) wider \(wider) width \(bounds.width) anchor \(layer.anchorPoint.x) pages \(subviews.count)")
         Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
         Self.settle(layer, "bounds.size.width", from: wider, spring)
         guard let column else { return }
@@ -130,12 +128,11 @@ struct SidebarCascade: ViewModifier {
     /// The part's place from the top, 0 first.
     let place: Int
     @Environment(\.sidebarOpen) private var open
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .opacity(open ? 1 : 0)
-            .offset(x: open || reduceMotion ? 0 : -MacTokens.space4)
+            .offset(x: open || MacTokens.reduceMotion ? 0 : -MacTokens.space4)
             .animation(open ? MacTokens.arrive.delay(Double(place) * MacTokens.cascadeStep) : MacTokens.leave, value: open)
     }
 }

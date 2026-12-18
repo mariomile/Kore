@@ -93,7 +93,6 @@ struct KoreDialogTransition: Transition {
 struct KoreDialogLayer: View {
     let item: KoreDialogItem
     @Environment(\.koreDialogShown) private var shown
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -107,7 +106,7 @@ struct KoreDialogLayer: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
                 .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
                 .padding(32)
-                .scaleEffect(shown || reduceMotion ? 1 : 0.95)
+                .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)
                 .opacity(shown ? 1 : 0)
         }
         .ignoresSafeArea()

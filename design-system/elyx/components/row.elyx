@@ -1,0 +1,84 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Folder.svg" as folderIcon
+import "icons/ChevronRight.svg" as chevronIcon
+import "icons/Check.svg" as checkIcon
+
+// KoreRow: a navigation or settings row. Glyph in a fixed slot, title,
+// trailing chevron, check or value. Single 44 (Mac 28); selected is the
+// accent check, the row itself stays neutral. No divider between rows.
+@variants(rowValue, rowCheck, rowPlain, rowPressed, rowDouble)
+export row = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Single-line row with glyph and chevron.",
+  width: 353px,
+  height: l.layout.rowSingle,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}},
+  padding-left: l.layout.rowInset,
+  padding-right: l.layout.rowInset,
+  corner-radius: r.radius.xl,
+  children: [glyphSlot, labels, value, trailing],
+
+  glyphSlot = frame {
+    width: l.layout.glyphSlot,
+    height: l.layout.glyphSlot,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: glyph,
+
+    glyph = asset {contents: folderIcon, width: l.layout.glyph, height: l.layout.glyph, fill: c.colors.text-secondary}
+  },
+  labels = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [title, subtitle],
+
+    title = text {contents: "Folders", font-size: t.size.row, font-style: t.weight.row, fill: c.colors.text},
+    subtitle = text {display: .none, contents: "12 notes", font-size: t.size.secondary, font-style: t.weight.secondary, fill: c.colors.text-secondary}
+  },
+  value = text {display: .none, contents: "System", font-size: t.size.control, font-style: t.weight.control, fill: c.colors.text-secondary},
+  trailing = asset {contents: chevronIcon, width: l.layout.accessory, height: l.layout.accessory, fill: c.colors.text-muted}
+}
+
+rowValue = frame : row {
+  left: 0px,
+  top: 72px,
+  doc: "Row with a value and chevron.",
+  value {display: .visible},
+  labels {title {contents: "Appearance"}}
+}
+
+rowCheck = frame : row {
+  left: 0px,
+  top: 144px,
+  doc: "Selected row: accent check trailing, row stays neutral.",
+  glyphSlot {display: .none},
+  labels {title {contents: "Last updated"}},
+  trailing {contents: checkIcon, width: l.layout.glyph, height: l.layout.glyph, fill: c.colors.accent}
+}
+
+rowPlain = frame : row {
+  left: 0px,
+  top: 216px,
+  doc: "Unselected option: no trailing glyph.",
+  glyphSlot {display: .none},
+  labels {title {contents: "Title"}},
+  trailing {display: .hidden}
+}
+
+rowPressed = frame : row {
+  left: 0px,
+  top: 288px,
+  doc: "Pressed: one step down the surface ramp.",
+  fill: c.colors.surface-active
+}
+
+rowDouble = frame : row {
+  left: 0px,
+  top: 360px,
+  doc: "Two-line row, 56 (Mac 44).",
+  height: l.layout.rowDouble,
+  labels {title {contents: "Kore Cloud"}, subtitle {display: .visible, contents: "Synced 2 minutes ago"}}
+}

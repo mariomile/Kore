@@ -1,0 +1,50 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Circle.svg" as circleIcon
+import "icons/CheckCircle.svg" as doneIcon
+
+// Task row: the checkbox glyph in the 24 slot so the text lands on the same
+// column as row text; date as a chip; red only when overdue.
+@variants(taskDone, taskOverdue)
+export taskRow = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Open task with a date chip.",
+  width: 361px,
+  min-height: l.layout.rowSingle,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}},
+  padding-left: l.layout.rowInset,
+  padding-right: l.layout.rowInset,
+  corner-radius: r.radius.xl,
+  children: [box, taskText, due],
+
+  box = asset {contents: circleIcon, width: l.layout.glyphSlot, height: l.layout.glyphSlot, fill: c.colors.text-muted},
+  taskText = text {width: 100%, contents: "Send the Atlas brief", font-size: t.size.row, font-style: t.weight.row, fill: c.colors.text},
+  due = frame {
+    height: l.layout.tag,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    padding-left: 8px,
+    padding-right: 8px,
+    fill: c.colors.surface-hover,
+    corner-radius: r.radius.full,
+    children: dueLabel,
+    dueLabel = text {contents: "Fri, Dec 18", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-secondary}
+  }
+}
+
+taskDone = frame : taskRow {
+  top: 64px,
+  doc: "Done: accent check, muted text.",
+  box {contents: doneIcon, fill: c.colors.accent},
+  taskText {contents: "Review the budget", fill: c.colors.text-muted},
+  due {display: .none}
+}
+
+taskOverdue = frame : taskRow {
+  top: 128px,
+  doc: "Overdue: the date turns danger, nothing else.",
+  taskText {contents: "Renew the passport"},
+  due {fill: c.colors.danger-soft, dueLabel {contents: "Sat, Dec 12", fill: c.colors.danger}}
+}

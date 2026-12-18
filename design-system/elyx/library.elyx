@@ -1,0 +1,269 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/row.elyx" as rows
+import "components/card.elyx" as cards
+import "components/section-label.elyx" as labels
+import "components/pill.elyx" as pills
+import "components/icon-button.elyx" as buttons
+import "components/segmented.elyx" as seg
+import "components/search-pill.elyx" as search
+import "components/note-row.elyx" as notes
+import "components/task-row.elyx" as tasks
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/mac/sidebar-row.elyx" as side
+
+// Kore's component library, one column per platform and appearance. Every
+// column is the same instances: only the context changes.
+file {}
+
+@with-context(platform, appearance=light)
+iphoneLight = frame {
+  left: 0px,
+  top: 0px,
+  width: 409px,
+  layout: {stack: {direction: .column, item-gap: 16px}},
+  padding: 24px,
+  fill: c.colors.surface-app,
+  corner-radius: 28px,
+  children: [iphoneLightTitle, iphoneLightSearch, iphoneLightSeg, iphoneLightLabel, iphoneLightCard, iphoneLightPills, iphoneLightButtons, iphoneLightNotes, iphoneLightTasks, iphoneLightTab],
+
+  iphoneLightTitle = text {contents: "iPhone · light", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+  iphoneLightSearch = frame : search.searchPill {width: 100%},
+  iphoneLightSeg = frame : seg.segmented {width: 100%},
+  iphoneLightLabel = frame : labels.sectionLabelAction {width: 100%, padding-left: 16px, padding-right: 16px},
+  iphoneLightCard = frame : cards.card {
+    width: 100%,
+    overrides: [insert(iphoneLightR1), insert(iphoneLightR2, after = iphoneLightR1), insert(iphoneLightR3, after = iphoneLightR2), insert(iphoneLightR4, after = iphoneLightR3)],
+    iphoneLightR1 = frame : rows.row {width: 100%},
+    iphoneLightR2 = frame : rows.rowValue {width: 100%},
+    iphoneLightR3 = frame : rows.rowDouble {width: 100%},
+    iphoneLightR4 = frame : rows.rowPressed {width: 100%, labels {title {contents: "Pressed"}}}
+  },
+  iphoneLightPills = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 8px, wrap: .true, line-gap: 8px}},
+    width: 100%,
+    children: [iphoneLightP1, iphoneLightP2, iphoneLightP3, iphoneLightP4, iphoneLightP5],
+    iphoneLightP1 = frame : pills.pill {},
+    iphoneLightP2 = frame : pills.pillPrimary {},
+    iphoneLightP3 = frame : pills.chip {},
+    iphoneLightP4 = frame : pills.chipActive {},
+    iphoneLightP5 = frame : pills.typeChip {}
+  },
+  iphoneLightButtons = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+    children: [iphoneLightB1, iphoneLightB2, iphoneLightB3, iphoneLightB4],
+    iphoneLightB1 = frame : buttons.glassBack {},
+    iphoneLightB2 = frame : buttons.glassButton {},
+    iphoneLightB3 = frame : buttons.contentButton {},
+    iphoneLightB4 = frame : buttons.primaryPlus {}
+  },
+  iphoneLightNotes = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [iphoneLightN1, iphoneLightN2],
+    iphoneLightN1 = frame : notes.noteRow {width: 100%},
+    iphoneLightN2 = frame : notes.noteRowPlain {width: 100%}
+  },
+  iphoneLightTasks = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [iphoneLightT1, iphoneLightT2, iphoneLightT3],
+    iphoneLightT1 = frame : tasks.taskRow {width: 100%},
+    iphoneLightT2 = frame : tasks.taskOverdue {width: 100%},
+    iphoneLightT3 = frame : tasks.taskDone {width: 100%}
+  },
+  iphoneLightTab = frame : tabbar.tabBar {width: 100%}
+}
+
+@with-context(platform, appearance=dark)
+iphoneDark = frame {
+  left: 441px,
+  top: 0px,
+  width: 409px,
+  layout: {stack: {direction: .column, item-gap: 16px}},
+  padding: 24px,
+  fill: c.colors.surface-app,
+  corner-radius: 28px,
+  children: [iphoneDarkTitle, iphoneDarkSearch, iphoneDarkSeg, iphoneDarkLabel, iphoneDarkCard, iphoneDarkPills, iphoneDarkButtons, iphoneDarkNotes, iphoneDarkTasks, iphoneDarkTab],
+
+  iphoneDarkTitle = text {contents: "iPhone · dark", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+  iphoneDarkSearch = frame : search.searchPill {width: 100%},
+  iphoneDarkSeg = frame : seg.segmented {width: 100%},
+  iphoneDarkLabel = frame : labels.sectionLabelAction {width: 100%, padding-left: 16px, padding-right: 16px},
+  iphoneDarkCard = frame : cards.card {
+    width: 100%,
+    overrides: [insert(iphoneDarkR1), insert(iphoneDarkR2, after = iphoneDarkR1), insert(iphoneDarkR3, after = iphoneDarkR2), insert(iphoneDarkR4, after = iphoneDarkR3)],
+    iphoneDarkR1 = frame : rows.row {width: 100%},
+    iphoneDarkR2 = frame : rows.rowValue {width: 100%},
+    iphoneDarkR3 = frame : rows.rowDouble {width: 100%},
+    iphoneDarkR4 = frame : rows.rowPressed {width: 100%, labels {title {contents: "Pressed"}}}
+  },
+  iphoneDarkPills = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 8px, wrap: .true, line-gap: 8px}},
+    width: 100%,
+    children: [iphoneDarkP1, iphoneDarkP2, iphoneDarkP3, iphoneDarkP4, iphoneDarkP5],
+    iphoneDarkP1 = frame : pills.pill {},
+    iphoneDarkP2 = frame : pills.pillPrimary {},
+    iphoneDarkP3 = frame : pills.chip {},
+    iphoneDarkP4 = frame : pills.chipActive {},
+    iphoneDarkP5 = frame : pills.typeChip {}
+  },
+  iphoneDarkButtons = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+    children: [iphoneDarkB1, iphoneDarkB2, iphoneDarkB3, iphoneDarkB4],
+    iphoneDarkB1 = frame : buttons.glassBack {},
+    iphoneDarkB2 = frame : buttons.glassButton {},
+    iphoneDarkB3 = frame : buttons.contentButton {},
+    iphoneDarkB4 = frame : buttons.primaryPlus {}
+  },
+  iphoneDarkNotes = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [iphoneDarkN1, iphoneDarkN2],
+    iphoneDarkN1 = frame : notes.noteRow {width: 100%},
+    iphoneDarkN2 = frame : notes.noteRowPlain {width: 100%}
+  },
+  iphoneDarkTasks = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [iphoneDarkT1, iphoneDarkT2, iphoneDarkT3],
+    iphoneDarkT1 = frame : tasks.taskRow {width: 100%},
+    iphoneDarkT2 = frame : tasks.taskOverdue {width: 100%},
+    iphoneDarkT3 = frame : tasks.taskDone {width: 100%}
+  },
+  iphoneDarkTab = frame : tabbar.tabBar {width: 100%}
+}
+
+@with-context(appearance=light, platform=mac)
+macLight = frame {
+  left: 882px,
+  top: 0px,
+  width: 409px,
+  layout: {stack: {direction: .column, item-gap: 16px}},
+  padding: 24px,
+  fill: c.colors.surface-app,
+  corner-radius: 28px,
+  children: [macLightTitle, macLightSearch, macLightSeg, macLightLabel, macLightCard, macLightPills, macLightButtons, macLightNotes, macLightTasks, macLightSide],
+
+  macLightTitle = text {contents: "Mac · light", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+  macLightSearch = frame : search.searchPill {width: 100%},
+  macLightSeg = frame : seg.segmented {width: 100%},
+  macLightLabel = frame : labels.sectionLabelAction {width: 100%, padding-left: 16px, padding-right: 16px},
+  macLightCard = frame : cards.card {
+    width: 100%,
+    overrides: [insert(macLightR1), insert(macLightR2, after = macLightR1), insert(macLightR3, after = macLightR2), insert(macLightR4, after = macLightR3)],
+    macLightR1 = frame : rows.row {width: 100%},
+    macLightR2 = frame : rows.rowValue {width: 100%},
+    macLightR3 = frame : rows.rowDouble {width: 100%},
+    macLightR4 = frame : rows.rowPressed {width: 100%, labels {title {contents: "Pressed"}}}
+  },
+  macLightPills = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 8px, wrap: .true, line-gap: 8px}},
+    width: 100%,
+    children: [macLightP1, macLightP2, macLightP3, macLightP4, macLightP5],
+    macLightP1 = frame : pills.pill {},
+    macLightP2 = frame : pills.pillPrimary {},
+    macLightP3 = frame : pills.chip {},
+    macLightP4 = frame : pills.chipActive {},
+    macLightP5 = frame : pills.typeChip {}
+  },
+  macLightButtons = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+    children: [macLightB1, macLightB2, macLightB3, macLightB4],
+    macLightB1 = frame : buttons.glassBack {},
+    macLightB2 = frame : buttons.glassButton {},
+    macLightB3 = frame : buttons.contentButton {},
+    macLightB4 = frame : buttons.primaryPlus {}
+  },
+  macLightNotes = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macLightN1, macLightN2],
+    macLightN1 = frame : notes.noteRow {width: 100%},
+    macLightN2 = frame : notes.noteRowPlain {width: 100%}
+  },
+  macLightTasks = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macLightT1, macLightT2, macLightT3],
+    macLightT1 = frame : tasks.taskRow {width: 100%},
+    macLightT2 = frame : tasks.taskOverdue {width: 100%},
+    macLightT3 = frame : tasks.taskDone {width: 100%}
+  },
+  macLightSide = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macLightS1, macLightS2, macLightS3],
+    macLightS1 = frame : side.sidebarLabel {width: 100%},
+    macLightS2 = frame : side.sidebarRowSelected {width: 100%},
+    macLightS3 = frame : side.sidebarRow {width: 100%, sideTitle {contents: "People"}, sideCount {contents: "8"}}
+  },
+}
+
+@with-context(appearance=dark, platform=mac)
+macDark = frame {
+  left: 1323px,
+  top: 0px,
+  width: 409px,
+  layout: {stack: {direction: .column, item-gap: 16px}},
+  padding: 24px,
+  fill: c.colors.surface-app,
+  corner-radius: 28px,
+  children: [macDarkTitle, macDarkSearch, macDarkSeg, macDarkLabel, macDarkCard, macDarkPills, macDarkButtons, macDarkNotes, macDarkTasks, macDarkSide],
+
+  macDarkTitle = text {contents: "Mac · dark", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+  macDarkSearch = frame : search.searchPill {width: 100%},
+  macDarkSeg = frame : seg.segmented {width: 100%},
+  macDarkLabel = frame : labels.sectionLabelAction {width: 100%, padding-left: 16px, padding-right: 16px},
+  macDarkCard = frame : cards.card {
+    width: 100%,
+    overrides: [insert(macDarkR1), insert(macDarkR2, after = macDarkR1), insert(macDarkR3, after = macDarkR2), insert(macDarkR4, after = macDarkR3)],
+    macDarkR1 = frame : rows.row {width: 100%},
+    macDarkR2 = frame : rows.rowValue {width: 100%},
+    macDarkR3 = frame : rows.rowDouble {width: 100%},
+    macDarkR4 = frame : rows.rowPressed {width: 100%, labels {title {contents: "Pressed"}}}
+  },
+  macDarkPills = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 8px, wrap: .true, line-gap: 8px}},
+    width: 100%,
+    children: [macDarkP1, macDarkP2, macDarkP3, macDarkP4, macDarkP5],
+    macDarkP1 = frame : pills.pill {},
+    macDarkP2 = frame : pills.pillPrimary {},
+    macDarkP3 = frame : pills.chip {},
+    macDarkP4 = frame : pills.chipActive {},
+    macDarkP5 = frame : pills.typeChip {}
+  },
+  macDarkButtons = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+    children: [macDarkB1, macDarkB2, macDarkB3, macDarkB4],
+    macDarkB1 = frame : buttons.glassBack {},
+    macDarkB2 = frame : buttons.glassButton {},
+    macDarkB3 = frame : buttons.contentButton {},
+    macDarkB4 = frame : buttons.primaryPlus {}
+  },
+  macDarkNotes = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macDarkN1, macDarkN2],
+    macDarkN1 = frame : notes.noteRow {width: 100%},
+    macDarkN2 = frame : notes.noteRowPlain {width: 100%}
+  },
+  macDarkTasks = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macDarkT1, macDarkT2, macDarkT3],
+    macDarkT1 = frame : tasks.taskRow {width: 100%},
+    macDarkT2 = frame : tasks.taskOverdue {width: 100%},
+    macDarkT3 = frame : tasks.taskDone {width: 100%}
+  },
+  macDarkSide = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    children: [macDarkS1, macDarkS2, macDarkS3],
+    macDarkS1 = frame : side.sidebarLabel {width: 100%},
+    macDarkS2 = frame : side.sidebarRowSelected {width: 100%},
+    macDarkS3 = frame : side.sidebarRow {width: 100%, sideTitle {contents: "People"}, sideCount {contents: "8"}}
+  },
+}

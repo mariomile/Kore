@@ -1,0 +1,63 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Sliders.svg" as slidersIcon
+
+// KorePill: filled, never outlined. Default = surface-hover; primary = the
+// accent fill (one per screen); an active filter chip = accent-soft.
+@variants(pillPrimary, chip, chipActive, typeChip)
+export pill = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Default pill: surface-hover, control role.",
+  height: l.layout.control,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+  padding-left: 12px,
+  padding-right: 12px,
+  fill: c.colors.surface-hover,
+  corner-radius: r.radius.full,
+  children: [pillIcon, pillLabel],
+
+  pillIcon = asset {contents: slidersIcon, width: 16px, height: 16px, fill: c.colors.text-secondary},
+  pillLabel = text {contents: "Filter", font-size: t.size.control, font-style: t.weight.control, fill: c.colors.text}
+}
+
+pillPrimary = frame : pill {
+  left: 0px,
+  top: 64px,
+  doc: "Primary: accent fill + on-brand label. One per screen.",
+  fill: c.colors.accent-fill,
+  pillIcon {display: .none},
+  pillLabel {contents: "Create", font-style: "Medium", fill: c.colors.text-on-brand}
+}
+
+chip = frame : pill {
+  left: 0px,
+  top: 128px,
+  doc: "Filter chip, off.",
+  height: l.layout.chip,
+  pillIcon {display: .none},
+  pillLabel {contents: "Projects", fill: c.colors.text-secondary}
+}
+
+chipActive = frame : pill {
+  left: 0px,
+  top: 192px,
+  doc: "Filter chip, on: accent-soft + accent-soft-text.",
+  height: l.layout.chip,
+  fill: c.colors.accent-soft,
+  pillIcon {display: .none},
+  pillLabel {contents: "Projects", font-style: "Medium", fill: c.colors.accent-soft-text}
+}
+
+typeChip = frame : pill {
+  left: 0px,
+  top: 256px,
+  doc: "Type chip in note rows and the type column: neutral, never accent.",
+  height: l.layout.tag,
+  padding-left: 8px,
+  padding-right: 8px,
+  pillIcon {display: .none},
+  pillLabel {contents: "Project", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-secondary}
+}

@@ -1,0 +1,49 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Folder.svg" as folderIcon
+
+// Mac sidebar row, 28 (macOS medium sidebar size). Glyph textSecondary (one
+// accent rule: Apple would tint it). Selected = surface-active pill, hover =
+// surface-hover; the pill extends 8 past the text so the text never moves.
+@with-context(platform=mac)
+file {}
+
+@variants(sidebarRowSelected, sidebarRowHover, sidebarLabel)
+export sidebarRow = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Sidebar row, 28.",
+  width: 228px,
+  height: l.layout.rowSingle,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}},
+  padding-left: l.layout.rowInset,
+  padding-right: l.layout.rowInset,
+  corner-radius: r.radius.lg,
+  children: [sideGlyph, sideTitle, sideCount],
+
+  sideGlyph = asset {contents: folderIcon, width: l.layout.glyph, height: l.layout.glyph, fill: c.colors.text-secondary},
+  sideTitle = text {width: 100%, contents: "Projects", font-size: t.size.row, font-style: t.weight.row, fill: c.colors.text},
+  sideCount = text {contents: "24", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-muted}
+}
+
+sidebarRowSelected = frame : sidebarRow {
+  top: 56px,
+  doc: "Selected: surface-active.",
+  fill: c.colors.surface-active
+}
+
+sidebarRowHover = frame : sidebarRow {
+  top: 112px,
+  doc: "Hover: surface-hover.",
+  fill: c.colors.surface-hover
+}
+
+sidebarLabel = frame : sidebarRow {
+  top: 168px,
+  doc: "Section label: secondary, aligned with the row glyphs.",
+  sideGlyph {display: .none},
+  sideTitle {contents: "Folders", font-size: t.size.secondary, fill: c.colors.text-secondary},
+  sideCount {display: .none}
+}

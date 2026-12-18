@@ -1,0 +1,57 @@
+import "tokens/colors.elyx" as c
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/MoreHorizontal.svg" as moreIcon
+import "icons/Plus.svg" as plusIcon
+import "icons/ChevronLeft.svg" as backIcon
+
+// KoreIconButton. Glass 44 on the floating layer (header, tab bar): neutral,
+// no tint. In content: surface-hover 36 visual inside a 44 hit area.
+// The + is the only solid primary per screen, in ink.
+@variants(glassBack, contentButton, primaryPlus)
+export glassButton = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Glass 44, floating layer only.",
+  width: l.layout.hit,
+  height: l.layout.hit,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: opacity(c.colors.surface, 72%),
+  border: {color: opacity(c.colors.text, 8%), width: 0.5px},
+  shadow: {drop-shadow: {color: opacity(c.colors.text, 8%), offset: point(0px, 2px), blur-radius: 12px, spread: 0px, style: .smooth}},
+  filter: {type: .glass, depth: 0.25, refraction: 0.4, light-intensity: 0.5},
+  corner-radius: r.radius.full,
+  children: glyph,
+
+  glyph = asset {contents: moreIcon, width: l.layout.glyph, height: l.layout.glyph, fill: c.colors.text}
+}
+
+glassBack = frame : glassButton {
+  left: 0px,
+  top: 72px,
+  doc: "Back: glass, at the system margin.",
+  glyph {contents: backIcon}
+}
+
+contentButton = frame : glassButton {
+  left: 0px,
+  top: 144px,
+  doc: "In content: surface-hover 36, 44 hit.",
+  width: l.layout.iconButton,
+  height: l.layout.iconButton,
+  fill: c.colors.surface-hover,
+  border: .nil,
+  shadow: .nil,
+  filter: .nil,
+  glyph {fill: c.colors.text-secondary}
+}
+
+primaryPlus = frame : glassButton {
+  left: 0px,
+  top: 216px,
+  doc: "The + : solid ink, the one primary on the screen.",
+  fill: c.colors.text,
+  border: .nil,
+  filter: .nil,
+  glyph {contents: plusIcon, fill: c.colors.surface}
+}

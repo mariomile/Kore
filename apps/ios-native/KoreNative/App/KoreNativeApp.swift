@@ -211,8 +211,7 @@ struct KoreNativeApp: App {
                 .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
-                    // After the update toast, which has the same place.
-                    if let notice = inbox.notice, announcement == nil {
+                    if let notice = inbox.notice {
                         GlassToast(text: notice, icon: "Info")
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .id(notice)
@@ -606,17 +605,15 @@ struct KoreNativeApp: App {
                 inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
             }
         case .capture(let line):
-            Task {
-                do {
-                    let vault = try await Vault.resolveToWrite(), path = vault.todayPath()
-                    try vault.append(line, to: path)
-                    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-                    noteChanged(path)
-                    Haptics.notify(.success)
-                    inbox.notice = "Added to today\u{2019}s daily"
-                } catch {
-                    inbox.notice = error.localizedDescription
-                }
+            let path = store.daily.path(for: .now)
+            do {
+                try store.vault.append(line, to: path)
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+                noteChanged(path)
+                Haptics.notify(.success)
+                inbox.notice = "Added to today\u{2019}s daily"
+            } catch {
+                inbox.notice = error.localizedDescription
             }
         case nil:
             break

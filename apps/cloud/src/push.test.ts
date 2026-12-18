@@ -164,6 +164,44 @@ describe('PushRegistry', () => {
     ])
   })
 
+  it('tries a push that did not land again after 30 s, but not one that can never land', async () => {
+    const { clock, phone, ipad, pushes, config } = await setup()
+    await pushes.setTarget(phone.id, { token: TOKEN_A, env: 'production', topic: TOPIC })
+    await pushes.setTarget(ipad.id, { token: TOKEN_B, env: 'production', topic: TOPIC })
+    let down = true
+    const apns = fakeApns((token) =>
+      token === TOKEN_B
+        ? { status: 403, reason: 'InvalidProviderToken' }
+        : down
+          ? { status: 503, reason: 'ServiceUnavailable' }
+          : { status: 200, reason: null },
+    )
+    await pushes.markPending(null)
+    expect(await pushes.wake(config, apns.send)).toBe(clock.now + PUSH_EVERY_MS)
+    down = false
+    clock.now += PUSH_EVERY_MS
+    expect(await pushes.wake(config, apns.send)).toBeNull()
+    expect(apns.sent.map((push) => push.token)).toEqual([TOKEN_A, TOKEN_B, TOKEN_A])
+    clock.now += PUSH_EVERY_MS
+    await pushes.wake(config, apns.send)
+    expect(apns.sent).toHaveLength(3)
+  })
+
+  it('keeps a new token the phone sent while Apple called its old one dead', async () => {
+    const { phone, pushes, config, binding } = await setup()
+    await pushes.setTarget(phone.id, { token: TOKEN_A, env: 'production', topic: TOPIC })
+    await pushes.markPending(null)
+    await pushes.wake(config, async () => {
+      await pushes.setTarget(phone.id, { token: TOKEN_B, env: 'production', topic: TOPIC })
+      return { status: 410, reason: 'Unregistered' }
+    })
+    const row = await binding
+      .prepare('SELECT push_token FROM devices WHERE id = ?1')
+      .bind(phone.id)
+      .first<{ push_token: string | null }>()
+    expect(row?.push_token).toBe(TOKEN_B)
+  })
+
   it('never pushes a phone whose token was taken back', async () => {
     const { phone, pushes, config } = await setup()
     await pushes.setTarget(phone.id, { token: TOKEN_A, env: 'production', topic: TOPIC })

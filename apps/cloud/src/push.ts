@@ -179,6 +179,15 @@ function isDeadToken(answer: ApnsAnswer): boolean {
   )
 }
 
+/**
+ * Whether a push that did not land is worth sending again: the network or
+ * APNs failed for now (no answer, 429, 5xx). Anything else, such as a bad
+ * provider key, would fail the same way every time.
+ */
+function isRetryable(answer: ApnsAnswer): boolean {
+  return answer.status === 0 || answer.status === 429 || answer.status >= 500
+}
+
 /** A phone's push settings, as `POST /devices/push-token` gives them. */
 export interface PushTarget {
   token: string
@@ -283,10 +292,29 @@ export class PushRegistry {
           seq,
         }).catch(() => ({ status: 0, reason: null }))
         if (isDeadToken(answer)) {
-          await this.setTarget(device.id, null)
+          await this.#dropToken(device.id, device.push_token)
+        } else if (isRetryable(answer)) {
+          // Not delivered: still behind, tried again once the limit lets it.
+          await this.#db
+            .prepare('UPDATE devices SET push_pending = 1 WHERE id = ?1 AND push_token = ?2')
+            .bind(device.id, device.push_token)
+            .run()
+          const retry = now + PUSH_EVERY_MS
+          next = next === null ? retry : Math.min(next, retry)
         }
       }),
     )
     return next
+  }
+
+  /** Take away a token APNs called dead, unless the phone has sent a new one since. */
+  async #dropToken(deviceId: string, token: string): Promise<void> {
+    await this.#db
+      .prepare(
+        `UPDATE devices SET push_token = NULL, push_env = NULL, push_topic = NULL,
+           push_sent_at = NULL, push_pending = 0 WHERE id = ?1 AND push_token = ?2`,
+      )
+      .bind(deviceId, token)
+      .run()
   }
 }

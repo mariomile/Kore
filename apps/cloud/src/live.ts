@@ -59,10 +59,20 @@ export class VaultLive extends DurableObject<Env> {
     }
   }
 
-  /** Push the phones that missed a write, soon: one alarm covers a whole burst. */
+  /**
+   * Push the phones that missed a write, soon: one alarm covers a whole
+   * burst, and a later one (a trailing push held by the limit) is pulled
+   * forward so a phone not held is not kept waiting behind it.
+   */
   async schedulePush(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + PUSH_DELAY_MS)
+    await this.#alarmBy(Date.now() + PUSH_DELAY_MS)
+  }
+
+  /** Make sure the alarm rings by `at`: an earlier one is kept, never pushed back. */
+  async #alarmBy(at: number): Promise<void> {
+    const alarm = await this.ctx.storage.getAlarm()
+    if (alarm === null || alarm > at) {
+      await this.ctx.storage.setAlarm(at)
     }
   }
 
@@ -75,8 +85,9 @@ export class VaultLive extends DurableObject<Env> {
       config,
       this.env.APNS_SEND ?? sendWithFetch,
     )
+    // A write during the send may have set a sooner alarm: keep it.
     if (next !== null) {
-      await this.ctx.storage.setAlarm(next)
+      await this.#alarmBy(next)
     }
   }
 

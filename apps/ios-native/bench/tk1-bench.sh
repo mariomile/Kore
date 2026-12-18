@@ -28,6 +28,13 @@ wait_for() { # pattern, seconds, from byte
   return 1
 }
 values() { tail -c +"$(($2 + 1))" "$console" | tr -d '\r' | sed -nE "s/.*\[kore-native\] $1 ([0-9.]+).*/\1/p"; }
+# What the simulator shows, into the log as a small base64 JPEG (CI
+# artifacts can't always be fetched): `tk1-bench-shot <name> <base64>`.
+shot() {
+  xcrun simctl io "$D" screenshot --type=jpeg "$work/$1.jpg" > /dev/null 2>&1 || return
+  sips -Z 360 -s formatOptions 40 "$work/$1.jpg" > /dev/null 2>&1
+  echo "tk1-bench-shot $1 $(base64 < "$work/$1.jpg" | tr -d '\n')"
+}
 open_note() { xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
 
 python3 "$here/bench/make-tk1-vault.py" "$work/source" || exit 1
@@ -50,7 +57,7 @@ for round in $(seq 1 "$rounds"); do
       open_note "Small.md"; sleep 1.5
       b=$(size)
       open_note "Long/Five thousand lines.md"
-      wait_for note_open_frame 15 "$b" || { say "$engine open $i: no line"; [ "$i" = 1 ] && tail -40 "$console" | sed "s/^/$engine console: /"; }
+      wait_for note_open_frame 15 "$b" || { say "$engine open $i: no line"; [ "$i" = 1 ] && { tail -40 "$console" | sed "s/^/$engine console: /"; shot "$engine-open"; }; }
       sleep 1.5
       echo "$engine open $(values note_open_frame "$b" | head -1)" >> "$work/rows.txt"
     done

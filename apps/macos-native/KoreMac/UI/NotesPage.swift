@@ -24,6 +24,9 @@ struct NotesPage: View {
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
+    /// Folders whose page also lists their subfolders' notes, one per line
+    /// (the iPhone's key; folder-settings-menu.tsx "Include subfolders").
+    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
     @State private var files: [VaultFile]
 
     init(scope: Scope) {
@@ -46,7 +49,7 @@ struct NotesPage: View {
         struct Key: Equatable {
             let scope: Scope, show: String, filter: String, sort: String
             let store: ObjectIdentifier, notes: Int, revision: Int, tags: Int
-            let files: [VaultFile], tagged: Int
+            let files: [VaultFile], tagged: Int, below: Bool
         }
         var key: Key?
         var tagged: [NoteSummary] = []
@@ -59,7 +62,7 @@ struct NotesPage: View {
     private var current: Listing {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
-                              files: files, tagged: tagged.count)
+                              files: files, tagged: tagged.count, below: { if case .folder(let f) = scope { includes(f) } else { false } }())
         let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
             if filter.isEmpty { Self.kept[scope] = listing }
@@ -134,6 +137,18 @@ struct NotesPage: View {
             Spacer(minLength: MacTokens.space2)
             if scope == .all { ShowMenu(show: $show, files: files) }
             LayoutToggle(layout: $layout)
+            if case .folder(let folder) = scope, !folder.isEmpty {
+                Menu {
+                    Toggle(isOn: Binding(get: { includes(folder) }, set: { setIncludes(folder, $0) })) {
+                        Text("Include subfolders")
+                        Text("Also list the notes inside them")
+                    }
+                } label: {
+                    KoreIcon(name: "Settings", size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .iconHelp("Folder settings")
+            }
             if case .tag(let tag) = scope {
                 // Tauri's tag settings: give the tag properties and it becomes a type.
                 StripButton(icon: "Settings", help: "Make #\(tag) a type") { session.editingType = EditingType(tag: tag) }
@@ -143,6 +158,16 @@ struct NotesPage: View {
                 if case .folder(let folder) = scope, let note = store.newNote(in: folder) { session.go(.note(note.path)) } else { session.newNote() }
             }
         }
+    }
+
+    private func includes(_ folder: String) -> Bool {
+        withSubfolders.split(separator: "\n").contains { String($0) == folder }
+    }
+
+    private func setIncludes(_ folder: String, _ on: Bool) {
+        var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+        if on { included.insert(folder) } else { included.remove(folder) }
+        withSubfolders = included.sorted().joined(separator: "\n")
     }
 
     private var title: String {
@@ -158,7 +183,8 @@ struct NotesPage: View {
         switch scope {
         // Tauri's All notes is every non-daily note, and the vault's files.
         case .all: shown
-        case .folder(let folder): store.notes.filter { $0.folder == folder }
+        case .folder(let folder):
+            includes(folder) ? store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.notes.filter { $0.folder == folder }
         case .type(let key): store.notes(ofType: key)
         case .tag: tagged
         }

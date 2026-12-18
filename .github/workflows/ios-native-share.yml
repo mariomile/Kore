@@ -26,10 +26,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pick the newest Xcode
+      - name: Pick the newest Xcode that has an iPhone simulator runtime
         run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
+          xcrun simctl list runtimes
+          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
+            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
+            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
+            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
+          done
           xcodebuild -version
       - name: Generate the projects (iOS 26 SDK stand-ins, no widget)
         working-directory: apps/ios-native
@@ -58,7 +62,7 @@ jobs:
           xcodegen
       - name: Pick and boot one simulator
         run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for r,l in d.items() if 'iOS' in r for x in l if 'iPhone 17 Pro' == x['name']] or [x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b

@@ -37,6 +37,7 @@ struct WhatsNewView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(token: Tokens.surface))
         .accessibilityIdentifier("whats-new")
+        .onAppear { withAnimation(.koreSnappy) { UnreadUpdate.shared.read() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -167,5 +168,51 @@ struct UpdateToast: View {
         .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity).combined(with: .scale(scale: 0.92, anchor: .bottom)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("update-toast")
+    }
+}
+
+/// An update whose notes aren't read yet. Its toast goes after a few
+/// seconds; until What's new is opened, a dot on the Settings button and the
+/// first row of Settings keep it, where it waits without covering the page
+/// (Rex's dot on the place that has news).
+@MainActor @Observable
+final class UnreadUpdate {
+    static let shared = UnreadUpdate()
+    static let key = "kore.whatsNew.unreadSince"
+
+    /// The version before the update, so its notes open on what is new.
+    private(set) var since: String?
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        since = defaults.string(forKey: Self.key)
+    }
+
+    /// An update was announced: keep it until its notes are opened. A second
+    /// update before that keeps the older version, so nothing is skipped.
+    func mark(since version: String) {
+        guard since == nil else { return }
+        since = version
+        defaults.set(version, forKey: Self.key)
+    }
+
+    /// What's new was opened, from anywhere.
+    func read() {
+        guard since != nil else { return }
+        since = nil
+        defaults.removeObject(forKey: Self.key)
+    }
+}
+
+/// The accent dot on a button with something waiting behind it.
+struct UnreadDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color(token: Tokens.accent))
+            .frame(width: 8, height: 8)
+            .overlay(Circle().stroke(Color(token: Tokens.surfaceApp), lineWidth: 2))
+            .transition(.scale.combined(with: .opacity))
+            .accessibilityHidden(true)
     }
 }

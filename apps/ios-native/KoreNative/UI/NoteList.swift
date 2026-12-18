@@ -1302,6 +1302,12 @@ struct NoteRow: View {
     var type: NoteType? = nil
     /// The note's folder, shown only when another row shares its name (#872).
     var folderHint: String? = nil
+    /// Where the note lives and what it is (`Active · Project`), as its own
+    /// line: global search reads every row on its own this way. With it, the
+    /// opening line shows only when the words searched are in it and not
+    /// already in the title. Empty for a root note with no type: no line, the
+    /// same rule for its opening line.
+    var place: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -1330,7 +1336,14 @@ struct NoteRow: View {
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .monospacedDigit()
             }
-            if !note.preview.isEmpty {
+            if let place, !place.isEmpty {
+                Text(place)
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            if showsPreview {
                 if highlight.isEmpty {
                     MetaLine(line: note.preview, size: Tokens.role(.secondary).pointSize)
                         .lineLimit(1)
@@ -1348,9 +1361,24 @@ struct NoteRow: View {
         .contentShape(Rectangle())
     }
 
+    /// A list row always shows the opening line; a row with its place only
+    /// when that line holds the words searched and the title doesn't.
+    private var showsPreview: Bool {
+        guard !note.preview.isEmpty else { return false }
+        guard place != nil else { return true }
+        return contains(note.preview) && !contains(note.displayTitle)
+    }
+
+    /// The words marked in the title and the preview.
+    private var words: [Substring] { highlight.split(separator: " ").filter { $0.count > 1 } }
+
+    private func contains(_ text: String) -> Bool {
+        words.contains { text.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
     private func marked(_ text: String) -> AttributedString {
         var out = AttributedString(text)
-        for word in highlight.split(separator: " ") where word.count > 1 {
+        for word in words {
             var from = out.startIndex
             while from < out.endIndex,
                   let range = out[from...].range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive]) {

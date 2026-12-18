@@ -95,7 +95,7 @@ enum LinkContent {
     // MARK: Post
 
     private static func post(_ id: String, vault: Vault) async throws -> SourceNote.Content? {
-        guard let url = LinkPreviews.postURL(id), let answer = try await json(URLRequest(url: url)), var post = XPostAnswer(answer) else { return nil }
+        guard let answer = try await XPostAnswer.json(id), var post = XPostAnswer(answer) else { return nil }
         // X's endpoint cuts a long post at its first 280 characters; this one
         // answers the whole text.
         if post.isCut, let text = await XPostAnswer.fullText(id) { post.words = text }
@@ -218,13 +218,61 @@ struct XPostAnswer {
     /// A long post, answered with its first 280 characters.
     var isCut: Bool
 
+    /// A post by its id: X's own endpoint, else FxEmbed's public one in the
+    /// same words, since X refuses everybody for days at a time. Nil for a
+    /// post that is gone; throws when neither could say.
+    static func json(_ id: String) async throws -> [String: Any]? {
+        if let url = LinkPreviews.postURL(id), let answer = try? await read(url), answer["user"] != nil { return answer }
+        guard let tweet = try await fxPost(id) else { return nil }
+        guard let answer = asXAnswers(tweet) else { throw URLError(.cannotParseResponse) }
+        return answer
+    }
+
     /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
     static func fullText(_ id: String) async -> String? {
-        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
-              let tweet = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tweet"] as? [String: Any],
-              tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty else { return nil }
+        guard let text = (try? await fxPost(id))?["text"] as? String, !text.isEmpty else { return nil }
         return text
+    }
+
+    private static func fxPost(_ id: String) async throws -> [String: Any]? {
+        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"), let answer = try await read(url) else { return nil }
+        guard let tweet = answer["tweet"] as? [String: Any], tweet["id"] as? String == id else { throw URLError(.cannotParseResponse) }
+        return tweet
+    }
+
+    private static func read(_ url: URL) async throws -> [String: Any]? {
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }
+        guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+        return try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// FxEmbed's post as X's endpoint words one. Its whole text is there, its
+    /// own photos' links are not.
+    static func asXAnswers(_ tweet: [String: Any]) -> [String: Any]? {
+        guard let author = tweet["author"] as? [String: Any], let raw = tweet["raw_text"] as? [String: Any], var text = raw["text"] as? String else { return nil }
+        // A reply's leading mentions stay out, as X's own range has it.
+        if let from = (raw["display_text_range"] as? [Int])?.first, from > 0 { text = String(String.UnicodeScalarView(text.unicodeScalars.dropFirst(from))) }
+        var links: [[String: Any]] = []
+        for facet in raw["facets"] as? [[String: Any]] ?? [] {
+            guard let short = facet["original"] as? String else { continue }
+            switch facet["type"] as? String {
+            case "media": text = text.replacingOccurrences(of: short, with: "")
+            case "url": links.append(["url": short, "display_url": facet["display"] ?? short, "expanded_url": facet["replacement"] ?? short])
+            default: break
+            }
+        }
+        let media = ((tweet["media"] as? [String: Any])?["all"] as? [[String: Any]] ?? []).compactMap { item -> [String: Any]? in
+            // As X's endpoint has it: the address without the asked size.
+            (item["thumbnail_url"] as? String ?? item["url"] as? String)?.split(separator: "?").first.map { ["media_url_https": String($0)] }
+        }
+        var answer: [String: Any] = [
+            "text": text, "entities": ["urls": links], "mediaDetails": media,
+            "user": ["name": author["name"] ?? "", "screen_name": author["screen_name"] ?? "", "profile_image_url_https": author["avatar_url"] ?? ""],
+        ]
+        if let seconds = (tweet["created_timestamp"] as? NSNumber)?.doubleValue { answer["created_at"] = Date(timeIntervalSince1970: seconds).formatted(.iso8601) }
+        return answer
     }
 
     init?(_ json: [String: Any]) {

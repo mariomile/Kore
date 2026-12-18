@@ -19,6 +19,8 @@ struct TodayScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// An update whose notes aren't read: a dot on the Settings button.
+    @State private var unread = UnreadUpdate.shared
     /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The day the pager is heading to while it moves: the strip's circle
@@ -164,11 +166,17 @@ struct TodayScreen: View {
                     .foregroundStyle(Color(token: Tokens.text))
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                    // An update not read yet waits here, not over the page.
+                    .overlay(alignment: .topTrailing) {
+                        if unread.since != nil { UnreadDot().offset(x: 1, y: -1) }
+                    }
+                    .animation(.koreSnappy, value: unread.since)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Settings")
+            .accessibilityValue(unread.since == nil ? "" : "Update notes not read")
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
 

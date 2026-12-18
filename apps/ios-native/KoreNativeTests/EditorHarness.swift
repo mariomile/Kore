@@ -213,7 +213,7 @@ final class EditorHarness {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    private static func find(in view: UIView) -> NoteTextView? {
+    static func find(in view: UIView) -> NoteTextView? {
         if let v = view as? NoteTextView { return v }
         for sub in view.subviews { if let v = find(in: sub) { return v } }
         return nil

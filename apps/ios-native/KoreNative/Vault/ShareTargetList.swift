@@ -2,8 +2,8 @@ import Foundation
 
 /// The notes and folders the share sheet offers (core's share-targets.ts):
 /// the extension cannot open the app's index, so the app leaves them in the
-/// App Group, as Tauri's does, once the vault is read and as it goes to the
-/// background.
+/// App Group, as Tauri's does, once the vault is read, and as it comes to the front
+/// and goes to the background.
 struct ShareTargetList: Codable, Equatable {
     struct Note: Codable, Equatable { let path, title: String, mtime: Double }
     struct Folder: Codable, Equatable { let path: String, count: Int }
@@ -30,10 +30,14 @@ struct ShareTargetList: Codable, Equatable {
         self.newNoteFolder = newNoteFolder
     }
 
-    static func publish(from vault: Vault) {
-        guard let notes = vault.storedNotes(),
-              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) else { return }
-        let list = ShareTargetList(notes: notes, newNoteFolder: vault.newNoteFolder)
-        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargetsFile.name), options: .atomic)
+    static func publish(from vault: Vault, to group: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)) {
+        guard let group else { return print("[kore-native] share_targets_error no App Group") }
+        // Also an empty list, for a vault with daily notes alone.
+        let list = ShareTargetList(notes: vault.storedNotes() ?? vault.indexedNotes(), newNoteFolder: vault.newNoteFolder)
+        do {
+            try JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargetsFile.name), options: .atomic)
+        } catch {
+            print("[kore-native] share_targets_error \(error.localizedDescription)")
+        }
     }
 }

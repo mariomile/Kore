@@ -76,16 +76,24 @@ enum VaultLibrary {
             ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    /// Where earlier builds kept the vault before the App Group existed.
-    private static var oldDocumentsVault: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(firstDeviceFolder, isDirectory: true)
+    /// TestFlight builds up to 0.3.28 were signed without the App Group, so
+    /// their vaults are in the app's Documents. They stay there and open from
+    /// there: the notes never move, and Files keeps showing them.
+    private static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+
+    /// Where a vault of this device is: Documents when it is there (a copy an
+    /// older signed build left in the shared storage is the staler one), else
+    /// the shared storage, where new ones go.
+    static func deviceRoot(_ folder: String, base: URL = localBase, documents: URL = documents) -> URL {
+        let old = documents.appendingPathComponent(folder, isDirectory: true)
+        return FileManager.default.fileExists(atPath: old.path) ? old : base.appendingPathComponent(folder, isDirectory: true)
     }
 
     /// The folder of a vault; nil for iCloud while the container is unknown.
     static func root(of entry: VaultEntry, documents: URL?) -> URL? {
         switch entry.storage {
         case .icloud: documents?.appendingPathComponent(entry.folder, isDirectory: true)
-        case .device: localBase.appendingPathComponent(entry.folder, isDirectory: true)
+        case .device: deviceRoot(entry.folder)
         case .folder: URL(fileURLWithPath: entry.folder, isDirectory: true)
         case .picked: try? PickedFolders.open(entry)
         }
@@ -93,16 +101,18 @@ enum VaultLibrary {
 
     /// Vaults on this device, by name. The first is where earlier builds kept
     /// the only vault.
-    static func deviceVaults() -> [VaultEntry] {
+    static func deviceVaults(base: URL = localBase, documents: URL = documents) -> [VaultEntry] {
         let fm = FileManager.default
         var found: [VaultEntry] = []
-        if fm.fileExists(atPath: localBase.appendingPathComponent(firstDeviceFolder).path) {
+        if fm.fileExists(atPath: deviceRoot(firstDeviceFolder, base: base, documents: documents).path) {
             found.append(VaultEntry(storage: .device, folder: firstDeviceFolder))
         }
-        let extra = (try? fm.contentsOfDirectory(at: localBase.appendingPathComponent(deviceFolders), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
-        found += extra
-            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-            .map { VaultEntry(storage: .device, folder: "\(deviceFolders)/\($0.lastPathComponent)") }
+        let names = [base, documents].flatMap { home in
+            ((try? fm.contentsOfDirectory(at: home.appendingPathComponent(deviceFolders), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+                .map(\.lastPathComponent)
+        }
+        found += Set(names).map { VaultEntry(storage: .device, folder: "\(deviceFolders)/\($0)") }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return found
     }
@@ -111,13 +121,19 @@ enum VaultLibrary {
         ICloudContainer.vaultFolders(in: documents).map { VaultEntry(storage: .icloud, folder: $0) }
     }
 
-    /// Earlier builds kept the vault in the app's Documents: the App Group
-    /// folder takes it over, before anything else looks at either.
-    static func adoptOldDocumentsVault() {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: oldDocumentsVault.path), fm.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) != nil else { return }
-        let target = Vault(root: localBase.appendingPathComponent(firstDeviceFolder, isDirectory: true))
-        _ = target.moveIn(from: oldDocumentsVault)
+    /// Those builds' shared settings, the open vault among them, are in the
+    /// app's own preferences: copied to the App Group once, over what a signed
+    /// build may have left there before them.
+    static func adoptOldSettings() {
+        let fm = FileManager.default, adopted = "settings.adopted"
+        guard fm.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) != nil, let group = Vault.shared, !group.bool(forKey: adopted) else { return }
+        let file = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Preferences/\(Vault.appGroup).plist")
+        if fm.fileExists(atPath: file.path) {
+            // Unreadable now: the next launch tries again.
+            guard let old = NSDictionary(contentsOf: file) as? [String: Any] else { return }
+            for (key, value) in old { group.set(value, forKey: key) }
+        }
+        group.set(true, forKey: adopted)
     }
 
     // MARK: New vaults

@@ -83,7 +83,10 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             -resultBundlePath tk1.xcresult $only 2>&1 | tee tk1.log \
             | grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)" | grep -v "^Test Case.*passed" | head -400 || true
-          grep -q "TEST SUCCEEDED" tk1.log
+          grep -q "TEST SUCCEEDED" tk1.log || {
+            echo "::group::tk1: first failures in full"
+            grep -n -m 3 -B 3 -A 40 -E "NSInternalInconsistencyException|Fatal error|XCTAssert|crashed|Restarting after" tk1.log | head -200
+            echo "::endgroup::"; echo "::group::tk1: tail"; tail -60 tk1.log; echo "::endgroup::"; exit 1; }
       - name: Editor suites on TextKit 2 (the engine of today stays green)
         if: always()
         working-directory: apps/ios-native
@@ -98,7 +101,10 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             -resultBundlePath tk2.xcresult $only 2>&1 | tee tk2.log \
             | grep -E "error:|failed|Executed|TEST (SUCCEEDED|FAILED)" | head -400 || true
-          grep -q "TEST SUCCEEDED" tk2.log
+          grep -q "TEST SUCCEEDED" tk2.log || {
+            echo "::group::tk2: first failures in full"
+            grep -n -m 3 -B 3 -A 40 -E "NSInternalInconsistencyException|Fatal error|XCTAssert|crashed|Restarting after" tk2.log | head -200
+            echo "::endgroup::"; echo "::group::tk2: tail"; tail -60 tk2.log; echo "::endgroup::"; exit 1; }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

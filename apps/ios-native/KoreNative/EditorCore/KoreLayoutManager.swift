@@ -67,19 +67,11 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     private static func endsLine(_ c: unichar) -> Bool { c == 10 || c == 13 || c == 0x2029 }
 
-    /// A change of style may hide or show characters: their glyphs are made again.
-    override func processEditing(
-        for textStorage: NSTextStorage,
-        edited editMask: NSTextStorage.EditActions,
-        range newCharRange: NSRange,
-        changeInLength delta: Int,
-        invalidatedRange invalidatedCharRange: NSRange
-    ) {
-        super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
-        guard editMask.contains(.editedAttributes), invalidatedCharRange.length > 0 else { return }
-        invalidateGlyphs(forCharacterRange: invalidatedCharRange, changeInLength: 0, actualCharacterRange: nil)
-        invalidateLayout(forCharacterRange: invalidatedCharRange, actualCharacterRange: nil)
-    }
+    // A change of style that hides or shows characters needs no code here:
+    // NSLayoutManager's own processEditing invalidates the glyphs and the
+    // layout of every edited range, attributes included. Asking for a glyph
+    // range from inside it fills glyph holes while the storage is still
+    // editing, which TextKit refuses with an exception.
 
     // MARK: Lines
 

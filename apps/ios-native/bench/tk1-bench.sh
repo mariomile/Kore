@@ -82,7 +82,8 @@ for round in $(seq 1 "$rounds"); do
       [ -n "$pid" ] && (sleep 0.5; sample "$pid" 3 -mayDie -file "$out/sample-$engine.txt" > "$out/sample-$engine.err" 2>&1;
         echo "tk1-bench: $engine sample, heaviest frames ($(wc -l < "$out/sample-$engine.txt" 2>/dev/null) lines):"
         sed 's/^/  sample-err: /' "$out/sample-$engine.err" | head -5
-        awk '/Sort by top of stack/{f=1;next} f{print "  top: " $0}' "$out/sample-$engine.txt" | head -45
+        awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f{print "  graph: " $0}' "$out/sample-$engine.txt" | cut -c1-170 | head -70
+        awk '/^Sort by top of stack/{f=1;next} /^Binary Images/{exit} f&&NF{print "  top: " $0}' "$out/sample-$engine.txt" | head -25
         grep -E "NSLayoutManager|_NSGlyph|NSTypesetter|KoreLayout|MarkdownStyler|PageFill|PageHeights|NoteTextView|NSTextLayout|NSTextContainer" "$out/sample-$engine.txt" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-160 | sed 's/^/  tree: /') &
     fi
     wait_for "bench_done scroll" 30 "$b" || say "$engine scroll: no result"

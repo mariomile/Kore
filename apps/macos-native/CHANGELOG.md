@@ -5,6 +5,25 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.26 (2026-12-18)
+
+### New
+- Split panes, as in Tauri: split any page right or down (the button in its corner, ⌥⌘\ and ⌥⌘⇧\), nest them as you like, drag the gap between two to resize and double-click it to even them out. A new pane opens on a launcher with search, the main pages and your recent notes. Each pane keeps its own back and forward, and the pane menu zooms, swaps, moves a pane to its own tab or closes it (⌘W).
+- Open to the Right on the right-click menu of notes, folders, types, tags and the sidebar's pages, and ⌘-click to do the same.
+- Updates arrive quietly: Kore downloads the new version on its own and shows an arrow next to Settings. Click it to read what's new and restart now, or let it install when you quit. After the restart, What's new opens once with the new version marked Just installed.
+- The note's actions in the right sidebar, as in Tauri: pin, lock the note out of AI, share it with a private link, export it as HTML, and show who wrote each line.
+
+### Faster
+- All notes scrolls in 12 to 25 ms a step instead of about 70: its rows are drawn by AppKit.
+
+### Fixed
+- The text cursor no longer shows over Settings, dialogs and menus drawn above a note.
+- The daily note and other pages no longer bounce sideways, or up and down when they fit the window.
+- Icons line up with the first line of their text (the chat's error banner, task circles).
+- The right sidebar's opener no longer covers the buttons in a page's top-right corner.
+- A type's saved views scroll under a soft edge when the page is narrow instead of being cut.
+- VoiceOver names every icon-only button.
+
 ## 0.2.25 (2026-12-18)
 
 ### New

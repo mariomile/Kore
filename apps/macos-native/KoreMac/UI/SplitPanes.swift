@@ -256,6 +256,8 @@ struct PaneLauncher: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
+        // The picks sit high in a tall pane; in a short one the gap above gives way first.
+        GeometryReader { proxy in
         ScrollView {
             VStack(spacing: MacTokens.space6) {
                 field
@@ -264,11 +266,12 @@ struct PaneLauncher: View {
             }
             .frame(maxWidth: 448)
             .padding(.horizontal, MacTokens.space8)
-            .padding(.top, 120)
+            .padding(.top, max(MacTokens.space12, proxy.size.height * 0.18))
             .padding(.bottom, MacTokens.space8)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+        }
         .onAppear { focused = true; refresh() }
         .onChange(of: query) { highlight = 0; refresh() }
     }

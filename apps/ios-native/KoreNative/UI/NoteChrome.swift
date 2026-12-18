@@ -196,10 +196,12 @@ final class NoteTextView: UITextView {
         }
         let hit = super.hitTest(point, with: event)
         // Asked without a touch (another gesture looking for its scroller).
-        guard event != nil else { return hit }
+        // Nor does a pointer passing over the note count as one.
+        guard let event, event.type == .touches else { return hit }
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         caretHeld = 0
+        landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
     }
@@ -804,6 +806,8 @@ final class NoteTextView: UITextView {
     /// Until when the caret stays where the tap that opened the note for
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
+    /// Until when UIKit may move it nowhere at all; then, only to the end.
+    private var caretFixed: CFTimeInterval = 0
     /// UIKit's second placement comes as the keyboard finishes coming up: the
     /// hold lasts until just after it, however slow (the first keyboard after
     /// a launch takes 0.7 s and more), and at most 3 s where none comes up.
@@ -830,7 +834,9 @@ final class NoteTextView: UITextView {
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            if newValue?.isEmpty == true, CACurrentMediaTime() < caretHeld { return }
+            let now = CACurrentMediaTime()
+            if let newValue, newValue.isEmpty, now < caretHeld,
+               now < caretFixed || compare(newValue.start, to: endOfDocument) == .orderedSame { return }
             super.selectedTextRange = newValue
         }
     }
@@ -842,6 +848,7 @@ final class NoteTextView: UITextView {
         if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
             caretHeld = CACurrentMediaTime() + 3
+            caretFixed = CACurrentMediaTime() + 0.6
             keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -945,7 +952,7 @@ final class NoteTextView: UITextView {
 
     private func holdLanding() {
         guard !going, let (place, length) = landing else { return }
-        guard length > 0, length == textStorage.length, !isScrolling, let top = paragraphTop(place.offset) else { landing = nil; return }
+        guard length > 0, length == textStorage.length, !isScrolling, !isDragging, let top = paragraphTop(place.offset) else { landing = nil; return }
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)

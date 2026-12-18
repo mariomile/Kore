@@ -145,6 +145,26 @@ final class LinkContentTests: XCTestCase {
         XCTAssertNil(XPostAnswer(["tombstone": [:]]))
     }
 
+    /// The same post from the source asked when X refuses.
+    func testPostOutOfTheOtherAnswer() throws {
+        let tweet: [String: Any] = [
+            "id": "1", "created_timestamp": 1_770_075_000,
+            "author": ["name": "Andrej Karpathy", "screen_name": "karpathy", "avatar_url": "https://pbs.twimg.com/profile_images/1/face_200x200.jpg"],
+            "raw_text": ["text": "Q&A see https://t.co/a https://t.co/pic", "display_text_range": [0, 39], "facets": [
+                ["type": "url", "original": "https://t.co/a", "display": "example.com/vibe", "replacement": "https://example.com/vibe"],
+                ["type": "media", "original": "https://t.co/pic"], ["type": "media", "original": "https://t.co/pic"],
+            ]],
+            "media": ["all": [["type": "photo", "url": "https://pbs.twimg.com/media/a.jpg?name=orig"],
+                              ["type": "gif", "url": "https://video.twimg.com/b.mp4", "thumbnail_url": "https://pbs.twimg.com/b.jpg"]]],
+        ]
+        let post = try XCTUnwrap(XPostAnswer.asXAnswers(tweet).flatMap(XPostAnswer.init))
+        XCTAssertEqual(post.words, "Q&A see [example.com/vibe](https://example.com/vibe)")
+        XCTAssertEqual(post.images, ["https://pbs.twimg.com/media/a.jpg", "https://pbs.twimg.com/b.jpg"])
+        XCTAssertEqual(post.handle, "karpathy")
+        XCTAssertEqual(post.posted, Date(timeIntervalSince1970: 1_770_075_000))
+        XCTAssertFalse(post.isCut)
+    }
+
     func testPictureTypes() throws {
         XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b?format=png&name=large"))), "png")
         XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b.JPG"))), "jpg")

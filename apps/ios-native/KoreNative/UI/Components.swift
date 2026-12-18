@@ -78,9 +78,10 @@ struct ClashBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            HStack(alignment: .top, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 KoreIcon(name: "Info", size: 18)
                     .foregroundStyle(Color(token: Tokens.accent))
+                    .onFirstTextLine(capHeight: Tokens.inter(14, .medium).capHeight)
                 Text("The same lines changed on another device. Yours is saved; pick what to keep.")
                     .font(.inter(14, .medium))
                     .foregroundStyle(Color(token: Tokens.text))

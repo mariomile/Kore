@@ -77,9 +77,9 @@ enum VaultLibrary {
     }
 
     /// TestFlight builds up to 0.3.28 were signed without the App Group, so
-    /// their vaults are in the app's Documents. They stay there and open from
-    /// there: the notes never move, and Files keeps showing them.
-    private static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    /// their vaults are in the app's Documents, and open from there until
+    /// they have moved (`VaultMove`).
+    static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
     /// Where a vault of this device is: Documents when it is there (a copy an
     /// older signed build left in the shared storage is the staler one), else

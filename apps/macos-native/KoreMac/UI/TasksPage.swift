@@ -17,6 +17,9 @@ struct TasksPage: View {
     @AppStorage("kore.mac.tasksLayout") private var layout = "list"
     @AppStorage("kore.mac.tasksPriority") private var priorityFilter = "any"
     @AppStorage("kore.mac.tasksDue") private var dueFilter = "any"
+    /// The All view's buckets and Show archived (task-filters-menu), the
+    /// iPhone's key: the two apps keep the same filters.
+    @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
     /// Shared by every Tasks page: opening it again draws from the last lists.
@@ -26,25 +29,30 @@ struct TasksPage: View {
     /// pins or the filters: the chips' counts grouped all tasks once per
     /// view in every draw.
     private final class Listing {
-        struct Key: Equatable { let store: ObjectIdentifier, tasks: Int, notes: Int, filter: String, priority: String, due: String }
+        struct Key: Equatable { let store: ObjectIdentifier, tasks: Int, notes: Int, filter: String, priority: String, due: String, filters: TaskFilters }
         var key: Key?
         var byView: [TaskView: [TaskGroup]] = [:]
         var filtered: [TaskView: [TaskGroup]] = [:]
         var open = 0
+        /// The open tasks' tags, most used first, for the filter menu.
+        var tags: [(tag: String, count: Int)] = []
     }
 
     private var current: Listing {
-        let key = Listing.Key(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter)
+        let key = Listing.Key(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion, filter: filter, priority: priorityFilter, due: dueFilter, filters: filters)
         let listing = Self.listing
         if listing.key != key {
             listing.key = key
             let pinned = Set(store.notes.filter(\.pinned).map(\.path))
             let open = store.tasks ?? [], done = store.completedTasks ?? []
+            // Show archived lists the ticked tasks with the open ones.
+            let listed = open + (filters.archived ? done : [])
             listing.byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-                (v, v.groups(v == .done ? done : open, layout: store.daily, pinned: pinned))
+                (v, v.groups(v == .done ? done : listed, layout: store.daily, filters: filters, pinned: pinned))
             })
             listing.filtered = listing.byView.mapValues(narrowed)
             listing.open = open.filter { !$0.checked }.count
+            listing.tags = Self.tagCounts(open)
         }
         return listing
     }
@@ -65,7 +73,7 @@ struct TasksPage: View {
                     }
                 }
                 .frame(height: 56)
-                if searching { FilterField(text: $filter).padding(.bottom, MacTokens.space2) }
+                if searching { FilterField(text: $filter, placeholder: "Search or #tag…", width: 220).padding(.bottom, MacTokens.space2) }
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)
                     .padding(.bottom, MacTokens.space2)
@@ -75,8 +83,16 @@ struct TasksPage: View {
                 }
                 let groups = self.groups
                 if groups.isEmpty && store.tasks != nil {
-                    EmptyState(icon: "Checklist", title: view == .done ? "Nothing done yet" : "All clear",
-                               detail: "Type [] in any note to add a task.")
+                    if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
+                        EmptyState(icon: "SearchOff", title: "No matching tasks", detail: "Try another word or tag, or clear the search.")
+                    } else if view == .done {
+                        EmptyState(icon: "Checklist", title: "Nothing done yet", detail: "A checkbox in any note becomes a task here.")
+                    } else {
+                        EmptyState(icon: "Checklist", title: "No tasks to show", detail: "A checkbox in any note becomes a task here.")
+                        SettingsButton(title: "Add a task", icon: "Plus") { adding = true }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, -MacTokens.space8)
+                    }
                 }
                 if layout == "board" {
                     ScrollView(.horizontal) {
@@ -150,29 +166,83 @@ struct TasksPage: View {
         }
     }
 
-    /// Priority and due filters (task-filters-menu), lit while one is on.
+    /// task-filters-menu.tsx: the All view's buckets, Show archived tasks,
+    /// priority and due, and the open tasks' tags (each writes `#tag` into
+    /// the search, so the filter stays visible). Lit while one is on.
     private var filterMenu: some View {
         Menu {
+            if view == .all {
+                Section("Tasks") {
+                    bucket("Pinned tasks", \.pinned)
+                    bucket("Current tasks", \.current)
+                    bucket("Overdue tasks", \.overdue)
+                    bucket("Upcoming tasks", \.upcoming)
+                    bucket("Other tasks", \.other)
+                }
+            }
+            bucket("Show archived tasks", \.archived)
+            Divider()
             Picker("Priority", selection: $priorityFilter) {
                 Text("Any priority").tag("any"); Text("High").tag("high"); Text("Medium or higher").tag("medium")
             }
             Picker("Due", selection: $dueFilter) {
                 Text("Any date").tag("any"); Text("With a date").tag("dated"); Text("No date").tag("undated")
             }
-            if priorityFilter != "any" || dueFilter != "any" {
+            let tags = current.tags.prefix(12)
+            if !tags.isEmpty {
+                Section("Tags") {
+                    ForEach(Array(tags), id: \.tag) { entry in
+                        Toggle("#\(entry.tag)  \(entry.count)", isOn: Binding(get: { hasTag(entry.tag) }, set: { _ in toggleTag(entry.tag) }))
+                    }
+                }
+            }
+            if filtered {
                 Divider()
-                Button("Clear filters") { priorityFilter = "any"; dueFilter = "any" }
+                Button("Clear filters") { priorityFilter = "any"; dueFilter = "any"; filters = TaskFilters() }
             }
         } label: {
             KoreIcon(name: "Sliders", size: 16)
-                .foregroundStyle(priorityFilter != "any" || dueFilter != "any" ? MacTokens.accent : MacTokens.textSecondary)
+                .foregroundStyle(filtered ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .iconHelp("Filter tasks")
+        .iconHelp("Task filters")
+    }
+
+    private var filtered: Bool { priorityFilter != "any" || dueFilter != "any" || filters != TaskFilters() }
+
+    private func bucket(_ title: String, _ key: WritableKeyPath<TaskFilters, Bool>) -> some View {
+        Toggle(title, isOn: Binding(get: { filters[keyPath: key] }, set: { filters[keyPath: key] = $0 }))
+    }
+
+    private func hasTag(_ tag: String) -> Bool {
+        filter.split(separator: " ").contains { $0.lowercased() == "#" + tag.lowercased() }
+    }
+
+    /// Adds or takes `#tag` out of the search, opening the field so it shows.
+    private func toggleTag(_ tag: String) {
+        var words = filter.split(separator: " ").map(String.init)
+        if hasTag(tag) { words.removeAll { $0.lowercased() == "#" + tag.lowercased() } } else { words.append("#" + tag) }
+        filter = words.joined(separator: " ")
+        searching = !filter.isEmpty || searching
+    }
+
+    private static let tagPattern = try! NSRegularExpression(pattern: #"(?:^|\s)#([^\s#\[\]]+)"#)
+
+    /// The tags open tasks carry, most used first.
+    static func tagCounts(_ tasks: [TaskItem]) -> [(tag: String, count: Int)] {
+        var counts: [String: (tag: String, count: Int)] = [:]
+        for task in tasks {
+            let text = task.text as NSString
+            for match in tagPattern.matches(in: task.text, range: NSRange(location: 0, length: text.length)) {
+                let tag = text.substring(with: match.range(at: 1))
+                counts[tag.lowercased(), default: (tag, 0)].count += 1
+            }
+        }
+        return counts.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag < $1.tag }
     }
 
     /// Every open task, for the header's count.
@@ -197,10 +267,12 @@ struct TasksPage: View {
     private func narrowed(_ all: [TaskGroup]) -> [TaskGroup] {
         let q = filter.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty || priorityFilter != "any" || dueFilter != "any" else { return all }
+        let words = q.split(separator: " ").map(String.init)
         return all.compactMap { group in
             var g = group
-            g.tasks = group.tasks.filter {
-                (q.isEmpty || $0.text.localizedStandardContains(q)) && TaskFilter.keep($0, priority: priorityFilter, due: dueFilter)
+            g.tasks = group.tasks.filter { task in
+                // Every word must match: `#tag` words are tags, the rest plain text.
+                words.allSatisfy { task.text.localizedStandardContains($0) } && TaskFilter.keep(task, priority: priorityFilter, due: dueFilter)
             }
             return g.tasks.isEmpty ? nil : g
         }

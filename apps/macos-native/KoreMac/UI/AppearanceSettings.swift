@@ -120,7 +120,10 @@ private struct AccentGrid: View {
     let pick: (KoreAccent) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 12), count: KoreAccent.allCases.count), alignment: .leading, spacing: 10) {
+        // As many swatches as the pane fits, the rest on the next line: one
+        // fixed row was wider than a small window's pane and pushed the whole
+        // card past its frame.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 28, maximum: 28), spacing: 12)], alignment: .leading, spacing: 10) {
             ForEach(KoreAccent.allCases) { accent in
                 Swatch(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
             }

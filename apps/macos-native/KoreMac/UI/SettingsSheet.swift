@@ -64,32 +64,53 @@ struct SettingsSheet: View {
     @AppStorage(SettingsSheet.pageKey) private var stored = Page.sync.rawValue
 
     private var page: Page { Page(rawValue: stored) ?? .sync }
-    /// The card appears in place (Tauri's dialog zoom-in 95 → 100 with a fade).
+    /// The card grows out of the Settings button and goes back into it: a
+    /// panel has a place it lives while it is closed.
     @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The lit row's tone glides to the page chosen.
+    @Namespace private var selection
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                // Tauri's overlay: bg-scrim/25 (50 in dark) with a 4 pt blur,
-                // so the app stays readable under it.
-                Veil()
+                // The window stays readable under a light scrim and a soft
+                // focus (Tauri's bg-scrim/25 + backdrop-blur-sm). Both only
+                // fade: nothing under Settings is blurred frame by frame.
+                KoreBackdrop()
+                    .opacity(shown ? 1 : 0)
                     .contentShape(Rectangle())
                     .onTapGesture { close() }
                 // A fixed size, as Tauri's h-[min(740px,100vh-4rem)]: the card
                 // never grows or shrinks with the page it shows.
+                let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card
-                    .frame(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
-                    .scaleEffect(shown || reduceMotion ? 1 : 0.95)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.86, anchor: origin(of: size, in: proxy))
                     .opacity(shown ? 1 : 0)
             }
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(MacTokens.smooth) { shown = true } }
+        .onAppear { withAnimation(MacTokens.arrive) { shown = true } }
+        .onChange(of: session.showsSettings) { _, open in
+            // Opened again on its way out, it turns around from where it is.
+            withAnimation(open ? MacTokens.arrive : MacTokens.leave) { shown = open } completion: {
+                if !session.showsSettings { session.settingsBuilt = false }
+            }
+        }
+        .allowsHitTesting(session.showsSettings)
         .background {
             // Escape puts Settings away wherever the focus is.
             Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }
+    }
+
+    /// The Settings button's place, as an anchor of the card. Without one
+    /// (the button never drawn) the card grows from its own centre.
+    private func origin(of card: CGSize, in proxy: GeometryProxy) -> UnitPoint {
+        guard let button = session.settingsOrigins[session.showsSidebar], card.width > 0, card.height > 0 else { return .center }
+        let frame = proxy.frame(in: .global)
+        let corner = CGPoint(x: frame.minX + (frame.width - card.width) / 2, y: frame.minY + (frame.height - card.height) / 2)
+        return UnitPoint(x: (button.x - corner.x) / card.width, y: (button.y - corner.y) / card.height)
     }
 
     private var card: some View {
@@ -97,36 +118,34 @@ struct SettingsSheet: View {
         // the parts that colour it), so the scroll and the card itself stay.
         HStack(spacing: 0) {
             navigator.id(look)
-            VStack(spacing: 0) {
-                // The page's title once, on a bar that stays put while the page
-                // scrolls under it, the close button at its end.
-                HStack(spacing: MacTokens.space3) {
-                    Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
-                    Spacer(minLength: 0)
-                    StripButton(icon: "Close", help: "Close  esc") { close() }
+            // The page scrolls under its title bar, which softens what passes
+            // beneath it (Tahoe's soft scroll edge): the title once, in the
+            // page's own column, the close button at the bar's end.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+                        .frame(maxWidth: 576, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, MacTokens.space6)
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .environment(\.settingsPageTitle, page.title)
+                        .id("\(page.rawValue)#\(look)")
                 }
-                .padding(.leading, MacTokens.pageGutter + MacTokens.space4)
-                .padding(.trailing, MacTokens.space3)
-                .frame(height: 52)
-                .id(look)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
-                            .frame(maxWidth: 576, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, MacTokens.space6)
-                        VStack(alignment: .leading, spacing: 0) { content }
-                            .environment(\.settingsPageTitle, page.title)
-                            .id("\(page.rawValue)#\(look)")
-                    }
-                    .frame(maxWidth: 672, alignment: .leading)
-                    .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
-                    .padding(.top, MacTokens.space1)
-                    .padding(.bottom, MacTokens.pageGutter)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.automatic)
+                .padding(.top, MacTokens.space1)
+                .padding(.bottom, MacTokens.pageGutter)
+                .modifier(PageColumn())
             }
+            .scrollIndicators(.automatic)
+            .safeAreaBar(edge: .top, spacing: 0) {
+                Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    .modifier(PageColumn())
+                    .frame(height: 52)
+                    .overlay(alignment: .trailing) {
+                        StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)
+                    }
+                    .id(look)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .background { MacTokens.surface.id(look) }
         }
         .background { MacTokens.surfaceApp.id(look) }
@@ -142,13 +161,14 @@ struct SettingsSheet: View {
         }
     }
 
-    /// The scrim under the card: a light tint, never a material that
-    /// washes the app out.
-    private struct Veil: View {
-        @Environment(\.colorScheme) private var scheme
-        var body: some View {
-            // The 4 pt blur is on the window's content (MainWindow), not here.
-            MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+    /// The page's reading column, centred in the pane (Tauri's mx-auto
+    /// max-w-3xl px-12): the title and everything under it share one edge.
+    private struct PageColumn: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .frame(maxWidth: MacTokens.readingWidth, alignment: .leading)
+                .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -161,11 +181,13 @@ struct SettingsSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Page.allCases) { entry in
                     if entry.breaks { Color.clear.frame(height: MacTokens.space3) }
-                    PageRow(page: entry, lit: entry == page) { stored = entry.rawValue }
+                    PageRow(page: entry, lit: entry == page, selection: selection) { stored = entry.rawValue }
                 }
             }
             Spacer()
         }
+        // Only the tone glides: the page itself is there at the click.
+        .animation(MacTokens.snappy, value: stored)
         .padding(.horizontal, MacTokens.space3)
         .padding(.bottom, MacTokens.space5)
         .frame(width: 224)
@@ -185,13 +207,12 @@ struct SettingsSheet: View {
         }
     }
 
-    private func close() {
-        withAnimation(MacTokens.smooth) { session.showsSettings = false }
-    }
+    private func close() { session.showsSettings = false }
 
     private struct PageRow: View {
         let page: Page
         let lit: Bool
+        let selection: Namespace.ID
         let action: () -> Void
         @State private var hovering = false
 
@@ -207,8 +228,14 @@ struct SettingsSheet: View {
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: MacTokens.rowSingle)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                    .fill(lit ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
+                .background {
+                    let tone = RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+                    if lit {
+                        tone.fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "lit", in: selection)
+                    } else {
+                        tone.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
@@ -216,6 +243,23 @@ struct SettingsSheet: View {
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }
+}
+
+/// Where the Settings button is, for the card that grows out of it.
+private struct SettingsOrigin: ViewModifier {
+    let sidebarOpen: Bool
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGPoint.self) { proxy in
+            let frame = proxy.frame(in: .global)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        } action: { session.settingsOrigins[sidebarOpen] = $0 }
+    }
+}
+
+extension View {
+    func settingsOrigin(sidebarOpen: Bool) -> some View { modifier(SettingsOrigin(sidebarOpen: sidebarOpen)) }
 }
 
 // MARK: Building blocks (Tauri's settings/section.tsx, field.tsx, switch-field.tsx)

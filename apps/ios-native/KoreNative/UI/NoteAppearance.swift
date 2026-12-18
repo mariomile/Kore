@@ -63,33 +63,26 @@ extension Vault {
     }
 }
 
-/// Add, change or remove the note's icon or cover, from the note menu, as
-/// Kore's note appearance drawer (mobile/note-appearance-drawer.tsx).
-struct NoteAppearanceSheet: View {
-    enum Part { case icon, cover }
-
-    let part: Part
+/// Add, change or remove the note's cover, from the note menu, as Kore's
+/// note appearance drawer (mobile/note-appearance-drawer.tsx).
+struct NoteCoverSheet: View {
     let model: NoteChromeModel
     @Environment(\.dismiss) private var dismiss
-    @State private var typed = ""
     @State private var link = ""
     @State private var photo: PhotosPickerItem?
     @State private var failed = false
-
-    /// A short, familiar set; any other emoji comes through the field below.
-    private static let suggested = ["📁", "📚", "📖", "📝", "📌", "📅", "🗓️", "✅", "🎯", "🚀", "💡", "🔥", "⭐", "❤️", "🧠", "👤", "👥", "🏢", "🤝", "💬", "📞", "✉️", "💰", "💳", "🛒", "🧾", "🔧", "⚙️", "🧪", "🔬", "🎨", "🎵", "🎬", "📷", "🌍", "✈️", "🏠", "🍽️", "🏃", "🌱"]
 
     var body: some View {
         let appearance = model.appearance
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
-                    if part == .icon { iconPicker } else { coverPicker(appearance) }
-                    if (part == .icon ? appearance.icon : appearance.cover) != nil {
+                    coverPicker(appearance)
+                    if appearance.cover != nil {
                         Button(role: .destructive) { remove() } label: {
                             HStack(spacing: Tokens.space2) {
                                 KoreIcon(name: "Trash", size: 20)
-                                Text(part == .icon ? "Remove icon" : "Remove cover").font(.inter(16, .medium))
+                                Text("Remove cover").font(.inter(16, .medium))
                                 Spacer(minLength: 0)
                             }
                             .foregroundStyle(Color(token: Tokens.destructive))
@@ -102,7 +95,7 @@ struct NoteAppearanceSheet: View {
                 .padding(Tokens.space4)
             }
             .background(Color(token: Tokens.surfaceApp))
-            .navigationTitle(part == .icon ? "Icon" : "Cover")
+            .navigationTitle("Cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -113,35 +106,6 @@ struct NoteAppearanceSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-
-    // MARK: Icon
-
-    private var iconPicker: some View {
-        VStack(alignment: .leading, spacing: Tokens.space3) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.space1), count: 8), spacing: Tokens.space1) {
-                ForEach(Self.suggested, id: \.self) { glyph in
-                    Button { setIcon(glyph) } label: {
-                        Text(glyph)
-                            .font(.system(size: 26))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: model.appearance.icon == glyph ? Tokens.accentSoft : .clear)))
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel(glyph)
-                }
-            }
-            field("Or type any emoji", text: $typed) {
-                // The first character of what was typed: an icon is one glyph.
-                if let first = typed.trimmingCharacters(in: .whitespaces).first { setIcon(String(first)) }
-            }
-        }
-    }
-
-    private func setIcon(_ glyph: String) {
-        model.set("icon", .string(glyph))
-        Haptics.notify(.success)
-        dismiss()
     }
 
     // MARK: Cover
@@ -216,12 +180,8 @@ struct NoteAppearanceSheet: View {
     }
 
     private func remove() {
-        if part == .icon {
-            model.set("icon", nil)
-        } else {
-            model.set("cover", nil)
-            model.set("cover_y", nil)
-        }
+        model.set("cover", nil)
+        model.set("cover_y", nil)
         Haptics.notify(.success)
         dismiss()
     }

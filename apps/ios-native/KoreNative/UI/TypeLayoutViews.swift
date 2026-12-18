@@ -149,7 +149,7 @@ private struct CardTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
             KoreIcon(name: "Note", size: 15)
                 .foregroundStyle(Color(token: Tokens.textMuted))
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                .onFirstTextLine(capHeight: Tokens.role(.control, .medium).capHeight)
             Text(title)
                 .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))

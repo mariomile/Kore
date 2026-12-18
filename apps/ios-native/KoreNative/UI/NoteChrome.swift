@@ -892,6 +892,7 @@ final class NoteTextView: UITextView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        PerfBench.enter()
         // UIKit focuses the note on the tap and moves the selection to it
         // only once no second tap came: the caret drew where the note was
         // last left, then jumped under the finger. The selection goes there first.
@@ -910,7 +911,10 @@ final class NoteTextView: UITextView {
         // The page scrolls to the caret: that text has its style first.
         fill?.style(around: selectedRange)
         if inputAccessoryView == nil { inputAccessoryView = makeBar?() }
+        PerfBench.leave()
         let became = super.becomeFirstResponder()
+        PerfBench.enter()
+        defer { PerfBench.leave() }
         // The tap's place went in before the note had the focus, when the
         // editor does not yet step the caret over a hidden list marker.
         if became, caretHeld > 0 {

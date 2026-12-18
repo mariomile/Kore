@@ -11,10 +11,16 @@ extension Animation {
     static let koreSmooth = Animation(KoreTokensGen.Motion.smooth)
     /// A small reward: a check, a pin, a tick.
     static let koreBouncy = Animation(KoreTokensGen.Motion.bouncy)
+    /// A panel coming from where it lives: a side column, a card out of its button.
+    static let koreArrive = Animation(KoreTokensGen.Motion.arrive)
+    /// The same panel going back: quicker, no overshoot.
+    static let koreLeave = Animation(KoreTokensGen.Motion.leave)
+    /// A side column and the page beside it moving as one piece: quick, plain, the same both ways.
+    static let koreGlide = Animation(KoreTokensGen.Motion.glide)
     /// Opacity only, and what every spring becomes under Reduce Motion.
     static let koreFade = Animation.easeOut(duration: KoreTokensGen.Motion.fade)
 
-    private init(_ spring: KoreTokensGen.Motion.Spring) {
+    init(_ spring: KoreTokensGen.Motion.Spring) {
         self = .spring(duration: spring.duration, bounce: 1 - spring.damping)
     }
 

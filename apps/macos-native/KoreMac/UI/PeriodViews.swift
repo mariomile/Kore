@@ -40,7 +40,7 @@ struct PeriodPill: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }
 

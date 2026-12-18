@@ -87,7 +87,7 @@ struct CollectionEmbedCard: View {
                         .frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.korePlain)
-                .help("Edit the embed as typed")
+                .iconHelp("Edit the embed as typed")
             }
             .frame(height: MacEmbedBlock.headerHeight)
             .padding(.horizontal, MacTokens.space3)

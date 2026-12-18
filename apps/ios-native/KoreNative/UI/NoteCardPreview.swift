@@ -63,6 +63,7 @@ struct NoteCard: View {
                         Spacer(minLength: 0)
                         KoreIcon(name: "Pin", size: 14)
                             .foregroundStyle(Color(token: Tokens.textMuted))
+                            .onFirstTextLine(capHeight: Tokens.inter(15, .semibold).capHeight)
                     }
                 }
                 if !preview.blocks.isEmpty {
@@ -137,7 +138,7 @@ private struct CardBlock: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 KoreIcon(name: done ? "CheckCircle" : "Circle", size: 13)
                     .foregroundStyle(Color(token: done ? Tokens.accent : Tokens.textMuted))
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                    .onFirstTextLine(capHeight: Tokens.inter(Self.size).capHeight)
                 line(text, color: Color(token: done ? Tokens.textMuted : Tokens.text))
                     .strikethrough(done)
             }

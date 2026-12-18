@@ -142,6 +142,7 @@ actor GitHubSyncEngine {
             confirmed = false
             state.save()
         }
+        step(.preparing)
         guard let token = try await GitHubAuth.shared.token() else {
             throw GitHubError.auth("GitHub sign-in expired. Connect GitHub again.")
         }
@@ -164,6 +165,7 @@ actor GitHubSyncEngine {
             if !confirmed, Self.isMassDeletion(plan.incomingDeletes) {
                 return Outcome(paused: .incoming(deleted: plan.incomingDeletes, tracked: max(state.count, remote.files.count)), tooLarge: tooLarge)
             }
+            step(.merging)
             try await apply(&plan, remote: remote.files)
 
             step(.uploading)

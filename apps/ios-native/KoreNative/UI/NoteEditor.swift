@@ -26,11 +26,13 @@ struct NoteEditorScreen: View {
     /// An earlier version over the page (Kore Cloud's Versions).
     @State private var versionPreview: VersionPreview?
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         page
             .modifier(NoteChromeSheets(model: chrome, note: note))
+            .modifier(LineAuthorsLoader(path: note.path, chrome: chrome))
             .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, run: fileAction))
             .sheet(isPresented: $showBacklinks) {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
@@ -49,7 +51,7 @@ struct NoteEditorScreen: View {
                     NoteVersionOverlay(path: note.path, preview: versionPreview) {
                         withAnimation(.snappy) { self.versionPreview = nil }
                     } restore: { source in
-                        chrome.edit { _ in source }
+                        chrome.restoreVersion(source)
                     }
                     .transition(.opacity)
                 }
@@ -198,6 +200,9 @@ struct NoteEditorScreen: View {
                         NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
                     } label: { Label("Type, tags and look", image: "Sliders") }
                     NoteChromeMenuItems.Lock(model: chrome)
+                    NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
+                    NoteChromeMenuItems.ExportHTML(model: chrome)
+                    if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -586,6 +591,7 @@ struct NoteEditor: UIViewRepresentable {
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.flush()
+        coordinator.closed = true
         coordinator.settleTitle()
     }
 
@@ -676,6 +682,8 @@ struct NoteEditor: UIViewRepresentable {
         private var pendingSave: DispatchWorkItem?
         /// Set once the file was renamed, moved or deleted from the menu.
         private var retired = false
+        /// Set once the page is gone: its last text is on its way to the file.
+        var closed = false
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
         /// The template text shown on a note that has no file yet.
@@ -753,9 +761,11 @@ struct NoteEditor: UIViewRepresentable {
             view.setNeedsLayout()
             PerfBench.lap("placed")
             refreshProperties(text)
+            readLink(stored)
             PerfBench.lap("properties")
             refreshOutline()
             inkMarks?.refresh()
+            tintLines()
             guardWritingTools(text, in: view)
             PerfBench.lap("load_done")
             PerfBench.stamp("editor_loaded")
@@ -886,6 +896,13 @@ struct NoteEditor: UIViewRepresentable {
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
+            chrome.settle = { [weak self] change in
+                guard let self, !self.closed else { return }
+                self.transformText(undoable: false, change)
+            }
+            let io = self.io
+            chrome.written = { await withCheckedContinuation { done in io.async { done.resume() } } }
+            chrome.tintLines = { [weak self] in self?.tintLines() }
             chrome.headings = { [weak self] in
                 guard let text = self?.textView?.textStorage.string else { return [] }
                 return OutlineRail.headings(in: text)
@@ -984,6 +1001,7 @@ struct NoteEditor: UIViewRepresentable {
         /// new text where the reader was, not back at the top.
         private func reloadKeepingPlace(caret: NSRange) {
             guard let view = textView as? NoteTextView else { return }
+            chrome.outsideChanges += 1
             let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
             let length = view.textStorage.length
             guard let change = load() else { return }
@@ -1003,6 +1021,7 @@ struct NoteEditor: UIViewRepresentable {
         /// instead of the next save sending this page to a conflict copy.
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
+            chrome.outsideChanges += 1
             let mine = view.textStorage.string
             // The same lines changed two ways: ask, never double them silently.
             // Saving this side now finds the clash and shows the prompt.
@@ -2442,6 +2461,25 @@ struct NoteEditor: UIViewRepresentable {
 
         // MARK: Properties
 
+        /// The note menu's private link, read when the text is loaded or
+        /// saved; the body is compared with the published one off the main thread.
+        private func readLink(_ text: String) {
+            linkReads += 1
+            var link = NoteChromeModel.Link(gist: NoteGist.record(in: text), isPrivate: NoteText.isPrivate(text))
+            if link.gist == chrome.link.gist { link.stale = chrome.link.stale }
+            if chrome.link != link { chrome.link = link }
+            guard let gist = link.gist else { return }
+            let turn = linkReads
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let stale = gist.hash != NoteGist.bodyHash(String(NoteText.splitFrontmatter(text).1))
+                DispatchQueue.main.async {
+                    guard let self, self.linkReads == turn, self.chrome.link.stale != stale else { return }
+                    self.chrome.link.stale = stale
+                }
+            }
+        }
+        private var linkReads = 0
+
         private func refreshProperties(_ text: String) {
             guard !hosts.isEmpty else { return }
             let body = NoteText.splitFrontmatter(text).1
@@ -2453,16 +2491,40 @@ struct NoteEditor: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
         }
 
+        /// The agents' lines in their own washes (Tauri's line authors), in
+        /// the text as it is now: what changed since has no agent.
+        private func tintLines() {
+            guard let view = textView else { return }
+            tints += 1
+            guard let known = chrome.lineAgents else { return styler.setLineWash([:], in: view.textStorage) }
+            // Compared line by line off the main thread; only the latest counts.
+            let turn = tints, text = view.textStorage.string
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let found = known.carried(to: text).byWords
+                DispatchQueue.main.async {
+                    guard let self, self.tints == turn, let view = self.textView else { return }
+                    self.styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
+                }
+            }
+        }
+        private var tints = 0
+
         /// Replaces the text with what `change` makes of it (nil keeps it), the
-        /// caret where it was, and saves like typing.
-        func transformText(_ change: (String) -> String?) {
-            guard let view = textView, let next = change(view.textStorage.string), next != view.textStorage.string else { return }
+        /// caret where it was, and saves like typing. Not `undoable`: Undo
+        /// never takes it back, and it is saved at once.
+        func transformText(undoable: Bool = true, _ change: (String) -> String?) {
+            // A file renamed, moved or deleted takes no more text from here.
+            guard !retired, let view = textView else { return }
+            // It comes when it comes, also mid-composition: the word so far is kept.
+            if !undoable, view.markedTextRange != nil { view.unmarkText() }
+            guard let next = change(view.textStorage.string), next != view.textStorage.string else { return }
             let caret = view.selectedRange.location
             let grown = (next as NSString).length - view.textStorage.length
             styler.needsFullRestyle = true
-            view.editWhole(next)
+            if undoable { view.editWhole(next) } else { view.settleWhole(next) }
             view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
             textViewDidChange(view)
+            if !undoable, !rewriting { flush() }
             // Changed from outside the keyboard (a restore, a property
             // sheet): no line is the caret's, so no marker opens up.
             if !view.isFirstResponder, let old = styler.caret {
@@ -2904,6 +2966,8 @@ struct NoteEditor: UIViewRepresentable {
         private var lastSelection: NSRange?
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            PerfBench.enter()
+            defer { PerfBench.leave() }
             if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
             // An empty last line takes its look from the typing attributes,
             // which keep the line above's (a list's indent): plain text there.
@@ -2980,6 +3044,8 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            PerfBench.enter()
+            defer { PerfBench.leave() }
             moveCaret(to: textView.selectedRange.location, in: textView)
         }
 
@@ -3492,6 +3558,7 @@ struct NoteEditor: UIViewRepresentable {
             // The note has a file from here on: the seed is its text, not a stand-in.
             seedText = nil
             refreshProperties(lf)
+            readLink(lf)
             if let view = textView { guardWritingTools(lf, in: view) }
             let base = self.base
             self.base = text

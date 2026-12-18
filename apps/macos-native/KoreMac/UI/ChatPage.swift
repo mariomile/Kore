@@ -62,6 +62,7 @@ struct ChatPage: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space4)
+        .clearsPaneCorner()
         .frame(height: 44)
     }
 }
@@ -256,7 +257,7 @@ private struct ChatMessageView: View {
                 }
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                        KoreIcon(name: "Info", size: 14)
+                        KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
                         Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
                         Spacer(minLength: 0)
                         Button("Retry", action: retry)

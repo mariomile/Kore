@@ -473,7 +473,7 @@ final class VaultStore {
         noteTags[path] = nil
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
-        TodayWidget.refresh(vault)
+        TodayWidgetSync.refresh(vault)
         onLocalChange?([path])
     }
 
@@ -540,7 +540,7 @@ final class VaultStore {
         revision += 1
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
-        TodayWidget.refresh(vault)
+        TodayWidgetSync.refresh(vault)
     }
 
     /// A file moved: the old row goes, the new one comes in at the top.
@@ -673,7 +673,7 @@ final class VaultStore {
             for path in removed { await NoteSearchIndex.remove(path) }
             for (note, _) in read { await NoteSearchIndex.update(note) }
         }
-        TodayWidget.refresh(vault)
+        TodayWidgetSync.refresh(vault)
     }
 
     /// A note written outside the editors (a Shortcut): treat it as a save.
@@ -725,7 +725,7 @@ final class VaultStore {
     private func show(_ read: IndexedNote) {
         let path = read.path, shape = read.shape
         // The Today widget shows more of the day than a row does.
-        if path == layout.daily.path(for: Date()) { TodayWidget.refresh(vault) }
+        if path == layout.daily.path(for: Date()) { TodayWidgetSync.refresh(vault) }
         if shapes[path] == shape {
             guard read.kind == .note else { return }
             if let top = notes.first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }

@@ -106,6 +106,7 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
             TypeDefinition.swift,
@@ -188,6 +189,7 @@ targets:
         excludes:
           [
             VaultStore.swift,
+            TodayWidgetSync.swift,
             VaultTypes.swift,
             VaultPins.swift,
             TypeDefinition.swift,

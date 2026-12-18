@@ -47,7 +47,7 @@ final class CaretRectTests: XCTestCase {
         EditorHarness.spin(0.1)
         guard let word = view.position(from: view.beginningOfDocument, offset: 2) else { return XCTFail("CAR-31") }
         let place = view.caretRect(for: word)
-        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: UIEvent())
+        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: TouchEvent())
         _ = view.becomeFirstResponder()
         XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the tap puts the caret at the words, past the hidden marker")
         // No turn of the run loop: the keyboard has not come up yet.
@@ -55,7 +55,7 @@ final class CaretRectTests: XCTestCase {
         view.selectedTextRange = view.textRange(from: view.endOfDocument, to: view.endOfDocument)
         XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the caret stays where it was tapped")
         // A new touch is the user's: it counts at once.
-        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: UIEvent())
+        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: TouchEvent())
         view.selectedTextRange = view.textRange(from: view.endOfDocument, to: view.endOfDocument)
         XCTAssertEqual(view.selectedRange.location, view.textStorage.length, "CAR-31: the next touch moves it")
     }

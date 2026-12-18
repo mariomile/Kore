@@ -278,7 +278,7 @@ enum RichText {
             case .number(let n): return indent + "\(n). " + inline(line.text, html: false)
             case .task(let done): return indent + (done ? "☑ " : "☐ ") + inline(line.text, html: false)
             case .quote: return "“" + inline(line.text, html: false) + "”"
-            case .code: return line.text
+            case .code, .rule, .table: return line.text
             case .text: return inline(line.text, html: false)
             }
         }
@@ -287,11 +287,16 @@ enum RichText {
 
     /// The passage as HTML for apps that paste rich text.
     static func html(_ markdown: String) -> String {
-        var out = "<meta charset=\"utf-8\">"
+        "<meta charset=\"utf-8\">" + blocks(lines(markdown)) { inline($0, html: true) }
+    }
+
+    /// Lines as HTML blocks, each line's text through `words`.
+    private static func blocks(_ lines: [Line], words: (String) -> String) -> String {
+        var out = ""
         var open: [String] = []
         func close(to depth: Int) { while open.count > depth { out += "</\(open.removeLast())>" } }
         var code = false
-        for line in lines(markdown) {
+        for line in lines {
             if case .code = line.kind {
                 close(to: 0)
                 if !code { out += "<pre>"; code = true } else { out += "\n" }
@@ -310,14 +315,22 @@ enum RichText {
                 if open.last != tag { close(to: line.depth); out += "<\(tag)>"; open.append(tag) }
                 let box: String
                 if case .task(let done) = line.kind { box = done ? "☑ " : "☐ " } else { box = "" }
-                out += "<li>" + box + inline(line.text, html: true) + "</li>"
+                out += "<li>" + box + words(line.text) + "</li>"
                 continue
             }
             close(to: 0)
             switch line.kind {
-            case .heading(let level): out += "<h\(level)>" + inline(line.text, html: true) + "</h\(level)>"
-            case .quote: out += "<blockquote>" + inline(line.text, html: true) + "</blockquote>"
-            default: out += line.text.isEmpty ? "" : "<p>" + inline(line.text, html: true) + "</p>"
+            case .heading(let level): out += "<h\(level)>" + words(line.text) + "</h\(level)>"
+            case .quote: out += "<blockquote>" + words(line.text) + "</blockquote>"
+            case .rule: out += "<hr>"
+            case .table(let rows):
+                out += "<table>"
+                for (index, row) in rows.enumerated() {
+                    let tag = index == 0 ? "th" : "td"
+                    out += "<tr>" + row.map { "<\(tag)>" + words($0) + "</\(tag)>" }.joined() + "</tr>"
+                }
+                out += "</table>"
+            default: out += line.text.isEmpty ? "" : "<p>" + words(line.text) + "</p>"
             }
         }
         if code { out += "</pre>" }
@@ -325,7 +338,136 @@ enum RichText {
         return out
     }
 
-    private enum Kind { case heading(Int), bullet, number(Int), task(Bool), quote, code, text }
+    // MARK: Page
+
+    /// A note's body as one HTML page that stands alone (Tauri's
+    /// note-export.tsx): the title on top unless the body opens with its own
+    /// `#` line, the app's colours, and a button that prints or saves a PDF.
+    /// `image` answers an embed's source with what `<img>` loads (a `data:`
+    /// URI, a web address), nil when there is no such picture.
+    static func page(_ markdown: String, title: String, palette: KoreTokensGen.Palette, image: (String) -> String?) -> String {
+        let first = markdown.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let heading = first?.trimmingCharacters(in: .whitespaces).hasPrefix("# ") == true ? "" : "<h1>\(escape(title))</h1>"
+        let body = blocks(pageLines(markdown)) { pageInline($0, image: image) }
+        return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>\(escape(title))</title>
+        <style>
+        \(pageCSS(palette))
+        </style>
+        </head>
+        <body>
+        <main>
+        \(heading)\(body)
+        </main>
+        <button type="button" onclick="window.print()">Print / Save as PDF</button>
+        </body>
+        </html>
+
+        """
+    }
+
+    /// The exported file's name: the title, what a path can't hold as dashes.
+    static func pageFileName(_ title: String) -> String {
+        let safe = title.replacingOccurrences(of: #"[\\/:]"#, with: "-", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return (safe.isEmpty ? "note" : safe) + ".html"
+    }
+
+    /// The lines a page draws: tables and rules as such, a callout's
+    /// `[!kind]` as its title.
+    private static func pageLines(_ markdown: String) -> [Line] {
+        let all = lines(markdown)
+        func text(_ index: Int) -> String? {
+            guard index < all.count, case .text = all[index].kind else { return nil }
+            return all[index].text
+        }
+        func cells(_ row: String) -> [String] {
+            let ns = row as NSString
+            return EditorSyntax.tableCells(row).cells.map {
+                ns.substring(with: $0).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
+            }
+        }
+        var out: [Line] = []
+        var index = 0
+        while index < all.count {
+            let line = all[index]
+            index += 1
+            if let row = text(index - 1), row.hasPrefix("|"), let rule = text(index),
+               rule.range(of: #"^\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"#, options: .regularExpression) != nil {
+                var rows = [cells(row)]
+                index += 1
+                while let next = text(index), next.hasPrefix("|") {
+                    rows.append(cells(next))
+                    index += 1
+                }
+                out.append(Line(kind: .table(rows), depth: 0, text: ""))
+            } else if let words = text(index - 1), words.range(of: #"^(-{3,}|\*{3,}|_{3,})\s*$"#, options: .regularExpression) != nil {
+                out.append(Line(kind: .rule, depth: 0, text: ""))
+            } else if case .quote = line.kind, let callout = line.text.firstMatch(of: #/^\[!([^\]]+)\][+-]?\s*(.*)$/#) {
+                let title = callout.2.isEmpty ? String(callout.1).capitalized : String(callout.2)
+                out.append(Line(kind: .quote, depth: 0, text: "**" + title + "**"))
+            } else {
+                out.append(line)
+            }
+        }
+        return out
+    }
+
+    /// A line's inline marks, its pictures in place. The pictures wait aside
+    /// while the marks are read, so nothing in them is taken for a mark; one
+    /// that is missing leaves its words.
+    private static func pageInline(_ text: String, image: (String) -> String?) -> String {
+        var pictures: [String] = []
+        let held = text.replacing(#/!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/#) { match -> String in
+            let source = String(match.1 ?? match.4 ?? "")
+            let label = String(match.2 ?? match.3 ?? "")
+            guard let address = image(source) else { return match.1 == nil ? label : source }
+            // `|300` (or `|300x200`) after the words is the width it shows at.
+            var words = label.components(separatedBy: "|")
+            var width = ""
+            if let size = words.last?.firstMatch(of: #/^\s*(\d+)(?:x\d+)?\s*$/#) {
+                width = " width=\"\(size.1)\""
+                words.removeLast()
+            }
+            pictures.append("<img src=\"\(escape(address))\" alt=\"\(escape(words.joined(separator: " ")))\"\(width)>")
+            return "\u{FFFC}\(pictures.count - 1)\u{FFFC}"
+        }
+        var out = inline(held, html: true)
+        for (index, picture) in pictures.enumerated() {
+            out = out.replacingOccurrences(of: "\u{FFFC}\(index)\u{FFFC}", with: picture)
+        }
+        return out
+    }
+
+    private static func pageCSS(_ palette: KoreTokensGen.Palette) -> String {
+        func ink(_ c: KoreRGBA) -> String {
+            let parts = [c.red, c.green, c.blue].map { String(Int(($0 * 255).rounded())) }
+            return "rgba(" + parts.joined(separator: ", ") + ", \(c.alpha))"
+        }
+        return """
+        body { margin: 0; background: \(ink(palette.surfaceApp)); color: \(ink(palette.text)); font: 16px/1.6 Inter, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+        main { box-sizing: border-box; max-width: 46rem; min-height: 100vh; margin: 0 auto; padding: 3.5rem 2rem 6rem; background: \(ink(palette.surface)); overflow-wrap: break-word; }
+        h1, h2, h3, h4, h5, h6 { line-height: 1.3; }
+        a { color: \(ink(palette.accent)); }
+        img { max-width: 100%; border-radius: 12px; }
+        pre, code { font-family: ui-monospace, monospace; font-size: 0.9em; background: \(ink(palette.surfaceHover)); border-radius: 6px; }
+        pre { padding: 1rem; border-radius: 12px; white-space: pre-wrap; }
+        code { padding: 0.1em 0.3em; }
+        mark { background: \(ink(palette.accentSoft)); color: inherit; border-radius: 4px; }
+        blockquote { margin: 0; padding: 0.2rem 1rem; border-left: 3px solid \(ink(palette.border)); color: \(ink(palette.textSecondary)); }
+        table { border-collapse: collapse; }
+        th, td { padding: 0.4rem 0.8rem; border: 1px solid \(ink(palette.border)); text-align: start; }
+        hr { border: none; border-top: 1px solid \(ink(palette.rule)); margin: 2rem 0; }
+        button { position: fixed; right: 1.25rem; bottom: 1.25rem; padding: 0.5rem 0.9rem; border: none; border-radius: 999px; background: \(ink(palette.accentFill)); color: \(ink(palette.textOnBrand)); font: inherit; font-size: 0.85rem; cursor: pointer; }
+        @media print { body, main { background: none; } main { max-width: none; min-height: 0; padding: 0; } button { display: none; } }
+        """
+    }
+
+    private enum Kind { case heading(Int), bullet, number(Int), task(Bool), quote, code, text, rule, table([[String]]) }
     private struct Line { let kind: Kind; let depth: Int; let text: String }
 
     private static func lines(_ markdown: String) -> [Line] {
@@ -378,8 +520,10 @@ enum RichText {
         return s
     }
 
+    /// Quotes too: a link's address sits inside an attribute.
     private static func escape(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
 

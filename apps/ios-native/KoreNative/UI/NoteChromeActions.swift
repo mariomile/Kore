@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The sheets the note page opens over itself: properties, icon, cover. The
 /// header and the note menu ask for them through the page's model.
@@ -103,6 +104,62 @@ enum NoteChromeMenuItems {
             }
         }
     }
+
+    /// "Export as HTML" (Tauri's note-export.tsx): the note as one page, in
+    /// the app's theme, its pictures inside it, handed to the share sheet.
+    struct ExportHTML: View {
+        let model: NoteChromeModel
+        @Environment(\.colorScheme) private var scheme
+
+        var body: some View {
+            let name = model.exportName
+            ShareLink(item: NoteHTML(model: model, dark: scheme == .dark), subject: Text(name), preview: SharePreview(name)) {
+                Label("Export as HTML", image: "Note")
+            }
+        }
+    }
+}
+
+/// The note as an HTML file, written only once the share sheet asks for it.
+struct NoteHTML: Transferable {
+    let model: NoteChromeModel
+    let dark: Bool
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .html) { page in
+            SentTransferredFile(try await page.model.writeHTML(dark: page.dark))
+        }
+    }
+}
+
+extension NoteChromeModel {
+    @MainActor
+    var exportName: String { store?.note(at: path)?.displayTitle ?? title }
+
+    /// Writes the page to a temporary file named after the note, its text as
+    /// the editor holds it now.
+    @MainActor
+    func writeHTML(dark: Bool) async throws -> URL {
+        guard let vault else { throw CocoaError(.fileNoSuchFile) }
+        let body = String(NoteText.splitFrontmatter(currentText).1)
+        let name = exportName, folder = (path as NSString).deletingLastPathComponent
+        let palette = Palette.palette(UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+        return try await Task.detached(priority: .userInitiated) {
+            let images = EditorImages(vault: vault, folder: folder)
+            let page = RichText.page(body, title: name, palette: palette) { source in
+                // A picture on the web stays a link to it, as on any page.
+                if EditorImages.isWeb(source) { return source }
+                guard let file = images.fileURL(source), let kind = UTType(filenameExtension: file.pathExtension), kind.conforms(to: .image),
+                      let mime = kind.preferredMIMEType, let data = try? Data(contentsOf: file) else { return nil }
+                return "data:\(mime);base64," + data.base64EncodedString()
+            }
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            let file = home.appendingPathComponent(RichText.pageFileName(name))
+            try Data(page.utf8).write(to: file, options: .atomic)
+            return file
+        }.value
+    }
 }
 
 /// The note's private link: a secret GitHub gist (NoteGist), recorded in the
@@ -111,13 +168,16 @@ enum NoteChromeMenuItems {
 extension NoteChromeModel {
     /// The open editor's text as it would be saved, unsaved typing included;
     /// nil when no editor shows the note.
+    @MainActor
     var liveText: String? {
         var text: String?
         edit { text = $0; return nil }
-        return text.map(NoteEditor.Coordinator.unseeded)
+        guard let text else { return nil }
+        return NoteEditor.Coordinator.unseeded(text)
     }
 
     /// The note's text for a menu: the editor's, else the file's.
+    @MainActor
     var currentText: String {
         liveText ?? (try? vault?.read(path)) ?? ""
     }

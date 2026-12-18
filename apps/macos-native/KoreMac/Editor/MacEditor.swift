@@ -151,8 +151,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
 
         let scroll = embedded ? EmbeddedScrollView() : PageScrollView()
+        scroll.contentView = embedded ? PassthroughClipView() : PageClipView()
         if embedded {
-            scroll.contentView = PassthroughClipView()
             text.minSize = .zero
             text.embedded = true
             session.embedded = true
@@ -817,8 +817,20 @@ final class EmbeddedScrollView: PageScrollView {
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
+/// The clip view of a page. A text view sets its clip view's document
+/// cursor to the I-beam, and AppKit then shows that cursor over the whole
+/// visible area by cursor rect, whatever is drawn on top: Settings, a dialog,
+/// a pane header. So it has none: the text view sets its own cursor only
+/// where the pointer lands on the text (`MacNoteTextView.updatePointer`).
+class PageClipView: NSClipView {
+    override var documentCursor: NSCursor? {
+        get { nil }
+        set {}
+    }
+}
+
 /// Never scrolls itself: a rect to show goes to the page's scroll view.
-final class PassthroughClipView: NSClipView {
+final class PassthroughClipView: PageClipView {
     override func scrollToVisible(_ rect: NSRect) -> Bool {
         guard let outer = enclosingScrollView?.superview else { return false }
         return outer.scrollToVisible(convert(rect, to: outer))

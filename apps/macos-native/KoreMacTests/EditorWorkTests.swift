@@ -127,3 +127,27 @@ import XCTest
         XCTAssertEqual(storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor, .clear)
     }
 }
+
+/// Mario 2026-12-18 ("il cursore sbagliato"): the I-beam showed over
+/// Settings and other pieces drawn above a note, because the text view gives
+/// its clip view an area-wide document cursor.
+@MainActor final class PagePointerTests: XCTestCase {
+    private func scroll(_ clip: NSClipView) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.contentView = clip
+        let text = NSTextView(frame: scroll.bounds)
+        scroll.documentView = text
+        text.isSelectable = false
+        text.isSelectable = true
+        text.isEditable = true
+        return scroll
+    }
+
+    func testAPageHasNoAreaWideTextCursor() {
+        let plain = scroll(NSClipView())
+        print("[kore-mac] plain clip document cursor: \(plain.contentView.documentCursor == .iBeam ? "I-beam" : String(describing: plain.contentView.documentCursor))")
+        XCTAssertNil(scroll(PageClipView()).contentView.documentCursor)
+        XCTAssertNil(scroll(PageClipView()).documentCursor)
+        XCTAssertNil(scroll(PassthroughClipView()).contentView.documentCursor)
+    }
+}

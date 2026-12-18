@@ -109,6 +109,17 @@ final class ShareInboxTests: XCTestCase {
         XCTAssertEqual(try vault.read(today), "[[shared-files|Shared files]]\n")
     }
 
+    func testTheListTheSheetOffers() {
+        func note(_ path: String, _ title: String) -> NoteSummary {
+            NoteSummary(path: path, title: title, preview: "", modified: Date(timeIntervalSince1970: 2), folder: "")
+        }
+        let list = ShareTargetList(notes: [note("A/B/one.md", "One"), note("A/two.md", "Two"), note("three.md", "Three")], newNoteFolder: "notes")
+        XCTAssertEqual(list.notes.map(\.path), ["A/B/one.md", "A/two.md", "three.md"])
+        XCTAssertEqual(list.notes.first, .init(path: "A/B/one.md", title: "One", mtime: 2000))
+        XCTAssertEqual(list.folders, [.init(path: "A", count: 2), .init(path: "A/B", count: 1)])
+        XCTAssertEqual(list.newNoteFolder, "notes")
+    }
+
     func testTextJoinsTheListTheDayEndsWith() throws {
         try share(.text("First\n\nsecond line"))
         XCTAssertEqual(try vault.read(today), "- First second line\n")

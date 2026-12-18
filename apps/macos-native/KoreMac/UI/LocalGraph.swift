@@ -18,8 +18,7 @@ struct LocalGraphPage: View {
             header
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .clearsPaneCorner()
-                .frame(height: 56)
+                .padding(.top, MacTokens.space3)
             map
                 .padding(MacTokens.space4)
         }
@@ -29,16 +28,22 @@ struct LocalGraphPage: View {
         }
     }
 
+    /// The title on the corner's row, the controls under it: a split pane
+    /// is narrow, and one row cut every label short.
     private var header: some View {
-        HStack(spacing: MacTokens.space2) {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
             PageTitle(store.note(at: path)?.displayTitle ?? "Local graph",
                       count: graph.map { "\($0.map.nodes.count) note\($0.map.nodes.count == 1 ? "" : "s")" + ($0.hidden > 0 ? " · +\($0.hidden) more" : "") })
-            Spacer(minLength: MacTokens.space2)
-            ForEach([1, 2], id: \.self) { level in
-                GraphControl(label: level == 1 ? "1 step" : "2 steps", on: depth == level) { depth = level }
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .clearsPaneCorner()
+            HStack(spacing: 2) {
+                ForEach([1, 2], id: \.self) { level in
+                    GraphControl(label: level == 1 ? "1 step" : "2 steps", on: depth == level) { depth = level }
+                }
+                GraphControl(label: "Tags", on: tags) { tags.toggle() }
+                Spacer(minLength: MacTokens.space2)
+                GraphControl(label: "Whole vault", on: false) { session.go(.graph) }
             }
-            GraphControl(label: "Tags", on: tags) { tags.toggle() }
-            GraphControl(label: "Whole vault", on: false) { session.go(.graph) }
         }
     }
 
@@ -88,6 +93,8 @@ private struct GraphControl: View {
             Text(label)
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .foregroundStyle(on || hovering ? MacTokens.text : MacTokens.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: 28)
                 .background(Capsule().fill(on ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))

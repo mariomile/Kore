@@ -232,7 +232,7 @@ final class AudioMemos {
     enum Status: Equatable {
         case idle
         case transcribing(Int)
-        /// Offline or no provider yet: the work waits, quietly.
+        /// Offline or no provider yet: the work waits. Said for a moment.
         case waiting(String)
         case failed(String)
     }
@@ -273,15 +273,18 @@ final class AudioMemos {
         }
     }
 
-    /// Transcribes every pending recording. Never throws: a failure is the status.
-    func reconcile(vault: Vault) async {
+    /// Transcribes every pending recording. Never throws: a failure is the
+    /// status. Why a memo waits is said once, after its recording (`asked`);
+    /// the pass at every foreground waits without a word.
+    func reconcile(vault: Vault, asked: Bool) async {
         guard !running else { return }
         running = true
         defer { running = false }
         let memos = Self.pending(in: vault)
         guard !memos.isEmpty else { status = .idle; return }
-        status = .transcribing(memos.count)
         let store = AIStore.shared
+        if !asked, store.configuredTranscriptionProviders.isEmpty, [.denied, .restricted].contains(SFSpeechRecognizer.authorizationStatus()) { return }
+        status = .transcribing(memos.count)
         var remaining = memos.count
         for memo in memos {
             if Task.isCancelled { return }
@@ -295,14 +298,14 @@ final class AudioMemos {
                     // memo stops being pending (retrying cannot help).
                     try? await write(memo, transcript: nil, failure: message, vault: vault, store: store)
                 case .network(let message):
-                    status = .waiting(message)
+                    wait(message, asked: asked)
                     return
                 case .auth(let message), .oversize(let message):
                     status = .failed(message)
                     return
                 }
             } catch let error as OnDeviceUnavailable {
-                status = .waiting(error.message)
+                wait(error.message, asked: asked)
                 return
             } catch {
                 status = .failed(error.localizedDescription)
@@ -312,6 +315,15 @@ final class AudioMemos {
             status = remaining > 0 ? .transcribing(remaining) : .idle
         }
         status = .idle
+    }
+
+    private func wait(_ why: String, asked: Bool) {
+        status = asked ? .waiting(why) : .idle
+        guard asked else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if status == .waiting(why) { status = .idle }
+        }
     }
 
     // MARK: Transcribe

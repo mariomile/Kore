@@ -43,7 +43,7 @@ targets:
       # The shared model, read in place from the iPhone app.
       - path: ../ios-native/KoreNative/Vault
         group: Shared
-        # NSAttributedString item-provider reading belongs to the iOS share extension.
+        # The iPhone share sheet's item reader (NSItemProvider styled text).
         excludes: [SharedItems.swift]
       # The design tokens, generated from design-system/tokens/*.css.
       - path: ../ios-native/KoreNative/Design

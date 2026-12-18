@@ -95,6 +95,7 @@ final class InlineFormatTests: XCTestCase {
             ("2", .command, .heading(2)), ("0", .command, .heading(0)),
             ("7", [.command, .shift], .numbers), ("8", [.command, .shift], .bullets),
             ("9", [.command, .shift], .checklist), ("\r", .command, .toggleDone),
+            ("\r", [.command, .shift], .circleTask), ("k", [.command, .shift], .wikiLink),
             ("]", .command, .indent), ("[", .command, .outdent),
             ("\t", [], .tab), ("\t", .shift, .shiftTab),
             (UIKeyCommand.inputUpArrow, .alternate, .moveUp), (UIKeyCommand.inputDownArrow, .alternate, .moveDown),

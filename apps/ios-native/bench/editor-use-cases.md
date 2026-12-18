@@ -1,6 +1,6 @@
 # Kore Native editor: use-case and edge-case matrix
 
-Rows: 476 · covered: 355 · fixed: 104 · manual: 12 · decision: 5 · untested: 0
+Rows: 481 · covered: 354 · fixed: 111 · manual: 12 · decision: 4 · untested: 0
 
 Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29, PST 29, UND 26, PCK 38, IME 20, KBD 27, BLK 21, CON 17, SHP 19, TXT 14, LIF 11, AGT 8
 
@@ -284,6 +284,7 @@ Cross-line behaviour of list markers. Tauri owns numbering as a node attribute (
 | LST-15 | Cmd-Shift-7 / 8 / 9 shortcut meanings | Tauri: 7 = Ordered list, 8 = Bullet list, 9 = Checkbox list (KB keymap.ts). Native now matches. | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST15_listShortcutsFollowTauri` | fixed |
 | LST-16 | Heading shortcuts | Tauri: Mod-1..6 toggle heading levels. Native: Cmd-Opt-1/2/3 and Cmd-Opt-0 for body; H4 to H6 have no shortcut (NoteChrome.swift:722) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST16_headingShortcutsFollowTauri` | fixed |
 | LST-17 | Fold a bullet with children (Tauri Mod-.) | Native has no fold for bullets; heading folds exist (HeadingFolds.swift, HF heading-fold-plugin.test.ts). Pin scope | ui | target not pinned yet: scope of bullet folds | decision |
+| LST-18 | Cmd-Shift-Return cycles a circle task | Any line becomes `+ [ ] `, then `+ [x] `, then `- ` (MW rotateCircleTask); a `@repeat` one ticked leaves the next | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST18_circleTaskShortcutFollowsTauri` | fixed |
 
 ## TYP: Typing flow
 
@@ -485,6 +486,7 @@ Slash menu, `#` and `@` and `[[` pickers, the format bar, Link selection and Fin
 | PCK-36 | Find in Note, replace one | Replaces one match, the file saves | ui | `FormatTests.testFindAndReplaceSaves` | covered |
 | PCK-37 | Find next/previous and Replace All | Count updates, hidden syntax does not count as a match (`**` not found), the selection scrolls into view | ui | `EditorUIRowsBTests.testPCK37_findCountsVisibleTextNotHiddenSyntax` | fixed |
 | PCK-38 | Find with the keyboard hidden / dismissed | Highlights cleared on close; the caret returns where it was | ui | `EditorUIRowsBTests.testPCK38_closingFindClearsTheHighlightsAndKeepsTheCaretPlace` | fixed |
+| PCK-39 | Cmd-Shift-K inserts a wiki link | `[[` before the selected words (their marks gone), the caret after them, the suggestions open; nothing in code or across lines (MW openWikilinkMenu) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testPCK39_wikiLinkShortcutFollowsTauri` | fixed |
 
 ## IME: IME, dictation, Writing Tools, autocorrect, spell-check
 
@@ -687,7 +689,7 @@ What agents wrote while away, plus the budgets this matrix is held to.
 4. Return in a quote or callout: native has no continuation branch (`continueList` knows lists and headings only); Tauri keeps the new line in the quote. Rows RET-29, RET-31, RET-32.
 5. Backspace at the start of a heading or quote: Tauri unsets the block (MW `backspaceUnsetHeading`); native deletes one character of the revealed prefix. Rows BSP-10, BSP-12.
 6. Shift-Return in a list: Tauri inserts a soft break (KB `Shift-Enter`); UIKit sends a plain newline, so native continues the list. Row RET-41.
-7. Shortcuts differ: Tauri Cmd-Shift-7/8/9 are ordered, bullet and checkbox lists, native binds 7 bullets, 9 numbered, Cmd-Shift-L checklist; Tauri Mod-1..6 headings vs native Cmd-Opt-1/2/3/0; Tauri Alt-Arrow moves blocks vs native Cmd-Opt-Arrow; Mod-. fold and Mod-Shift-k wikilink have no native binding. Rows LST-15, LST-16.
+7. Shortcuts differ: Tauri Cmd-Shift-7/8/9 are ordered, bullet and checkbox lists, native binds 7 bullets, 9 numbered, Cmd-Shift-L checklist; Tauri Mod-1..6 headings vs native Cmd-Opt-1/2/3/0; Tauri Alt-Arrow moves blocks vs native Cmd-Opt-Arrow; Mod-. fold has no native binding. Rows LST-15, LST-16.
 8. External change on the same line as unsaved typing: Tauri parks a conflict and asks (keep mine, load theirs, keep both, NS); native `mergeFromDisk` merges with `newer: .ours` silently. Row CON-06.
 9. Save debounce: 800 ms on both (`scheduleSave`).
 10. Table Return, Tab and Backspace: Tauri tables are nodes (cell navigation with Tab, no row splitting); native edits the GFM text, so Return and Tab can break a table. Rows RET-37, TAB-12, BSP-19.

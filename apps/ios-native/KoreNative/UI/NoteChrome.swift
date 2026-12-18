@@ -1120,7 +1120,7 @@ final class NoteTextView: UITextView {
     /// What a hardware shortcut asks of the editor; the coordinator does it
     /// with the same code as the format bar.
     enum Command: Equatable {
-        case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, indent, outdent, moveUp, moveDown
+        case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, circleTask, wikiLink, indent, outdent, moveUp, moveDown
         /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
         /// line takes a tab, a table moves cell to cell, elsewhere nothing.
         case tab, shiftTab
@@ -1156,6 +1156,8 @@ final class NoteTextView: UITextView {
         ("8", [.command, .shift], "Bulleted List", .bullets),
         ("9", [.command, .shift], "Checklist", .checklist),
         ("\r", .command, "Mark as Done", .toggleDone),
+        ("\r", [.command, .shift], "Circle Task", .circleTask),
+        ("k", [.command, .shift], "Link to Note", .wikiLink),
         ("]", .command, "Indent", .indent),
         ("[", .command, "Outdent", .outdent),
         ("\t", [], "Indent", .tab),

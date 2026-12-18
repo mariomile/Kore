@@ -381,6 +381,34 @@ final class EditorKeysTests: XCTestCase {
         }
     }
 
+    func testLST18_circleTaskShortcutFollowsTauri() {
+        runCases([
+            EditorCase("LST-18 text", "a|", "+ [ ] a|") { $0.command(.circleTask) },
+            EditorCase("LST-18 twice ticks it", "a|", "+ [x] a|") { $0.command(.circleTask); $0.command(.circleTask) },
+            EditorCase("LST-18 then a bullet", "+ [x] a|", "- a|") { $0.command(.circleTask) },
+            EditorCase("LST-18 a ticked square task", "- [x] a|", "+ [ ] a|") { $0.command(.circleTask) },
+            EditorCase("LST-18 a number", "1. a|", "+ [ ] a|") { $0.command(.circleTask) },
+            EditorCase("LST-18 nested", "- a\n  - b|", "- a\n  + [ ] b|") { $0.command(.circleTask) },
+            EditorCase("LST-18 one undo", "a|", "a|") { $0.command(.circleTask); $0.undo() },
+        ])
+        runText([
+            TextCase("LST-18 a repeating one leaves the next", "+ [ ] Water @repeat(weekly) [[2030-01-07]]|",
+                     "+ [x] Water @repeat(weekly) [[2030-01-07]]\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n") { $0.command(.circleTask) },
+        ])
+    }
+
+    func testPCK39_wikiLinkShortcutFollowsTauri() {
+        runCases([
+            EditorCase("PCK-39 at the caret", "w|", "w[[|") { $0.command(.wikiLink) },
+            EditorCase("PCK-39 over words, their marks gone", "see [Cat **naps**] now", "see [[Cat naps| now") { $0.command(.wikiLink) },
+            EditorCase("PCK-39 never in code", "```\na|\n```", "```\na|\n```") { $0.command(.wikiLink) },
+            EditorCase("PCK-39 never across lines", "[a\nb]", "[a\nb]") { $0.command(.wikiLink) },
+            EditorCase("PCK-39 one undo", "w|", "w|") { $0.command(.wikiLink); $0.undo() },
+        ])
+        XCTAssertNil(TypingRules.wikilink(over: "[[Cat"), "PCK-39: an open link is left alone")
+        XCTAssertEqual(TypingRules.wikilink(over: "[Cat"), "[[Cat", "PCK-39: a leading bracket is dropped")
+    }
+
     // MARK: TYP
 
     func testTyping() {

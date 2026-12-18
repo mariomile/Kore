@@ -69,6 +69,25 @@ enum TypingRules {
         substitution(before, rules: atEnd, suffix: "", undoable: false)
     }
 
+    /// Cmd-Shift-Return (Meowdown's rotateCircleTask): the marker a line
+    /// takes next. Anything becomes an open circle task, then a ticked one,
+    /// then a bullet.
+    static func circled(_ marker: String) -> String {
+        switch marker.lowercased() {
+        case "+ [ ] ": "+ [x] "
+        case "+ [x] ": "- "
+        default: "+ [ ] "
+        }
+    }
+
+    /// Cmd-Shift-K (Meowdown's openWikilinkMenu): `[[` and the selected
+    /// words as a reader sees them, the caret after them. Nil when they span
+    /// lines or open a link already.
+    static func wikilink(over words: String) -> String? {
+        guard !words.contains("\n"), !words.hasPrefix("[[") else { return nil }
+        return "[[" + (words.hasPrefix("[") ? String(words.dropFirst()) : words)
+    }
+
     private static func substitution(_ before: String, rules: [(NSRegularExpression, String)], suffix: String, undoable: Bool) -> Edit? {
         let ns = before as NSString
         for (regex, replacement) in rules {

@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The Settings page pane, as a coordinate space.
+private let settingsPane = "settingsPane"
+
 /// Settings, as Tauri shows them (settings-modal.tsx + settings-screen.tsx):
 /// a card over the dimmed window, its pages listed on the left (Sync, AI in
 /// Kore, Connect Agents, Connected apps · Appearance, Writing · Vault, About Kore),
@@ -67,6 +70,8 @@ struct SettingsSheet: View {
     /// The card grows out of the Settings button and goes back into it: a
     /// panel has a place it lives while it is closed.
     @State private var shown = false
+    /// Where the page's column starts in its pane: the title's edge.
+    @State private var columnLead = MacTokens.pageGutter + MacTokens.space4
     /// The lit row's tone glides to the page chosen.
     @Namespace private var selection
 
@@ -133,12 +138,16 @@ struct SettingsSheet: View {
                 }
                 .padding(.top, MacTokens.space1)
                 .padding(.bottom, MacTokens.pageGutter)
+                // The title takes the column's edge as laid out, so a page
+                // wider than the pane still starts where its title does.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(settingsPane)).minX } action: { columnLead = $0 }
                 .modifier(PageColumn())
             }
             .scrollIndicators(.automatic)
             .safeAreaBar(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
-                    .modifier(PageColumn())
+                    .padding(.leading, columnLead)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 52)
                     .overlay(alignment: .trailing) {
                         StripButton(icon: "Close", help: "Close  esc") { close() }.padding(.trailing, MacTokens.space3)
@@ -146,6 +155,7 @@ struct SettingsSheet: View {
                     .id(look)
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
+            .coordinateSpace(.named(settingsPane))
             .background { MacTokens.surface.id(look) }
         }
         .background { MacTokens.surfaceApp.id(look) }
@@ -162,7 +172,7 @@ struct SettingsSheet: View {
     }
 
     /// The page's reading column, centred in the pane (Tauri's mx-auto
-    /// max-w-3xl px-12): the title and everything under it share one edge.
+    /// max-w-3xl px-12).
     private struct PageColumn: ViewModifier {
         func body(content: Content) -> some View {
             content

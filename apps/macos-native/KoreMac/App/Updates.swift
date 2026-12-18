@@ -43,7 +43,7 @@ final class Updates {
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: driver)
         self.updater = updater
         driver.owner = self
-        do { try updater.startUpdater() } catch { phase = .failed(error.localizedDescription) }
+        do { try updater.start() } catch { phase = .failed(error.localizedDescription) }
     }
 
     /// Whether this build can update itself at all.

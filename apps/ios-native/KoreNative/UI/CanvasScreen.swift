@@ -292,7 +292,7 @@ private struct CanvasCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 KoreIcon(name: done ? "CheckCircle" : "Circle", size: 14)
                     .foregroundStyle(Color(token: done ? Tokens.accent : Tokens.textMuted))
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                    .onFirstTextLine(capHeight: Tokens.inter(14).capHeight)
                 inline(rest).strikethrough(done)
                     .foregroundStyle(Color(token: done ? Tokens.textMuted : Tokens.text))
             }

@@ -45,7 +45,7 @@ enum PerfBench {
         MainThreadWatch.shared.install()
     }
 
-    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`.
+    /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
     static func run(_ items: [URLQueryItem]) {
         guard on else { return }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }
@@ -56,9 +56,51 @@ enum PerfBench {
             TypeDriver(count: Int(value("n") ?? "") ?? 60).start()
         case "days":
             DayDriver(count: Int(value("n") ?? "") ?? 10).start()
+        case "focus":
+            focus()
         default:
             break
         }
+    }
+
+    /// A tap into the open note, up to the frame that shows its caret:
+    /// `focus_ready`, and `focus_ours`, the part of it spent in Kore's own
+    /// code (the keyboard's bar, the caret's line, the selection); the rest is
+    /// the system's keyboard and layout. The first one after a launch is the
+    /// first keyboard, which costs the most.
+    private static func focus() {
+        guard let view = scroller(where: { $0 is NoteTextView }) as? NoteTextView else { print("[kore-native] bench_error no_editor"); return }
+        let text = view.textStorage.string as NSString
+        let middle = text.lineRange(for: NSRange(location: text.length / 2, length: 0)).location
+        ours = 0
+        let asked = CACurrentMediaTime()
+        view.selectedRange = NSRange(location: middle, length: 0)
+        view.becomeFirstResponder()
+        view.scrollRangeToVisible(view.selectedRange)
+        afterNextFrame {
+            print(String(format: "[kore-native] focus_ready %.2f", (CACurrentMediaTime() - asked) * 1000))
+            print(String(format: "[kore-native] focus_ours %.2f", ours * 1000))
+            view.resignFirstResponder()
+            print("[kore-native] bench_done focus")
+        }
+    }
+
+    /// Seconds spent between `enter` and its `leave` since the last focus bench.
+    private static var ours: CFTimeInterval = 0
+    private static var depth = 0
+    private static var entered: CFTimeInterval = 0
+
+    /// Marks Kore's own code on the way to a caret; the inner of two counts once.
+    static func enter() {
+        guard on else { return }
+        if depth == 0 { entered = CACurrentMediaTime() }
+        depth += 1
+    }
+
+    static func leave() {
+        guard on else { return }
+        depth -= 1
+        if depth == 0 { ours += CACurrentMediaTime() - entered }
     }
 
     /// The tallest scroll view on screen: the open note's text, or the list.
@@ -138,7 +180,12 @@ final class MainThreadWatch {
         if ms > 50 { print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart())) }
     }
 
-    func reset() { longest = 0 }
+    /// A stretch under way starts again from here: what came before (the
+    /// keyboard opening, say) is not the next driver's.
+    func reset() {
+        longest = 0
+        if woke > 0 { woke = DispatchTime.now().uptimeNanoseconds }
+    }
 }
 
 /// Frame intervals while a driver runs: frames per second, the 95th

@@ -140,9 +140,8 @@ final class NotePageTests: XCTestCase {
     func testIconCoverAndTags() {
         open("Dressed Note.md")
         shot("icon-cover")
-        menu("Change icon")
-        app.buttons["📚"].firstMatch.tap()
-        XCTAssertTrue(wait("Dressed Note.md") { $0.contains("icon: 📚") }, read("Dressed Note.md"))
+        menu("Remove icon")
+        XCTAssertTrue(wait("Dressed Note.md") { !$0.contains("icon:") }, read("Dressed Note.md"))
         menu("Change cover")
         shot("cover-sheet")
         app.buttons["Close"].firstMatch.tap()

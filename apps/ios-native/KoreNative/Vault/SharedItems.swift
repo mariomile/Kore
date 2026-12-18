@@ -27,32 +27,67 @@ enum SharedItems {
 
     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-            var text = await object(String.self, from: provider)
-            if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
-                text = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
-                        done.resume(returning: (object as? NSAttributedString)?.string)
-                    }
-                }
-            }
-            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
-                text = String(data: data, encoding: .utf8)
-            }
+            var text = await words(provider)
+            if text == nil { text = await styled(provider) }
             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
         }
         return nil
+    }
+
+    /// Read as an item, not as a string object: the text an app hands to the
+    /// system sheet travels archived, and an object takes the archive's bytes
+    /// for the words. A text file comes as its place on disk, and it is what
+    /// the file says that is shared: from the copy iOS makes, or, as that one
+    /// can be gone by now, from the file itself.
+    private static func words(_ provider: NSItemProvider) async -> String? {
+        guard let type = [UTType.plainText, .html].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
+        if let words = await item(type, as: type, from: provider) { return words }
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return nil }
+        return await item(.fileURL, as: type, from: provider)
+    }
+
+    private static func item(_ offered: UTType, as type: UTType, from provider: NSItemProvider) async -> String? {
+        await withCheckedContinuation { done in
+            provider.loadItem(forTypeIdentifier: offered.identifier) { item, _ in
+                let words: String? = switch item {
+                case let text as String: text
+                case let styled as NSAttributedString: styled.string
+                case let bytes as Data: read(bytes, as: type)
+                case let file as URL where file.isFileURL: (try? Data(contentsOf: file)).flatMap { read($0, as: type) }
+                default: nil
+                }
+                done.resume(returning: words)
+            }
+        }
+    }
+
+    /// Styled text, without its style. Only iOS reads it from a provider.
+    private static func styled(_ provider: NSItemProvider) async -> String? {
+        #if os(iOS)
+        guard provider.canLoadObject(ofClass: NSAttributedString.self) else { return nil }
+        return await withCheckedContinuation { done in
+            _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
+                // A file that can't be read comes as its address, which isn't words.
+                let words = (object as? NSAttributedString)?.string
+                done.resume(returning: words?.hasPrefix("file://") == true ? nil : words)
+            }
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    /// A page as its plain words: they are saved on one line, where Markdown's
+    /// headings and tables would be noise.
+    private static func read(_ bytes: Data, as type: UTType) -> String? {
+        guard type == .html else { return String(data: bytes, encoding: .utf8) }
+        return HTMLNode.parse(bytes, charset: nil)?.lines
     }
 
     private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
     where T._ObjectiveCType: NSItemProviderReading {
         await withCheckedContinuation { done in
             _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
-        }
-    }
-
-    private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
-        await withCheckedContinuation { done in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
         }
     }
 }

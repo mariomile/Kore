@@ -1,13 +1,16 @@
 # Kore working state
 
-## 2026-12-18: Kore Native 0.3.27 on TestFlight, 0.3.28 being checked (branch claude/project-thread-8mb9ds, not master)
+## 2026-12-18: Kore Native 0.3.28 on TestFlight (branch claude/project-thread-8mb9ds, not master)
 
-- Shipped: 0.3.26 (202612181155) and 0.3.27 (202612181800) on TestFlight. Neither is in the Public beta group yet: App Store Connect needs Mario's sign-in in Aside.
+- Shipped: 0.3.26 (202612181155), 0.3.27 (202612181800) and 0.3.28 (202612181907) on TestFlight. None is in the Public beta group yet: App Store Connect needs Mario's sign-in in Aside.
 - 0.3.27 passed the full gate at 18:57: 944 unit tests (3 skipped, 0 failures), screens in light and dark, perf in 1064 s. Search passed on the 5% rule (40.6 ms against a budget of 30; the last green build measured 40.2 in the same run).
 - 0.3.27: X posts as Tauri's card (`Vault/PostSnapshot.swift`), math blocks drawn, Tauri's typing rules and toolbar, sharing an X post keeps it, the caret no longer cuts the first letter of a list item, motion tokens from claude/project-thread-95ndvb applied.
 - Found by hand on 2026-12-18 and fixed in d78785228: the first tap after launch sent the caret to the note's end, because the first keyboard takes longer than the 0.6 s hold (test CAR-31). A jump to a heading far down a long note landed a third of a screen off about one time in three, 0.3.26 included: TextKit re-guesses the heights above and UIKit moves the page only about right. The landing is now held until the reader scrolls or types.
 - The release gate runs every `KoreNativeTests` suite (33 were never run by it), so it takes about 85 minutes.
-- In progress: 0.3.28 (`kn-gaps`, local): private link, Export as HTML, who wrote each line, Needs review, pairing over another Kore Cloud, emoji icons removed, and Tauri's own share sheet (claude/project-thread-1lexds). It built before the fixes of the second review and the share sheet merge; both still need a build, tests and a hand check. The TextKit 1 editor now belongs to claude/project-thread-sxwqdu.
+- 0.3.28 passed the quick gate (198 unit tests, 2 skipped, 0 failures; screens in light and dark) on top of 0.3.27's full pass, so its speed was not measured; the next full gate is due by 18:57 on 2026-12-19.
+- 0.3.28: private link, Export as HTML, who wrote each line, Needs review, pairing over another Kore Cloud, emoji icons removed, and Tauri's own share sheet (claude/project-thread-1lexds). Checked by hand on a stand-in Kore Cloud: pairing in all four cases, Needs review, the HTML export, type icons, an HTML file shared back into Kore. Not checked by hand: the private link on real GitHub and the line authors.
+- A shared HTML file: iOS's copy is gone when the share sheet reads it, so `SharedItems` falls back to the file itself and saves its plain words, on one line like every shared text.
+- Next: measure the caret timing (focus* in `scripts/perf-gate.sh`) and add its budgets to `bench/perf-budgets.json`. The TextKit 1 editor belongs to claude/project-thread-sxwqdu.
 
 ## 2026-12-17 (afternoon): Kore Native iPhone sync as quick as Tauri, for 0.3.26 (branch claude/project-thread-8mb9ds, not master)
 

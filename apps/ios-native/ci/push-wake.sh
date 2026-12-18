@@ -1,34 +1,40 @@
 #!/bin/sh
-# Silent push end to end on a simulator, against a test Kore Cloud
-# (`wrangler dev`, its own owner key) and the simulator's own stand-in for
-# APNs (`xcrun simctl push`). Never a real Cloud, key or vault.
+# Silent push end to end on a simulator: a test Kore Cloud (`wrangler dev`,
+# its own owner key and a throwaway APNs key, APNS_HOST pointing at
+# ci/apns-stub.py) and the stub handing each push to `xcrun simctl push`.
+# So the Worker's own sender wakes the app. Never a real Cloud, key or vault.
 #
-#   apps/ios-native/ci/push-wake.sh <simulator udid> <path to Kore Native.app> <worker url> <owner key> <out dir>
+#   apps/ios-native/ci/push-wake.sh <simulator udid> <path to Kore Native.app> <worker url> <owner key> <stub port> <out dir>
 #
-# 1. The app, paired as its own device, syncs a synthetic vault, then goes
-#    to the background.
-# 2. The Mac (curl, owner key) writes a note; a phone-side note is written
-#    to disk while the app is suspended.
-# 3. Nothing moves without a push: the app is suspended, its live channel closed.
-# 4. One silent push: the Mac's note is on disk and the phone's note is in
-#    Kore Cloud within the time iOS gives a push (30 s).
-# 5. A push for what the phone already has changes nothing.
+# 1. The app, paired as its own device, syncs a synthetic vault, hands
+#    Kore Cloud its APNs token, then goes to the background.
+# 2. A note written on the phone's disk stays there: the app is suspended.
+# 3. The Mac (curl, owner key) writes a note. Kore Cloud pushes the phone;
+#    within the time iOS gives a push (30 s) the Mac's note is on disk and
+#    the phone's note is in Kore Cloud.
+# 4. A push for what the phone already has changes nothing.
 set -eu
-device="$1"; app="$2"; worker="$3"; key="$4"; out="$5"
+device="$1"; app="$2"; worker="$3"; key="$4"; stubPort="$5"; out="$6"
+here="$(cd "$(dirname "$0")" && pwd)"
 bundle=app.kore.native.proto
 mkdir -p "$out"
 vault="$out/vault"
-rm -rf "$vault"
-python3 "$(dirname "$0")/make-vault.py" "$vault"
+pushes="$out/apns.jsonl"
+rm -rf "$vault" "$pushes"
+python3 "$here/make-vault.py" "$vault"
 
 auth="authorization: Bearer $key"
 fail() { echo "FAIL: $*"; exit 1; }
+now() { python3 -c 'import time; print(time.time())'; }
+since() { python3 -c "import time; print(round(time.time() - $1, 2))"; }
 cursor() { curl -sf "$worker/sync/changes?since=0&limit=1000" -H "$auth" | python3 -c 'import json,sys; print(json.load(sys.stdin)["cursor"])'; }
 inCloud() { curl -sf "$worker/sync/changes?since=0&limit=1000" -H "$auth" | python3 -c 'import json,sys; p=sys.argv[1]; print(any(c["path"]==p and c["source"] for c in json.load(sys.stdin)["changes"]))' "$1"; }
-push() {
-  printf '{"Simulator Target Bundle":"%s","aps":{"content-available":1},"kore":{"seq":%s}}\n' "$bundle" "$1" > "$out/push.apns"
-  xcrun simctl push "$device" "$bundle" "$out/push.apns"
-}
+pushCount() { if [ -f "$pushes" ]; then wc -l < "$pushes" | tr -d ' '; else echo 0; fi; }
+
+curl -sf "$worker/info" | grep -q '"push":true' || fail "the test Cloud has no APNs key: /info says $(curl -s "$worker/info")"
+python3 "$here/apns-stub.py" "$stubPort" "$device" "$bundle" "$pushes" &
+stub=$!
+trap 'kill $stub 2>/dev/null || true' EXIT
 
 # The phone's own device key, as pairing gives it; the owner key is the Mac's.
 phoneKey=$(curl -sf -X POST "$worker/devices" -H "$auth" -H 'content-type: application/json' \
@@ -45,56 +51,64 @@ xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle
 # 1. First sync: the vault goes up, and the feed stops growing.
 last=-1; same=0
 for i in $(seq 1 90); do
-  now=$(cursor)
-  if [ "$now" -gt 0 ] && [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; fi
+  at=$(cursor)
+  if [ "$at" -gt 0 ] && [ "$at" = "$last" ]; then same=$((same + 1)); else same=0; fi
   [ $same -ge 3 ] && break
-  last=$now; sleep 1
+  last=$at; sleep 1
 done
 [ "$(cursor)" -gt 0 ] || fail "the app never synced its vault"
 echo "first sync: feed at $(cursor)"
+
+# A simulator may get no APNs token from iOS: then Kore Cloud gets a
+# stand-in for this phone (the stub ignores tokens), and the run says so.
+sleep 3
+if grep -q "no APNs token" "$out/app.log"; then
+  echo "note: iOS gave the simulator no APNs token; registering a stand-in"
+  curl -sf -X POST "$worker/devices/push-token" -H "authorization: Bearer $phoneKey" -H 'content-type: application/json' \
+    -d "{\"token\":\"$(python3 -c 'print("ab" * 32)')\",\"env\":\"sandbox\",\"topic\":\"$bundle\"}" > /dev/null
+  appToken=no
+else
+  appToken=yes
+fi
 
 # To the background: Settings in front. Long enough for the flush iOS
 # allows as the app leaves, then suspended.
 xcrun simctl launch "$device" com.apple.Preferences >/dev/null
 sleep 25
 
-# 2. A write on the Mac, and one on the phone's disk.
-mac="Pushed from the Mac.md"
+# 2. A note on the phone's disk, with the app suspended: it stays here.
 phone="Written on the phone.md"
-curl -sf -X POST "$worker/sync/push" -H "$auth" -H 'content-type: application/json' -H 'x-kore-client: ci-mac' \
-  -d "{\"writes\":[{\"path\":\"$mac\",\"source\":\"# Pushed from the Mac\\n\\nArrived by silent push.\\n\",\"baseVersion\":0}]}" > /dev/null
 printf '# Written on the phone\n\nWent up on the wake.\n' > "$vault/$phone"
-seq=$(cursor)
-
-# 3. No push, no sync.
 sleep 10
-[ ! -f "$vault/$mac" ] || fail "the Mac's note arrived without a push: the app was not suspended, the run proves nothing"
-[ "$(inCloud "$phone")" = False ] || fail "the phone's note went up without a push"
+[ "$(inCloud "$phone")" = False ] || fail "the phone's note went up without a push: the app was not suspended, the run proves nothing"
 echo "suspended: nothing moved in 10 s"
 
-# 4. One silent push.
-start=$(python3 -c 'import time; print(time.time())')
-push "$seq"
-arrived=""
-for i in $(seq 1 60); do
-  if [ -f "$vault/$mac" ] && [ "$(inCloud "$phone")" = True ]; then
-    arrived=$(python3 -c "import time; print(round(time.time() - $start, 2))")
-    break
-  fi
+# 3. The Mac writes; Kore Cloud pushes the phone.
+mac="Pushed from the Mac.md"
+before=$(pushCount)
+start=$(now)
+curl -sf -X POST "$worker/sync/push" -H "$auth" -H 'content-type: application/json' -H 'x-kore-client: ci-mac' \
+  -d "{\"writes\":[{\"path\":\"$mac\",\"source\":\"# Pushed from the Mac\\n\\nArrived by silent push.\\n\",\"baseVersion\":0}]}" > /dev/null
+arrived=""; pushed=""
+for i in $(seq 1 70); do
+  if [ -z "$pushed" ] && [ "$(pushCount)" -gt "$before" ]; then pushed=$(since "$start"); fi
+  if [ -f "$vault/$mac" ] && [ "$(inCloud "$phone")" = True ]; then arrived=$(since "$start"); break; fi
   sleep 0.5
 done
-[ -n "$arrived" ] || fail "30 s after the push: Mac note on disk $( [ -f "$vault/$mac" ] && echo yes || echo no ), phone note in Kore Cloud $(inCloud "$phone")"
+[ -n "$pushed" ] || fail "Kore Cloud sent no push after the Mac's write"
+[ -n "$arrived" ] || fail "35 s after the Mac's write: its note on disk $( [ -f "$vault/$mac" ] && echo yes || echo no ), phone note in Kore Cloud $(inCloud "$phone")"
 grep -q "Arrived by silent push." "$vault/$mac" || fail "the Mac's note arrived with other text"
 grep -q "silent push: synced" "$out/app.log" || fail "the app did not report the wake as synced"
-echo "PASS: one push, both ways in ${arrived} s"
+echo "PASS: Kore Cloud pushed ${pushed} s after the Mac's write; both ways done ${arrived} s after it (app's own APNs token: $appToken)"
+tail -1 "$pushes"
 
-# 5. A push for what the phone already has: no write anywhere.
-before=$(cursor)
-sleep 3
-push "$before"
+# 4. A push for what the phone already has: no write anywhere.
+at=$(cursor)
+printf '{"aps":{"content-available":1},"kore":{"seq":%s}}\n' "$at" > "$out/old.apns"
+xcrun simctl push "$device" "$bundle" "$out/old.apns"
 sleep 8
-[ "$(cursor)" = "$before" ] || fail "a push for nothing new wrote to Kore Cloud"
-[ "$(grep -c 'silent push: nothingNew' "$out/app.log")" -ge 1 ] || fail "the second push was not skipped as nothing new"
+[ "$(cursor)" = "$at" ] || fail "a push for nothing new wrote to Kore Cloud"
+grep -q 'silent push: nothingNew' "$out/app.log" || fail "the push for nothing new was not skipped"
 echo "PASS: a push for nothing new changes nothing"
 
 echo "--- app log"

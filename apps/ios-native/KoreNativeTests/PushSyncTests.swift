@@ -45,18 +45,4 @@ final class PushSyncTests: XCTestCase {
         XCTAssertTrue(modes?.contains("remote-notification") == true)
         XCTAssertTrue(modes?.contains("fetch") == true, "BGAppRefresh stays as the fallback")
     }
-
-    // MARK: Against a local Worker
-
-    /// `POST /devices/push-token` on a `wrangler dev` Worker. Skipped unless
-    /// the runner sets KORE_WORKER and KORE_WORKER_KEY; KORE_WORKER_PUSH
-    /// ("true" or "false") says whether that Worker has the route.
-    func testALocalWorkerTakesTheTokenOrSaysItHasNoPush() async throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let url = env["KORE_WORKER"], let key = env["KORE_WORKER_KEY"] else { throw XCTSkip("no local Worker") }
-        let access = CloudAccess(url: url, key: key, deviceId: "test-\(UUID().uuidString.prefix(8))", deviceName: "Native test")
-        let registration = PushRegistration(deviceToken: Data(repeating: 0xab, count: 32), env: .sandbox, topic: "app.kore.native.proto")
-        let answer = try await CloudClient(access: access).registerPush(registration)
-        XCTAssertEqual(answer, env["KORE_WORKER_PUSH"] == "true" ? .accepted : .unsupported)
-    }
 }

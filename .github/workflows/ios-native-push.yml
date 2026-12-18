@@ -1,6 +1,7 @@
 # Kore Native's silent push from Kore Cloud, in the cloud: the push unit
-# suites, then the whole loop on a simulator against a test Kore Cloud
-# (`wrangler dev`) with the simulator's stand-in for APNs (`simctl push`),
+# suites, then the whole loop on a simulator: master's Worker under
+# `wrangler dev` sends its pushes to ci/apns-stub.py, which hands them to
+# the simulator (`simctl push`),
 # and the Mac app built, since it compiles the shared Sync/ code too.
 # Lives on the silent-push branch; never merged to master.
 name: iOS native silent push
@@ -8,7 +9,7 @@ name: iOS native silent push
 on:
   push:
     branches: [claude/project-thread-2h6hj7]
-    paths: ['apps/ios-native/**', 'apps/macos-native/**', 'apps/cloud/**', '.github/workflows/ios-native-push.yml']
+    paths: ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/ios-native-push.yml']
   workflow_dispatch:
 
 concurrency:
@@ -41,12 +42,20 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Test Kore Cloud (wrangler dev, its own owner key)
+      # The Worker from master: it has the push sender (Worker 0.9.4+).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          path: master
+          persist-credentials: false
+      - name: Test Kore Cloud (wrangler dev, own owner key, throwaway APNs key, APNs stub)
+        working-directory: master
         run: |
           export WRANGLER_SEND_METRICS=false
           pnpm install --frozen-lockfile --filter "@kore/cloud..." --ignore-scripts
           cd apps/cloud
-          printf 'KORE_OWNER_KEY=ci-owner\n' > .dev.vars
+          key=$(openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n')
+          printf 'KORE_OWNER_KEY=ci-owner\nAPNS_KEY=%s\nAPNS_KEY_ID=CITESTKEY1\nAPNS_HOST=http://127.0.0.1:8798\n' "$key" > .dev.vars
           nohup pnpm exec wrangler dev --port 8799 --ip 127.0.0.1 --persist-to "$RUNNER_TEMP/kore-cloud" > "$RUNNER_TEMP/wrangler.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8799/info && break; sleep 2; done
           curl -sf http://127.0.0.1:8799/info
@@ -79,7 +88,6 @@ jobs:
         working-directory: apps/ios-native
         run: |
           set -o pipefail
-          KORE_WORKER=http://127.0.0.1:8799 KORE_WORKER_KEY=ci-owner KORE_WORKER_PUSH=false \
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -102,10 +110,11 @@ jobs:
         working-directory: apps/ios-native
         run: |
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ci/push-wake.sh "$DEVICE" "$app" http://127.0.0.1:8799 ci-owner "$RUNNER_TEMP/push-wake"
+          ci/push-wake.sh "$DEVICE" "$app" http://127.0.0.1:8799 ci-owner 8798 "$RUNNER_TEMP/push-wake"
       - name: Logs
         if: always()
         run: |
+          echo "--- pushes"; cat "$RUNNER_TEMP/push-wake/apns.jsonl" 2>/dev/null || true
           echo "--- app"; cat "$RUNNER_TEMP/push-wake/app.log" 2>/dev/null | tail -80 || true
           echo "--- wrangler"; tail -60 "$RUNNER_TEMP/wrangler.log" 2>/dev/null || true
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -114,6 +123,7 @@ jobs:
           name: push-wake
           path: |
             ${{ runner.temp }}/push-wake/app.log
+            ${{ runner.temp }}/push-wake/apns.jsonl
             ${{ runner.temp }}/wrangler.log
             apps/ios-native/unit.log
           if-no-files-found: ignore

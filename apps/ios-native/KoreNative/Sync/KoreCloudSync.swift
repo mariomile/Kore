@@ -691,7 +691,12 @@ final class KoreCloudSync {
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         guard let leaving else { return nil }
-        return Task { await leaving.revokeSelf() }
+        Self.pushSent = nil
+        return Task {
+            // Before the revoke, which ends the key this call needs.
+            await leaving.unregisterPush()
+            return await leaving.revokeSelf()
+        }
     }
 
     /// Ends every run and forgets what was synced, so nothing of it (a retry

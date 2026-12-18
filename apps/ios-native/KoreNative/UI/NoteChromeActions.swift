@@ -249,6 +249,37 @@ extension NoteChromeModel {
         liveText ?? (try? vault?.read(path)) ?? ""
     }
 
+    private enum Kept { case kept, gone, unsaved }
+
+    /// Writes the link's record (nil removes it) into the note that was at
+    /// `path`: in the open editor's text as it is now, or in the file when
+    /// the page closed meanwhile, wherever the note has been moved since.
+    @MainActor
+    private func keep(_ record: NoteGist.Record?, at path: String, since: Int) async -> Kept {
+        var taken = false
+        // The same page may show another file by now (a new daily notes folder).
+        if path == self.path {
+            settle { now in
+                taken = true
+                return NoteGist.setting(record, in: now)
+            }
+        }
+        if taken { return .kept }
+        // The closed page's last words first, then any rename under way.
+        await written()
+        let home = await store?.whereabouts(of: path, since: since) ?? path
+        guard let vault else { return .unsaved }
+        guard !home.hasPrefix(".trash/"), Vault.present(vault.url(for: home)) else { return .gone }
+        do {
+            try vault.rewrite(home) { NoteGist.setting(record, in: $0) }
+        } catch {
+            return .unsaved
+        }
+        // The lists, and an editor opened on it again, take it in.
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: home)
+        return .kept
+    }
+
     /// Publishes the note, or updates the gist it already has, then copies its
     /// link. `token` is the app's GitHub sign-in.
     @MainActor
@@ -260,22 +291,28 @@ extension NoteChromeModel {
             guard let text = liveText else { throw NoteGist.Failure.failed("Open the note and try again.") }
             guard !NoteText.isPrivate(text) else { throw NoteGist.Failure.privateNote }
             let before = NoteGist.record(in: text)
+            let path = self.path, since = store?.fileMoves.count ?? 0
             let key = try await token()
             let published = try await NoteGist.publish(text: text, title: store?.note(at: path)?.displayTitle ?? title, token: key)
-            // The text may have changed since: the record goes into what the
-            // editor holds now.
-            var recorded = false
-            settle { now in
-                recorded = true
-                return NoteGist.setting(published.record, in: now)
+            switch await keep(published.record, at: path, since: since) {
+            case .kept:
+                UIPasteboard.general.string = published.url
+            case .unsaved:
+                UIPasteboard.general.string = published.url
+                throw NoteGist.Failure.failed("The link is live and copied, but the note couldn\u{2019}t save it.")
+            case .gone:
+                guard published.record.id != before?.id else {
+                    throw NoteGist.Failure.failed("The note was deleted before its link was updated.")
+                }
+                // A gist no note knows of could never be unpublished from here.
+                do {
+                    try await NoteGist.unpublish(published.record, token: key)
+                } catch {
+                    UIPasteboard.general.string = published.url
+                    throw NoteGist.Failure.failed("The note is gone but its gist is still online. Its link is copied: delete it on GitHub.")
+                }
+                throw NoteGist.Failure.failed("The note was deleted, so its link was too.")
             }
-            if !recorded, published.record.id != before?.id {
-                // The page went away meanwhile. A gist no note knows of could
-                // never be unpublished from here, so it goes too (note-gist.ts).
-                try? await NoteGist.unpublish(published.record, token: key)
-                throw NoteGist.Failure.failed("The note was closed before its link was saved. Open it and try again.")
-            }
-            UIPasteboard.general.string = published.url
             Haptics.notify(.success)
             IntentInbox.shared.notice = "Gist link copied"
         } catch {
@@ -289,9 +326,12 @@ extension NoteChromeModel {
         guard linkBusy == nil, let text = liveText, let record = NoteGist.record(in: text) else { return }
         linkBusy = "Unpublishing…"
         defer { linkBusy = nil }
+        let path = self.path, since = store?.fileMoves.count ?? 0
         do {
             try await NoteGist.unpublish(record, token: try await token())
-            settle { NoteGist.setting(nil, in: $0) }
+            if await keep(nil, at: path, since: since) == .unsaved {
+                throw NoteGist.Failure.failed("The link is deleted, but the note couldn\u{2019}t save that.")
+            }
             Haptics.notify(.success)
         } catch {
             Operations.shared.fail("Unpublishing gist", error.localizedDescription)

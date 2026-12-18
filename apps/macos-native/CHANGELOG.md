@@ -5,6 +5,12 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.27 (2026-12-18)
+
+### New
+- Move a pane: drag the six-dot grip in its corner onto another pane, and the half it would land in lights up.
+- With the tabs on top, a split is one tab with the split mark and every pane's page, as in the sidebar.
+
 ## 0.2.26 (2026-12-18)
 
 ### New

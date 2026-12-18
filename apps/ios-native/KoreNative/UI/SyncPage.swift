@@ -1012,13 +1012,15 @@ struct KoreCloudJoinSheet: View {
     let start: JoinStart
     let onDone: () -> Void
 
-    private enum Step: Equatable { case pick, replace, connecting, pulling, done, joined }
+    private enum Step: Equatable { case pick, ask(KoreCloudSync.Invite), connecting, pulling, done, joined }
 
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(VaultSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var step = Step.pick
     @State private var typed = ""
+    /// The link waiting for a yes before it takes over.
+    @State private var pending: String?
     @State private var error: String?
     @State private var scanning = false
 
@@ -1033,7 +1035,7 @@ struct KoreCloudJoinSheet: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
                 switch step {
                 case .pick: pickStep
-                case .replace: replaceStep
+                case .ask: askStep
                 case .connecting, .pulling: progressStep
                 case .done, .joined: doneStep
                 }
@@ -1060,13 +1062,11 @@ struct KoreCloudJoinSheet: View {
         }
         .task {
             guard step == .pick, let link = start.link else { return }
-            // A link for the Kore Cloud this iPhone already syncs with changes
-            // nothing, and one for another asks before it takes over.
-            if let current = cloud.access, let invite = CloudClient.parsePairingLink(link) {
-                step = invite.url == current.url ? .joined : .replace
-            } else {
-                await connect(link)
-            }
+            await connect(link)
+        }
+        // A link that opened the app hears only now that its key is refused.
+        .onChange(of: cloud.refused) { _, refused in
+            if refused, step == .joined { step = .ask(.again) }
         }
         // The first pull is over once Kore Cloud reports anything but syncing.
         .onChange(of: cloud.status) { _, status in
@@ -1081,13 +1081,18 @@ struct KoreCloudJoinSheet: View {
     private var description: String {
         switch step {
         case .pick: "On your Mac: Settings, Sync, Add iPhone. Scan the code it shows, or paste the link it copies. The code works once, for ten minutes."
-        case .replace: "This replaces the Kore Cloud this iPhone syncs with now. Where a note differs, the new Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost."
+        case .ask where session.openIsICloud: "Kore Cloud can't sync a vault in iCloud Drive. Its notes come into a new vault on this iPhone, and the iCloud Drive folder stays as it is."
+        case .ask(.again): "Kore Cloud removed this iPhone. Connecting adds it again. " + Self.differs
+        case .ask(.moves): "Kore Cloud syncs another vault on this iPhone now. Connecting moves it to this vault, whose notes go to Kore Cloud. The other one keeps its notes and stops syncing. " + Self.differs
+        case .ask: "This replaces the Kore Cloud this iPhone syncs with now. The notes here go to the new one. " + Self.differs
         case .joined: "This iPhone is already connected to this Kore Cloud and keeps the vault in sync. There is nothing to do."
         case .connecting: "Connecting to your Kore Cloud…"
         case .pulling: "Bringing in your notes. You can close this: it carries on."
         case .done: error == nil ? "This iPhone keeps the vault in sync with your Mac and your agents, the moment anything changes." : "Connected. Kore Cloud will try again on its own."
         }
     }
+
+    private static let differs = "Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. Private notes never leave this iPhone."
 
     @ViewBuilder private var pickStep: some View {
         if DataScannerViewController.isSupported {
@@ -1135,7 +1140,7 @@ struct KoreCloudJoinSheet: View {
                 if let error {
                     Text(error).foregroundStyle(Color(token: Tokens.destructive)).accessibilityIdentifier("join-error")
                 }
-                Text("Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. Private notes never leave this iPhone.")
+                Text(Self.differs)
             }
             .font(.kore(.secondary))
         }
@@ -1155,12 +1160,12 @@ struct KoreCloudJoinSheet: View {
         }
     }
 
-    private var replaceStep: some View {
+    private var askStep: some View {
         Section {
             wideButton("Connect") {
-                guard let link = start.link else { return }
+                guard let link = pending else { return }
                 step = .pick
-                Task { await connect(link) }
+                Task { await connect(link, sure: true) }
             }
             .accessibilityIdentifier("join-replace")
         }
@@ -1208,9 +1213,19 @@ struct KoreCloudJoinSheet: View {
         UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString ?? ""
     }
 
-    private func connect(_ link: String) async {
+    /// Connects with a link, however it came. One for the Kore Cloud this
+    /// vault already syncs with changes nothing, and one that takes something
+    /// over waits for a yes.
+    private func connect(_ link: String, sure: Bool = false) async {
         guard step == .pick else { return }
         error = nil
+        if !sure, let url = CloudClient.parsePairingLink(link)?.url {
+            switch cloud.invite(to: url) {
+            case .first: break
+            case .known: (pending, step) = (link, .joined); return
+            case let found: (pending, step) = (link, .ask(found)); return
+            }
+        }
         step = .connecting
         do {
             try await session.connectCloud(link: link)

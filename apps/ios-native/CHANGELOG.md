@@ -17,7 +17,7 @@ words for the person using the app: what they can now do, what works better.
 - With GitHub, Sync says which step is running and since when.
 
 ### Fixed
-- Opening a pairing link for the Kore Cloud this iPhone already uses says there is nothing to do. A link for another one asks first, then moves the iPhone over to it.
+- Opening a pairing link for the Kore Cloud this iPhone already uses says there is nothing to do. A link for another one, or opened from another vault, asks first, then moves the iPhone over to it.
 - Icons beside text that wraps sit on its first line: error messages, conflict notices, tasks, cards and canvases.
 - Emoji are no longer offered as icons for notes and types. Icons you already have stay as they are, and Remove icon takes one off. Types still have Kore's own symbols.
 

@@ -144,11 +144,14 @@ struct VersionHistoryView: View {
     private var bar: some View {
         HStack(spacing: MacTokens.space2) {
             if let item = pickedItem {
-                (Text(item.moment).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
-                 + Text("  \(item.who) · \(item.origin == .cloud ? "from Kore Cloud" : "from Git")").foregroundStyle(MacTokens.textMuted))
-                    .font(MacTokens.font(MacTokens.textSm))
-                    .lineLimit(1)
-                    .layoutPriority(-1)
+                // Two lines, so a split pane's narrow bar keeps the moment whole.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.moment).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    Text("\(item.who) · \(item.origin == .cloud ? "from Kore Cloud" : "from Git")")
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
+                .lineLimit(1)
+                .layoutPriority(-1)
             }
             Spacer(minLength: MacTokens.space2)
             BarButton(title: "Back to current", primary: false) { close() }

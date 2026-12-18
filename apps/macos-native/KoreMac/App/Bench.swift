@@ -21,6 +21,7 @@ struct Bench {
     static func runIfAsked(_ session: MacSession) async {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-KoreBench"), i + 1 < args.count else { return }
+        setvbuf(stdout, nil, _IOLBF, 0)
         let out = URL(fileURLWithPath: args[i + 1])
         // No App Nap and no timer coalescing: they would stretch every wait.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Kore bench")
@@ -68,6 +69,10 @@ struct Bench {
 
     // MARK: Scenarios (perf-gate.mjs, in its order)
 
+    private var collectionKey: String? {
+        ["project", "type/project"].first { store.type($0) != nil }
+    }
+
     private mutating func run() async {
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
@@ -106,6 +111,18 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        if let collectionKey {
+            session.split(.right, route: .type(collectionKey))
+            await settle()
+            if session.tabs[session.active].isSplit {
+                let panes = Self.all(PaneBox.self, in: window.contentView)
+                if let left = panes.first(where: { $0.pane != session.tabs[session.active].focus }),
+                   let scroll = Self.all(NSTableView.self, in: left).first?.enclosingScrollView {
+                    await scrollPasses(scroll, metric: "splitListScrollFrame", step: 400, turn: true)
+                }
+                session.closePane(session.tabs[session.active].focus)
+            }
+        }
         await settingsScroll()
         await actions()
         // After the numbers (a sample pauses the app): where the main
@@ -327,7 +344,7 @@ struct Bench {
         let session = session
         session.go(.today); await settle()
         let accent = UserDefaults.standard.string(forKey: MacAppearance.accentKey)
-        let steps: [(String, () -> Void)] = [
+        var steps: [(String, () -> Void)] = [
             ("sidebarClose", { session.showsSidebar = false }),
             ("sidebarOpen", { session.showsSidebar = true }),
             ("monthOpen", { session.showsMonth = true }),
@@ -350,20 +367,41 @@ struct Bench {
             }),
             ("settingsClose", { session.showsSettings = false }),
         ]
-        for _ in 0..<9 {
+        let inspector = session.showsInspector
+        steps += [
+            ("", { session.showsInspector = false }),
+            ("railOpen", { session.showsInspector = true }),
+            ("railClose", { session.showsInspector = false }),
+            ("splitRight", { session.split(.right) }),
+        ]
+        if let collectionKey {
+            steps.append(("collection", {
+                Perf.shared.begin("collectionMetadata")
+                session.go(.type(collectionKey))
+            }))
+        }
+        steps.append(("", { session.showsInspector = inspector }))
+        let rounds = UserDefaults.standard.integer(forKey: "KoreBenchRounds")
+        for _ in 0..<(rounds > 0 ? rounds : 9) {
             record("runner.reference", reference())
             // Its pages freed and the window quiet before the round is timed.
             await settle()
             for (name, step) in steps {
                 guard !name.isEmpty else { step(); await settle(); continue }
                 let missed = FrameMeter.shared.dropped
-                let (ms, turn) = await measured(step)
+                let panel = name.hasPrefix("sidebar") || name.hasPrefix("rail")
+                let (ms, turn, settled) = await measured(step, panel: panel)
+                if let settled { record("settled." + name, settled) }
+                if name == "collection", Perf.shared.elapsed("collectionMetadata") == nil,
+                   let read = Perf.shared.samples.last(where: { $0.name == "collectionMetadata" }) {
+                    record("collectionMetadata", read.ms)
+                }
                 record("action." + name, ms)
                 record("turn." + name, turn)
                 // Frames the display link saw missed (a VM's display, so a guide only).
                 record("drop." + name, Double(FrameMeter.shared.dropped - missed))
             }
-            session.closeActiveTab()
+            session.close(session.tabs[session.active].id)
         }
         if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }
         MacAppearance.accentChanged()
@@ -407,7 +445,7 @@ struct Bench {
 
     /// `action` to its drawn frame, then the longest run-loop turn of the
     /// main thread over the next 700 ms (a spring settles in 400).
-    private func measured(_ action: () -> Void) async -> (Double, Double) {
+    private func measured(_ action: () -> Void, panel: Bool) async -> (Double, Double, Double?) {
         final class Turns { var start = 0.0; var worst = 0.0 }
         let turns = Turns()
         // Last of the before-waiting observers, so Core Animation's commit
@@ -423,11 +461,22 @@ struct Bench {
         action()
         await nextFrame()
         let ms = (CACurrentMediaTime() - t0) * 1000
-        try? await Task.sleep(for: .milliseconds(700))
+        // Observe the actual end of the card animation, independently of
+        // the first frame. Keep the same 700 ms observation window.
+        let deadline = CACurrentMediaTime() + 0.7
+        var settled: Double?
+        if panel, let layer = MacSession.find(PaneArea.self, in: window.contentView)?.layer {
+            while layer.animationKeys()?.contains(where: { $0.hasPrefix("kore.column.") }) == true,
+                  CACurrentMediaTime() < deadline {
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            settled = (CACurrentMediaTime() - t0) * 1000
+        }
+        try? await Task.sleep(for: .seconds(max(0, deadline - CACurrentMediaTime())))
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), wake, .commonModes)
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), sleep, .commonModes)
         try? await Task.sleep(for: .milliseconds(300))
-        return (ms, turns.worst * 1000)
+        return (ms, turns.worst * 1000, settled)
     }
 
     private mutating func scrollPasses(_ scroll: NSScrollView, metric: String, step: CGFloat, turn: Bool) async {

@@ -98,9 +98,18 @@ private struct TabPill: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
+    private var title: String {
+        tab.tree.leaves.compactMap { tab.pane($0) }.map { session.title(of: $0.route) }.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            Text(session.title(of: tab.route))
+            // A split is one tab: its mark, then every pane's page in reading order.
+            if tab.isSplit {
+                KoreIcon(name: "SplitRight", size: 12)
+                    .foregroundStyle(active ? MacTokens.accent : MacTokens.textMuted)
+            }
+            Text(title)
                 .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
@@ -119,7 +128,7 @@ private struct TabPill: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
-        .frame(width: 128, height: 28)
+        .frame(width: tab.isSplit ? 200 : 128, height: 28)
         .background {
             let shape = RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             if MacGlass.on {

@@ -1,0 +1,110 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/iphone/header.elyx" as headers
+import "components/icon-button.elyx" as buttons
+import "components/search-pill.elyx" as search
+import "components/pill.elyx" as pills
+import "components/card.elyx" as cards
+import "components/row.elyx" as rows
+import "components/section-label.elyx" as labels
+import "components/task-row.elyx" as tasks
+import "icons/PanelLeft.svg" as panelIcon
+import "icons/Close.svg" as closeIcon
+import "icons/Calendar.svg" as calendarIcon
+import "icons/Sun.svg" as sunIcon
+import "icons/Flag.svg" as flagIcon
+import "icons/Plus.svg" as plusIcon
+import "icons/ArrowUp.svg" as arrowUpIcon
+import "icons/Microphone.svg" as micIcon
+import "brand/mark.elyx" as brand
+import "screens/iphone/today/chat-light.jpg" as todayLight
+import "screens/iphone/today/chat-dark.jpg" as todayDark
+
+// Chat (sheet). Today: the app on 2026-12-14. Target: the Kore mark as a
+// transparent glyph (no tile), the greeting in the title role, suggestions as
+// rows in a card, the composer as one floating card on the 16 margin with
+// the scope and the on-device chips, the mic and send.
+file {}
+
+todayShot = frame {
+  left: 0px, top: 0px, width: 393px, height: 852px,
+  doc: "Today: Kore Native 0.3.21, light.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+todayShotDark = frame {
+  left: 0px, top: 900px, width: 393px, height: 852px,
+  doc: "Today: dark.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(appearance=light)
+target = frame : screens.iphoneScreen {
+  left: 460px,
+  top: 0px,
+  doc: "Target: design system applied.",
+  body {
+    layout.stack.align-items: .center,
+    overrides: [insert(top), insert(spacer1, after = top), insert(mark, after = spacer1), insert(greet, after = mark), insert(sub, after = greet), insert(spacer2, after = sub), insert(provider, after = spacer2), insert(sugLabel, after = provider), insert(sugs, after = sugLabel)],
+
+    top = frame {
+      width: 100%, layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [history, close],
+      history = frame : buttons.glassButton {glyph {contents: panelIcon}},
+      close = frame : buttons.glassButton {glyph {contents: closeIcon}}
+    },
+    spacer1 = frame {width: 10px, height: 40px},
+    mark = frame {width: 48px, height: 48px, fill: {image: {ref: brand.mark.kore, sizing: .fit}}},
+    greet = text {contents: "Good morning, Mario", font-size: t.size.title, font-style: t.weight.title, fill: c.colors.text},
+    sub = text {contents: "Ask your notes. Answers stay on this iPhone.", font-size: t.size.secondary, fill: c.colors.text-secondary},
+    spacer2 = frame {width: 10px, height: 64px},
+    provider = frame : cards.card {width: 100%, fill: c.colors.surface-hover, overrides: [insert(p1)], p1 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: plusIcon}}, labels {title {contents: "Add an AI provider"}}}},
+    sugLabel = frame : labels.sectionLabel {width: 100%, padding-left: 16px, label {contents: "Suggestions"}, count {display: .none}},
+    sugs = frame : cards.card {
+      width: 100%,
+      fill: c.colors.surface-hover,
+      overrides: [insert(q1), insert(q2, after = q1), insert(q3, after = q2)],
+      q1 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: calendarIcon}}, labels {title {contents: "Summarize my week"}}, trailing {display: .hidden}},
+      q2 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: sunIcon}}, labels {title {contents: "What should I focus on today?"}}, trailing {display: .hidden}},
+      q3 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: flagIcon}}, labels {title {contents: "Which follow-ups am I missing?"}}, trailing {display: .hidden}}
+    }
+  },
+  floating {
+    top: 712px, height: 106px,
+    overrides: [insert(composer)],
+    composer = frame {
+      width: 100%, height: 106px,
+      layout: {stack: {direction: .column, justify-content: .space-between}},
+      padding: 12px,
+      fill: c.colors.surface,
+      border: {color: opacity(c.colors.text, 8%), width: 0.5px},
+      shadow: {drop-shadow: {color: opacity(c.colors.text, 10%), offset: point(0px, 6px), blur-radius: 24px, spread: 0px, style: .smooth}},
+      corner-radius: 28px,
+      children: [ask, composerBar],
+      ask = text {contents: "Ask anything", font-size: t.size.body, fill: c.colors.text-muted, padding-left: 4px},
+      composerBar = frame {
+        width: 100%, layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+        children: [add, scope, onDevice, fill, mic, send],
+        add = frame : buttons.contentButton {glyph {contents: plusIcon}},
+        scope = frame : pills.chip {pillLabel {contents: "All notes"}},
+        onDevice = frame : pills.chip {pillLabel {contents: "On device"}},
+        mic = frame : buttons.contentButton {fill: .nil, glyph {contents: micIcon}},
+        fill = frame {width: 100%, height: 1px},
+        send = frame : buttons.primaryPlus {width: 36px, height: 36px, glyph {contents: arrowUpIcon}}
+      }
+    }
+  }
+}
+
+@with-context(appearance=dark)
+targetDark = frame : target {
+  left: 460px,
+  top: 900px,
+  doc: "Target, dark."
+}

@@ -1,0 +1,154 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/icon-button.elyx" as buttons
+import "components/task-row.elyx" as tasks
+import "icons/ChevronDown.svg" as chevronDown
+import "icons/Settings.svg" as settingsIcon
+import "components/pill.elyx" as pills
+import "screens/iphone/today/daily-light.jpg" as todayLight
+import "screens/iphone/today/daily-dark.jpg" as todayDark
+
+// Daily (tab root). Today: the app on 2026-12-14. Target: the page control
+// (month) centred between Settings and the week pill, the week strip, the
+// date title, note text at body 17 on the 16 margin, the tab bar.
+file {}
+
+todayShot = frame {
+  left: 0px, top: 0px, width: 393px, height: 852px,
+  doc: "Today: Kore Native 0.3.21, light.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(appearance=dark)
+todayShotDark = frame {
+  left: 0px, top: 900px, width: 393px, height: 852px,
+  doc: "Today: dark.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(appearance=light)
+target = frame : screens.iphoneScreen {
+  left: 460px,
+  top: 0px,
+  doc: "Target: design system applied.",
+  body {
+    overrides: [insert(pageBar), insert(week, after = pageBar), insert(dateTitle, after = week), insert(morning, after = dateTitle), insert(prose, after = morning), insert(taskList, after = prose), insert(notesHeading, after = taskList), insert(prose2, after = notesHeading)],
+
+    pageBar = frame {
+      width: 100%, height: l.layout.hit,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [settings, month, spacerRight],
+      settings = frame : buttons.glassButton {glyph {contents: settingsIcon}},
+      spacerRight = frame : pills.chip {pillLabel {contents: "W51", fill: c.colors.text-secondary}},
+      month = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+        children: [monthLabel, monthChevron],
+        monthLabel = text {contents: "December 2026", font-size: t.size.headline, font-style: t.weight.headline, fill: c.colors.text},
+        monthChevron = asset {contents: chevronDown, width: 16px, height: 16px, fill: c.colors.text-secondary}
+      }
+    },
+    week = frame {
+      width: 100%,
+      layout: {grid: {columns: [1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr], row-gap: 4px, justify-items: .center}},
+      children: [d1, d2, d3, d4, d5, d6, d7, n1, n2, n3, n4, n5, n6, n7],
+      d1 = text {contents: "M", font-size: t.size.meta, fill: c.colors.text-muted},
+      d2 = text {contents: "T", font-size: t.size.meta, fill: c.colors.text-muted},
+      d3 = text {contents: "W", font-size: t.size.meta, fill: c.colors.text-muted},
+      d4 = text {contents: "T", font-size: t.size.meta, fill: c.colors.text-muted},
+      d5 = text {contents: "F", font-size: t.size.meta, fill: c.colors.text-muted},
+      d6 = text {contents: "S", font-size: t.size.meta, fill: c.colors.text-muted},
+      d7 = text {contents: "S", font-size: t.size.meta, fill: c.colors.text-muted},
+      n1 = frame {
+        width: 36px, height: 36px, corner-radius: r.radius.full, fill: c.colors.accent-fill,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n1Label,
+        n1Label = text {contents: "14", font-size: t.size.control, font-style: "SemiBold", fill: c.colors.text-on-brand}
+      },
+      n2 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n2Label,
+        n2Label = text {contents: "15", font-size: t.size.control, fill: c.colors.text}
+      },
+      n3 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n3Label,
+        n3Label = text {contents: "16", font-size: t.size.control, fill: c.colors.text}
+      },
+      n4 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n4Label,
+        n4Label = text {contents: "17", font-size: t.size.control, fill: c.colors.text}
+      },
+      n5 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n5Label,
+        n5Label = text {contents: "18", font-size: t.size.control, fill: c.colors.text}
+      },
+      n6 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n6Label,
+        n6Label = text {contents: "19", font-size: t.size.control, fill: c.colors.text-secondary}
+      },
+      n7 = frame {
+        width: 36px, height: 36px, layout: {stack: {justify-content: .center, align-items: .center}},
+        children: n7Label,
+        n7Label = text {contents: "20", font-size: t.size.control, fill: c.colors.text-secondary}
+      }
+    },
+    dateTitle = text {contents: "Monday, December 14", font-size: t.size.title, font-style: t.weight.title, fill: c.colors.accent},
+    morning = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [morningLabel, morningFold],
+      morningLabel = text {contents: "Morning", font-size: t.size.body, font-style: "SemiBold", fill: c.colors.text},
+      morningFold = asset {contents: chevronDown, width: 14px, height: 14px, fill: c.colors.text-muted}
+    },
+    prose = text {
+      width: 100%,
+      contents: "Coffee with Ada Lovelace about Project Atlas.",
+      font-size: t.size.body, fill: c.colors.text,
+      subrange: [{range: [12, 24], fill: c.colors.accent}, {range: [31, 44], fill: c.colors.accent}]
+    },
+    taskList = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [task1, task2, task3],
+      task1 = frame : tasks.taskLine {width: 100%},
+      task2 = frame : tasks.taskLine {width: 100%, taskText {contents: "Book the dentist"}},
+      task3 = frame : tasks.taskLineDone {width: 100%}
+    },
+    notesHeading = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [notesLabel, notesFold],
+      notesLabel = text {contents: "Notes", font-size: t.size.body, font-style: "SemiBold", fill: c.colors.text},
+      notesFold = asset {contents: chevronDown, width: 14px, height: 14px, fill: c.colors.text-muted}
+    },
+    prose2 = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [prose2Text, tag],
+      prose2Text = text {contents: "The launch moved to Friday.", font-size: t.size.body, fill: c.colors.text},
+      tag = frame {
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        padding: [2px, 6px], corner-radius: r.radius.sm, fill: c.colors.accent-soft,
+        children: tagLabel,
+        tagLabel = text {contents: "#atlas", font-size: t.size.body, fill: c.colors.accent-soft-text}
+      }
+    }
+  },
+  floating {
+    overrides: [insert(tabs)],
+    tabs = frame : tabbar.tabBar {width: 100%}
+  }
+}
+
+@with-context(appearance=dark)
+targetDark = frame : target {
+  left: 460px,
+  top: 900px,
+  doc: "Target, dark."
+}

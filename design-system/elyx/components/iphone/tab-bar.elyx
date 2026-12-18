@@ -4,11 +4,11 @@ import "tokens/radius.elyx" as r
 import "components/icon-button.elyx" as buttons
 import "icons/NoteEdit.svg" as todayIcon
 import "icons/Notes.svg" as notesIcon
-import "icons/Checklist.svg" as tasksIcon
+import "icons/CheckCircle.svg" as tasksIcon
 import "icons/Chat.svg" as chatIcon
 
-// iPhone tab bar: a glass capsule of three tabs, chat as its own glass
-// circle, and the solid + (the one primary). The active tab is a pill one
+// iPhone tab bar: a glass capsule of three tabs, and a second capsule with
+// chat and the solid + (the one primary). The active tab is a pill one
 // step down the surface ramp (concentric: bar 30 / inset 4 / pill 26).
 export tabBar = frame {
   left: 0px,
@@ -54,9 +54,21 @@ export tabBar = frame {
     }
   },
   trailing = frame {
-    layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+    height: 60px,
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 0px}},
+    padding: 4px,
+    fill: opacity(c.colors.surface, 72%),
+    border: {color: opacity(c.colors.text, 8%), width: 0.5px},
+    shadow: {drop-shadow: {color: opacity(c.colors.text, 8%), offset: point(0px, 4px), blur-radius: 16px, spread: 0px, style: .smooth}},
+    filter: {type: .glass, depth: 0.25, refraction: 0.4, light-intensity: 0.5},
+    corner-radius: r.radius.full,
     children: [chat, plus],
-    chat = frame : buttons.glassButton {width: 60px, height: 60px, glyph {contents: chatIcon, width: 24px, height: 24px}},
-    plus = frame : buttons.primaryPlus {width: 60px, height: 60px}
+    chat = frame {
+      width: 52px, height: 52px,
+      layout: {stack: {justify-content: .center, align-items: .center}},
+      children: chatGlyph,
+      chatGlyph = asset {contents: chatIcon, width: 24px, height: 24px, fill: c.colors.text-secondary}
+    },
+    plus = frame : buttons.primaryPlus {width: 52px, height: 52px}
   }
 }

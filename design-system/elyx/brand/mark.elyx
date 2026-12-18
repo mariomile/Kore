@@ -1,0 +1,11 @@
+import "brand/mark.dark.elyx" as dark
+import "brand/kore-mark-black.png" as markBlack
+
+// The Kore mark as an image token: ink in light, white in dark (like the
+// desktop boot screen's inverted mark). Never on a tile.
+file {}
+
+@variants(dark.darkMark)
+export mark = tokens {
+  kore: markBlack
+}

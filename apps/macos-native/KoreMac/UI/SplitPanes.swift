@@ -158,9 +158,15 @@ final class PaneArea: PageCard {
     func zone(at point: NSPoint) -> (target: UUID, zone: PaneZone)? {
         func nearest(_ frame: NSRect, within band: (NSRect) -> CGSize) -> PaneTree.Side? {
             let reach = band(frame)
-            return [(PaneTree.Side.left, point.x - frame.minX, reach.width), (.right, frame.maxX - point.x, reach.width),
-                    (.top, point.y - frame.minY, reach.height), (.bottom, frame.maxY - point.y, reach.height)]
-                .filter { $0.1 >= 0 && $0.1 < $0.2 }.min { $0.1 < $1.1 }?.0
+            let edges: [(side: PaneTree.Side, distance: CGFloat, reach: CGFloat)] = [
+                (.left, point.x - frame.minX, reach.width), (.right, frame.maxX - point.x, reach.width),
+                (.top, point.y - frame.minY, reach.height), (.bottom, frame.maxY - point.y, reach.height),
+            ]
+            var best: (side: PaneTree.Side, distance: CGFloat)?
+            for edge in edges where edge.distance >= 0 && edge.distance < edge.reach {
+                if best == nil || edge.distance < best!.distance { best = (edge.side, edge.distance) }
+            }
+            return best?.side
         }
         guard bounds.contains(point) else { return nil }
         if let tree, let side = nearest(bounds, within: { _ in CGSize(width: Self.rim, height: Self.rim) }) {

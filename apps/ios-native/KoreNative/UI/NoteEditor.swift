@@ -26,6 +26,7 @@ struct NoteEditorScreen: View {
     /// An earlier version over the page (Kore Cloud's Versions).
     @State private var versionPreview: VersionPreview?
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -198,6 +199,7 @@ struct NoteEditorScreen: View {
                         NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
                     } label: { Label("Type, tags and look", image: "Sliders") }
                     NoteChromeMenuItems.Lock(model: chrome)
+                    NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -2456,7 +2458,8 @@ struct NoteEditor: UIViewRepresentable {
         /// Replaces the text with what `change` makes of it (nil keeps it), the
         /// caret where it was, and saves like typing.
         func transformText(_ change: (String) -> String?) {
-            guard let view = textView, let next = change(view.textStorage.string), next != view.textStorage.string else { return }
+            // A file renamed, moved or deleted takes no more text from here.
+            guard !retired, let view = textView, let next = change(view.textStorage.string), next != view.textStorage.string else { return }
             let caret = view.selectedRange.location
             let grown = (next as NSString).length - view.textStorage.length
             styler.needsFullRestyle = true

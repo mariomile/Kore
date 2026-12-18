@@ -777,6 +777,13 @@ final class NoteTextView: UITextView {
             rect.origin.y = rect.maxY - height
             rect.size.height = height
         }
+        // TextKit stands a caret halfway through the kern of the character
+        // before it. A collapsed marker's kern is minus its width, which put
+        // the caret on the first letter: it belongs where that letter starts.
+        if offset > 0, offset <= textStorage.length,
+           let kern = textStorage.attribute(.kern, at: offset - 1, effectiveRange: nil) as? CGFloat, kern < -1 {
+            rect.origin.x += kern / 2
+        }
         return rect
     }
 

@@ -18,6 +18,7 @@ words for the person using the app: what they can now do, what works better.
 - With a keyboard: ⌘⇧K starts a link to a note, ⌘⇧Return makes a circle task.
 
 ### Fixed
+- The caret at the start of a bullet or a task stands before the first letter. It used to cut through it.
 - An X post shared to Today is saved as its whole card, as in Kore's main app: who wrote it, all its words and its photos, under Links. It is also saved when X sends the link with words around it.
 - An X card shows the post as Kore's main app does: the date, the post it replies to or quotes, all its words with their line breaks, and up to four photos.
 - Several lines pasted into a list item stay in that item.

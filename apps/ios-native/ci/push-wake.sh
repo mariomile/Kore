@@ -61,14 +61,15 @@ echo "first sync: feed at $(cursor)"
 
 # A simulator may get no APNs token from iOS: then Kore Cloud gets a
 # stand-in for this phone (the stub ignores tokens), and the run says so.
-sleep 3
-if grep -q "no APNs token" "$out/app.log"; then
-  echo "note: iOS gave the simulator no APNs token; registering a stand-in"
+appToken=no
+for i in $(seq 1 15); do
+  if grep -q "push token given to Kore Cloud" "$out/app.log"; then appToken=yes; break; fi
+  sleep 1
+done
+if [ $appToken = no ]; then
+  echo "note: the app gave Kore Cloud no APNs token of its own (simulator); registering a stand-in"
   curl -sf -X POST "$worker/devices/push-token" -H "authorization: Bearer $phoneKey" -H 'content-type: application/json' \
     -d "{\"token\":\"$(python3 -c 'print("ab" * 32)')\",\"env\":\"sandbox\",\"topic\":\"$bundle\"}" > /dev/null
-  appToken=no
-else
-  appToken=yes
 fi
 
 # To the background: Settings in front. Long enough for the flush iOS

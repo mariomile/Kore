@@ -42,6 +42,9 @@ struct CollectionPage: View {
         // The page never widens the window's columns: wide views scroll inside it.
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
+        // The grid's cards sit one step above a sunken ground, the header on
+        // it too, so the page reads as one surface (Tauri's grid, as All notes).
+        .background(viewState?.current.view == .grid ? MacTokens.surfaceApp : .clear)
         .onAppear {
             guard base == nil, state == nil else { return }
             let vault = store.vault, type = type
@@ -575,6 +578,9 @@ struct CollectionCell: View {
 struct OptionBadge: View {
     let option: String
     var colors: [String: String] = [:]
+    /// Truncates to the width it is offered (a card's chip) instead of
+    /// keeping its whole text.
+    var fits = false
 
     var body: some View {
         let color = OptionColor.of(option, colors: colors)
@@ -585,7 +591,7 @@ struct OptionBadge: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.optionWash(color)))
-            .fixedSize()
+            .fixedSize(horizontal: !fits, vertical: true)
     }
 }
 
@@ -901,6 +907,8 @@ private struct CollectionCard: View {
                 .lineLimit(2)
             ForEach(shown.prefix(3), id: \.key) { property in
                 CollectionCell(value: row.values[property.key], property: property)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
             }
         }
         .padding(.horizontal, 10)
@@ -917,18 +925,87 @@ private struct CollectionCard: View {
 
 // MARK: Grid
 
-/// Cards with the fields under the title (the Grid layout).
+/// The Grid layout (all-notes-grid.tsx with a type): the note cards of
+/// All notes, dealt into columns on the sunken ground, each with up to four
+/// property chips under its title that wrap inside the card.
 private struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
-                ForEach(rows) { CollectionCard(row: $0, properties: properties) }
+            CardColumns(items: rows) { row in
+                NoteCard(note: row.note) { CardPropertyChips(row: row, properties: properties) }
             }
-            .padding(.horizontal, NotesTable.inset)
-            .padding(.vertical, MacTokens.space2)
+            .padding(.leading, NotesTable.inset)
+            .padding(.trailing, MacTokens.space6)
+            .padding(.top, MacTokens.space2)
+            .padding(.bottom, MacTokens.space10)
+        }
+    }
+}
+
+/// A typed note's values on its card (card-property-chips.tsx): schema
+/// order, empty values skipped, at most four fields; a select's options in
+/// their badge hue, a checked checkbox as its field's name, the rest as a
+/// neutral chip.
+struct CardPropertyChips: View {
+    static let maxFields = 4
+    let row: TypeRow
+    let properties: [SchemaProperty]
+
+    private struct Chip: Identifiable {
+        let id: String
+        let text: String
+        let colors: [String: String]?
+    }
+
+    static func shown(_ row: TypeRow, _ properties: [SchemaProperty]) -> [(SchemaProperty, [String])] {
+        var out: [(SchemaProperty, [String])] = []
+        for property in properties where out.count < maxFields {
+            let value = row.values[property.key]
+            if property.type == "checkbox" {
+                let on: Bool = { if case let .bool(b) = value { return b }; return value?.text.lowercased() == "true" }()
+                if on { out.append((property, [property.name])) }
+                continue
+            }
+            let items: [String]
+            switch property.type {
+            case "select", "status", "multiselect": items = value?.items.filter { !$0.isEmpty } ?? []
+            case "relation", "relations", "reverse", "person": items = (value?.items ?? []).filter { !$0.isEmpty }.map(TypeLens.linkLabel)
+            default:
+                let text = CollectionCell.text(value, property.type)
+                items = text.isEmpty ? [] : [text]
+            }
+            if !items.isEmpty { out.append((property, items)) }
+        }
+        return out
+    }
+
+    var body: some View {
+        let chips = Self.shown(row, properties).flatMap { property, items in
+            items.enumerated().map { i, item in
+                Chip(id: "\(property.key)#\(i)", text: item,
+                     colors: ["select", "status", "multiselect"].contains(property.type) ? property.colors : nil)
+            }
+        }
+        if !chips.isEmpty {
+            ChipFlow(spacing: 6) {
+                ForEach(chips) { chip in
+                    if let colors = chip.colors {
+                        OptionBadge(option: chip.text, colors: colors, fits: true)
+                    } else {
+                        Text(chip.text)
+                            .font(MacTokens.secondary)
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.surfaceHover))
+                    }
+                }
+            }
+            .padding(.top, 10)
         }
     }
 }

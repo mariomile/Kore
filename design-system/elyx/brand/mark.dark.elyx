@@ -1,0 +1,9 @@
+import "brand/mark.elyx" as base
+import "brand/kore-mark-white.png" as markWhite
+
+@context(appearance=dark)
+file {}
+
+export darkMark = tokens : base.mark {
+  kore: markWhite
+}

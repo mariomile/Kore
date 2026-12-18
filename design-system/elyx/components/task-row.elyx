@@ -7,7 +7,7 @@ import "icons/CheckCircle.svg" as doneIcon
 
 // Task row: the checkbox glyph in the 24 slot so the text lands on the same
 // column as row text; date as a chip; red only when overdue.
-@variants(taskDone, taskOverdue)
+@variants(taskDone, taskOverdue, taskLine)
 export taskRow = frame {
   left: 0px,
   top: 0px,
@@ -47,4 +47,24 @@ taskOverdue = frame : taskRow {
   doc: "Overdue: the date turns danger, nothing else.",
   taskText {contents: "Renew the passport"},
   due {fill: c.colors.danger-soft, dueLabel {contents: "Sat, Dec 12", fill: c.colors.danger}}
+}
+
+@variants(taskLineDone)
+taskLine = frame : taskRow {
+  top: 192px,
+  doc: "A task inside note text: body size, glyph 20, lines not rows.",
+  min-height: 32px,
+  padding-left: 0px,
+  padding-right: 0px,
+  layout.stack.item-gap: 8px,
+  box {width: l.layout.glyph, height: l.layout.glyph},
+  taskText {width: .auto, font-size: t.size.body},
+  due {display: .none}
+}
+
+taskLineDone = frame : taskLine {
+  top: 240px,
+  doc: "Done task inside note text.",
+  box {contents: doneIcon, fill: c.colors.accent},
+  taskText {contents: "Review the budget", fill: c.colors.text-muted}
 }

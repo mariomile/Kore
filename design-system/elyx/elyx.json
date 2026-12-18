@@ -7,7 +7,7 @@
       "fontWeight": 400
     }
   },
-  "assets": { "include": ["icons"] },
+  "assets": { "include": ["icons", "screens", "brand"] },
   "files": { "include": ["."] },
   "exports": {
     "./components/*": "./components/*",

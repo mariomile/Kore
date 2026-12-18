@@ -1,0 +1,93 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/iphone/header.elyx" as headers
+import "components/task-row.elyx" as tasks
+import "components/card.elyx" as cards
+import "components/row.elyx" as rows
+import "components/section-label.elyx" as labels
+import "icons/ChevronDown.svg" as chevronDown
+import "icons/Note.svg" as noteIcon
+import "icons/User.svg" as userIcon
+import "screens/iphone/today/note-light.jpg" as todayLight
+import "screens/iphone/today/note-dark.jpg" as todayDark
+
+// Note (document template). Today: the app on 2026-12-14. Target: glass back
+// and ••• with the muted path centred, the big title in content, prose at
+// body 17 on the 16 margin, date chips on tasks, backlinks as rows in a card
+// with the type glyph (labels align with row content).
+file {}
+
+todayShot = frame {
+  left: 0px, top: 0px, width: 393px, height: 852px,
+  doc: "Today: Kore Native 0.3.21, light.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+todayShotDark = frame {
+  left: 0px, top: 900px, width: 393px, height: 852px,
+  doc: "Today: dark.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(appearance=light)
+target = frame : screens.iphoneScreen {
+  left: 460px,
+  top: 0px,
+  doc: "Target: design system applied.",
+  body {
+    overrides: [insert(header), insert(noteTitle, after = header), insert(lead, after = noteTitle), insert(next, after = lead), insert(taskList, after = next), insert(owner, after = taskList), insert(backLabel, after = owner), insert(backCard, after = backLabel)],
+
+    header = frame : headers.documentHeader {width: 100%},
+    noteTitle = text {contents: "Project Atlas", font-size: t.size.title, font-style: t.weight.title, fill: c.colors.text},
+    lead = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px, wrap: .true, line-gap: 4px}},
+      children: [leadText, tag1, tag2],
+      leadText = text {contents: "A new onboarding for small teams.", font-size: t.size.body, fill: c.colors.text},
+      tag1 = frame {layout: {stack: {}}, padding: [2px, 6px], corner-radius: r.radius.sm, fill: c.colors.accent-soft, children: tag1Label, tag1Label = text {contents: "#project", font-size: t.size.body, fill: c.colors.accent-soft-text}},
+      tag2 = frame {layout: {stack: {}}, padding: [2px, 6px], corner-radius: r.radius.sm, fill: c.colors.accent-soft, children: tag2Label, tag2Label = text {contents: "#atlas", font-size: t.size.body, fill: c.colors.accent-soft-text}}
+    },
+    next = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [nextLabel, nextFold],
+      nextLabel = text {contents: "Next", font-size: t.size.body, font-style: "SemiBold", fill: c.colors.text},
+      nextFold = asset {contents: chevronDown, width: 14px, height: 14px, fill: c.colors.text-muted}
+    },
+    taskList = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [task1, task2],
+      task1 = frame : tasks.taskLine {width: 100%, taskText {contents: "Write the pricing page"}, due {display: .visible, dueLabel {contents: "Tue, Dec 15"}}},
+      task2 = frame : tasks.taskLine {width: 100%, taskText {contents: "Interview five customers"}, due {display: .visible}}
+    },
+    owner = text {
+      contents: "Owner: Ada Lovelace", font-size: t.size.body, fill: c.colors.text,
+      subrange: [{range: [7, 19], fill: c.colors.accent}]
+    },
+    backLabel = frame : labels.sectionLabel {width: 100%, padding-left: 16px, label {contents: "Incoming backlinks"}, count {contents: "2"}},
+    backCard = frame : cards.card {
+      width: 100%,
+      fill: c.colors.surface-hover,
+      overrides: [insert(b1), insert(b2, after = b1)],
+      b1 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: userIcon}}, labels {title {contents: "Ada Lovelace"}}},
+      b2 = frame : rows.row {width: 100%, glyphSlot {glyph {contents: noteIcon}}, labels {title {contents: "Monday, December 14"}}}
+    }
+  },
+  floating {
+    overrides: [insert(tabs)],
+    tabs = frame : tabbar.tabBar {width: 100%, tabs {todayTab {fill: .nil, todayGlyph {fill: c.colors.text-secondary}}, notesTab {fill: c.colors.surface-active, notesGlyph {fill: c.colors.text}}}}
+  }
+}
+
+@with-context(appearance=dark)
+targetDark = frame : target {
+  left: 460px,
+  top: 900px,
+  doc: "Target, dark."
+}

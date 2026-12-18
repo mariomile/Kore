@@ -1,0 +1,36 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+
+// An iPhone 17 screen (393 x 852): status bar, then a content column on the
+// 16 system margin. Pages put their content in `body` and the tab bar or a
+// keyboard bar in `floating`.
+export iphoneScreen = frame {
+  left: 0px,
+  top: 0px,
+  doc: "iPhone screen, 393 x 852.",
+  width: 393px,
+  height: 852px,
+  fill: c.colors.surface,
+  corner-radius: 48px,
+  overflow: .clip,
+  children: [statusBar, body, floating],
+
+  statusBar = frame {
+    left: 0px, top: 0px, width: 393px, height: 54px,
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    padding-left: 44px, padding-right: 36px, padding-top: 8px,
+    children: [clock, battery],
+    clock = text {contents: "9:41", font-size: 17, font-style: "SemiBold", fill: c.colors.text},
+    battery = frame {width: 27px, height: 13px, corner-radius: 4px, fill: c.colors.text}
+  },
+  body = frame {
+    left: 0px, top: 54px, width: 393px, height: 798px,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    padding-left: l.layout.margin, padding-right: l.layout.margin, padding-top: 8px
+  },
+  floating = frame {
+    left: 16px, top: 758px, width: 361px, height: 60px,
+    layout: {stack: {direction: .column}}
+  }
+}

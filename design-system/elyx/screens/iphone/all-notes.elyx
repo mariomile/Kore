@@ -1,0 +1,82 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/iphone/header.elyx" as headers
+import "components/icon-button.elyx" as buttons
+import "components/search-pill.elyx" as search
+import "components/segmented.elyx" as seg
+import "components/pill.elyx" as pills
+import "components/note-row.elyx" as notes
+import "icons/SortVertical.svg" as sortIcon
+import "icons/LayoutGrid.svg" as gridIcon
+import "screens/iphone/today/all-notes-light.jpg" as todayLight
+import "screens/iphone/today/all-notes-dark.jpg" as todayDark
+
+// All notes (collection template). Today: the app on 2026-12-14. Target:
+// glass back + left one-line title with its count, the search field, a plain
+// segmented (content, never glass), one controls row, free note rows on the
+// app background with the type as a neutral chip.
+file {}
+
+todayShot = frame {
+  left: 0px, top: 0px, width: 393px, height: 852px,
+  doc: "Today: Kore Native 0.3.21, light.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+todayShotDark = frame {
+  left: 0px, top: 900px, width: 393px, height: 852px,
+  doc: "Today: dark.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(appearance=light)
+target = frame : screens.iphoneScreen {
+  left: 460px,
+  top: 0px,
+  doc: "Target: design system applied.",
+  fill: c.colors.surface-app,
+  body {
+    overrides: [insert(header), insert(searchField, after = header), insert(segment, after = searchField), insert(controls, after = segment), insert(list, after = controls)],
+
+    header = frame : headers.collectionHeader {width: 100%, titleGroup {pageCount {contents: "9"}}},
+    searchField = frame : search.searchField {width: 100%, fill: c.colors.surface},
+    segment = frame : seg.segmented {width: 100%},
+    controls = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      children: [sort, view, gap, filter],
+      sort = frame : buttons.contentButton {glyph {contents: sortIcon}},
+      view = frame : buttons.contentButton {glyph {contents: gridIcon}},
+      gap = frame {width: 100%, height: 1px},
+      filter = frame : pills.pill {}
+    },
+    list = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [n1, n2, n3, n4, n5, n6],
+      n1 = frame : notes.noteRowPlain {width: 100%, noteText {noteTitle {contents: "Recipes"}, noteLine {preview {contents: "Pasta e ceci, risotto alla milanese"}}}},
+      n2 = frame : notes.noteRowPlain {width: 100%, noteText {noteTitle {contents: "Journal"}, noteLine {preview {contents: "Private thoughts stay on the phone."}}}},
+      n3 = frame : notes.noteRowPlain {width: 100%, noteText {noteTitle {contents: "Ideas for the weekend"}, noteLine {preview {contents: "Walk by the river"}}}},
+      n4 = frame : notes.noteRowPlain {width: 100%},
+      n5 = frame : notes.noteRow {width: 100%, noteText {noteTitle {contents: "Grace Hopper"}, noteLine {typeChip {pillLabel {contents: "Person"}}, preview {contents: "Rear admiral, COBOL"}}}},
+      n6 = frame : notes.noteRow {width: 100%, noteText {noteTitle {contents: "Ada Lovelace"}, noteLine {typeChip {pillLabel {contents: "Person"}}, preview {contents: "First programmer"}}}}
+    }
+  },
+  floating {
+    overrides: [insert(tabs)],
+    tabs = frame : tabbar.tabBar {width: 100%, tabs {todayTab {fill: .nil, todayGlyph {fill: c.colors.text-secondary}}, notesTab {fill: c.colors.surface-active, notesGlyph {fill: c.colors.text}}}}
+  }
+}
+
+@with-context(appearance=dark)
+targetDark = frame : target {
+  left: 460px,
+  top: 900px,
+  doc: "Target, dark."
+}

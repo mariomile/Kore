@@ -1,0 +1,86 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/iphone/tab-bar.elyx" as tabbar
+import "components/iphone/header.elyx" as headers
+import "components/icon-button.elyx" as buttons
+import "components/search-pill.elyx" as search
+import "components/pill.elyx" as pills
+import "components/card.elyx" as cards
+import "components/row.elyx" as rows
+import "components/section-label.elyx" as labels
+import "components/task-row.elyx" as tasks
+import "icons/Sliders.svg" as slidersIcon
+import "screens/iphone/today/tasks-light.jpg" as todayLight
+import "screens/iphone/today/tasks-dark.jpg" as todayDark
+
+// Tasks (tab root). Today: the app on 2026-12-14. Target: the search pill
+// with one round button, filter chips (the active one in accent-soft), the
+// groups as rows in cards with the glyph slot, red only on the overdue date.
+file {}
+
+todayShot = frame {
+  left: 0px, top: 0px, width: 393px, height: 852px,
+  doc: "Today: Kore Native 0.3.21, light.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+todayShotDark = frame {
+  left: 0px, top: 900px, width: 393px, height: 852px,
+  doc: "Today: dark.",
+  corner-radius: 48px, overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(appearance=light)
+target = frame : screens.iphoneScreen {
+  left: 460px,
+  top: 0px,
+  doc: "Target: design system applied.",
+  fill: c.colors.surface-app,
+  body {
+    overrides: [insert(top), insert(chips, after = top), insert(overdueLabel, after = chips), insert(overdue, after = overdueLabel), insert(todayLabel, after = overdue), insert(todayList, after = todayLabel)],
+
+    top = frame {
+      width: 100%, layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      children: [find, filters],
+      find = frame : search.searchPill {width: 100%, placeholder {contents: "Search tasks"}},
+      filters = frame : buttons.glassButton {glyph {contents: slidersIcon}}
+    },
+    chips = frame {
+      width: 100%, layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      children: [c1, c2, c3, c4],
+      c1 = frame : pills.chip {pillLabel {contents: "Inbox 2"}},
+      c2 = frame : pills.chipActive {pillLabel {contents: "Today 3"}},
+      c3 = frame : pills.chip {pillLabel {contents: "Upcoming 2"}},
+      c4 = frame : pills.chip {pillLabel {contents: "Projects"}}
+    },
+    overdueLabel = frame : labels.sectionLabel {width: 100%, padding-left: 16px, label {contents: "Overdue", fill: c.colors.danger}, count {contents: "1"}},
+    overdue = frame : cards.card {
+      width: 100%,
+      overrides: [insert(o1)],
+      o1 = frame : tasks.taskOverdue {width: 100%}
+    },
+    todayLabel = frame : labels.sectionLabelAction {width: 100%, padding-left: 16px, padding-right: 16px, label {contents: "Today"}, count {contents: "2"}, action {contents: "Add"}},
+    todayList = frame : cards.card {
+      width: 100%,
+      overrides: [insert(t1), insert(t2, after = t1)],
+      t1 = frame : tasks.taskRow {width: 100%, due {dueLabel {contents: "Dec 14"}}},
+      t2 = frame : tasks.taskRow {width: 100%, taskText {contents: "Book the dentist"}, due {dueLabel {contents: "Dec 14"}}}
+    }
+  },
+  floating {
+    overrides: [insert(tabs)],
+    tabs = frame : tabbar.tabBar {width: 100%, tabs {todayTab {fill: .nil, todayGlyph {fill: c.colors.text-secondary}}, tasksTab {fill: c.colors.surface-active, tasksGlyph {fill: c.colors.text}}}}
+  }
+}
+
+@with-context(appearance=dark)
+targetDark = frame : target {
+  left: 460px,
+  top: 900px,
+  doc: "Target, dark."
+}

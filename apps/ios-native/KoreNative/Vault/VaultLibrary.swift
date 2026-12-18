@@ -136,6 +136,9 @@ enum VaultLibrary {
         group.set(true, forKey: adopted)
     }
 
+    /// True while the vaults move: what Siri or a Shortcut writes waits.
+    @MainActor static var moving = false
+
     // MARK: New vaults
 
     /// A folder name safe to create: no separators, no leading dot, trimmed

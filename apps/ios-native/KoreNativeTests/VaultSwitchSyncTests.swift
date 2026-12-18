@@ -134,8 +134,9 @@ final class VaultSwitchSyncTests: XCTestCase {
         _ = try await CloudSyncEngine(cloud: cloud, vault: old, state: CloudSyncState(for: access, vault: old.root)).sync()
         let before = await cloud.pushed.count
 
-        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { try VaultMove.carryCloud(self.access, from: $0, to: $1) }
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents, carry: VaultMove.Records(cloud: access).carry)
         let moved = opens("Vaults/Kore")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CloudSyncState.folder(for: access, vault: old.root).path), "a folder put back there merges, never deletes")
         XCTAssertEqual(moved.root.path, shared.appendingPathComponent("Vaults/Kore").path)
         XCTAssertEqual(VaultMove.pending(base: shared, documents: documents), [])
         let state = CloudSyncState(for: access, vault: moved.root)
@@ -161,7 +162,7 @@ final class VaultSwitchSyncTests: XCTestCase {
         let day = Date(timeIntervalSince1970: 1_700_000_000)
         try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: old.url(for: "Notes/A.md").path)
         XCTAssertEqual(VaultMove.pending(base: shared, documents: documents), ["Vaults/Kore"])
-        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in }
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in [] }
         let backup = try XCTUnwrap(backups.first)
         for root in [opens("Vaults/Kore").root, documents.appendingPathComponent("\(VaultMove.backups)/\(backup)")] {
             XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: root.path).sorted(),
@@ -180,19 +181,38 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertThrowsError(try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
         XCTAssertEqual(opens("Vaults/Kore").root.path, old.root.path)
         XCTAssertEqual(backups, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.appendingPathComponent("Moving").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.appendingPathComponent("Vaults/Kore").path), "a failed move leaves no copy")
         try "two".write(to: old.url(for: "A.md"), atomically: true, encoding: .utf8)
-        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in }
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in [] }
         XCTAssertEqual(opens("Vaults/Kore").root.path, shared.appendingPathComponent("Vaults/Kore").path)
         XCTAssertEqual(try opens("Vaults/Kore").read("A.md"), "two")
         XCTAssertFalse(FileManager.default.fileExists(atPath: opens("Vaults/Kore").url(for: "Half.md").path))
         XCTAssertEqual(backups.count, 1)
     }
 
+    /// Siri's line waits for the move, then lands in the vault that opens.
+    @MainActor
+    func testAnIntentWaitsForTheMove() async throws {
+        VaultLibrary.moving = true
+        defer { VaultLibrary.moving = false }
+        var wrote = false
+        let intent = Task { @MainActor in
+            _ = try await Vault.resolveToWrite()
+            wrote = true
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(wrote)
+        VaultLibrary.moving = false
+        try await intent.value
+        XCTAssertTrue(wrote)
+    }
+
     /// An older copy a signed build left there is neither opened nor lost.
     func testAnOlderCopyStepsAside() throws {
         _ = try vault("Documents/Vault", notes: ["A.md": "now"])
         _ = try vault("Group/Vault", notes: ["A.md": "older", "Old.md": "old"])
-        try VaultMove.run("Vault", base: shared, documents: documents) { _, _ in }
+        try VaultMove.run("Vault", base: shared, documents: documents) { _, _ in [] }
         XCTAssertEqual(try opens("Vault").read("A.md"), "now")
         let aside = try FileManager.default.contentsOfDirectory(atPath: shared.appendingPathComponent("Replaced").path)
         XCTAssertEqual(aside.count, 1)

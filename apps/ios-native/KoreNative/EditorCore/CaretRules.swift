@@ -37,8 +37,26 @@ enum CaretRules {
         if line.isEmpty {
             let style = storage.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
             rect.origin.x = keyline + (style?.firstLineHeadIndent ?? 0)
+        } else if index == offset, let shown = firstShown(from: index, in: storage) {
+            // Before hidden syntax (a list marker at the line's start): the
+            // system places a caret by a glyph that is not there. It stands
+            // where the first letter after the syntax is drawn, as on the
+            // other side of it.
+            let glyph = layout.glyphIndexForCharacter(at: shown)
+            rect.origin.x = origin.x + layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minX
         }
         return rect
+    }
+
+    /// The first character at or after `index` that shows, when `index`
+    /// itself is hidden and something on its line shows after it.
+    private static func firstShown(from index: Int, in storage: NSTextStorage) -> Int? {
+        var run = NSRange()
+        guard storage.attribute(.koreHidden, at: index, longestEffectiveRange: &run, in: NSRange(location: 0, length: storage.length)) != nil else { return nil }
+        let end = NSMaxRange(run)
+        guard end < storage.length else { return nil }
+        let c = storage.mutableString.character(at: end)
+        return c == 10 || c == 13 || c == 0x2029 ? nil : end
     }
 
     /// `offset`, or the end of the hidden run it falls inside, on the side

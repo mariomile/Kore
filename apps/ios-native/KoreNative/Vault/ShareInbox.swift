@@ -232,3 +232,59 @@ enum NoteBlocks {
         return start.map { $0..<lines.count }
     }
 }
+
+/// The note list the sheet offers (`share-targets.json`, which the app
+/// publishes as it opens and goes to the background), kept current by the
+/// sheet itself: a note it just wrote leads the list and counts in its
+/// folders, so the next share finds it without the app opening in between.
+/// Plain JSON, the shape both the app's `ShareTargetList` and the sheet's
+/// `ShareTargets` read.
+enum ShareTargetsFile {
+    static let name = "share-targets.json"
+
+    static func note(_ paths: [String], in vault: Vault, now: Date = .now) {
+        guard !paths.isEmpty,
+              let file = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)?.appendingPathComponent(name) else { return }
+        let notes = paths.map { path in (path: path, title: title(of: path, in: vault)) }
+        guard let data = adding(notes, to: try? Data(contentsOf: file), now: now) else { return }
+        try? data.write(to: file, options: .atomic)
+    }
+
+    /// `list` with `notes` first, newest; a note it did not hold yet counts
+    /// in every folder above it. Nil for a list in a shape it cannot read.
+    static func adding(_ notes: [(path: String, title: String)], to list: Data?, now: Date) -> Data? {
+        var root: [String: Any] = ["version": 1, "notes": [], "folders": [], "newNoteFolder": ""]
+        if let list {
+            guard let read = (try? JSONSerialization.jsonObject(with: list)) as? [String: Any], read["version"] as? Int == 1 else { return nil }
+            root = read
+        }
+        var listed = root["notes"] as? [[String: Any]] ?? []
+        var folders = root["folders"] as? [[String: Any]] ?? []
+        let mtime = now.timeIntervalSince1970 * 1000
+        for note in notes.reversed() {
+            let known = listed.contains { $0["path"] as? String == note.path }
+            listed.removeAll { $0["path"] as? String == note.path }
+            listed.insert(["path": note.path, "title": note.title, "mtime": mtime], at: 0)
+            guard !known else { continue }
+            var folder = (note.path as NSString).deletingLastPathComponent
+            while !folder.isEmpty {
+                if let at = folders.firstIndex(where: { $0["path"] as? String == folder }) {
+                    folders[at]["count"] = (folders[at]["count"] as? Int ?? 0) + 1
+                } else {
+                    folders.append(["path": folder, "count": 1])
+                }
+                folder = (folder as NSString).deletingLastPathComponent
+            }
+        }
+        root["notes"] = listed
+        root["folders"] = folders
+        return try? JSONSerialization.data(withJSONObject: root)
+    }
+
+    /// The note's `# ` title, else its file name.
+    private static func title(of path: String, in vault: Vault) -> String {
+        let text = (try? vault.read(path)) ?? ""
+        let heading = text.components(separatedBy: "\n").first { $0.hasPrefix("# ") }.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+        return heading.flatMap { $0.isEmpty ? nil : $0 } ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+}

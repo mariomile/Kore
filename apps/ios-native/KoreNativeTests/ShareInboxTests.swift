@@ -150,4 +150,19 @@ final class ShareInboxTests: XCTestCase {
         XCTAssertEqual(inbox.drain(into: vault, pending: pending, now: .now + 600), [today])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inbox.folder.path), [])
     }
+
+    func testANoteTheSheetWroteLeadsTheListAndCountsInItsFolders() throws {
+        let list = try JSONSerialization.data(withJSONObject: [
+            "version": 1, "newNoteFolder": "notes",
+            "notes": [["path": "Inbox/old.md", "title": "Old", "mtime": 1.0]],
+            "folders": [["path": "Inbox", "count": 1]],
+        ] as [String: Any])
+        let data = try XCTUnwrap(ShareTargetsFile.adding([(path: "Input/Articles/new.md", title: "New"), (path: "Inbox/old.md", title: "Old")], to: list, now: Date(timeIntervalSince1970: 2)))
+        let read = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual((read["notes"] as? [[String: Any]])?.compactMap { $0["path"] as? String }, ["Input/Articles/new.md", "Inbox/old.md"])
+        let counts = Dictionary(uniqueKeysWithValues: (read["folders"] as? [[String: Any]] ?? []).map { ($0["path"] as! String, $0["count"] as! Int) })
+        XCTAssertEqual(counts, ["Inbox": 1, "Input": 1, "Input/Articles": 1])
+        XCTAssertEqual(read["newNoteFolder"] as? String, "notes")
+        XCTAssertNil(ShareTargetsFile.adding([], to: Data("{\"version\":2}".utf8), now: .now))
+    }
 }

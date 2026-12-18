@@ -57,7 +57,10 @@ enum CaptureInbox {
         // Goes on after the sheet closes; what iOS cuts short the app writes.
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Saving to the vault") { expired in
             guard !expired else { return }
-            for path in inbox.drain(into: .resolve()) { VaultChangeSignal.post(path) }
+            let vault = Vault.resolve()
+            let changed = inbox.drain(into: vault)
+            for path in changed { VaultChangeSignal.post(path) }
+            ShareTargetsFile.note(changed, in: vault)
             WidgetCenter.shared.reloadAllTimelines()
         }
     }

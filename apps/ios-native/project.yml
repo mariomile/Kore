@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.27'
-    CURRENT_PROJECT_VERSION: '202612181800'
+    MARKETING_VERSION: '0.3.28'
+    CURRENT_PROJECT_VERSION: '202612181907'
 targets:
   KoreNative:
     type: application
@@ -129,6 +129,8 @@ targets:
             ArticleText.swift,
             SourceNote.swift,
             SharedItems.swift,
+            ShareInbox.swift,
+            ShareTargetList.swift,
             PostSnapshot.swift,
             ShareLook.swift,
             FolderTree.swift,
@@ -169,13 +171,18 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
-  # The share sheet's "Kore Native": a link, text or photos into today's
-  # daily note, written straight into the App Group vault.
+  # The share sheet's "Kore Native": a link, text, photos or PDFs into today's
+  # daily note, a note, or a new note in any folder.
   KoreShare:
     type: app-extension
     platform: iOS
     sources:
+      # The sheet is the Tauri app's own, the same files: its views, what it
+      # reads and what it remembers. KoreShare holds only what differs: where
+      # a share is written (CaptureInbox) and how the sheet opens.
       - path: KoreShare
+      - path: ../desktop/src-tauri/gen/apple/ShareExtension
+        excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
         excludes:
@@ -201,7 +208,6 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
-            ArticleText.swift,
             PostSnapshot.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,
@@ -209,21 +215,11 @@ targets:
             BaseExpression.swift,
             BaseRun.swift,
             BaseFileEdit.swift,
+            # The sheet's own ShareLook, in ShareChoices.swift.
+            ShareLook.swift,
+            ShareTargetList.swift,
+            FolderTree.swift,
           ]
-      - KoreNative/UI/Theme.swift
-      - KoreNative/UI/Appearance.swift
-      - KoreNative/Design/KoreTokens.gen.swift
-      - KoreNative/UI/Icons.swift
-      # The folder pages, the same as New note's in the app, and their parts.
-      - KoreNative/Design/KoreComponents.swift
-      - KoreNative/Design/KoreMotion.swift
-      - KoreNative/UI/Haptics.swift
-      - KoreNative/UI/PressScaleStyle.swift
-      - KoreNative/UI/SearchPill.swift
-      - KoreNative/UI/WhereRow.swift
-      - KoreNative/UI/FolderPages.swift
-      - KoreNative/Resources/Fonts
-      - KoreNative/Resources/Icons.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.share
@@ -242,18 +238,8 @@ targets:
           NSExtensionAttributes:
             # Safari runs this script in the page: title, selection, description.
             NSExtensionJavaScriptPreprocessingFile: ExtensionClass
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
-              NSExtensionActivationSupportsWebPageWithMaxCount: 1
-              NSExtensionActivationSupportsText: true
-              NSExtensionActivationSupportsImageWithMaxCount: 10
-              NSExtensionActivationSupportsFileWithMaxCount: 10
-        UIAppFonts:
-          - Inter-Regular.ttf
-          - Inter-Medium.ttf
-          - Inter-SemiBold.ttf
-          - Inter-Bold.ttf
-          - Inter-Italic.ttf
+            # Tauri's rule: web links, text, photos and PDFs.
+            NSExtensionActivationRule: 'SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")) OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" ).@count >= 1).@count >= 1'
   # Drives the app through every screen for the overview video
   # (bench/video/kore-native-overview.mp4). Run with xcodebuild test; see
   # KoreNativeUITests/TourTests.swift.

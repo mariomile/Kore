@@ -944,7 +944,7 @@ Method notes:
 | Note menu | Menu entry point: one "Note actions" button in the header | `D/mobile/screens/note.tsx:134` | present | `N/UI/NoteEditor.swift:125-176` | high |
 | Note menu | About this note | `D/mobile/note-actions-menu.tsx:144` | present | `N/UI/NoteEditor.swift:130`, `N/UI/NoteAboutSheet.swift` | medium |
 | Note menu | Add tag (tag picker sheet) | `D/mobile/note-actions-menu.tsx:158`, `D/mobile/screens/note.tsx:182` | present | `N/UI/NoteEditor.swift:165`, `N/UI/NoteChrome.swift:112-131` | medium |
-| Note menu | Add or change icon (emoji picker) | `D/mobile/note-actions-menu.tsx:173` | present | `N/UI/NoteAppearance.swift`, menu `N/UI/NoteChromeActions.swift` | low |
+| Note menu | Add or change icon (emoji picker) | `D/mobile/note-actions-menu.tsx:173` | removed on purpose (0.3.28, Mario 2026-12-18): a saved icon still shows, Remove icon takes it off | `N/UI/NoteChromeActions.swift` | none |
 | Note menu | Add or change cover, with reposition and remove | `D/mobile/note-actions-menu.tsx:185`, `D/mobile/note-appearance-drawer.tsx:29` | present | `N/UI/NoteAppearance.swift:178` (position slider) | low |
 | Note menu | Versions (Kore Cloud on): list, view diff in the page, Back to current, Restore | `D/mobile/versions-drawer.tsx:15`, `D/mobile/note-actions-menu.tsx:200` | present | `N/UI/CloudVersionsScreens.swift` | medium |
 | Note menu | Move to (folder chooser), hidden on daily notes | `D/mobile/note-actions-menu.tsx:214`, `D/mobile/move-to-drawer.tsx:21` | present | `N/UI/NoteEditor.swift:160`, `N/UI/FolderPicker.swift` | medium |

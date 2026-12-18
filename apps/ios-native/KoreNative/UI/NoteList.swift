@@ -1559,7 +1559,10 @@ extension View {
     /// bar of a note or Settings, so they never move between them (Tauri #976).
     func pushedBar() -> some View {
         // A taller neighbour (the 48 pt search pill) centres on the same line.
-        frame(height: KoreLayout.target)
-            .padding(.horizontal, Tokens.space4)
+        // One glass container, so its buttons sample the page behind as one.
+        GlassEffectContainer(spacing: 0) {
+            self.frame(height: KoreLayout.target)
+        }
+        .padding(.horizontal, Tokens.space4)
     }
 }

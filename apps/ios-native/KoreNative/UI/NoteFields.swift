@@ -39,7 +39,7 @@ enum ChromeSheet: Identifiable, Equatable {
     case addProperty
     /// The note's sections, to jump to one.
     case outline
-    case icon, cover
+    case cover
     /// The vault's types, to add one to the note.
     case types
 
@@ -49,7 +49,6 @@ enum ChromeSheet: Identifiable, Equatable {
         case let .properties(key): "properties-\(key ?? "")"
         case .addProperty: "add-property"
         case .outline: "outline"
-        case .icon: "icon"
         case .cover: "cover"
         }
     }
@@ -136,6 +135,29 @@ final class NoteChromeModel {
     /// Applies a change to the editor's text (nil leaves it as it is); the
     /// editor saves it like any typing.
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }
+    /// As `edit`, for what Undo must never take back. Never called when no
+    /// open editor can take the change.
+    @ObservationIgnored var settle: (@escaping (String) -> String?) -> Void = { _ in }
+    /// Waits until what the editor last had to save is in the file, also
+    /// after its page closed.
+    @ObservationIgnored var written: () async -> Void = {}
+    /// The private link in the text as last saved, for the note menu.
+    struct Link: Equatable {
+        var gist: NoteGist.Record?
+        var isPrivate = false
+        /// The note changed since it was published.
+        var stale = false
+    }
+    var link = Link()
+    /// What the note's private link is busy with ("Publishing…"), one at a time.
+    @MainActor var linkBusy: String? { store?.linkWork(on: path) }
+    /// Which agent wrote each line, while the editor shows it (nil: off).
+    @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
+    /// Tints the agents' lines in the editor.
+    @ObservationIgnored var tintLines: () -> Void = {}
+    /// Grows when the open note takes in text another writer put in its file,
+    /// never for its own saves.
+    var outsideChanges = 0
     /// Opens a sheet over the page.
     @ObservationIgnored var present: (ChromeSheet) -> Void = { _ in }
     @ObservationIgnored private var loadedTags: [String]?

@@ -144,7 +144,6 @@ struct FolderTree: Sendable {
 struct RecentFolders {
     static let shown = 3
     private static let recentKey = "share.folders.recent"
-    private static let lastKey = "share.folder"
     private static let kept = 10
     var defaults = Vault.shared
 
@@ -161,16 +160,5 @@ struct RecentFolders {
         var listed = [chosen]
         for folder in last where tree.contains(folder) && !listed.contains(folder) { listed.append(folder) }
         return Array(listed.prefix(Self.shown))
-    }
-
-    /// The folder a share starts on: the last one used while the vault has
-    /// it, else where the vault keeps new notes.
-    func last(in tree: FolderTree) -> String {
-        defaults?.string(forKey: Self.lastKey).flatMap { tree.contains($0) ? $0 : nil } ?? tree.newNoteFolder
-    }
-
-    func rememberLast(_ folder: String) {
-        remember(folder)
-        defaults?.set(folder, forKey: Self.lastKey)
     }
 }

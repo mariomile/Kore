@@ -274,7 +274,7 @@ private struct BacklinkSnippet: View {
                 HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                     if row.bullet {
                         Circle().fill(Color(token: Tokens.textMuted)).frame(width: 5, height: 5)
-                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+                            .onFirstTextLine(capHeight: Tokens.inter(14).capHeight)
                     }
                     MetaLine(line: row.text, size: 14, color: Color(token: row.quote ? Tokens.textSecondary : Tokens.text))
                         .frame(maxWidth: .infinity, alignment: .leading)

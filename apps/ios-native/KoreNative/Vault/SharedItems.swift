@@ -27,7 +27,7 @@ enum SharedItems {
 
     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-            var text = await plainText(provider)
+            var text = await words(provider)
             if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
                 text = await withCheckedContinuation { done in
                     _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
@@ -42,20 +42,28 @@ enum SharedItems {
 
     /// Read as an item, not as a string object: the text an app hands to the
     /// system sheet travels archived, and an object takes the archive's bytes
-    /// for the words.
-    private static func plainText(_ provider: NSItemProvider) async -> String? {
-        guard provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else { return nil }
+    /// for the words. A text file comes as its place on disk, and it is what
+    /// the file says that is shared.
+    private static func words(_ provider: NSItemProvider) async -> String? {
+        guard let type = [UTType.plainText, .html].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
         return await withCheckedContinuation { done in
-            provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) { item, _ in
+            provider.loadItem(forTypeIdentifier: type.identifier) { item, _ in
                 let words: String? = switch item {
                 case let text as String: text
                 case let styled as NSAttributedString: styled.string
-                case let bytes as Data: String(data: bytes, encoding: .utf8)
+                case let bytes as Data: read(bytes, as: type)
+                case let file as URL where file.isFileURL: (try? Data(contentsOf: file)).flatMap { read($0, as: type) }
                 default: nil
                 }
                 done.resume(returning: words)
             }
         }
+    }
+
+    private static func read(_ bytes: Data, as type: UTType) -> String? {
+        guard type == .html else { return String(data: bytes, encoding: .utf8) }
+        guard let page = HTMLNode.parse(bytes, charset: nil), let base = URL(string: "about:blank") else { return nil }
+        return HTMLMarkdown(base: base).render(page)
     }
 
     private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?

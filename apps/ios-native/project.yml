@@ -208,7 +208,6 @@ targets:
             Perf.swift,
             LinkPreviews.swift,
             LinkContent.swift,
-            ArticleText.swift,
             PostSnapshot.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,

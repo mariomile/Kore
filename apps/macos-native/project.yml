@@ -35,7 +35,7 @@ targets:
     type: application
     platform: macOS
     scheme:
-      testTargets: [KoreMacTests]
+      testTargets: [KoreMacTests, KoreMacUITests]
     dependencies:
       - package: Sparkle
     sources:
@@ -162,6 +162,18 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
             CFBundleURLSchemes: [korenativemac]
+  # End-to-end flows on the real app (no Native release without them).
+  KoreMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [KoreMacUITests]
+    dependencies:
+      - target: KoreMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KoreMac
   KoreMacTests:
     type: bundle.unit-test
     platform: macOS

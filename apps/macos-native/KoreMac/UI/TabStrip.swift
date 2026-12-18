@@ -14,13 +14,10 @@ struct TabStrip: View {
                 .disabled(!session.canGoBack)
             StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
                 .disabled(!session.canGoForward)
-            if session.tabsInSidebar {
-                Text(session.title(of: session.route))
-                    .font(MacTokens.row)
-                    .foregroundStyle(MacTokens.text)
-                    .lineLimit(1)
-                    .padding(.leading, MacTokens.space2)
-            } else {
+            // Tabs in the sidebar: the line keeps only the toggle and the
+            // arrows, as Tauri's (note-tabs-strip.tsx); the tab names the
+            // page in the sidebar, the page its own title.
+            if !session.tabsInSidebar {
                 ScrollView(.horizontal) {
                     // One container for the strip's glass: the front tab's pill
                     // is the same glass from tab to tab, so it glides as the

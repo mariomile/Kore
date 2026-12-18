@@ -759,6 +759,7 @@ private struct CollectionTable: View {
 
 /// A column header's menu (column-header-menu.tsx): sort by it, add it as a
 /// further sort, hide it, or edit the type it belongs to.
+@MainActor
 struct ColumnActions {
     let state: TypeViewState
     let tag: String

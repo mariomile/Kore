@@ -323,6 +323,12 @@ final class MacNoteTextView: NSTextView {
         return super.hitTest(point)
     }
 
+    /// The pieces over the text (header, footer, cards) are its children for
+    /// VoiceOver and UI tests too: a text view names only its text otherwise.
+    override func accessibilityChildren() -> [Any]? {
+        (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden }
+    }
+
     private var overlays: [NSView] {
         [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
     }
@@ -390,6 +396,7 @@ final class MacNoteTextView: NSTextView {
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+        if columnStale { layoutColumn() }
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
@@ -505,14 +512,37 @@ final class MacNoteTextView: NSTextView {
     /// The text column's width, each time the column is laid out.
     var onColumnWidth: ((CGFloat) -> Void)?
 
+    /// The least height the view takes: the page it sits in.
+    private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
+
+    /// The text's laid-out height. Only asked for a note shorter than its
+    /// page, so laying the whole document out is cheap.
+    private func laidOutTextHeight() -> CGFloat? {
+        guard let manager = textLayoutManager else { return nil }
+        manager.ensureLayout(for: manager.documentRange)
+        return manager.usageBoundsForTextContainer.height
+    }
+
+    /// A layout asked for while the page was hidden (a day stepped away
+    /// from, a tab in the back) waits for the page to show again: skipping
+    /// it for good left the footer where an earlier, empty layout put it.
+    private var columnStale = false
+
     func layoutColumn() {
-        guard !isHiddenOrHasHiddenAncestor else { return }
+        guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
+        columnStale = false
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)
         onColumnWidth?(width)
         // The text's own height, from the inset in place now (view = text + 2 × inset).
-        let textHeight = max(0, bounds.height - 2 * textContainerInset.height)
+        // A short note's view is held at the page's height, so that sum also
+        // counts the empty page under the text: hanging the footer there put
+        // it at the window's foot, and opening it grew it past the view's
+        // end, where the page could not scroll to it. Then the laid-out
+        // text gives the height.
+        var textHeight = max(0, bounds.height - 2 * textContainerInset.height)
+        if bounds.height <= floorHeight + 1, let laidOut = laidOutTextHeight() { textHeight = min(textHeight, laidOut) }
         headerHeight = (zoomBar ?? header).map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6

@@ -10,10 +10,7 @@ extension EditorSession {
     /// The note's `# ` title line, the breadcrumb's first crumb.
     private func titleLine(_ text: NSString) -> NSRange? {
         guard styler.titleFromFirstHeading else { return nil }
-        let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
-        guard start < text.length else { return nil }
-        let line = text.lineRange(for: NSRange(location: start, length: 0))
-        return text.substring(with: line).hasPrefix("# ") ? line : nil
+        return MacMarkdownStyler.titleLine(text)
     }
 
     /// ⌘⇧. zooms into the caret's block; ⌘⇧, steps out one level.

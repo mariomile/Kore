@@ -53,6 +53,7 @@ final class VaultSession {
     /// The vaults are on their way to the shared storage (`VaultMove`).
     private(set) var movingVaults = false
     private static let failedMoves = "vaults.failedMoves"
+    private static let movingFrom = "vaults.movingFrom"
 
     init() {
         let blank = Self.blankStore()
@@ -67,7 +68,10 @@ final class VaultSession {
             activate(Self.demoKoreCloud(launch), root: root)
         } else if case let folders = VaultMove.pending(), !folders.isEmpty, UserDefaults.standard.integer(forKey: Self.failedMoves) < 3 {
             movingVaults = true
-            let last = Vault.shared?.string(forKey: VaultLibrary.pathKey)
+            // Kept until the move is over: cut short, the next launch would
+            // read the path written just below.
+            let defaults = UserDefaults.standard, last = defaults.string(forKey: Self.movingFrom) ?? Vault.shared?.string(forKey: VaultLibrary.pathKey)
+            defaults.set(last, forKey: Self.movingFrom)
             // For Siri, should the move have to wait: an update changes the path.
             if let saved = VaultLibrary.active, saved.storage == .device, let root = VaultLibrary.root(of: saved, documents: nil) {
                 VaultLibrary.remember(root)
@@ -92,7 +96,7 @@ final class VaultSession {
         let moved = await Task.detached(priority: .userInitiated) {
             folders.filter { folder in
                 do {
-                    try VaultMove.run(folder, carry: records.carry)
+                    try VaultMove.run(folder, records: records.places)
                     VaultIndex.forget(VaultLibrary.documents.appendingPathComponent(folder, isDirectory: true))
                     print("[kore-native] vault_moved \(folder)")
                     return true
@@ -105,10 +109,11 @@ final class VaultSession {
         movingVaults = false
         openLast()
         VaultLibrary.moving = false
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.movingFrom)
         if moved.count == folders.count {
             IntentInbox.shared.notice = "The share sheet and widgets can now use your notes. A backup is in Files."
         } else {
-            let defaults = UserDefaults.standard
             defaults.set(defaults.integer(forKey: Self.failedMoves) + 1, forKey: Self.failedMoves)
             IntentInbox.shared.notice = "Your notes are safe where they were, but the share sheet and widgets can\u{2019}t use them yet."
         }
@@ -309,12 +314,13 @@ final class VaultSession {
         icloud?.stop()
         cloud.suspend()
         github.suspend()
-        // Its sync record goes too: a new vault of the same name would open
-        // empty with it, and every note would read as deleted.
-        let record = CloudAccess.saved.map { CloudSyncState.folder(for: $0, vault: root) }
+        // Its sync records go too: a new vault of the same name would open
+        // empty with them, and every note would read as deleted.
+        let records = [CloudAccess.saved.map { CloudSyncState.folder(for: $0, vault: root) },
+                       GitHubLink.saved.map { GitHubSyncState.folder(for: $0, vault: root) }].compactMap { $0 }
         try await Task.detached(priority: .userInitiated) {
             try VaultLibrary.trash(root)
-            if let record { try? FileManager.default.removeItem(at: record) }
+            for record in records { try? FileManager.default.removeItem(at: record) }
         }.value
         if entry.storage != .folder { VaultLibrary.active = nil }
         self.entry = nil

@@ -8,6 +8,8 @@ import SwiftUI
 /// Backspace handling) and read back its text, caret and file.
 ///
 /// A case's text marks the caret with `|` and a selection with `[` `]`.
+/// `textKit1` picks the engine; without it, the one the app runs with
+/// (`-KoreTK1 YES` runs every case on TextKit 1).
 @MainActor
 final class EditorHarness {
     let root: URL
@@ -17,13 +19,16 @@ final class EditorHarness {
     let view: NoteTextView
     let coordinator: NoteEditor.Coordinator
 
-    convenience init(_ marked: String = "", path: String = "notes/Case.md", page: Bool = false) {
+    convenience init(_ marked: String = "", path: String = "notes/Case.md", page: Bool = false, textKit1: Bool = EditorEngine.usesTextKit1) {
         let (text, selection) = Self.parse(marked)
-        self.init(raw: text, selection: selection, path: path, page: page)
+        self.init(raw: text, selection: selection, path: path, page: page, textKit1: textKit1)
     }
 
     /// A text taken as it is (its `|` and brackets are text), the caret at `selection`.
-    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false) {
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false, textKit1: Bool = EditorEngine.usesTextKit1) {
+        let engine = EditorEngine.usesTextKit1
+        EditorEngine.usesTextKit1 = textKit1
+        defer { EditorEngine.usesTextKit1 = engine }
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
         try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)

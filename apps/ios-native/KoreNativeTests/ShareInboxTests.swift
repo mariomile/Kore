@@ -1,0 +1,153 @@
+import XCTest
+@testable import Kore_Native
+
+/// What the share sheet saves, as it lands in the vault: the bytes Tauri
+/// writes for the same share (placed-capture.ts, file-capture.ts).
+final class ShareInboxTests: XCTestCase {
+    private var root = FileManager.default.temporaryDirectory
+    private var vault: Vault { Vault(root: root.appendingPathComponent("vault", isDirectory: true)) }
+    private var inbox: ShareInbox { ShareInbox(folder: root.appendingPathComponent("inbox", isDirectory: true)) }
+    private var pending: PendingSourceNotes { PendingSourceNotes(folder: root.appendingPathComponent("pending", isDirectory: true)) }
+    private var today: String { vault.todayPath() }
+    private let page = URL(string: "https://example.com/a")!
+    private let post = URL(string: "https://x.com/karpathy/status/1886192184808149383")!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
+
+    private func link(_ url: URL, _ title: String = "A page", look: ShareLook = .card, selection: String = "", description: String = "") -> ShareInbox.Item.Content {
+        .link(url: url, title: title, selection: selection, description: description, look: look)
+    }
+
+    @discardableResult
+    private func share(_ content: ShareInbox.Item.Content, to place: ShareInbox.Item.Place = .today, thought: String = "", files: [URL] = []) throws -> [String] {
+        try inbox.add(.init(content: content, place: place, thought: thought), files: files)
+        return inbox.drain(into: vault, pending: pending)
+    }
+
+    private func write(_ text: String, to path: String) throws { _ = try vault.save(text, to: path, base: "") }
+
+    private func file(_ name: String, _ bytes: String = "bytes") throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try Data(bytes.utf8).write(to: url)
+        return url
+    }
+
+    func testALinkGoesUnderLinksInToday() throws {
+        XCTAssertEqual(try share(link(page), thought: "Why"), [today])
+        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n\nWhy\n")
+        let other = try XCTUnwrap(URL(string: "https://example.com/b"))
+        try share(link(other, "B [1]", look: .link))
+        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n\nWhy\n\n[B 1](https://example.com/b)\n")
+    }
+
+    func testTheSectionEndsAtTheNextHeadingAndAPlainOneBecomesTheLink() throws {
+        try write("# Today\n\n## Links\n\nold\n\n### Inside\n\nmore\n\n## Later\n\nrest\n", to: today)
+        try share(link(page))
+        XCTAssertEqual(try vault.read(today), "# Today\n\n## [[Links]]\n\nold\n\n### Inside\n\nmore\n\nhttps://example.com/a\n\n## Later\n\nrest\n")
+    }
+
+    func testAHeadingInCodeIsCode() throws {
+        try write("```\n## Links\n```\n", to: today)
+        try share(link(page))
+        XCTAssertEqual(try vault.read(today), "```\n## Links\n```\n\n## [[Links]]\n\nhttps://example.com/a\n")
+    }
+
+    func testTheSameLinkTwiceIsOne() throws {
+        try share(link(page))
+        XCTAssertEqual(try share(link(page)), [], "nothing changed")
+        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n")
+    }
+
+    func testALinkGoesAtTheEndOfTheNotePicked() throws {
+        try write("# Reading\n\nText\n\n\n", to: "notes/reading.md")
+        XCTAssertEqual(try share(link(page), to: .note("notes/reading.md")), ["notes/reading.md"])
+        XCTAssertEqual(try vault.read("notes/reading.md"), "# Reading\n\nText\n\nhttps://example.com/a\n")
+        XCTAssertEqual(try share(link(page), to: .note("notes/gone.md")), [today], "a note that is gone: today")
+    }
+
+    func testALinkAsANoteInAnyFolder() throws {
+        let changed = try share(link(page, look: .large), to: .new(title: "Bitter [lesson]", folder: "Input/Deep/Er"), thought: "Why")
+        XCTAssertEqual(changed, ["Input/Deep/Er/bitter-lesson.md", today])
+        let text = try vault.read(changed[0])
+        XCTAssertTrue(text.contains("\nurl: https://example.com/a\nsource: example.com\n"), text)
+        XCTAssertTrue(text.hasSuffix("# Bitter lesson\n\n```embed\nhttps://example.com/a\nlayout: large\n```\n\nWhy\n"), text)
+        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\n[[bitter-lesson|Bitter lesson]]\n")
+        XCTAssertEqual(pending.items().map(\.path), [changed[0]], "its whole text comes when the app reads it")
+    }
+
+    func testAPostWaitsForItsCardAndAPageForItsText() async throws {
+        try share(link(post, look: .text))
+        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\n- [@karpathy](\(post.absoluteString)) [[X posts]]\n")
+        try write("# Reading\n", to: "reading.md")
+        try share(link(page, look: .text, description: "About it"), to: .note("reading.md"), thought: "Why")
+        XCTAssertEqual(try vault.read("reading.md"), "# Reading\n\nhttps://example.com/a\n\n> About it\n\nWhy\n")
+        await pending.fill(in: vault, read: { note, _ in
+            note.url.host() == "example.com" ? .init(body: .article("One.\n\nTwo."))
+                : .init(body: .post(.init(name: "Andrej", handle: "karpathy", avatar: nil, posted: nil, words: "Words", images: [])))
+        }, wrote: { _ in })
+        XCTAssertEqual(try vault.read("reading.md"), "# Reading\n\nhttps://example.com/a\n\n> One.\n>\n> Two.\n\nWhy\n")
+        XCTAssertTrue(try vault.read(today).hasSuffix("[[X posts]]\n\n  > Words\n"))
+        XCTAssertTrue(pending.items().isEmpty)
+    }
+
+    func testFilesGoInTheDaysBodyAboveLinks() throws {
+        try write("Morning\n\n## [[Links]]\n\nhttps://example.com/b\n", to: today)
+        try share(.files(["IMG 1 (2).JPG", "Q3 Report [final].pdf"]), thought: "Both", files: [try file("a.jpg"), try file("b.pdf")])
+        XCTAssertEqual(try vault.read(today), "Morning\n\n![](assets/img-1-2.jpg)\n\n[Q3 Report \\[final\\].pdf](assets/q3-report-final.pdf)\n\nBoth\n\n## [[Links]]\n\nhttps://example.com/b\n")
+        XCTAssertEqual(try String(contentsOf: vault.url(for: "assets/q3-report-final.pdf"), encoding: .utf8), "bytes")
+    }
+
+    func testAPhotoAsANoteOfItsOwn() throws {
+        let changed = try share(.files(["Sunset.png"]), to: .new(title: "", folder: ""), files: [try file("a.png")])
+        XCTAssertEqual(changed, ["shared-files.md", today])
+        XCTAssertTrue(try vault.read(changed[0]).hasSuffix("---\n# Shared files\n\n![](assets/sunset.png)\n"))
+        XCTAssertEqual(try vault.read(today), "[[shared-files|Shared files]]\n")
+    }
+
+    func testTheListTheSheetOffers() {
+        func note(_ path: String, _ title: String) -> NoteSummary {
+            NoteSummary(path: path, title: title, preview: "", modified: Date(timeIntervalSince1970: 2), folder: "")
+        }
+        let list = ShareTargetList(notes: [note("A/B/one.md", "One"), note("A/two.md", "Two"), note("three.md", "Three")], newNoteFolder: "notes")
+        XCTAssertEqual(list.notes.map(\.path), ["A/B/one.md", "A/two.md", "three.md"])
+        XCTAssertEqual(list.notes.first, .init(path: "A/B/one.md", title: "One", mtime: 2000))
+        XCTAssertEqual(list.folders, [.init(path: "A", count: 2), .init(path: "A/B", count: 1)])
+        XCTAssertEqual(list.newNoteFolder, "notes")
+    }
+
+    func testTextJoinsTheListTheDayEndsWith() throws {
+        try share(.text("First\n\nsecond line"))
+        XCTAssertEqual(try vault.read(today), "- First second line\n")
+        try write("# Day\n\n* one\n  * under\n\n", to: "x.md")
+        XCTAssertEqual(NoteBlocks.appending(item: "two", to: try vault.read("x.md")), "# Day\n\n* one\n  * under\n* two\n")
+        XCTAssertEqual(NoteBlocks.appending(item: "two", to: "- one\n\nProse\n"), "- one\n\nProse\n\n- two\n")
+    }
+
+    /// A note that cannot be read now is never written over, nor the share lost.
+    func testAShareWaitsForANoteItCannotRead() throws {
+        let folder = vault.url(for: today).deletingLastPathComponent(), name = vault.url(for: today).lastPathComponent
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let placeholder = folder.appendingPathComponent(".\(name).icloud")
+        try Data().write(to: placeholder)
+        XCTAssertEqual(try share(link(page)), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.url(for: today).path))
+        try FileManager.default.removeItem(at: placeholder)
+        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [today], "written once it is back")
+        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [], "once")
+    }
+
+    func testAShareTheSheetWasStoppedOnIsTakenUpLater() throws {
+        let item = ShareInbox.Item(content: .text("Kept"))
+        try inbox.add(item)
+        let ready = inbox.folder.appendingPathComponent(item.id), taken = ready.appendingPathExtension("taken")
+        try FileManager.default.moveItem(at: ready, to: taken)
+        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [], "someone is writing it")
+        XCTAssertEqual(inbox.drain(into: vault, pending: pending, now: .now + 600), [today])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inbox.folder.path), [])
+    }
+}

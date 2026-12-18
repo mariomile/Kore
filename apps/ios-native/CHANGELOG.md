@@ -10,6 +10,7 @@ words for the person using the app: what they can now do, what works better.
 ## 0.3.28 (2026-12-18)
 
 ### New
+- The share sheet is Kore's own: pick where it goes (today, a note or a folder) and how it looks, with a preview of the post, page, photo or PDF. What you share is kept even if the sheet is closed early, and lands in your notes when Kore opens.
 - Share with private link, in a note's ••• menu: with GitHub connected, the note becomes a secret gist and its link is copied. Once shared, Published URL opens it, copies it, updates it with the latest note or unpublishes it. Locked notes are never shared.
 - Export as HTML, in the same menu: the note as one page with its pictures and tables, to save to Files, print or send.
 - Show who wrote each line, in the same menu with Kore Cloud: the lines an agent wrote are tinted, each agent in its own color. Lines you wrote or changed stay plain.
@@ -17,6 +18,7 @@ words for the person using the app: what they can now do, what works better.
 - With GitHub, Sync says which step is running and since when.
 
 ### Fixed
+- Plain text shared from another app is saved as its words.
 - Opening a pairing link for the Kore Cloud this iPhone already uses says there is nothing to do. A link for another one, or opened from another vault, asks first, then moves the iPhone over to it.
 - Icons beside text that wraps sit on its first line: error messages, conflict notices, tasks, cards and canvases.
 - Emoji are no longer offered as icons for notes and types. Icons you already have stay as they are, and Remove icon takes one off. Types still have Kore's own symbols.

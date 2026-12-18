@@ -158,10 +158,10 @@ page), filled in the next pass.
 | Search | Pull-to-search, operators, filters, semantic, error retry | ? | ✓ GlobalSearch, SearchQuery | SearchQueryTests; UI SearchTests (testOperators, testCouldntLoadOffersTryAgain) |
 | Tasks views and edit | Current/Overdue/Upcoming, projects, filters, edit sheet, archive | ? | ½ tabs Inbox, Today, Upcoming, Projects, All, Done differ in names and grouping; the rest ✓ | TaskViewTests; UI SearchTests.testTasks, testEmptyTasksOffersAddATask |
 | Capture sheet | Field, Daily/Task/Note chips, mic, send | ? | ✓ CaptureSheet (plus a folder pill) | UI CaptureTests.testTypedLineLandsOnTodaysDaily, testTaskChipAddsATaskToToday, testNoteChipCreatesAndOpensANoteTitledByTheLine |
-| Capture inbox | Share and Siri spool to an inbox relayed on the next foreground | ? | ✗ extension and intents write the vault directly | no |
+| Capture inbox | Share and Siri spool to an inbox relayed on the next foreground | ? | ½ the share sheet spools to ShareInbox (0.3.28); Siri intents write the vault directly | ShareInboxTests |
 | Siri and Shortcuts | Add quick note | ? | ½ AddToTodayIntent, NewNoteIntent, record intents | no |
-| Share a link | Where: Today / note / folder; How: looks by kind; remembered; full content saved | ? | ✓ KoreShare | SharedPageTests, SourceNoteTests, LinkContentTests; UI TourTests.test08Share |
-| Share an X post | Handle card "Post on X" in the sheet | ? | ½ single link row in the sheet | no |
+| Share a link | Where: Today / note / folder; How: looks by kind; remembered; full content saved | ? | ✓ Tauri's own sheet, compiled here (0.3.28) | ShareInboxTests, SourceNoteTests, LinkContentTests; UI TourTests.test08Share |
+| Share an X post | Handle card "Post on X" in the sheet | ? | ✓ the same card (0.3.28) | share-compare, light and dark, on CI |
 | Today widget and Live Activity | Small, medium, large; record widget; recording Live Activity with Stop | ? | ✓ plus lock-screen families and controls (extra) | no |
 | Deep links | today, tasks, daily, search, note, append, checkbox, task; bad link shows a toast | ? | ½ verbs ✓; a malformed link shows nothing | PairingFlowTests (pair only) |
 | Onboarding | iCloud, this device, open folder, GitHub; Kore Cloud join by link | ? | ½ choices ✓; with Kore Cloud on only "Make a vault on this iPhone" | UI VaultTests.testICloudFirstRun, testLaunchPathSkipsOnboarding |

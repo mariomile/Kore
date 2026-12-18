@@ -33,6 +33,12 @@ final class SharedItemsTests: XCTestCase {
         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: address))))
     }
 
+    /// The text of an app that shares a string through the system sheet.
+    func testWordsHandedOverAsAnItem() async {
+        let shared = await SharedItems.read([NSItemProvider(item: "Remember the milk" as NSString, typeIdentifier: UTType.plainText.identifier)])
+        XCTAssertEqual(shared, .text("Remember the milk"))
+    }
+
     func testAURLAndTextTogetherKeepTheURL() async throws {
         let shared = await SharedItems.read([NSItemProvider(object: "Look at this" as NSString), NSItemProvider(object: try XCTUnwrap(URL(string: post)) as NSURL)])
         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: post))))

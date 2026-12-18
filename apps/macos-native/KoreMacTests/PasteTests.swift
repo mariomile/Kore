@@ -110,7 +110,10 @@ import XCTest
         XCTAssertEqual(asked?.head, head)
         let card = "- **Jack** [@jack](https://x.com/jack) [21 Mar 2006](https://x.com/jack/status/20) [[X posts]]\n\n  > just setting up my twttr"
         text.placePostCard(card, for: head, near: 0)
-        XCTAssertEqual(text.string, card)
+        // The caret sat at the head's end, so the card lands with a blank line
+        // after it and the caret below: typed words stay out of the quote.
+        XCTAssertEqual(text.string, card + "\n\n")
+        XCTAssertEqual(text.selectedRange().location, (text.string as NSString).length)
     }
 
     func testAPostCardGoesInTheLinePastedNotAnEditedOne() {

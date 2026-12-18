@@ -454,7 +454,8 @@ struct SearchPill: View {
 }
 
 /// The vault at the sidebar's foot: its colour square and name (a click
-/// switches vault), and Settings.
+/// switches vault), the update button while a new version is on its way,
+/// and Settings.
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
@@ -480,6 +481,7 @@ private struct VaultFooter: View {
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .help("Open another vault")
+            UpdateButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }
         }
     }

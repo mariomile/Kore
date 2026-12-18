@@ -26,6 +26,7 @@ struct DailyPage: View {
                 DatePill(day: day) { session.showsMonth = true }
                     .padding(.top, MacTokens.space3)
                     .padding(.trailing, MacTokens.space5)
+                    .clearsPaneCorner()
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })

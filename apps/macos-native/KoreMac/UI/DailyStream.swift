@@ -55,6 +55,7 @@ struct DailyStream: View {
             DatePill(day: day) { session.showsMonth = true }
                 .padding(.top, MacTokens.space3)
                 .padding(.trailing, MacTokens.space5)
+                .clearsPaneCorner()
         }
         .overlay { MonthOverlay(day: day) }
     }

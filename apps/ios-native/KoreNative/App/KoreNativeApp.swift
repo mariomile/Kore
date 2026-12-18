@@ -386,6 +386,7 @@ struct KoreNativeApp: App {
                     // Memos recorded offline, or by the Mac, finish on the next foreground.
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                     fillSourceNotes()
+                    if store.loaded { publishShareTargets() }
                 } else if phase == .background {
                     publishShareTargets()
                     cloud.suspend()

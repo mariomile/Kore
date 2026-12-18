@@ -56,7 +56,7 @@ final class VaultSession {
         #if os(iOS)
         BackgroundSync.session = self
         #endif
-        VaultLibrary.adoptOldDocumentsVault()
+        VaultLibrary.adoptOldSettings()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(Self.demoKoreCloud(launch), root: root)
         } else if let saved = VaultLibrary.active {

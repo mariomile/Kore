@@ -346,10 +346,7 @@ Kore checks for new versions on launch and every few hours. | settings/update-fi
 Retry install | settings/update-field.tsx
 You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
-Reveal vault in Finder | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
-User settings | sidebar/graph-footer.tsx
-Vault color | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
 Copy folder path | sidebar/sidebar-folders.tsx
 Filter folders | sidebar/sidebar-folders.tsx

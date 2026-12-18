@@ -210,6 +210,7 @@ final class MacSession {
         justClosed = nil
         active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
+        if !Self.isPreviewRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)

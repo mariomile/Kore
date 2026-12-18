@@ -30,7 +30,9 @@ OBJ = re.compile(r'\b(?:label|title|placeholder|description):\s*["\']([A-Z][^"\'
 
 
 def norm(s):
-    return re.sub(r'\s+', ' ', s.replace('’', "'").replace('…', '...')).strip().lower()
+    """Case, curly quotes, spacing and a trailing ellipsis or full stop don't count."""
+    s = re.sub(r'\s+', ' ', s.replace('’', "'").replace('…', '...')).strip().lower()
+    return re.sub(r'(\.\.\.|[.:])$', '', s).strip()
 
 
 def swift():
@@ -38,7 +40,7 @@ def swift():
     for d in MAC:
         for dp, _, fs in os.walk(os.path.join(ROOT, d)):
             parts += [open(os.path.join(dp, f), errors='ignore').read() for f in fs if f.endswith('.swift')]
-    return norm('\n'.join(parts))
+    return re.sub(r'\s+', ' ', '\n'.join(parts).replace('’', "'").replace('…', '...')).lower()
 
 
 def tauri():

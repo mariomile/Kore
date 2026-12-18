@@ -54,8 +54,6 @@ Include subfolders | all-notes/folder-settings-menu.tsx
 Tags that build on this one | all-notes/tag-children-filter.tsx
 Opening your vault | app-boot-screen.tsx
 Open externally | asset-viewer-dialog.tsx
-Converting… | asset-viewer-views.tsx
-Transcribing… | audio-memo/recording-popover.tsx
 Couldn’t load more backlinks. | backlink-load-more.tsx
 Backlinks options | backlinks-menu.tsx
 Collapse all | backlinks-menu.tsx
@@ -97,7 +95,6 @@ Canvas name | canvas/new-canvas-dialog.tsx
 Find or create a folder… | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx
-Saving… | chat/chat-change-card.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
 Choose files | chat/chat-context-menu.tsx
@@ -131,7 +128,6 @@ Toggle context panel | context-sidebar/context-sidebar.tsx
 Published URL | context-sidebar/daily-context-sidebar.tsx
 Similar notes | context-sidebar/daily-context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
-No links yet. | context-sidebar/local-graph-section.tsx
 Open beside | context-sidebar/local-graph-section.tsx
 Open in Graph | context-sidebar/local-graph-section.tsx
 No versions yet. They appear once Kore syncs your edits. | context-sidebar/note-history-section.tsx
@@ -144,7 +140,6 @@ Copy published URL | context-sidebar/published-url-section.tsx
 Update published gist | context-sidebar/published-url-section.tsx
 Hide section | context-sidebar/sidebar-section.tsx
 Checking iCloud… | enable-local-sync-dialog.tsx
-Connect GitHub… | enable-local-sync-dialog.tsx
 Keep this folder as-is | enable-local-sync-dialog.tsx
 Not now | enable-local-sync-dialog.tsx
 Resume sync… | enable-local-sync-dialog.tsx
@@ -208,7 +203,6 @@ No relation | notes/collection-definition-dialog.tsx
 Optionally require a relation to one note. | notes/collection-definition-dialog.tsx
 Relation property | notes/collection-definition-dialog.tsx
 Relation target | notes/collection-definition-dialog.tsx
-Search notes… | notes/collection-definition-dialog.tsx
 Source types | notes/collection-definition-dialog.tsx
 Use these values when creating a note here. | notes/collection-definition-dialog.tsx
 Loading view… | notes/embedded-base.tsx
@@ -285,7 +279,6 @@ New versions install in the background and open on next launch. | settings/auto-
 Checking sync status… | settings/backup-section.tsx
 Delete files anyway | settings/backup-section.tsx
 Open GitHub repo | settings/backup-section.tsx
-Reconnect GitHub… | settings/backup-section.tsx
 Sign out on this machine; connected vaults stop syncing. | settings/backup-section.tsx
 Signed in to GitHub. Sign out to connect a different account. | settings/backup-section.tsx
 Stop syncing | settings/backup-section.tsx
@@ -387,7 +380,6 @@ Move notes to this iPhone | settings/sync-overview.tsx
 Kore checks for new versions on launch and every few hours. | settings/update-field.tsx
 Retry install | settings/update-field.tsx
 You're up to date. | settings/update-field.tsx
-Open another vault… | sidebar/graph-footer.tsx
 Retry update install | sidebar/graph-footer.tsx
 Reveal vault in Finder | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
@@ -396,8 +388,6 @@ Vault color | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
 Copy folder path | sidebar/sidebar-folders.tsx
 Filter folders | sidebar/sidebar-folders.tsx
-Move to Trash… | sidebar/sidebar-folders.tsx
-New note… | sidebar/sidebar-folders.tsx
 No folder matches | sidebar/sidebar-folders.tsx
 Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
@@ -462,7 +452,6 @@ Close toast | ui/toast.tsx
 Unlinked mentions | unlinked-mentions-panel.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
 Match case | vault-replace/vault-replace-dialog.tsx
-No matches. | vault-replace/vault-replace-dialog.tsx
 Replace with | vault-replace/vault-replace-dialog.tsx
 Undo last replace | vault-replace/vault-replace-dialog.tsx
 Whole word | vault-replace/vault-replace-dialog.tsx

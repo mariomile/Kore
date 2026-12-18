@@ -27,6 +27,9 @@ struct NoteOutline: View {
             }
         }
         .task(id: text) {
+            // Typing changes the text each key: read it once the keys pause.
+            if !headings.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return }
             let text = text, title = title
             let found = await Task.detached(priority: .userInitiated) {
                 Self.headings(text).filter { !($0.level == 1 && $0.title == title) }

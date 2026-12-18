@@ -327,12 +327,16 @@ final class MacSession {
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
     func toggleHistory() {
-        if historyPath != nil { historyPath = nil; return }
+        historyPath = historyPath == nil ? notePath(of: route) : nil
+    }
+
+    /// The note a page is: the note itself, or the day's note (written or not).
+    func notePath(of route: MacRoute) -> String? {
         switch route {
-        case .note(let path): historyPath = path
-        case .today: historyPath = store?.daily.path(for: Date())
-        case .day(let day): historyPath = store?.daily.path(for: day)
-        default: break
+        case .note(let path): path
+        case .today: store?.daily.path(for: Date())
+        case .day(let day): store?.daily.path(for: day)
+        default: nil
         }
     }
 

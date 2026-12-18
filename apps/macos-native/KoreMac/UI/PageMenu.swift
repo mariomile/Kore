@@ -50,40 +50,19 @@ private struct PageMenu: View {
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
     @State private var foot: Foot?
     @State private var sharing = false
+    /// The note's text, read once as the menu opens.
+    @State private var text = ""
 
-    /// The note the page is: the note, or the day's note (written or not).
-    private var path: String? {
-        switch route {
-        case .note(let path): path
-        case .today: store.daily.path(for: Date())
-        case .day(let day): store.daily.path(for: day)
-        default: nil
-        }
-    }
-
-    private var subject: AskSubject? {
-        switch route {
-        case .note(let path): AskSubject.note(path, store: store)
-        case .today: AskSubject.day(Date(), store: store)
-        case .day(let day): AskSubject.day(day, store: store)
-        case .folder(let folder): AskSubject.folder(folder)
-        default: nil
-        }
-    }
+    private var path: String? { session.notePath(of: route) }
 
     private var isNote: Bool {
         if case .note = route { return true }
         return false
     }
 
-    private var text: String {
-        guard let path else { return "" }
-        return session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let subject {
+            if let subject = AskSubject.of(route, store: store) {
                 MenuRow(icon: "Sparkles", title: "Ask about this \(subject.noun)", hint: "opens right") {
                     run { subject.ask(in: session, beside: pane) }
                 }
@@ -107,13 +86,16 @@ private struct PageMenu: View {
         }
         .padding(6)
         .frame(width: 296)
-        .task(id: path) { await readFoot() }
+        .task(id: path) {
+            guard let path else { return }
+            text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+            await readFoot(path)
+        }
     }
 
     private var gap: some View { Color.clear.frame(height: MacTokens.space2) }
 
     @ViewBuilder private func actions(_ path: String) -> some View {
-        let text = self.text
         let note = store.note(at: path)
         let pinned = NoteText.frontmatterValues(text).first { $0.key == "pinned" }?.value.text == "true"
         let locked = NoteText.isPrivate(text)
@@ -202,8 +184,7 @@ private struct PageMenu: View {
         return parts.joined(separator: " · ")
     }
 
-    private func readFoot() async {
-        guard let path else { return }
+    private func readFoot(_ path: String) async {
         let body = NoteText.splitFrontmatter(text).1
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
@@ -233,7 +214,7 @@ private struct PageMenu: View {
     private func share(_ path: String, _ gist: NoteGist.Record?) {
         sharing = true
         let title = store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let text = self.text
+        let text = text
         Task {
             defer { sharing = false }
             do {

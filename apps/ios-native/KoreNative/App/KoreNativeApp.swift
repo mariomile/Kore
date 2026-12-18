@@ -262,6 +262,10 @@ struct KoreNativeApp: App {
                     ConnectorSync.shared.attach(store)
                     github.resume()
                     loadRecentChats()
+                    // Harness: `-KoreStartURL korenative://…` opens a screen at
+                    // launch, as `simctl openurl` would, without the system's
+                    // "Open in Kore Native?" alert that stays over every later shot.
+                    if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
                         try? await Task.sleep(for: .seconds(1))

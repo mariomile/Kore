@@ -49,6 +49,7 @@ struct FilePage: View {
             }
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)
+            .clearsPaneCorner()
             .frame(height: 56)
             Group {
                 if !FileManager.default.fileExists(atPath: url.path) {

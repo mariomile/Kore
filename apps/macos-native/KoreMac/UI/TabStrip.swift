@@ -10,11 +10,9 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            StripButton(icon: "PanelLeft", help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
-            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
-                .disabled(!session.canGoBack)
-            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
-                .disabled(!session.canGoForward)
+            // The same three, drawn the same, as the sidebar's top line shows
+            // while the tabs live in it.
+            SidebarStripControls()
             ScrollView(.horizontal) {
                 // One container for the strip's glass: the front tab's pill
                 // is the same glass from tab to tab, so it glides as the
@@ -38,9 +36,7 @@ struct TabStrip: View {
         // The rail's toggle sits in the window's top-right corner (MainWindow);
         // with the rail closed the strip leaves it room.
         .padding(.trailing, session.railShown ? 0 : 36)
-        // Collapsed, the strip starts past the traffic lights over the 44 pt rail (Tauri's pl-10).
-        // Full screen hides the lights and the strip takes its edge back.
-        .padding(.leading, session.showsSidebar || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width)
+        .padding(.leading, ColumnEdges.stripInset(sidebarOpen: session.showsSidebar))
     }
 }
 
@@ -98,9 +94,18 @@ private struct TabPill: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
+    private var title: String {
+        tab.tree.leaves.compactMap { tab.pane($0) }.map { session.title(of: $0.route) }.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            Text(session.title(of: tab.route))
+            // A split is one tab: its mark, then every pane's page in reading order.
+            if tab.isSplit {
+                KoreIcon(name: "SplitRight", size: 12)
+                    .foregroundStyle(active ? MacTokens.accent : MacTokens.textMuted)
+            }
+            Text(title)
                 .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
@@ -119,7 +124,7 @@ private struct TabPill: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
-        .frame(width: 128, height: 28)
+        .frame(width: tab.isSplit ? 200 : 128, height: 28)
         .background {
             let shape = RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             if MacGlass.on {
@@ -134,6 +139,21 @@ private struct TabPill: View {
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
+        // Dragged along the strip it takes another tab's place; onto a pane,
+        // it opens there or beside (PaneArea).
+        .draggable(TabDrag(tab: tab.id)) {
+            Text(title)
+                .font(MacTokens.font(MacTokens.textXs, .medium))
+                .lineLimit(1)
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
+        }
+        .dropDestination(for: TabDrag.self) { drags, _ in
+            guard let id = drags.first?.tab else { return false }
+            withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
+            return true
+        }
         .contextMenu {
             Button("Close Tab") { session.close(tab.id) }
             Button("Close Other Tabs") { session.closeOthers(tab.id) }

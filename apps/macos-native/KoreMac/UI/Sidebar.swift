@@ -14,10 +14,11 @@ struct Sidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             // The title bar's line: the traffic lights, then search. With the
             // tabs in the sidebar the strip's controls take this line and the
-            // search a row of its own.
+            // search a row of its own. The setting decides, not the column
+            // being open: the sidebar keeps its shape while it leaves.
             HStack(spacing: MacTokens.space2) {
-                if session.tabsInSidebar {
-                    SidebarStripControls()
+                if session.sidebarTabs {
+                    SidebarStripControls().modifier(HeldInWindow())
                     Spacer(minLength: 0)
                 } else {
                     SearchPill { session.showsQuickOpen = true }
@@ -26,32 +27,28 @@ struct Sidebar: View {
             }
             // Tauri's band: past the lights (pl-21), or 12 pt in full screen
             // where they hide (10 with search on this line); 12 / 8 at the end.
-            .padding(.leading, WindowChrome.shared.fullScreen ? (session.tabsInSidebar ? MacTokens.space3 : 10) : MacTokens.trafficLightClearance)
-            .padding(.trailing, session.tabsInSidebar ? MacTokens.space3 : MacTokens.space2)
+            .padding(.leading, session.sidebarTabs ? ColumnEdges.sidebarControls : WindowChrome.shared.fullScreen ? 10 : MacTokens.trafficLightClearance)
+            .padding(.trailing, session.sidebarTabs ? MacTokens.space3 : MacTokens.space2)
             .frame(height: MacTokens.titleBar)
-            .sidebarCascade(0)
-            if session.tabsInSidebar {
+            if session.sidebarTabs {
                 SearchPill { session.showsQuickOpen = true }
                     .padding(.horizontal, 10)
                     .padding(.top, MacTokens.space1)
-                    .sidebarCascade(1)
             }
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
-                .sidebarCascade(1)
             ScrollView {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
-                    // Each shelf arrives a beat after the one above it.
-                    if session.tabsInSidebar { SidebarTabs().sidebarCascade(2) }
-                    pinned.sidebarCascade(2)
-                    types.sidebarCascade(3)
-                    folders.sidebarCascade(4)
-                    tagShelf.sidebarCascade(5)
-                    LibraryShelf().sidebarCascade(6)
+                    if session.sidebarTabs { SidebarTabs() }
+                    pinned
+                    types
+                    folders
+                    tagShelf
+                    LibraryShelf()
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.top, MacTokens.space1)
@@ -64,7 +61,6 @@ struct Sidebar: View {
             .scrollIndicators(.never)
             SidebarTrashRow()
                 .padding(.horizontal, MacTokens.space2)
-                .sidebarCascade(7)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -79,7 +75,6 @@ struct Sidebar: View {
             VaultFooter()
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
-                .sidebarCascade(7)
         }
         .task(id: store.revision) {
             tags = await store.tags()
@@ -100,17 +95,17 @@ struct Sidebar: View {
                     switch pin.kind {
                     case .folder:
                         SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
-                                   active: session.route == .folder(pin.target)) { session.go(.folder(pin.target)) }
+                                   active: session.route == .folder(pin.target)) { session.open(.folder(pin.target)) }
                             .routeMenu(.folder(pin.target))
                     case .type:
                         let type = store.type(pin.target)
                         SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
-                                   active: session.route == .type(pin.target)) { session.go(.type(pin.target)) }
+                                   active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
                             .routeMenu(.type(pin.target))
                     }
                 }
                 ForEach(pinnedNotes) { note in
-                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
                         .routeMenu(.note(note.path))
                 }
             }
@@ -124,7 +119,7 @@ struct Sidebar: View {
             }
             ForEach(store.types) { type in
                 SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
-                           active: session.route == .type(type.key)) { session.go(.type(type.key)) }
+                           active: session.route == .type(type.key)) { session.open(.type(type.key)) }
                     .routeMenu(.type(type.key))
             }
         }
@@ -136,7 +131,7 @@ struct Sidebar: View {
         Shelf(title: "Folders") {
             MacFolderTree(parent: "", depth: 0, children: lists.folders)
             ForEach(lists.rootNotes) { note in
-                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
                     .routeMenu(.note(note.path))
             }
         }
@@ -148,7 +143,7 @@ struct Sidebar: View {
         if !shown.isEmpty {
             Shelf(title: "Tags") {
                 ForEach(Array(shown)) { tag in
-                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.go(.tag(tag.tag)) }
+                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.open(.tag(tag.tag)) }
                         .routeMenu(.tag(tag.tag))
                 }
             }
@@ -196,12 +191,12 @@ private struct NavRow: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            button("Pencil", "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
-            button("Note", "All notes  ⌘⇧A", active: session.route == .allNotes || isNote) { session.go(.allNotes) }
-            button("Checklist", "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
-            button("Chat", "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
-            button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
-            if memoryKit { button("Notebook", "Memory", active: session.route == .memory) { session.go(.memory) } }
+            button("Pencil", "Daily notes  ⌘D", .today, active: session.route.isDaily)
+            button("Note", "All notes  ⌘⇧A", .allNotes, active: session.route == .allNotes || isNote)
+            button("Checklist", "Tasks  ⌘T", .tasks, active: session.route == .tasks)
+            button("Chat", "Chat  ⌘J", .chat, active: session.route == .chat)
+            button("Graph", "Graph", .graph, active: session.route == .graph)
+            if memoryKit { button("Notebook", "Memory", .memory, active: session.route == .memory) }
             Spacer()
         }
         .animation(MacTokens.snappy, value: session.route)
@@ -214,8 +209,8 @@ private struct NavRow: View {
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
 
-    private func button(_ icon: String, _ help: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func button(_ icon: String, _ help: String, _ route: MacRoute, active: Bool) -> some View {
+        Button { session.open(route) } label: {
             KoreIcon(name: icon)
                 .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
@@ -226,6 +221,7 @@ private struct NavRow: View {
         }
         .buttonStyle(KorePress())
         .iconHelp(help)
+        .routeMenu(route)
     }
 }
 
@@ -390,11 +386,12 @@ private struct FolderBranch: View {
         let hasChildren = !(children[folder] ?? []).isEmpty
         SidebarRow(icon: open && hasChildren ? "FolderOpen" : "Folder", label: (folder as NSString).lastPathComponent,
                    depth: depth, active: session.route == .folder(folder)) {
-            session.go(.folder(folder))
+            session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
+            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
             if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
             Divider()
             Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }

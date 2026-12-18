@@ -200,6 +200,7 @@ struct NoteEditorScreen: View {
                     } label: { Label("Type, tags and look", image: "Sliders") }
                     NoteChromeMenuItems.Lock(model: chrome)
                     NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
+                    NoteChromeMenuItems.ExportHTML(model: chrome)
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }

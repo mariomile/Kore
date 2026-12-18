@@ -1,0 +1,244 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/iphone/screen.elyx" as screens
+import "components/icon-button.elyx" as buttons
+import "components/card.elyx" as cards
+import "components/row.elyx" as rows
+import "icons/Check.svg" as checkIcon
+import "components/pill.elyx" as pills
+import "components/news-row.elyx" as news
+import "icons/Close.svg" as closeIcon
+import "icons/Lock.svg" as lockIcon
+import "icons/Refresh.svg" as syncIcon
+
+// What's new: what iPhone shows after the App Store updated Kore. The
+// headline is the share sheet (split panes are Mac only). Copy comes from
+// releases 0.225 to 0.228 in apps/desktop/CHANGELOG.md.
+file {}
+
+@with-context(appearance="light")
+whatsNew = frame : screens.iphoneScreen {
+  doc: "Opens once, after the update. Nothing to install.",
+  left: 0px,
+  top: 0px,
+
+  body {
+    overrides: [
+      insert(head, after = .nil),
+      insert(hero, after = head),
+      insert(lead, after = hero),
+      insert(newsList, after = lead)
+    ]
+  }
+
+  floating {
+    top: 716px,
+    height: 102px,
+    layout.stack.direction: .column,
+    layout.stack.align-items: .center,
+    layout.stack.item-gap: 16px,
+    overrides: [
+      insert(continueButton, after = .nil),
+      insert(allReleases, after = continueButton)
+    ]
+  }
+
+  head = frame {
+    width: 100%,
+    layout: {stack: {item-gap: 12px}},
+    padding-top: 8px,
+    children: [headText, closeButton],
+
+    headText = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [headTitle, headSub],
+
+      headTitle = text {
+        fill: c.colors.text,
+        contents: "What's new in Kore",
+        font-size: t.size.title,
+        font-style: t.weight.title
+      }
+
+      headSub = text {
+        fill: c.colors.text-secondary,
+        contents: "Already installed.",
+        font-size: t.size.row
+      }
+    }
+
+    closeButton = frame : buttons.glassButton {
+      glyph {
+        contents: closeIcon
+      }
+    }
+  }
+
+  hero = frame {
+    doc: "Illustration: picking a folder in the share sheet.",
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: c.colors.accent-soft,
+    corner-radius: r.radius.xl2,
+    padding: 16px,
+    children: [heroLabel, heroCard],
+
+    heroLabel = text {
+      fill: c.colors.accent-soft-text,
+      contents: "Save to",
+      font-size: t.size.secondary,
+      font-style: "SemiBold"
+    }
+
+    heroCard = frame : cards.card {
+      width: 100%,
+      overrides: [
+        insert(f1, after = .nil),
+        insert(f2, after = f1),
+        insert(f3, after = f2)
+      ],
+
+      f1 = frame : rows.row {
+        width: 100%,
+
+        trailing {
+          display: .hidden
+        }
+
+        labels {
+          title {
+            contents: "Inbox"
+          }
+        }
+      }
+
+      f2 = frame : rows.row {
+        width: 100%,
+
+        trailing {
+          fill[0].color: c.colors.accent,
+          width: l.layout.glyph,
+          height: l.layout.glyph,
+          contents: checkIcon
+        }
+
+        labels {
+          title {
+            contents: "Project Atlas"
+          }
+        }
+      }
+
+      f3 = frame : rows.row {
+        width: 100%,
+
+        trailing {
+          display: .hidden
+        }
+
+        labels {
+          title {
+            contents: "Reading"
+          }
+        }
+      }
+    }
+  }
+
+  lead = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [leadTitle, leadBody],
+
+    leadTitle = text {
+      width: 100%,
+      fill: c.colors.text,
+      contents: "Save from any app, into any folder",
+      font-size: t.size.headline,
+      font-style: t.weight.headline
+    }
+
+    leadBody = text {
+      width: 100%,
+      fill: c.colors.text-secondary,
+      contents: "Share a page or a text to Kore and pick where it goes. You keep the full content.",
+      font-size: t.size.row
+    }
+  }
+
+  newsList = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    children: [newsSync, newsPrivate],
+
+    newsSync = frame : news.newsRow {
+      width: 100%,
+
+      newsDisc {
+        newsGlyph {
+          contents: syncIcon
+        }
+      }
+
+      newsText {
+        newsTitle {
+          contents: "Sync asks before a big delete"
+        }
+
+        newsBody {
+          contents: "If 20 or more files are about to go, Kore stops first."
+        }
+      }
+    }
+
+    newsPrivate = frame : news.newsRow {
+      width: 100%,
+
+      newsDisc {
+        newsGlyph {
+          contents: lockIcon
+        }
+      }
+
+      newsText {
+        newsTitle {
+          contents: "Private notes stay private"
+        }
+
+        newsBody {
+          contents: "Even when the note's properties have a typo."
+        }
+      }
+    }
+  }
+
+  continueButton = frame : pills.pillPrimary {
+    width: 100%,
+    height: 50px,
+    layout.stack.align-items: .center,
+    layout.stack.direction: .row,
+    layout.stack.item-gap: 0,
+    layout.stack.justify-content: .center,
+
+    pillLabel {
+      contents: "Continue",
+      font-size: t.size.headline
+    }
+  }
+
+  allReleases = text {
+    fill: c.colors.accent,
+    contents: "All releases",
+    font-size: t.size.control
+  }
+}
+
+@with-context(appearance="dark")
+whatsNewDark = frame : whatsNew {
+  doc: "Same screen, dark.",
+  left: 700px,
+  top: 0px
+}

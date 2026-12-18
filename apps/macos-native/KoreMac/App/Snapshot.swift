@@ -89,6 +89,15 @@ extension MacSession {
                     area.carry(carried, to: box.convert(NSPoint(x: box.bounds.midX, y: box.bounds.height * 0.15), to: nil))
                     try? await Task.sleep(for: .milliseconds(500))
                     Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-move.png"))
+                    area.drop(carried)
+                    // A tab held over the right edge of Tasks: "Open on the right".
+                    area.hover(at: area.convert(box.convert(NSPoint(x: box.bounds.width * 0.9, y: box.bounds.midY), to: nil), from: nil))
+                    try? await Task.sleep(for: .milliseconds(500))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-drop.png"))
+                    area.hover(at: NSPoint(x: -1, y: -1))
+                    // Only the pane area takes a dragged tab: nothing inside a page claims it.
+                    let claimants = Self.descendants(of: area).filter { $0 !== area && $0.registeredDraggedTypes.contains(PaneArea.tabType) }
+                    print("[kore-mac] tab drop owners inside panes: \(claimants.count)")
                     area.carry(carried, to: .zero)
                     area.drop(carried)
                 }

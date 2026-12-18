@@ -130,6 +130,12 @@ targets:
       path: KoreMac/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
+        # its own, so no text view or list takes it as plain text.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.kore.native.tab
+            UTTypeDescription: Kore tab
+            UTTypeConformsTo: [public.data]
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml

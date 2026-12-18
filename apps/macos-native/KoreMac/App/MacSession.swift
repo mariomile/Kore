@@ -400,6 +400,35 @@ final class MacSession {
         tabs[active].move(pane, to: target, side: side)
     }
 
+    /// A tab dragged from the strip or the sidebar onto the tab in front
+    /// (Tauri's dropPage): its middle shows the page in that pane; an edge
+    /// opens it beside, and the tab joins the split. `target` is a pane, or
+    /// the split's root for its whole edge. A split never goes inside a pane.
+    func drop(tab: MacTab.ID, on target: UUID, zone: PaneZone) {
+        guard let from = tabs.firstIndex(where: { $0.id == tab }), !tabs[from].isSplit else { return }
+        let page = tabs[from].panes[0]
+        let front = tabs[active]
+        switch zone {
+        case .middle:
+            guard from != active, front.pane(target) != nil else { return }
+            go(page.route, in: target)
+        case .side(let side):
+            if from == active {
+                // The page on screen gets an empty pane beside it.
+                split(side, from: target)
+            } else if let holder = front.pane(showing: page.route) {
+                // One page shows in one place: its pane takes the focus instead.
+                focusPane(holder)
+            } else {
+                ActionSignpost.begin("paneSplit")
+                tabs[active].adopt(page, at: target, side: side)
+                let shown = tabs[active].id
+                tabs.remove(at: from)
+                active = tabs.firstIndex { $0.id == shown } ?? 0
+            }
+        }
+    }
+
     /// A pane leaves its split for a tab of its own, right after the split.
     func movePaneToTab(_ pane: MacPane.ID) {
         guard let moved = tabs[active].pane(pane), tabs[active].remove(pane) else { return }
@@ -712,11 +741,17 @@ struct MacTab: Identifiable, Equatable {
     @discardableResult
     mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
         let pane = MacPane(route: route)
+        adopt(pane, at: target, side: side)
+        return pane.id
+    }
+
+    /// `pane`, with its history, joins on `side` of `target` (a pane or the
+    /// tree's root) and takes the focus.
+    mutating func adopt(_ pane: MacPane, at target: UUID, side: PaneTree.Side) {
         panes.append(pane)
         tree = tree.splitting(target, side: side, with: pane.id)
         zoomed = nil
         focus = pane.id
-        return pane.id
     }
 
     /// Takes a pane out; the focus goes to the pane beside it. False for the

@@ -34,6 +34,6 @@ struct ShareTargetList: Codable, Equatable {
         guard let notes = vault.storedNotes(),
               let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) else { return }
         let list = ShareTargetList(notes: notes, newNoteFolder: vault.newNoteFolder)
-        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent("share-targets.json"), options: .atomic)
+        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargetsFile.name), options: .atomic)
     }
 }

@@ -1,0 +1,234 @@
+import Foundation
+
+/// What the share sheet saved, waiting in the App Group to be written into
+/// the vault. The sheet drops a share here, which never waits on the vault or
+/// loses the share to one it cannot reach, then writes it in; the app writes
+/// whatever is left when it opens. One folder per share: `item.json` and the
+/// files that came with it.
+struct ShareInbox: Sendable {
+    struct Item: Codable, Equatable, Sendable {
+        enum Content: Codable, Equatable, Sendable {
+            case link(url: URL, title: String, selection: String, description: String, look: ShareLook)
+            case text(String)
+            /// The names the files were shared with; they are stored as `0`, `1`…
+            case files([String])
+        }
+
+        enum Place: Codable, Equatable, Sendable {
+            case today
+            case note(String)
+            case new(title: String, folder: String)
+        }
+
+        var id = UUID().uuidString
+        var content: Content
+        var place = Place.today
+        var thought = ""
+        /// When it was shared: decides which daily note is "today".
+        var shared = Date()
+    }
+
+    let folder: URL
+
+    /// Nil without the App Group (an unsigned build).
+    static var shared: ShareInbox? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)
+            .map { ShareInbox(folder: $0.appendingPathComponent("Library/Application Support/ShareInbox", isDirectory: true)) }
+    }
+
+    private static let record = "item.json"
+    private static let taken = "taken"
+    /// A share taken this long ago was dropped by a process that died.
+    private static let patience: TimeInterval = 120
+
+    /// Whole or not at all: the folder gets its name once everything is in it.
+    func add(_ item: Item, files: [URL] = []) throws {
+        let fm = FileManager.default
+        let draft = folder.appendingPathComponent(item.id + ".part", isDirectory: true)
+        try fm.createDirectory(at: draft, withIntermediateDirectories: true)
+        do {
+            for (index, file) in files.enumerated() { try fm.copyItem(at: file, to: draft.appendingPathComponent("\(index)")) }
+            try JSONEncoder().encode(item).write(to: draft.appendingPathComponent(Self.record))
+            try fm.moveItem(at: draft, to: folder.appendingPathComponent(item.id, isDirectory: true))
+        } catch {
+            try? fm.removeItem(at: draft)
+            throw error
+        }
+    }
+
+    /// Writes every waiting share into `vault`, oldest first, and returns the
+    /// notes it changed. One that fails stays for the next time.
+    func drain(into vault: Vault, pending: PendingSourceNotes? = .shared, now: Date = .now) -> [String] {
+        let fm = FileManager.default
+        func names() -> [URL] { (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
+        for left in names() where left.pathExtension == Self.taken {
+            let since = (try? left.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if now.timeIntervalSince(since) > Self.patience { try? fm.moveItem(at: left, to: left.deletingPathExtension()) }
+        }
+        let waiting = names().filter(\.pathExtension.isEmpty).compactMap { url -> (url: URL, item: Item)? in
+            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))) else { return nil }
+            return (url, item)
+        }
+        var changed: [String] = []
+        for (url, item) in waiting.sorted(by: { $0.item.shared < $1.item.shared }) {
+            // The sheet and the app may both be here: a rename has one winner.
+            let mine = url.appendingPathExtension(Self.taken)
+            guard (try? fm.moveItem(at: url, to: mine)) != nil else { continue }
+            try? fm.setAttributes([.modificationDate: now], ofItemAtPath: mine.path)
+            do {
+                changed += try vault.place(item, files: mine, pending: pending)
+                try? fm.removeItem(at: mine)
+            } catch {
+                try? fm.moveItem(at: mine, to: url)
+            }
+        }
+        return changed
+    }
+}
+
+/// Writes a share where the sheet said, in the Markdown Tauri writes
+/// (placed-capture.ts, file-capture.ts): today's note, a link under Links and
+/// anything else in the day's own body; the end of a note; or a note of its
+/// own, linked from today.
+extension Vault {
+    private static let links = "Links"
+
+    /// Returns the paths changed: none when the note already holds the link.
+    fileprivate func place(_ item: ShareInbox.Item, files folder: URL, pending: PendingSourceNotes?) throws -> [String] {
+        let today = DailyLayout.load(root: root).path(for: item.shared)
+        switch item.content {
+        case .text(let words):
+            try edit(today) { NoteBlocks.appending(item: words, to: $0) }
+            return [today]
+        case .files(let names):
+            let block = try attach(names, from: folder, thought: item.thought)
+            if case .new(let title, let place) = item.place {
+                let title = Self.title(title, else: "Shared files")
+                let path = try createNote(titled: title, in: place, text: "---\nid: \(SourceNote.newID())\n---\n# \(title)\n\n\(block)\n")
+                try edit(today) { NoteBlocks.inserting(SourceNote.wikiLink(to: path, title: title), beforeSection: Self.links, in: $0) }
+                return [path, today]
+            }
+            if let path = picked(item) {
+                try edit(path) { NoteBlocks.appending(block, to: $0) }
+                return [path]
+            }
+            try edit(today) { NoteBlocks.inserting(block, beforeSection: Self.links, in: $0) }
+            return [today]
+        case .link(let url, let title, let selection, let description, let look):
+            var note = SourceNote(url: url, title: Self.title(title, else: url.host() ?? url.absoluteString), look: look,
+                                  selection: selection, thought: item.thought, captured: item.shared, about: description)
+            if case .new(let title, let place) = item.place {
+                note.title = Self.title(title, else: note.title)
+                let path = try createNote(titled: note.title, in: place, text: note.markdown())
+                // Without it the note keeps the link alone, as for a page that cannot be read.
+                if note.hasContent { try? pending?.add(.init(note: note, path: path)) }
+                try edit(today) { NoteBlocks.appending(SourceNote.wikiLink(to: path, title: note.title), underSection: Self.links, in: $0) }
+                return [path, today]
+            }
+            let path = picked(item) ?? today, block = note.block()
+            guard try !current(path).contains(url.absoluteString) else { return [] }
+            try edit(path) { path == today && picked(item) == nil ? NoteBlocks.appending(block, underSection: Self.links, in: $0) : NoteBlocks.appending(block, to: $0) }
+            if note.blockWaits { try? pending?.add(.init(note: note, path: path, card: block)) }
+            return [path]
+        }
+    }
+
+    /// The note picked in the sheet; nil when it is gone, and today takes it.
+    private func picked(_ item: ShareInbox.Item) -> String? {
+        guard case .note(let path) = item.place, Vault.present(url(for: path)) else { return nil }
+        return path
+    }
+
+    /// The note's text, empty when there is none yet. One that is there and
+    /// cannot be read throws: it would be written over.
+    private func current(_ path: String) throws -> String {
+        Vault.present(url(for: path)) ? try String(contentsOf: url(for: path), encoding: .utf8) : ""
+    }
+
+    private func edit(_ path: String, _ change: (String) -> String) throws {
+        let base = try current(path)
+        _ = try save(change(base), to: path, base: base)
+    }
+
+    /// Copies the files into the attachment folder; returns the paragraphs
+    /// that show them: a picture as itself, any other file as its link.
+    private func attach(_ names: [String], from folder: URL, thought: String) throws -> String {
+        var blocks: [String] = []
+        for (index, name) in names.enumerated() {
+            let data = try Data(contentsOf: folder.appendingPathComponent("\(index)"), options: .mappedIfSafe)
+            let own = name as NSString
+            let ext = own.pathExtension.lowercased()
+            let path = try keepAsset(data, named: Self.slug(own.deletingPathExtension.replacingOccurrences(of: ".", with: "-")) + (ext.isEmpty ? "" : "." + ext))
+            let picture = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif"].contains(ext)
+            blocks.append(picture ? "![](\(SourceNote.destination(path)))" : SourceNote.link(name, path))
+        }
+        return (blocks + (thought.isEmpty ? [] : [thought])).joined(separator: "\n\n")
+    }
+
+    /// A title on one line, without what would break a `[[link]]`.
+    private static func title(_ title: String, else fallback: String) -> String {
+        let line = title.replacing(/[\[\]|\s]+/, with: " ").trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? fallback : line
+    }
+}
+
+/// Where a block goes in a note's text, as core's markdown/edit.ts puts it:
+/// a paragraph of its own, one blank line from what is around it.
+enum NoteBlocks {
+    static func appending(_ block: String, to text: String) -> String {
+        joined(text[...], block, "")
+    }
+
+    /// At the end of the `## [[title]]` section, made at the note's end when
+    /// missing; a plain `## title` becomes the link.
+    static func appending(_ block: String, underSection title: String, in text: String) -> String {
+        var lines = text.components(separatedBy: "\n")
+        guard let section = section(title, in: lines) else { return appending("## [[\(title)]]\n\n" + block, to: text) }
+        if !lines[section.lowerBound].contains("[[") { lines[section.lowerBound] = "## [[\(title)]]" }
+        return joined(lines[..<section.upperBound].joined(separator: "\n")[...], block, lines[section.upperBound...].joined(separator: "\n"))
+    }
+
+    /// In the note's own body: above that section, else at the end.
+    static func inserting(_ block: String, beforeSection title: String, in text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        guard let section = section(title, in: lines) else { return appending(block, to: text) }
+        return joined(lines[..<section.lowerBound].joined(separator: "\n")[...], block, lines[section.lowerBound...].joined(separator: "\n"))
+    }
+
+    /// `words`, on one line, as the last item of the list the note ends with,
+    /// else as a list of its own.
+    static func appending(item words: String, to text: String) -> String {
+        let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The list's own first-level line, above what is indented under it.
+        let last = written.components(separatedBy: "\n").last { !$0.isEmpty && !$0.hasPrefix(" ") && !$0.hasPrefix("\t") }
+        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1 else { return appending("- " + words, to: text) }
+        return kept(text[...]) + "\n\(mark) \(words)\n"
+    }
+
+    private static func joined(_ before: Substring, _ block: String, _ after: String) -> String {
+        let before = kept(before)
+        return (before.isEmpty ? "" : before + "\n\n") + block + "\n" + (after.isEmpty ? "" : "\n" + after)
+    }
+
+    private static func kept(_ text: Substring) -> String {
+        text.lastIndex { !$0.isWhitespace }.map { String(text[...$0]) } ?? ""
+    }
+
+    /// The section's lines, from its heading to the next of its level or
+    /// higher; headings inside code blocks are code.
+    private static func section(_ title: String, in lines: [String]) -> Range<Int>? {
+        var start: Int?, fence: Substring?
+        for (index, line) in lines.enumerated() {
+            if let mark = line.prefixMatch(of: /\s{0,3}(```|~~~)/)?.output.1 {
+                if fence == nil { fence = mark } else if fence == mark { fence = nil }
+            }
+            guard fence == nil, let heading = line.firstMatch(of: /^(#{1,2})[ \t]+(.*)$/)?.output else { continue }
+            if let start { return start..<index }
+            let name = heading.2.trimmingCharacters(in: .whitespacesAndNewlines)
+            let target = name.wholeMatch(of: /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/).map { String($0.output.1).trimmingCharacters(in: .whitespaces) } ?? name
+            if heading.1 == "##", TextRules.fold(target) == TextRules.fold(title) { start = index }
+        }
+        return start.map { $0..<lines.count }
+    }
+}

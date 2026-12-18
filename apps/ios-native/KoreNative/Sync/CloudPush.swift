@@ -7,8 +7,8 @@ import Foundation
 // Foundation only: the Mac app compiles this file too.
 
 /// This device's APNs address as Kore Cloud keeps it
-/// (`POST /devices/push-token`, apps/cloud/src/devices.ts). It goes when
-/// the device leaves Kore Cloud's list (disconnect revokes it).
+/// (`POST /devices/push-token`, apps/cloud/src/devices.ts). Disconnecting
+/// takes it back, and the device's row with it.
 struct PushRegistration: Encodable, Equatable, Sendable {
     enum Environment: String, Encodable, Sendable { case sandbox, production }
 
@@ -73,5 +73,13 @@ extension CloudClient {
         case 404: return .unsupported
         default: throw CloudError.http(response.statusCode, String(decoding: data, as: UTF8.self), path: "/devices/push-token")
         }
+    }
+
+    /// Asks Kore Cloud to stop waking this device (sync turned off). Best
+    /// effort: the token also goes with the device's row when it revokes
+    /// itself, and an older Worker answers 403 or 404.
+    @discardableResult
+    func unregisterPush(timeout: TimeInterval = 4) async -> Int? {
+        await delete("/devices/push-token", timeout: timeout)
     }
 }

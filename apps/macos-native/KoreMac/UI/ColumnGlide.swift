@@ -69,20 +69,35 @@ final class PageCard: NSView {
     /// The columns as the layout now has them: a change sets the card moving.
     func follow(_ new: Columns) {
         defer { columns = new }
+        print("[kore-mac] glide follow \(String(describing: columns)) -> \(new) window \(window != nil) reduce \(MacTokens.reduceMotion)")
         guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
         pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
                    trail: (pending?.trail ?? 0) + new.trail - old.trail,
                    arriving: new.lead > old.lead || new.trail > old.trail)
         needsLayout = true
+        // Whichever comes first sets it off: the new size, the layout pass,
+        // or the end of this turn when the layout had already run.
+        DispatchQueue.main.async { [weak self] in self?.glide() }
     }
 
-    /// The layout has given the card its new frame: the springs start from the old one.
+    override func setFrameSize(_ size: NSSize) {
+        let resized = size != frame.size
+        super.setFrameSize(size)
+        if resized { glide() }
+    }
+
     override func layout() {
         super.layout()
+        glide()
+    }
+
+    /// The card has its new frame: the springs start from the old one.
+    private func glide() {
         guard let move = pending, let layer else { return }
         pending = nil
         let spring = move.arriving ? KoreTokensGen.Motion.arrive : KoreTokensGen.Motion.leave
         let wider = move.trail - move.lead
+        print("[kore-mac] glide start lead \(move.lead) wider \(wider) width \(bounds.width) anchor \(layer.anchorPoint.x) pages \(subviews.count)")
         Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
         Self.settle(layer, "bounds.size.width", from: wider, spring)
         guard let column else { return }

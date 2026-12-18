@@ -10,7 +10,8 @@
 - 0.3.28 passed the quick gate (198 unit tests, 2 skipped, 0 failures; screens in light and dark) on top of 0.3.27's full pass, so its speed was not measured; the next full gate is due by 18:57 on 2026-12-19.
 - 0.3.28: private link, Export as HTML, who wrote each line, Needs review, pairing over another Kore Cloud, emoji icons removed, and Tauri's own share sheet (claude/project-thread-1lexds). Checked by hand on a stand-in Kore Cloud: pairing in all four cases, Needs review, the HTML export, type icons, an HTML file shared back into Kore. Not checked by hand: the private link on real GitHub and the line authors.
 - A shared HTML file: iOS's copy is gone when the share sheet reads it, so `SharedItems` falls back to the file itself and saves its plain words, on one line like every shared text.
-- Next: measure the caret timing (focus* in `scripts/perf-gate.sh`) and add its budgets to `bench/perf-budgets.json`. The TextKit 1 editor belongs to claude/project-thread-sxwqdu.
+- 0.3.28 measured on its own on 2026-12-18 at 20:28: green on every budget. The caret timings (`focus*`) have budgets since then.
+- In progress: 0.3.29. Block selection as Tauri's (no page slide, no circles, cards on the text column, VoiceOver marks; `bench/feedback/2026-12-18/block-select-align`). Sharing a video or an article into a folder keeps the whole text, checked on the simulator (`bench/feedback/2026-12-18/share-full-content`). The TextKit 1 editor belongs to claude/project-thread-sxwqdu.
 
 ## 2026-12-17 (afternoon): Kore Native iPhone sync as quick as Tauri, for 0.3.26 (branch claude/project-thread-8mb9ds, not master)
 

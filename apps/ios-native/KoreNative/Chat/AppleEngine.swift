@@ -232,11 +232,11 @@ private struct SetTagIconTool: Tool {
     let tools: VaultTools
     let report: @Sendable (VaultTools.Output) -> Void
     let name = "setTypeIcon"
-    let description = "Set the icon of a type, as an emoji or an icon name; empty clears it."
+    let description = "Set the icon of a type, as an icon name; empty clears it."
 
     @Generable struct Arguments {
         @Guide(description: "The type, one word without #") var type: String
-        @Guide(description: "An emoji or icon name, or empty to clear") var icon: String
+        @Guide(description: "The icon name, or empty to clear") var icon: String
     }
 
     func call(arguments: Arguments) async throws -> String {

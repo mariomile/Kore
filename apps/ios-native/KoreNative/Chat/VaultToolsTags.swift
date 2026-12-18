@@ -12,7 +12,7 @@ enum TagToolText {
     static let invalidTag = "Not a type: type names are single words like \"book\" or \"project/atlas\"."
     static let privateDefinition = "This note is marked private. The assistant cannot read or change it."
     static let unmarkedDefinition = "A regular note lives at this type\u{2019}s definition path (tags/<name>.md), so the type cannot be configured from chat. The user can convert it from the type\u{2019}s page."
-    static let unknownIcon = "Not an icon in this app. Call list_tag_icons and pick one of its names, or pass a single emoji."
+    static let unknownIcon = "Not an icon in this app. Call list_tag_icons and pick one of its names."
     static let iconUnchanged = "The type already has this icon."
     static let schemaUnchanged = "The type already has exactly this schema."
     static let schemaKey = "Every property needs a name and a frontmatter key made of letters, numbers, \"-\" or \"_\", and the key cannot be reserved app metadata (id, title, aliases, private, pinned, icon, properties\u{2026})."
@@ -43,13 +43,11 @@ enum TagToolRules {
 
     /// What a model wrote as an icon, as the `icon:` value to store (core
     /// resolveTagIconInput): a catalog name or `icon:<name>` becomes
-    /// `icon:<name>`, one emoji stays, anything else is nil.
+    /// `icon:<name>`, anything else is nil. No emoji (Mario, 2026-12-18).
     static func resolveIcon(_ input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let bare = trimmed.hasPrefix("icon:") ? String(trimmed.dropFirst(5)) : trimmed
-        if TagSymbols.names.contains(bare) { return "icon:" + bare }
-        if trimmed.count == 1, trimmed.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0xA8) }) { return trimmed }
-        return nil
+        return TagSymbols.names.contains(bare) ? "icon:" + bare : nil
     }
 
     static func isPropertyKey(_ key: String) -> Bool {
@@ -121,11 +119,11 @@ extension VaultTools {
     // MARK: Definitions
 
     static let tagDefinitions: [[String: Any]] = [
-        tool("list_tag_icons", "List the symbol icons this app can draw for a type: the only icon names set_tag_icon accepts besides a single emoji. Each entry is the stored name plus a short hint (theme group and glyph words). Pick from these names exactly; never invent one.",
+        tool("list_tag_icons", "List the symbol icons this app can draw for a type: the only icon names set_tag_icon accepts. Each entry is the stored name plus a short hint (theme group and glyph words). Pick from these names exactly; never invent one.",
              [:], required: []),
-        tool("set_tag_icon", "Set a new icon for a type: a symbol name from list_tag_icons or one emoji (null removes it). It is saved at once and the user can undo it from the chat. Unknown icon names are refused, so list the icons first.",
+        tool("set_tag_icon", "Set a new icon for a type: a symbol name from list_tag_icons (null removes it). It is saved at once and the user can undo it from the chat. Unknown icon names are refused, so list the icons first.",
              ["tag": str("The type to change (case-insensitive, without the #)"),
-              "icon": ["type": ["string", "null"], "description": "A symbol name from list_tag_icons (e.g. \"buildings\"), or one emoji. Pass null to remove the type\u{2019}s icon."]],
+              "icon": ["type": ["string", "null"], "description": "A symbol name from list_tag_icons (e.g. \"buildings\"). Pass null to remove the type\u{2019}s icon."]],
              required: ["tag", "icon"]),
         tool("set_tag_schema", "Set the property schema of a type: the columns its collection shows and the fields every note of that type gets. Pass the whole schema you want, in order: read the current one first (list_collection returns it) and repeat the properties you keep, because anything left out is removed. To rename a property\u{2019}s key, set \"replaces\" to the old key so the notes\u{2019} stored values move with it. It is saved at once and the user can undo it from the chat.",
              ["tag": str("The type to configure (case-insensitive, without the #)"),

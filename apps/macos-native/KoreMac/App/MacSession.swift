@@ -723,8 +723,12 @@ struct MacTab: Identifiable, Equatable {
     /// The pane in the top-right corner, beside the rail, where its opener sits.
     var cornerPane: MacPane.ID {
         if let zoomed { return zoomed }
-        let boxes = tree.rects(in: CGRect(x: 0, y: 0, width: 1, height: 1), gap: 0)
-        return boxes.filter { abs($0.value.maxX - 1) < 1e-6 }.min { $0.value.minY < $1.value.minY }?.key ?? focus
+        // Laid out at a real size: rects round to whole points, and in a unit
+        // square that rounding gave the left pane the right edge too.
+        let side: CGFloat = 10_000
+        let boxes = tree.rects(in: CGRect(x: 0, y: 0, width: side, height: side), gap: 0)
+        return boxes.filter { $0.value.maxX >= side - 0.5 && $0.value.width > 0 }
+            .min { $0.value.minY < $1.value.minY }?.key ?? focus
     }
     /// The pane already showing `route`, if one does.
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }

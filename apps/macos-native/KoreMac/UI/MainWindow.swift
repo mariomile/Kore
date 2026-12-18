@@ -57,17 +57,10 @@ private struct Columns: View {
                         .frame(height: MacTokens.titleBar)
                         .modifier(GlideShift(progress: sideOpen, offset: stripShift))
                 }
+                // No tab strip: the closed rail's opener sits in the corner row of
+                // the top-right pane (PaneCorner), with that pane's own buttons.
                 TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // No tab strip: the closed rail's opener sits in the page card's
-                    // corner (Tauri's pane-corner-controls, top-3.5 right-3).
-                    .overlay(alignment: .topTrailing) {
-                        if session.tabsInSidebar, !session.railShown {
-                            RailToggle(shown: false).padding(.top, 14).padding(.trailing, 12)
-                                // On the card's trailing edge while the rail travels out.
-                                .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in -fullRailRoom * $0 }))
-                        }
-                    }
                     .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
                     .padding(.bottom, MacTokens.space2)
@@ -184,7 +177,7 @@ extension MacRoute {
 
 /// The context panel's show/hide toggle (Tauri's PanelToggle side right):
 /// a plain round icon button, muted while the panel is hidden.
-private struct RailToggle: View {
+struct RailToggle: View {
     let shown: Bool
     @Environment(MacSession.self) private var session
 

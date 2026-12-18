@@ -92,7 +92,7 @@ struct QuickOpen: View {
                         .padding(.vertical, MacTokens.space2)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                        QuickRow(row: row, selected: i == selected, selection: selection)
+                        QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row))
                             .id(i)
                             .onTapGesture { selected = i; open() }
                     }
@@ -138,6 +138,12 @@ struct QuickOpen: View {
             }
             Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
         }
+    }
+
+    /// A note row's second line: its folder and its type (`Active · Project`).
+    private func place(of row: Row) -> String? {
+        guard case .note(let note) = row else { return nil }
+        return NotePlace.line(path: note.path, typeName: store.types(of: note.path).first?.name)
     }
 
     enum Row: Hashable {
@@ -208,6 +214,9 @@ private struct QuickRow: View {
     let row: QuickOpen.Row
     let selected: Bool
     let selection: Namespace.ID
+    /// Where a note lives and what it is, under its title; nil for a root
+    /// note with no type, and for commands.
+    var place: String? = nil
 
     /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
     static func title(_ note: NoteSummary) -> String {
@@ -221,8 +230,19 @@ private struct QuickRow: View {
             case .note(let note):
                 KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
                     .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
-                Text(Self.title(note)).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 0)
+                // Rex's session rows: the title, where it lives under it, the time on the right.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Self.title(note)).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                    if let place {
+                        Text(place).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                            .lineLimit(1).truncationMode(.head)
+                    }
+                }
+                Spacer(minLength: MacTokens.space2)
+                Text(RelativeDay.recency(note.modified))
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textMuted)
+                    .monospacedDigit()
             case .create(let title):
                 KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
                 Text("Create “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
@@ -238,7 +258,7 @@ private struct QuickRow: View {
             }
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(height: MacTokens.rowSingle + MacTokens.space1)
+        .frame(height: place == nil ? MacTokens.rowSingle + MacTokens.space1 : MacTokens.rowDouble + MacTokens.space1)
         .background {
             if selected {
                 RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceActive)
@@ -312,7 +332,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .tasks: "⌘T"
         case .chat: "⌘J"
         case .newNote: "⌘N"
-        case .newTab: "⇧⌘T"
+        case .newTab: "⌥⌘T"
         case .closeTab: "⌘W"
         case .back: "⌘["
         case .forward: "⌘]"

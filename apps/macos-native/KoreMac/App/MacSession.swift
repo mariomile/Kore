@@ -205,6 +205,9 @@ final class MacSession {
         let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
         self.store = store
         tabs = [MacTab(route: .today)]
+        // Another vault's tabs never come back here.
+        closedTabs = []
+        justClosed = nil
         active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
@@ -451,7 +454,7 @@ final class MacSession {
 
     // MARK: Tabs
 
-    /// ⇧⌘T: a new tab on Today, after the one in front.
+    /// ⌥⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
         ActionSignpost.begin("tabNew")
         tabs.insert(MacTab(route: route), at: active + 1)
@@ -468,9 +471,69 @@ final class MacSession {
         if let i = tabs.firstIndex(where: { $0.id == tab }), i != active { ActionSignpost.begin("tabSwitch"); active = i }
     }
 
+    /// ⌥⌘1–⌥⌘8: the tab in that place; ⌥⌘9: the last one, as in Safari.
+    func selectTab(number: Int) {
+        guard !tabs.isEmpty else { return }
+        let i = number == 9 ? tabs.count - 1 : number - 1
+        if tabs.indices.contains(i) { select(tabs[i].id) }
+    }
+
+    /// The number ⌥⌘ jumps to the tab at `index` with, nil past the eighth
+    /// unless it is the last (⌘9).
+    func tabNumber(at index: Int) -> Int? {
+        if index < 8 { return index + 1 }
+        return index == tabs.count - 1 ? 9 : nil
+    }
+
+    // MARK: Reopening closed tabs
+
+    /// A tab that was closed, where it stood: ⇧⌘T puts it back.
+    struct ClosedTab: Identifiable, Equatable {
+        let tab: MacTab
+        let index: Int
+        var id: MacTab.ID { tab.id }
+    }
+
+    /// The last tabs closed, newest last; ten are kept (Rex: a close can be undone).
+    private(set) var closedTabs: [ClosedTab] = []
+    /// The one just closed, named in the "Reopen" pill for a few seconds.
+    private(set) var justClosed: ClosedTab?
+
+    private func remember(_ tab: MacTab, at index: Int) {
+        let closed = ClosedTab(tab: tab, index: index)
+        closedTabs.append(closed)
+        if closedTabs.count > 10 { closedTabs.removeFirst(closedTabs.count - 10) }
+        justClosed = closed
+    }
+
+    /// The pill's time is up, or it was dismissed.
+    func forgetJustClosed(_ id: MacTab.ID) {
+        if justClosed?.id == id { justClosed = nil }
+    }
+
+    /// ⇧⌘T: the last tab closed comes back to its place, with its pages and
+    /// history; the note keeps where it was read, as every note does.
+    func reopenClosedTab() {
+        guard let closed = closedTabs.popLast() else { return }
+        ActionSignpost.begin("tabReopen")
+        justClosed = nil
+        // The lone Today tab a last close left behind gives way to it.
+        if tabs.count == 1, tabs[0].isUntouchedToday {
+            tabs[0] = closed.tab
+            active = 0
+            return
+        }
+        let at = min(closed.index, tabs.count)
+        tabs.insert(closed.tab, at: at)
+        active = at
+    }
+
     /// ⌘W: the last tab never closes, it goes back to Today.
     func close(_ tab: MacTab.ID) {
         guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
+        // Closing the lone, untouched Today changes nothing: nothing to reopen.
+        if tabs.count == 1, tabs[0].isUntouchedToday { return }
+        remember(tabs[i], at: i)
         guard tabs.count > 1 else { tabs[0] = MacTab(route: .today); return }
         tabs.remove(at: i)
         if active >= tabs.count || i < active { active = max(0, active - 1) }
@@ -494,6 +557,8 @@ final class MacSession {
     /// Keeps one tab and closes the rest.
     func closeOthers(_ tab: MacTab.ID) {
         guard let kept = tabs.first(where: { $0.id == tab }) else { return }
+        // Each comes back with ⇧⌘T, in its old place, left to right.
+        for (i, closed) in tabs.enumerated().reversed() where closed.id != tab { remember(closed, at: i) }
         tabs = [kept]
         active = 0
     }
@@ -728,6 +793,8 @@ struct MacTab: Identifiable, Equatable {
     var back: [MacRoute] { panes[focused].back }
     var forward: [MacRoute] { panes[focused].forward }
     var isSplit: Bool { panes.count > 1 }
+    /// A tab of one pane on Today with no history: what a last close leaves.
+    var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
     /// The panes on screen: all of them, or the zoomed one.
     var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
 

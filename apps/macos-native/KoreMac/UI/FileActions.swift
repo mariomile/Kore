@@ -118,6 +118,7 @@ struct MoveToMenu: View {
 
 /// One entry of a menu, written once for SwiftUI's `.contextMenu` and for
 /// AppKit's `NSMenu` (the notes table draws its rows in AppKit).
+@MainActor
 struct MenuAction {
     enum Kind { case button(() -> Void), submenu([MenuAction]), divider }
     var title = ""

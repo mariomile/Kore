@@ -74,7 +74,8 @@ struct NotesRowTable: NSViewRepresentable {
         func update(_ new: NotesRowTable) {
             let old = model
             model = new
-            if entries.map(\.id) != new.entries.map(\.id) {
+            let changed = entries != new.entries
+            if changed && !entries.elementsEqual(new.entries, by: { $0.id == $1.id }) {
                 entries = new.entries
                 hovered = nil
                 table?.reloadData()
@@ -82,7 +83,6 @@ struct NotesRowTable: NSViewRepresentable {
             }
             // Same rows: redraw only what changed (a title, the selection, the column widths).
             let gridChanged = old.map { $0.grid != new.grid } ?? true
-            let changed = entries != new.entries
             entries = new.entries
             guard let table, gridChanged || changed || old?.selected != new.selected else { return }
             let rows = table.rows(in: table.visibleRect)
@@ -261,10 +261,12 @@ final class NotesRowView: NSView {
             text(note.displayTitle, Self.attributes(row, .text), x: x, width: grid.subject)
             x += grid.subject + NotesGrid.gap
             text(note.preview, Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
-            x += grid.snippet + NotesGrid.gap
-            drawChips(tags, right: x + grid.types)
-            x += grid.types + NotesGrid.gap
-            text(RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: NotesGrid.updated, right: true)
+            if grid.snippet > 0 { x += grid.snippet + NotesGrid.gap }
+            if grid.types > 0 {
+                drawChips(tags, right: x + grid.types)
+                x += grid.types + NotesGrid.gap
+            }
+            text(RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: grid.updated, right: true)
         }
     }
 
@@ -285,7 +287,9 @@ final class NotesRowView: NSView {
         let height = ceil(font.ascender - font.descender) + 4
         for tag in tags.prefix(2).reversed() {
             let label = tag.split(separator: "/").last.map(String.init) ?? tag
-            let w = ceil((label as NSString).size(withAttributes: chip).width) + MacTokens.space2 * 2
+            let remaining = x - (right - grid.types)
+            guard remaining >= MacTokens.space2 * 2 + 16 else { break }
+            let w = min(remaining, ceil((label as NSString).size(withAttributes: chip).width) + MacTokens.space2 * 2)
             let box = CGRect(x: x - w, y: (bounds.height - height) / 2, width: w, height: height)
             MacTokens.ns(.surfaceHover).setFill()
             NSBezierPath(roundedRect: box, xRadius: height / 2, yRadius: height / 2).fill()

@@ -62,7 +62,6 @@ struct ChatPage: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space4)
-        .clearsPaneCorner()
         .frame(height: 44)
     }
 }

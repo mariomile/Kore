@@ -92,7 +92,7 @@ private struct SidebarTabRow: View {
                     .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
                     .contentShape(Circle())
             }
-            .buttonStyle(KorePress())
+            .buttonStyle(.korePlain)
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
             .accessibilityLabel("Close tab")
@@ -131,23 +131,6 @@ private struct SidebarTabRow: View {
     }
 }
 
-/// The sidebar's top row while the tabs live in it: the strip's own controls
-/// (hide the sidebar, back and forward) join the traffic lights, and the
-/// search takes a row of its own below.
-struct SidebarStripControls: View {
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        HStack(spacing: MacTokens.space1) {
-            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
-            StripButton(icon: "ChevronLeft", muted: true, help: "Back  ⌘[") { session.goBack() }
-                .disabled(!session.canGoBack)
-            StripButton(icon: "ChevronRight", muted: true, help: "Forward  ⌘]") { session.goForward() }
-                .disabled(!session.canGoForward)
-        }
-    }
-}
-
 /// The collapsed sidebar (Tauri's sidebar-collapsed-rail.tsx): a 44 pt strip
 /// under the traffic lights with search, the audio memo, the primary
 /// destinations in the open sidebar's order, then the vault's swatch (which
@@ -158,7 +141,6 @@ struct CollapsedRail: View {
 
     var body: some View {
         VStack(spacing: MacTokens.space1) {
-            Color.clear.frame(height: MacTokens.titleBar)
             RailButton(icon: "Search", help: "Search  ⌘K") { session.showsQuickOpen = true }
             AudioMemoButton()
                 .frame(width: 32, height: 32)
@@ -178,11 +160,10 @@ struct CollapsedRail: View {
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())
             }
-            .buttonStyle(KorePress())
+            .buttonStyle(.korePlain)
             .help("\(session.vaultName)  ⌘\\")
             .accessibilityLabel("Show sidebar")
             RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) { session.showsSettings = true }
-                .settingsOrigin(sidebarOpen: false)
             .padding(.bottom, MacTokens.space3)
         }
         .padding(.leading, MacTokens.space2)
@@ -207,7 +188,7 @@ private struct RailButton: View {
                 .background(Circle().fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .iconHelp(help)
     }

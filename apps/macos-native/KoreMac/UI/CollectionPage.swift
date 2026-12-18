@@ -13,6 +13,8 @@ struct CollectionPage: View {
     var base: BasePage? = nil
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+    @State private var loaded: [String]?
     @State private var state: TypeViewState?
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var query = ""
@@ -25,10 +27,15 @@ struct CollectionPage: View {
     private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
 
     var body: some View {
+        // Use the same membership snapshot for rendering and reading.
+        // Each store lookup walks the whole vault.
+        let notes = members
+        let paths = notes.map(\.path)
+        let key = paths + [String(store.revision), String(source?.revision ?? 0)]
         VStack(alignment: .leading, spacing: 0) {
             if let state = viewState {
                 header(state)
-                content(state)
+                content(state, notes: notes)
             }
             Spacer(minLength: 0)
         }
@@ -41,10 +48,23 @@ struct CollectionPage: View {
             state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
         }
         .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
-        .task(id: members.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
-            let vault = store.vault, paths = members.map(\.path)
-            let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+        .task(id: visibility.front ? key : nil) {
+            guard visibility.front, key != loaded else { return }
+            let vault = store.vault
+            let work = Task.detached(priority: .userInitiated) {
+                var result: [String: [String: FrontmatterValue]] = [:]
+                for start in stride(from: 0, to: paths.count, by: 128) {
+                    if Task.isCancelled { break }
+                    let batch = Array(paths[start..<min(start + 128, paths.count)])
+                    result.merge(vault.frontmatter(of: batch)) { _, new in new }
+                }
+                return result
+            }
+            let read = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled, visibility.front else { return }
             values = TypeSource.merged(read, source)
+            loaded = key
+            Perf.shared.end("collectionMetadata")
         }
     }
 
@@ -59,6 +79,7 @@ struct CollectionPage: View {
                     TypeGlyph(type: type, size: 18)
                 }
                 Text(title)
+                    .lineLimit(1)
                     .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
             }
@@ -73,9 +94,10 @@ struct CollectionPage: View {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
                     ViewTabs(state: state, type: type)
-                    tools(state)
+                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching) { tools(state) }
                 }
             }
+            if searching { FilterField(text: $query) }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
@@ -93,10 +115,10 @@ struct CollectionPage: View {
 
     // MARK: The view
 
-    @ViewBuilder private func content(_ state: TypeViewState) -> some View {
+    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary]) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
-        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         // A base's engine already filtered and sorted its rows.
         let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
         let rows = TypeLens.search(kept, query, properties: type.properties)
@@ -104,6 +126,8 @@ struct CollectionPage: View {
             EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
         } else if typed.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
+        } else if rows.isEmpty && loaded == nil {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
             EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
         } else {
@@ -292,10 +316,9 @@ private struct CollectionTools: View {
     var body: some View {
         let view = state.current
         HStack(spacing: 2) {
-            if searching {
-                FilterField(text: $query).frame(width: 180)
-            } else {
-                StripButton(icon: "Search", help: "Search this view") { searching = true }
+            StripButton(icon: "Search", help: "Search this view") {
+                searching.toggle()
+                if !searching { query = "" }
             }
             groupMenu(view)
             filterMenu(view)
@@ -588,7 +611,7 @@ private struct CollectionTable: View {
     var body: some View {
         GeometryReader { frame in
         ScrollView([.horizontal, .vertical]) {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 line {
                     head("Title", icon: "Note", width: Self.titleWidth, lead: true)
                     ForEach(properties, id: \.key) { head($0.name, icon: CollectionCell.icon($0.type), width: CollectionCell.width($0.type)) }
@@ -636,6 +659,9 @@ private struct CollectionTable: View {
                 .frame(height: Self.rowHeight)
             }
             .padding(.bottom, MacTokens.space6)
+            // The scroll view proposes no width. Give the lazy stack its full
+            // column width even when only a group heading is visible.
+            .frame(width: totalWidth, alignment: .leading)
             // A 2-D scroll view centres what is smaller than it: pin the table top-left.
             .frame(minWidth: frame.size.width, minHeight: frame.size.height, alignment: .topLeading)
         }

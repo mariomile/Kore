@@ -10,9 +10,6 @@ import SwiftUI
 extension EnvironmentValues {
     /// The pane a page is in, for what it opens into itself (the launcher).
     @Entry var paneID: MacPane.ID?
-    /// How far a page's own top-right chrome steps left so the pane's corner
-    /// buttons never cover it (Tauri's --pane-corner-clear).
-    @Entry var paneCornerClear: CGFloat = 0
 }
 
 /// The front tab's page cards: one filling the card as before, or a split's
@@ -39,6 +36,13 @@ final class PaneArea: PageCard {
     static let gap = MacTokens.space2
     /// The least a drag leaves a pane, so none collapses to nothing.
     static let minimum: CGFloat = 240
+
+    static func fits(_ tree: PaneTree, splitting target: UUID, side: PaneTree.Side, in bounds: CGRect) -> Bool {
+        let candidate = tree.splitting(target, side: side, with: UUID())
+        return candidate.rects(in: bounds, gap: gap).values.allSatisfy {
+            $0.width >= minimum && $0.height >= minimum
+        }
+    }
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -319,42 +323,74 @@ final class PaneBox: NSView {
     }
 }
 
-/// A pane's page with its corner controls: the split menu on every pane, a
-/// close button in a split, left of the rail's opener on the pane beside it.
+/// Split controls live outside the scrolling page. The window owns the
+/// single-pane split menu, so no page has to guess a trailing inset.
 struct PaneRoot: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
 
-    private static let button: CGFloat = 28
-    private static let spacing: CGFloat = 2
+    var body: some View {
+        VStack(spacing: 0) {
+            if visibility.split {
+                HStack(spacing: MacTokens.space2) {
+                    Text(session.title(of: page.route))
+                        .font(MacTokens.row)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ViewThatFits(in: .horizontal) {
+                        PaneCorner(pane: page.pane, split: true)
+                        PaneCorner(pane: page.pane, split: true, compact: true)
+                    }
+                    .layoutPriority(1)
+                }
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: MacTokens.titleBar)
+                Divider()
+            }
+            PageView(route: page.route)
+                .environment(\.paneID, page.pane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
+    }
+}
+
+/// Keep the same filters and actions accessible in a narrow pane.
+struct AdaptiveToolbar<Content: View>: View {
+    let title: String
+    var dismissOnSearch = false
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = false
 
     var body: some View {
-        // The opener itself is drawn by the window (MainWindow's RailToggle),
-        // in this corner, so it glides with the card.
-        let opener = session.tabsInSidebar && !session.railShown && visibility.corner
-        let count = CGFloat(1 + (visibility.split ? 2 : 0) + (opener ? 1 : 0))
-        PageView(route: page.route)
-            .environment(\.paneID, page.pane)
-            .environment(\.paneCornerClear, count * Self.button + (count - 1) * Self.spacing + MacTokens.space2)
-            .overlay(alignment: .topTrailing) {
-                PaneCorner(pane: page.pane, split: visibility.split)
-                    .padding(.top, 14)
-                    .padding(.trailing, 12 + (opener ? Self.button + Self.spacing : 0))
+        ViewThatFits(in: .horizontal) {
+            content()
+            HStack(spacing: MacTokens.space2) {
+                Text(title).font(MacTokens.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                StripButton(icon: "MoreHorizontal", help: "\(title) options") { expanded.toggle() }
+                    .popover(isPresented: $expanded) {
+                        content().fixedSize().padding(MacTokens.space3)
+                    }
             }
+        }
+        .onChange(of: dismissOnSearch) { expanded = false }
     }
 }
 
 /// The split button and its menu, and the close button of a split's pane.
-private struct PaneCorner: View {
+struct PaneCorner: View {
     let pane: MacPane.ID
     let split: Bool
+    var compact = false
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 2) {
-            if split {
+            if split && !compact {
                 PaneGrip(pane: pane)
                     .frame(width: 28, height: 28)
                     .help("Drag to move this pane")
@@ -373,7 +409,7 @@ private struct PaneCorner: View {
                     Button("Close Pane") { session.closePane(pane) }
                 }
             } label: {
-                KoreIcon(name: "SplitRight", size: 14)
+                KoreIcon(name: compact ? "MoreHorizontal" : "SplitRight", size: 14)
                     .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
@@ -384,8 +420,8 @@ private struct PaneCorner: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .onHover { hovering = $0 }
-            .iconHelp("Split")
-            if split {
+            .iconHelp(compact ? "Pane options" : "Split")
+            if split && !compact {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }
         }
@@ -429,8 +465,8 @@ struct PaneLauncher: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         }
-        .onAppear { focused = true; refresh() }
-        .onChange(of: query) { highlight = 0; refresh() }
+        .onAppear { focused = true }
+        .task(id: trimmed) { await refresh() }
     }
 
     private var field: some View {
@@ -451,7 +487,7 @@ struct PaneLauncher: View {
     }
 
     private var picks: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 3), spacing: MacTokens.space2) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: MacTokens.space2)], spacing: MacTokens.space2) {
             ForEach(Self.picks, id: \.label) { pick in
                 LauncherPick(label: pick.label, icon: pick.icon) { go(pick.route) }
             }
@@ -478,16 +514,26 @@ struct PaneLauncher: View {
         return .handled
     }
 
-    private func refresh() {
+    private func refresh() async {
         let q = trimmed
-        guard !q.isEmpty else {
-            results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(Self.shown))
-            return
-        }
-        Task {
+        highlight = 0
+        results = []
+        if q.isEmpty {
+            let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in
+                var top: [(note: NoteSummary, date: Date)] = []
+                for note in notes {
+                    let date = opens[note.path] ?? note.modified
+                    if top.count == limit, let last = top.last, date <= last.date { continue }
+                    let index = top.firstIndex { $0.date < date } ?? top.count
+                    top.insert((note, date), at: index)
+                    if top.count > limit { top.removeLast() }
+                }
+                return top.map(\.note)
+            }.value
+            if !Task.isCancelled { results = recent }
+        } else {
             let found = await store.lookup(q)
-            guard trimmed == q else { return }
-            results = Array(found.prefix(Self.shown))
+            if !Task.isCancelled { results = Array(found.prefix(Self.shown)) }
         }
     }
 

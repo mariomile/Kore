@@ -51,11 +51,10 @@ struct DailyStream: View {
                 withAnimation(MacTokens.smooth) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
             DatePill(day: day) { session.showsMonth = true }
-                .padding(.top, MacTokens.space3)
+                .frame(height: MacTokens.titleBar)
                 .padding(.trailing, MacTokens.space5)
-                .clearsPaneCorner()
         }
         .overlay { MonthOverlay(day: day) }
     }

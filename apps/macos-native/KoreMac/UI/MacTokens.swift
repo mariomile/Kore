@@ -392,22 +392,3 @@ extension View {
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }
-
-/// Tauri's `clear-pane-corner`: while the closed right sidebar's opener sits
-/// in the page card's top-right corner (tabs in the sidebar, rail closed),
-/// a page's top-right chrome steps left by the opener's width and gap, so
-/// the two never overlap.
-/// Keeps a page's top-right chrome clear of its pane's corner buttons
-/// (`PaneRoot` says how wide they are).
-private struct PaneCornerClear: ViewModifier {
-    @Environment(\.paneCornerClear) private var clear
-
-    func body(content: Content) -> some View {
-        content.padding(.trailing, clear)
-    }
-}
-
-extension View {
-    func clearsPaneCorner() -> some View { modifier(PaneCornerClear()) }
-}
-

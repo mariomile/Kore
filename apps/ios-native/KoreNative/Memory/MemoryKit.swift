@@ -664,6 +664,7 @@ enum MemoryStore {
         guard let walker = fm.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return [] }
         let prefix = base.standardizedFileURL.path
         for case let url as URL in walker where url.pathExtension == "md" {
+            guard !Task.isCancelled else { return [] }
             found.append("\(dir)/" + String(url.standardizedFileURL.path.dropFirst(prefix.count + 1)))
         }
         return found
@@ -686,8 +687,17 @@ enum MemoryStore {
         return MiniYAML.parse(yaml)["private"]?.string?.lowercased() == "true" ? nil : body
     }
 
+    static func load(root: URL) async -> (CyberBrainConfig, MemoryOverview)? {
+        let work = Task.detached(priority: .userInitiated) { () -> (CyberBrainConfig, MemoryOverview)? in
+            guard !Task.isCancelled, let config = config(root: root),
+                  let data = overview(root: root, config: config) else { return nil }
+            return (config, data)
+        }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
     /// Everything the Memory view shows. Missing files read as empty, never fail.
-    static func overview(root: URL, config: CyberBrainConfig) -> MemoryOverview {
+    private static func overview(root: URL, config: CyberBrainConfig) -> MemoryOverview? {
         let system = config.systemPath
         let nowPath = "\(system)/identity/NOW.md"
         let loopsPath = "\(system)/memory/loops.md"
@@ -703,22 +713,25 @@ enum MemoryStore {
             .filter { MemoryText.first(#"^\d{4}-\d{2}\.md$"#, in: file($0)) != nil }
             .sorted().reversed().prefix(runMonths))
 
+        guard !Task.isCancelled else { return nil }
         let nowBody = body(root: root, nowPath)
         let loops = body(root: root, loopsPath).map(MemoryParse.loops) ?? []
         let openLoops = loops.filter { $0.status != "closed" }.sorted { ($0.resurface ?? "9999") < ($1.resurface ?? "9999") }
         let runTexts = runPaths.compactMap { body(root: root, $0) }
         let allRuns = runTexts.flatMap(MemoryParse.runs).sorted { $0.at > $1.at }
         let episodeNotes: [(path: String, text: String)] = episodePaths.compactMap { path in
-            (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)).map { (path, $0) }
+            guard !Task.isCancelled else { return nil }
+            return (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)).map { (path, $0) }
         }
         let written = episodeNotes.compactMap { MemoryParse.episode(path: $0.path, source: $0.text) }.map { MemoryParse.entry($0, runs: allRuns, system: system) }
+        guard !Task.isCancelled else { return nil }
         let implicit = ImplicitSessions.sessions(runs: Array(runTexts.reversed()), episodes: episodeNotes).map { MemoryParse.entry($0, system: system) }
         let episodes = (written + implicit)
             .sorted { ($0.episode.started ?? $0.episode.ended ?? "") > ($1.episode.started ?? $1.episode.ended ?? "") }
             .prefix(episodesLimit)
 
         let decisions: [MemoryDecision] = decisionPaths.compactMap { path in
-            guard let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else { return nil }
+            guard !Task.isCancelled, let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else { return nil }
             let (yaml, body) = MiniYAML.split(text)
             let data = MiniYAML.parse(yaml)
             if data["private"]?.string?.lowercased() == "true" { return nil }
@@ -730,6 +743,7 @@ enum MemoryStore {
 
         var transit: [MemoryTransit] = []
         for path in transitPaths {
+            guard !Task.isCancelled else { return nil }
             guard let text = body(root: root, path) else { continue }
             let agent = String(path.dropFirst(inboxDir.count)).split(separator: "/").first.map(String.init) ?? "agent"
             transit += MemoryParse.transit(path: path, agent: agent, body: text)

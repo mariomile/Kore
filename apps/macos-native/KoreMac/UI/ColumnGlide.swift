@@ -6,12 +6,12 @@ import SwiftUI
 /// The window lays out for the new state once, at the click: the page is
 /// never resized again while the column travels. What moves afterwards is
 /// position, clip and opacity alone. The page card rides Core Animation
-/// (`PageCard`), off the main thread; the light chrome around it (the tab
-/// strip, the sidebar, the rail) is drawn from each column's progress, 0
-/// closed to 1 open, on the same spring. A second click mid-flight turns
+/// (`PageCard`), off the main thread; the light chrome around it (the
+/// sidebar and rail) is drawn from each column's progress, 0
+/// closed to 1 open, on the same ease-out curve. A second click mid-flight turns
 /// both around from where they are.
 struct GlideShift: ViewModifier, Animatable {
-    /// The column's progress, 0 closed to 1 open (past 1 while its spring overshoots).
+    /// The column's progress, 0 closed to 1 open.
     var progress: CGFloat
     /// Where the view sits, and how much of it shows, at a progress.
     let offset: (CGFloat) -> CGFloat
@@ -29,12 +29,11 @@ struct GlideShift: ViewModifier, Animatable {
 
 /// The page card between the columns. Its frame is always the layout's; when
 /// a column opens or closes, the card's edges start where they were and
-/// travel to where they are on a spring the render server runs, so a page
+/// travel to where they are on the render server, so a page
 /// however heavy never costs the main thread a frame of it. The page keeps
 /// the place a live resize would give it: on the card's leading edge, or
 /// with its reading column centred while the card is wider than that
-/// column, so text is never cut from the start of its lines. The springs
-/// add up: a second click mid-flight turns the card around from where it is.
+/// column, so text is never cut from the start of its lines. A second click mid-flight reverses from the visible position.
 class PageCard: NSView {
     /// The room the columns take either side of the card.
     struct Columns: Equatable {
@@ -49,8 +48,8 @@ class PageCard: NSView {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
     private var columns: Columns?
-    /// How far each edge starts from its place, and whether a column is opening.
-    private var pending: (lead: CGFloat, trail: CGFloat, arriving: Bool)?
+    /// How far each edge starts from its place.
+    private var pending: (lead: CGFloat, trail: CGFloat)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -70,13 +69,15 @@ class PageCard: NSView {
         layer.masksToBounds = true
     }
 
-    /// The columns as the layout now has them: a change sets the card moving.
+    /// Only opening and closing animate. A divider drag follows the pointer.
     func follow(_ new: Columns) {
         defer { columns = new }
         guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
+        let sidebarChanged = (old.lead == CollapsedRail.width) != (new.lead == CollapsedRail.width)
+        let railChanged = (old.trail == 0) != (new.trail == 0)
+        guard sidebarChanged || railChanged else { return }
         pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
-                   trail: (pending?.trail ?? 0) + new.trail - old.trail,
-                   arriving: new.lead > old.lead || new.trail > old.trail)
+                   trail: (pending?.trail ?? 0) + new.trail - old.trail)
         needsLayout = true
         // Whichever comes first sets it off: the new size, the layout pass,
         // or the end of this turn when the layout had already run.
@@ -94,53 +95,34 @@ class PageCard: NSView {
         glide()
     }
 
-    /// The card has its new frame: the springs start from the old one.
+    /// The card has its new frame: the edges start from the old one.
     private func glide() {
         guard let move = pending, let layer else { return }
         pending = nil
-        let spring = move.arriving ? KoreTokensGen.Motion.arrive : KoreTokensGen.Motion.leave
         let wider = move.trail - move.lead
-        Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
-        Self.settle(layer, "bounds.size.width", from: wider, spring)
+        Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider)
+        Self.settle(layer, "bounds.size.width", from: wider)
         guard let column else { return }
         func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
         let shift = margin(bounds.width + wider) - margin(bounds.width)
-        for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift, spring) }
+        for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift) }
     }
 
-    /// Adds a spring that starts `from` away from the layer's own value and settles on it.
-    private static func settle(_ layer: CALayer, _ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) {
-        guard from != 0 else { return }
-        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
-        move.keyPath = key
+    /// On reversal replace the old animation from its presentation value.
+    /// Adding another independent ease-out would overshoot the final edge.
+    private static func settle(_ layer: CALayer, _ key: String, from: CGFloat) {
+        let name = "kore.column." + key
+        var offset = from
+        if layer.animation(forKey: name) != nil, let shown = layer.presentation() {
+            offset = key == "position.x" ? shown.position.x - layer.position.x : shown.bounds.width - layer.bounds.width
+        }
+        guard offset != 0 else { layer.removeAnimation(forKey: name); return }
+        let move = CABasicAnimation(keyPath: key)
         move.isAdditive = true
-        move.fromValue = from
+        move.fromValue = offset
         move.toValue = 0
-        move.duration = move.settlingDuration
-        layer.add(move, forKey: nil)
+        move.duration = KoreTokensGen.Motion.fade
+        move.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(move, forKey: name)
     }
-}
-
-extension EnvironmentValues {
-    /// Whether the sidebar is open: its parts come in one after the other.
-    @Entry var sidebarOpen = true
-}
-
-/// One part of the sidebar (its top line, the nav row, a shelf, the footer)
-/// arriving a beat after the one above it. Leaving, they all go at once.
-struct SidebarCascade: ViewModifier {
-    /// The part's place from the top, 0 first.
-    let place: Int
-    @Environment(\.sidebarOpen) private var open
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(open ? 1 : 0)
-            .offset(x: open || MacTokens.reduceMotion ? 0 : -MacTokens.space4)
-            .animation(open ? MacTokens.arrive.delay(Double(place) * MacTokens.cascadeStep) : MacTokens.leave, value: open)
-    }
-}
-
-extension View {
-    func sidebarCascade(_ place: Int) -> some View { modifier(SidebarCascade(place: place)) }
 }

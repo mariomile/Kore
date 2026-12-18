@@ -22,11 +22,10 @@ struct DailyPage: View {
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
-            .overlay(alignment: .topTrailing) {
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 DatePill(day: day) { session.showsMonth = true }
-                    .padding(.top, MacTokens.space3)
+                    .frame(height: MacTokens.titleBar)
                     .padding(.trailing, MacTokens.space5)
-                    .clearsPaneCorner()
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })

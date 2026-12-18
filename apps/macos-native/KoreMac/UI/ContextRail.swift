@@ -192,6 +192,7 @@ private struct DayRail: View {
     @Environment(VaultStore.self) private var store
     /// The sections under the calendar come a frame after it, so the
     /// rail's rebuild after a page change is two short turns, not one long.
+    @State private var calendarReady = false
     @State private var below = false
 
     /// The day's note, found by its path.
@@ -204,9 +205,11 @@ private struct DayRail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space3) {
                 RailHeader(icon: "CalendarDays", title: day.formatted(.dateTime.weekday(.wide).month(.wide).day()), subtitle: "Daily note")
-                DayCalendar(day: day)
-                WeekCard(week: IsoWeek(date: day))
-                    .padding(.horizontal, MacTokens.space2)
+                if calendarReady {
+                    DayCalendar(day: day)
+                    WeekCard(week: IsoWeek(date: day))
+                        .padding(.horizontal, MacTokens.space2)
+                }
                 if below {
                     DayEventsSection(day: day)
                     OnThisDaySection(day: day)
@@ -217,8 +220,14 @@ private struct DayRail: View {
             .padding(.bottom, MacTokens.space4)
         }
         .scrollIndicators(.never)
-        .task(id: day) {
+        .task(id: Calendar.current.startOfDay(for: day)) {
             below = false
+            // Commit the header before building the month’s interactive cells.
+            if !calendarReady {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                calendarReady = true
+            }
             try? await Task.sleep(for: .milliseconds(10))
             if !Task.isCancelled { below = true }
         }
@@ -230,19 +239,17 @@ private struct FolderRail: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
+    @State private var summary: (folder: String, subtitle: String, recent: [NoteSummary])?
+
     var body: some View {
-        let inside = store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }
-        let weekAgo = Date().addingTimeInterval(-7 * 86_400)
-        let edited = inside.filter { $0.modified > weekAgo }.count
-        let count = "\(inside.count) note\(inside.count == 1 ? "" : "s")"
+        let current = summary?.folder == folder ? summary : nil
         ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 RailHeader(icon: "Folder", title: (folder as NSString).lastPathComponent,
-                           subtitle: edited > 0 ? "\(count) · \(edited) edited this week" : count)
-                let recent = inside.sorted { $0.modified > $1.modified }.prefix(8)
-                if !recent.isEmpty {
+                           subtitle: current?.subtitle ?? "Loading…")
+                if let recent = current?.recent, !recent.isEmpty {
                     RailSection(title: "Recently edited") {
-                        ForEach(Array(recent)) { note in
+                        ForEach(recent) { note in
                             RailRow(title: note.displayTitle, trailing: RelativeDay.recency(note.modified)) { session.go(.note(note.path)) }
                         }
                     }
@@ -251,6 +258,18 @@ private struct FolderRail: View {
             .padding(.bottom, MacTokens.space4)
         }
         .scrollIndicators(.never)
+        .task(id: "\(store.notesVersion)-\(folder)") {
+            let notes = store.notes, folder = self.folder
+            let result = await Task.detached(priority: .userInitiated) {
+                let inside = notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }
+                let weekAgo = Date().addingTimeInterval(-7 * 86_400)
+                let edited = inside.count { $0.modified > weekAgo }
+                let count = "\(inside.count) note\(inside.count == 1 ? "" : "s")"
+                let subtitle = edited > 0 ? "\(count) · \(edited) edited this week" : count
+                return (folder, subtitle, Array(inside.sorted { $0.modified > $1.modified }.prefix(8)))
+            }.value
+            if !Task.isCancelled { summary = result }
+        }
     }
 }
 
@@ -350,7 +369,6 @@ struct RailHeader: View {
     let icon: String
     let title: String
     let subtitle: String?
-    @Environment(MacSession.self) private var session
 
     var body: some View {
         HStack(spacing: 10) {
@@ -376,8 +394,6 @@ struct RailHeader: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, MacTokens.space4)
-        // The panel's own toggle sits in this corner when the tabs are in the sidebar (pr-12).
-        .padding(.trailing, session.tabsInSidebar ? 48 - MacTokens.space4 : 0)
         .padding(.top, 14)
         .padding(.bottom, 6)
     }
@@ -559,6 +575,7 @@ private struct NoteActions: View {
     @Environment(MacSession.self) private var session
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
     @State private var sharing = false
+    @State private var canShare = false
 
     private var text: String {
         session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
@@ -577,7 +594,7 @@ private struct NoteActions: View {
                 FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: locked ? nil : .bool(true)) }
             }
             .help("Locks this note out of AI. Backup and sync still include it.")
-            if !locked, GitBackup.token() != nil {
+            if !locked, canShare {
                 action("Cloud", sharing ? "Publishing…" : gist == nil ? "Share with private link" : "Unpublish link", active: gist != nil) { share(gist) }
                     .disabled(sharing)
                 if let gist {
@@ -594,6 +611,14 @@ private struct NoteActions: View {
             if showTrash, let note = store.note(at: path) {
                 action("Trash", "Move to Trash") { Task { _ = try? await store.trash(note) } }
             }
+        }
+        // A keychain lookup can wait for user interaction. Never do it
+        // synchronously in body or repeat it on each editor update.
+        .task(id: locked) {
+            guard !locked, !MacSession.isPreviewRun else { return }
+            let available = await Task.detached(priority: .utility) { GitBackup.token() != nil }.value
+            guard !Task.isCancelled else { return }
+            canShare = available
         }
     }
 

@@ -23,6 +23,7 @@ struct DayCalendar: View {
     }
 
     var body: some View {
+        let calendar = Self.calendar
         let shown = month ?? Self.startOfMonth(day)
         VStack(spacing: 0) {
             HStack {
@@ -30,9 +31,9 @@ struct DayCalendar: View {
                     .font(MacTokens.font(MacTokens.textSm, .semibold))
                     .foregroundStyle(MacTokens.text)
                 Spacer()
-                StripButton(icon: "ChevronLeft", help: "Previous month") { month = Self.calendar.date(byAdding: .month, value: -1, to: shown) }
+                StripButton(icon: "ChevronLeft", help: "Previous month") { month = calendar.date(byAdding: .month, value: -1, to: shown) }
                 StripButton(icon: "CalendarDays", help: "Jump to today") { month = nil; session.go(.today) }
-                StripButton(icon: "ChevronRight", help: "Next month") { month = Self.calendar.date(byAdding: .month, value: 1, to: shown) }
+                StripButton(icon: "ChevronRight", help: "Next month") { month = calendar.date(byAdding: .month, value: 1, to: shown) }
             }
             .padding(.horizontal, MacTokens.space4)
             .padding(.vertical, MacTokens.space2)
@@ -49,15 +50,15 @@ struct DayCalendar: View {
                 }
                 ForEach(Self.weeks(of: shown), id: \.self) { monday in
                     GridRow {
-                        Text("\(Self.calendar.component(.weekOfYear, from: monday))")
+                        Text("\(calendar.component(.weekOfYear, from: monday))")
                             .font(MacTokens.font(MacTokens.text2xs))
                             .foregroundStyle(MacTokens.textMuted)
                             .frame(width: 24)
                         ForEach(0..<7, id: \.self) { offset in
-                            let date = Self.calendar.date(byAdding: .day, value: offset, to: monday) ?? monday
-                            DayCell(date: date, inMonth: Self.calendar.isDate(date, equalTo: shown, toGranularity: .month),
-                                    open: Self.calendar.isDate(date, inSameDayAs: day)) {
-                                session.go(Self.calendar.isDateInToday(date) ? .today : .day(date))
+                            let date = calendar.date(byAdding: .day, value: offset, to: monday) ?? monday
+                            DayCell(date: date, inMonth: calendar.isDate(date, equalTo: shown, toGranularity: .month),
+                                    open: calendar.isDate(date, inSameDayAs: day)) {
+                                session.go(calendar.isDateInToday(date) ? .today : .day(date))
                             }
                         }
                     }

@@ -12,46 +12,26 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The title bar's line: the traffic lights, then search. With the
-            // tabs in the sidebar the strip's controls take this line and the
-            // search a row of its own.
             HStack(spacing: MacTokens.space2) {
-                if session.tabsInSidebar {
-                    SidebarStripControls()
-                    Spacer(minLength: 0)
-                } else {
-                    SearchPill { session.showsQuickOpen = true }
-                }
+                SearchPill { session.showsQuickOpen = true }
                 AudioMemoButton()
             }
-            // Tauri's band: past the lights (pl-21), or 12 pt in full screen
-            // where they hide (10 with search on this line); 12 / 8 at the end.
-            .padding(.leading, WindowChrome.shared.fullScreen ? (session.tabsInSidebar ? MacTokens.space3 : 10) : MacTokens.trafficLightClearance)
-            .padding(.trailing, session.tabsInSidebar ? MacTokens.space3 : MacTokens.space2)
-            .frame(height: MacTokens.titleBar)
-            .sidebarCascade(0)
-            if session.tabsInSidebar {
-                SearchPill { session.showsQuickOpen = true }
-                    .padding(.horizontal, 10)
-                    .padding(.top, MacTokens.space1)
-                    .sidebarCascade(1)
-            }
+            .padding(.horizontal, MacTokens.space2)
+            .padding(.top, MacTokens.space1)
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
-                .sidebarCascade(1)
             ScrollView {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
-                    // Each shelf arrives a beat after the one above it.
-                    if session.tabsInSidebar { SidebarTabs().sidebarCascade(2) }
-                    pinned.sidebarCascade(2)
-                    types.sidebarCascade(3)
-                    folders.sidebarCascade(4)
-                    tagShelf.sidebarCascade(5)
-                    LibraryShelf().sidebarCascade(6)
+                    if session.sidebarTabs { SidebarTabs() }
+                    pinned
+                    types
+                    folders
+                    tagShelf
+                    LibraryShelf()
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.top, MacTokens.space1)
@@ -64,7 +44,6 @@ struct Sidebar: View {
             .scrollIndicators(.never)
             SidebarTrashRow()
                 .padding(.horizontal, MacTokens.space2)
-                .sidebarCascade(7)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -79,7 +58,6 @@ struct Sidebar: View {
             VaultFooter()
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
-                .sidebarCascade(7)
         }
         .task(id: store.revision) {
             tags = await store.tags()
@@ -224,7 +202,7 @@ private struct NavRow: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .iconHelp(help)
         .routeMenu(route)
     }
@@ -334,7 +312,7 @@ struct SidebarRow: View {
                 .toneFade(hovering).animation(MacTokens.snappy, value: active))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
-        .buttonStyle(KorePress(scale: 0.98))
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -491,7 +469,6 @@ private struct VaultFooter: View {
             .help("Open another vault")
             UpdateButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
-                .settingsOrigin(sidebarOpen: true)
         }
     }
 }

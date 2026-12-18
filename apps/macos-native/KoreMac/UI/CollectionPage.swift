@@ -162,7 +162,8 @@ struct CollectionPage: View {
                 CollectionTable(rows: rows, properties: properties,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
                                 write: write, create: { create(state, values: [:]) },
-                                columns: ColumnActions(state: state, tag: type.tag))
+                                columns: ColumnActions(state: state, tag: type.tag),
+                                frozen: state.frozen)
             }
         }
     }
@@ -609,9 +610,20 @@ private struct CollectionTable: View {
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: () -> Void
     let columns: ColumnActions
+    /// TypeViewState.frozen: "" none, `$title` the title, or a field key (everything up to it).
+    let frozen: String
     @Environment(MacSession.self) private var session
+    /// How far the table has scrolled sideways: frozen columns move back by as much.
+    @State private var scrollX: CGFloat = 0
 
     static let titleWidth: CGFloat = 272
+
+    /// How many columns stay put, Title included (0: none).
+    private var pinned: Int {
+        if frozen.isEmpty { return 0 }
+        if frozen == TypeViewState.frozenTitle { return 1 }
+        return (properties.firstIndex { $0.key == frozen }).map { $0 + 2 } ?? 1
+    }
     /// A table row: the single row plus a little air (§3).
     static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
 
@@ -621,10 +633,12 @@ private struct CollectionTable: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 line {
                     head("Title", icon: "Note", width: Self.titleWidth, lead: true)
-                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, session: session) }
-                    ForEach(properties, id: \.key) { property in
+                        .frozenColumn(pinned > 0, at: scrollX)
+                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
+                    ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                         head(property.name, icon: CollectionCell.icon(property.type), width: CollectionCell.width(property.type))
-                            .contextMenu { columns.menu(key: property.key, property: property, session: session) }
+                            .frozenColumn(index + 1 < pinned, at: scrollX)
+                            .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
                     }
                 }
                 if let group {
@@ -676,6 +690,9 @@ private struct CollectionTable: View {
             // A 2-D scroll view centres what is smaller than it: pin the table top-left.
             .frame(minWidth: frame.size.width, minHeight: frame.size.height, alignment: .topLeading)
         }
+        .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentOffset.x) } action: { _, x in
+            if pinned > 0 { scrollX = x }
+        }
         }
     }
 
@@ -697,7 +714,7 @@ private struct CollectionTable: View {
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write)
+        CollectionRow(row: row, properties: properties, write: write, pinned: pinned, scrollX: scrollX)
             .frame(height: Self.rowHeight)
     }
 }
@@ -708,7 +725,7 @@ struct ColumnActions {
     let state: TypeViewState
     let tag: String
 
-    @ViewBuilder func menu(key: String, property: SchemaProperty?, session: MacSession) -> some View {
+    @ViewBuilder func menu(key: String, property: SchemaProperty?, frozen: Bool, session: MacSession) -> some View {
         let sorts = state.current.sorts
         Button("Sort ascending") { sort([ViewSort(key: key, ascending: true)]) }
         Button("Sort descending") { sort([ViewSort(key: key, ascending: false)]) }
@@ -719,6 +736,9 @@ struct ColumnActions {
         if sorts.contains(where: { $0.key == key }) {
             Button("Remove sort") { sort(sorts.filter { $0.key != key }) }
         }
+        Divider()
+        Button("Freeze up to column") { state.setFrozen(property?.key ?? TypeViewState.frozenTitle) }
+        if frozen { Button("Unfreeze columns") { state.setFrozen("") } }
         if let property {
             Divider()
             Button("Hide column") { state.setHidden(state.hidden + [property.key]) }
@@ -731,10 +751,27 @@ struct ColumnActions {
     }
 }
 
+extension View {
+    /// A frozen table column (collection-table.tsx sticky columns): it moves
+    /// back by the sideways scroll so it stays put, over the columns passing
+    /// under it, on the page's own surface.
+    @ViewBuilder func frozenColumn(_ on: Bool, at scrollX: CGFloat, hovering: Bool = false) -> some View {
+        if on {
+            self.background(hovering ? MacTokens.surfaceHover : MacTokens.surface)
+                .offset(x: scrollX)
+                .zIndex(1)
+        } else {
+            self
+        }
+    }
+}
+
 private struct CollectionRow: View {
     let row: TypeRow
     let properties: [SchemaProperty]
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    var pinned = 0
+    var scrollX: CGFloat = 0
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -748,11 +785,13 @@ private struct CollectionRow: View {
                 .padding(.trailing, 10)
                 .frame(width: CollectionTable.titleWidth, alignment: .leading)
                 .frame(maxHeight: .infinity)
-            ForEach(properties, id: \.key) { property in
+                .frozenColumn(pinned > 0, at: scrollX, hovering: hovering)
+            ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                 cell(property)
                     .padding(.horizontal, 10)
                     .frame(width: CollectionCell.width(property.type), alignment: .leading)
                     .frame(maxHeight: .infinity)
+                    .frozenColumn(index + 1 < pinned, at: scrollX, hovering: hovering)
             }
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.

@@ -24,7 +24,6 @@ Keep empty to clear | all-notes/all-notes-bulk-bar.tsx
 Notes that belong here show up as soon as they exist. | all-notes/all-notes-grid.tsx
 Columns and freeze | all-notes/all-notes-screen.tsx
 Every note has a type. | all-notes/all-notes-screen.tsx
-Freeze columns | all-notes/all-notes-screen.tsx
 No matching files. | all-notes/all-notes-screen.tsx
 Grid view | all-notes/all-notes-view-controls.tsx
 List view | all-notes/all-notes-view-controls.tsx
@@ -46,11 +45,6 @@ Title, then Enter | all-notes/collection-table.tsx
 Timeline zoom | all-notes/collection-timeline.tsx
 Column options | all-notes/column-header-menu.tsx
 Delete property | all-notes/column-header-menu.tsx
-Freeze up to column | all-notes/column-header-menu.tsx
-Unfreeze columns | all-notes/column-header-menu.tsx
-Also list the notes inside them | all-notes/folder-settings-menu.tsx
-Folder settings | all-notes/folder-settings-menu.tsx
-Include subfolders | all-notes/folder-settings-menu.tsx
 Tags that build on this one | all-notes/tag-children-filter.tsx
 Opening your vault | app-boot-screen.tsx
 Open externally | asset-viewer-dialog.tsx
@@ -432,7 +426,6 @@ Priority: none → ! → !! | tasks/task-row.tsx
 Clear date | tasks/task-schedule-calendar.tsx
 A checkbox in any note becomes a task here. | tasks/tasks-screen.tsx
 Add a task in plain words (Q) | tasks/tasks-screen.tsx
-Convert to bullet | tasks/tasks-screen.tsx
 Couldn’t load tasks. | tasks/tasks-screen.tsx
 Cycle the selection | tasks/tasks-screen.tsx
 Drop the checkbox, keeping the line as a plain bullet — leaves the Tasks list | tasks/tasks-screen.tsx

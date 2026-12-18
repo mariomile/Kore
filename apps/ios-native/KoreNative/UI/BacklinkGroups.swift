@@ -27,7 +27,7 @@ struct BacklinksFooter: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     Button {
-                        withAnimation(.snappy) { expanded.toggle() }
+                        withAnimation(.koreSnappy) { expanded.toggle() }
                     } label: {
                         HStack(spacing: Tokens.space2) {
                             KoreIcon(name: "ChevronRight", size: 16)
@@ -61,7 +61,7 @@ struct BacklinksFooter: View {
                 }
                 if links.count > shown {
                     Button {
-                        withAnimation(.snappy) { shown += Self.page }
+                        withAnimation(.koreSnappy) { shown += Self.page }
                     } label: {
                         Text("Show \(min(Self.page, links.count - shown)) more")
                             .font(.kore(.control, .semibold))
@@ -78,7 +78,7 @@ struct BacklinksFooter: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .sheet(isPresented: $options) {
                 BacklinksOptionsSheet(sort: $sort) { open in
-                    withAnimation(.snappy) {
+                    withAnimation(.koreSnappy) {
                         expanded = true
                         all = (open, all.count + 1)
                     }
@@ -125,7 +125,7 @@ private struct BacklinkGroup: View {
                 .buttonStyle(.plain)
                 if !link.context.isEmpty {
                     Button {
-                        withAnimation(.snappy) { open.toggle() }
+                        withAnimation(.koreSnappy) { open.toggle() }
                     } label: {
                         KoreIcon(name: "ChevronRight", size: 16)
                             .foregroundStyle(Color(token: Tokens.textMuted))
@@ -155,8 +155,8 @@ private struct BacklinkGroup: View {
                 .transition(.opacity)
             }
         }
-        .onChange(of: sectionExpanded) { _, now in withAnimation(.snappy) { open = now } }
-        .onChange(of: all.count) { _, _ in withAnimation(.snappy) { open = all.open } }
+        .onChange(of: sectionExpanded) { _, now in withAnimation(.koreSnappy) { open = now } }
+        .onChange(of: all.count) { _, _ in withAnimation(.koreSnappy) { open = all.open } }
         .task(id: open) {
             guard open, snippets == nil, let vault = model.vault else { return }
             let stem = ((model.path as NSString).lastPathComponent as NSString).deletingPathExtension

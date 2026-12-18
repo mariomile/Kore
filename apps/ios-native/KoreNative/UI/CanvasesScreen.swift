@@ -58,7 +58,7 @@ struct CanvasesScreen: View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             KorePill(title: "Archived", icon: archiveOpen ? "ChevronDown" : "ChevronRight", count: archived.count) {
                 Haptics.selection()
-                withAnimation(.snappy) { archiveOpen.toggle() }
+                withAnimation(.koreSnappy) { archiveOpen.toggle() }
             }
             .padding(.horizontal, KoreLayout.margin)
             .accessibilityIdentifier("canvases-archived")

@@ -559,7 +559,7 @@ struct TypeTimeline: View {
                 Spacer(minLength: 0)
                 KorePill(title: "Today") {
                     Haptics.selection()
-                    withAnimation(.snappy) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
+                    withAnimation(.koreSnappy) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
                 }
             }
             .padding(.horizontal, Tokens.screenMargin)
@@ -699,7 +699,7 @@ struct TypeTimeline: View {
                 let title = CGFloat(row.note.displayTitle.count) * 7.4
                 // A title beside a short bar still shows the bar's place.
                 let end = x + width + (width >= title + 24 ? 0 : title + Tokens.space2)
-                let back = { withAnimation(.snappy) { position.scrollTo(x: max(0, x - viewport / 4)) } }
+                let back = { withAnimation(.koreSnappy) { position.scrollTo(x: max(0, x - viewport / 4)) } }
                 HStack {
                     if end < offsetX + 4 {
                         chip(row.note.displayTitle, icon: "ChevronLeft", go: back)

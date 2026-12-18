@@ -15,8 +15,6 @@ struct LinkPreview: Codable {
     var fetched: Date
     /// The site's own icon (`<link rel="icon">`), for a mention's pill.
     var iconURL: String? = nil
-    /// A post's replies and likes, as X counts them: "1.2K replies · 48K likes".
-    var stats: String? = nil
 }
 
 /// Link previews by URL: fetched once (a page's OpenGraph tags, an X post
@@ -261,25 +259,14 @@ final class LinkPreviews {
         for link in ((json["entities"] as? [String: Any])?["urls"] as? [[String: Any]]) ?? [] {
             if let short = link["url"] as? String, let shown = link["display_url"] as? String { words = words.replacingOccurrences(of: short, with: shown) }
         }
+        // A long post: the card shows all of it, as Tauri's does.
+        words = decodeEntities(words)
+        if json["note_tweet"] != nil, let full = await XPostAnswer.fullText(id) { words = full }
         let photo = ((json["photos"] as? [[String: Any]])?.first?["url"] as? String)
             ?? ((json["mediaDetails"] as? [[String: Any]])?.first?["media_url_https"] as? String)
         let avatar = (user["profile_image_url_https"] as? String)?.replacingOccurrences(of: "_normal.", with: "_bigger.")
-        let counts = [(json["conversation_count"] as? Int, "replies"), (json["favorite_count"] as? Int, "likes")]
-            .compactMap { n, word in n.map { "\(Self.count($0)) \(word)" } }
-        return LinkPreview(kind: .post, title: name, description: decodeEntities(words).trimmingCharacters(in: .whitespacesAndNewlines),
-                           site: "x.com", imageURL: photo, handle: handle, avatarURL: avatar, fetched: Date(),
-                           stats: counts.isEmpty ? nil : counts.joined(separator: "   "))
-    }
-
-    /// 1234 → "1.2K", 48000 → "48K", as X writes counts.
-    static func count(_ n: Int) -> String {
-        func short(_ v: Double, _ unit: String) -> String {
-            let text = v < 10 ? String(format: "%.1f", v) : String(format: "%.0f", v)
-            return (text.hasSuffix(".0") ? String(text.dropLast(2)) : text) + unit
-        }
-        if n >= 1_000_000 { return short(Double(n) / 1_000_000, "M") }
-        if n >= 1_000 { return short(Double(n) / 1_000, "K") }
-        return "\(n)"
+        return LinkPreview(kind: .post, title: name, description: words.trimmingCharacters(in: .whitespacesAndNewlines),
+                           site: "x.com", imageURL: photo, handle: handle, avatarURL: avatar, fetched: Date())
     }
 
     private static func decodeEntities(_ text: String) -> String {

@@ -72,22 +72,35 @@ final class PostSnapshot {
 
     /// The post a Preview line shows: its saved snapshot, else what a fetch found.
     static func of(line: String, url: String) -> PostSnapshot? {
-        if let (kind, data) = LinkLooks.snapshot(line), kind == "x-post", let post = PostSnapshot(data) { return post }
+        // Restyles and draws ask for the same line over and over: parse its
+        // snapshot once.
+        if let post = parsed.object(forKey: line as NSString) { return post }
+        if let (kind, data) = LinkLooks.snapshot(line), kind == "x-post", let post = PostSnapshot(data) {
+            parsed.setObject(post, forKey: line as NSString)
+            return post
+        }
         guard let preview = LinkPreviews.shared.preview(url), preview.kind == .post else { return nil }
         return PostSnapshot(preview)
     }
 
     /// Meowdown's date: month and day, the year too when it is not this
     /// year's ("17 Dec", "3 Mar 2025" in the reader's own order).
+    /// Drawn on every frame a card is on screen, so its formatters are kept.
     static func dateLabel(_ date: Date, now: Date = Date(), locale: Locale = .current) -> String {
         let calendar = Calendar.current
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        let template = sameYear ? "MMMd" : "MMMdyyyy"
+        let key = "\(locale.identifier) \(template)" as NSString
+        if let format = labels.object(forKey: key) { return format.string(from: date) }
         let format = DateFormatter()
         format.locale = locale
-        format.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "MMMdyyyy")
+        format.setLocalizedDateFormatFromTemplate(template)
+        labels.setObject(format, forKey: key)
         return format.string(from: date)
     }
 
+    nonisolated(unsafe) private static let parsed = NSCache<NSString, PostSnapshot>()
+    nonisolated(unsafe) private static let labels = NSCache<NSString, DateFormatter>()
     nonisolated(unsafe) private static let iso: (fractions: ISO8601DateFormatter, whole: ISO8601DateFormatter) = {
         let fractions = ISO8601DateFormatter()
         fractions.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

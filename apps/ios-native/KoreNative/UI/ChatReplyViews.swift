@@ -8,13 +8,14 @@ struct ChatThinkingLine: View {
     let live: Bool
     @State private var open = false
     @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let summary = thinking.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let working = live && thinking.durationMs == nil
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Button {
-                withAnimation(.snappy) { open.toggle() }
+                withAnimation(.koreSnappy) { open.toggle() }
             } label: {
                 HStack(spacing: Tokens.space1) {
                     Text(thinking.line(live: live)).font(.inter(13)).lineLimit(1)
@@ -35,7 +36,7 @@ struct ChatThinkingLine: View {
                     .transition(.opacity)
             }
         }
-        .onAppear { if working { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
+        .onAppear { if working, !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } } }
         .onChange(of: working) { _, now in if !now { withAnimation(.default) { dim = false } } }
     }
 
@@ -55,7 +56,7 @@ struct ChatContextSources: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Button {
-                withAnimation(.snappy) { open.toggle() }
+                withAnimation(.koreSnappy) { open.toggle() }
             } label: {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Note", size: 14)

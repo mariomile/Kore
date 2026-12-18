@@ -369,7 +369,7 @@ struct RecentlyDeletedScreen: View {
                 guard !store.exists(path) else { continue }
                 let restored = try await store.restoreNote(source, to: path)
                 Haptics.notify(.success)
-                withAnimation(.snappy) { notes.removeAll { $0.id == note.id } }
+                withAnimation(.koreSnappy) { notes.removeAll { $0.id == note.id } }
                 openNote(restored)
                 return
             }

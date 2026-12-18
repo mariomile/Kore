@@ -170,7 +170,9 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: true, defaults: defaults), .card, "a remembered Text is the card in a folder")
         XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: false, defaults: defaults), .text)
         XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: true, defaults: defaults), .text, "a post in a folder starts as its card")
-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .embed)
+        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "and in today's note, as in Tauri")
+        defaults.set("embed", forKey: "share.look.post")
+        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "an old remembered Embed is not kept")
     }
 
     // MARK: Filled by the app
@@ -206,6 +208,29 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertTrue(pending.items().isEmpty)
     }
 
+    /// An X post shared to today's note is its whole card there once the app
+    /// has read it, as Tauri writes it (Mario, 2026-12-17: only a cut card).
+    func testAPostInTodaysNoteGetsItsWholeCard() async throws {
+        let (vault, pending) = try place()
+        var post = try note(postURL, "Karpathy post", .text)
+        post.captured = .now
+        let card = post.card(with: nil)
+        XCTAssertEqual(card, "- [@karpathy](\(postURL)) [[X posts]]", "the link alone until it is read")
+        let today = "daily/2026-12-17.md"
+        try FileManager.default.createDirectory(at: vault.url(for: today).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# Today\n\n## [[Links]]\n\(card)\n".write(to: vault.url(for: today), atomically: true, encoding: .utf8)
+        // The same post shared again with a thought: its own card, left for its own item.
+        try "# Today\n\n## [[Links]]\n\(card)\n\(card)\n\n  Read later\n".write(to: vault.url(for: today), atomically: true, encoding: .utf8)
+        try pending.add(.init(note: post, path: today, card: card))
+        let words = String(repeating: "Long post words. ", count: 40)
+        await pending.fill(in: vault, read: { _, _ in .init(body: .post(.init(name: "Andrej Karpathy", handle: "karpathy", avatar: nil, posted: nil, words: words, images: [])), author: "@karpathy") }, wrote: { _ in })
+        let filled = try vault.read(today)
+        XCTAssertTrue(filled.hasPrefix("# Today\n\n## [[Links]]\n- **Andrej Karpathy** [@karpathy](https://x.com/karpathy)"), filled)
+        XCTAssertTrue(filled.contains("  > " + words.trimmingCharacters(in: .whitespaces)), "the whole text")
+        XCTAssertTrue(filled.hasSuffix("\n\(card)\n\n  Read later\n"), "the other share is untouched: \(filled)")
+        XCTAssertTrue(pending.items().isEmpty)
+    }
+
     func testAnotherVaultsNoteWaitsAndAnOldOneIsForgotten() async throws {
         let (vault, pending) = try place()
         var waiting = try note("https://example.com/a", "A", .card)
@@ -222,5 +247,20 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertEqual(try vault.keepAsset(Data("a".utf8), named: "x-avatar-karpathy.jpg"), "assets/x-avatar-karpathy.jpg")
         XCTAssertEqual(try vault.keepAsset(Data("a".utf8), named: "x-avatar-karpathy.jpg"), "assets/x-avatar-karpathy.jpg")
         XCTAssertEqual(try vault.keepAsset(Data("b".utf8), named: "x-avatar-karpathy.jpg"), "assets/x-avatar-karpathy-2.jpg")
+    }
+
+    /// An evicted file is only a `.name.icloud` placeholder here, and still taken.
+    func testANoteOrPictureInICloudOnlyIsNotWrittenOver() throws {
+        let (vault, _) = try place()
+        let folder = vault.url(for: "Input")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(".me-at-the-zoo.md.icloud"))
+        XCTAssertEqual(try vault.createNote(titled: "Me at the zoo", in: "Input", text: "# Me at the zoo\n"), "Input/me-at-the-zoo-2.md")
+        try Data().write(to: folder.appendingPathComponent(".Idea.md.icloud"))
+        XCTAssertEqual(try vault.createNote(named: "Idea", in: "Input"), "Input/Idea 2.md")
+        let assets = vault.url(for: vault.attachmentFolder)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        try Data().write(to: assets.appendingPathComponent(".x-avatar-a.jpg.icloud"))
+        XCTAssertEqual(try vault.keepAsset(Data("a".utf8), named: "x-avatar-a.jpg"), vault.attachmentFolder + "/x-avatar-a-2.jpg")
     }
 }

@@ -58,6 +58,12 @@ final class LinkContentTests: XCTestCase {
         XCTAssertEqual(page.published, "2026-01-02")
     }
 
+    /// A page nested past any real article reads without a deep stack.
+    func testADeeplyNestedPageStaysShallow() throws {
+        let deep = String(repeating: "<div>", count: 5_000) + "<p>\(words)</p>" + String(repeating: "</div>", count: 5_000)
+        _ = try article("<html><body><article>\(deep)</article></body></html>")
+    }
+
     func testAWallIsNotAnArticle() throws {
         XCTAssertNil(try article("<html><body><p>Enable JavaScript to continue.</p></body></html>"))
     }

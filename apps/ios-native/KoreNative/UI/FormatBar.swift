@@ -1,9 +1,9 @@
 import UIKit
 
-/// The keyboard's accessory: one Liquid Glass capsule of formatting actions
-/// (iOS 26 `UIGlassEffect`), floating above the keyboard with a margin, the
-/// way Apple's own apps place controls on glass. While a `[[link` or a
-/// `#tag` is being typed the same capsule turns into suggestions, like QuickType.
+/// The keyboard's accessory, as Tauri's iPhone formatting toolbar: a flat
+/// row of 44 pt tools in the page colour, packed from the left, with Hide
+/// keyboard pinned right. While a `[[link` or a `#tag` is being typed the
+/// row turns into suggestions, like QuickType.
 final class FormatBar: UIView {
     /// The same tools, in the same order, as the Tauri iPhone keyboard
     /// toolbar (apps/desktop/src/mobile/formatting-toolbar.tsx).
@@ -60,8 +60,8 @@ final class FormatBar: UIView {
             }
         }
 
-        /// Repeats while held, like a key.
-        var repeats: Bool { [.outdent, .indent, .moveUp, .moveDown].contains(self) }
+        /// Repeats while held, like a key: the moves, as in Tauri.
+        var repeats: Bool { [.moveUp, .moveDown].contains(self) }
     }
 
     /// One suggestion chip: a note for `[[`, a tag for `#`.
@@ -112,7 +112,7 @@ final class FormatBar: UIView {
         switch g.state {
         case .began:
             repeatTimer?.invalidate()
-            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak self, weak button] _ in
+            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self, weak button] _ in
                 guard let self, let button, button.isEnabled else { self?.repeatTimer?.invalidate(); return }
                 Haptics.selection()
                 self.onAction(action)
@@ -127,17 +127,12 @@ final class FormatBar: UIView {
     init(only: Set<Action>? = nil, onAction: @escaping (Action) -> Void) {
         self.only = only
         self.onAction = onAction
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 60))
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
         autoresizingMask = .flexibleWidth
         // Opaque in the page colour: the keyboard's own backdrop (black in
         // dark mode) otherwise shows as a band around the bar while the
         // keyboard slides in or out.
         backgroundColor = Tokens.surfaceApp
-
-        let glass = UIVisualEffectView(effect: UIGlassEffect())
-        glass.cornerConfiguration = .capsule()
-        glass.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(glass)
 
         let tools = UIStackView()
         tools.axis = .horizontal
@@ -155,7 +150,7 @@ final class FormatBar: UIView {
         stack.alignment = .center
         stack.spacing = Tokens.space1
         stack.translatesAutoresizingMaskIntoConstraints = false
-        glass.contentView.addSubview(stack)
+        addSubview(stack)
         stack.addArrangedSubview(toolsScroll)
 
         for action in Action.allCases {
@@ -177,7 +172,7 @@ final class FormatBar: UIView {
             button.heightAnchor.constraint(equalToConstant: 44).isActive = true
             if action.repeats {
                 let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
-                hold.minimumPressDuration = 0.35
+                hold.minimumPressDuration = 0.5
                 button.addGestureRecognizer(hold)
             }
             button.accessibilityIdentifier = "format-\(action)"
@@ -187,13 +182,10 @@ final class FormatBar: UIView {
         }
 
         NSLayoutConstraint.activate([
-            glass.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.space3),
-            glass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space3),
-            glass.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.space1),
-            glass.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Tokens.space2),
-            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: Tokens.space1),
-            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -Tokens.space1),
-            stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
+            // Tauri's formatting toolbar: flat, full width, 44 high, 4 pt in from each side.
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.space1),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space1),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             toolsScroll.heightAnchor.constraint(equalToConstant: 44),
             tools.leadingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.leadingAnchor),
             tools.trailingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.trailingAnchor),
@@ -201,11 +193,7 @@ final class FormatBar: UIView {
             tools.bottomAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.bottomAnchor),
             tools.heightAnchor.constraint(equalTo: toolsScroll.frameLayoutGuide.heightAnchor),
         ])
-        // Fills the width when it fits, scrolls when it doesn't (small phones, large text).
-        let fill = tools.widthAnchor.constraint(greaterThanOrEqualTo: toolsScroll.frameLayoutGuide.widthAnchor)
-        fill.priority = .defaultHigh
-        fill.isActive = true
-        tools.distribution = .equalSpacing
+        // Packed from the left, as in Tauri; scrolls when it doesn't fit.
 
         suggestions.axis = .horizontal
         suggestions.spacing = Tokens.space1
@@ -216,12 +204,12 @@ final class FormatBar: UIView {
         suggestionsScroll.alpha = 0
         suggestionsScroll.isHidden = true
         suggestionsScroll.addSubview(suggestions)
-        glass.contentView.addSubview(suggestionsScroll)
+        addSubview(suggestionsScroll)
         NSLayoutConstraint.activate([
-            suggestionsScroll.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: Tokens.space2),
-            suggestionsScroll.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -Tokens.space2),
-            suggestionsScroll.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
-            suggestionsScroll.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
+            suggestionsScroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.space2),
+            suggestionsScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space2),
+            suggestionsScroll.topAnchor.constraint(equalTo: topAnchor),
+            suggestionsScroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             suggestions.leadingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.leadingAnchor),
             suggestions.trailingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.trailingAnchor),
             suggestions.centerYAnchor.constraint(equalTo: suggestionsScroll.frameLayoutGuide.centerYAnchor),
@@ -229,7 +217,7 @@ final class FormatBar: UIView {
     }
 
     /// The format tools in place of the line tools while words are
-    /// selected, and back. Crossfades, so the capsule never jumps.
+    /// selected, and back. Crossfades, so the bar never jumps.
     func showFormats(_ on: Bool) {
         guard on != showingFormats else { return }
         showingFormats = on

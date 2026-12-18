@@ -83,7 +83,7 @@ final class DayDrop {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.hover = nil
-                withAnimation(.smooth(duration: 0.3)) { self.weekOffset += 1 }
+                withAnimation(.koreSmooth) { self.weekOffset += 1 }
                 Haptics.selection()
             }
         }

@@ -391,11 +391,29 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "ac", "PST-01: one undo step takes the whole paste")
     }
 
-    func testPST02_pasteMultiLineTextOntoAnEmptyBulletSplitsIntoItems() {
-        let h = EditorHarness("- |")
-        defer { h.tearDown() }
-        h.paste("x\ny")
-        XCTAssertEqual(h.marked, "- x\n- y|", "PST-02: Tauri splits the paste into two items")
+    func testPST02_linesPastedInAListItemStayInIt() {
+        for (start, pasted, want) in [
+            ("- a|", "x\ny\nz", "- ax\n  y\n  z|"),
+            ("- |", "x\ny", "- x\n  y|"),
+            ("- a|b", "x\ny\n", "- ax\n  y|b"),
+            ("- [ ] a|", "x\ny", "- [ ] ax\n  y|"),
+            ("1. a|\n2. b", "x\ny", "1. ax\n   y|\n2. b"),
+            ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
+            ("- a|", "x\n\ny", "- ax\n\n  y|"),
+            ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
+            // In the properties a list is YAML: the paste stays as it was copied.
+            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\nBody\n"),
+        ] {
+            let h = EditorHarness(start)
+            h.paste(pasted)
+            XCTAssertEqual(h.marked, want, "PST-02: \(pasted.debugDescription) on \(start.debugDescription)")
+            h.undo()
+            XCTAssertEqual(h.marked, start, "PST-02: one undo takes the whole paste")
+            h.tearDown()
+        }
+        XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "a", caret: 1), "PST-02: only on a list item")
+        XCTAssertNil(TypingRules.pasteInItem("x\n", line: "- a", caret: 3), "PST-02: one line pastes as it is")
+        XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "- a", caret: 0), "PST-02: before the marker the item keeps it")
     }
 
     func testPST03_pasteAMarkdownListStylesAtOnce() {
@@ -696,6 +714,51 @@ final class EditorContentTests: XCTestCase {
         slashPick(h, "slash.code", "PCK-07")
         XCTAssertEqual(h.text, "intro\n```\n\n```", "PCK-07: a fence with its closing fence")
         XCTAssertEqual(h.view.selectedRange, NSRange(location: 10, length: 0), "PCK-07: the caret sits on the empty line inside")
+    }
+
+    func testPCK40_slashMathOpensAFormulaWithTheCaretInside() {
+        let h = EditorHarness("intro\n|")
+        defer { h.tearDown() }
+        h.type("/math")
+        slashPick(h, "slash.math", "PCK-40")
+        XCTAssertEqual(h.marked, "intro\n```math\n|\n```", "PCK-40: a math fence, the caret on the empty line inside")
+    }
+
+    func testPCK41_slashAttachFileEmbedsTheFilesWhereTheSlashWas() throws {
+        let h = EditorHarness("intro\n|")
+        defer { h.tearDown() }
+        h.type("/attach")
+        XCTAssertNotNil(slashRow(h, "slash.file"), "PCK-41: the menu offers Attach file")
+        h.backspace(7)
+        let picked = h.root.appendingPathComponent("picked", isDirectory: true)
+        try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        let urls = ["plan #2.pdf", "notes.zip"].map { picked.appendingPathComponent($0) }
+        for url in urls { try Data("file".utf8).write(to: url) }
+        h.coordinator.attach(urls)
+        let deadline = Date().addingTimeInterval(2)
+        while !h.text.contains("notes.zip"), Date() < deadline { EditorHarness.spin(0.01) }
+        XCTAssertEqual(h.text, "intro\n![[plan -2.pdf]]\n![[notes.zip]]\n", "PCK-41: one embed a line, no name that breaks its link")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("attachments/plan -2.pdf").path), "PCK-41: the file is in the vault")
+        h.undo()
+        XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
+    }
+
+    /// The formula's card, measured by KaTeX in its web view.
+    func testSYN30_aMathFenceDrawsItsFormula() {
+        let h = opened("intro\n\n```math\nx^2\n```\n\n```math\n```\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        let spec = (h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil) as? EmbedBlock)?.web
+        XCTAssertEqual(spec?.source, .math("x^2\n"), "SYN-30: the fence is a formula's card")
+        let empty = (h.text as NSString).range(of: "```math", options: .backwards).location
+        XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
+        XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
+        guard let key = spec?.key else { return }
+        let deadline = Date().addingTimeInterval(10)
+        while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
+        h.caret(at(h, "x^2"))
+        XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil), "SYN-30: only the source while it is written")
     }
 
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {
@@ -1184,7 +1247,10 @@ final class EditorContentTests: XCTestCase {
         defer { h.tearDown() }
         h.save()
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let write = AgentWrite(path: h.path, agent: "TestAgent", why: nil, atMs: nowMs, seq: 9_000_000 + Int(nowMs % 1000), before: "intro\nmine", after: "intro\nagent line\nmine")
+        // Its own agent and number: a write joins the same agent's last run,
+        // which an earlier pass of this test has kept, and one whose number
+        // is known is dropped.
+        let write = AgentWrite(path: h.path, agent: "TestAgent \(UUID().uuidString)", why: nil, atMs: nowMs, seq: Int.random(in: 9_000_000..<900_000_000), before: "intro\nmine", after: "intro\nagent line\nmine")
         AgentInk.shared.record([write])
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()

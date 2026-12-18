@@ -146,7 +146,7 @@ struct AudioMemoPill: View {
                 .accessibilityIdentifier("audio-memo-pill")
             }
         }
-        .animation(.snappy, value: memos.status)
+        .animation(.koreSnappy, value: memos.status)
     }
 }
 
@@ -180,6 +180,6 @@ struct FirstReadPill: View {
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: progress == nil)
+        .animation(.koreSnappy, value: progress == nil)
     }
 }

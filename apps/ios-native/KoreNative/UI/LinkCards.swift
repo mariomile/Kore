@@ -4,7 +4,8 @@ import UIKit
 /// how it draws there. A card (`.card`) is one row: the thumbnail on the
 /// left, the title and the site beside it. `compact` is one line. A preview
 /// (`.large`) is the real thing: a page's picture across the top, the whole
-/// X post, the video with its saved moments under it.
+/// X post as Tauri draws it (`PostCard`), the video with its saved moments
+/// under it.
 final class LinkCard: NSObject {
     let url: String
     let preview: LinkPreview
@@ -13,18 +14,22 @@ final class LinkCard: NSObject {
     let layout: EmbedSyntax.Layout
     /// A video preview's saved moments (`- [7:05](https://youtu.be/ID?t=425) words`).
     let moments: [(seconds: Int, label: String)]
+    /// A post preview's post: its saved snapshot, else what the fetch found.
+    let post: PostSnapshot?
 
     private static let pad = Tokens.space3
     private static let thumb: CGFloat = 64
-    private static let face: CGFloat = 36
     static let chipHeight: CGFloat = 32
 
-    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat, layout: EmbedSyntax.Layout = .card, moments: [(seconds: Int, label: String)] = []) {
+    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat, layout: EmbedSyntax.Layout = .card, moments: [(seconds: Int, label: String)] = [], post: PostSnapshot? = nil) {
         self.url = url
         self.preview = preview
         self.indent = indent
         self.layout = layout
         self.moments = preview.kind == .video && layout == .large ? moments : []
+        let shown = preview.kind == .post && layout == .large ? (post ?? PostSnapshot(preview)) : nil
+        self.post = shown
+        var wide = width
         let inner = width - Self.pad * 2
         var height = Self.pad * 2
         switch (preview.kind, layout) {
@@ -35,10 +40,9 @@ final class LinkCard: NSObject {
             height += inner * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
             if let d = Self.description(preview) { height += Tokens.space1 + Self.measure(d, text) }
         case (.post, .large):
-            height += Self.face
-            if let d = Self.description(preview) { height += Tokens.space2 + Self.measure(d, inner) }
-            if preview.imageURL != nil { height += Tokens.space2 + inner * 9 / 16 }
-            height += Tokens.space3 + 18
+            // The whole post, as wide as Tauri's card goes.
+            wide = min(width, PostCard.maxWidth)
+            height = shown.map { PostCard.height($0, width: wide) } ?? 0
         case (.video, .large):
             height += inner * 9 / 16 + Tokens.space3 + Self.measure(Self.title(preview), inner) + Tokens.space3
                 + (Self.chipRows(self.moments, inner).map(\.rect.maxY).max() ?? Self.chipHeight)
@@ -56,7 +60,7 @@ final class LinkCard: NSObject {
             if let d = Self.rowDescription(preview) { height += Tokens.space1 + Self.measure(d, text) }
             if Self.rowPicture(preview) != nil { height = max(height, Self.thumb + Self.pad * 2) }
         }
-        size = CGSize(width: width, height: ceil(height))
+        size = CGSize(width: wide, height: ceil(height))
     }
 
     private static let bodyTop: CGFloat = 15
@@ -73,12 +77,12 @@ final class LinkCard: NSObject {
     }
 
     private static func cardTitle(_ p: LinkPreview) -> NSAttributedString {
-        NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
+        NSAttributedString(string: limited(p.title, chars: 110), attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func cardDescription(_ p: LinkPreview) -> NSAttributedString? {
         guard let d = p.description, !d.isEmpty, d != p.title else { return nil }
-        return NSAttributedString(string: limited(d, lines: 2, chars: 140), attributes: [.font: Tokens.inter(15), .foregroundColor: Tokens.textSecondary])
+        return NSAttributedString(string: limited(d, chars: 140), attributes: [.font: Tokens.inter(15), .foregroundColor: Tokens.textSecondary])
     }
 
     /// The host a card names beside its site: `lnkd.in`, `github.com`.
@@ -130,18 +134,19 @@ final class LinkCard: NSObject {
 
     /// A row's title: a post reads as its words.
     private static func title(_ p: LinkPreview) -> NSAttributedString {
-        NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
+        NSAttributedString(string: limited(p.title, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func rowTitle(_ p: LinkPreview) -> NSAttributedString {
         guard p.kind == .post, let words = p.description, !words.isEmpty else { return title(p) }
-        return NSAttributedString(string: limited(words, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
+        return NSAttributedString(string: limited(words, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func description(_ p: LinkPreview) -> NSAttributedString? {
         guard let d = p.description, !d.isEmpty else { return nil }
         let post = p.kind == .post
-        return NSAttributedString(string: limited(d, lines: post ? 8 : 2, chars: post ? 420 : 140), attributes: [
+        // A post shows its whole text, as Tauri's card does (post-embeds.css: no clamp).
+        return NSAttributedString(string: post ? d.replacingOccurrences(of: "\n\n", with: "\n") : limited(d, chars: 140), attributes: [
             .font: Tokens.inter(post ? 15 : 13), .foregroundColor: post ? Tokens.text : Tokens.textSecondary,
         ])
     }
@@ -161,7 +166,7 @@ final class LinkCard: NSObject {
     }
 
     /// Long text cut at a word with an ellipsis, so the card's height is known.
-    private static func limited(_ text: String, lines: Int, chars: Int) -> String {
+    private static func limited(_ text: String, chars: Int) -> String {
         let flat = text.replacingOccurrences(of: "\n\n", with: "\n")
         guard flat.count > chars else { return flat }
         let cut = flat.prefix(chars)
@@ -210,6 +215,10 @@ final class LinkCard: NSObject {
 
     func draw(at origin: CGPoint, images: EditorImages?, traits: UITraitCollection) {
         let rect = frame.offsetBy(dx: origin.x, dy: origin.y)
+        if let post {
+            PostCard.draw(post, in: rect, images: images, traits: traits)
+            return
+        }
         Tokens.surfaceHover.resolvedColor(with: traits).setFill()
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()
         let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
@@ -277,28 +286,6 @@ final class LinkCard: NSObject {
                 s.draw(with: CGRect(x: chipRect.minX + Tokens.space3, y: chipRect.midY - sz.height / 2, width: chipRect.width - Tokens.space3 * 2, height: sz.height),
                        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
             }
-        case (.post, .large):
-            picture(preview.avatarURL, in: CGRect(x: inner.minX, y: inner.minY, width: Self.face, height: Self.face), round: true, initials: Initials.of(preview.title.isEmpty ? (preview.handle ?? "") : preview.title))
-            let name = NSAttributedString(string: preview.title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
-            let handle = NSAttributedString(string: "@" + (preview.handle ?? ""), attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
-            let x = inner.minX + Self.face + Tokens.space2
-            let after = text(name, at: inner.minY, x: x, width: inner.width - Self.face - Tokens.space2 - 28)
-            _ = text(handle, at: after, x: x, width: inner.width - Self.face - Tokens.space2 - 28)
-            // X's mark, top right, as the post reads on X.
-            NSAttributedString(string: "𝕏", attributes: [.font: Tokens.inter(18, .semibold), .foregroundColor: Tokens.textMuted.resolvedColor(with: traits)])
-                .draw(at: CGPoint(x: inner.maxX - 16, y: inner.minY + 6))
-            var y = inner.minY + Self.face + Tokens.space2
-            if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space2 }
-            if preview.imageURL != nil {
-                let photo = CGRect(x: inner.minX, y: y, width: inner.width, height: inner.width * 9 / 16)
-                picture(preview.imageURL, in: photo, round: false)
-            }
-            let foot = inner.maxY - 18
-            if let stats = preview.stats {
-                NSAttributedString(string: stats, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted]).draw(at: CGPoint(x: inner.minX, y: foot))
-            }
-            let open = NSAttributedString(string: "Open in X", attributes: [.font: Tokens.inter(13, .medium), .foregroundColor: Tokens.accent])
-            open.draw(at: CGPoint(x: inner.maxX - open.size().width, y: foot))
         case (.page, .card), (.video, .card):
             let top = Self.picture(preview, rect.width)
             if top > 0 {

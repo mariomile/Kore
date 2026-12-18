@@ -112,26 +112,87 @@ struct MoveToMenu: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        Menu("Move To") {
-            Button("Vault root") { pick("") }.disabled(current.isEmpty)
-            Divider()
-            ForEach(folders, id: \.self) { folder in
-                Button(folder) { pick(folder) }.disabled(folder == current)
-            }
-        }
+        MenuItems(items: [MenuAction.moveTo(current: current, excluding: excluding, store: store, pick: pick)])
+    }
+}
+
+/// One entry of a menu, written once for SwiftUI's `.contextMenu` and for
+/// AppKit's `NSMenu` (the notes table draws its rows in AppKit).
+@MainActor
+struct MenuAction {
+    enum Kind { case button(() -> Void), submenu([MenuAction]), divider }
+    var title = ""
+    var destructive = false
+    var enabled = true
+    let kind: Kind
+
+    static let divider = MenuAction(kind: .divider)
+    static func button(_ title: String, enabled: Bool = true, destructive: Bool = false, _ action: @escaping () -> Void) -> MenuAction {
+        MenuAction(title: title, destructive: destructive, enabled: enabled, kind: .button(action))
     }
 
-    private var folders: [String] {
+    /// Move To: the vault root, then every folder (none inside `excluding`).
+    static func moveTo(current: String, excluding: String? = nil, store: VaultStore, pick: @escaping (String) -> Void) -> MenuAction {
         var all = Set<String>()
         for note in store.notes where !note.folder.isEmpty {
             var path = note.folder
             while !path.isEmpty { all.insert(path); path = (path as NSString).deletingLastPathComponent }
         }
-        return all.filter { folder in
+        let folders = all.filter { folder in
             guard let excluding else { return !folder.hasPrefix(".") }
             return folder != excluding && !folder.hasPrefix(excluding + "/") && !folder.hasPrefix(".")
         }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return MenuAction(title: "Move To", kind: .submenu([.button("Vault root", enabled: !current.isEmpty) { pick("") }, .divider]
+            + folders.map { folder in .button(folder, enabled: folder != current) { pick(folder) } }))
     }
+}
+
+/// `MenuAction`s as SwiftUI menu content.
+struct MenuItems: View {
+    let items: [MenuAction]
+
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            switch item.kind {
+            case let .button(action): Button(item.title, role: item.destructive ? .destructive : nil, action: action).disabled(!item.enabled)
+            case let .submenu(children): Menu(item.title) { MenuItems(items: children) }
+            case .divider: Divider()
+            }
+        }
+    }
+}
+
+extension NSMenu {
+    /// `MenuAction`s as an AppKit menu.
+    convenience init(_ items: [MenuAction]) {
+        self.init()
+        autoenablesItems = false
+        for item in items {
+            switch item.kind {
+            case .divider: addItem(.separator())
+            case let .button(action):
+                let entry = MenuActionItem(title: item.title, action: action)
+                entry.isEnabled = item.enabled
+                addItem(entry)
+            case let .submenu(children):
+                let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                entry.submenu = NSMenu(children)
+                addItem(entry)
+            }
+        }
+    }
+}
+
+/// An AppKit menu item that runs a closure.
+private final class MenuActionItem: NSMenuItem {
+    private let run: () -> Void
+    init(title: String, action: @escaping () -> Void) {
+        run = action
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+    required init(coder: NSCoder) { fatalError("not used") }
+    @objc private func fire() { run() }
 }
 
 // MARK: Note actions (note-context-menu)

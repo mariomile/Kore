@@ -218,6 +218,7 @@ struct NotesTable: View {
     var folders: [String] = []
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
 
     /// The table's gutter (`pl-12`), where a row's select dot sits.
     /// Page content sits 32 from both page edges (design system §11).
@@ -230,36 +231,22 @@ struct NotesTable: View {
         }
     }
 
-    /// A row of the table: a subfolder first, then the notes.
-    private enum Entry: Identifiable {
-        case folder(String, Int)
-        case note(NoteSummary)
-        var id: String {
-            switch self {
-            case .folder(let folder, _): "folder:" + folder
-            case .note(let note): note.path
-            }
-        }
-    }
-
     private func table(_ grid: NotesGrid) -> some View {
         let entries = folders.map { folder in
-            Entry.folder(folder, store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-        } + notes.map(Entry.note)
+            NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
+        } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
         return VStack(spacing: 0) {
             NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
                 .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.vertical, MacTokens.space2)
-            RowTable(items: entries, rowHeight: MacTokens.rowSingle, bottomInset: MacTokens.space6,
-                     environment: { [session, store] row in
-                         AnyView(row.environment(session).environment(store).environment(\.notesGrid, grid))
-                     }) { entry in
-                switch entry {
-                case .folder(let folder, let count): FolderTableRow(folder: folder, count: count)
-                case .note(let note): NoteTableRow(note: note)
-                }
-            }
+            NotesRowTable(entries: entries, grid: grid, selected: session.previewPath, bottomInset: MacTokens.space6,
+                          open: { [session] in session.openPath($0) },
+                          preview: { [session] path in session.previewPath = session.previewPath == path ? nil : path },
+                          openFolder: { [session] in session.go(.folder($0)) },
+                          menu: { [session, store, openWindow] note in
+                              NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+                          })
         }
         .environment(\.notesGrid, grid)
     }
@@ -274,7 +261,7 @@ struct NotesTable: View {
 /// with `gap-4`: subject and types grow to their caps (240 and 176), and the
 /// snippet takes what is left, so a narrow page keeps titles readable and
 /// drops the snippet first.
-struct NotesGrid {
+struct NotesGrid: Equatable {
     var subject: CGFloat = 240
     var snippet: CGFloat = 0
     var types: CGFloat = 176
@@ -320,66 +307,6 @@ private struct GridRow<A: View, B: View, C: View, D: View>: View {
 }
 
 /// One note in the table (all-notes-row.tsx).
-private struct NoteTableRow: View {
-    let note: NoteSummary
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var hovering = false
-
-    var body: some View {
-        let selected = session.previewPath == note.path
-        NotesTable.columns(
-            subject: Text(note.displayTitle)
-                .font(MacTokens.row)
-                .foregroundStyle(MacTokens.text)
-                .lineLimit(1)
-                .onTapGesture { session.openPath(note.path) },
-            snippet: Text(note.preview)
-                .font(MacTokens.row)
-                .foregroundStyle(MacTokens.textSecondary)
-                .lineLimit(1),
-            types: TagChips(tags: store.noteTags[note.path] ?? [], neutral: true),
-            updated: Text(RelativeDay.recency(note.modified))
-                .font(MacTokens.meta)
-                .foregroundStyle(MacTokens.textSecondary)
-                .monospacedDigit()
-        )
-        .frame(height: MacTokens.rowSingle)
-        // Selected and hover are tones, a pill 8 past the text (§4, §11).
-        .background(RowPill(fill: selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { session.openPath(note.path) }
-        .onTapGesture { session.previewPath = selected ? nil : note.path }
-        .onHover { hovering = $0 }
-        .contextMenu { NoteMenu(note: note) }
-    }
-}
-
-/// A subfolder, first in its folder's table.
-private struct FolderTableRow: View {
-    let folder: String
-    let count: Int
-    @Environment(MacSession.self) private var session
-    @State private var hovering = false
-
-    var body: some View {
-        NotesTable.columns(
-            subject: HStack(spacing: MacTokens.space2) {
-                KoreIcon(name: "Folder", size: 16).foregroundStyle(MacTokens.textSecondary)
-                Text((folder as NSString).lastPathComponent).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-            },
-            snippet: Text("\(count) note\(count == 1 ? "" : "s")").font(MacTokens.row).foregroundStyle(MacTokens.textMuted),
-            types: EmptyView(),
-            updated: EmptyView()
-        )
-        .frame(height: MacTokens.rowSingle)
-        .background(RowPill(fill: hovering ? MacTokens.surfaceHover : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture { session.go(.folder(folder)) }
-        .onHover { hovering = $0 }
-    }
-}
-
 /// A note's tags as Kore's option chips (tags/tag-chips.tsx): two at most,
 /// the rest folded into a count, each in its hashed colour.
 struct TagChips: View {
@@ -701,27 +628,34 @@ struct NoteMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open") { session.openPath(note.path) }
-        Button("Open in New Tab") { session.newTab(.note(note.path)) }
-        Button("Open in New Window") { openWindow(id: "note", value: note.path) }
-        Button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } }
-        Divider()
-        Button("Rename…") { FileActions.rename(note, store: store, session: session) }
-        MoveToMenu(current: note.folder) { FileActions.move(note, to: $0, store: store, session: session) }
-        Divider()
+        MenuItems(items: Self.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
+    }
+
+    /// The note's context menu (note-context-menu), for SwiftUI and AppKit rows alike.
+    static func actions(_ note: NoteSummary, store: VaultStore, session: MacSession, openWindow: @escaping (String) -> Void) -> [MenuAction] {
         let locked = FileActions.isPrivate(note, store: store)
-        Button(locked ? "Make not private" : "Make private") { FileActions.setPrivate(!locked, note, store: store, session: session) }
-        Button("Attach file…") { FileActions.attach(to: note, store: store, session: session) }
-        Divider()
-        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) }
-        Button("Copy link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
-        }
-        Button("Copy deep link") { FileActions.copyDeepLink(note) }
-        Button("Export as HTML…") { FileActions.exportHTML(note, store: store) }
-        Divider()
-        Button("Move to Trash", role: .destructive) { Task { _ = try? await store.trash(note) } }
+        return [
+            .button("Open") { session.openPath(note.path) },
+            .button("Open in New Tab") { session.newTab(.note(note.path)) },
+            .button("Open in New Window") { openWindow(note.path) },
+            .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
+            .divider,
+            .button("Rename…") { FileActions.rename(note, store: store, session: session) },
+            .moveTo(current: note.folder, store: store) { FileActions.move(note, to: $0, store: store, session: session) },
+            .divider,
+            .button(locked ? "Make not private" : "Make private") { FileActions.setPrivate(!locked, note, store: store, session: session) },
+            .button("Attach file…") { FileActions.attach(to: note, store: store, session: session) },
+            .divider,
+            .button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) },
+            .button("Copy link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            },
+            .button("Copy deep link") { FileActions.copyDeepLink(note) },
+            .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
+            .divider,
+            .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },
+        ]
     }
 }
 

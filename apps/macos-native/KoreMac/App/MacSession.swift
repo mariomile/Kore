@@ -113,6 +113,8 @@ final class MacSession {
     var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
+    /// This launch is a new version's first: What's new marks it "Just installed".
+    var justUpdated = false
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
@@ -123,8 +125,17 @@ final class MacSession {
     var dialog: KoreDialogItem?
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false {
-        didSet { if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") } }
+        didSet {
+            if showsSettings { settingsBuilt = true }
+            if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") }
+        }
     }
+    /// Settings stays built while its card travels back to its button
+    /// (SettingsSheet says when it has arrived).
+    var settingsBuilt = false
+    /// Where the Settings button is in the window, with the sidebar open
+    /// and closed: the card grows out of it and goes back into it.
+    @ObservationIgnored var settingsOrigins: [Bool: CGPoint] = [:]
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
@@ -188,6 +199,9 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
+        // A new version's first launch opens What's new on it, once.
+        justUpdated = WhatsNew.announce() != nil
+        showsWhatsNew = justUpdated
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)

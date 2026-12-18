@@ -135,7 +135,6 @@ struct RoundIconButton: View {
         }
         .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help)
+        .iconHelp(help)
     }
 }

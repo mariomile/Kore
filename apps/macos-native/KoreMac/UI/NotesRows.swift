@@ -48,7 +48,7 @@ struct NotesRowTable: NSViewRepresentable {
         table.delegate = context.coordinator
         table.coordinator = context.coordinator
 
-        let scroll = NSScrollView()
+        let scroll = PageScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true

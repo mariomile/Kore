@@ -118,6 +118,11 @@ const USED = [
   'BoardView',
   'TimelineView',
   'Graph',
+  'SplitRight',
+  'SplitDown',
+  'SwapHorizontal',
+  'Maximize',
+  'PopOut',
 ]
 
 /**

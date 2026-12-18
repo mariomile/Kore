@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Kore's dialog on Mac, as Tauri's Dialog (components/ui/dialog.tsx): a card
 /// over the whole window, which stays readable under a light scrim and a
-/// small blur, appearing in place (fade, 95 → 100%). Every dialog of the app
+/// soft focus, appearing in place (fade, 95 → 100%). Every dialog of the app
 /// goes through it, from any page, so they all look and move the same; the
 /// system sheet that drops from the title bar is never used.
 struct KoreDialogItem: Identifiable {
@@ -60,16 +60,44 @@ private struct KoreDialogPresenter<D: View>: ViewModifier {
     }
 }
 
-/// The window-wide layer that draws the open dialog (MainWindow).
-struct KoreDialogLayer: View {
-    let item: KoreDialogItem
-    @State private var shown = false
+/// What sits between the window and a card over it (Settings, a dialog):
+/// Tauri's bg-scrim/25 (50 in dark) with backdrop-blur-sm. The soft focus is
+/// the system's own material at part strength, composited by the window
+/// server; the window's content is never blurred by SwiftUI frame by frame.
+struct KoreBackdrop: View {
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
+            Rectangle().fill(.ultraThinMaterial).opacity(0.5)
             MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the dialog drawn here is on screen, false while it comes and goes.
+    @Entry var koreDialogShown = true
+}
+
+/// How a dialog comes and goes: the layer is told which way it is heading,
+/// so the scrim fades while the card settles into place and sinks back out
+/// of it. The same spring carries both ways, and turns around mid-flight.
+struct KoreDialogTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.environment(\.koreDialogShown, phase.isIdentity)
+    }
+}
+
+/// The window-wide layer that draws the open dialog (MainWindow).
+struct KoreDialogLayer: View {
+    let item: KoreDialogItem
+    @Environment(\.koreDialogShown) private var shown
+
+    var body: some View {
+        ZStack {
+            KoreBackdrop()
+                .opacity(shown ? 1 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { item.close() }
             item.view
@@ -78,11 +106,10 @@ struct KoreDialogLayer: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
                 .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
                 .padding(32)
-                .scaleEffect(shown || reduceMotion ? 1 : 0.95)
+                .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)
                 .opacity(shown ? 1 : 0)
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(MacTokens.smooth) { shown = true } }
         .background {
             Button("Close") { item.close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }

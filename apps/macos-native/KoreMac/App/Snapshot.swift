@@ -127,6 +127,7 @@ extension MacSession {
             }
             if mode == "light", let window { await propertyClickCheck(window: window, dir: dir) }
             if let window { await previewsCheck(window: window, dir: dir, mode: mode) }
+            if mode == "light" { Self.alignmentCheck() }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
@@ -428,6 +429,47 @@ extension MacSession {
     /// A pasted X post and a YouTube video with the snapshots Tauri saves,
     /// one under a list item: both must draw as their Preview cards. Logs
     /// `previews N` (the lines drawn as cards) and shoots the note.
+    /// Icons beside text sit on the text's first line, not above it: lays
+    /// out an icon row at each text size, one line and two, and logs
+    /// `[kore-mac] align ok` or each row whose icon centre is more than
+    /// 1 pt off the first line's centre.
+    @MainActor
+    static func alignmentCheck() {
+        final class Frames { var icon: [String: CGRect] = [:]; var text: [String: CGRect] = [:] }
+        let frames = Frames()
+        let cases: [(String, CGFloat, String)] = [
+            ("xs", MacTokens.textXs, "Apple's model is still downloading."),
+            ("sm", MacTokens.textSm, "The cursor stays an arrow over Settings."),
+            ("xs-wrap", MacTokens.textXs, String(repeating: "A long line that wraps onto a second line. ", count: 4)),
+        ]
+        let probe = VStack(alignment: .leading, spacing: 12) {
+            ForEach(cases, id: \.0) { name, size, words in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    KoreIcon(name: "Info", size: 14).onFirstTextLine(size)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.icon[name] = $0 }
+                    Text(words).font(MacTokens.font(size)).frame(width: 260, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.text[name] = $0 }
+                }
+            }
+        }
+        .padding(10)
+        let host = NSHostingView(rootView: probe)
+        host.frame = NSRect(x: 0, y: 0, width: 320, height: 260)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        var off: [String] = []
+        for (name, size, _) in cases {
+            guard let icon = frames.icon[name], let text = frames.text[name] else { off.append("\(name) unmeasured"); continue }
+            // The first line's box: one line height from the text's top.
+            let line = MacTokens.inter((size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
+            let lineHeight = ceil(line.ascender - line.descender + line.leading)
+            let delta = icon.midY - (text.minY + lineHeight / 2)
+            if abs(delta) > 1 { off.append("\(name) \(String(format: "%.1f", delta))pt") }
+        }
+        print("[kore-mac] align " + (off.isEmpty ? "ok" : "fail " + off.joined(separator: ", ")))
+    }
+
     private func previewsCheck(window: NSWindow, dir: URL, mode: String) async {
         guard let store else { return }
         let path = "Inbox/Previews.md"

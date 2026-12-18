@@ -264,7 +264,7 @@ struct CanvasPage: View {
                     .frame(width: 28, height: 28).contentShape(Circle())
             }
             .buttonStyle(.korePlain)
-            .help("Zoom out")
+            .iconHelp("Zoom out")
             Text("\(Int((zoom * 100).rounded()))%")
                 .font(MacTokens.font(MacTokens.textXs))
                 .foregroundStyle(MacTokens.textMuted)

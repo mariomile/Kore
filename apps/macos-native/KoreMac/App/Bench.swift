@@ -115,6 +115,7 @@ struct Bench {
         await profileTabs(Array(plain.prefix(2)))
         await profileActions()
         await profileBack()
+        await profileSettingsClose()
     }
 
     /// Where the main thread's time goes in the slowest key actions, each
@@ -161,6 +162,20 @@ struct Bench {
             session.go(.today)
             Self.printMain(await Self.finish(sampler), label: "page back", minimum: 3)
             session.closeActiveTab(); await settle()
+        }
+    }
+
+    /// Where the main thread's time goes while Settings goes back into its
+    /// button, the open kept out of the sample.
+    private func profileSettingsClose() async {
+        let session = session
+        for _ in 0..<3 {
+            session.showsSettings = true; await settle()
+            let sampler = Self.startSample(seconds: 1)
+            try? await Task.sleep(for: .milliseconds(300))
+            session.showsSettings = false
+            Self.printMain(await Self.finish(sampler), label: "settings close", minimum: 3)
+            await settle()
         }
     }
 

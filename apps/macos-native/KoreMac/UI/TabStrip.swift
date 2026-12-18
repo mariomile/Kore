@@ -16,12 +16,17 @@ struct TabStrip: View {
             StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
                 .disabled(!session.canGoForward)
             ScrollView(.horizontal) {
-                HStack(spacing: MacTokens.space1) {
-                    ForEach(session.tabs) { tab in
-                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                // One container for the strip's glass: the front tab's pill
+                // is the same glass from tab to tab, so it glides as the
+                // solid pill does.
+                GlassEffectContainer(spacing: MacTokens.space1) {
+                    HStack(spacing: MacTokens.space1) {
+                        ForEach(session.tabs) { tab in
+                            TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                        StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                     }
-                    StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                 }
                 .padding(.horizontal, MacTokens.space1)
                 .animation(MacTokens.snappy, value: session.active)
@@ -64,7 +69,24 @@ struct StripButton: View {
         }
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
-        .help(help)
+        .iconHelp(help)
+    }
+}
+
+extension String {
+    /// A tooltip's name without its shortcut ("Settings  ⌘," reads
+    /// "Settings"): what VoiceOver calls an icon-only button, whose icon is
+    /// hidden from it.
+    var spokenName: String {
+        components(separatedBy: "  ").first ?? self
+    }
+}
+
+extension View {
+    /// The tooltip of an icon-only control, which is also its VoiceOver
+    /// name (without the shortcut): one call so the two never drift apart.
+    func iconHelp(_ text: String) -> some View {
+        help(text).accessibilityLabel(text.spokenName)
     }
 }
 
@@ -93,6 +115,7 @@ private struct TabPill: View {
             .buttonStyle(.korePlain)
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
+            .accessibilityLabel("Close tab")
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
@@ -107,7 +130,7 @@ private struct TabPill: View {
                 shape.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
             }
         }
-        .modifier(TabGlass(active: active))
+        .modifier(TabGlass(active: active, front: front))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
@@ -127,11 +150,13 @@ private struct TabPill: View {
 /// surface; the others stay bare text on the glass ground.
 private struct TabGlass: ViewModifier {
     let active: Bool
+    let front: Namespace.ID
     @AppStorage(MacGlass.key) private var on = false
 
     func body(content: Content) -> some View {
         if on && active {
             content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
+                .glassEffectID("front", in: front)
         } else {
             content
         }

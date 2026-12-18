@@ -7,28 +7,47 @@ import SwiftUI
 /// the title bar's 44 pt line, the traffic lights centred on it.
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
+
+    var body: some View { Columns(session: session) }
+}
+
+/// The window's three columns. The layout below is always the one of the
+/// state asked for; `sideOpen` and `railOpen` follow it on a spring and
+/// everything that moves is drawn from them (ColumnGlide.swift).
+private struct Columns: View {
+    let session: MacSession
     @Environment(VaultStore.self) private var store
+    @State private var sideOpen: CGFloat
+    @State private var railOpen: CGFloat
+    /// The rail stays built while it travels out.
+    @State private var railBuilt: Bool
+
+    init(session: MacSession) {
+        self.session = session
+        _sideOpen = State(initialValue: session.showsSidebar ? 1 : 0)
+        _railOpen = State(initialValue: session.railShown ? 1 : 0)
+        _railBuilt = State(initialValue: session.railShown)
+    }
+
+    private var sideWidth: CGFloat { session.sideColumn }
+    private var railRoom: CGFloat { session.railRoom }
+    private var fullRailRoom: CGFloat { session.railWidth + MacTokens.space2 }
+    /// How far the tab strip starts into the page column: past the traffic
+    /// lights while the sidebar is closed (Tauri's pl-10).
+    private static func stripInset(open: Bool) -> CGFloat {
+        open || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width
+    }
+    /// The tab strip rides the card's leading edge, its inset easing between the two.
+    private var stripShift: (CGFloat) -> CGFloat {
+        let closed = CollapsedRail.width + Self.stripInset(open: false)
+        let open = session.sidebarWidth + Self.stripInset(open: true)
+        let layout = sideWidth + Self.stripInset(open: session.showsSidebar)
+        return { closed + (open - closed) * $0 - layout }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            // The column takes its width at once and only its content moves
-            // (Tauri's kore-rail-in): a width animation would relay the page
-            // out on every frame, which is what read as choppy.
-            if session.showsSidebar {
-                Sidebar()
-                    .railIn(from: -MacTokens.space2)
-                    .frame(width: session.sidebarWidth)
-                    .overlay(alignment: .trailing) {
-                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
-                                     grows: 1, other: session.railShown ? session.railWidth : 0)
-                            .offset(x: MacTokens.space1)
-                    }
-                    .transition(.identity)
-            } else {
-                CollapsedRail()
-                    .railIn(from: -MacTokens.space2)
-                    .transition(.identity)
-            }
+            Color.clear.frame(width: sideWidth)
             VStack(spacing: 0) {
                 if session.tabsInSidebar {
                     // No tab bar: the page takes its height back.
@@ -36,49 +55,67 @@ struct MainWindow: View {
                 } else {
                     TabStrip()
                         .frame(height: MacTokens.titleBar)
+                        .modifier(GlideShift(progress: sideOpen, offset: stripShift))
                 }
                 TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(MacTokens.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-                    .modifier(CardLift())
                     // No tab strip: the closed rail's opener sits in the page card's
                     // corner (Tauri's pane-corner-controls, top-3.5 right-3).
                     .overlay(alignment: .topTrailing) {
                         if session.tabsInSidebar, !session.railShown {
                             RailToggle(shown: false).padding(.top, 14).padding(.trailing, 12)
+                                // On the card's trailing edge while the rail travels out.
+                                .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in -fullRailRoom * $0 }))
                         }
                     }
+                    .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
                     .padding(.bottom, MacTokens.space2)
             }
             .frame(minWidth: 360)
-            if session.railShown {
-                ContextRail(route: session.route)
-                    .frame(width: session.railWidth)
-                    .background(MacTokens.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-                    .modifier(CardLift())
-                    .overlay(alignment: .leading) {
-                        ResizeHandle(width: Bindable(session).railWidth, range: 240...800, fallback: MacTokens.railWidth,
-                                     grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
-                            .offset(x: -MacTokens.space1 - 4)
+            Color.clear.frame(width: railRoom)
+        }
+        // The sidebar and its collapsed strip both stay built: opening shows
+        // a column that is already there, and closing has something to move.
+        .overlay(alignment: .leading) {
+            ZStack(alignment: .leading) {
+                CollapsedRail()
+                    // Gone by a third of the way, before the sidebar shows over it.
+                    .modifier(GlideShift(progress: sideOpen, offset: { MacTokens.space2 * min(1, max(0, $0)) }, opacity: { 1 - $0 / 0.3 }))
+                    .allowsHitTesting(!session.showsSidebar)
+                    .accessibilityHidden(session.showsSidebar)
+                Sidebar()
+                    .environment(\.sidebarOpen, session.showsSidebar)
+                    .frame(width: session.sidebarWidth)
+                    .overlay(alignment: .trailing) {
+                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
+                                     grows: 1, other: session.railShown ? session.railWidth : 0)
+                            .offset(x: MacTokens.space1)
                     }
-                    // No tab strip: the rail keeps its toggle in its own card's
-                    // corner (Tauri's ContextCornerToggle, top-3 right-3).
-                    .overlay(alignment: .topTrailing) {
-                        if session.tabsInSidebar { RailToggle(shown: true).padding(12) }
-                    }
-                    .padding(.leading, MacTokens.space2)
-                    .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
-                    .padding(.bottom, MacTokens.space2)
-                    .railIn(from: MacTokens.space2)
-                    .transition(.identity)
+                    // Out of the window's edge, showing once the strip has gone.
+                    .modifier(GlideShift(progress: sideOpen, offset: { ($0 - 1) * MacTokens.space10 }, opacity: { ($0 - 0.3) / 0.5 }))
+                    .allowsHitTesting(session.showsSidebar)
+                    .accessibilityHidden(!session.showsSidebar)
+            }
+        }
+        // The rail is a card that travels in from the window's trailing edge.
+        .overlay(alignment: .trailing) {
+            if railBuilt {
+                railCard
+                    .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in (1 - $0) * (fullRailRoom + MacTokens.space2) }, opacity: { $0 * 3 }))
             }
         }
         .padding(.trailing, MacTokens.space2)
-        // Under Settings and dialogs the window blurs a little (Tauri's backdrop-blur-sm), still readable.
-        .blur(radius: session.showsSettings || session.dialog != nil ? 4 : 0)
+        .onChange(of: session.showsSidebar) { _, shown in
+            withAnimation(shown ? MacTokens.arrive : MacTokens.leave) { sideOpen = shown ? 1 : 0 }
+        }
+        .onChange(of: session.railShown) { _, shown in
+            if shown { railBuilt = true }
+            withAnimation(shown ? MacTokens.arrive : MacTokens.leave) { railOpen = shown ? 1 : 0 } completion: {
+                // Off the edge: the rail stops being built until it is asked for again.
+                if !session.railShown { railBuilt = false }
+            }
+        }
         // With the tab strip, the context panel's toggle bookends it in the
         // window's top-right corner, as Tauri's.
         .overlay(alignment: .topTrailing) {
@@ -103,6 +140,45 @@ struct MainWindow: View {
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .navigationTitle(session.vaultName)
+    }
+
+    private var railCard: some View {
+        ContextRail(route: session.route)
+            .frame(width: session.railWidth)
+            .background(MacTokens.surface)
+            .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+            .modifier(CardLift())
+            .overlay(alignment: .leading) {
+                ResizeHandle(width: Bindable(session).railWidth, range: 240...800, fallback: MacTokens.railWidth,
+                             grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
+                    .offset(x: -MacTokens.space1 - 4)
+            }
+            // No tab strip: the rail keeps its toggle in its own card's
+            // corner (Tauri's ContextCornerToggle, top-3 right-3).
+            .overlay(alignment: .topTrailing) {
+                if session.tabsInSidebar { RailToggle(shown: true).padding(12) }
+            }
+            .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+            .padding(.bottom, MacTokens.space2)
+    }
+}
+
+extension MacSession {
+    /// The room the sidebar column takes in the layout, open or collapsed.
+    var sideColumn: CGFloat { showsSidebar ? sidebarWidth : CollapsedRail.width }
+    /// The room the rail takes from the page: its card and the gap before it.
+    var railRoom: CGFloat { railShown ? railWidth + MacTokens.space2 : 0 }
+}
+
+extension MacRoute {
+    /// The width a page centres its text in, for the pages that read as a
+    /// document; nil for the ones that fill the card from its leading edge.
+    @MainActor var readingColumn: CGFloat? {
+        switch self {
+        case .note, .today, .day: MacAppearance.fullWidth ? nil : MacTokens.readingWidth + 2 * MacTokens.pageGutter
+        case .chat: MacTokens.readingWidth + 2 * MacTokens.pageGutter
+        default: nil
+        }
     }
 }
 
@@ -185,7 +261,8 @@ private struct TabPages: View {
             .filter { $0.id == front || kept.contains($0.id) }
             .map { KeptPages.Key(tab: $0.id, route: $0.route) }
         KeptPages(pages: pages, front: KeptPages.Key(tab: front, route: session.tabs[session.active].route),
-                  session: session, store: store)
+                  columns: PageCard.Columns(lead: session.sideColumn, trail: session.railRoom),
+                  column: session.route.readingColumn, session: session, store: store)
             .onChange(of: front, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
@@ -220,6 +297,9 @@ private struct KeptPages: NSViewRepresentable {
     /// The current page of each kept tab, which always stay built.
     let pages: [Key]
     let front: Key
+    /// The columns either side of the card, and the front page's reading column (`PageCard`).
+    let columns: PageCard.Columns
+    let column: CGFloat?
     let session: MacSession
     let store: VaultStore
     /// Pages a tab has left that stay built, most recent first.
@@ -244,13 +324,11 @@ private struct KeptPages: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        return view
-    }
+    func makeNSView(context: Context) -> PageCard { PageCard() }
 
-    func updateNSView(_ container: NSView, context: Context) {
+    func updateNSView(_ container: PageCard, context: Context) {
+        container.column = column
+        container.follow(columns)
         let hosts = context.coordinator
         CATransaction.begin()
         CATransaction.setDisableActions(true)

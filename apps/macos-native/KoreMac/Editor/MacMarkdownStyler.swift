@@ -829,9 +829,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Thematic break.
+        // Thematic break: Tauri's divider, a hairline across the column;
+        // the caret on it shows the `---` as typed.
         if Self.isRule(raw) {
-            s.addAttributes(muted, range: content)
+            if active {
+                s.addAttributes(muted, range: content)
+            } else {
+                let p = NSMutableParagraphStyle()
+                p.minimumLineHeight = Self.ruleHeight; p.maximumLineHeight = Self.ruleHeight
+                s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macRule: true], range: content)
+            }
             return
         }
 
@@ -1101,6 +1108,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
     /// Called on every line, so a prose line is turned down at its first
     /// character without copying it.
+    /// A divider line's height: the hairline sits in its middle.
+    static let ruleHeight: CGFloat = 24
+
     static func isRule(_ raw: String) -> Bool {
         var mark: UInt8 = 0
         var count = 0
@@ -1173,6 +1183,8 @@ extension NSAttributedString.Key {
     static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
     /// On a folded heading: the fragment draws the "…" pill after it.
     static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
+    /// A `---` line drawn as Tauri's divider (MacRuleFragment).
+    static let macRule = NSAttributedString.Key("app.kore.mac.rule")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

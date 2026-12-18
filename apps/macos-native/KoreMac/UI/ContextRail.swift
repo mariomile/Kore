@@ -70,7 +70,7 @@ private struct RailContent: View {
             }
         case .chat:
             ChatRail()
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .browser:
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .browser, .launcher:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
     }

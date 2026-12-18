@@ -637,6 +637,7 @@ struct NoteMenu: View {
         return [
             .button("Open") { session.openPath(note.path) },
             .button("Open in New Tab") { session.newTab(.note(note.path)) },
+            .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
             .button("Open in New Window") { openWindow(note.path) },
             .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
             .divider,

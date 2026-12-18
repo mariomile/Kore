@@ -23,6 +23,7 @@ extension MacRoute {
         case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
         case .library: "Book"
         case .browser: "Globe"
+        case .launcher: "SplitRight"
         }
     }
 }
@@ -58,16 +59,31 @@ private struct SidebarTabRow: View {
     @State private var hovering = false
     @State private var targeted = false
 
+    /// The other panes of a split, in reading order.
+    private var beside: String? {
+        guard tab.isSplit else { return nil }
+        return tab.tree.leaves.filter { $0 != tab.focus }.compactMap { tab.pane($0) }
+            .map { session.title(of: $0.route) }.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            KoreIcon(name: tab.route.tabIcon)
+            KoreIcon(name: tab.isSplit ? "SplitRight" : tab.route.tabIcon)
                 .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
-            Text(session.title(of: tab.route))
-                .font(MacTokens.row)
-                .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            // A split names its focused page, and the pages beside it under it.
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.title(of: tab.route))
+                    .font(MacTokens.row)
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
+                if let beside {
+                    Text(beside)
+                        .font(MacTokens.font(MacTokens.text2xs))
+                        .foregroundStyle(MacTokens.textMuted)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
             Spacer(minLength: 0)
             Button { session.close(tab.id) } label: {
                 KoreIcon(name: "Close", size: 12)
@@ -83,7 +99,7 @@ private struct SidebarTabRow: View {
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)
-        .frame(height: MacTokens.sidebarRow)
+        .frame(height: beside == nil ? MacTokens.sidebarRow : MacTokens.sidebarRow + 12)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
             .toneFade(hovering).animation(MacTokens.snappy, value: active))

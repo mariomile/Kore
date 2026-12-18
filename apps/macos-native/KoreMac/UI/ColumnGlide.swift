@@ -35,7 +35,7 @@ struct GlideShift: ViewModifier, Animatable {
 /// with its reading column centred while the card is wider than that
 /// column, so text is never cut from the start of its lines. The springs
 /// add up: a second click mid-flight turns the card around from where it is.
-final class PageCard: NSView {
+class PageCard: NSView {
     /// The room the columns take either side of the card.
     struct Columns: Equatable {
         var lead: CGFloat
@@ -44,6 +44,10 @@ final class PageCard: NSView {
 
     /// The width the front page centres its content in, nil when it fills the card.
     var column: CGFloat?
+    /// Its pages sit in cards of their own (a split tab): it draws no surface.
+    var tiled = false {
+        didSet { if tiled != oldValue { needsDisplay = true } }
+    }
     private var columns: Columns?
     /// How far each edge starts from its place, and whether a column is opening.
     private var pending: (lead: CGFloat, trail: CGFloat, arriving: Bool)?
@@ -60,7 +64,7 @@ final class PageCard: NSView {
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = MacTokens.ns(.surface).cgColor
+        layer.backgroundColor = tiled ? NSColor.clear.cgColor : MacTokens.ns(.surface).cgColor
         layer.cornerRadius = MacTokens.radiusXl
         layer.cornerCurve = .continuous
         layer.masksToBounds = true

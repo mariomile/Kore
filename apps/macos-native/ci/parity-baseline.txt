@@ -46,13 +46,7 @@ Title, then Enter | all-notes/collection-table.tsx
 Timeline zoom | all-notes/collection-timeline.tsx
 Column options | all-notes/column-header-menu.tsx
 Delete property | all-notes/column-header-menu.tsx
-Edit property… | all-notes/column-header-menu.tsx
 Freeze up to column | all-notes/column-header-menu.tsx
-Hide column | all-notes/column-header-menu.tsx
-Sort ascending | all-notes/column-header-menu.tsx
-Sort descending | all-notes/column-header-menu.tsx
-Then by, ascending | all-notes/column-header-menu.tsx
-Then by, descending | all-notes/column-header-menu.tsx
 Unfreeze columns | all-notes/column-header-menu.tsx
 Also list the notes inside them | all-notes/folder-settings-menu.tsx
 Folder settings | all-notes/folder-settings-menu.tsx

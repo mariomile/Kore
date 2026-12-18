@@ -161,7 +161,8 @@ struct CollectionPage: View {
             default:
                 CollectionTable(rows: rows, properties: properties,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
-                                write: write, create: { create(state, values: [:]) })
+                                write: write, create: { create(state, values: [:]) },
+                                columns: ColumnActions(state: state, tag: type.tag))
             }
         }
     }
@@ -607,6 +608,7 @@ private struct CollectionTable: View {
     let group: SchemaProperty?
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: () -> Void
+    let columns: ColumnActions
     @Environment(MacSession.self) private var session
 
     static let titleWidth: CGFloat = 272
@@ -619,7 +621,11 @@ private struct CollectionTable: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 line {
                     head("Title", icon: "Note", width: Self.titleWidth, lead: true)
-                    ForEach(properties, id: \.key) { head($0.name, icon: CollectionCell.icon($0.type), width: CollectionCell.width($0.type)) }
+                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, session: session) }
+                    ForEach(properties, id: \.key) { property in
+                        head(property.name, icon: CollectionCell.icon(property.type), width: CollectionCell.width(property.type))
+                            .contextMenu { columns.menu(key: property.key, property: property, session: session) }
+                    }
                 }
                 if let group {
                     ForEach(TypeLens.groups(rows, by: group)) { lane in
@@ -693,6 +699,35 @@ private struct CollectionTable: View {
     private func row(_ row: TypeRow) -> some View {
         CollectionRow(row: row, properties: properties, write: write)
             .frame(height: Self.rowHeight)
+    }
+}
+
+/// A column header's menu (column-header-menu.tsx): sort by it, add it as a
+/// further sort, hide it, or edit the type it belongs to.
+struct ColumnActions {
+    let state: TypeViewState
+    let tag: String
+
+    @ViewBuilder func menu(key: String, property: SchemaProperty?, session: MacSession) -> some View {
+        let sorts = state.current.sorts
+        Button("Sort ascending") { sort([ViewSort(key: key, ascending: true)]) }
+        Button("Sort descending") { sort([ViewSort(key: key, ascending: false)]) }
+        if !sorts.isEmpty, !sorts.contains(where: { $0.key == key }) {
+            Button("Then by, ascending") { sort(sorts + [ViewSort(key: key, ascending: true)]) }
+            Button("Then by, descending") { sort(sorts + [ViewSort(key: key, ascending: false)]) }
+        }
+        if sorts.contains(where: { $0.key == key }) {
+            Button("Remove sort") { sort(sorts.filter { $0.key != key }) }
+        }
+        if let property {
+            Divider()
+            Button("Hide column") { state.setHidden(state.hidden + [property.key]) }
+            Button("Edit property…") { session.editingType = EditingType(tag: tag) }
+        }
+    }
+
+    private func sort(_ sorts: [ViewSort]) {
+        try? state.change { $0.sorts = sorts }
     }
 }
 

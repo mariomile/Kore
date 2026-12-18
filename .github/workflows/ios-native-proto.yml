@@ -72,20 +72,15 @@ jobs:
           mkdir -p shots
           for mode in light dark; do
             xcrun simctl ui "$device" appearance $mode
-            xcrun simctl terminate "$device" app.kore.native.proto || true
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
-            sleep 6
-            for screen in today all tasks chat; do
-              xcrun simctl openurl "$device" "korenative://$screen"
-              sleep 3
-              xcrun simctl io "$device" screenshot "shots/$mode-$screen.png"
-              if [ "$screen" = chat ]; then xcrun simctl terminate "$device" app.kore.native.proto; fi
+            # Each screen from a launch argument: `simctl openurl` raises an
+            # "Open in …?" alert that stays over every later shot.
+            for screen in today all tasks chat "open?path=Projects/Project%20Atlas.md"; do
+              name=$screen; [ "${screen#open}" != "$screen" ] && name=note
+              xcrun simctl terminate "$device" app.kore.native.proto || true
+              xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://$screen"
+              sleep 6
+              xcrun simctl io "$device" screenshot "shots/$mode-$name.png"
             done
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
-            sleep 4
-            xcrun simctl openurl "$device" "korenative://open?path=Projects/Project%20Atlas.md"
-            sleep 3
-            xcrun simctl io "$device" screenshot "shots/$mode-note.png"
           done
       - name: Screenshots of global search and an update not read yet
         working-directory: apps/ios-native
@@ -95,10 +90,8 @@ jobs:
           for mode in light dark; do
             xcrun simctl ui "$device" appearance $mode
             xcrun simctl terminate "$device" app.kore.native.proto || true
-            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
-            sleep 6
-            xcrun simctl openurl "$device" "korenative://search?q=atlas"
-            sleep 3
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://search?q=atlas"
+            sleep 7
             xcrun simctl io "$device" screenshot "shots/$mode-search.png"
             # The last launch ran 0.0.1: this one is an update, with its toast.
             xcrun simctl terminate "$device" app.kore.native.proto
@@ -108,8 +101,10 @@ jobs:
             # The toast has gone (12 s); what is left of it.
             sleep 14
             xcrun simctl io "$device" screenshot "shots/$mode-update-after.png"
-            xcrun simctl openurl "$device" "korenative://settings"
-            sleep 3
+            # Settings, on a launch after it: the update not read yet still leads.
+            xcrun simctl terminate "$device" app.kore.native.proto
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreStartURL "korenative://settings"
+            sleep 6
             xcrun simctl io "$device" screenshot "shots/$mode-update-settings.png"
           done
           xcrun simctl shutdown "$device" || true

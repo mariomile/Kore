@@ -52,7 +52,7 @@ final class LinkContentTests: XCTestCase {
     /// Wikidata pencils are not the article.
     func testAWikiPagesNoticesStayOut() throws {
         let page = try XCTUnwrap(article("""
-        <html><body><main><div id="siteSub" class="noprint">From the encyclopedia</div>
+        <html><head><meta name="generator" content="MediaWiki 1.45.0"></head><body><main><div id="siteSub" class="noprint">From the encyclopedia</div>
         <table class="box-Primary_sources plainlinks metadata ambox"><tr><td><a href="/wiki/File:Book.svg"><img src="/book.png"></a></td>
         <td>This article <b>relies on <a href="/wiki/R">references</a></b><br><i>Find sources:</i> <a href="/s">news</a></td></tr></table>
         <table class="infobox"><tr><td><a href="/wiki/File:Mark.svg"><img src="/mark.png" alt="Mark"></a></td></tr>
@@ -70,6 +70,11 @@ final class LinkContentTests: XCTestCase {
 
         \(words.trimmingCharacters(in: .whitespaces))
         """)
+    }
+
+    func testOnlyAWikiLosesWhatItLeavesOutOfPrint() throws {
+        let page = try XCTUnwrap(article("<html><body><main><p class=\"noprint\">A real line.</p><p>\(words)</p></main></body></html>"))
+        XCTAssertTrue(page.markdown.hasPrefix("A real line."), page.markdown)
     }
 
     func testBylineFromJSONLD() throws {

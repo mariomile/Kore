@@ -21,8 +21,13 @@ struct ArticleText: Equatable {
         let meta = Meta(page)
         author = meta.author
         published = meta.published
-        markdown = HTMLMarkdown(base: url, title: meta.title).render(Self.article(in: page))
+        markdown = HTMLMarkdown(base: url, title: meta.title, isWiki: Self.isWiki(page)).render(Self.article(in: page))
         if markdown.count < Self.shortest { return nil }
+    }
+
+    /// Whether MediaWiki served the page.
+    private static func isWiki(_ page: HTMLNode) -> Bool {
+        !page.all { $0.tag == "meta" && $0.attributes["name"]?.lowercased() == "generator" && $0.attributes["content"]?.hasPrefix("MediaWiki") == true }.isEmpty
     }
 
     private static func article(in page: HTMLNode) -> HTMLNode {
@@ -166,6 +171,7 @@ struct HTMLMarkdown {
     let base: URL
     /// The page's title: the note already has it, so its heading is left out.
     var title: String?
+    var isWiki = false
 
     static let skipped: Set<String> = ["script", "style", "noscript", "iframe", "svg", "canvas", "template", "video", "audio", "object", "embed", "head"]
     /// Page furniture around the article.
@@ -175,15 +181,15 @@ struct HTMLMarkdown {
     func render(_ node: HTMLNode) -> String { fragment([node]) }
 
     /// MediaWiki's notices about the page, "[edit]" links, page footer and
-    /// anything a site leaves out of print.
-    private static let furnitureClasses: Set<String> = ["ambox", "mw-editsection", "mw-jump-link", "navbox", "printfooter", "noprint"]
+    /// what it leaves out of print (other sites mark real text `noprint`).
+    private static let wikiFurniture: Set<String> = ["ambox", "mw-editsection", "mw-jump-link", "navbox", "printfooter", "noprint"]
 
-    private static func isPageNotice(_ node: HTMLNode) -> Bool {
-        node.attributes["class"]?.split(whereSeparator: \.isWhitespace).contains { furnitureClasses.contains(String($0)) } ?? false
+    private func isPageNotice(_ node: HTMLNode) -> Bool {
+        isWiki && node.attributes["class"]?.split(whereSeparator: \.isWhitespace).contains { Self.wikiFurniture.contains(String($0)) } ?? false
     }
 
     private func isLeftOut(_ node: HTMLNode) -> Bool {
-        if Self.skipped.contains(node.tag) || Self.furniture.contains(node.tag) || Self.isPageNotice(node) { return true }
+        if Self.skipped.contains(node.tag) || Self.furniture.contains(node.tag) || isPageNotice(node) { return true }
         if node.attributes["hidden"] != nil || node.attributes["aria-hidden"] == "true" { return true }
         return (node.tag == "ul" || node.tag == "div") && isLinkList(node)
     }
@@ -280,7 +286,7 @@ struct HTMLMarkdown {
 
     private func inline(_ nodes: [HTMLNode]) -> String {
         var out = ""
-        for node in nodes where !Self.skipped.contains(node.tag) && !Self.isPageNotice(node) {
+        for node in nodes where !Self.skipped.contains(node.tag) && !isPageNotice(node) {
             var piece = inline(node)
             if out.hasSuffix(" "), node.tag != "code" { piece = String(piece.drop { $0 == " " }) }
             out += piece

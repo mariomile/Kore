@@ -242,8 +242,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         quickAction(at: current.range.location)
     }
 
-    /// Swiped right: a task completes or reopens, any other block steps in one level.
-    private func quickAction(at location: Int) {
+    /// Swiped right: a task completes or reopens, any other block steps in one
+    /// level; a table or a code block stays.
+    func quickAction(at location: Int) {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
         let line = text.lineRange(for: NSRange(location: location, length: 0))
@@ -257,6 +258,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             editor.blocksEdited()
             return
         }
+        if staysAsIs(location) { return }
         _ = editor.runOnBlock(.indent, at: location)
         refresh()
     }
@@ -609,8 +611,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
-    /// A marker or a date on its first line would break a table or a code
-    /// block: it is left alone, and says so.
+    /// A marker or a date on its first line, or a step in, would break a
+    /// table or a code block: it is left alone, and says so.
     private func staysAsIs(_ start: Int) -> Bool {
         guard editor?.wholeBlock(at: start) != nil else { return false }
         IntentInbox.shared.notice = "Tables and code blocks stay as they are."

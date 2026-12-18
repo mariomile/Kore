@@ -380,3 +380,42 @@ final class MacInks: @unchecked Sendable {
         view.subviews.forEach(redraw)
     }
 }
+
+extension View {
+    /// Centres a glyph (an icon, a dot, a task circle) on the first line of
+    /// the text beside it, in an `HStack(alignment: .firstTextBaseline)`:
+    /// its middle sits half a cap height above that line's baseline, so it
+    /// lines up with the words however many lines they wrap to. Without it
+    /// a glyph's bottom sits on the baseline and it rides high.
+    func onFirstTextLine(_ textSize: CGFloat) -> some View {
+        let cap = MacTokens.inter((textSize * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)).capHeight
+        return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
+    }
+}
+
+extension MacTokens {
+    /// Where a pane's corner row of 28 pt buttons sits (Tauri's top-3.5
+    /// right-3): its line runs 28 pt down the card. A page's own top row
+    /// that shares the corner centres on that line.
+    static let paneCornerTop: CGFloat = 14
+    static let paneCornerTrailing: CGFloat = 12
+}
+
+/// Tauri's `clear-pane-corner`: while the closed right sidebar's opener sits
+/// in the page card's top-right corner (tabs in the sidebar, rail closed),
+/// a page's top-right chrome steps left by the opener's width and gap, so
+/// the two never overlap.
+/// Keeps a page's top-right chrome clear of its pane's corner buttons
+/// (`PaneRoot` says how wide they are).
+private struct PaneCornerClear: ViewModifier {
+    @Environment(\.paneCornerClear) private var clear
+
+    func body(content: Content) -> some View {
+        content.padding(.trailing, clear)
+    }
+}
+
+extension View {
+    func clearsPaneCorner() -> some View { modifier(PaneCornerClear()) }
+}
+

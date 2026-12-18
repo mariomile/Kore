@@ -112,16 +112,20 @@ final class SystemTests: XCTestCase {
         }
         XCTAssertTrue(kore.waitForExistence(timeout: 5) || photos.buttons["Kore Native"].exists, "Kore Native in the share sheet")
         (kore.exists ? kore : photos.buttons["Kore Native"].firstMatch).tap()
-        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 10), "the Kore share card")
+        // The sheet is Tauri's own (ShareView), told apart by its labels.
+        let save = photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to'")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "the Kore share sheet")
         shot("share-card")
-        photos.buttons["share-where-note"].tap()
+        photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A note'")).firstMatch.tap()
+        XCTAssertTrue(photos.navigationBars["A note"].waitForExistence(timeout: 5), "the note page")
         shot("share-pick-note")
-        photos.buttons["share-where-new"].tap()
-        XCTAssertTrue(photos.buttons["folder-done"].waitForExistence(timeout: 5), "the folder page")
+        photos.navigationBars.buttons.firstMatch.tap()
+        photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A folder'")).firstMatch.tap()
+        XCTAssertTrue(photos.buttons["Done"].waitForExistence(timeout: 5), "the folder page")
         shot("share-folder")
-        photos.buttons["folder-done"].tap()
-        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 5))
-        photos.buttons["share-save"].tap()
+        photos.buttons["Done"].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
         Thread.sleep(forTimeInterval: 2)
     }
 }

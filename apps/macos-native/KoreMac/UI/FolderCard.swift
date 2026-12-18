@@ -54,7 +54,10 @@ struct FolderCard: View {
         .onHover { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
         .accessibilityLabel("\((folder as NSString).lastPathComponent), \(countLabel)")
-        .contextMenu { Button("Open in New Tab") { session.newTab(.folder(folder)) } }
+        .contextMenu {
+            Button("Open in New Tab") { session.newTab(.folder(folder)) }
+            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
+        }
     }
 
     /// The back panel and its tab, the curve where the tab meets it.

@@ -82,6 +82,7 @@ struct NotesPage: View {
             toolbar
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
+                .clearsPaneCorner()
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
                 .clipped()
@@ -637,6 +638,7 @@ struct NoteMenu: View {
         return [
             .button("Open") { session.openPath(note.path) },
             .button("Open in New Tab") { session.newTab(.note(note.path)) },
+            .button("Open to the Right") { session.openToTheRight(.note(note.path)) },
             .button("Open in New Window") { openWindow(note.path) },
             .button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } },
             .divider,
@@ -702,7 +704,7 @@ struct LayoutToggle: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }
 

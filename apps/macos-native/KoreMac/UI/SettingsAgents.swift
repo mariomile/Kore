@@ -141,7 +141,7 @@ private struct PersonalityRow: View {
                             .frame(width: 26, height: 26).contentShape(Rectangle())
                     }
                     .buttonStyle(.korePlain)
-                    .help("Delete \(name)")
+                    .iconHelp("Delete \(name)")
                 }
                 .padding(.leading, 32 + MacTokens.space3)
             }
@@ -294,7 +294,7 @@ private struct RoutineRow: View {
                 .frame(width: 26, height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }
 
@@ -391,7 +391,7 @@ struct McpToolsSettings: View {
                                 KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
                                     .frame(width: 26, height: 26).contentShape(Rectangle())
                             }
-                            .buttonStyle(.korePlain).help("Delete \(server.name)")
+                            .buttonStyle(.korePlain).iconHelp("Delete \(server.name)")
                         }
                         .padding(MacTokens.space3)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
@@ -484,7 +484,7 @@ struct PromptsSettings: View {
                                 KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
                                     .frame(width: 26, height: 26).contentShape(Rectangle())
                             }
-                            .buttonStyle(.korePlain).help("Delete \(prompt.label)")
+                            .buttonStyle(.korePlain).iconHelp("Delete \(prompt.label)")
                         }
                     }
                 }

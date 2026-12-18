@@ -23,6 +23,7 @@ extension MacRoute {
         case .file(let path): path.lowercased().hasSuffix(".html") ? "Globe" : "Note"
         case .library: "Book"
         case .browser: "Globe"
+        case .launcher: "SplitRight"
         }
     }
 }
@@ -58,16 +59,31 @@ private struct SidebarTabRow: View {
     @State private var hovering = false
     @State private var targeted = false
 
+    /// The other panes of a split, in reading order.
+    private var beside: String? {
+        guard tab.isSplit else { return nil }
+        return tab.tree.leaves.filter { $0 != tab.focus }.compactMap { tab.pane($0) }
+            .map { session.title(of: $0.route) }.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            KoreIcon(name: tab.route.tabIcon)
+            KoreIcon(name: tab.isSplit ? "SplitRight" : tab.route.tabIcon)
                 .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
-            Text(session.title(of: tab.route))
-                .font(MacTokens.row)
-                .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            // A split names its focused page, and the pages beside it under it.
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.title(of: tab.route))
+                    .font(MacTokens.row)
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
+                if let beside {
+                    Text(beside)
+                        .font(MacTokens.font(MacTokens.text2xs))
+                        .foregroundStyle(MacTokens.textMuted)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
             Spacer(minLength: 0)
             Button { session.close(tab.id) } label: {
                 KoreIcon(name: "Close", size: 12)
@@ -79,10 +95,11 @@ private struct SidebarTabRow: View {
             .buttonStyle(KorePress())
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
+            .accessibilityLabel("Close tab")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)
-        .frame(height: MacTokens.sidebarRow)
+        .frame(height: beside == nil ? MacTokens.sidebarRow : MacTokens.sidebarRow + 12)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
@@ -90,15 +107,15 @@ private struct SidebarTabRow: View {
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
-        .draggable(tab.id.uuidString) {
+        .draggable(TabDrag(tab: tab.id)) {
             Text(session.title(of: tab.route))
                 .font(MacTokens.row)
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.sidebarRow)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
         }
-        .dropDestination(for: String.self) { ids, _ in
-            guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return false }
+        .dropDestination(for: TabDrag.self) { drags, _ in
+            guard let id = drags.first?.tab else { return false }
             withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         } isTargeted: { targeted = $0 }
@@ -163,9 +180,9 @@ struct CollapsedRail: View {
             }
             .buttonStyle(KorePress())
             .help("\(session.vaultName)  ⌘\\")
-            RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) {
-                withAnimation(MacTokens.smooth) { session.showsSettings = true }
-            }
+            .accessibilityLabel("Show sidebar")
+            RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) { session.showsSettings = true }
+                .settingsOrigin(sidebarOpen: false)
             .padding(.bottom, MacTokens.space3)
         }
         .padding(.leading, MacTokens.space2)
@@ -192,27 +209,6 @@ private struct RailButton: View {
         }
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
-        .help(help)
+        .iconHelp(help)
     }
-}
-
-/// How a side column comes in (Tauri's `kore-rail-in`): its content fades
-/// in from 8 pt off its edge over `--duration-base`. The column itself takes
-/// its width at once, so the page card relays out a single time instead of
-/// on every frame of a width animation.
-struct RailIn: ViewModifier {
-    let from: CGFloat
-    @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(x: shown || reduceMotion ? 0 : from)
-            .onAppear { withAnimation(MacTokens.snappy) { shown = true } }
-    }
-}
-
-extension View {
-    func railIn(from: CGFloat) -> some View { modifier(RailIn(from: from)) }
 }

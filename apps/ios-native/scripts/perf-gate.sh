@@ -9,7 +9,8 @@
 # (bench/make-bench-vault.py) and measures:
 # cold launch, note open (small, 20 KB, 300 KB), global search, scroll and
 # typing frames in the 300 KB note, the longest main-thread stall, memory and
-# CPU; then, on a Daily full of saved posts (bench/make-days-vault.py), the
+# CPU; a tap into a note until its caret shows, first keyboard and later
+# ones, with the share of Kore's own code; then, on a Daily full of saved posts (bench/make-days-vault.py), the
 # frames missed swiping between days, scrolling and typing in one: none may
 # be. Fails when a median is over its budget in bench/perf-budgets.json.
 # Over budget once, it measures the last build that passed the gate, then this
@@ -195,6 +196,32 @@ measure() { # measure <out.json>
   xcrun simctl terminate "$D" "$ID" 2>/dev/null
   cp "$console" "$work/session-console.log"
 
+  # A tap into a note until its caret shows: the first keyboard of a launch,
+  # then twice more, three launches each for a short and the 300 KB note.
+  : > "$work/focus.txt"
+  for kind in Small 300k; do
+    case $kind in Small) p=$small ;; 300k) p="Long/Long note 300 KB.md" ;; esac
+    for i in 1 2 3; do
+      sleep 2
+      : > "$console"
+      (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
+      wait_for launch_to_list 40 0 || { echo "perf: focus did not launch" >&2; exit 1; }
+      sleep 8
+      xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
+      wait_for "note_open_frame" 10 0 || say "focus $kind: no open"
+      for n in First Warm Warm; do
+        sleep 1.5
+        b=$(size)
+        xcrun simctl openurl "$D" "korenative://bench?do=focus"
+        wait_for "bench_done focus" 20 "$b" || say "focus $kind: no result"
+        echo "focus$kind$n $(values focus_ready "$b" | head -1)" >> "$work/focus.txt"
+        echo "focus$kind${n}Ours $(values focus_ours "$b" | head -1)" >> "$work/focus.txt"
+      done
+      pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
+      xcrun simctl terminate "$D" "$ID" 2>/dev/null
+    done
+  done
+
   # Daily, at full frame rate: three rounds, the median counts.
   sleep 2
   : > "$console"; : > "$work/daily.txt"
@@ -230,7 +257,7 @@ def rows(name):
             vals.setdefault(parts[0], []).append(float(parts[1]))
     return vals
 med = lambda v: statistics.median(v) if v else None
-launch, opens, scroll, typ, search, daily = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt"))
+launch, opens, scroll, typ, search, daily, focus = (rows(n) for n in ("launch.txt", "open.txt", "scroll.txt", "type.txt", "search.txt", "daily.txt", "focus.txt"))
 c0, c1 = map(float, open(f"{work}/cpu-idle.txt").read().split())
 t0, t1 = map(float, open(f"{work}/cpu-type.txt").read().split())
 kw = sorted(typ.get("keystroke_work", []))
@@ -257,9 +284,10 @@ m = {
     "memoryPeakMb": float(peak) if peak else None,
     "cpuIdlePct": (c1 - c0) / 10 * 100,
     "cpuTypingSeconds": t1 - t0,
+    **{name: med(values) for name, values in focus.items()},
 }
 extra = {"scrollFps": med(scroll.get("scroll_fps", [])), "typeFps": med(typ.get("type_fps", [])),
-         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily}}
+         "samples": {"launch": launch, "open": opens, "search": search, "daily": daily, "focus": focus}}
 json.dump({"metrics": m, "extra": extra}, open(out, "w"), indent=1)
 PY
 }

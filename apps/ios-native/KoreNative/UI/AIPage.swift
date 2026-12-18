@@ -339,8 +339,9 @@ private struct InlineNotice: View {
 
     var body: some View {
         let ink = Color(token: tone == .error ? Tokens.destructive : Tokens.warning)
-        HStack(alignment: .top, spacing: Tokens.space2) {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
             KoreIcon(name: "AlertTriangle", size: 18).foregroundStyle(ink)
+                .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
             Text(text).font(.kore(.control)).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Tokens.space3)

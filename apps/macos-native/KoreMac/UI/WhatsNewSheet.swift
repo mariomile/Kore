@@ -5,6 +5,7 @@ import SwiftUI
 /// Faster and Fixed, in a tall sheet. Parsing is the iPhone's Changelog.
 struct WhatsNewSheet: View {
     @Environment(\.koreDismiss) private var dismiss
+    @Environment(MacSession.self) private var session
     @State private var limit = 8
     private let current = WhatsNew.version
     private let releases = WhatsNew.releases
@@ -31,6 +32,12 @@ struct WhatsNewSheet: View {
                         EmptyState(icon: "Sparkles", title: "No release notes yet", detail: "Changes show up here with the next version of Kore.")
                             .padding(.top, MacTokens.space8)
                     }
+                    // The version the sidebar button holds, read from its
+                    // appcast notes, over the installed ones.
+                    if let coming = Updates.shared.notes, Updates.shared.pendingVersion == coming.version,
+                       Changelog.compare(coming.version, current) > 0 {
+                        card(coming)
+                    }
                     ForEach(published.prefix(limit)) { card($0) }
                     if published.count > limit {
                         Button("Show earlier versions") { limit += 16 }
@@ -51,12 +58,25 @@ struct WhatsNewSheet: View {
         .background(MacTokens.surface)
     }
 
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(MacTokens.font(MacTokens.textXs, .medium))
+            .foregroundStyle(MacTokens.accentSoftText)
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 20)
+            .background(Capsule().fill(MacTokens.accentSoft))
+    }
+
     private func card(_ release: Changelog.Release) -> some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text(release.version).font(MacTokens.font(MacTokens.textSm, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
-                if release.version == current {
+                if release.version == current, session.justUpdated {
+                    badge("Just installed")
+                } else if release.version == current {
                     Text("Installed").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                } else if Changelog.compare(release.version, current) > 0 {
+                    badge(Updates.shared.phase == .ready(version: release.version) ? "Ready to install" : "Downloading")
                 }
                 Spacer(minLength: 0)
                 if let date = release.date.flatMap(Changelog.day) {

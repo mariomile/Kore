@@ -21,7 +21,6 @@ struct MacTypeEditor: View {
     @State private var name = ""
     @State private var draft = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)
-    @State private var pickingIcon = false
     @State private var failure: String?
     @State private var loaded = false
     /// Renamed keys some notes still hold: Save asks whether to move them.
@@ -86,25 +85,18 @@ struct MacTypeEditor: View {
 
     private var identity: some View {
         HStack(spacing: MacTokens.space3) {
-            Button { pickingIcon = true } label: {
-                Group {
-                    if let icon = draft.icon, icon.hasPrefix("icon:") {
-                        KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 20).foregroundStyle(MacTokens.textSecondary)
-                    } else if let icon = draft.icon {
-                        Text(icon).font(.system(size: 22))
-                    } else {
-                        KoreIcon(name: "Layers", size: 20).foregroundStyle(MacTokens.textMuted)
-                    }
+            // The type's icon as the vault holds it: Kore no longer picks emoji (Mario 2026-12-18).
+            Group {
+                if let icon = draft.icon, icon.hasPrefix("icon:") {
+                    KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 20).foregroundStyle(MacTokens.textSecondary)
+                } else if let icon = draft.icon {
+                    Text(icon).font(.system(size: 22))
+                } else {
+                    KoreIcon(name: "Layers", size: 20).foregroundStyle(MacTokens.textMuted)
                 }
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.korePlain)
-            .help("Icon")
-            .popover(isPresented: $pickingIcon) {
-                NoteIconPicker(current: draft.icon) { draft.icon = $0; pickingIcon = false }
-            }
+            .frame(width: 44, height: 44)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
             if isNew {
                 TextField("", text: $name, prompt: Text("Type name, like Project or Book").foregroundStyle(MacTokens.textMuted))
                     .textFieldStyle(.plain)
@@ -529,6 +521,6 @@ private struct PropertyRow: View {
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }

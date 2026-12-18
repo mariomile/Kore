@@ -489,7 +489,7 @@ struct TaskRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ticked ? "Mark as not done" : "Mark as done")
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+            .onFirstTextLine(capHeight: Tokens.role(.row).capHeight)
 
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {

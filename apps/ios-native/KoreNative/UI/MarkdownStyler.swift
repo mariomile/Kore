@@ -466,9 +466,36 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func setInkRoom(_ room: [String: CGFloat], in storage: NSTextStorage) {
         guard room != inkRoom else { return }
         inkRoom = room
+        restyleUnlessComposing(storage)
+    }
+
+    /// The wash behind each line an agent wrote ("Show who wrote each
+    /// line"), by the line's trimmed text: a line edited since has none.
+    private(set) var lineWash: [String: UIColor] = [:]
+
+    func setLineWash(_ wash: [String: UIColor], in storage: NSTextStorage) {
+        guard wash != lineWash else { return }
+        lineWash = wash
+        restyleUnlessComposing(storage)
+    }
+
+    /// Words still being composed keep their marks: `finishComposing` styles
+    /// the text once they are committed.
+    private func restyleUnlessComposing(_ storage: NSTextStorage) {
+        guard !composing else { needsRestyleAfterComposing = true; return }
         storage.beginEditing()
         restyleAll(storage)
         storage.endEditing()
+    }
+
+    /// Under the words only where nothing else (code, a highlight) has its own.
+    private func washLine(_ storage: NSTextStorage, _ text: NSString, _ content: NSRange) {
+        guard content.length > 0, let wash = lineWash[text.substring(with: content).trimmingCharacters(in: .whitespaces)] else { return }
+        var bare: [NSRange] = []
+        storage.enumerateAttribute(.backgroundColor, in: content) { value, range, _ in
+            if value == nil { bare.append(range) }
+        }
+        for range in bare { storage.addAttribute(.backgroundColor, value: wash, range: range) }
     }
 
     func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
@@ -598,6 +625,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     storage.addAttribute(.koreFold, value: FoldMark(key: HeadingFolds.properties, folded: titleFold), range: line)
                 }
             }
+            if !lineWash.isEmpty { washLine(storage, text, content) }
             location = NSMaxRange(line)
         }
     }

@@ -42,8 +42,7 @@ final class TagToolsTests: XCTestCase {
     func testResolveIcon() {
         XCTAssertEqual(TagToolRules.resolveIcon("hash"), "icon:hash")
         XCTAssertEqual(TagToolRules.resolveIcon(" icon:folder "), "icon:folder")
-        XCTAssertEqual(TagToolRules.resolveIcon("\u{1F3E2}"), "\u{1F3E2}")
-        for unknown in ["building-2", "icon:gavel", "hello", "\u{1F3E2}\u{1F3E2}", "assets/a.png", "7", ""] {
+        for unknown in ["\u{1F3E2}", "building-2", "icon:gavel", "hello", "\u{1F3E2}\u{1F3E2}", "assets/a.png", "7", ""] {
             XCTAssertNil(TagToolRules.resolveIcon(unknown), unknown)
         }
         XCTAssertTrue(TagSymbols.all.count > 200)
@@ -87,10 +86,10 @@ final class TagToolsTests: XCTestCase {
     }
 
     func testSetTagIconCreatesAMissingDefinitionAndRefusesPrivateAndPlainNotes() throws {
-        let out = try tools.run("set_tag_icon", input: ["tag": "recipe", "icon": "\u{1F370}"])
+        let out = try tools.run("set_tag_icon", input: ["tag": "recipe", "icon": "hash"])
         XCTAssertNil(out.activity.changes?.first?.before)
         XCTAssertEqual(tools.vault.noteTypes().map(\.key), ["recipe"])
-        XCTAssertEqual(tools.vault.noteTypes().first?.icon, "\u{1F370}")
+        XCTAssertEqual(tools.vault.noteTypes().first?.icon, "icon:hash")
         try put("tags/secret.md", "---\nkore: tag\nprivate: true\n---\n")
         refused(TagToolText.privateDefinition) { try tools.run("set_tag_icon", input: ["tag": "secret", "icon": "hash"]) }
         try put("tags/plain.md", "Just a note.\n")

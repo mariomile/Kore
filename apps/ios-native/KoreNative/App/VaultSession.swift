@@ -193,7 +193,7 @@ final class VaultSession {
 
     /// True when the open vault is kept by iCloud Drive, as an iCloud vault
     /// or a folder from Files inside it.
-    private var openIsICloud: Bool {
+    var openIsICloud: Bool {
         entry?.storage == .icloud || entry?.storage == .picked && PickedFolders.isICloud(store.vault.root)
     }
 

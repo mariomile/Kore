@@ -136,6 +136,8 @@ final class NoteChromeModel {
     /// Applies a change to the editor's text (nil leaves it as it is); the
     /// editor saves it like any typing.
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }
+    /// What the note's private link is busy with ("Publishing…"), one at a time.
+    var linkBusy: String?
     /// Opens a sheet over the page.
     @ObservationIgnored var present: (ChromeSheet) -> Void = { _ in }
     @ObservationIgnored private var loadedTags: [String]?

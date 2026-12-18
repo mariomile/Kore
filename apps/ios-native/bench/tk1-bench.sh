@@ -35,7 +35,11 @@ shot() {
   sips -Z 360 -s formatOptions 40 "$work/$1.jpg" > /dev/null 2>&1
   echo "tk1-bench-shot $1 $(base64 < "$work/$1.jpg" | tr -d '\n')"
 }
-open_note() { xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
+# A link for the app, through its bench inbox (PerfBench.watchLinks): a
+# simulator asks before it opens a `simctl openurl` link.
+links="$work/links"
+link() { printf '%s\n' "$1" > "$links.new" && mv "$links.new" "$links"; }
+open_note() { link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
 
 python3 "$here/bench/make-tk1-vault.py" "$work/source" || exit 1
 xcrun simctl boot "$D" 2>/dev/null || true
@@ -50,7 +54,7 @@ for round in $(seq 1 "$rounds"); do
     flag=(); [ "$engine" = tk1 ] && flag=(-KoreTK1 YES)
     xcrun simctl terminate "$D" "$ID" 2>/dev/null; sleep 2
     : > "$console"
-    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES ${flag[@]+"${flag[@]}"} > "$console" 2>&1 &)
+    (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES -KoreBenchLinks "$links" ${flag[@]+"${flag[@]}"} > "$console" 2>&1 &)
     wait_for launch_to_list 60 0 || { say "$engine round $round: no launch"; tail -40 "$console" | sed "s/^/$engine console: /"; continue; }
     sleep 6
     for i in 1 2 3 4 5; do
@@ -69,7 +73,7 @@ for round in $(seq 1 "$rounds"); do
       sleep 1.5
     fi
     b=$(size)
-    xcrun simctl openurl "$D" "korenative://bench?do=scroll&secs=4"
+    link "korenative://bench?do=scroll&secs=4"
     wait_for "bench_done scroll" 30 "$b" || say "$engine scroll: no result"
     for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_dropped scroll_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"
@@ -77,7 +81,7 @@ for round in $(seq 1 "$rounds"); do
     if [ -n "$video" ]; then sleep 0.5; pkill -INT -f "simctl io $D recordVideo" 2>/dev/null; sleep 2; fi
     sleep 1
     b=$(size)
-    xcrun simctl openurl "$D" "korenative://bench?do=type&n=120"
+    link "korenative://bench?do=type&n=120"
     wait_for "bench_done type" 60 "$b" || say "$engine type: no result"
     for m in type_frame_p95 type_frame_max type_dropped type_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"

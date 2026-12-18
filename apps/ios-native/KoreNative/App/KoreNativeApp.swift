@@ -641,7 +641,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
+    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
@@ -656,6 +656,9 @@ struct KoreNativeApp: App {
         case "today":
             Perf.shared.begin("today_open")
             tab = .daily
+        case "settings":
+            tab = .daily
+            dailyPath = NavigationPath([SettingsRoute()])
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks

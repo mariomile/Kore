@@ -2501,6 +2501,7 @@ struct NoteEditor: UIViewRepresentable {
             case .makePage: makePage(at: view.selectedRange.location); return
             case .format(let kind): format(kind, in: view); return
             case .link: linkSelection(in: view); return
+            case .wikiLink: insertWikiLink(in: view); return
             case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
             case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
             case .numbers: setBlockPrefix(lineParts(view).marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil ? "" : "\(nextNumber(in: view)). ", in: view)
@@ -2510,6 +2511,10 @@ struct NoteEditor: UIViewRepresentable {
                 guard parts.marker.contains("[") else { cycleTask(in: view); break }
                 let before = view.textStorage.string
                 setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
+                addOccurrences(since: before, in: view)
+            case .circleTask:
+                let before = view.textStorage.string
+                setBlockPrefix(TypingRules.circled(lineParts(view).marker), in: view)
                 addOccurrences(since: before, in: view)
             case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
             case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
@@ -2544,6 +2549,23 @@ struct NoteEditor: UIViewRepresentable {
             let copied = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString : nil
             let address = copied.flatMap { $0.hasPrefix("http") ? $0 : nil }
             commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
+        }
+
+        /// Cmd-Shift-K: `[[` before the selected words, the note suggestions
+        /// open on them. Never in code or in the properties.
+        private func insertWikiLink(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            var selection = view.selectedRange
+            let isSpace = { (i: Int) in text.character(at: i) == 0x20 }
+            // The spaces around the words stay outside the link.
+            while selection.length > 0, isSpace(selection.location) { selection = NSRange(location: selection.location + 1, length: selection.length - 1) }
+            while selection.length > 0, isSpace(NSMaxRange(selection) - 1) { selection.length -= 1 }
+            let protected = BlockDrag.protectedRanges(text)
+            let raw = text.substring(with: selection)
+            guard !protected.fences.contains(where: { NSLocationInRange(selection.location, $0) }),
+                  protected.frontmatter.map({ NSLocationInRange(selection.location, $0) }) != true,
+                  !raw.contains("\n"), let link = TypingRules.wikilink(over: EmbedSyntax.plain(raw)) else { Haptics.notify(.warning); return }
+            commit(InlineFormat.Edit(range: selection, text: link, selection: NSRange(location: selection.location + (link as NSString).length, length: 0)), in: view)
         }
 
         /// The words of the `[label](url)` or `[[target|label]]` holding `offset`, if any.

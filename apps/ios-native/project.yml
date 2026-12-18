@@ -216,6 +216,7 @@ targets:
       - KoreNative/UI/Icons.swift
       # The folder pages, the same as New note's in the app, and their parts.
       - KoreNative/Design/KoreComponents.swift
+      - KoreNative/Design/KoreMotion.swift
       - KoreNative/UI/Haptics.swift
       - KoreNative/UI/PressScaleStyle.swift
       - KoreNative/UI/SearchPill.swift

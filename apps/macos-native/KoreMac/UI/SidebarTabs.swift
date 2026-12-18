@@ -40,13 +40,13 @@ struct SidebarTabs: View {
         Shelf(title: "Tabs") {
             // Tauri's list sits 8 pt under its title (mt-2).
             Color.clear.frame(height: 7)
-            ForEach(session.tabs) { tab in
-                SidebarTabRow(tab: tab, active: tab.id == session.tabs[session.active].id)
+            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
+                SidebarTabRow(tab: tab, index: index, active: tab.id == session.tabs[session.active].id)
                     .transition(.opacity)
             }
             SidebarRow(icon: "Plus", label: "New tab", active: false) { session.newTab() }
                 .foregroundStyle(MacTokens.textMuted)
-                .help("New tab  ⇧⌘T")
+                .help("New tab  ⌥⌘T")
         }
         .animation(MacTokens.snappy, value: session.tabs.map(\.id))
     }
@@ -54,6 +54,7 @@ struct SidebarTabs: View {
 
 private struct SidebarTabRow: View {
     let tab: MacTab
+    let index: Int
     let active: Bool
     @Environment(MacSession.self) private var session
     @State private var hovering = false
@@ -68,8 +69,7 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            KoreIcon(name: tab.isSplit ? "SplitRight" : tab.route.tabIcon)
-                .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
+            TabMark(tab: tab, index: index, active: active, size: MacTokens.sidebarIcon, rest: MacTokens.textSecondary)
                 .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
             // A split names its focused page, and the pages beside it under it.
             VStack(alignment: .leading, spacing: 0) {

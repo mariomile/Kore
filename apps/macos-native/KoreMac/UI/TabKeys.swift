@@ -1,0 +1,129 @@
+import AppKit
+import SwiftUI
+
+/// ⌥⌘ held on their own for a moment: the tabs show the key that jumps to
+/// each (⌥⌘1…⌥⌘9) in place of their icon, and go back to the icon on release
+/// (Rex's tab numbers; ⌘ digits are the editor's headings). A shortcut typed
+/// quickly never shows them.
+@MainActor
+@Observable
+final class CommandKeyWatch {
+    static let shared = CommandKeyWatch()
+
+    /// The keys show on the tabs.
+    private(set) var showsKeys = false
+    private var monitor: Any?
+    private var pending: DispatchWorkItem?
+
+    /// How long ⌥⌘ are held alone before the keys show.
+    static let delay: TimeInterval = 0.45
+
+    /// Installed once, by the first tab drawn.
+    func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown]) { [weak self] event in
+            self?.handle(event)
+            return event
+        }
+    }
+
+    /// The keys shown as if ⌥⌘ were held: the snapshot harness's shot.
+    func hold(_ held: Bool) { showsKeys = held }
+
+    private func handle(_ event: NSEvent) {
+        let alone = event.type == .flagsChanged
+            && event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .option]
+        pending?.cancel()
+        pending = nil
+        guard alone else {
+            if showsKeys { withAnimation(MacTokens.snappy) { showsKeys = false } }
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(MacTokens.snappy) { self?.showsKeys = true }
+        }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.delay, execute: work)
+    }
+}
+
+/// A tab's mark: the page's icon, or while ⌥⌘ are held the key that jumps
+/// to it. One look in the strip and in the sidebar's Tabs.
+struct TabMark: View {
+    let tab: MacTab
+    let index: Int
+    let active: Bool
+    var size: CGFloat = 12
+    /// The icon's ink when the tab is not in front.
+    var rest: Color = MacTokens.textMuted
+    @Environment(MacSession.self) private var session
+    @State private var keys = CommandKeyWatch.shared
+
+    var body: some View {
+        ZStack {
+            if keys.showsKeys, let number = session.tabNumber(at: index) {
+                // The digit alone in a keycap: ⌥⌘ are the keys already held.
+                Text("\(number)")
+                    .font(MacTokens.font(MacTokens.text2xs, .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                    .fixedSize()
+                    .frame(minWidth: size + 2, minHeight: size + 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(MacTokens.border))
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            } else {
+                KoreIcon(name: tab.isSplit ? "SplitRight" : tab.route.tabIcon, size: size)
+                    .foregroundStyle(active ? MacTokens.accent : rest)
+                    .transition(.opacity)
+            }
+        }
+        .onAppear { keys.start() }
+        .accessibilityHidden(true)
+    }
+}
+
+/// "Closed Project Atlas · Reopen ⇧⌘T": a pill over the foot of the page for
+/// six seconds after a tab closes, so a close is never a loss (Rex's undo
+/// close). ⇧⌘T keeps working after it goes, on the last ten closed.
+struct ReopenPill: View {
+    let closed: MacSession.ClosedTab
+    @Environment(MacSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let shown: Duration = .seconds(6)
+
+    var body: some View {
+        HStack(spacing: MacTokens.space3) {
+            Text("Closed \(session.title(of: closed.tab.route))")
+                .font(MacTokens.font(MacTokens.textSm))
+                .foregroundStyle(MacTokens.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Button { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } } label: {
+                HStack(spacing: MacTokens.space1) {
+                    Text("Reopen").font(MacTokens.font(MacTokens.textSm, .medium))
+                    Text("⇧⌘T").font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+                }
+                .foregroundStyle(MacTokens.text)
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: 26)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(KorePress())
+            .accessibilityLabel("Reopen tab")
+        }
+        .padding(.leading, MacTokens.space4)
+        .padding(.trailing, MacTokens.space1 + 2)
+        .frame(height: 34)
+        .background(Capsule().fill(MacGlass.on ? MacTokens.surface.opacity(0.72) : MacTokens.surface))
+        .koreGlass(Capsule(), interactive: false)
+        .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
+        .frame(maxWidth: 420)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
+        .task(id: closed.id) {
+            try? await Task.sleep(for: Self.shown)
+            withAnimation(MacTokens.snappy) { session.forgetJustClosed(closed.id) }
+        }
+    }
+}

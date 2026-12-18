@@ -27,11 +27,11 @@ struct TabStrip: View {
                     // solid pill does.
                     GlassEffectContainer(spacing: MacTokens.space1) {
                         HStack(spacing: MacTokens.space1) {
-                            ForEach(session.tabs) { tab in
-                                TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
+                                TabPill(tab: tab, index: index, active: tab.id == session.tabs[session.active].id, front: front)
                                     .transition(.opacity)
                             }
-                            StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
+                            StripButton(icon: "Plus", help: "New tab  ⌥⌘T") { session.newTab() }
                         }
                     }
                     .padding(.horizontal, MacTokens.space1)
@@ -94,6 +94,7 @@ extension View {
 /// One tab: the page's title, its close button while it is in front or hovered.
 private struct TabPill: View {
     let tab: MacTab
+    let index: Int
     let active: Bool
     let front: Namespace.ID
     @Environment(MacSession.self) private var session
@@ -105,11 +106,9 @@ private struct TabPill: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            // A split is one tab: its mark, then every pane's page in reading order.
-            if tab.isSplit {
-                KoreIcon(name: "SplitRight", size: 12)
-                    .foregroundStyle(active ? MacTokens.accent : MacTokens.textMuted)
-            }
+            // The page's mark (a split's own), or its number while ⌥⌘ is held; then
+            // every pane's page in reading order.
+            TabMark(tab: tab, index: index, active: active)
             Text(title)
                 .font(MacTokens.row)
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)

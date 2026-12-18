@@ -32,6 +32,15 @@ private struct Columns: View {
             Color.clear.frame(width: sideWidth)
             TabPages()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // A tab just closed: Reopen, over the foot of the page it left.
+                .overlay(alignment: .bottom) {
+                    if let closed = session.justClosed {
+                        ReopenPill(closed: closed)
+                            .padding(.bottom, MacTokens.space5)
+                            .id(closed.id)
+                    }
+                }
+                .animation(MacTokens.snappy, value: session.justClosed)
                 .modifier(CardLift())
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)

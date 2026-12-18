@@ -1,5 +1,5 @@
 ---
-id: 01ma5az6zh279f25z1jhzegp7c
+id: 01ma5caxh8wneat0hnjtmm6skr
 url: https://en.wikipedia.org/wiki/Markdown
 source: en.wikipedia.org
 author: Contributors to Wikimedia projects
@@ -12,61 +12,48 @@ https://en.wikipedia.org/wiki/Markdown
 
 ## Page Text
 
-From Wikipedia, the free encyclopedia
-
-Plain text markup language
-
 For the marketing term, see [Price markdown](https://en.wikipedia.org/wiki/Price_markdown).
-
-| [![icon](https://thumb.wikimedia.org/wikipedia/en/thumb/9/99/Question_book-new.svg/60px-Question_book-new.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail)](https://en.wikipedia.org/wiki/File:Question_book-new.svg) | This article **relies excessively on [references](https://en.wikipedia.org/wiki/Wikipedia:Verifiability) to [primary sources](https://en.wikipedia.org/wiki/Wikipedia:No_original_research#Primary,_secondary_and_tertiary_sources)**. Please improve this article by adding [secondary or tertiary sources](https://en.wikipedia.org/wiki/Wikipedia:No_original_research#Primary,_secondary_and_tertiary_sources). \ *Find sources:* ["Markdown"](https://www.google.com/search?as_eq=wikipedia&q=%22Markdown%22) – [news](https://www.google.com/search?tbm=nws&q=%22Markdown%22+-wikipedia&tbs=ar:1) **·** [newspapers](https://www.google.com/search?&q=%22Markdown%22&tbs=bkt:s&tbm=bks) **·** [books](https://www.google.com/search?tbs=bks:1&q=%22Markdown%22+-wikipedia) **·** [scholar](https://scholar.google.com/scholar?q=%22Markdown%22) **·** [JSTOR](https://www.jstor.org/action/doBasicSearch?Query=%22Markdown%22&acc=on&wc=on) *(September 2025)**([Learn how and when to remove this message](https://en.wikipedia.org/wiki/Help:Maintenance_template_removal))* |
-| --- | --- |
 
 | Markdown |  |
 | --- | --- |
-| [![](https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Markdown-mark.svg/120px-Markdown-mark.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail)](https://en.wikipedia.org/wiki/File:Markdown-mark.svg) |  |
+| ![](https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Markdown-mark.svg/120px-Markdown-mark.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail) |  |
 | [Filename extensions](https://en.wikipedia.org/wiki/Filename_extension) | `.md`, `.markdown`[\[1\]](https://en.wikipedia.org/wiki/Markdown#cite_note-df-2022-1)[\[2\]](https://en.wikipedia.org/wiki/Markdown#cite_note-rfc7763-2) |
 | [Internet media type](https://en.wikipedia.org/wiki/Media_type) | `text/markdown`[\[2\]](https://en.wikipedia.org/wiki/Markdown#cite_note-rfc7763-2) |
 | [Uniform Type Identifier (UTI)](https://en.wikipedia.org/wiki/Uniform_Type_Identifier) | `net.daringfireball.markdown` |
 | UTI conformation | `public.utf8-plain-text` |
 | [Magic number](https://en.wikipedia.org/wiki/File_format#Magic_number) | None |
 | Developed by | - [John Gruber](https://en.wikipedia.org/wiki/John_Gruber) |
-| Initial release | March 9, 2004 (22 years ago) (2004-03-09)[\[3\]](https://en.wikipedia.org/wiki/Markdown#cite_note-markdown-swartz-3)[\[4\]](https://en.wikipedia.org/wiki/Markdown#cite_note-gruber-2004-release-4) |
-| [Latest release](https://en.wikipedia.org/wiki/Software_release_life_cycle) | 1.0.1\ December 17, 2004 (22 years ago) (2004-12-17)[\[5\]](https://en.wikipedia.org/wiki/Markdown#cite_note-md-5) |
+| Initial release | March 9, 2004 (2004-03-09)[\[3\]](https://en.wikipedia.org/wiki/Markdown#cite_note-markdown-swartz-3)[\[4\]](https://en.wikipedia.org/wiki/Markdown#cite_note-gruber-2004-release-4) |
+| [Latest release](https://en.wikipedia.org/wiki/Software_release_life_cycle) | 1.0.1 December 17, 2004 (2004-12-17)[\[5\]](https://en.wikipedia.org/wiki/Markdown#cite_note-md-5) |
 | Type of format | [Open file format](https://en.wikipedia.org/wiki/Open_file_format)[\[6\]](https://en.wikipedia.org/wiki/Markdown#cite_note-license-6) |
 | Extended to | [pandoc](https://en.wikipedia.org/wiki/Pandoc), [MultiMarkdown](https://en.wikipedia.org/wiki/MultiMarkdown), [Markdown Extra](https://en.wikipedia.org/wiki/Markdown_Extra), [CommonMark](https://en.wikipedia.org/wiki/Markdown#CommonMark),[\[7\]](https://en.wikipedia.org/wiki/Markdown#cite_note-rfc7764-7) [RMarkdown](https://en.wikipedia.org/wiki/RMarkdown)[\[8\]](https://en.wikipedia.org/wiki/Markdown#cite_note-RMarkdown-8) |
-| Website | [daringfireball.net/projects/markdown/](https://daringfireball.net/projects/markdown/) [![Edit this at Wikidata](https://thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/20px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail)](https://www.wikidata.org/wiki/Q1193600#P856) |
+| Website | [daringfireball.net/projects/markdown/](https://daringfireball.net/projects/markdown/) |
 
 **Markdown**[\[9\]](https://en.wikipedia.org/wiki/Markdown#cite_note-philosophy-9) is a [lightweight markup language](https://en.wikipedia.org/wiki/Lightweight_markup_language) for creating [formatted text](https://en.wikipedia.org/wiki/Formatted_text) using a [plain-text editor](https://en.wikipedia.org/wiki/Text_editor). [John Gruber](https://en.wikipedia.org/wiki/John_Gruber) created Markdown in 2004 as an easy-to-read [markup language](https://en.wikipedia.org/wiki/Markup_language).[\[9\]](https://en.wikipedia.org/wiki/Markdown#cite_note-philosophy-9) Markdown is widely used for [blogging](https://en.wikipedia.org/wiki/Blog), [instant messaging](https://en.wikipedia.org/wiki/Instant_messaging), and [large language models](https://en.wikipedia.org/wiki/Large_language_models),[\[10\]](https://en.wikipedia.org/wiki/Markdown#cite_note-llm-markdown-10) and also used elsewhere in [online forums](https://en.wikipedia.org/wiki/Online_forums), [collaborative software](https://en.wikipedia.org/wiki/Collaborative_software), [note-taking software](https://en.wikipedia.org/wiki/Note-taking_software), [documentation](https://en.wikipedia.org/wiki/Documentation) pages, and [README files](https://en.wikipedia.org/wiki/README).
 
-The initial description of Markdown[\[11\]](https://en.wikipedia.org/wiki/Markdown#cite_note-11) contained ambiguities and raised unanswered questions, causing implementations to both intentionally and accidentally diverge from the original version. This was addressed in 2014 when long-standing Markdown contributors released [CommonMark](https://en.wikipedia.org/wiki/Markdown#CommonMark), an unambiguous specification and test suite for Markdown.[\[12\]](https://en.wikipedia.org/wiki/Markdown#cite_note-FutureOfMarkdown-12)\[*[better source needed](https://en.wikipedia.org/wiki/Wikipedia:Verifiability#Questionable_sources)*\]
+The initial description of Markdown[\[11\]](https://en.wikipedia.org/wiki/Markdown#cite_note-11) contained ambiguities and raised unanswered questions, causing implementations to both intentionally and accidentally diverge from the original version. This was addressed in 2014 when long-standing Markdown contributors released [CommonMark](https://en.wikipedia.org/wiki/Markdown#CommonMark), an unambiguous specification and test suite for Markdown.[\[12\]](https://en.wikipedia.org/wiki/Markdown#cite_note-FutureOfMarkdown-12)
 
 ## History
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=1)\]
 
 Markdown was inspired by pre-existing [conventions](https://en.wikipedia.org/wiki/Convention_%28norm%29) for marking up [plain text](https://en.wikipedia.org/wiki/Plain_text) in [email](https://en.wikipedia.org/wiki/Email) and [usenet](https://en.wikipedia.org/wiki/Usenet) posts,[\[13\]](https://en.wikipedia.org/wiki/Markdown#cite_note-ArsTechnica2014-13) such as the earlier markup languages [setext](https://en.wikipedia.org/wiki/Setext) (c. 1992), [Textile](https://en.wikipedia.org/wiki/Textile_%28markup_language%29) (c. 2002), and [reStructuredText](https://en.wikipedia.org/wiki/ReStructuredText) (c. 2002).[\[9\]](https://en.wikipedia.org/wiki/Markdown#cite_note-philosophy-9)
 
 In 2002, [Aaron Swartz](https://en.wikipedia.org/wiki/Aaron_Swartz) created [atx](https://en.wikipedia.org/wiki/Atx_%28markup_language%29) and referred to it as "the true structured text format". Gruber created the Markdown language in 2004 with Swartz as his "sounding board".[\[14\]](https://en.wikipedia.org/wiki/Markdown#cite_note-Gruber-14) The goal of the language was to enable people "to write using an easy-to-read and easy-to-write plain text format, optionally convert it to structurally valid [XHTML](https://en.wikipedia.org/wiki/XHTML) (or [HTML](https://en.wikipedia.org/wiki/HTML))".[\[5\]](https://en.wikipedia.org/wiki/Markdown#cite_note-md-5)
 
-Another key design goal was *readability*, that the language be readable as-is, without looking like it has been marked up with tags or formatting instructions,[\[9\]](https://en.wikipedia.org/wiki/Markdown#cite_note-philosophy-9) unlike text formatted with "heavier" [markup languages](https://en.wikipedia.org/wiki/Markup_language), such as [Rich Text Format](https://en.wikipedia.org/wiki/Rich_Text_Format) (RTF), HTML, or even [wikitext](https://en.wikipedia.org/wiki/Wikitext), each of which have obvious in-line tags and formatting instructions which can make the text more difficult for humans to read.\[*[citation needed](https://en.wikipedia.org/wiki/Wikipedia:Citation_needed)*\]
+Another key design goal was *readability*, that the language be readable as-is, without looking like it has been marked up with tags or formatting instructions,[\[9\]](https://en.wikipedia.org/wiki/Markdown#cite_note-philosophy-9) unlike text formatted with "heavier" [markup languages](https://en.wikipedia.org/wiki/Markup_language), such as [Rich Text Format](https://en.wikipedia.org/wiki/Rich_Text_Format) (RTF), HTML, or even [wikitext](https://en.wikipedia.org/wiki/Wikitext), each of which have obvious in-line tags and formatting instructions which can make the text more difficult for humans to read.
 
 Gruber wrote a [Perl](https://en.wikipedia.org/wiki/Perl) script, `Markdown.pl`, which converts marked-up text input to valid, [well-formed](https://en.wikipedia.org/wiki/Well-formed_document) XHTML or HTML, encoding angle brackets (`<`, `>`) and [ampersands](https://en.wikipedia.org/wiki/Ampersand) (`&`), which would be misinterpreted as special characters in those languages. It can take the role of a standalone script, a plugin for [Blosxom](https://en.wikipedia.org/wiki/Blosxom) or [Movable Type](https://en.wikipedia.org/wiki/Movable_Type), or of a text filter for [BBEdit](https://en.wikipedia.org/wiki/BBEdit).[\[5\]](https://en.wikipedia.org/wiki/Markdown#cite_note-md-5)
 
 ## Rise and divergence
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=2)\]
+As Markdown's popularity grew rapidly, many Markdown [implementations](https://en.wikipedia.org/wiki/Implementation) appeared, driven mostly by the need for additional features such as [tables](https://en.wikipedia.org/wiki/Table_%28information%29), [footnotes](https://en.wikipedia.org/wiki/Note_%28typography%29), definition lists,[\[note 1\]](https://en.wikipedia.org/wiki/Markdown#cite_note-17) and Markdown inside HTML blocks.
 
-As Markdown's popularity grew rapidly, many Markdown [implementations](https://en.wikipedia.org/wiki/Implementation) appeared, driven mostly by the need for additional features such as [tables](https://en.wikipedia.org/wiki/Table_%28information%29), [footnotes](https://en.wikipedia.org/wiki/Note_%28typography%29), definition lists,[\[note 1\]](https://en.wikipedia.org/wiki/Markdown#cite_note-17) and Markdown inside HTML blocks.\[*[citation needed](https://en.wikipedia.org/wiki/Wikipedia:Citation_needed)*\]
-
-The behavior of some of these diverged from the reference implementation, as Markdown was only characterised by an informal [specification](https://en.wikipedia.org/wiki/Specification_%28technical_standard%29)[\[17\]](https://en.wikipedia.org/wiki/Markdown#cite_note-18) and a [Perl](https://en.wikipedia.org/wiki/Perl) implementation for conversion to HTML.\[*[citation needed](https://en.wikipedia.org/wiki/Wikipedia:Citation_needed)*\]
+The behavior of some of these diverged from the reference implementation, as Markdown was only characterised by an informal [specification](https://en.wikipedia.org/wiki/Specification_%28technical_standard%29)[\[17\]](https://en.wikipedia.org/wiki/Markdown#cite_note-18) and a [Perl](https://en.wikipedia.org/wiki/Perl) implementation for conversion to HTML.
 
 At the same time, a number of ambiguities in the informal specification had attracted attention.[\[18\]](https://en.wikipedia.org/wiki/Markdown#cite_note-gfm_on_github-why_spec-19) These issues spurred the creation of tools such as Babelmark[\[19\]](https://en.wikipedia.org/wiki/Markdown#cite_note-babelmark-2-20)[\[20\]](https://en.wikipedia.org/wiki/Markdown#cite_note-babelmark-3-21) to compare the output of various implementations,[\[21\]](https://en.wikipedia.org/wiki/Markdown#cite_note-22) and an effort by some developers of Markdown [parsers](https://en.wikipedia.org/wiki/Parsing) for standardization. However, Gruber has argued that complete standardization would be a mistake: "Different sites (and people) have different needs. No one syntax would make all happy."[\[22\]](https://en.wikipedia.org/wiki/Markdown#cite_note-23)
 
 Gruber avoided using curly braces in Markdown to unofficially reserve them for implementation-specific extensions.[\[23\]](https://en.wikipedia.org/wiki/Markdown#cite_note-curlyBraces-24)
 
 ## CommonMark
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=3)\]
 
 | CommonMark |  |
 | --- | --- |
@@ -75,8 +62,8 @@ Gruber avoided using curly braces in Markdown to unofficially reserve them for i
 | [Uniform Type Identifier (UTI)](https://en.wikipedia.org/wiki/Uniform_Type_Identifier) | *uncertain*[\[24\]](https://en.wikipedia.org/wiki/Markdown#cite_note-cm-uti-25) |
 | UTI conformation | public.plain-text |
 | Developed by | [John MacFarlane](https://en.wikipedia.org/wiki/John_MacFarlane_%28philosopher%29), open source |
-| Initial release | October 25, 2014 (12 years ago) (2014-10-25) |
-| [Latest release](https://en.wikipedia.org/wiki/Software_release_life_cycle) | 0.31.2\ January 28, 2024 (2 years ago) (2024-01-28)[\[25\]](https://en.wikipedia.org/wiki/Markdown#cite_note-cm-spec-26) |
+| Initial release | October 25, 2014 (2014-10-25) |
+| [Latest release](https://en.wikipedia.org/wiki/Software_release_life_cycle) | 0.31.2 January 28, 2024 (2024-01-28)[\[25\]](https://en.wikipedia.org/wiki/Markdown#cite_note-cm-spec-26) |
 | Type of format | [Open file format](https://en.wikipedia.org/wiki/Open_file_format) |
 | Extended from | Markdown |
 | Extended to | [GitHub Flavored Markdown](https://en.wikipedia.org/wiki/Markdown#GFM) |
@@ -84,21 +71,15 @@ Gruber avoided using curly braces in Markdown to unofficially reserve them for i
 
 ### Standardization
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=4)\]
-
 In 2012, a group of people, including [Jeff Atwood](https://en.wikipedia.org/wiki/Jeff_Atwood) and [John MacFarlane](https://en.wikipedia.org/wiki/John_MacFarlane_%28philosopher%29), launched what Atwood characterised as a standardization effort.[\[12\]](https://en.wikipedia.org/wiki/Markdown#cite_note-FutureOfMarkdown-12)
 
 A community website was set up to "document various tools and resources available to document authors and developers, as well as implementors of the various Markdown implementations".[\[26\]](https://en.wikipedia.org/wiki/Markdown#cite_note-27)
 
 ### Name
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=5)\]
-
 In September 2014, Gruber objected to the usage of "Markdown" in the name of this effort and it was rebranded as "CommonMark".[\[13\]](https://en.wikipedia.org/wiki/Markdown#cite_note-ArsTechnica2014-13)[\[27\]](https://en.wikipedia.org/wiki/Markdown#cite_note-28)[\[28\]](https://en.wikipedia.org/wiki/Markdown#cite_note-29) CommonMark.org published several versions of a specification, reference implementation, test suite, and "\[plans\] to announce a finalized 1.0 spec and test suite in 2019".[\[29\]](https://en.wikipedia.org/wiki/Markdown#cite_note-commonmark.org-30)[\[30\]](https://en.wikipedia.org/wiki/Markdown#cite_note-31) However, as of December 2026 version 0.31.2 of 28 January 2024 remained current.[\[31\]](https://en.wikipedia.org/wiki/Markdown#cite_note-32)
 
 ### Adoption
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=6)\]
 
 Nonetheless, several websites and projects have adopted CommonMark, including [Codeberg](https://en.wikipedia.org/wiki/Codeberg), [Discourse](https://en.wikipedia.org/wiki/Discourse_%28software%29), [GitHub](https://en.wikipedia.org/wiki/GitHub), [GitLab](https://en.wikipedia.org/wiki/GitLab), [Reddit](https://en.wikipedia.org/wiki/Reddit), [Qt](https://en.wikipedia.org/wiki/Qt_%28software%29), [Stack Exchange](https://en.wikipedia.org/wiki/Stack_Exchange) ([Stack Overflow](https://en.wikipedia.org/wiki/Stack_Overflow)), and [Swift](https://en.wikipedia.org/wiki/Swift_%28programming_language%29).
 
@@ -111,8 +92,6 @@ It is also used for the output of generative artificial intelligences, like Gemi
 
 ## Variants
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=7)\]
-
 Websites including [Bitbucket](https://en.wikipedia.org/wiki/Bitbucket), [Diaspora](https://en.wikipedia.org/wiki/Diaspora_%28social_network%29), [Discord](https://en.wikipedia.org/wiki/Discord),[\[34\]](https://en.wikipedia.org/wiki/Markdown#cite_note-35) [GitHub](https://en.wikipedia.org/wiki/Markdown#GFM),[\[35\]](https://en.wikipedia.org/wiki/Markdown#cite_note-gfm_on_github-36) [OpenStreetMap](https://en.wikipedia.org/wiki/OpenStreetMap), [Reddit](https://en.wikipedia.org/wiki/Reddit),[\[36\]](https://en.wikipedia.org/wiki/Markdown#cite_note-37) [SourceForge](https://en.wikipedia.org/wiki/SourceForge)[\[37\]](https://en.wikipedia.org/wiki/Markdown#cite_note-38) and [Stack Exchange](https://en.wikipedia.org/wiki/Stack_Exchange)[\[38\]](https://en.wikipedia.org/wiki/Markdown#cite_note-39) use variants of Markdown to make discussions between users easier.
 
 Depending on implementation, basic inline [HTML tags](https://en.wikipedia.org/wiki/HTML_tag) may be supported.[\[39\]](https://en.wikipedia.org/wiki/Markdown#cite_note-40)
@@ -123,17 +102,13 @@ Many platforms implement spoiler formatting that hides text until hovered, click
 
 ### GitHub Flavored Markdown
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=8)\]
-
 [GitHub](https://en.wikipedia.org/wiki/GitHub) had been using its own variant of Markdown since as early as 2009,[\[49\]](https://en.wikipedia.org/wiki/Markdown#cite_note-50) which added support for additional formatting such as tables and nesting [block content](https://en.wikipedia.org/wiki/HTML_element#Block_elements) inside list elements, as well as GitHub-specific features such as auto-linking references to commits, issues, usernames, etc.
 
 In 2017, GitHub released a formal specification of its [GitHub Flavored Markdown](https://github.github.com/gfm/) (GFM) that is based on [CommonMark](https://en.wikipedia.org/wiki/CommonMark).[\[35\]](https://en.wikipedia.org/wiki/Markdown#cite_note-gfm_on_github-36) It is a [strict superset](https://en.wikipedia.org/wiki/Superset) of CommonMark, following its specification exactly except for tables, [strikethrough](https://en.wikipedia.org/wiki/Strikethrough), [autolinks](https://en.wikipedia.org/wiki/Automatic_hyperlinking) and task lists, which GFM adds as extensions.[\[50\]](https://en.wikipedia.org/wiki/Markdown#cite_note-51)
 
-GitHub changed the parser used on their sites, which required that some documents be changed. For instance, GFM requires that the [hash symbol](https://en.wikipedia.org/wiki/Number_sign) that creates a heading be separated from the heading text by a space character.\[*[citation needed](https://en.wikipedia.org/wiki/Wikipedia:Citation_needed)*\]
+GitHub changed the parser used on their sites, which required that some documents be changed. For instance, GFM requires that the [hash symbol](https://en.wikipedia.org/wiki/Number_sign) that creates a heading be separated from the heading text by a space character.
 
 ### Markdown Extra
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=9)\]
 
 Markdown Extra is a [lightweight markup language](https://en.wikipedia.org/wiki/Lightweight_markup_language) based on Markdown implemented in [PHP](https://en.wikipedia.org/wiki/PHP) (originally), [Python](https://en.wikipedia.org/wiki/Python_%28programming_language%29) and [Ruby](https://en.wikipedia.org/wiki/Ruby_%28programming_language%29).[\[51\]](https://en.wikipedia.org/wiki/Markdown#cite_note-fortin-2018-52) It adds the following features that are not available with regular Markdown:
 
@@ -149,18 +124,14 @@ Markdown Extra is supported in some [content management systems](https://en.wiki
 
 ## Examples
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=10)\]
-
 | Text using Markdown syntax | Corresponding HTML produced by a Markdown processor | Text viewed in a browser |
 | --- | --- | --- |
-| ``` Heading =======  Sub-heading -----------  # Alternative heading  ## Alternative sub-heading  Paragraphs are separated  by a blank line.  Two spaces at the end of a line   produce a line break. ``` | ``` <h1>Heading</h1>  <h2>Sub-heading</h2>  <h1>Alternative heading</h1>  <h2>Alternative sub-heading</h2>  <p>Paragraphs are separated by a blank line.</p>  <p>Two spaces at the end of a line<br /> produce a line break.</p> ``` | Heading Sub-heading Alternative heading Alternative sub-heading Paragraphs are separated by a blank line. Two spaces at the end of a line\  produce a line break. |
+| ``` Heading =======  Sub-heading -----------  # Alternative heading  ## Alternative sub-heading  Paragraphs are separated  by a blank line.  Two spaces at the end of a line   produce a line break. ``` | ``` <h1>Heading</h1>  <h2>Sub-heading</h2>  <h1>Alternative heading</h1>  <h2>Alternative sub-heading</h2>  <p>Paragraphs are separated by a blank line.</p>  <p>Two spaces at the end of a line<br /> produce a line break.</p> ``` | Heading Sub-heading Alternative heading Alternative sub-heading Paragraphs are separated by a blank line. Two spaces at the end of a line  produce a line break. |
 | ``` Text attributes *italic*, **bold**, `monospace`.  Horizontal rule:  --- ``` | ``` <p>Text attributes <em>italic</em>, <strong>bold</strong>, <code>monospace</code>.</p>  <p>Horizontal rule:</p>  <hr /> ``` | Text attributes *italic*, **bold**, `monospace`. Horizontal rule: --- |
 | ``` Bullet lists nested within numbered list:    1. fruits      * apple      * banana   2. vegetables      - carrot      - broccoli ``` | ``` <p>Bullet lists nested within numbered list:</p>  <ol>   <li>fruits <ul>       <li>apple</li>       <li>banana</li>   </ul></li>   <li>vegetables <ul>       <li>carrot</li>       <li>broccoli</li>   </ul></li> </ol> ``` | Bullet lists nested within numbered list: 1. fruits   - apple   - banana 2. vegetables   - carrot   - broccoli |
 | ``` A [link](http://example.com).  ![Image](Icon-pictures.png "icon")  > Markdown uses email-style characters for blockquoting. > > Multiple paragraphs need to be prepended individually.  Most inline <abbr title="Hypertext Markup Language">HTML</abbr> tags are supported. ``` | ``` <p>A <a href="http://example.com">link</a>.</p>  <p><img alt="Image" title="icon" src="Icon-pictures.png" /></p>  <blockquote> <p>Markdown uses email-style characters for blockquoting.</p> <p>Multiple paragraphs need to be prepended individually.</p> </blockquote>  <p>Most inline <abbr title="Hypertext Markup Language">HTML</abbr> tags are supported.</p> ``` | A [link](https://example.com/). ![Image](https://upload.wikimedia.org/wikipedia/commons/5/5c/Icon-pictures.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled) > Markdown uses email-style characters for blockquoting. > > Multiple paragraphs need to be prepended individually. Most inline HTML tags are supported. |
 
 ## Implementations
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=11)\]
 
 Implementations of Markdown are available for over a dozen [programming languages](https://en.wikipedia.org/wiki/Programming_language); in addition, many [applications](https://en.wikipedia.org/wiki/Application_software), platforms and [frameworks](https://en.wikipedia.org/wiki/Software_framework) support Markdown.[\[55\]](https://en.wikipedia.org/wiki/Markdown#cite_note-56) For example, Markdown [plugins](https://en.wikipedia.org/wiki/Plug-in_%28computing%29) exist for every major [blogging](https://en.wikipedia.org/wiki/Blog) platform.[\[13\]](https://en.wikipedia.org/wiki/Markdown#cite_note-ArsTechnica2014-13)
 
@@ -170,17 +141,11 @@ Editors may incorporate a side-by-side preview window or render the code directl
 
 ## See also
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=12)\]
-
 ## Explanatory notes
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=13)\]
 
 1. [↑](https://en.wikipedia.org/wiki/Markdown#cite_ref-17) Technically HTML description lists
 
 ## References
-
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=14)\]
 
 1. [↑](https://en.wikipedia.org/wiki/Markdown#cite_ref-df-2022_1-0) Gruber, John (8 January 2014). ["The Markdown File Extension"](https://daringfireball.net/linked/2014/01/08/markdown-extension). The Daring Fireball Company, LLC. [Archived](https://web.archive.org/web/20200712120733/https://daringfireball.net/linked/2014/01/08/markdown-extension) from the original on 12 July 2020. Retrieved 27 March 2022. Too late now, I suppose, but the only file extension I would endorse is ".markdown", for the same reason offered by Hilton Lipschitz: *We no longer live in a 8.3 world, so we should be using the most descriptive file extensions. It's sad that all our operating systems rely on this stupid convention instead of the better creator code or a metadata model, but great that they now support longer file extensions.*
 2. [1](https://en.wikipedia.org/wiki/Markdown#cite_ref-rfc7763_2-0) [2](https://en.wikipedia.org/wiki/Markdown#cite_ref-rfc7763_2-1) [3](https://en.wikipedia.org/wiki/Markdown#cite_ref-rfc7763_2-2) [4](https://en.wikipedia.org/wiki/Markdown#cite_ref-rfc7763_2-3) S. Leonard (March 2016). [*The text/markdown Media Type*](https://www.rfc-editor.org/rfc/rfc7763). [Internet Engineering Task Force](https://en.wikipedia.org/wiki/Internet_Engineering_Task_Force). [doi](https://en.wikipedia.org/wiki/Doi_%28identifier%29):[10.17487/RFC7763](https://doi.org/10.17487%2FRFC7763). [ISSN](https://en.wikipedia.org/wiki/ISSN_%28identifier%29) [2070-1721](https://search.worldcat.org/issn/2070-1721). [RFC](https://en.wikipedia.org/wiki/RFC_%28identifier%29) [7763](https://www.rfc-editor.org/rfc/rfc7763). *Informational.*
@@ -240,24 +205,13 @@ Editors may incorporate a side-by-side preview window or render the code directl
 
 ## Further reading
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=15)\]
-
 - Wilburn, Gene (12 January 2022). [*Markdown for Writers*](https://books.apple.com/jp/book/markdown-for-writers-2nd-ed-rev/id1604646441) (2nd, revised ed.). Gene Wilburn. [ISBN](https://en.wikipedia.org/wiki/ISBN_%28identifier%29) [978-1-895934-15-1](https://en.wikipedia.org/wiki/Special:BookSources/978-1-895934-15-1).
 
 ## External links
 
-\[[edit](https://en.wikipedia.org/w/index.php?title=Markdown&action=edit&section=16)\]
-
-- [Official website](https://daringfireball.net/projects/markdown/) [![Edit this at Wikidata](https://thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/20px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail)](https://www.wikidata.org/wiki/Q1193600#P856) for original John Gruber markup
+- [Official website](https://daringfireball.net/projects/markdown/) for original John Gruber markup
 
 - ["Docling"](https://docling.ai). *docling.ai*., converts messy documents — PDFs, Office files, HTML, images and audio — to structured Markdown
 
 - ["Datalab Playground"](https://www.datalab.to/playground/documents/new). *www.datalab.to*., conversion tool
 - "[Ultimate Markdown Editor](https://www.pilandrome.com/editor/MarkdownEditor)" an online open source version of the high end markdown editor which supports comments and export to docx format.
-
-| [Authority control databases](https://en.wikipedia.org/wiki/Help:Authority_control) [![Edit this at Wikidata](https://thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/20px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail)](https://www.wikidata.org/wiki/Q1193600#identifiers) |  |
-| --- | --- |
-| International | - [FAST](https://id.worldcat.org/fast/1931102) |
-| National | - [United States](https://id.loc.gov/authorities/sh2015002740) - [Israel](https://www.nli.org.il/en/authorities/987007415877105171) |
-
-Retrieved from "[https://en.wikipedia.org/w/index.php?title=Markdown&oldid=1392233320](https://en.wikipedia.org/w/index.php?title=Markdown&oldid=1392233320)"

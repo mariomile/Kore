@@ -860,13 +860,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         for fragment in [head, tail] where fragment.state != .layoutAvailable { layout.ensureLayout(for: fragment.rangeInElement) }
         let inset = view.textContainerInset.top
         var top = head.layoutFragmentFrame.minY + inset
+        // A table's border stands a little outside its first and last rows' letters.
+        let grid = { (offset: Int) in (view.textStorage.attribute(.koreCard, at: offset, effectiveRange: nil) as? CardPart).flatMap { $0.grid ? $0 : nil } }
+        if range.location < text.length, let card = grid(range.location), card.first {
+            top += Tokens.space2
         // A card (a page, an embedded note) is drawn in room reserved above its line.
-        if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
+        } else if range.location >= text.length || view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) == nil,
            let line = head.ownLines.first {
             top += line.typographicBounds.minY + Self.drop(line)
         }
         // Never the empty line TextKit hangs on a note's last paragraph.
-        let end = tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
+        let end = if let card = grid(lastOffset), card.last, let row = tail as? MarkerFragment { row.cardHeight(card) - Tokens.space2 } else {
+            tail.ownLines.last.map { $0.typographicBounds.maxY + Self.drop($0) } ?? tail.layoutFragmentFrame.height
+        }
         let bottom = max(tail.layoutFragmentFrame.minY + end + inset, top)
         return CGRect(x: 0, y: top - Tokens.space1, width: view.bounds.width, height: bottom - top + 2 * Tokens.space1)
     }

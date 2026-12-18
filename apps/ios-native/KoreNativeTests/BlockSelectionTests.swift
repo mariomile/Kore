@@ -201,6 +201,8 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(shown.count, 2)
         guard shown.count == 2 else { return }
         XCTAssertTrue(shown[0].frame.minY <= caret(h, at(h, "A |")).minY && shown[0].frame.maxY >= caret(h, at(h, "two")).maxY, "one card over every row")
+        XCTAssertLessThan(shown[0].frame.minY, caret(h, at(h, "A |")).minY - Tokens.space2, "and over the border above them")
+        XCTAssertGreaterThan(shown[0].frame.maxY, caret(h, at(h, "two")).maxY + Tokens.space2, "and below them")
         XCTAssertTrue(shown[1].frame.minY <= caret(h, at(h, "let a")).minY && shown[1].frame.maxY >= caret(h, at(h, "let b")).maxY, "one card over every line")
         XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["above", "Table: A, B, one, two", "middle", "Code: let a = 1\n\nlet b = 2", "below"])
         tap(h, at: CGPoint(x: h.view.bounds.midX, y: caret(h, at(h, "A |")).midY))

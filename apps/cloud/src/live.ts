@@ -1,4 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
+import { PushRegistry, apnsConfig, sendWithFetch } from './push'
+import type { Env } from './worker'
 
 /**
  * The vault's live channel: one Durable Object per vault holding a WebSocket
@@ -11,10 +13,17 @@ import { DurableObject } from 'cloudflare:workers'
  * subprotocols: {@link LIVE_PROTOCOL} and the owner key. The Worker checks
  * the key before the upgrade reaches this object and answers with
  * {@link LIVE_PROTOCOL} alone.
+ *
+ * It also sends the silent pushes (`push.ts`): a write asks for one with
+ * {@link VaultLive.schedulePush}, and its alarm pushes, a moment later, every
+ * phone that missed a write, then comes back for any the rate limit held.
  */
 
 /** The subprotocol the live channel speaks. */
 export const LIVE_PROTOCOL = 'kore-live'
+
+/** How long after a write the pushes go: the rest of its request lands first. */
+export const PUSH_DELAY_MS = 1_000
 
 /** The one instance per vault. */
 export const LIVE_INSTANCE = 'vault'
@@ -27,7 +36,7 @@ export function liveKey(request: Request): string | null {
   return offered[0] === LIVE_PROTOCOL && offered[1] !== undefined ? offered[1] : null
 }
 
-export class VaultLive extends DurableObject {
+export class VaultLive extends DurableObject<Env> {
   override async fetch(): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
@@ -47,6 +56,27 @@ export class VaultLive extends DurableObject {
       } catch {
         // A socket closing right now; its client reconnects and pulls.
       }
+    }
+  }
+
+  /** Push the phones that missed a write, soon: one alarm covers a whole burst. */
+  async schedulePush(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + PUSH_DELAY_MS)
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const config = apnsConfig(this.env)
+    if (config === null) {
+      return
+    }
+    const next = await new PushRegistry(this.env.DB).wake(
+      config,
+      this.env.APNS_SEND ?? sendWithFetch,
+    )
+    if (next !== null) {
+      await this.ctx.storage.setAlarm(next)
     }
   }
 

@@ -353,6 +353,33 @@ describe('devices', () => {
     expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
   })
 
+  it('takes a paired phone’s push token, checks it, and gives it back', async () => {
+    const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+    const { code } = (await pair.json()) as { code: string }
+    const { key } = (await (
+      await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name: 'Push phone', kind: 'iphone' }),
+      })
+    ).json()) as { key: string }
+    const asPhone = { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+    const give = (headers: Record<string, string>, body: unknown) =>
+      fetchWorker('/devices/push-token', { method: 'POST', headers, body: JSON.stringify(body) })
+    const target = { token: 'c'.repeat(64), env: 'production', topic: 'app.kore.native.proto' }
+    expect((await give(asPhone, target)).status).toBe(204)
+    expect((await give(asPhone, { ...target, env: 'beta' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, token: 'nope' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, topic: undefined })).status).toBe(400)
+    // The owner key is no phone, and no key is nobody.
+    expect((await give(owner, target)).status).toBe(401)
+    expect((await give({ 'content-type': 'application/json' }, target)).status).toBe(401)
+    const back = await fetchWorker('/devices/push-token', { method: 'DELETE', headers: asPhone })
+    expect(back.status).toBe(204)
+    const info = (await (await fetchWorker('/info')).json()) as { push: boolean }
+    expect(info.push).toBe(false)
+  })
+
   it('lets a paired device disconnect itself, and only itself', async () => {
     const join = async (name: string) => {
       const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })

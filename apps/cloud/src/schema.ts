@@ -227,6 +227,13 @@ export const MIGRATIONS: readonly string[] = [
   // the same name in one push), so the guard and the trash leave it out.
   'ALTER TABLE notes ADD COLUMN moved_to TEXT',
   'ALTER TABLE files ADD COLUMN moved_to TEXT',
+  // A phone's APNs token, its server and app, when it was last pushed and
+  // whether it missed a write since (`push.ts`): background sync.
+  'ALTER TABLE devices ADD COLUMN push_token TEXT',
+  'ALTER TABLE devices ADD COLUMN push_env TEXT',
+  'ALTER TABLE devices ADD COLUMN push_topic TEXT',
+  'ALTER TABLE devices ADD COLUMN push_sent_at TEXT',
+  'ALTER TABLE devices ADD COLUMN push_pending INTEGER NOT NULL DEFAULT 0',
 ]
 
 /**

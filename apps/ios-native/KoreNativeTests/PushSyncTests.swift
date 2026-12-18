@@ -3,19 +3,8 @@ import UIKit
 @testable import Kore_Native
 
 /// Kore Cloud's silent push on this side: the token as Kore Cloud keeps it,
-/// sent once per device key, what a push says, and what iOS is told.
+/// what a push says, and what iOS is told.
 final class PushSyncTests: XCTestCase {
-    private var defaults: UserDefaults!
-    private let suite = "push-tests-\(UUID().uuidString)"
-
-    override func setUp() {
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-    }
-
     // MARK: Token
 
     func testTheTokenIsLowercaseHexWithItsEnvironmentAndTopic() throws {
@@ -28,21 +17,6 @@ final class PushSyncTests: XCTestCase {
     func testATestBuildTalksToTheSandbox() {
         // The tests run the debug build; TestFlight builds are release builds.
         XCTAssertEqual(PushRegistration.buildEnvironment, .sandbox)
-    }
-
-    func testWhatWasSentIsRememberedPerDeviceKeyAndForgotten() {
-        let one = PushRegistration(deviceToken: Data([1, 2, 3]), env: .sandbox, topic: "t")
-        let two = PushRegistration(deviceToken: Data([4, 5, 6]), env: .sandbox, topic: "t")
-        XCTAssertNil(PushRegistration.sent(for: "a", in: defaults))
-        PushRegistration.remember(one, for: "a", in: defaults)
-        PushRegistration.remember(two, for: "b", in: defaults)
-        XCTAssertEqual(PushRegistration.sent(for: "a", in: defaults), one)
-        XCTAssertEqual(PushRegistration.sent(for: "b", in: defaults), two)
-        // A new token for the same key is a different registration: sent again.
-        XCTAssertNotEqual(PushRegistration.sent(for: "a", in: defaults), two)
-        PushRegistration.remember(nil, for: "a", in: defaults)
-        XCTAssertNil(PushRegistration.sent(for: "a", in: defaults))
-        XCTAssertEqual(PushRegistration.sent(for: "b", in: defaults), two)
     }
 
     // MARK: Wake

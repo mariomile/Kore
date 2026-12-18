@@ -9,6 +9,7 @@ import { handleStoragePlan } from './storage'
 import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
+import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
 
@@ -42,6 +43,15 @@ export interface Env {
   FILES?: R2Bucket
   /** Installed by the OAuth provider on requests it forwards. */
   OAUTH_PROVIDER: OAuthHelpers
+  /** The APNs auth key (`.p8` PEM), its id, team and the iPhone app's bundle id (`push.ts`). */
+  APNS_KEY?: string
+  APNS_KEY_ID?: string
+  APNS_TEAM_ID?: string
+  APNS_TOPIC?: string
+  /** A fake APNs for local dev, such as `http://127.0.0.1:8798`. */
+  APNS_HOST?: string
+  /** Tests only: a fake APNs in place of Apple's. */
+  APNS_SEND?: ApnsSend
 }
 
 let schemaReady: Promise<void> | null = null
@@ -50,12 +60,32 @@ function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
   return env.LIVE === undefined ? null : env.LIVE.get(env.LIVE.idFromName(LIVE_INSTANCE))
 }
 
-/** Wakes every open window after a write, without holding up the response. */
-function notifyLive(env: Env, ctx: ExecutionContext): (seq: number) => void {
+/**
+ * Wakes every open window after a write and, once per request, marks every
+ * phone but the writer (`device:<id>`) as behind and asks the live object to
+ * push them (`push.ts`), without holding up the response.
+ */
+function notifyLive(
+  env: Env,
+  ctx: ExecutionContext,
+  writer: string | null = null,
+): (seq: number) => void {
   const channel = live(env)
+  const pushing = channel !== null && apnsConfig(env) !== null
+  let marked = false
   return (seq) => {
-    if (channel !== null) {
-      ctx.waitUntil(channel.notify(seq).catch(() => {}))
+    if (channel === null) {
+      return
+    }
+    ctx.waitUntil(channel.notify(seq).catch(() => {}))
+    if (pushing && !marked) {
+      marked = true
+      ctx.waitUntil(
+        new PushRegistry(env.DB)
+          .markPending(writer)
+          .then(() => channel.schedulePush())
+          .catch((cause: unknown) => console.warn('Kore Cloud push failed:', cause)),
+      )
     }
   }
 }
@@ -280,6 +310,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       version: WORKER_VERSION,
       pages: env.PAGES !== undefined,
       files: env.FILES !== undefined,
+      push: apnsConfig(env) !== null,
     })
   }
   if (url.pathname === '/sync/live') {
@@ -298,19 +329,20 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
   if (url.pathname.startsWith('/sync/files/')) {
     await storeFor(env)
-    if (!(await maySync(bearer(request), request, env))) {
-      return Response.json({ error: 'unauthorized' }, { status: 401 })
-    }
-    const files = new FileStore(env.DB, undefined, notifyLive(env, ctx))
-    return await handleFiles(request, files, env.FILES)
-  }
-  if (url.pathname.startsWith('/sync/')) {
-    const store = await storeFor(env, notifyLive(env, ctx))
     const device = await syncer(bearer(request), request, env)
     if (device === null) {
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
-    return await handleSync(request, store, device)
+    const files = new FileStore(env.DB, undefined, notifyLive(env, ctx, device))
+    return await handleFiles(request, files, env.FILES)
+  }
+  if (url.pathname.startsWith('/sync/')) {
+    await storeFor(env)
+    const device = await syncer(bearer(request), request, env)
+    if (device === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleSync(request, await storeFor(env, notifyLive(env, ctx, device)), device)
   }
   if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
     await storeFor(env)

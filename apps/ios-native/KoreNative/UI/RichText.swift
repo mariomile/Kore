@@ -505,7 +505,8 @@ enum RichText {
         s = s.replacing(#/\[\[([^\]|]+)\|([^\]]+)\]\]/#) { String($0.2) }
         s = s.replacing(#/\[\[([^\]]+)\]\]/#) { String($0.1) }
         s = s.replacing(#/\[([^\]]+)\]\(([^)\s]+)\)/#) { m in
-            html ? "<a href=\"\(m.2)\">\(m.1)</a>" : (m.1 == m.2 ? String(m.2) : "\(m.1) (\(m.2))")
+            guard html else { return m.1 == m.2 ? String(m.2) : "\(m.1) (\(m.2))" }
+            return opens(String(m.2)) ? "<a href=\"\(m.2)\">\(m.1)</a>" : String(m.1)
         }
         let marks: [(Regex<(Substring, Substring)>, String)] = [
             (#/\*\*([^*]+)\*\*/#, "b"), (#/__([^_]+)__/#, "b"), (#/\*([^*]+)\*/#, "i"), (#/\b_([^_]+)_\b/#, "i"),
@@ -518,6 +519,13 @@ enum RichText {
         s = s.replacing(#/\s\^[A-Za-z0-9-]+$/#) { _ in "" }
         s = s.replacing(#/%%.*?%%/#) { _ in "" }
         return s
+    }
+
+    /// The addresses a page may link to. Anything else a note holds
+    /// (`javascript:`, `data:`, a path in the vault) leaves only its words.
+    private static func opens(_ address: String) -> Bool {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["http:", "https:", "mailto:", "#"].contains { address.hasPrefix($0) }
     }
 
     /// Quotes too: a link's address sits inside an attribute.

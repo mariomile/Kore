@@ -165,6 +165,9 @@ final class NotePageExportTests: XCTestCase {
         let html = page("<script>x</script> [a](https://x.io/\"onclick=\"y)")
         XCTAssertFalse(html.contains("<script>"), html)
         XCTAssertFalse(html.contains("\"onclick"), html)
+        // Only web, mail and in-page addresses are links; the rest is words.
+        let links = page("[run](javascript:alert) [Run](JavaScript:alert) [data](data:text/html,x) [web](HTTPS://x.io) [mail](mailto:a@x.io) [up](#top)")
+        XCTAssertTrue(links.contains("<p>run Run data <a href=\"HTTPS://x.io\">web</a> <a href=\"mailto:a@x.io\">mail</a> <a href=\"#top\">up</a></p>"), links)
     }
 
     func testTheFileName() {

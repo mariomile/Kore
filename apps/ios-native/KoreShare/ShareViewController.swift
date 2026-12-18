@@ -119,7 +119,11 @@ final class ShareModel {
     func load() async {
         let vault = Vault.resolve()
         let list = Task.detached(priority: .userInitiated) { vault.listNotes() }
-        async let folders: Void = folder.load(vault)
+        // Today needs no folders: Save waits for them only when a folder is the place.
+        Task { [folder] in
+            await folder.load(vault)
+            folder.folder = RecentFolders().last(in: folder.tree)
+        }
         let items = context?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari names the page in the item's title or content text.
@@ -142,21 +146,15 @@ final class ShareModel {
             content = .files(files)
         } else if let page {
             content = .link(page.url, title: page.title.isEmpty ? pageTitle ?? page.url.host() ?? page.url.absoluteString : Self.oneLine(page.title))
-        } else if let url = await Self.firstURL(providers) {
-            content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
-        } else if let text = await Self.firstText(providers) {
-            // A bare link shared as text (many apps do) is still a link.
-            if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.hasPrefix("http") == true {
-                content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
-            } else {
-                content = .text(text)
+        } else if let shared = await SharedItems.read(providers) {
+            switch shared {
+            case .link(let url): content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
+            case .text(let text): content = .text(text)
             }
         }
         if case .link(let url, let title) = content { content = .link(url, title: SourceNote.title(title, of: url)) }
         newTitle = suggestedTitle
         notes = await list.value
-        await folders
-        folder.folder = RecentFolders().last(in: folder.tree)
         destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
         recallLook()
         if content != nil {
@@ -176,50 +174,10 @@ final class ShareModel {
         return nil
     }
 
-    private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await object(URL.self, from: provider), !url.isFileURL { return url }
-        }
-        return nil
-    }
-
-    private static func firstText(_ providers: [NSItemProvider]) async -> String? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-            // Apps share text as a string, styled text, or only its UTF-8 bytes.
-            var text = await object(String.self, from: provider)
-            if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
-                text = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
-                        done.resume(returning: (object as? NSAttributedString)?.string)
-                    }
-                }
-            }
-            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
-                text = String(data: data, encoding: .utf8)
-            }
-            if let text,
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
-        }
-        return nil
-    }
-
-    private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
-    where T._ObjectiveCType: NSItemProviderReading {
-        await withCheckedContinuation { done in
-            _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
-        }
-    }
-
     /// A title on one line: Safari's titles can carry line breaks, which
     /// would break the `- [Title](url)` bullet.
     nonisolated private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
-    private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
-        await withCheckedContinuation { done in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
-        }
     }
 
     // MARK: Saving
@@ -282,9 +240,13 @@ final class ShareModel {
         switch content {
         case .link(let link, let title):
             let label = title.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+            // An X post as its card: its link alone now, the app writes the
+            // post in when it has read it (Tauri's placedCaptureBlock).
+            let post = look == .text && LinkIDs.xPost(link) != nil ? SourceNote(url: link, title: title, look: look, selection: quote ?? "", thought: thought) : nil
             // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
-            let line = look.markdown(address: SourceNote.destination(link.absoluteString), label: label, thought: thought, quote: quote)
+            let line = post?.card(with: nil) ?? look.markdown(address: SourceNote.destination(link.absoluteString), label: label, thought: thought, quote: quote)
             text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
+            if let post { try? PendingSourceNotes.shared?.add(.init(note: post, path: path, card: line)) }
         case .text(let words):
             let lines = words.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
             let note = thought.isEmpty ? "" : " · " + thought
@@ -311,7 +273,7 @@ final class ShareModel {
         case .files(let files):
             path = try vault.createNote(titled: title, in: folder, text: "# \(title)\n\n" + embeds(files, thought: thought, in: vault) + "\n")
         case .text:
-            return []
+            preconditionFailure("Text is saved in today's note, never as a note of its own")
         }
         let today = vault.todayPath()
         let url = vault.url(for: today)
@@ -367,17 +329,16 @@ struct ShareCard: View {
         .tint(Color(token: Tokens.accent))
     }
 
+    private var canSave: Bool { model.status == .ready && (model.destination != .new || model.folder.loaded) }
+
     private var card: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             ZStack {
                 Text("Save to Kore")
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
-                Button("Cancel") { model.close() }
+                KoreIconButton(icon: "Close", label: "Cancel") { model.close() }
                     .disabled(model.status == .saving)
-                    .font(.kore(.row))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .frame(minHeight: KoreLayout.target)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("share-cancel")
             }
@@ -386,7 +347,7 @@ struct ShareCard: View {
                     preview
                     if case .link(let url, _) = model.content, model.status != .loading { ShareHow(model: model, url: url) }
                     TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .lineLimit(1...4)
                         .focused($typing)
                         .padding(.horizontal, Tokens.space4)
@@ -397,7 +358,7 @@ struct ShareCard: View {
                         .accessibilityIdentifier("share-thought")
                     if model.choosesDestination, model.status != .loading { ShareWhere(model: model) }
                     Text(footnote)
-                        .font(.inter(13))
+                        .font(.kore(.secondary))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .padding(.horizontal, Tokens.space2)
                 }
@@ -427,8 +388,8 @@ struct ShareCard: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .opacity(model.status == .ready || model.status == .saving || model.status == .saved ? 1 : 0.4)
-        .disabled(model.status != .ready)
+        .opacity(canSave || model.status == .saving || model.status == .saved ? 1 : 0.4)
+        .disabled(!canSave)
         .animation(.snappy, value: model.status)
         .accessibilityLabel(model.status == .saved ? "Saved" : saveTitle)
         .accessibilityIdentifier("share-save")
@@ -463,8 +424,8 @@ struct ShareCard: View {
         HStack(alignment: .top, spacing: Tokens.space3) {
             KoreIcon(name: icon, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(3)
-                if let detail { Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1) }
+                Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(3)
+                if let detail { Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1) }
             }
             Spacer(minLength: 0)
         }

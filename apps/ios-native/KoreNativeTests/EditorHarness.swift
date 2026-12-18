@@ -244,3 +244,9 @@ func runCases(_ cases: [EditorCase], page: Bool = false, file: StaticString = #f
         h.tearDown()
     }
 }
+
+/// A finger's event: a bare `UIEvent` is of no kind, and the note answers
+/// only to touches.
+final class TouchEvent: UIEvent {
+    override var type: UIEvent.EventType { .touches }
+}

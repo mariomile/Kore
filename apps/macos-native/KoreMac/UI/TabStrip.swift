@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The strip on the title bar's line above the page (workspace-tabs-strip):
-/// sidebar toggle, back and forward, the tabs, a new tab, and the context
-/// rail's toggle at the far end.
+/// sidebar toggle, back and forward, the tabs and a new tab.
 struct TabStrip: View {
     @Environment(MacSession.self) private var session
     /// The front tab's pill glides to the tab brought forward.
@@ -145,6 +144,21 @@ private struct TabPill: View {
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
+        // Dragged along the strip it takes another tab's place; onto a pane,
+        // it opens there or beside (PaneArea).
+        .draggable(TabDrag(tab: tab.id)) {
+            Text(title)
+                .font(MacTokens.font(MacTokens.textXs, .medium))
+                .lineLimit(1)
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
+        }
+        .dropDestination(for: TabDrag.self) { drags, _ in
+            guard let id = drags.first?.tab else { return false }
+            withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
+            return true
+        }
         .contextMenu {
             Button("Close Tab") { session.close(tab.id) }
             Button("Close Other Tabs") { session.closeOthers(tab.id) }

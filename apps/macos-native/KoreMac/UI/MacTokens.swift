@@ -244,10 +244,9 @@ enum MacTokens {
     static var sidebarRow: CGFloat { MacAppearance.density.sidebarRow }
     static let sidebarIcon: CGFloat = 16
     /// The window's columns as Tauri draws them: the sidebar (`--sidebar-width`
-    /// with its 8 pt gutter), the context rail, and the title bar's line,
+    /// with its 8 pt gutter) and the title bar's line,
     /// which the tab strip shares with the traffic lights.
     static let sidebarWidth: CGFloat = 260
-    static let railWidth: CGFloat = 312
     static let titleBar: CGFloat = 44
     /// Where chrome starts after the traffic lights (`pl-21`).
     static let trafficLightClearance: CGFloat = 84

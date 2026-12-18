@@ -1,81 +1,83 @@
 import EventKit
 import SwiftUI
 
-/// The day's meetings from Apple Calendar (daily-events-section.tsx): one row
-/// per event in the daily rail, whose one action opens the add-meeting sheet.
-/// The sheet writes the meeting into the daily note as plain Markdown, under
-/// `## Meetings`, and makes the notes it links (the shared Vault.addMeeting);
-/// after that nothing stays tied to the calendar.
+/// Apple Calendar for the daily page: whether Kore may read it, and the
+/// day's meetings. `revision` moves when the calendar changes, so each day
+/// on screen fetches its own events again.
 @MainActor
 @Observable
 final class MacDayEvents {
     private(set) var status = EKEventStore.authorizationStatus(for: .event)
-    private(set) var events: [EKEvent] = []
+    private(set) var revision = 0
     @ObservationIgnored private let store = EKEventStore()
-    @ObservationIgnored private var day = Date()
     @ObservationIgnored private var observer: NSObjectProtocol?
 
     static let shared = MacDayEvents()
 
     private init() {
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in self?.revision += 1 }
         }
-    }
-
-    func show(_ day: Date) {
-        self.day = day
-        reload()
     }
 
     func requestAccess() async {
         _ = try? await store.requestFullAccessToEvents()
         status = EKEventStore.authorizationStatus(for: .event)
-        reload()
+        revision += 1
     }
 
-    private func reload() {
-        guard status == .fullAccess else { events = []; return }
+    /// `-KoreDemoEvents` (CI screenshots): three meetings each day, one on now.
+    static let demo = ProcessInfo.processInfo.arguments.contains("-KoreDemoEvents")
+
+    /// Kore may ask for the calendar: never asked, and not the demo.
+    var asks: Bool { status == .notDetermined && !Self.demo }
+
+    /// The day's timed, not cancelled events, earliest first.
+    func events(on day: Date) -> [EKEvent] {
+        if Self.demo { return demoEvents(on: day) }
+        guard status == .fullAccess else { return [] }
         let start = Calendar.current.startOfDay(for: day)
-        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return }
-        events = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
+        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
+        return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
             .filter { !$0.isAllDay && $0.status != .canceled }
             .sorted { $0.startDate < $1.startDate }
     }
+
+    private func demoEvents(on day: Date) -> [EKEvent] {
+        let start = Calendar.current.startOfDay(for: day), now = Date()
+        let on = Calendar.current.isDateInToday(day) ? now.addingTimeInterval(-15 * 60) : start.addingTimeInterval(14 * 3600)
+        return [(start.addingTimeInterval(9.5 * 3600), "Team standup"), (on, "Design review"), (start.addingTimeInterval(17.5 * 3600), "1:1")]
+            .sorted { $0.0 < $1.0 }
+            .map { begin, title in
+                let event = EKEvent(eventStore: store)
+                event.title = title
+                event.startDate = begin
+                event.endDate = begin.addingTimeInterval(45 * 60)
+                return event
+            }
+    }
 }
 
-struct DayEventsSection: View {
+/// The day's meetings as pills under the date (Mario 2026-12-18, the right
+/// sidebar's Events moved into the page): the time and the title, the one
+/// happening now in the accent's soft tone. A click opens the meeting's note
+/// when there is one, else the add-meeting sheet, which writes it under
+/// `## Meetings` in the daily note (the shared Vault.addMeeting). A Mac never
+/// asked for the calendar gets one quiet pill to connect it.
+struct DayEventPills: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @State private var events: [EKEvent] = []
     @State private var pending: EKEvent?
     private let calendar = MacDayEvents.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if calendar.status == .notDetermined {
-                // The one way in on a Mac that has never been asked.
-                RailSection(title: "Events") {
-                    Button { Task { await calendar.requestAccess() } } label: {
-                        HStack(spacing: MacTokens.space2) {
-                            KoreIcon(name: "Calendar", size: 16).foregroundStyle(MacTokens.textSecondary)
-                            Text("Show your calendar's meetings").font(MacTokens.row).foregroundStyle(MacTokens.text)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: MacTokens.rowSingle + MacTokens.space1)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.korePlain)
-                }
-            } else if !calendar.events.isEmpty {
-                RailSection(title: "Events") {
-                    ForEach(calendar.events, id: \.eventIdentifier) { event in
-                        EventRow(event: event) { pending = event }
-                    }
-                }
-            }
+            if calendar.asks || !events.isEmpty { pills.padding(.bottom, MacTokens.space3) }
         }
-        .task(id: day) { calendar.show(day) }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: "\(day.timeIntervalSince1970)-\(calendar.revision)") { events = calendar.events(on: day) }
         .koreDialog(item: Binding(get: { pending.map(PendingEvent.init) }, set: { if $0 == nil { pending = nil } })) { item in
             AddMeetingSheet(day: day, event: item.event) { note in
                 pending = nil
@@ -85,35 +87,73 @@ struct DayEventsSection: View {
         }
     }
 
+    /// One row: a busy day scrolls sideways rather than pushing the note down.
+    private var pills: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: MacTokens.space2) {
+                if calendar.asks {
+                    EventPill(icon: "Calendar", time: nil, title: "Connect calendar", now: false, help: "Show your calendar's meetings here") {
+                        Task { await calendar.requestAccess() }
+                    }
+                }
+                ForEach(events, id: \.self) { event in
+                    EventPill(icon: nil, time: DateDisplay.time(event.startDate), title: AddMeetingSheet.title(event) ?? "Untitled event",
+                              now: Self.isNow(event), help: "Open the meeting note") { open(event) }
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .scrollClipDisabled()
+    }
+
+    static func isNow(_ event: EKEvent, at now: Date = Date()) -> Bool {
+        event.startDate <= now && now < event.endDate
+    }
+
+    /// The meeting's note when the vault has one by its title, else the sheet.
+    private func open(_ event: EKEvent) {
+        if let title = AddMeetingSheet.title(event), let note = store.vault.resolve(link: title, waiting: false) {
+            session.open(.note(note))
+        } else {
+            pending = event
+        }
+    }
+
     private struct PendingEvent: Identifiable {
         let event: EKEvent
         var id: String { event.eventIdentifier ?? event.title ?? "" }
     }
 }
 
-private struct EventRow: View {
-    let event: EKEvent
+/// One meeting: a 28 pt capsule, the time muted before the title.
+private struct EventPill: View {
+    let icon: String?
+    let time: String?
+    let title: String
+    let now: Bool
+    let help: String
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: MacTokens.space2) {
-                Text(AddMeetingSheet.title(event) ?? "Untitled event")
-                    .font(MacTokens.font(MacTokens.textXs, .medium))
-                    .foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: MacTokens.space2)
-                Text(DateDisplay.time(event.startDate))
-                    .font(MacTokens.font(MacTokens.textXs)).monospacedDigit()
-                    .foregroundStyle(MacTokens.textMuted)
-                KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted).opacity(hovering ? 1 : 0)
+            HStack(spacing: 6) {
+                if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted) }
+                if let time {
+                    Text(time).monospacedDigit()
+                        .foregroundStyle(now ? MacTokens.accentSoftText : MacTokens.textMuted)
+                }
+                Text(title).lineLimit(1)
+                    .foregroundStyle(now ? MacTokens.accentSoftText : MacTokens.text)
             }
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
+            .font(MacTokens.font(MacTokens.textXs, .medium))
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Capsule().fill(now ? MacTokens.accentSoft : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .help("Add to daily note")
+        .help(help)
         .onHover { hovering = $0 }
     }
 }

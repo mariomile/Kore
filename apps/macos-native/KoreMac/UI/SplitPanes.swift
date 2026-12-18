@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Split tabs on the Mac (Tauri #1035/#1037, apps/desktop/src/components/
 // split-tab-view.tsx, pane-card.tsx, pane-corner-controls.tsx,
@@ -12,6 +13,31 @@ extension EnvironmentValues {
     @Entry var paneID: MacPane.ID?
 }
 
+extension UTType {
+    /// A tab being dragged (Info.plist exports it). Its own type, so a note's
+    /// text view or a board lane that takes plain text never takes a tab.
+    static let koreTab = UTType(exportedAs: "app.kore.native.tab")
+}
+
+/// What a dragged tab pill or sidebar tab row carries: which tab it is.
+struct TabDrag: Transferable {
+    let tab: MacTab.ID
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(contentType: .koreTab) { Data($0.tab.uuidString.utf8) } importing: { data in
+            guard let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { throw CocoaError(.coderReadCorrupt) }
+            return TabDrag(tab: id)
+        }
+    }
+}
+
+/// Where a dragged tab lands on a pane: its middle shows the page there, an
+/// edge opens it beside (Tauri's PaneDropZone).
+enum PaneZone: Equatable {
+    case middle
+    case side(PaneTree.Side)
+}
+
 /// The front tab's page cards: one filling the card as before, or a split's
 /// panes laid out by its tree, each in its own `PaneBox`.
 final class PaneArea: PageCard {
@@ -19,8 +45,12 @@ final class PaneArea: PageCard {
     var onEqualize: (() -> Void)?
     var onFocus: ((MacPane.ID) -> Void)?
     var onMove: ((MacPane.ID, MacPane.ID, PaneTree.Side) -> Void)?
-    /// Where a pane carried by its grip would land.
-    private var landing: (pane: MacPane.ID, target: MacPane.ID, side: PaneTree.Side)?
+    /// Use the full tree even when only a zoomed pane is visible.
+    var dropTree: (() -> PaneTree)?
+    var onDropTab: ((MacTab.ID, UUID, PaneZone) -> Void)?
+    /// Where what is carried would land: a pane (or the split's root, for its
+    /// whole edge) and the zone of it. `pane` is the pane a grip carries.
+    private var landing: (pane: MacPane.ID?, target: UUID, zone: PaneZone)?
     private lazy var preview: PanePreview = {
         let view = PanePreview()
         view.isHidden = true
@@ -38,6 +68,7 @@ final class PaneArea: PageCard {
     static let minimum: CGFloat = 240
 
     static func fits(_ tree: PaneTree, splitting target: UUID, side: PaneTree.Side, in bounds: CGRect) -> Bool {
+        guard tree.id == target || tree.leaves.contains(target) else { return false }
         let candidate = tree.splitting(target, side: side, with: UUID())
         return candidate.rects(in: bounds, gap: gap).values.allSatisfy {
             $0.width >= minimum && $0.height >= minimum
@@ -80,6 +111,7 @@ final class PaneArea: PageCard {
         super.viewDidMoveToWindow()
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         guard window != nil else { return }
+        registerForDraggedTypes([Self.tabType])
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             self?.focusPane(under: event)
             return event
@@ -109,27 +141,98 @@ final class PaneArea: PageCard {
             (.top, (local.y - frame.minY) / frame.height), (.bottom, (frame.maxY - local.y) / frame.height),
         ]
         let side = edges.min { $0.1 < $1.1 }!.0
-        land((pane, target, side))
+        land((pane, target, .side(side)))
         boxes[pane]?.alphaValue = 0.5
     }
 
     /// The grip let go: the pane lands where the preview showed, or stays.
     func drop(_ pane: MacPane.ID) {
-        if let landing, landing.pane == pane { onMove?(pane, landing.target, landing.side) }
+        if let landing, landing.pane == pane, case .side(let side) = landing.zone { onMove?(pane, landing.target, side) }
         land(nil)
         boxes[pane]?.alphaValue = pane == focus ? 1 : 0.95
     }
 
-    private func land(_ next: (pane: MacPane.ID, target: MacPane.ID, side: PaneTree.Side)?) {
-        landing = next
-        guard let next, let frame = boxes[next.target]?.frame else { preview.isHidden = true; return }
-        var half = frame
-        switch next.side {
-        case .left: half.size.width /= 2
-        case .right: half.size.width /= 2; half.origin.x += half.width
-        case .top: half.size.height /= 2
-        case .bottom: half.size.height /= 2; half.origin.y += half.height
+    // MARK: Dropping a tab
+
+    static let tabType = NSPasteboard.PasteboardType(UTType.koreTab.identifier)
+    /// A split's outer rim, where a page lands along its whole edge (a chat
+    /// under two notes). Thinner than any pane's band, so it wins there.
+    private static let rim: CGFloat = 20
+
+    /// Where a tab dragged to `point` (in this view) would land, Tauri's
+    /// rule: a split's rim first; then a pane's edge, its outer quarter,
+    /// the nearer outer edge winning a corner; else the pane's middle.
+    func zone(at point: NSPoint) -> (target: UUID, zone: PaneZone)? {
+        func nearest(_ frame: NSRect, within band: (NSRect) -> CGSize) -> PaneTree.Side? {
+            let reach = band(frame)
+            let edges: [(side: PaneTree.Side, distance: CGFloat, reach: CGFloat)] = [
+                (.left, point.x - frame.minX, reach.width), (.right, frame.maxX - point.x, reach.width),
+                (.top, point.y - frame.minY, reach.height), (.bottom, frame.maxY - point.y, reach.height),
+            ]
+            var best: (side: PaneTree.Side, distance: CGFloat)?
+            for edge in edges where edge.distance >= 0 && edge.distance < edge.reach {
+                if best == nil || edge.distance < best!.distance { best = (edge.side, edge.distance) }
+            }
+            return best?.side
         }
+        guard bounds.contains(point) else { return nil }
+        if let tree, let side = nearest(bounds, within: { _ in CGSize(width: Self.rim, height: Self.rim) }) {
+            return (tree.id, .side(side))
+        }
+        guard let hit = boxes.first(where: { $0.value.frame.contains(point) }) else { return nil }
+        if let side = nearest(hit.value.frame, within: { CGSize(width: $0.width / 4, height: $0.height / 4) }) {
+            return (hit.key, .side(side))
+        }
+        return (hit.key, .middle)
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { aim(sender) }
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { aim(sender) }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { land(nil) }
+    override func draggingEnded(_ sender: any NSDraggingInfo) { land(nil) }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        defer { land(nil) }
+        guard let landing, landing.pane == nil, let data = sender.draggingPasteboard.data(forType: Self.tabType),
+              let tab = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return false }
+        guard accepts(landing.target, landing.zone) else { return false }
+        onDropTab?(tab, landing.target, landing.zone)
+        return true
+    }
+
+    private func aim(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        hover(at: convert(sender.draggingLocation, from: nil)) ? .move : []
+    }
+
+    /// A tab held over `point` (in this view): the preview shows where it
+    /// would land. False where it would land nowhere.
+    @discardableResult
+    func hover(at point: NSPoint) -> Bool {
+        guard let hit = zone(at: point), accepts(hit.target, hit.zone) else { land(nil); return false }
+        land((nil, hit.target, hit.zone))
+        return true
+    }
+
+    private func accepts(_ target: UUID, _ zone: PaneZone) -> Bool {
+        guard case .side(let side) = zone else { return boxes[target] != nil }
+        return Self.fits(dropTree?() ?? tree ?? .pane(target), splitting: target, side: side, in: bounds)
+    }
+
+    private func land(_ next: (pane: MacPane.ID?, target: UUID, zone: PaneZone)?) {
+        landing = next
+        guard let next, let frame = next.target == tree?.id ? bounds : boxes[next.target]?.frame else {
+            preview.isHidden = true; return
+        }
+        var half = frame
+        switch next.zone {
+        case .middle: break
+        case .side(.left): half.size.width /= 2
+        case .side(.right): half.size.width /= 2; half.origin.x += half.width
+        case .side(.top): half.size.height /= 2
+        case .side(.bottom): half.size.height /= 2; half.origin.y += half.height
+        }
+        // A carried pane needs no words; a dropped tab is told where it goes.
+        preview.label = next.pane == nil ? PanePreview.label(for: next.zone) : nil
         if preview.superview !== self { addSubview(preview) }
         if subviews.last !== preview { addSubview(preview, positioned: .above, relativeTo: nil) }
         let appearing = preview.isHidden
@@ -190,11 +293,43 @@ final class PaneArea: PageCard {
     }
 }
 
-/// Where a carried pane would land: the target's half in the accent's soft tint.
+/// Where a carried pane or tab would land: the target's half in the
+/// accent's soft tint, a dropped tab's with a pill saying where it goes.
 private final class PanePreview: NSView {
+    private let pill = NSHostingView(rootView: DropPill(text: "", icon: "SplitRight"))
+    var label: (text: String, icon: String)? {
+        didSet {
+            if let label { pill.rootView = DropPill(text: label.text, icon: label.icon) }
+            pill.isHidden = label == nil
+            needsLayout = true
+        }
+    }
+
+    static func label(for zone: PaneZone) -> (text: String, icon: String) {
+        switch zone {
+        case .middle: ("Open here", "SplitRight")
+        case .side(.left): ("Open on the left", "SplitRight")
+        case .side(.right): ("Open on the right", "SplitRight")
+        case .side(.top): ("Open above", "SplitDown")
+        case .side(.bottom): ("Open below", "SplitDown")
+        }
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        pill.sizingOptions = []
+        pill.isHidden = true
+        addSubview(pill)
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let size = pill.fittingSize
+        pill.frame = NSRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
+                            width: size.width, height: size.height).integral
     }
 
     @available(*, unavailable)
@@ -210,6 +345,24 @@ private final class PanePreview: NSView {
         layer.borderWidth = 2
         layer.cornerRadius = MacTokens.radiusXl
         layer.cornerCurve = .continuous
+    }
+}
+
+/// The accent pill in a drop preview: where the page will open.
+private struct DropPill: View {
+    let text: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            KoreIcon(name: icon, size: 14)
+            Text(text).font(MacTokens.font(MacTokens.textXs, .medium))
+        }
+        .foregroundStyle(MacTokens.textOnAccent)
+        .padding(.horizontal, MacTokens.space3)
+        .frame(height: 28)
+        .background(Capsule().fill(MacTokens.accentFill))
+        .fixedSize()
     }
 }
 
@@ -340,8 +493,8 @@ struct PaneRoot: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ViewThatFits(in: .horizontal) {
-                        PaneCorner(pane: page.pane, split: true)
-                        PaneCorner(pane: page.pane, split: true, compact: true)
+                        PaneCorner(pane: page.pane, route: page.route, split: true)
+                        PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
                     }
                     .layoutPriority(1)
                 }
@@ -383,6 +536,7 @@ struct AdaptiveToolbar<Content: View>: View {
 /// The split button and its menu, and the close button of a split's pane.
 struct PaneCorner: View {
     let pane: MacPane.ID
+    let route: MacRoute
     let split: Bool
     var compact = false
     @Environment(MacSession.self) private var session
@@ -409,7 +563,7 @@ struct PaneCorner: View {
                     Button("Close Pane") { session.closePane(pane) }
                 }
             } label: {
-                KoreIcon(name: compact ? "MoreHorizontal" : "SplitRight", size: 14)
+                KoreIcon(name: "SplitRight", size: 14)
                     .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
@@ -421,6 +575,9 @@ struct PaneCorner: View {
             .fixedSize()
             .onHover { hovering = $0 }
             .iconHelp(compact ? "Pane options" : "Split")
+            if PageMenuButton.shows(route) {
+                PageMenuButton(route: route, pane: pane)
+            }
             if split && !compact {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }

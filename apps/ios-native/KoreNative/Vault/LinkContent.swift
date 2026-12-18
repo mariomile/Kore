@@ -48,10 +48,17 @@ enum LinkContent {
         guard (200..<300).contains(response.statusCode), response.expectedContentLength <= largest,
               type.map({ response.mimeType?.contains($0) ?? true }) ?? true else { return nil }
         var data = Data()
+        var chunk = [UInt8]()
+        chunk.reserveCapacity(64 * 1024)
         for try await byte in bytes {
-            data.append(byte)
+            chunk.append(byte)
+            guard chunk.count == 64 * 1024 else { continue }
+            data.append(contentsOf: chunk)
+            chunk.removeAll(keepingCapacity: true)
             if data.count > largest { return nil }
         }
+        data.append(contentsOf: chunk)
+        if data.count > largest { return nil }
         return (data, response)
     }
 
@@ -98,9 +105,7 @@ enum LinkContent {
         guard let url = LinkPreviews.postURL(id), let answer = try await json(URLRequest(url: url)), var post = XPostAnswer(answer) else { return nil }
         // X's endpoint cuts a long post at its first 280 characters; this one
         // answers the whole text.
-        if post.isCut, let full = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-           let tweet = try? await json(URLRequest(url: full))?["tweet"] as? [String: Any],
-           tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty { post.words = text }
+        if post.isCut, let text = await XPostAnswer.fullText(id) { post.words = text }
         var images: [String] = []
         for (index, image) in post.images.enumerated() {
             images.append(await keep(image, as: "x-\(id)-\(index + 1)", in: vault) ?? image)
@@ -114,7 +119,7 @@ enum LinkContent {
     /// A picture kept in the vault's attachment folder, so the card reads
     /// offline and after X drops it. Nil when it cannot be fetched now.
     private static func keep(_ address: String, as name: String, in vault: Vault) async -> String? {
-        guard let url = URL(string: address), let (data, _) = try? await load(URLRequest(url: url)) else { return nil }
+        guard let url = URL(string: address), let (data, _) = try? await load(URLRequest(url: url), type: "image") else { return nil }
         return try? vault.keepAsset(data, named: name + "." + XPostAnswer.imageExtension(url))
     }
 }
@@ -220,6 +225,15 @@ struct XPostAnswer {
     /// A long post, answered with its first 280 characters.
     var isCut: Bool
 
+    /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
+    static func fullText(_ id: String) async -> String? {
+        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
+              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
+              let tweet = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tweet"] as? [String: Any],
+              tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty else { return nil }
+        return text
+    }
+
     init?(_ json: [String: Any]) {
         guard let text = json["text"] as? String, let user = json["user"] as? [String: Any], let handle = user["screen_name"] as? String,
               handle.wholeMatch(of: /[A-Za-z0-9_]{1,15}/) != nil else { return nil }
@@ -273,7 +287,15 @@ extension PendingSourceNotes {
             do {
                 // The note may be gone by the time the page has answered.
                 if let content = try await read(item.note, vault), holds(item, in: vault) {
-                    _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                    if let card = item.card {
+                        let base = try vault.read(item.path)
+                        // Its own line only: the same post shared twice is two lines.
+                        if let at = Self.line(card, in: base) {
+                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.card(with: content)), to: item.path, base: base)
+                        }
+                    } else {
+                        _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+                    }
                     await wrote(item.path)
                 }
                 remove(item)
@@ -284,6 +306,22 @@ extension PendingSourceNotes {
     }
 
     private func holds(_ item: Item, in vault: Vault) -> Bool {
-        (try? vault.read(item.path))?.contains("\nid: \(item.note.id)\n") == true
+        guard let text = try? vault.read(item.path) else { return false }
+        if let card = item.card { return Self.line(card, in: text) != nil }
+        return text.contains("\nid: \(item.note.id)\n")
+    }
+
+    /// The first place `card` stands as whole lines: never the head of a
+    /// longer card of the same post.
+    private static func line(_ card: String, in text: String) -> Range<String.Index>? {
+        var from = text.startIndex
+        while let at = text.range(of: card, range: from..<text.endIndex) {
+            let starts = at.lowerBound == text.startIndex || text[text.index(before: at.lowerBound)] == "\n"
+            let rest = text[at.upperBound...]
+            // A card with a thought goes on with a blank line and an indented one.
+            if starts, rest.isEmpty || rest.hasPrefix("\n"), !rest.hasPrefix("\n\n  ") { return at }
+            from = at.upperBound
+        }
+        return nil
     }
 }

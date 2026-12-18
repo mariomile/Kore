@@ -278,17 +278,32 @@ struct Vault: Sendable {
     /// Stores a file in `attachments/`, Obsidian's usual place, under a
     /// free name. Returns that name, for a `![[name]]` embed.
     func saveAttachment(_ data: Data, named name: String) throws -> String {
+        let target = try freeAttachment(named: name)
+        try data.write(to: target, options: .atomic)
+        Vault.wrote(target)
+        return target.lastPathComponent
+    }
+
+    /// The same for a file already on disk, whatever its size: it is moved, never read.
+    func moveAttachment(from source: URL) throws -> String {
+        let target = try freeAttachment(named: source.lastPathComponent)
+        try FileManager.default.moveItem(at: source, to: target)
+        Vault.wrote(target)
+        return target.lastPathComponent
+    }
+
+    private func freeAttachment(named given: String) throws -> URL {
         let dir = url(for: "attachments")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // These would end or split the `![[name]]` that embeds it.
+        let name = given.components(separatedBy: CharacterSet(charactersIn: "#^|[]")).joined(separator: "-")
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
         var file = name, n = 2
         while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
             file = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
             n += 1
         }
-        try data.write(to: dir.appendingPathComponent(file), options: .atomic)
-        Vault.wrote(dir.appendingPathComponent(file))
-        return file
+        return dir.appendingPathComponent(file)
     }
 
     /// Moves every item of `old` into this vault (keeping what is already

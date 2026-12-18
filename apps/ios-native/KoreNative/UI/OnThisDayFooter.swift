@@ -17,7 +17,7 @@ struct OnThisDayFooter: View {
         if let day = model.onThisDay, !day.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(.snappy) { expanded.toggle() }
+                    withAnimation(.koreSnappy) { expanded.toggle() }
                 } label: {
                     HStack(spacing: Tokens.space2) {
                         KoreIcon(name: "ChevronRight", size: 16)

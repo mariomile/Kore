@@ -1,6 +1,6 @@
 # Kore Native editor: use-case and edge-case matrix
 
-Rows: 476 · covered: 355 · fixed: 104 · manual: 12 · decision: 5 · untested: 0
+Rows: 484 · covered: 354 · fixed: 114 · manual: 12 · decision: 4 · untested: 0
 
 Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29, PST 29, UND 26, PCK 38, IME 20, KBD 27, BLK 21, CON 17, SHP 19, TXT 14, LIF 11, AGT 8
 
@@ -193,7 +193,7 @@ Return (and Shift-Return) at the start, inside and end of each block, empty and 
 | RET-32 | Callout body empty `> [!note]\n> \|` + Return | Exits the callout to a plain paragraph | unit | `EditorKeysTests.testReturn` | fixed |
 | RET-33 | Code fence open line ```` ```swift\| ```` + Return | Newline inside the fence body, caret on an empty code line, fence stays open | unit | `EditorKeysTests.testReturn` | covered |
 | RET-34 | Inside a code fence `let a = 1\|` + Return | Plain newline, no list/indent continuation, no bullet; markers like `- ` in code never continue | unit | `EditorKeysTests.testReturn` | fixed |
-| RET-35 | End of a code line in the last line before the closing fence + Shift-Return | Tauri: leaves the code block from its end (KB Shift-Enter). Native: no Shift-Return handler; pin the expected exit | unit | target not pinned yet: where Shift-Return leaves a block | decision |
+| RET-35 | Three Returns at the end of a code block | The third leaves it: the two empty lines go, caret below the closing fence, as Tauri | unit | `EditorKeysTests.testTyping` | fixed |
 | RET-36 | Closing fence line ```` ``` ```` + Return | New paragraph below the fence | unit | `EditorKeysTests.testReturn` | covered |
 | RET-37 | Table row `\| a \| b \|` + Return at the end | Tauri: table is a node, Return does not split the row (GFM, gfm-table.test.tsx). Native: plain newline would break the table. Pin and fix | unit | `EditorKeysTests.testRET37_returnInATableRow` | fixed |
 | RET-38 | Frontmatter line `tags: [a]\|` + Return | Plain newline inside the properties block; the fence stays closed; note remains valid frontmatter | unit | `EditorKeysTests.testRET38_frontmatterLine` | covered |
@@ -283,7 +283,8 @@ Cross-line behaviour of list markers. Tauri owns numbering as a node attribute (
 | LST-14 | Mixed markers in one list `- a\n* b\n+ c` + Return after c | `+ c\n+ \|`; round trip keeps the three markers (MD-xx) | unit | `EditorKeysTests.testLists` | covered |
 | LST-15 | Cmd-Shift-7 / 8 / 9 shortcut meanings | Tauri: 7 = Ordered list, 8 = Bullet list, 9 = Checkbox list (KB keymap.ts). Native now matches. | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST15_listShortcutsFollowTauri` | fixed |
 | LST-16 | Heading shortcuts | Tauri: Mod-1..6 toggle heading levels. Native: Cmd-Opt-1/2/3 and Cmd-Opt-0 for body; H4 to H6 have no shortcut (NoteChrome.swift:722) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST16_headingShortcutsFollowTauri` | fixed |
-| LST-17 | Fold a bullet with children (Tauri Mod-.) | Native has no fold for bullets; heading folds exist (HeadingFolds.swift, HF heading-fold-plugin.test.ts). Pin scope | ui | target not pinned yet: scope of bullet folds | decision |
+| LST-17 | Fold a bullet with children (Tauri Mod-.) | Tauri keeps the fold in the file: a folded bullet is written `+ ` (MW isCollapsibleBullet, listMarkerChar). Native heading folds live outside the file, by heading key (HeadingFolds.swift) | ui | not built: needs `+ ` read and drawn as folded, and the marker as the toggle | decision |
+| LST-18 | Cmd-Shift-Return cycles a circle task | Any line becomes `+ [ ] `, then `+ [x] `, then `- ` (MW rotateCircleTask); a `@repeat` one ticked leaves the next | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST18_circleTaskShortcutFollowsTauri` | fixed |
 
 ## TYP: Typing flow
 
@@ -299,11 +300,14 @@ Plain typing, autocorrect-free behaviours and smart text. Smart quotes and dashe
 | TYP-06 | Type `> ` | Quote styling after the space | unit | `EditorKeysTests.testTyping` | covered |
 | TYP-07 | Type `---` + Return on an empty line | Divider drawn; no bullet after | unit | `EditorKeysTests.testTyping` | covered |
 | TYP-08 | Type three backticks ```` ``` ```` + Return | Fence opens; the styler rebuilds the block cache (needsFullRestyle) so the lines below read as code | unit | `EditorKeysTests.testTYP08_fenceRestylesTheLinesBelow` | covered |
-| TYP-09 | Straight quotes stay straight `"a"` and `--` stays `--` | No smart substitution (Tauri substitution is off by default; NoteEditor.swift:278-279) | unit | `EditorKeysTests.testTyping` | covered |
+| TYP-09 | Type `"a" -- b` | Quotes stay straight, `--` becomes a long dash at the space (Meowdown substitution, on in Tauri) | unit | `EditorKeysTests.testTyping` | fixed |
 | TYP-10 | Typing a tab character via paste `\t` in a paragraph | Kept in the text; shown with width; saved byte exact | unit | `EditorKeysTests.testTYP10_pastedTabIsKeptByteExact` | fixed |
 | TYP-11 | Type at 60 keys per second for 5 seconds | No dropped or reordered characters; `keystroke_work` p95 under 8 ms (bench/results.md) | ui | `EditorUIRowsATests.testTYP11_sixtyKeysPerSecondForFiveSeconds` | covered |
 | TYP-12 | Type in the title line `# Plan` of a note with an inline title | Title does not flash the old name; rename waits for settle (NoteEditor.swift:505) | ui | `NamingTests.test3_InlineTitleAboveADifferentHeading` | covered |
 | TYP-13 | Typing past a tag pill `#atlas ` and a date chip | Every character kept, caret where typed | ui | `EditorParityTests.testTypingPastATagPillAndADateChip` | covered |
+| TYP-14 | Type `->`, `<-`, `!=`, `1/2`, `<<`, `>>`, `+/-`, `(c)`, `(r)`, `--`, then a space or Return | Replaced by its sign; Backspace right after puts back what was typed; never in code or the properties (Vault/TypingRules.swift, shared with the Mac) | unit | `EditorKeysTests.testTyping` | fixed |
+| TYP-15 | Type `[] ` or `[x] ` at the start of a line or item | A task, `- [ ] ` or `- [x] ` | unit | `EditorKeysTests.testTyping` | fixed |
+| TYP-16 | Type `+ ` at the start of a line | A circle task, `+ [ ] ` | unit | `EditorKeysTests.testTyping` | fixed |
 
 ## MD: Markdown round trip and file bytes
 
@@ -368,6 +372,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 | SYN-27 | Table drawn from `\|` rows | Rows aligned, separator row hidden, edit on caret line shows raw pipes | ui | `EditorUIRowsBTests.testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine` | covered |
 | SYN-28 | Frontmatter block | Folded into a properties header away from the caret; raw YAML on the caret | ui | `EditorUIRowsBTests.testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret` | covered |
 | SYN-29 | Reveal while a Dynamic Type size changes | Hidden runs keep zero width at every size (0.01 pt font does not scale) | ui | `EditorUIRowsBTests.testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize` | covered |
+| SYN-30 | A ` ```math ` fence | Drawn by KaTeX as a card, the source while the caret is in it; an empty one keeps its source (MW CodeBlockView). Inline `$x$` and `$$` blocks still show their source | unit | `EditorContentTests.testSYN30_aMathFenceDrawsItsFormula` | fixed |
 
 ## PST: Paste, copy, cut
 
@@ -376,7 +381,7 @@ Paste converts rich text to Markdown (RichText.markdown), URL-on-empty-line beco
 | ID | Case | Expected (spec ref) | Test kind | Test | Status |
 |---|---|---|---|---|---|
 | PST-01 | Paste plain text mid-paragraph `a\|c` with `b` | `ab\|c` one undo step | unit | `EditorContentTests.testPST01_pastePlainTextMidParagraph` | covered |
-| PST-02 | Paste plain multi-line text onto an empty bullet `- \|` with `x\ny` | `- x\ny`: Tauri splits into two items `- x\n- y`. Pin | unit | `EditorContentTests.testPST02_pasteMultiLineTextOntoAnEmptyBulletSplitsIntoItems` | fixed |
+| PST-02 | Paste plain multi-line text in a list item `- a\|` with `x\ny\nz` | `- ax\n  y\n  z`: the lines stay in that item, indented to its text, as Tauri (MW plainTextToSlice; editor-audit-2026-12-16) | unit | `EditorContentTests.testPST02_linesPastedInAListItemStayInIt` | fixed |
 | PST-03 | Paste a Markdown list into a paragraph | Text lands as written; styler styles it at once (needsFullRestyle) | unit | `EditorContentTests.testPST03_pasteAMarkdownListStylesAtOnce` | covered |
 | PST-04 | Paste a Markdown list into an indented bullet `\t- \|` | Pasted lines are re-indented under the item, or at least do not lose the item's indent; pin Tauri | unit | `EditorContentTests.testPST04_pasteAListIntoAnIndentedBulletKeepsTheIndent` | fixed |
 | PST-05 | Paste a URL on an empty line | Becomes a link card per the site's look (LinkLooks.defaultLook) | unit | `EditorContentTests.testPST05_aUrlPastedOnAnEmptyLineTakesTheSitesLook` | covered |
@@ -482,6 +487,9 @@ Slash menu, `#` and `@` and `[[` pickers, the format bar, Link selection and Fin
 | PCK-36 | Find in Note, replace one | Replaces one match, the file saves | ui | `FormatTests.testFindAndReplaceSaves` | covered |
 | PCK-37 | Find next/previous and Replace All | Count updates, hidden syntax does not count as a match (`**` not found), the selection scrolls into view | ui | `EditorUIRowsBTests.testPCK37_findCountsVisibleTextNotHiddenSyntax` | fixed |
 | PCK-38 | Find with the keyboard hidden / dismissed | Highlights cleared on close; the caret returns where it was | ui | `EditorUIRowsBTests.testPCK38_closingFindClearsTheHighlightsAndKeepsTheCaretPlace` | fixed |
+| PCK-39 | Cmd-Shift-K inserts a wiki link | `[[` before the selected words (their marks gone), the caret after them, the suggestions open; nothing in code or across lines (MW openWikilinkMenu) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testPCK39_wikiLinkShortcutFollowsTauri` | fixed |
+| PCK-40 | Slash "Math" | A ` ```math ` fence with the caret inside (MW slash menu) | unit | `EditorContentTests.testPCK40_slashMathOpensAFormulaWithTheCaretInside` | fixed |
+| PCK-41 | Slash "Attach file" | Files from the picker go to the vault, one embed a line where the slash was (MW slash menu) | unit | `EditorContentTests.testPCK41_slashAttachFileEmbedsTheFilesWhereTheSlashWas` | fixed |
 
 ## IME: IME, dictation, Writing Tools, autocorrect, spell-check
 
@@ -684,7 +692,7 @@ What agents wrote while away, plus the budgets this matrix is held to.
 4. Return in a quote or callout: native has no continuation branch (`continueList` knows lists and headings only); Tauri keeps the new line in the quote. Rows RET-29, RET-31, RET-32.
 5. Backspace at the start of a heading or quote: Tauri unsets the block (MW `backspaceUnsetHeading`); native deletes one character of the revealed prefix. Rows BSP-10, BSP-12.
 6. Shift-Return in a list: Tauri inserts a soft break (KB `Shift-Enter`); UIKit sends a plain newline, so native continues the list. Row RET-41.
-7. Shortcuts differ: Tauri Cmd-Shift-7/8/9 are ordered, bullet and checkbox lists, native binds 7 bullets, 9 numbered, Cmd-Shift-L checklist; Tauri Mod-1..6 headings vs native Cmd-Opt-1/2/3/0; Tauri Alt-Arrow moves blocks vs native Cmd-Opt-Arrow; Mod-. fold and Mod-Shift-k wikilink have no native binding. Rows LST-15, LST-16.
+7. Shortcuts differ: Tauri Cmd-Shift-7/8/9 are ordered, bullet and checkbox lists, native binds 7 bullets, 9 numbered, Cmd-Shift-L checklist; Tauri Mod-1..6 headings vs native Cmd-Opt-1/2/3/0; Tauri Alt-Arrow moves blocks vs native Cmd-Opt-Arrow; Mod-. fold has no native binding. Rows LST-15, LST-16.
 8. External change on the same line as unsaved typing: Tauri parks a conflict and asks (keep mine, load theirs, keep both, NS); native `mergeFromDisk` merges with `newer: .ours` silently. Row CON-06.
 9. Save debounce: 800 ms on both (`scheduleSave`).
 10. Table Return, Tab and Backspace: Tauri tables are nodes (cell navigation with Tab, no row splitting); native edits the GFM text, so Return and Tab can break a table. Rows RET-37, TAB-12, BSP-19.

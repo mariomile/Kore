@@ -367,20 +367,13 @@ struct Bench {
             }),
             ("settingsClose", { session.showsSettings = false }),
         ]
-        let inspector = session.showsInspector
-        steps += [
-            ("", { session.showsInspector = false }),
-            ("railOpen", { session.showsInspector = true }),
-            ("railClose", { session.showsInspector = false }),
-            ("splitRight", { session.split(.right) }),
-        ]
+        steps.append(("splitRight", { session.split(.right) }))
         if let collectionKey {
             steps.append(("collection", {
                 Perf.shared.begin("collectionMetadata")
                 session.go(.type(collectionKey))
             }))
         }
-        steps.append(("", { session.showsInspector = inspector }))
         let rounds = UserDefaults.standard.integer(forKey: "KoreBenchRounds")
         for _ in 0..<(rounds > 0 ? rounds : 9) {
             record("runner.reference", reference())
@@ -389,7 +382,7 @@ struct Bench {
             for (name, step) in steps {
                 guard !name.isEmpty else { step(); await settle(); continue }
                 let missed = FrameMeter.shared.dropped
-                let panel = name.hasPrefix("sidebar") || name.hasPrefix("rail")
+                let panel = name.hasPrefix("sidebar")
                 let (ms, turn, settled) = await measured(step, panel: panel)
                 if let settled { record("settled." + name, settled) }
                 if name == "collection", Perf.shared.elapsed("collectionMetadata") == nil,

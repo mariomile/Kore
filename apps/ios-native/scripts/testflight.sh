@@ -37,10 +37,19 @@ notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{prin
 [ -n "$notes" ] || { echo "error: the $version section has no '- ' lines under ### New, Faster or Fixed" >&2; exit 1; }
 printf '%s\n' "$section" | awk '/^- /&&!g{bad=1} /^### /{g=1} END{exit bad}' || { echo "error: a '- ' line in $version sits above its ### group" >&2; exit 1; }
 
-# Nothing ships that the release gate did not pass (bench/release-gate.md):
-# its stamp must name exactly this code.
-[ -f "$here/build-gate.stamp" ] && [ "$(cat "$here/build-gate.stamp")" = "$("$here/scripts/gate-stamp.sh")" ] || {
-  echo "error: the release gate has not passed on this code. Run apps/ios-native/scripts/release-gate.sh first." >&2; exit 1; }
+# Nothing ships that a gate did not pass on exactly this code
+# (bench/release-gate.md): the full gate, or the quick gate within 24 hours
+# of a full pass on a commit this one grows from.
+code="$("$here/scripts/gate-stamp.sh")"
+if [ -f "$here/build-gate.stamp" ] && [ "$(cat "$here/build-gate.stamp")" = "$code" ]; then
+  echo "gate: full pass on this code"
+elif [ -f "$here/build-quick.stamp" ] && [ "$(cat "$here/build-quick.stamp")" = "$code" ] && [ -f "$here/build-gate.full" ] \
+  && read -r full at < "$here/build-gate.full" && git -C "$here" merge-base --is-ancestor "$full" HEAD \
+  && [ $(( $(date +%s) - at )) -lt 86400 ]; then
+  echo "gate: quick pass on this code, full pass on $full $(( ($(date +%s) - at) / 3600 )) h ago"
+else
+  echo "error: no gate passed on this code. Run apps/ios-native/scripts/quick-gate.sh (a full release-gate.sh pass in the last 24 h needed) or release-gate.sh." >&2; exit 1
+fi
 
 cd "$here"
 sed -i '' "s/^    MARKETING_VERSION: '.*'/    MARKETING_VERSION: '$version'/; s/^    CURRENT_PROJECT_VERSION: '.*'/    CURRENT_PROJECT_VERSION: '$build'/" project.yml

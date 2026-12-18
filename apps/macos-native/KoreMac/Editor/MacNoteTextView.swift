@@ -18,6 +18,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 fragment.embed = post
                 return fragment
             }
+            if string.attribute(.macRule, at: 0, effectiveRange: nil) != nil {
+                let rule = MacRuleFragment(textElement: textElement, range: textElement.elementRange)
+                rule.host = host
+                return rule
+            }
             var folded = false
             string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { folded = true; stop.pointee = true }
@@ -458,9 +463,9 @@ final class MacNoteTextView: NSTextView {
         guard let accessory = titleAccessory, let storage = textStorage,
               let manager = textLayoutManager, let content = manager.textContentManager else { return }
         let text = storage.string as NSString
-        let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
-        let line = text.paragraphRange(for: NSRange(location: min(start, text.length), length: 0))
-        let heading = zoomBar == nil && start < text.length && text.substring(with: line).hasPrefix("# ")
+        let title = MacMarkdownStyler.titleLine(text)
+        let line = title ?? NSRange(location: 0, length: 0)
+        let heading = zoomBar == nil && title != nil
         let height = heading ? accessory.fittingSize.height : 0
         accessory.isHidden = height < 1
         let gap = height < 1 ? 0 : height + MacTokens.space4
@@ -1234,6 +1239,35 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
 
 
 /// A folded heading: the heading, then a "…" pill saying its section is shut.
+/// A `---` line as Tauri's divider: one hairline in the border ink across
+/// the text column, the dashes themselves out of sight.
+final class MacRuleFragment: NSTextLayoutFragment {
+    weak var host: NSView?
+
+    private var columnWidth: CGFloat {
+        (host as? NSTextView)?.textContainer?.size.width ?? layoutFragmentFrame.width
+    }
+
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        var ink = NSColor.gray.cgColor
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            ink = MacTokens.borderNS.cgColor
+        }
+        let padding = (host as? NSTextView)?.textContainer?.lineFragmentPadding ?? 0
+        let mid = (textLineFragments.first?.typographicBounds.midY ?? layoutFragmentFrame.height / 2)
+        let scale = host?.window?.backingScaleFactor ?? 2
+        let y = ((point.y + mid) * scale).rounded() / scale
+        context.saveGState()
+        context.setFillColor(ink)
+        context.fill(CGRect(x: point.x - layoutFragmentFrame.minX + padding, y: y, width: columnWidth - padding * 2, height: 1))
+        context.restoreGState()
+    }
+}
+
 final class MacFoldedFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))

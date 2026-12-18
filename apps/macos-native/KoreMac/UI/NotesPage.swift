@@ -4,8 +4,7 @@ import SwiftUI
 
 /// All notes, a folder, a type or a tag: Tauri's notes table
 /// (all-notes/all-notes-table.tsx). A toolbar, then Subject, Snippet, Types
-/// and Updated as columns under a hairline, newest first; a click picks a
-/// row for the rail's preview, a click on its subject or a double click
+/// and Updated as columns under a hairline, newest first; a click on a row
 /// opens it. Cards are the other layout.
 struct NotesPage: View {
     enum Scope: Hashable {
@@ -81,11 +80,11 @@ struct NotesPage: View {
     var body: some View {
         VStack(spacing: 0) {
             AdaptiveToolbar(title: title) { toolbar }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
-                .clipped()
             if notes.isEmpty && subfolderList.isEmpty && folderFiles.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()
@@ -249,9 +248,8 @@ struct NotesTable: View {
                 .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.vertical, MacTokens.space2)
-            NotesRowTable(entries: entries, grid: grid, selected: session.previewPath, bottomInset: MacTokens.space6,
+            NotesRowTable(entries: entries, grid: grid, bottomInset: MacTokens.space6,
                           open: { [session] in session.openPath($0) },
-                          preview: { [session] path in session.previewPath = session.previewPath == path ? nil : path },
                           openFolder: { [session] in session.go(.folder($0)) },
                           menu: { [session, store, openWindow] note in
                               NSMenu(NoteMenu.actions(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))

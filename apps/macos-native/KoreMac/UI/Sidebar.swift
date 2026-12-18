@@ -439,14 +439,22 @@ struct SearchPill: View {
     }
 }
 
-/// The vault at the sidebar's foot: its colour square and name (a click
-/// switches vault), the update button while a new version is on its way,
-/// and Settings.
+/// The vault at the sidebar's foot: the update card while a new version
+/// waits or was just installed, then the vault's colour square and name (a
+/// click switches vault) and Settings.
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     var body: some View {
+        VStack(spacing: MacTokens.space2) {
+            UpdateCard()
+            row
+        }
+        .animation(MacTokens.snappy, value: Updates.shared.phase)
+    }
+
+    private var row: some View {
         HStack(spacing: MacTokens.space2) {
             Button { session.chooseVault() } label: {
                 HStack(spacing: MacTokens.space2) {
@@ -467,7 +475,6 @@ private struct VaultFooter: View {
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .help("Open another vault")
-            UpdateButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
     }

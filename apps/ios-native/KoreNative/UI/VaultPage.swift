@@ -53,7 +53,14 @@ struct VaultSearchGroup: View {
             KoreToggleRow(title: "Semantic search", isOn: $semantic)
                 .onChange(of: semantic) { _, on in
                     SemanticPrefs.enabled = on
-                    if on { Task { await SemanticIndex.shared.update(store.notes, root: store.vault.root); await refreshStatus() } }
+                    if on {
+                        let notes = store.notes, root = store.vault.root
+                        Task {
+                            let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
+                            await SemanticIndex.shared.update(indexed, root: root)
+                            await refreshStatus()
+                        }
+                    }
                     else { semanticStatus = nil }
                 }
                 .accessibilityIdentifier("semantic-search")
@@ -66,7 +73,8 @@ struct VaultSearchGroup: View {
                 Task {
                     await store.load()
                     let notes = store.notes, root = store.vault.root
-                    await SemanticIndex.shared.update(notes, root: root)
+                    let indexed = await Task.detached { SemanticExclusions.indexed(notes, root: root) }.value
+                    await SemanticIndex.shared.update(indexed, root: root)
                     reloading = false
                 }
             }

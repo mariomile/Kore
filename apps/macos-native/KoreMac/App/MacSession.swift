@@ -10,6 +10,8 @@ enum MacRoute: Hashable {
     case allNotes
     case tasks
     case graph
+    /// One note's neighbourhood on the map (••• > Local graph).
+    case localGraph(String)
     case chat
     case note(String)
     case folder(String)
@@ -41,6 +43,7 @@ enum MacRoute: Hashable {
         case .allNotes: "open.allNotes"
         case .tasks: "open.tasks"
         case .graph: "open.graph"
+        case .localGraph: "open.localGraph"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -67,15 +70,6 @@ enum MacRoute: Hashable {
         default: false
         }
     }
-
-    /// Pages with nothing for the right rail to describe until something is
-    /// picked: the rail steps aside there by itself (design system 9).
-    var railIsEmpty: Bool {
-        switch self {
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .launcher: true
-        default: false
-        }
-    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -97,26 +91,12 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
-    var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
-    }
-    /// A page whose empty rail the user opened anyway with the toggle.
-    private var railOpenedOn: MacRoute?
-    /// The rail on screen: the user's choice, minus pages with nothing in it.
-    var railShown: Bool { showsInspector && (!route.railIsEmpty || railOpenedOn == route) }
-    /// ⇧⌘\ and the corner button: open or close the rail as it looks now.
-    /// On an empty page it opens for that page only and leaves the choice
-    /// everywhere else as it was.
-    func toggleRail() {
-        guard route.railIsEmpty else { showsInspector.toggle(); return }
-        if railShown { railOpenedOn = nil } else { railOpenedOn = route; showsInspector = true }
-    }
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
-    /// This launch is a new version's first: What's new marks it "Just installed".
+    /// This launch is a new version's first: the sidebar shows its update card.
     var justUpdated = false
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
@@ -146,31 +126,31 @@ final class MacSession {
     var showsMonth = false {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
-    /// The row picked on a notes table, read in the rail's preview.
-    var previewPath: String?
-    /// The page whose rail is a conversation about it (AskSubject.key).
-    var askingOn: String?
-    /// The open page's text as typed, for the inspector (outline, words).
+    /// The open page's text as typed (outline, words, the ••• menu).
     var liveText = ""
     var livePath = ""
-    /// The open note's editor, so the rail's property edits go through it.
+    /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
     /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
     @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
-    /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
-    var versionPreview: VersionPreview?
+    /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).
+    var historyPath: String?
+    /// The Git commit the history opens on (a sitting picked on Activity), taken once.
+    var historyCommit: String?
+    /// ••• > Add a property on this note: its properties open the form.
+    var addingPropertyOn: String?
+    /// Notes publishing or unpublishing a private link now: one at a time
+    /// per note, however often its menu closes and opens meanwhile.
+    var sharingNotes: Set<String> = []
     /// Incoming backlinks and On this day start folded each session; opened
     /// once, they stay open across notes and days until Kore quits (Tauri #1007).
     var backlinksOpen = false
     var onThisDayOpen = false
 
-    /// The sidebar's and the rail's widths, dragged at their edges (Tauri's
-    /// sidebar-resize-handle: 200 to 800, the rail from 240; double-click resets).
+    /// The sidebar's width, dragged at its edge (Tauri's sidebar-resize-handle:
+    /// 200 to 800; double-click resets).
     var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
         didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
-    }
-    var railWidth = UserDefaults.standard.object(forKey: "kore.mac.railWidth") as? CGFloat ?? MacTokens.railWidth {
-        didSet { UserDefaults.standard.set(railWidth, forKey: "kore.mac.railWidth") }
     }
 
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
@@ -198,9 +178,9 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
-        // A new version's first launch opens What's new on it, once.
+        // A new version's first launch shows its card at the sidebar's foot
+        // (UpdateCard) until What's new is opened on it.
         justUpdated = WhatsNew.announce() != nil
-        showsWhatsNew = justUpdated
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
@@ -350,10 +330,33 @@ final class MacSession {
     func goBack() { tabs[active].goBack() }
     func goForward() { tabs[active].goForward() }
 
+    /// ••• > Version history (⌥⌘H): the note's versions over its page, in
+    /// the pane showing it; again closes them.
+    func toggleHistory() {
+        historyPath = historyPath == nil ? notePath(of: route) : nil
+    }
+
+    /// The note a page is: the note itself, or the day's note (written or not).
+    func notePath(of route: MacRoute) -> String? {
+        switch route {
+        case .note(let path): path
+        case .today: store?.daily.path(for: Date())
+        case .day(let day): store?.daily.path(for: day)
+        default: nil
+        }
+    }
+
+    /// A note's versions, opened on one Git commit.
+    func showHistory(of path: String, at commit: String?) {
+        go(.note(path))
+        historyCommit = commit
+        historyPath = path
+    }
+
     // MARK: Panes
 
-    /// A pane takes the focus (a click or a key in it): the sidebar, the
-    /// rail, back and forward and ⌘W follow it.
+    /// A pane takes the focus (a click or a key in it): the sidebar, back
+    /// and forward and ⌘W follow it.
     func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
 
     /// `next` in one pane of the tab in front, which takes the focus.
@@ -405,6 +408,35 @@ final class MacSession {
 
     func movePane(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
         tabs[active].move(pane, to: target, side: side)
+    }
+
+    /// A tab dragged from the strip or the sidebar onto the tab in front
+    /// (Tauri's dropPage): its middle shows the page in that pane; an edge
+    /// opens it beside, and the tab joins the split. `target` is a pane, or
+    /// the split's root for its whole edge. A split never goes inside a pane.
+    func drop(tab: MacTab.ID, on target: UUID, zone: PaneZone) {
+        guard let from = tabs.firstIndex(where: { $0.id == tab }), !tabs[from].isSplit else { return }
+        let page = tabs[from].panes[0]
+        let front = tabs[active]
+        switch zone {
+        case .middle:
+            guard from != active, front.pane(target) != nil else { return }
+            go(page.route, in: target)
+        case .side(let side):
+            if from == active {
+                // The page on screen gets an empty pane beside it.
+                split(side, from: target)
+            } else if let holder = front.pane(showing: page.route) {
+                // One page shows in one place: its pane takes the focus instead.
+                focusPane(holder)
+            } else {
+                ActionSignpost.begin("paneSplit")
+                tabs[active].adopt(page, at: target, side: side)
+                let shown = tabs[active].id
+                tabs.remove(at: from)
+                active = tabs.firstIndex { $0.id == shown } ?? 0
+            }
+        }
     }
 
     /// A pane leaves its split for a tab of its own, right after the split.
@@ -475,6 +507,8 @@ final class MacSession {
         case .allNotes: "All notes"
         case .tasks: "Tasks"
         case .graph: "Graph"
+        case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -713,11 +747,17 @@ struct MacTab: Identifiable, Equatable {
     @discardableResult
     mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
         let pane = MacPane(route: route)
+        adopt(pane, at: target, side: side)
+        return pane.id
+    }
+
+    /// `pane`, with its history, joins on `side` of `target` (a pane or the
+    /// tree's root) and takes the focus.
+    mutating func adopt(_ pane: MacPane, at target: UUID, side: PaneTree.Side) {
         panes.append(pane)
         tree = tree.splitting(target, side: side, with: pane.id)
         zoomed = nil
         focus = pane.id
-        return pane.id
     }
 
     /// Takes a pane out; the focus goes to the pane beside it. False for the

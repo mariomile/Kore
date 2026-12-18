@@ -7,11 +7,48 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.27 (2026-12-18)
+
+### New
+- Typing shortcuts as in Kore on the Mac: an arrow typed as -> becomes a real arrow, two hyphens a long dash, (c) a copyright sign, on the space after them and never inside code.
+- [] or [x] and a space start a task; + and a space a circle task.
+- Backspace right after a replacement puts back what you typed, and one undo takes it away.
+- A third Return at the end of a code block leaves the block, as on the Mac.
+- Type / and pick Math to write a formula and see it drawn, or Attach file to add any file to the note.
+- With a keyboard: ⌘⇧K starts a link to a note, ⌘⇧Return makes a circle task.
+
+### Fixed
+- The caret at the start of a bullet or a task stands before the first letter. It used to cut through it.
+- The first tap in a note after opening the app keeps the caret where you tapped. It could jump to the end of the note, and on a list item what you typed could land before the bullet.
+- A jump to a heading in a very long note lands on it. It could stop a third of a screen away.
+- An X post shared to Today is saved as its whole card, as in Kore's main app: who wrote it, all its words and its photos, under Links. It is also saved when X sends the link with words around it.
+- An X card shows the post as Kore's main app does: the date, the post it replies to or quotes, all its words with their line breaks, and up to four photos.
+- Several lines pasted into a list item stay in that item.
+- The bar over the keyboard matches Kore's main iPhone app: flat, the tools side by side from the left.
+- Property names, values and the share sheet now follow your Text Size setting, and so does the Search button on Notes.
+- The thinking dots and the thinking line in chat hold still when Reduce Motion is on.
+- The type pills on a note open faster, and so does the Tasks page.
+- With VoiceOver, a note in a list now offers Pin, Move and Delete.
+- Folders kept out of search by meaning in Kore on the Mac stay out on this iPhone too.
+
 ## 0.3.26 (2026-12-17)
 
 ### New
 - Share into any folder: pick it in the share sheet, browse its subfolders or search by name. A video keeps its transcript, an article its text and an X post its words and photos.
 - A new note can go in any folder too, from the same pages.
+- Space used on the Sync page, as in Kore on the Mac: notes, history and trash apart, PDFs and images against their own limit, your Cloudflare plan, sizes in MB or GB.
+
+### Faster
+- Your notes are on screen as soon as the app opens, from the list kept last time, while it checks for changes behind them.
+- "Preparing notes" only shows the very first time a vault is read, never after an update.
+- Kore Cloud starts syncing the moment the app opens or comes back, without the spinner for an ordinary check. The spinner shows only when a sync takes longer than a second.
+
+### Fixed
+- The share sheet closes with a round button, like the pages it opens.
+- Sharing a page only reads web addresses, stops at 8 MB and gives up on a server that hangs.
+- Two notes shared at the same moment never write over each other.
+- Tags and types open from any screen straight onto their list.
+- A tap in a long note keeps the caret where you tapped, even when the keyboard is slow to come up. It could jump to the end of the note.
 
 ## 0.3.25 (2026-12-17)
 

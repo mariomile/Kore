@@ -686,7 +686,7 @@ private struct CollectionTable: View {
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write, selected: session.previewPath == row.note.path)
+        CollectionRow(row: row, properties: properties, write: write)
             .frame(height: Self.rowHeight)
     }
 }
@@ -695,7 +695,6 @@ private struct CollectionRow: View {
     let row: TypeRow
     let properties: [SchemaProperty]
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
-    let selected: Bool
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -709,8 +708,6 @@ private struct CollectionRow: View {
                 .padding(.trailing, 10)
                 .frame(width: CollectionTable.titleWidth, alignment: .leading)
                 .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { session.open(.note(row.note.path)) }
             ForEach(properties, id: \.key) { property in
                 cell(property)
                     .padding(.horizontal, 10)
@@ -720,10 +717,10 @@ private struct CollectionRow: View {
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .fill(hovering ? MacTokens.surfaceHover : .clear)
             .padding(.leading, NotesTable.inset - MacTokens.space2))
         .contentShape(Rectangle())
-        .onTapGesture { session.previewPath = selected ? nil : row.note.path }
+        .onTapGesture { session.open(.note(row.note.path)) }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
@@ -913,8 +910,7 @@ private struct CollectionCard: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
         .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { session.go(.note(row.note.path)) }
-        .onTapGesture { session.previewPath = row.note.path }
+        .onTapGesture { session.open(.note(row.note.path)) }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }

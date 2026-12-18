@@ -21,6 +21,10 @@ extension MacSession {
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
         if args.contains("-KorePaneCheck"), let window {
             await MotionDemo.runIfAsked(self, window: window)
+            if let note {
+                await checkPaneCorners(note: note, window: window, dir: dir, mode: "check")
+                await propertyClickCheck(window: window, dir: dir)
+            }
             await paneCheck(window, dir: dir)
             exit(0)
         }
@@ -94,6 +98,15 @@ extension MacSession {
                     area.carry(carried, to: box.convert(NSPoint(x: box.bounds.midX, y: box.bounds.height * 0.15), to: nil))
                     try? await Task.sleep(for: .milliseconds(500))
                     Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-move.png"))
+                    area.drop(carried)
+                    // A tab held over the right edge of Tasks: "Open on the right".
+                    area.hover(at: area.convert(box.convert(NSPoint(x: box.bounds.width * 0.9, y: box.bounds.midY), to: nil), from: nil))
+                    try? await Task.sleep(for: .milliseconds(500))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-drop.png"))
+                    area.hover(at: NSPoint(x: -1, y: -1))
+                    // Only the pane area takes a dragged tab: nothing inside a page claims it.
+                    let claimants = Self.descendants(of: area).filter { $0 !== area && $0.registeredDraggedTypes.contains(PaneArea.tabType) }
+                    print("[kore-mac] tab drop owners inside panes: \(claimants.count)")
                     area.carry(carried, to: .zero)
                     area.drop(carried)
                 }
@@ -103,31 +116,35 @@ extension MacSession {
                 print("[kore-mac] split panes \(tabs[active].panes.count) sidebar \(tabsInSidebar)")
                 closeActiveTab(); closeActiveTab(); closeActiveTab()
                 try? await Task.sleep(for: .milliseconds(400))
+                if let window { await checkPaneCorners(note: note, window: window, dir: dir, mode: mode) }
             }
             if let note, let store, let subject = AskSubject.note(note, store: store) {
-                // "Ask about this note" in the rail, one question answered.
-                go(.note(note))
-                subject.start(chat)
-                askingOn = subject.key
+                // "Ask about this note" from the page's ••• menu: Chat in a split on the right.
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                subject.ask(in: self, beside: nil)
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
-                askingOn = nil
                 chat.newChat()
+                closeActiveTab()
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                // The local graph beside the note, as the ••• menu opens it.
+                openToTheRight(.localGraph(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
+                closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
-                // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
+                // Version history (Kore Cloud and git) over the note; then Recently deleted.
                 go(.note(note))
                 try? await Task.sleep(for: .milliseconds(1200))
-                let current = (try? store.vault.read(note)) ?? ""
-                let entries = NoteVersions.timeline(history: VersionsDemo.history(path: note, current: current), current: current,
-                                                    devices: VersionsDemo.devices, me: VersionsDemo.me)
-                if entries.count > 2 {
-                    versionPreview = VersionPreview(path: note, entry: entries[2], previous: entries[3].source)
-                    try? await Task.sleep(for: .milliseconds(1500))
-                    if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
-                    versionPreview = nil
-                }
+                // Version history over the note, an older version picked.
+                showHistory(of: note, at: nil)
+                try? await Task.sleep(for: .milliseconds(1800))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
+                historyPath = nil
                 go(.trash)
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
@@ -161,10 +178,19 @@ extension MacSession {
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
+            // The update card as a new version's first launch shows it, then
+            // What's new opened from it (the card's job is then done).
+            UserDefaults.standard.removeObject(forKey: UpdateCard.dismissedKey)
+            justUpdated = true
+            try? await Task.sleep(for: .milliseconds(900))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-update-card.png")) }
             showsWhatsNew = true
             try? await Task.sleep(for: .milliseconds(1200))
-            if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
             showsWhatsNew = false
+            justUpdated = false
+            try? await Task.sleep(for: .milliseconds(300))
+            print("[kore-mac] update card after What's new: \(UserDefaults.standard.string(forKey: UpdateCard.dismissedKey) == WhatsNew.version ? "hidden" : "STILL SHOWN")")
             try? await Task.sleep(for: .milliseconds(600))
             QuickEntry.shared.show()
             try? await Task.sleep(for: .milliseconds(1000))
@@ -409,26 +435,25 @@ extension MacSession {
         NSApp.terminate(nil)
     }
 
-    /// Reproduce the two panel transitions and the narrow split on a test vault.
+    /// Reproduce the sidebar, version history and the narrow split on a test vault.
     private func paneCheck(_ window: NSWindow, dir: URL) async {
         func shot(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(650))
             Self.capture(window, to: dir.appendingPathComponent(name + ".png"))
         }
-        showsInspector = false
         showsSidebar = false
         sidebarTabs = true
         go(.today)
         await shot("daily")
         showsSidebar = true
         await shot("sidebar")
-        showsInspector = true
-        await shot("context")
+        toggleHistory()
+        await shot("history")
+        toggleHistory()
         showsSidebar = false
         try? await Task.sleep(for: .milliseconds(60))
         showsSidebar = true
         sidebarTabs = false
-        showsInspector = false
         await shot("reversed")
         go(.allNotes)
         split(.right, route: .graph)
@@ -453,7 +478,7 @@ extension MacSession {
     private func propertyClickCheck(window: NSWindow, dir: URL) async {
         guard let store else { return }
         let path = "Inbox/Property click.md"
-        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n# Property click\n\nThe body.\n"
+        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n\n# Property click\n\nThe body.\n"
         try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
         try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
         store.noteChangedOnDisk(path)
@@ -564,6 +589,64 @@ extension MacSession {
         if let text = view as? MacNoteTextView { return text }
         for sub in view.subviews { if let found = textView(in: sub) { return found } }
         return nil
+    }
+
+    /// Every view under `view`, `view` included.
+    static func descendants(of view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants(of: $0) }
+    }
+
+    /// The controls of an accessibility tree: label (or role) and screen frame.
+    static func controls(in element: Any, depth: Int = 0) -> [(label: String, frame: NSRect)] {
+        guard depth < 40, let node = element as? NSAccessibilityProtocol else { return [] }
+        var out: [(label: String, frame: NSRect)] = []
+        let roles: Set<NSAccessibility.Role> = [.button, .popUpButton, .menuButton, .textField, .checkBox, .radioButton, .comboBox]
+        if let role = node.accessibilityRole(), roles.contains(role), !node.accessibilityFrame().isEmpty {
+            out.append((node.accessibilityLabel() ?? role.rawValue, node.accessibilityFrame()))
+        }
+        for child in node.accessibilityChildren() ?? [] { out += controls(in: child, depth: depth + 1) }
+        return out
+    }
+
+    /// The pane corner's buttons, by the names `PaneCorner` gives them.
+    static let cornerLabels: Set<String> = ["Move this pane", "Split", "More", "Close pane"]
+
+    /// Each page kind in the right pane of a split, with the tabs in the
+    /// sidebar (the page's ••• in the corner row too): any
+    /// page control under a corner button, and how far the two panes' corner
+    /// rows sit from each other and from each page's own top row.
+    func checkPaneCorners(note: String, window: NSWindow, dir: URL, mode: String) async {
+        let tabs = sidebarTabs
+        sidebarTabs = true
+        defer { sidebarTabs = tabs }
+        for route in [MacRoute.allNotes, .chat, .tasks, .graph, .memory, .today, .note(note)] {
+            newTab(.note(note))
+            split(.right, route: route)
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard let area = Self.find(PaneArea.self, in: window.contentView) else { continue }
+            let boxes = area.subviews.compactMap { $0 as? PaneBox }.sorted { $0.frame.minX < $1.frame.minX }
+            let rows = boxes.map { Self.controls(in: $0) }
+            let corners = rows.map { $0.filter { Self.cornerLabels.contains($0.label) } }
+            let mids = corners.compactMap { $0.first?.frame.midY }
+            let drift = (mids.max() ?? 0) - (mids.min() ?? 0)
+            var hits: [String] = []
+            for (row, corner) in zip(rows, corners) {
+                let zone = corner.map(\.frame).reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -2, dy: -2)
+                hits += row.filter { !Self.cornerLabels.contains($0.label) && $0.frame.intersects(zone) }.map(\.label)
+                // Each corner's buttons never cover one another.
+                for (i, one) in corner.enumerated() {
+                    for other in corner.dropFirst(i + 1) where one.frame.insetBy(dx: 1, dy: 1).intersects(other.frame) {
+                        hits.append("\(one.label)×\(other.label)")
+                    }
+                }
+            }
+            let names = corners.map { $0.map(\.label).joined(separator: ",") }.joined(separator: " | ")
+            print("[kore-mac] corner \(route.signpost): overlaps [\(hits.joined(separator: ", "))] drift \(Int(drift)) buttons \(names)")
+            if route == .allNotes || route == .chat {
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-corner-\(route.signpost).png"))
+            }
+            closeActiveTab(); closeActiveTab()
+        }
     }
 
     /// A rectangle of the screen (AppKit coordinates), child windows included.

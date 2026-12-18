@@ -64,7 +64,7 @@ struct ChatScreen: View {
                         .accessibilityHidden(true)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: addOpen)
+            .animation(.koreFade, value: addOpen)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .background(Color(token: Tokens.surfaceApp))
             .overlay(alignment: .bottom) {
@@ -76,17 +76,17 @@ struct ChatScreen: View {
             if showDrawer {
                 Color(token: Tokens.text).opacity(0.12)
                     .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.snappy) { showDrawer = false } }
+                    .onTapGesture { withAnimation(.koreSnappy) { showDrawer = false } }
                     .transition(.opacity)
-                ChatDrawer(chat: chat, close: { withAnimation(.snappy) { showDrawer = false } }, newChat: newChat,
+                ChatDrawer(chat: chat, close: { withAnimation(.koreSnappy) { showDrawer = false } }, newChat: newChat,
                            madeWithAI: { showMadeWithAI = true })
                     .transition(.move(edge: .leading))
             }
         }
         .gesture(DragGesture(minimumDistance: 24).onEnded { value in
             // An edge swipe opens the drawer, a swipe left closes it.
-            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.snappy) { showDrawer = true } }
-            if showDrawer, value.translation.width < -60 { withAnimation(.snappy) { showDrawer = false } }
+            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.koreSnappy) { showDrawer = true } }
+            if showDrawer, value.translation.width < -60 { withAnimation(.koreSnappy) { showDrawer = false } }
         })
         .sheet(isPresented: $showModels) { ModelPicker(chat: chat) }
         .sheet(isPresented: $showMadeWithAI) {
@@ -177,7 +177,7 @@ struct ChatScreen: View {
         HStack {
             roundButton("PanelLeft", label: "Chats") {
                 composing = false
-                withAnimation(.snappy) { showDrawer = true }
+                withAnimation(.koreSnappy) { showDrawer = true }
             }
             Spacer()
             if !chat.isEmpty {
@@ -194,7 +194,7 @@ struct ChatScreen: View {
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.vertical, Tokens.space2)
-        .animation(.snappy, value: chat.isEmpty)
+        .animation(.koreSnappy, value: chat.isEmpty)
     }
 
     /// The title opens the chat's menu, as Kore's (chat-conversation-menu.tsx):
@@ -313,7 +313,7 @@ struct ChatScreen: View {
                     }
                 }
                 if prompts.count > 3, !showAllPrompts {
-                    Button { withAnimation(.snappy) { showAllPrompts = true } } label: {
+                    Button { withAnimation(.koreSnappy) { showAllPrompts = true } } label: {
                         Text("Show \(prompts.count - 3) more")
                             .font(.kore(.control, .medium))
                             .foregroundStyle(Color(token: Tokens.textSecondary))
@@ -383,7 +383,7 @@ struct ChatScreen: View {
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .onChange(of: chat.current.messages.count) { _, _ in
-                withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                withAnimation(.koreSnappy) { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
     }
@@ -513,9 +513,9 @@ struct ChatScreen: View {
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
         .animation(.easeInOut(duration: 0.45), value: thinking)
-        .animation(.snappy, value: chat.attached)
-        .animation(.snappy, value: chat.attachedImages)
-        .animation(.snappy, value: chat.attachedFiles)
+        .animation(.koreSnappy, value: chat.attached)
+        .animation(.koreSnappy, value: chat.attachedImages)
+        .animation(.koreSnappy, value: chat.attachedFiles)
     }
 
     /// Waiting for the first words of a reply.
@@ -535,7 +535,7 @@ struct ChatScreen: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
-        .animation(.spring(duration: 0.35, bounce: 0.3), value: addOpen)
+        .animation(.koreBouncy, value: addOpen)
         .accessibilityLabel(addOpen ? "Close add menu" : "Add")
     }
 
@@ -558,13 +558,13 @@ struct ChatScreen: View {
         addMounted = true
         let total = AddMenu.count(addActions)
         if reduceMotion {
-            withAnimation(.easeInOut(duration: 0.2)) { addOut = total }
+            withAnimation(.koreFade) { addOut = total }
             return
         }
         Task { @MainActor in
             for step in 1...total {
                 guard addOpen else { return }
-                withAnimation(.spring(duration: 0.42, bounce: 0.26)) { addOut = step }
+                withAnimation(.koreBouncy) { addOut = step }
                 try? await Task.sleep(for: .milliseconds(32))
             }
         }
@@ -573,7 +573,7 @@ struct ChatScreen: View {
     /// Folds the menu back into the composer and runs `action` as it goes.
     private func closeAdd(then action: (() -> Void)? = nil) {
         addOpen = false
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.3)) {
+        withAnimation(.koreSnappy.reduced(reduceMotion)) {
             addOut = 0
         } completion: {
             if !addOpen { addMounted = false }
@@ -654,8 +654,8 @@ struct ChatScreen: View {
         }
         .buttonStyle(PressScaleStyle())
         .opacity(chat.streaming || canSend ? 1 : 0.3)
-        .animation(.snappy, value: canSend)
-        .animation(.spring(duration: 0.3, bounce: 0.3), value: chat.streaming)
+        .animation(.koreSnappy, value: canSend)
+        .animation(.koreBouncy, value: chat.streaming)
         .disabled(!chat.streaming && !canSend)
         .accessibilityLabel(steering ? "Steer" : chat.streaming ? "Stop" : "Send")
     }
@@ -671,7 +671,7 @@ struct ChatScreen: View {
     private func newChat() {
         dictation.stop()
         draft = ""
-        withAnimation(.snappy) {
+        withAnimation(.koreSnappy) {
             chat.newChat()
             showDrawer = false
         }
@@ -695,10 +695,10 @@ struct ChatScreen: View {
     }
 
     private func flash(_ text: String) {
-        withAnimation(.snappy) { toast = text }
+        withAnimation(.koreSnappy) { toast = text }
         Task {
             try? await Task.sleep(for: .seconds(2))
-            withAnimation(.snappy) { toast = nil }
+            withAnimation(.koreSnappy) { toast = nil }
         }
     }
 }
@@ -886,7 +886,7 @@ struct ActivityFold<Row: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
             Button {
-                withAnimation(.snappy) { toggled = !open }
+                withAnimation(.koreSnappy) { toggled = !open }
             } label: {
                 HStack(spacing: Tokens.space2) {
                     if working { ProgressView().controlSize(.mini) }
@@ -924,7 +924,7 @@ struct FailedToolRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
             Button {
-                withAnimation(.snappy) { open.toggle() }
+                withAnimation(.koreSnappy) { open.toggle() }
             } label: {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Refresh", size: 14)
@@ -958,6 +958,7 @@ struct FailedToolRow: View {
 /// Three dots that breathe while the first words are on their way.
 private struct ThinkingDots: View {
     @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<3) { i in
@@ -965,7 +966,7 @@ private struct ThinkingDots: View {
                     .fill(Color(token: Tokens.textMuted))
                     .frame(width: 7, height: 7)
                     .opacity(on ? 1 : 0.3)
-                    .animation(.easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
             }
         }
         .frame(minHeight: KoreLayout.glyphSlot)
@@ -1356,7 +1357,7 @@ private struct ModelPicker: View {
         .koreFittedDetent(showsEffort ? 620 : 560)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
-        .animation(.snappy, value: chat.model)
+        .animation(.koreSnappy, value: chat.model)
         .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
     }
 
@@ -1438,7 +1439,7 @@ private struct EffortSlider: View {
                 .multilineTextAlignment(.center)
         }
         .koreFeedback(.selection, trigger: effort)
-        .animation(.snappy, value: effort)
+        .animation(.koreSnappy, value: effort)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Effort")
         .accessibilityValue(effort.name)
@@ -1507,10 +1508,10 @@ private struct CopyReplyButton: View {
         Button {
             UIPasteboard.general.string = text
             Haptics.selection()
-            withAnimation(.snappy) { copied = true }
+            withAnimation(.koreSnappy) { copied = true }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
-                withAnimation(.snappy) { copied = false }
+                withAnimation(.koreSnappy) { copied = false }
             }
         } label: {
             KoreIcon(name: copied ? "Check" : "Copy", size: 16)

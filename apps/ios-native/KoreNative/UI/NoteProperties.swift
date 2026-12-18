@@ -23,7 +23,7 @@ struct PropertiesSheet: View {
                 ForEach(model.fields) { field in
                     if field.kind == .checkbox {
                         Toggle(isOn: Binding(get: { field.value == .bool(true) }, set: { model.set(field.key, .bool($0)) })) {
-                            Text(field.name).font(.inter(16, .medium))
+                            Text(field.name).font(.kore(.row, .medium))
                         }
                         .tint(Color(token: Tokens.accent))
                         .frame(minHeight: 44)
@@ -34,11 +34,11 @@ struct PropertiesSheet: View {
                         NavigationLink(value: field.key) {
                             HStack(spacing: Tokens.space3) {
                                 Text(field.name)
-                                    .font(.inter(16, .medium))
+                                    .font(.kore(.row, .medium))
                                     .foregroundStyle(Color(token: Tokens.text))
                                 Spacer(minLength: Tokens.space2)
                                 Text(field.isEmpty ? "Empty" : field.display)
-                                    .font(.inter(15))
+                                    .font(.kore(.control))
                                     .foregroundStyle(Color(token: field.isEmpty ? Tokens.textMuted : Tokens.textSecondary))
                                     .lineLimit(1)
                             }
@@ -52,7 +52,7 @@ struct PropertiesSheet: View {
                 Button { adding = true } label: {
                     HStack(spacing: Tokens.space2) {
                         KoreIcon(name: "Plus", size: 20)
-                        Text("Add a property").font(.inter(16, .medium))
+                        Text("Add a property").font(.kore(.row, .medium))
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(Color(token: Tokens.accent))
@@ -127,7 +127,7 @@ struct AddPropertySheet: View {
             List {
                 Section {
                     TextField("Name", text: $name)
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .focused($focused)
                         .submitLabel(.done)
                         .onSubmit(create)
@@ -139,7 +139,7 @@ struct AddPropertySheet: View {
                     ForEach(Self.kinds, id: \.0) { item in
                         Button { kind = item.0 } label: {
                             HStack {
-                                Text(item.1).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text(item.1).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                 Spacer(minLength: 0)
                                 if kind == item.0 { KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent)) }
                             }
@@ -243,7 +243,7 @@ private struct TextEditorPage: View {
     var body: some View {
         ScrollView {
             TextField(field.name, text: $text, axis: .vertical)
-                .font(.inter(17))
+                .font(.kore(.body))
                 .focused($focused)
                 .padding(Tokens.space4)
                 .frame(minHeight: 120, alignment: .topLeading)
@@ -277,7 +277,7 @@ private struct NumberEditorPage: View {
     var body: some View {
         ScrollView {
             TextField(field.name, text: $text)
-                .font(.inter(17))
+                .font(.kore(.body))
                 .keyboardType(.decimalPad)
                 .focused($focused)
                 .padding(Tokens.space4)
@@ -320,7 +320,7 @@ private struct DateEditorPage: View {
                     .tint(Color(token: Tokens.accent))
                 if !field.isEmpty {
                     Button(role: .destructive) { model.set(field.key, nil) } label: {
-                        Text("Clear").font(.inter(16, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Clear").font(.kore(.row, .medium)).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .tint(Color(token: Tokens.destructive))
                 }
@@ -379,7 +379,7 @@ private struct ChoiceEditorPage: View {
                 ForEach(options, id: \.self) { option in
                     Button { toggle(option, chosen: chosen) } label: {
                         HStack {
-                            Text(option).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                            Text(option).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                             Spacer(minLength: 0)
                             if chosen.contains(option) { KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent)) }
                         }
@@ -391,7 +391,7 @@ private struct ChoiceEditorPage: View {
                 }
                 // A choice the tag does not list can still be typed, as the value is free text in the file.
                 TextField(multiple ? "Add a value" : "Other value", text: $added)
-                    .font(.inter(16))
+                    .font(.kore(.row))
                     .submitLabel(.done)
                     .onSubmit(addTyped)
                     .frame(minHeight: 44)
@@ -401,7 +401,7 @@ private struct ChoiceEditorPage: View {
             if !chosen.isEmpty {
                 Section {
                     Button(role: .destructive) { clear() } label: {
-                        Text("Clear").font(.inter(16, .medium)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        Text("Clear").font(.kore(.row, .medium)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .listRowBackground(Color(token: Tokens.surface))
                         .listRowSeparator(.hidden)
@@ -461,7 +461,7 @@ private struct RelationEditorPage: View {
                     ForEach(linked, id: \.self) { link in
                         Button { unlink(link, linked: linked) } label: {
                             HStack {
-                                Text(NoteField.linkLabel(link)).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text(NoteField.linkLabel(link)).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                 Spacer(minLength: 0)
                                 KoreIcon(name: "Close", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
                             }
@@ -477,7 +477,7 @@ private struct RelationEditorPage: View {
                 ForEach(Array(notes)) { note in
                     Button { link(note, linked: linked) } label: {
                         Text(note.displayTitle)
-                            .font(.inter(16, .medium))
+                            .font(.kore(.row, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -569,7 +569,7 @@ struct NoteFieldList: View {
                     KoreIcon(name: field.icon, size: 14)
                     Text(field.name).lineLimit(1)
                 }
-                .font(.inter(14))
+                .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .frame(width: Self.labelWidth, height: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -592,7 +592,7 @@ struct NoteFieldList: View {
                 KoreIcon(name: icon, size: 16).rotationEffect(.degrees(turned ? -90 : 0))
                 Text(title)
             }
-            .font(.inter(14, .medium))
+            .font(.kore(.control, .medium))
             .foregroundStyle(Color(token: Tokens.textMuted))
             .padding(.horizontal, Tokens.space2)
             .frame(minHeight: 44)
@@ -622,7 +622,7 @@ struct PropertyValue: View {
             KoreIcon(name: on ? "CheckCircle" : "Circle", size: 20)
                 .foregroundStyle(Color(token: on ? Tokens.accent : Tokens.textMuted))
         } else if field.isEmpty {
-            Text("Empty").font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text("Empty").font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
         } else {
             switch field.kind {
             case .select, .multiselect:
@@ -631,7 +631,7 @@ struct PropertyValue: View {
                     ForEach(Array((field.value?.items ?? []).enumerated()), id: \.offset) { _, item in
                         let color = OptionColor.of(item, colors: field.colors)
                         Text(item)
-                            .font(.inter(13, .medium))
+                            .font(.kore(.secondary, .medium))
                             .lineLimit(1)
                             .foregroundStyle(Color(token: Tokens.optionInk(color)))
                             .padding(.horizontal, Tokens.space2)
@@ -640,12 +640,12 @@ struct PropertyValue: View {
                     }
                 }
             case .relation, .relations:
-                Text(field.display).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.accent))
+                Text(field.display).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.accent))
             case .date:
-                Text(Self.date(field.display)).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+                Text(Self.date(field.display)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
             default:
                 Text(field.display)
-                    .font(.inter(15))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(6)
                     .multilineTextAlignment(.leading)

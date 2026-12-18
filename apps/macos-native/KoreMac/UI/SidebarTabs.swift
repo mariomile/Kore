@@ -9,7 +9,7 @@ extension MacRoute {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
-        case .graph: "Graph"
+        case .graph, .localGraph: "Graph"
         case .chat: "Chat"
         case .folder: "Folder"
         case .type: "Layers"
@@ -107,15 +107,15 @@ private struct SidebarTabRow: View {
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
-        .draggable(tab.id.uuidString) {
+        .draggable(TabDrag(tab: tab.id)) {
             Text(session.title(of: tab.route))
                 .font(MacTokens.row)
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.sidebarRow)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
         }
-        .dropDestination(for: String.self) { ids, _ in
-            guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return false }
+        .dropDestination(for: TabDrag.self) { drags, _ in
+            guard let id = drags.first?.tab else { return false }
             withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
             return true
         } isTargeted: { targeted = $0 }

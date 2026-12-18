@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.25'
-    CURRENT_PROJECT_VERSION: '202612170227'
+    MARKETING_VERSION: '0.3.27'
+    CURRENT_PROJECT_VERSION: '202612181800'
 targets:
   KoreNative:
     type: application
@@ -128,6 +128,8 @@ targets:
             LinkContent.swift,
             ArticleText.swift,
             SourceNote.swift,
+            SharedItems.swift,
+            PostSnapshot.swift,
             ShareLook.swift,
             FolderTree.swift,
             NoteFieldModel.swift,
@@ -200,6 +202,7 @@ targets:
             LinkPreviews.swift,
             LinkContent.swift,
             ArticleText.swift,
+            PostSnapshot.swift,
             NoteFieldModel.swift,
             NoteChanged.swift,
             BaseFile.swift,
@@ -213,6 +216,7 @@ targets:
       - KoreNative/UI/Icons.swift
       # The folder pages, the same as New note's in the app, and their parts.
       - KoreNative/Design/KoreComponents.swift
+      - KoreNative/Design/KoreMotion.swift
       - KoreNative/UI/Haptics.swift
       - KoreNative/UI/PressScaleStyle.swift
       - KoreNative/UI/SearchPill.swift

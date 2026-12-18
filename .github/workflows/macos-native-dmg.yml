@@ -182,6 +182,14 @@ jobs:
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
           echo "$url"
           { echo "DMG_URL=$url"; echo "TAG=$tag"; echo "RELEASED=1"; } >> "$GITHUB_ENV"
+          # The release's picture, for the update card of apps that don't have
+          # this version yet (App/ReleaseStory.swift reads its URL).
+          hero="apps/macos-native/WhatsNew/$VERSION.jpg"
+          if [ -f "$hero" ]; then
+            hero_url=$(gh api -X POST -H "Content-Type: image/jpeg" --input "$hero" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=whats-new.jpg" --jq .browser_download_url)
+            echo "HERO_URL=$hero_url" >> "$GITHUB_ENV"
+          fi
       - name: Appcast
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -193,10 +201,11 @@ jobs:
           sig=$("$SPARKLE_BIN/sign_update" --ed-key-file "$RUNNER_TEMP/sparkle.key" "$DMG")
           build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
           when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
-          # The version's CHANGELOG.md section rides in the item: the app's
-          # update button reads its news from it before the version is
-          # installed (App/Updates.swift).
+          # The version's CHANGELOG.md section rides in the item, with its
+          # picture's URL: the update card and What's new read it before the
+          # version is installed (App/Updates.swift, App/ReleaseStory.swift).
           notes=$(awk -v v="## $VERSION " 'index($0, v) == 1 {on=1; print; next} /^## / {on=0} on' apps/macos-native/CHANGELOG.md | sed 's/]]>/]]]]><![CDATA[>/g')
+          if [ -n "${HERO_URL:-}" ]; then notes=$(printf '%s\n\n![](%s)' "$notes" "$HERO_URL"); fi
           cat > appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">

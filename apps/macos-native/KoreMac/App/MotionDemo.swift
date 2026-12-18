@@ -38,12 +38,25 @@ enum MotionDemo {
         let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
         await pause(1)
 
-        // The side columns glide with the page; a second toggle mid-flight
-        // reverses the glide. Then Settings fades in and out.
+        // The sidebar glides with the page; a second toggle mid-flight
+        // turns the spring around. Then Settings fades in and out.
         if let note { session.go(.note(note)); await pause(1) }
         for _ in 0..<2 { session.showsSidebar.toggle(); await pause(0.9) }
-        for _ in 0..<2 { session.toggleRail(); await pause(0.9) }
-        session.showsSidebar = false; await pause(0.06); session.showsSidebar = true; await pause(0.9)
+        // Version history over the note, and back.
+        for _ in 0..<2 { session.toggleHistory(); await pause(0.9) }
+        session.showsSidebar = false; await pause(0.15); session.showsSidebar = true; await pause(0.9)
+        // Many toggles at full speed: a card drawn out of place for a frame shows in one of them.
+        for _ in 0..<10 { session.showsSidebar.toggle(); await pause(0.5) }
+        // The same glides four times slower, for the recording's frame rate:
+        // with the tab strip, then with the tabs in the sidebar.
+        UserDefaults.standard.set(4, forKey: MacTokens.glidePaceKey)
+        for _ in 0..<2 { session.showsSidebar.toggle(); await pause(1.6) }
+        let tabsInSidebar = session.sidebarTabs
+        session.sidebarTabs = true; await pause(0.6)
+        for _ in 0..<2 { session.showsSidebar.toggle(); await pause(1.6) }
+        session.sidebarTabs = tabsInSidebar
+        UserDefaults.standard.removeObject(forKey: MacTokens.glidePaceKey)
+        await pause(0.4)
         session.showsSettings = true; await pause(1.2)
         session.showsSettings = false; await pause(0.8)
         session.go(.today)

@@ -196,10 +196,12 @@ final class NoteTextView: UITextView {
         }
         let hit = super.hitTest(point, with: event)
         // Asked without a touch (another gesture looking for its scroller).
-        guard event != nil else { return hit }
+        // Nor does a pointer passing over the note count as one.
+        guard let event, event.type == .touches else { return hit }
         // The text itself, not a button or a view laid over it.
         let onText = hit.map { found in found.isDescendant(of: self) && !overText.contains { found.isDescendant(of: $0) } } ?? false
         caretHeld = 0
+        landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
     }
@@ -562,6 +564,7 @@ final class NoteTextView: UITextView {
         super.layoutSubviews()
         styledAway = false
         heightsChanged()
+        holdLanding()
         placePlaceholder()
         let width = bounds.width
         let key = ChromeKey(size: bounds.size, revision: chromeRevision)
@@ -777,6 +780,13 @@ final class NoteTextView: UITextView {
             rect.origin.y = rect.maxY - height
             rect.size.height = height
         }
+        // TextKit stands a caret halfway through the kern of the character
+        // before it. A collapsed marker's kern is minus its width, which put
+        // the caret on the first letter: it belongs where that letter starts.
+        if offset > 0, offset <= textStorage.length,
+           let kern = textStorage.attribute(.kern, at: offset - 1, effectiveRange: nil) as? CGFloat, kern < -1 {
+            rect.origin.x += kern / 2
+        }
         return rect
     }
 
@@ -796,6 +806,13 @@ final class NoteTextView: UITextView {
     /// Until when the caret stays where the tap that opened the note for
     /// editing put it.
     private var caretHeld: CFTimeInterval = 0
+    /// Until when UIKit may move it nowhere at all; then, only to the end.
+    private var caretFixed: CFTimeInterval = 0
+    /// UIKit's second placement comes as the keyboard finishes coming up: the
+    /// hold lasts until just after it, however slow (the first keyboard after
+    /// a launch takes 0.7 s and more), and at most 3 s where none comes up.
+    /// A new touch, a key or the app's own move ends it at once.
+    private var keyboardShown: NSObjectProtocol?
 
     /// The app's own moves always count.
     override var selectedRange: NSRange {
@@ -817,7 +834,9 @@ final class NoteTextView: UITextView {
     override var selectedTextRange: UITextRange? {
         get { super.selectedTextRange }
         set {
-            if newValue?.isEmpty == true, CACurrentMediaTime() < caretHeld { return }
+            let now = CACurrentMediaTime()
+            if let newValue, newValue.isEmpty, now < caretHeld,
+               now < caretFixed || compare(newValue.start, to: endOfDocument) == .orderedSame { return }
             super.selectedTextRange = newValue
         }
     }
@@ -828,12 +847,27 @@ final class NoteTextView: UITextView {
         // last left, then jumped under the finger. The selection goes there first.
         if !isFirstResponder, !UIAccessibility.isVoiceOverRunning, let place = tapPosition() {
             super.selectedTextRange = textRange(from: place, to: place)
-            caretHeld = CACurrentMediaTime() + 0.6
+            caretHeld = CACurrentMediaTime() + 3
+            caretFixed = CACurrentMediaTime() + 0.6
+            keyboardShown = keyboardShown ?? NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, CACurrentMediaTime() < self.caretHeld else { return }
+                    self.caretHeld = CACurrentMediaTime() + 0.3
+                }
+            }
         }
         // The page scrolls to the caret: that text has its style first.
         fill?.style(around: selectedRange)
         if inputAccessoryView == nil { inputAccessoryView = makeBar?() }
         let became = super.becomeFirstResponder()
+        // The tap's place went in before the note had the focus, when the
+        // editor does not yet step the caret over a hidden list marker.
+        if became, caretHeld > 0 {
+            let held = caretHeld
+            delegate?.textViewDidChangeSelection?(self)
+            caretHeld = held
+        }
         updateCaret()
         return became
     }
@@ -907,6 +941,27 @@ final class NoteTextView: UITextView {
             return false
         }
         return place
+    }
+
+    /// Where a jump far down the note landed, until the reader scrolls or
+    /// types. TextKit goes on guessing the height of what is above, and UIKit
+    /// moves the page along only about right: the line ended up to a third of
+    /// a screen away. `length` is the text's then: zero, as every stored
+    /// property here starts, is no landing.
+    private var landing: (place: Place, length: Int)?
+
+    private func holdLanding() {
+        guard !going, let (place, length) = landing else { return }
+        guard length > 0, length == textStorage.length, !isScrolling, !isDragging, let top = paragraphTop(place.offset) else { landing = nil; return }
+        let y = clamped(top - place.y - adjustedContentInset.top)
+        guard abs(y - contentOffset.y) > 1 else { return }
+        super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
+    }
+
+    /// The app's own scrolls and UIKit's to the caret end the hold.
+    override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
+        landing = nil
+        super.setContentOffset(contentOffset, animated: animated)
     }
 
     /// Scrolls so the paragraph at `place` sits where it did. Text far away
@@ -1031,6 +1086,9 @@ final class NoteTextView: UITextView {
         guard let start = position(from: beginningOfDocument, offset: location + marker) else { return }
         let top = caretRect(for: start).minY
         setContentOffset(CGPoint(x: contentOffset.x, y: clamped(top - adjustedContentInset.top - Tokens.space4)), animated: !there)
+        if there, let top = paragraphTop(location) {
+            landing = (Place(offset: location, y: top - contentOffset.y - adjustedContentInset.top), textStorage.length)
+        }
     }
 
     // MARK: Task ticks
@@ -1110,7 +1168,7 @@ final class NoteTextView: UITextView {
     /// What a hardware shortcut asks of the editor; the coordinator does it
     /// with the same code as the format bar.
     enum Command: Equatable {
-        case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, indent, outdent, moveUp, moveDown
+        case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, circleTask, wikiLink, indent, outdent, moveUp, moveDown
         /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
         /// line takes a tab, a table moves cell to cell, elsewhere nothing.
         case tab, shiftTab
@@ -1146,6 +1204,8 @@ final class NoteTextView: UITextView {
         ("8", [.command, .shift], "Bulleted List", .bullets),
         ("9", [.command, .shift], "Checklist", .checklist),
         ("\r", .command, "Mark as Done", .toggleDone),
+        ("\r", [.command, .shift], "Circle Task", .circleTask),
+        ("k", [.command, .shift], "Link to Note", .wikiLink),
         ("]", .command, "Indent", .indent),
         ("[", .command, "Outdent", .outdent),
         ("\t", [], "Indent", .tab),

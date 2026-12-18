@@ -2,36 +2,30 @@ import AppKit
 import SwiftUI
 
 /// The vault window, laid out as Tauri's workspace (workspace-content.tsx):
-/// the sidebar and the context rail sit on the sunken app ground, the page
-/// is a rounded card between them, and the tab strip runs above the page on
-/// the title bar's 44 pt line, the traffic lights centred on it.
+/// the sidebar sits on the sunken app ground, the page is a rounded card
+/// beside it, and the tab strip runs above the page on the title bar's 44 pt
+/// line, the traffic lights centred on it. There is no right sidebar (Mario
+/// 2026-12-18, "niente sidebar, solo split"): a page's details live in the
+/// page, its actions in its pane's ••• menu, and anything beside it in a split.
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
 
     var body: some View { Columns(session: session) }
 }
 
-/// The window's three columns. The layout below is always the one of the
-/// state asked for; `sideOpen` and `railOpen` follow it together and
-/// everything that moves is drawn from them (ColumnGlide.swift).
+/// The window's columns. The layout below is always the one of the state
+/// asked for; `sideOpen` follows it on a spring and everything that moves
+/// is drawn from it (ColumnGlide.swift).
 private struct Columns: View {
     let session: MacSession
-    @Environment(VaultStore.self) private var store
     @State private var sideOpen: CGFloat
-    @State private var railOpen: CGFloat
-    /// The rail stays built while it travels out.
-    @State private var railBuilt: Bool
 
     init(session: MacSession) {
         self.session = session
         _sideOpen = State(initialValue: session.showsSidebar ? 1 : 0)
-        _railOpen = State(initialValue: session.railShown ? 1 : 0)
-        _railBuilt = State(initialValue: session.railShown)
     }
 
     private var sideWidth: CGFloat { session.sideColumn }
-    private var railRoom: CGFloat { session.railRoom }
-    private var fullRailRoom: CGFloat { session.railWidth + MacTokens.space2 }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -42,58 +36,41 @@ private struct Columns: View {
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
                 .frame(minWidth: 360)
-            Color.clear.frame(width: railRoom)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
         .overlay(alignment: .leading) {
             ZStack(alignment: .leading) {
                 CollapsedRail()
-                    // Keep the compact and full navigation on one timeline.
-                    .modifier(GlideShift(progress: sideOpen, offset: { MacTokens.space2 * min(1, max(0, $0)) }, opacity: { 1 - $0 }))
+                    // In its place, never moving: it shows in the room the
+                    // sidebar's edge has left, the last quarter of the way.
+                    .modifier(GlideShift(progress: sideOpen, offset: { _ in 0 }, opacity: { 1 - $0 / 0.25 }))
                     .allowsHitTesting(!session.showsSidebar)
                     .accessibilityHidden(session.showsSidebar)
                 Sidebar()
                     .frame(width: session.sidebarWidth)
                     .overlay(alignment: .trailing) {
-                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
-                                     grows: 1, other: session.railShown ? session.railWidth : 0)
+                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth)
                             .offset(x: MacTokens.space1)
                     }
-                    .modifier(GlideShift(progress: sideOpen, offset: { ($0 - 1) * MacTokens.space10 }, opacity: { $0 }))
+                    // One piece, its whole width out of the window's edge.
+                    .modifier(GlideShift(progress: sideOpen, offset: { [width = session.sidebarWidth] in ($0 - 1) * width },
+                                         opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
             }
         }
-        // The rail is a card that travels in from the window's trailing edge.
-        .overlay(alignment: .trailing) {
-            if railBuilt {
-                railCard
-                    .allowsHitTesting(session.railShown)
-                    .accessibilityHidden(!session.railShown)
-                    .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in (1 - $0) * (fullRailRoom + MacTokens.space2) }, opacity: { $0 * 3 }))
-            }
-        }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
-            withAnimation(MacTokens.reduceMotion ? nil : MacTokens.fade) { sideOpen = shown ? 1 : 0 }
+            withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
-        .onChange(of: session.railShown) { _, shown in
-            if shown { railBuilt = true }
-            withAnimation(MacTokens.reduceMotion ? nil : MacTokens.fade) { railOpen = shown ? 1 : 0 } completion: {
-                // Off the edge: the rail stops being built until it is asked for again.
-                if !session.railShown { railBuilt = false }
-            }
-        }
-        // The title bar never changes height or moves its controls when tabs
-        // move to the sidebar. The editor keeps its vertical reading position.
+        // The same band owns the controls in both tab placements.
         .padding(.top, MacTokens.titleBar)
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
                 let tab = session.tabs[session.active]
-                if !tab.isSplit { PaneCorner(pane: tab.focus, split: false) }
-                RailToggle(shown: session.railShown)
+                if !tab.isSplit { PaneCorner(pane: tab.focus, route: session.route, split: false) }
             }
             .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
@@ -115,27 +92,11 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .navigationTitle(session.vaultName)
     }
-
-    private var railCard: some View {
-        ContextRail(route: session.route)
-            .frame(width: session.railWidth)
-            .background(MacTokens.surface)
-            .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .modifier(CardLift())
-            .overlay(alignment: .leading) {
-                ResizeHandle(width: Bindable(session).railWidth, range: 240...800, fallback: MacTokens.railWidth,
-                             grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
-                    .offset(x: -MacTokens.space1 - 4)
-            }
-            .padding(.bottom, MacTokens.space2)
-    }
 }
 
 extension MacSession {
     /// The room the sidebar column takes in the layout, open or collapsed.
     var sideColumn: CGFloat { showsSidebar ? sidebarWidth : CollapsedRail.width }
-    /// The room the rail takes from the page: its card and the gap before it.
-    var railRoom: CGFloat { railShown ? railWidth + MacTokens.space2 : 0 }
 }
 
 extension MacRoute {
@@ -147,17 +108,6 @@ extension MacRoute {
         case .chat: MacTokens.readingWidth + 2 * MacTokens.pageGutter
         default: nil
         }
-    }
-}
-
-/// The context panel's show/hide toggle (Tauri's PanelToggle side right):
-/// a plain round icon button, muted while the panel is hidden.
-private struct RailToggle: View {
-    let shown: Bool
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        StripButton(icon: "PanelLeft", mirrored: true, size: 14, muted: !shown, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
     }
 }
 
@@ -229,8 +179,7 @@ private struct TabPages: View {
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
-                  focus: tab.focus, isSplit: tab.isSplit,
-                  columns: PageCard.Columns(lead: session.sideColumn, trail: session.railRoom),
+                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
                   column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
@@ -281,10 +230,10 @@ private struct KeptPages: NSViewRepresentable {
     /// How they tile; nil for one page filling the card.
     let tree: PaneTree?
     let focus: MacPane.ID
-    /// Zoom hides other panes but keeps the split menu available.
+    /// A zoomed pane still needs its split menu even when it fills the window.
     let isSplit: Bool
-    /// The columns either side of the card, and the front page's reading column (`PageCard`).
-    let columns: PageCard.Columns
+    /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
+    let lead: CGFloat
     let column: CGFloat?
     let session: MacSession
     let store: VaultStore
@@ -316,12 +265,14 @@ private struct KeptPages: NSViewRepresentable {
         area.onEqualize = { [session] in session.equalizePanes() }
         area.onFocus = { [session] in session.focusPane($0) }
         area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
+        area.dropTree = { [session] in session.tabs[session.active].tree }
+        area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
         return area
     }
 
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
-        container.follow(columns)
+        container.follow(lead: lead)
         let hosts = context.coordinator
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -409,6 +360,7 @@ struct PageView: View {
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
         case .graph: GraphPage()
+        case .localGraph(let path): LocalGraphPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): FolderPage(folder: folder)
@@ -449,16 +401,12 @@ private struct FolderPage: View {
     }
 }
 
-/// The edge between a side panel and the page: drag to resize, double-click
+/// The edge between the sidebar and the page: drag to resize, double-click
 /// for the default width. The page always keeps 360 pt (EDITOR_MIN_WIDTH_PX).
-/// `grows` is +1 when dragging right widens the panel (the sidebar), -1 for
-/// the rail on the right.
 private struct ResizeHandle: View {
     @Binding var width: CGFloat
     let range: ClosedRange<CGFloat>
     let fallback: CGFloat
-    let grows: CGFloat
-    let other: CGFloat
     @State private var start: CGFloat?
     @State private var hovering = false
 
@@ -475,17 +423,17 @@ private struct ResizeHandle: View {
                     .onChanged { drag in
                         let base = start ?? width
                         start = base
-                        width = clamp(base + grows * drag.translation.width)
+                        width = clamp(base + drag.translation.width)
                     }
                     .onEnded { _ in start = nil }
             )
-            .onTapGesture(count: 2) { MacAppearance.knock(.alignment); width = clamp(fallback) }
+            .onTapGesture(count: 2) { MacAppearance.knock(.alignment); withAnimation(MacTokens.smooth) { width = fallback } }
             .accessibilityLabel("Resize")
     }
 
     private func clamp(_ value: CGFloat) -> CGFloat {
         let window = NSApp.keyWindow?.frame.width ?? 1280
-        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - other - 2 * MacTokens.space2))
+        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
         return min(cap, max(range.lowerBound, value.rounded()))
     }
 }

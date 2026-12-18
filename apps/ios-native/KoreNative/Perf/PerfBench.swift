@@ -307,14 +307,23 @@ private final class TypeDriver: NSObject {
         guard let view = PerfBench.mainScroller() as? UITextView else { print("[kore-native] bench_error no_editor"); return }
         self.view = view
         me = self
+        // Entering the note, in its two parts: the keyboard and its bar, then
+        // the jump to the caret.
+        MainThreadWatch.shared.reset()
+        let asked = CACurrentMediaTime()
         view.becomeFirstResponder()
+        let focused = CACurrentMediaTime()
         // Into the middle of the note, at the start of a line.
         let text = view.textStorage.string as NSString
         let middle = text.lineRange(for: NSRange(location: text.length / 2, length: 0)).location
         view.selectedRange = NSRange(location: middle, length: 0)
         view.scrollRangeToVisible(view.selectedRange)
+        let jumped = CACurrentMediaTime()
         // Two frames to settle the caret's scroll before the clock starts.
         PerfBench.afterNextFrame { PerfBench.afterNextFrame { [self] in
+            print(String(format: "[kore-native] type_focus %.2f", (focused - asked) * 1000))
+            print(String(format: "[kore-native] type_jump %.2f", (jumped - focused) * 1000))
+            print(String(format: "[kore-native] type_enter_stall %.2f", MainThreadWatch.shared.longest))
             MainThreadWatch.shared.reset()
             link = benchLink(self, #selector(tick))
         } }

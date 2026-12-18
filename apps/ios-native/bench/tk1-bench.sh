@@ -78,8 +78,12 @@ for round in $(seq 1 "$rounds"); do
     # the heaviest stacks, into the log.
     if [ "$round" = 1 ]; then
       pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
-      [ -n "$pid" ] && (sleep 0.5; sample "$pid" 3 -mayDie -file "$out/sample-$engine.txt" > /dev/null 2>&1;
-        echo "tk1-bench: $engine sample, heaviest frames:"; awk '/Sort by top of stack/{f=1;next} f&&NF{print "  " $0} f&&/^$/{exit}' "$out/sample-$engine.txt" | head -40) &
+      echo "tk1-bench: $engine sample pid ${pid:-none}"
+      [ -n "$pid" ] && (sleep 0.5; sample "$pid" 3 -mayDie -file "$out/sample-$engine.txt" > "$out/sample-$engine.err" 2>&1;
+        echo "tk1-bench: $engine sample, heaviest frames ($(wc -l < "$out/sample-$engine.txt" 2>/dev/null) lines):"
+        sed 's/^/  sample-err: /' "$out/sample-$engine.err" | head -5
+        awk '/Sort by top of stack/{f=1;next} f{print "  top: " $0}' "$out/sample-$engine.txt" | head -45
+        grep -E "NSLayoutManager|_NSGlyph|NSTypesetter|KoreLayout|MarkdownStyler|PageFill|PageHeights|NoteTextView|NSTextLayout|NSTextContainer" "$out/sample-$engine.txt" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-160 | sed 's/^/  tree: /') &
     fi
     wait_for "bench_done scroll" 30 "$b" || say "$engine scroll: no result"
     for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_dropped scroll_stall_max; do

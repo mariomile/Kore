@@ -55,9 +55,16 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         guard !hidden.isEmpty else { return 0 }
         let text = storage.mutableString
         var properties = Array(UnsafeBufferPointer(start: props, count: count))
+        // Character indexes only grow along the glyphs (one glyph per
+        // character here), so one pass over the sorted runs: a batch costs
+        // its glyphs plus its runs, not their product.
+        var run = 0
         for i in 0..<count {
             let at = charIndexes[i]
-            if hidden.contains(where: { NSLocationInRange(at, $0) }), !Self.endsLine(text.character(at: at)) {
+            if i > 0, at < charIndexes[i - 1] { run = 0 }
+            while run < hidden.count, NSMaxRange(hidden[run]) <= at { run += 1 }
+            guard run < hidden.count else { break }
+            if hidden[run].location <= at, !Self.endsLine(text.character(at: at)) {
                 properties[i] = .null
             }
         }

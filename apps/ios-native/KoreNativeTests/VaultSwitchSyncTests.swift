@@ -111,6 +111,119 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertEqual(Set(shared.markdownPaths().map(\.path)), Set(all.keys))
     }
 
+    // MARK: From Documents to the shared storage (VaultMove)
+
+    private var shared: URL { temp.appendingPathComponent("Group", isDirectory: true) }
+    private var documents: URL { temp.appendingPathComponent("Documents", isDirectory: true) }
+    private var backups: [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: documents.appendingPathComponent(VaultMove.backups).path)) ?? []).sorted()
+    }
+    private func opens(_ folder: String) -> Vault { Vault(root: VaultLibrary.deviceRoot(folder, base: shared, documents: documents)) }
+
+    /// After the move Kore Cloud has nothing to hear: no deletion, no write.
+    /// What changes later still goes both ways.
+    func testAMovedVaultGoesOnSyncingWhereItWas() async throws {
+        let cloud = SwitchCloud()
+        let all = Self.notes(60)
+        let old = try vault("Documents/Vaults/Kore", notes: all)
+        defer {
+            for root in [old.root, shared.appendingPathComponent("Vaults/Kore")] {
+                try? FileManager.default.removeItem(at: CloudSyncState.folder(for: access, vault: root))
+            }
+        }
+        _ = try await CloudSyncEngine(cloud: cloud, vault: old, state: CloudSyncState(for: access, vault: old.root)).sync()
+        let before = await cloud.pushed.count
+
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents, records: VaultMove.Records(cloud: access).places)
+        let moved = opens("Vaults/Kore")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: CloudSyncState.folder(for: access, vault: old.root).path), "a folder put back there merges, never deletes")
+        XCTAssertEqual(moved.root.path, shared.appendingPathComponent("Vaults/Kore").path)
+        XCTAssertEqual(VaultMove.pending(base: shared, documents: documents), [])
+        let state = CloudSyncState(for: access, vault: moved.root)
+        let first = try await CloudSyncEngine(cloud: cloud, vault: moved, state: state).sync()
+        XCTAssertNil(first)
+        let after = await cloud.pushed.count, deleted = await cloud.deleted
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(deleted, [])
+
+        // The record is known, not started over: a note deleted here now is
+        // sent as a deletion, where a fresh sync would bring it back.
+        try FileManager.default.removeItem(at: moved.url(for: "Note 7.md"))
+        await cloud.put("Note 9.md", "# From the Mac\n")
+        _ = try await CloudSyncEngine(cloud: cloud, vault: moved, state: state).sync()
+        let gone = await cloud.deleted
+        XCTAssertEqual(gone, ["Note 7.md"])
+        XCTAssertEqual(try moved.read("Note 9.md"), "# From the Mac\n")
+    }
+
+    /// Hidden folders and file dates come along, and the original stays whole.
+    func testAVaultMovesWholeAndLeavesItsBackup() throws {
+        let old = try vault("Documents/Vaults/Kore", notes: ["Notes/A.md": "# A\n", ".kore/types.json": "{}", ".obsidian/app.json": "{}", "assets/p.png": "p"])
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: old.url(for: "Notes/A.md").path)
+        XCTAssertEqual(VaultMove.pending(base: shared, documents: documents), ["Vaults/Kore"])
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in [] }
+        let backup = try XCTUnwrap(backups.first)
+        for root in [opens("Vaults/Kore").root, documents.appendingPathComponent("\(VaultMove.backups)/\(backup)")] {
+            XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: root.path).sorted(),
+                           [".kore", ".kore/types.json", ".obsidian", ".obsidian/app.json", "Notes", "Notes/A.md", "assets", "assets/p.png"])
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("Notes/A.md").path)[.modificationDate] as? Date, day)
+        }
+        XCTAssertEqual(VaultLibrary.deviceVaults(base: shared, documents: documents).map(\.folder), ["Vaults/Kore"], "the backup is no vault")
+        XCTAssertEqual(VaultMove.pending(base: documents, documents: documents), [], "nowhere to move without the shared storage")
+    }
+
+    /// Stopped halfway, the vault opens from where it was with what was typed
+    /// since, and the next try brings that.
+    func testAMoveCutShortStartsOver() throws {
+        let old = try vault("Documents/Vaults/Kore", notes: ["A.md": "one"])
+        _ = try vault("Group/Moving", notes: ["Half.md": "half"])
+        // The first record is copied, the second has nowhere to go.
+        let carried = temp.appendingPathComponent("record")
+        XCTAssertThrowsError(try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { old, _ in
+            [(old, carried), (old, self.temp.appendingPathComponent("missing/record"))]
+        })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: carried.path), "nor a record")
+        XCTAssertEqual(opens("Vaults/Kore").root.path, old.root.path)
+        XCTAssertEqual(backups, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.appendingPathComponent("Moving").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.appendingPathComponent("Vaults/Kore").path), "a failed move leaves no copy")
+        try "two".write(to: old.url(for: "A.md"), atomically: true, encoding: .utf8)
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in [] }
+        XCTAssertEqual(opens("Vaults/Kore").root.path, shared.appendingPathComponent("Vaults/Kore").path)
+        XCTAssertEqual(try opens("Vaults/Kore").read("A.md"), "two")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: opens("Vaults/Kore").url(for: "Half.md").path))
+        XCTAssertEqual(backups.count, 1)
+    }
+
+    /// Siri's line waits for the move, then lands in the vault that opens.
+    @MainActor
+    func testAnIntentWaitsForTheMove() async throws {
+        VaultLibrary.moving = true
+        defer { VaultLibrary.moving = false }
+        var wrote = false
+        let intent = Task { @MainActor in
+            _ = try await Vault.resolveToWrite()
+            wrote = true
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(wrote)
+        VaultLibrary.moving = false
+        try await intent.value
+        XCTAssertTrue(wrote)
+    }
+
+    /// An older copy a signed build left there is neither opened nor lost.
+    func testAnOlderCopyStepsAside() throws {
+        _ = try vault("Documents/Vault", notes: ["A.md": "now"])
+        _ = try vault("Group/Vault", notes: ["A.md": "older", "Old.md": "old"])
+        try VaultMove.run("Vault", base: shared, documents: documents) { _, _ in [] }
+        XCTAssertEqual(try opens("Vault").read("A.md"), "now")
+        let aside = try FileManager.default.contentsOfDirectory(atPath: shared.appendingPathComponent("Replaced").path)
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(try String(contentsOf: shared.appendingPathComponent("Replaced/\(aside[0])/A.md"), encoding: .utf8), "older")
+    }
+
     /// Kore Native reinstalled on Mario's iPhone, Kore Cloud holding his
     /// ~4,600 notes: the new vault on this iPhone starts empty, or with the
     /// untouched starter notes `connect` removes. Its first sync pulls every

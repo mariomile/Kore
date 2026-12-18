@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.27'
-    CURRENT_PROJECT_VERSION: '202612180200'
+    MARKETING_VERSION: '0.2.28'
+    CURRENT_PROJECT_VERSION: '202612180300'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
 targets:
@@ -87,6 +87,12 @@ targets:
       # What's new: the app reads its own version's section.
       - path: CHANGELOG.md
         buildPhase: resources
+      # Each release's picture for the update card and What's new
+      # (WhatsNew/<version>.jpg, from the CI snapshot of that build).
+      - path: WhatsNew
+        type: folder
+        buildPhase: resources
+        optional: true
       # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
       - path: ../desktop/src-tauri/skills
         group: Shared

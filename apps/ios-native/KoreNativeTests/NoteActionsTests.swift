@@ -82,7 +82,8 @@ final class PrivateLinkTests: XCTestCase {
         h.save()
         XCTAssertEqual(NoteGist.record(in: h.file), kept, "saved as any edit")
         let deadline = Date().addingTimeInterval(2)
-        while !h.coordinator.chrome.link.stale, Date() < deadline { EditorHarness.spin(0.01) }
+        // Awaited, not spun: an async test holds the main queue the answer comes on.
+        while !h.coordinator.chrome.link.stale, Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(h.coordinator.chrome.link, .init(gist: kept, isPrivate: false, stale: true), "the menu offers to update it")
         h.undo()
         XCTAssertEqual(NoteGist.record(in: h.text), kept, "the gist is live: Undo keeps its record")
@@ -111,6 +112,8 @@ final class PrivateLinkTests: XCTestCase {
         defer { h.tearDown() }
         h.coordinator.chrome.restoreVersion("Old words")
         XCTAssertEqual(h.text, NoteGist.setting(record, in: "Old words"))
+        // Two restores in one turn of the run loop are one step of Undo.
+        EditorHarness.spin(0.05)
         h.coordinator.chrome.restoreVersion(NoteGist.setting(old, in: "Older words"))
         XCTAssertEqual(h.text, NoteGist.setting(record, in: "Older words"))
         h.undo()

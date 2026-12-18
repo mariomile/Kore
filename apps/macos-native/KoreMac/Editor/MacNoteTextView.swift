@@ -676,18 +676,13 @@ final class MacNoteTextView: NSTextView {
     /// the text around it. Nothing when the line was edited or removed meanwhile.
     func placePostCard(_ card: String, for head: String, near: Int) {
         guard let storage = textStorage, isEditable,
-              let at = XPostCard.place(of: head, in: storage.string as NSString, near: near),
-              shouldChangeText(in: at, replacementString: card) else { return }
-        let selection = selectedRange()
+              let at = XPostCard.place(of: head, in: storage.string as NSString, near: near) else { return }
+        let landing = XPostCard.landing(card, over: at, caret: selectedRange())
+        guard shouldChangeText(in: at, replacementString: landing.text) else { return }
         undoableTyping = nil
-        storage.replaceCharacters(in: at, with: card)
+        storage.replaceCharacters(in: at, with: landing.text)
         didChangeText()
-        let grown = (card as NSString).length - at.length
-        if selection.location >= NSMaxRange(at) {
-            setSelectedRange(NSRange(location: selection.location + grown, length: selection.length))
-        } else if selection.location > at.location {
-            setSelectedRange(NSRange(location: at.location + (card as NSString).length, length: 0))
-        }
+        setSelectedRange(landing.caret)
     }
 
     /// Pictures and web copies paste too, not only plain text.

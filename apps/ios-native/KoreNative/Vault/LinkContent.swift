@@ -405,6 +405,18 @@ enum XPostCard {
         return found
     }
 
+    /// What to write over the head at `at`, and where the caret goes. Still on
+    /// the head's line, it goes to a line of its own under the card: at the
+    /// card's end, the next words typed would join the post's quote.
+    static func landing(_ card: String, over at: NSRange, caret: NSRange) -> (text: String, caret: NSRange) {
+        if caret.location > at.location, caret.location <= NSMaxRange(at) {
+            let text = card + "\n\n"
+            return (text, NSRange(location: at.location + (text as NSString).length, length: 0))
+        }
+        let grown = caret.location > at.location ? (card as NSString).length - at.length : 0
+        return (card, NSRange(location: caret.location + grown, length: caret.length))
+    }
+
     private static func note(_ url: String) -> SourceNote? {
         guard let link = URL(string: url), LinkIDs.xPost(link) != nil else { return nil }
         return SourceNote(url: link, title: "", look: .text)

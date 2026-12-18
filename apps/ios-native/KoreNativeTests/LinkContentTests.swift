@@ -48,6 +48,35 @@ final class LinkContentTests: XCTestCase {
         """)
     }
 
+    /// A wiki page as MediaWiki serves it: its notices, "[edit]" links and
+    /// Wikidata pencils are not the article.
+    func testAWikiPagesNoticesStayOut() throws {
+        let page = try XCTUnwrap(article("""
+        <html><head><meta name="generator" content="MediaWiki 1.45.0"></head><body><main><div id="siteSub" class="noprint">From the encyclopedia</div>
+        <table class="box-Primary_sources plainlinks metadata ambox"><tr><td><a href="/wiki/File:Book.svg"><img src="/book.png"></a></td>
+        <td>This article <b>relies on <a href="/wiki/R">references</a></b><br><i>Find sources:</i> <a href="/s">news</a></td></tr></table>
+        <table class="infobox"><tr><td><a href="/wiki/File:Mark.svg"><img src="/mark.png" alt="Mark"></a></td></tr>
+        <tr><th>Website</th><td>one<br>two <span class="noprint"><a href="/q"><img src="/pencil.png" alt="Edit this"></a></span></td></tr></table>
+        <div class="mw-heading"><h2>History</h2><span class="mw-editsection"><span>[</span><a href="/edit">edit</a><span>]</span></span></div>
+        <p>\(words)</p><div role="navigation" class="navbox"><table><tr><td>Related</td></tr></table></div>
+        <div class="printfooter">Retrieved from here</div></main></body></html>
+        """))
+        XCTAssertEqual(page.markdown, """
+        | ![Mark](https://example.com/mark.png) |  |
+        | --- | --- |
+        | Website | one two |
+
+        ## History
+
+        \(words.trimmingCharacters(in: .whitespaces))
+        """)
+    }
+
+    func testOnlyAWikiLosesWhatItLeavesOutOfPrint() throws {
+        let page = try XCTUnwrap(article("<html><body><main><p class=\"noprint\">A real line.</p><p>\(words)</p></main></body></html>"))
+        XCTAssertTrue(page.markdown.hasPrefix("A real line."), page.markdown)
+    }
+
     func testBylineFromJSONLD() throws {
         let page = try XCTUnwrap(article("""
         <html><head><meta property="article:author" content="https://facebook.com/someone"><script type="application/ld+json">
@@ -114,6 +143,51 @@ final class LinkContentTests: XCTestCase {
         XCTAssertEqual(post.posted, try Date("2026-02-02T23:30:00Z", strategy: .iso8601))
         XCTAssertFalse(post.isCut)
         XCTAssertNil(XPostAnswer(["tombstone": [:]]))
+    }
+
+    /// The same post from the source asked when X refuses.
+    func testPostOutOfTheOtherAnswer() throws {
+        let tweet: [String: Any] = [
+            "id": "1", "created_timestamp": 1_770_075_000,
+            "author": ["name": "Andrej Karpathy", "screen_name": "karpathy", "avatar_url": "https://pbs.twimg.com/profile_images/1/face_200x200.jpg"],
+            "raw_text": ["text": "@ada Q&A see https://t.co/a https://t.co/pic", "display_text_range": [5, 44], "facets": [
+                ["type": "url", "original": "https://t.co/a", "display": "example.com/vibe", "replacement": "https://example.com/vibe"],
+                ["type": "media", "original": "https://t.co/pic"], ["type": "media", "original": "https://t.co/pic"],
+            ]],
+            "media": ["all": [["type": "photo", "url": "https://pbs.twimg.com/media/a.jpg?name=orig"],
+                              ["type": "gif", "url": "https://video.twimg.com/b.mp4", "thumbnail_url": "https://pbs.twimg.com/b.jpg"]]],
+        ]
+        let post = try XCTUnwrap(XPostAnswer.asXAnswers(tweet).flatMap(XPostAnswer.init))
+        XCTAssertEqual(post.words, "Q&A see [example.com/vibe](https://example.com/vibe)")
+        XCTAssertEqual(post.images, ["https://pbs.twimg.com/media/a.jpg", "https://pbs.twimg.com/b.jpg"])
+        XCTAssertEqual(post.handle, "karpathy")
+        XCTAssertEqual(post.posted, Date(timeIntervalSince1970: 1_770_075_000))
+        XCTAssertFalse(post.isCut)
+    }
+
+    /// A pasted post's read card takes the line just written, not an older one
+    /// of the same post, nor the head of a card already read.
+    func testAPastedPostsCardGoesOnItsOwnLine() throws {
+        let url = "https://x.com/karpathy/status/1886192184808149383"
+        let head = try XCTUnwrap(XPostCard.head(url))
+        XCTAssertNil(XPostCard.head("https://x.com/karpathy"))
+        let text = "\(head)\n\nBetween\n\n\(head)\n" as NSString
+        let second = text.range(of: head, options: .backwards)
+        XCTAssertEqual(XPostCard.place(of: head, in: text, near: second.location), second)
+        XCTAssertEqual(XPostCard.place(of: head, in: text, near: 0)?.location, 0)
+        XCTAssertNil(XPostCard.place(of: head, in: "\(head) more" as NSString, near: 0))
+    }
+
+    /// Words typed after a pasted post never join its quote.
+    func testTheCaretLeavesThePastedCard() {
+        let head = NSRange(location: 10, length: 5)
+        let after = XPostCard.landing("the card", over: head, caret: NSRange(location: 15, length: 0))
+        XCTAssertEqual(after.text, "the card\n\n")
+        XCTAssertEqual(after.caret, NSRange(location: 20, length: 0))
+        let above = XPostCard.landing("the card", over: head, caret: NSRange(location: 4, length: 2))
+        XCTAssertEqual(above.text, "the card")
+        XCTAssertEqual(above.caret, NSRange(location: 4, length: 2))
+        XCTAssertEqual(XPostCard.landing("the card", over: head, caret: NSRange(location: 17, length: 0)).caret.location, 20)
     }
 
     func testPictureTypes() throws {

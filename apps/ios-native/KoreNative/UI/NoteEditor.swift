@@ -500,8 +500,10 @@ struct NoteEditor: UIViewRepresentable {
         }
         looks.replace = { [weak c, weak view] range, markdown in
             guard let c, let view else { return }
+            let url = LinkLooks.spot(in: view.textStorage.string as NSString, at: range.location)?.url
             view.edit(range, markdown)
             c.textViewDidChange(view)
+            if let url { c.readPostCard(url, head: markdown, near: range.location, in: view) }
         }
         looks.open = { [weak c] url in c?.openExternally(url) }
         c.linkLooks = looks
@@ -1380,7 +1382,7 @@ struct NoteEditor: UIViewRepresentable {
             notes.filter { $0.path != path }.map { note in
                 let type = typeOf(note.path)
                 return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
-                             detail: NotePickerRows.detail(path: note.path, typeName: type?.name),
+                             detail: NotePlace.detail(path: note.path, typeName: type?.name),
                              image: NotePickerRows.image(for: type, size: 16)) { pick(note) }
             }
         }
@@ -2120,6 +2122,7 @@ struct NoteEditor: UIViewRepresentable {
                     view.edit(selection, markdown)
                     view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
                     textViewDidChange(view)
+                    readPostCard(address, head: markdown, near: selection.location, in: view)
                     return true
                 }
             }
@@ -2174,6 +2177,36 @@ struct NoteEditor: UIViewRepresentable {
             if lineText.hasSuffix("\n") { lineText.removeLast() }
             guard let paste = TypingRules.pasteInItem(pasted, line: lineText, caret: selection.location - line.location) else { return nil }
             return (paste.replacesItem ? NSRange(location: line.location, length: (lineText as NSString).length) : selection, paste.text)
+        }
+
+        /// An X post's first line just written (`XPostCard.head`): once the
+        /// post is read, its whole card takes that line's place, as the
+        /// share sheet's card does. Offline the line stays, the post's link.
+        func readPostCard(_ url: String, head: String, near: Int, in view: UITextView) {
+            guard XPostCard.head(url) == head else { return }
+            let vault = vault
+            Task { @MainActor [weak self, weak view] in
+                guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
+                      let at = XPostCard.place(of: head, in: view.textStorage.string as NSString, near: near) else { return }
+                // The page goes with a caret left on the line, as after any
+                // paste; a reader who moved on stays where they are.
+                let follows = view.isFirstResponder && view.selectedRange.location > at.location && view.selectedRange.location <= NSMaxRange(at)
+                let page = view as? NoteTextView
+                var shown = page?.place()
+                let landed = XPostCard.landing(card, over: at, caret: view.selectedRange)
+                self.styler.needsFullRestyle = true
+                view.edit(at, landed.text)
+                view.selectedRange = landed.caret
+                self.textViewDidChange(view)
+                if let top = shown?.offset, top >= NSMaxRange(at) { shown?.offset += (landed.text as NSString).length - at.length }
+                if !follows {
+                    if let page, let shown { page.go(to: shown) }
+                    return
+                }
+                // The photos above the caret are laid out first, or it stops short.
+                page?.revealCaret(afterResize: true)
+                DispatchQueue.main.async { [weak page] in page?.revealCaret(afterResize: true) }
+            }
         }
 
         /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
@@ -2829,8 +2862,10 @@ struct NoteEditor: UIViewRepresentable {
             indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
         }
 
-        /// The caret's block: its line and the deeper lines under it.
+        /// The caret's block: its line and the deeper lines under it, or the
+        /// table or code block that starts there.
         private func block(at line: NSRange, in text: NSString) -> NSRange {
+            if let whole = styler.wholeBlock(at: line, in: text), whole.location == line.location { return whole }
             let first = text.substring(with: line)
             let width = Self.width(first.prefix { $0 == " " || $0 == "\t" })
             var end = NSMaxRange(line)
@@ -2918,8 +2953,11 @@ struct NoteEditor: UIViewRepresentable {
                 while cursor > 0 {
                     let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
                     cursor = prev.location
-                    guard let found = matches(text.substring(with: prev)) else { continue }
-                    return found ? NSRange(location: prev.location, length: line.location - prev.location) : nil
+                    // A table or code block above is passed whole, never split.
+                    if let whole = styler.wholeBlock(at: prev, in: text), NSMaxRange(whole) <= line.location { cursor = whole.location }
+                    let head = text.lineRange(for: NSRange(location: cursor, length: 0))
+                    guard let found = matches(text.substring(with: head)) else { continue }
+                    return found ? NSRange(location: cursor, length: line.location - cursor) : nil
                 }
                 return nil
             }
@@ -3623,7 +3661,12 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView else { return NSRange(location: location, length: 0) }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return NSRange(location: 0, length: 0) }
-        return block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+        return wholeBlock(at: location) ?? block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+    }
+
+    func wholeBlock(at location: Int) -> NSRange? {
+        guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
+        return styler.wholeBlock(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
     }
 
     func canMoveBlock(at location: Int, up: Bool) -> Bool {

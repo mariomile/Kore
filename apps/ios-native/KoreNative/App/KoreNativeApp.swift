@@ -211,7 +211,8 @@ struct KoreNativeApp: App {
                 .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
-                    if let notice = inbox.notice {
+                    // After the update toast, which has the same place.
+                    if let notice = inbox.notice, announcement == nil {
                         GlassToast(text: notice, icon: "Info")
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .id(notice)
@@ -262,8 +263,13 @@ struct KoreNativeApp: App {
                     ConnectorSync.shared.attach(store)
                     github.resume()
                     loadRecentChats()
+                    // Harness: `-KoreStartURL korenative://…` opens a screen at
+                    // launch, as `simctl openurl` would, without the system's
+                    // "Open in Kore Native?" alert that stays over every later shot.
+                    if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
+                        UnreadUpdate.shared.mark(since: found.since)
                         try? await Task.sleep(for: .seconds(1))
                         withAnimation(.koreSnappy) { announcement = found }
                     }
@@ -290,13 +296,14 @@ struct KoreNativeApp: App {
                     openNote(at: target)
                 }
                 // The Add to Today control, or the widget's +: the sheet reads
-                // and clears the flag when it opens.
+                // and clears the flag when it opens. With no vault open yet it
+                // waits for the list to load (below): a memo needs a vault.
                 .onChange(of: inbox.captureTask) { _, pending in
-                    if pending { showCapture = true }
+                    if pending, session.phase == .ready { showCapture = true }
                 }
                 // Record: Siri, the widget, the quick action or `korenative://record`.
                 .onChange(of: inbox.record) { _, pending in
-                    if pending { showCapture = true }
+                    if pending, session.phase == .ready { showCapture = true }
                 }
                 .onChange(of: inbox.search) { _, words in
                     guard words != nil else { return }
@@ -388,6 +395,7 @@ struct KoreNativeApp: App {
                     // Memos recorded offline, or by the Mac, finish on the next foreground.
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                     fillSourceNotes()
+                    if store.loaded { publishShareTargets() }
                 } else if phase == .background {
                     publishShareTargets()
                     cloud.suspend()
@@ -600,15 +608,17 @@ struct KoreNativeApp: App {
                 inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
             }
         case .capture(let line):
-            let path = store.daily.path(for: .now)
-            do {
-                try store.vault.append(line, to: path)
-                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-                noteChanged(path)
-                Haptics.notify(.success)
-                inbox.notice = "Added to today\u{2019}s daily"
-            } catch {
-                inbox.notice = error.localizedDescription
+            Task {
+                do {
+                    let vault = try await Vault.resolveToWrite(), path = vault.todayPath()
+                    try vault.append(line, to: path)
+                    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+                    noteChanged(path)
+                    Haptics.notify(.success)
+                    inbox.notice = "Added to today\u{2019}s daily"
+                } catch {
+                    inbox.notice = error.localizedDescription
+                }
             }
         case nil:
             break
@@ -643,7 +653,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
+    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
@@ -658,6 +668,9 @@ struct KoreNativeApp: App {
         case "today":
             Perf.shared.begin("today_open")
             tab = .daily
+        case "settings":
+            tab = .daily
+            dailyPath = NavigationPath([SettingsRoute()])
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks

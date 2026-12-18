@@ -109,6 +109,38 @@
       "label": "CPU seconds, typing 120 keys and deleting them",
       "unit": "s",
       "budget": 6.1
+    },
+    "focusSmallFirst": {
+      "label": "Tap into a short note to its caret, a launch's first keyboard",
+      "budget": 268
+    },
+    "focusSmallWarm": {
+      "label": "Tap into a short note to its caret, later keyboards",
+      "budget": 107
+    },
+    "focus300kFirst": {
+      "label": "Tap into the 300 KB note to its caret, a launch's first keyboard",
+      "budget": 277.3
+    },
+    "focus300kWarm": {
+      "label": "Tap into the 300 KB note to its caret, later keyboards",
+      "budget": 30
+    },
+    "focusSmallFirstOurs": {
+      "label": "Kore's part of that first tap, short note",
+      "budget": 12.5
+    },
+    "focusSmallWarmOurs": {
+      "label": "Kore's part of a later tap, short note",
+      "budget": 0.6
+    },
+    "focus300kFirstOurs": {
+      "label": "Kore's part of that first tap, 300 KB note",
+      "budget": 14.5
+    },
+    "focus300kWarmOurs": {
+      "label": "Kore's part of a later tap, 300 KB note",
+      "budget": 0.7
     }
   }
 }

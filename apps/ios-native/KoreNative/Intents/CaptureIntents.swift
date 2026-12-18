@@ -21,7 +21,7 @@ struct AddToTodayIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return .result(dialog: "Nothing to add.") }
-        let vault = Vault.resolve()
+        let vault = try await Vault.resolveToWrite()
         let path = vault.todayPath()
         try vault.append((asTask ? "- [ ] " : "- ") + words, to: path)
         noteChanged(path)

@@ -29,12 +29,12 @@ struct ChatFocusSheet: View {
                     row(icon: "Notebook", name: "All notes", detail: store.vault.root.lastPathComponent, checked: picked.isEmpty) { picked = [] }
                         .accessibilityIdentifier("chat-focus-all")
                     ForEach(picked) { note in
-                        row(icon: "Note", name: note.displayTitle, detail: NotePickerRows.detail(path: note.path, typeName: nil), checked: true) { toggle(note) }
+                        row(icon: "Note", name: note.displayTitle, detail: NotePlace.detail(path: note.path, typeName: nil), checked: true) { toggle(note) }
                     }
                 }
                 Section {
                     ForEach(notes) { note in
-                        row(icon: "Note", name: note.displayTitle, detail: NotePickerRows.detail(path: note.path, typeName: nil), checked: pickedPaths.contains(note.path)) { toggle(note) }
+                        row(icon: "Note", name: note.displayTitle, detail: NotePlace.detail(path: note.path, typeName: nil), checked: pickedPaths.contains(note.path)) { toggle(note) }
                     }
                 } header: {
                     Text(full ? "Up to \(ChatScope.maxNotes) notes" : query.isEmpty ? "Recent notes" : "Notes")

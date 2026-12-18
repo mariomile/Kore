@@ -305,6 +305,12 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
         guard let saved = try? vault.saveAttachment(data, named: name) else { Haptics.notify(.error); return }
         warnIfLarge(name, bytes: data.count)
+        embedAttachment(saved)
+    }
+
+    /// `![[name]]` on a line of its own at the caret.
+    func embedAttachment(_ saved: String) {
+        guard let view = textView else { return }
         let text = view.textStorage.string as NSString
         let at = min(view.selectedRange.location, text.length)
         let before = at > 0 ? text.character(at: at - 1) : 10

@@ -1453,6 +1453,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let key = "m:\(source.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
         case .math(let source):
+            // Only its source while it is written: a web view a key would follow.
+            if caretInside { return false }
             let key = "x:\(source.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .math(source), height: embeds.height(key) ?? 80)), width: contentWidth) }
         case .collection(let fence):

@@ -211,8 +211,9 @@ struct AskAISheet: View {
     }
 
     private func notice(_ text: String, tone: UIColor) -> some View {
-        HStack(alignment: .top, spacing: Tokens.space2) {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
             KoreIcon(name: "AlertTriangle", size: 18).foregroundStyle(Color(token: tone))
+                .onFirstTextLine(capHeight: Tokens.inter(14).capHeight)
             Text(text).font(.inter(14)).foregroundStyle(Color(token: tone)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Tokens.space3)

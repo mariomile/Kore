@@ -90,7 +90,7 @@ jobs:
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES \
               -KoreMotionDemo "$PWD/shots/motion.mov" -KoreFullMotion YES \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
-          for i in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
       - name: Motion demo (screen recording)

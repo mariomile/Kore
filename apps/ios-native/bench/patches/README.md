@@ -1,6 +1,6 @@
 # The share sheet, as Tauri's
 
-`share-sheet-kn-share.patch` is the work of 2026-12-18 (local branch `kn-share`, 4fc51190e and ecaffed2f), not merged into the app. It starts from fe0504ec0, the 0.3.28 branch, which is not on this branch yet: `git am -3` it once 0.3.28 is here. Its `CHANGELOG.md` lines for the sheet are not in the patch; write them when it lands.
+`share-sheet-kn-share.patch` is the work of 2026-12-18 (local branch `kn-share`, 4fc51190e and ecaffed2f), not merged into the app. `git am apps/ios-native/bench/patches/share-sheet-kn-share.patch` applies cleanly to this branch. It was built and tested only on top of the 0.3.28 branch (fe0504ec0), which is not here yet, so build it first. Its `CHANGELOG.md` lines for the sheet are not in the patch; write them when it lands.
 
 **What it does.** KoreShare compiles the Tauri extension's own files (`apps/desktop/src-tauri/gen/apple/ShareExtension`). Only two files are Native's: `CaptureInbox.swift` (where a share is saved) and `ShareViewController.swift` (how the sheet opens). A share waits in the App Group (`ShareInbox`) and goes into the vault at once, or when the app opens if the extension was stopped. The Markdown is the one `placed-capture.ts` and `file-capture.ts` write. The capture inbox is part of it.
 

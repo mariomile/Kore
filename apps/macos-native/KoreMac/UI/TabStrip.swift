@@ -16,12 +16,17 @@ struct TabStrip: View {
             StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
                 .disabled(!session.canGoForward)
             ScrollView(.horizontal) {
-                HStack(spacing: MacTokens.space1) {
-                    ForEach(session.tabs) { tab in
-                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                // One container for the strip's glass: the front tab's pill
+                // is the same glass from tab to tab, so it glides as the
+                // solid pill does.
+                GlassEffectContainer(spacing: MacTokens.space1) {
+                    HStack(spacing: MacTokens.space1) {
+                        ForEach(session.tabs) { tab in
+                            TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                        StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                     }
-                    StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                 }
                 .padding(.horizontal, MacTokens.space1)
                 .animation(MacTokens.snappy, value: session.active)
@@ -118,7 +123,7 @@ private struct TabPill: View {
                 shape.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
             }
         }
-        .modifier(TabGlass(active: active))
+        .modifier(TabGlass(active: active, front: front))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
@@ -138,11 +143,13 @@ private struct TabPill: View {
 /// surface; the others stay bare text on the glass ground.
 private struct TabGlass: ViewModifier {
     let active: Bool
+    let front: Namespace.ID
     @AppStorage(MacGlass.key) private var on = false
 
     func body(content: Content) -> some View {
         if on && active {
             content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
+                .glassEffectID("front", in: front)
         } else {
             content
         }

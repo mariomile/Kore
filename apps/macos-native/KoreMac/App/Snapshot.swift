@@ -82,6 +82,16 @@ extension MacSession {
                 split(.right, route: .tasks)
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split.png")) }
+                // The note picked up by its grip, over the lower half of Tasks.
+                if let window, let area = Self.find(PaneArea.self, in: window.contentView),
+                   let carried = tabs[active].tree.leaves.first, let under = tabs[active].tree.leaves.last,
+                   let box = area.subviews.compactMap({ $0 as? PaneBox }).first(where: { $0.pane == under }) {
+                    area.carry(carried, to: box.convert(NSPoint(x: box.bounds.midX, y: box.bounds.height * 0.15), to: nil))
+                    try? await Task.sleep(for: .milliseconds(500))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-move.png"))
+                    area.carry(carried, to: .zero)
+                    area.drop(carried)
+                }
                 split(.bottom)
                 try? await Task.sleep(for: .milliseconds(1200))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-launcher.png")) }

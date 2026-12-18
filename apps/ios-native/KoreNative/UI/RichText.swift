@@ -433,7 +433,9 @@ enum RichText {
                 width = " width=\"\(size.1)\""
                 words.removeLast()
             }
-            pictures.append("<img src=\"\(escape(address))\" alt=\"\(escape(words.joined(separator: " ")))\"\(width)>")
+            // Base64 has nothing to escape, and a picture is megabytes of it.
+            let src = address.hasPrefix("data:") ? address : escape(address)
+            pictures.append("<img src=\"\(src)\" alt=\"\(escape(words.joined(separator: " ")))\"\(width)>")
             return "\u{FFFC}\(pictures.count - 1)\u{FFFC}"
         }
         var out = inline(held, html: true)

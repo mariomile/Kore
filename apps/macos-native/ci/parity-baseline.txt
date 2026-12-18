@@ -248,7 +248,6 @@ System follows your OS appearance. Saved with your settings. | settings/appearan
 New versions install in the background and open on next launch. | settings/auto-install-updates-field.tsx
 Checking sync status… | settings/backup-section.tsx
 Delete files anyway | settings/backup-section.tsx
-Open GitHub repo | settings/backup-section.tsx
 Sign out on this machine; connected vaults stop syncing. | settings/backup-section.tsx
 Signed in to GitHub. Sign out to connect a different account. | settings/backup-section.tsx
 Stop syncing | settings/backup-section.tsx

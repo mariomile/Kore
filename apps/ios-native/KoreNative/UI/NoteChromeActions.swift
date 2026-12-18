@@ -136,8 +136,8 @@ enum NoteChromeMenuItems {
 }
 
 /// Reads who wrote a note's lines from Kore Cloud while "Show who wrote each
-/// line" is on: when the page opens, and again when the file changes from
-/// outside the editor. What is typed here has no agent, so it needs no asking.
+/// line" is on: when the page opens, and again when the editor takes in
+/// another writer's text. What is typed here has no agent, so it needs no asking.
 struct LineAuthorsLoader: ViewModifier {
     let path: String
     let chrome: NoteChromeModel
@@ -145,33 +145,26 @@ struct LineAuthorsLoader: ViewModifier {
     @Environment(KoreCloudSync.self) private var cloud: KoreCloudSync?
     @AppStorage(EditorPrefs.lineAuthorsKey) private var on = false
     @State private var wasOn: Bool?
-    @State private var changes = 0
 
     func body(content: Content) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
-                if on, note.object as? String == path { changes += 1 }
-            }
-            .task(id: "\(path)|\(on)|\(changes)") { await load() }
+            .task(id: "\(path)|\(on)|\(on ? chrome.outsideChanges : 0)") { await load() }
     }
 
     private func load() async {
         let justAsked = wasOn == false && on
         wasOn = on
         guard on else { chrome.lineAgents = nil; return }
-        let vault = store.vault, path = path
         if VersionsDemo.on {
-            let current = (try? vault.read(path)) ?? ""
+            let current = (try? store.vault.read(path)) ?? ""
             chrome.lineAgents = LineAgents(history: VersionsDemo.history(current: current), agreed: (5, current))
             return
         }
-        guard let access = cloud?.access else { chrome.lineAgents = nil; return }
+        guard let cloud, let client = cloud.client else { chrome.lineAgents = nil; return }
         do {
-            let history = try await CloudClient(access: access).history(path: path)
-            let found = await Task.detached(priority: .userInitiated) {
-                let agreed = CloudSyncState(for: access, vault: vault.root).synced(path)
-                return LineAgents(history: history, agreed: agreed.map { ($0.version, $0.source) })
-            }.value
+            let history = try await client.history(path: path)
+            let agreed = await cloud.agreed(on: path)
+            let found = await Task.detached(priority: .userInitiated) { LineAgents(history: history, agreed: agreed) }.value
             if !Task.isCancelled { chrome.lineAgents = found }
         } catch {
             // Said to who just asked for it, not on every note opened offline.

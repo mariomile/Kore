@@ -1000,6 +1000,7 @@ struct NoteEditor: UIViewRepresentable {
         /// new text where the reader was, not back at the top.
         private func reloadKeepingPlace(caret: NSRange) {
             guard let view = textView as? NoteTextView else { return }
+            chrome.outsideChanges += 1
             let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
             let length = view.textStorage.length
             guard let change = load() else { return }
@@ -1019,6 +1020,7 @@ struct NoteEditor: UIViewRepresentable {
         /// instead of the next save sending this page to a conflict copy.
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
+            chrome.outsideChanges += 1
             let mine = view.textStorage.string
             // The same lines changed two ways: ask, never double them silently.
             // Saving this side now finds the clash and shows the prompt.
@@ -2473,9 +2475,19 @@ struct NoteEditor: UIViewRepresentable {
         /// the text as it is now: what changed since has no agent.
         private func tintLines() {
             guard let view = textView else { return }
-            let found = chrome.lineAgents?.carried(to: view.textStorage.string).byWords ?? [:]
-            styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
+            tints += 1
+            guard let known = chrome.lineAgents else { return styler.setLineWash([:], in: view.textStorage) }
+            // Compared line by line off the main thread; only the latest counts.
+            let turn = tints, text = view.textStorage.string
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let found = known.carried(to: text).byWords
+                DispatchQueue.main.async {
+                    guard let self, self.tints == turn, let view = self.textView else { return }
+                    self.styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
+                }
+            }
         }
+        private var tints = 0
 
         /// Replaces the text with what `change` makes of it (nil keeps it), the
         /// caret where it was, and saves like typing. Not `undoable`: Undo

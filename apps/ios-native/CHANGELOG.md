@@ -12,12 +12,9 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - Share with private link, in a note's ••• menu: with GitHub connected, the note becomes a secret gist and its link is copied. Once shared, Published URL opens it, copies it, updates it with the latest note or unpublishes it. Locked notes are never shared.
 - Export as HTML, in the same menu: the note as one page with its pictures and tables, to save to Files, print or send.
-- The share sheet is the one of the Kore iPhone app: a preview of how the link, the photos or the PDF will land, Where and How as it draws them, and the same pages to pick a note or any folder.
-- Text and Transcript in the share sheet: a page's whole text or a video's transcript goes under the link, in today's note or any note you pick.
 - Show who wrote each line, in the same menu with Kore Cloud: the lines an agent wrote are tinted, each agent in its own color. Lines you wrote or changed stay plain.
 
 ### Fixed
-- What you share is never lost: if the vault cannot be reached at that moment, Kore writes it in when it opens. Sharing the same link twice to the same note keeps one.
 - Icons beside text that wraps sit on its first line: error messages, conflict notices, tasks, cards and canvases.
 
 ## 0.3.27 (2026-12-18)

@@ -244,6 +244,26 @@ final class NotePageExportTests: XCTestCase {
         XCTAssertTrue(html.contains("<img src=\"data:image/png;base64,AA==\" alt=\"\" width=\"300\"> and <img src=\"data:image/png;base64,AA==\" alt=\"A cat\"> and Lost"), html)
     }
 
+    func testPicturesTravelSmallAndKeepTheirTransparency() throws {
+        for (opaque, mime) in [(true, "image/jpeg"), (false, "image/png")] {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = opaque
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 1500), format: format).pngData { context in
+                UIColor.red.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 1500, height: 1500))
+            }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+            try picture.write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let uri = try XCTUnwrap(EditorImages.dataURI(file)), start = "data:\(mime);base64,"
+            XCTAssertTrue(uri.hasPrefix(start), String(uri.prefix(40)))
+            let shown = try XCTUnwrap(Data(base64Encoded: String(uri.dropFirst(start.count))).flatMap { UIImage(data: $0) })
+            XCTAssertEqual(shown.size, CGSize(width: 2048, height: 1024))
+        }
+        XCTAssertNil(EditorImages.dataURI(URL(fileURLWithPath: "/nowhere.png")))
+    }
+
     func testTablesRulesAndCallouts() {
         let html = page("| A | B |\n|---|:-:|\n| 1 | **2** |\n\n---\n\n> [!tip] Try it\n> Now")
         XCTAssertTrue(html.contains("<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><b>2</b></td></tr></table>"), html)

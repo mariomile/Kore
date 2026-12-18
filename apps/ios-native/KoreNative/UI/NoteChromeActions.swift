@@ -202,9 +202,7 @@ extension NoteChromeModel {
             let page = RichText.page(body, title: name, palette: palette) { source in
                 // A picture on the web stays a link to it, as on any page.
                 if EditorImages.isWeb(source) { return source }
-                guard let file = images.fileURL(source), let kind = UTType(filenameExtension: file.pathExtension), kind.conforms(to: .image),
-                      let mime = kind.preferredMIMEType, let data = try? Data(contentsOf: file) else { return nil }
-                return "data:\(mime);base64," + data.base64EncodedString()
+                return images.fileURL(source).flatMap(EditorImages.dataURI)
             }
             let home = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)

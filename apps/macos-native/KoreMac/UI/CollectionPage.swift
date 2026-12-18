@@ -71,7 +71,8 @@ struct CollectionPage: View {
                     tools(state)
                 }
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
-                    tabs(state)
+                    // Too narrow for every view: they scroll under a soft edge.
+                    ViewTabs(state: state, type: type)
                     tools(state)
                 }
             }
@@ -208,13 +209,21 @@ private struct ViewTabs: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(state.views) { view in
-                ViewTab(view: view, selected: view.id == state.current.id, closable: state.views.count > 1) {
-                    state.show(view.id)
-                } close: {
-                    try? state.delete(view.id)
+            // More views than room: they scroll under a soft edge, the + stays put.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(state.views) { view in
+                        ViewTab(view: view, selected: view.id == state.current.id, closable: state.views.count > 1) {
+                            state.show(view.id)
+                        } close: {
+                            try? state.delete(view.id)
+                        }
+                    }
                 }
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollEdgeEffectStyle(.soft, for: .horizontal)
+            .fixedSize(horizontal: false, vertical: true)
             Menu {
                 ForEach(SavedView.Layout.allCases, id: \.self) { layout in
                     Button {
@@ -675,7 +684,7 @@ private struct CollectionRow: View {
                 .frame(width: CollectionTable.titleWidth, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { session.go(.note(row.note.path)) }
+                .onTapGesture { session.open(.note(row.note.path)) }
             ForEach(properties, id: \.key) { property in
                 cell(property)
                     .padding(.horizontal, 10)

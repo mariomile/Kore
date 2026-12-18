@@ -393,15 +393,25 @@ extension View {
     }
 }
 
+extension MacTokens {
+    /// Where a pane's corner row of 28 pt buttons sits (Tauri's top-3.5
+    /// right-3): its line runs 28 pt down the card. A page's own top row
+    /// that shares the corner centres on that line.
+    static let paneCornerTop: CGFloat = 14
+    static let paneCornerTrailing: CGFloat = 12
+}
+
 /// Tauri's `clear-pane-corner`: while the closed right sidebar's opener sits
 /// in the page card's top-right corner (tabs in the sidebar, rail closed),
 /// a page's top-right chrome steps left by the opener's width and gap, so
 /// the two never overlap.
+/// Keeps a page's top-right chrome clear of its pane's corner buttons
+/// (`PaneRoot` says how wide they are).
 private struct PaneCornerClear: ViewModifier {
-    @Environment(MacSession.self) private var session
+    @Environment(\.paneCornerClear) private var clear
 
     func body(content: Content) -> some View {
-        content.padding(.trailing, session.tabsInSidebar && !session.railShown ? MacTokens.paneCornerClear : 0)
+        content.padding(.trailing, clear)
     }
 }
 
@@ -409,7 +419,3 @@ extension View {
     func clearsPaneCorner() -> some View { modifier(PaneCornerClear()) }
 }
 
-extension MacTokens {
-    /// The opener (28 pt) plus the gap Tauri's --pane-corner-clear leaves.
-    static let paneCornerClear: CGFloat = 28 + space2
-}

@@ -63,7 +63,10 @@ struct ChatPage: View {
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space4)
         .clearsPaneCorner()
-        .frame(height: 44)
+        // On the pane corner's line, so its buttons and the corner's read as one row.
+        .frame(height: 28)
+        .padding(.top, MacTokens.paneCornerTop)
+        .padding(.bottom, 2)
     }
 }
 

@@ -80,9 +80,17 @@ final class VaultSession {
     /// Harness only, `-KoreDemoKoreCloud icloud|device`: a Kore Cloud that
     /// never answers (cloud.invalid) paired with the harness's folder; with
     /// `icloud` the folder stands in for an iCloud vault, to show the move.
+    /// A debug build also takes `-KoreDemoKoreCloudURL <wrangler dev URL>`
+    /// and `-KoreDemoKoreCloudKey <its key>`: a test Cloud that answers
+    /// (the silent-push run in CI).
     private static func demoKoreCloud(_ launch: VaultEntry) -> VaultEntry {
         guard let demo = UserDefaults.standard.string(forKey: "KoreDemoKoreCloud") else { return launch }
-        CloudAccess.saved = CloudAccess(url: "https://cloud.invalid", key: "demo", deviceId: "demo", deviceName: "iPhone")
+        var url = "https://cloud.invalid", key = "demo"
+        #if DEBUG
+        if let test = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudURL") { url = test }
+        if let test = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudKey") { key = test }
+        #endif
+        CloudAccess.saved = CloudAccess(url: url, key: key, deviceId: "demo", deviceName: "iPhone")
         let entry = demo == "icloud" ? VaultEntry(storage: .icloud, folder: launch.name) : launch
         KoreCloudSync.pair(vaultID: entry.id)
         return entry

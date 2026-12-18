@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @UIApplicationDelegateAdaptor(QuickActions.self) private var quickActions
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     /// Which vault is open (switching, first run, iCloud). Its store and
     /// Kore Cloud sync are replaced when another vault opens.

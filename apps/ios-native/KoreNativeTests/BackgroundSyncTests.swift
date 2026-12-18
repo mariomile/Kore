@@ -120,6 +120,26 @@ final class BackgroundSyncTests: XCTestCase {
         XCTAssertEqual(up, "# Phone\n")
     }
 
+    /// A silent push announcing what this device already pulled is no news;
+    /// the next write is.
+    func testAPushIsNewsOnlyUntilItsChangeIsPulled() async throws {
+        let cloud = WakeCloud()
+        await cloud.put("Mac.md", "# Mac\n")
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        let seen = await cloud.seq
+        let cursor = await sync.cursor
+        XCTAssertFalse(PushWake(seq: seen).isNews(after: cursor))
+
+        await cloud.put("Mac.md", "# Mac\n\nAgain.\n")
+        let next = await cloud.seq
+        XCTAssertTrue(PushWake(seq: next).isNews(after: cursor))
+        _ = try await sync.sync(background: true)
+        let after = await sync.cursor
+        XCTAssertFalse(PushWake(seq: next).isNews(after: after))
+        XCTAssertEqual(read("Mac.md"), "# Mac\n\nAgain.\n")
+    }
+
     /// A note deleted on the Mac stays here until the app is open; then it
     /// goes to the trash as any other deletion.
     func testABackgroundRunNeverTrashesANoteHere() async throws {

@@ -34,12 +34,12 @@ struct AwayCard: View {
                     InkButton(title: "See changes", icon: "History") { seeing = true }
                     InkButton(title: "Keep", icon: "CheckCircle") {
                         Haptics.selection()
-                        withAnimation(.snappy) { ink.keep(away.map(\.id)) }
+                        withAnimation(.koreSnappy) { ink.keep(away.map(\.id)) }
                     }
                     if away.count == 1 {
                         InkButton(title: "Undo", icon: "Undo") {
                             Haptics.notify(.success)
-                            withAnimation(.snappy) { _ = ink.undo(away[0], in: store.vault) }
+                            withAnimation(.koreSnappy) { _ = ink.undo(away[0], in: store.vault) }
                         }
                     }
                 }
@@ -122,7 +122,7 @@ struct InkMark: View {
             if !run.why.isEmpty {
                 InkButton(title: "Why", selected: why) {
                     Haptics.selection()
-                    withAnimation(.snappy) { why.toggle() }
+                    withAnimation(.koreSnappy) { why.toggle() }
                 }
                 .fixedSize()
             }

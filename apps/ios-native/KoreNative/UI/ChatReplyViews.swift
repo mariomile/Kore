@@ -15,7 +15,7 @@ struct ChatThinkingLine: View {
         let working = live && thinking.durationMs == nil
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Button {
-                withAnimation(.snappy) { open.toggle() }
+                withAnimation(.koreSnappy) { open.toggle() }
             } label: {
                 HStack(spacing: Tokens.space1) {
                     Text(thinking.line(live: live)).font(.inter(13)).lineLimit(1)
@@ -56,7 +56,7 @@ struct ChatContextSources: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Button {
-                withAnimation(.snappy) { open.toggle() }
+                withAnimation(.koreSnappy) { open.toggle() }
             } label: {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Note", size: 14)

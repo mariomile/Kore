@@ -262,11 +262,11 @@ struct NoteListScreen: View {
                 }
             }
             .padding(.bottom, Tokens.space4)
-            .animation(.snappy, value: layout)
-            .animation(.snappy, value: folder)
-            .animation(.snappy, value: segment)
-            .animation(.snappy, value: home)
-            .animation(.snappy, value: typeKey)
+            .animation(.koreSnappy, value: layout)
+            .animation(.koreSnappy, value: folder)
+            .animation(.koreSnappy, value: segment)
+            .animation(.koreSnappy, value: home)
+            .animation(.koreSnappy, value: typeKey)
         }
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
@@ -297,7 +297,7 @@ struct NoteListScreen: View {
         }
         .onChange(of: openOnFolders) { _, on in
             guard isRoot else { return }
-            withAnimation(.snappy) { goHome(); if on { home = false; segment = .folders } }
+            withAnimation(.koreSnappy) { goHome(); if on { home = false; segment = .folders } }
         }
         .task(id: SearchKey(query: query, chips: chipFilters)) {
             // Meaning is searched for plain words only: a query with operators,
@@ -313,7 +313,7 @@ struct NoteListScreen: View {
             Perf.shared.record("semantic_query", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
             guard !Task.isCancelled else { return }
             let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-            withAnimation(.snappy) { related = paths.compactMap { byPath[$0] } }
+            withAnimation(.koreSnappy) { related = paths.compactMap { byPath[$0] } }
         }
         // "Search in Kore" from Siri or a Shortcut.
         .task(id: IntentInbox.shared.search) {
@@ -325,7 +325,7 @@ struct NoteListScreen: View {
         // The Notes tab tapped while on its root: back to the home.
         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
             guard isRoot else { return }
-            withAnimation(.snappy) { goHome() }
+            withAnimation(.koreSnappy) { goHome() }
         }
         // A #tag tapped in a note: every note carrying it.
         .task(id: IntentInbox.shared.tag) {
@@ -403,7 +403,7 @@ struct NoteListScreen: View {
                                  case .updated: updated = nil
                                  }
                              },
-                             reset: { withAnimation(.snappy) { resetFilters() } })
+                             reset: { withAnimation(.koreSnappy) { resetFilters() } })
         }
         .alert("New folder", isPresented: $naming) {
             TextField("Name", text: $newFolder)
@@ -463,7 +463,7 @@ struct NoteListScreen: View {
     private func back() {
         if isRoot {
             // The tab opened on the folders (Settings, Notes): Back is the home.
-            withAnimation(.snappy) { goHome() }
+            withAnimation(.koreSnappy) { goHome() }
         } else {
             dismiss()
         }
@@ -758,7 +758,7 @@ struct NoteListScreen: View {
     /// page it sits bare beside the gear, as Tauri's bar draws it.
     private func typeSearchButton(_ type: NoteType) -> some View {
         Button {
-            withAnimation(.snappy) {
+            withAnimation(.koreSnappy) {
                 typeSearching.toggle()
                 if !typeSearching { typeQuery = "" }
             }
@@ -869,7 +869,7 @@ struct NoteListScreen: View {
                 // The folder keeps its subfolders setting under its new name.
                 let included = includeSubfolders.wrappedValue
                 includeSubfolders.wrappedValue = true
-                withAnimation(.snappy) { folder = destination }
+                withAnimation(.koreSnappy) { folder = destination }
                 includeSubfolders.wrappedValue = included
             } catch {
                 Operations.shared.fail("Moving folder", error.localizedDescription)
@@ -917,7 +917,7 @@ struct NoteListScreen: View {
                 } else {
                     ForEach(matching) { facet in
                         KorePill(title: "#" + facet.tag, count: facet.count) {
-                            withAnimation(.snappy) {
+                            withAnimation(.koreSnappy) {
                                 if !tags.contains(where: { $0.caseInsensitiveCompare(facet.tag) == .orderedSame }) { tags.append(facet.tag) }
                                 query = pending.rest
                                 if home { home = false; segment = .notes }

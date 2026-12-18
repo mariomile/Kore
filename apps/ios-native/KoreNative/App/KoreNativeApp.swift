@@ -152,7 +152,7 @@ struct KoreNativeApp: App {
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)
-                .animation(.snappy, value: keyboard.visible)
+                .animation(.koreSnappy, value: keyboard.visible)
                 .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
                 // Under the keyboard too: while it slides away nothing behind
                 // the pages may show through.
@@ -198,17 +198,17 @@ struct KoreNativeApp: App {
                 .overlay(alignment: .bottom) {
                     if let announcement, session.phase == .ready {
                         UpdateToast(announcement: announcement) {
-                            withAnimation(.snappy) { self.announcement = nil }
+                            withAnimation(.koreSnappy) { self.announcement = nil }
                             whatsNewSince = WhatsNew.Since(version: announcement.since)
                         }
                         .environment(\.tabBarClearance, KoreTabBar.clearance)
                         .task {
                             try? await Task.sleep(for: .seconds(12))
-                            withAnimation(.snappy) { self.announcement = nil }
+                            withAnimation(.koreSnappy) { self.announcement = nil }
                         }
                     }
                 }
-                .animation(.snappy, value: announcement)
+                .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
                     if let notice = inbox.notice {
@@ -217,11 +217,11 @@ struct KoreNativeApp: App {
                             .id(notice)
                             .task(id: notice) {
                                 try? await Task.sleep(for: .seconds(4))
-                                if inbox.notice == notice { withAnimation(.snappy) { inbox.notice = nil } }
+                                if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
                             }
                     }
                 }
-                .animation(.snappy, value: inbox.notice)
+                .animation(.koreSnappy, value: inbox.notice)
                 .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
                 .fullScreenCover(isPresented: $showSearch) {
                     GlobalSearchSheet(seed: $searchSeed) { note in
@@ -242,7 +242,7 @@ struct KoreNativeApp: App {
                 .overlay {
                     if session.phase != .ready { VaultGate().environment(session) }
                 }
-                .animation(.smooth, value: session.phase)
+                .animation(.koreSmooth, value: session.phase)
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
                     // Sync starts on the list the vault closed with: a pull
@@ -264,7 +264,7 @@ struct KoreNativeApp: App {
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
                         try? await Task.sleep(for: .seconds(1))
-                        withAnimation(.snappy) { announcement = found }
+                        withAnimation(.koreSnappy) { announcement = found }
                     }
                     guard !reportedLaunch else { return }
                     reportedLaunch = true

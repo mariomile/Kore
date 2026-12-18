@@ -95,7 +95,7 @@ struct MonthZoom: View {
                 step("ChevronLeft", label: "Previous month", by: -1)
                 Button {
                     Haptics.selection()
-                    withAnimation(.snappy) { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month }
+                    withAnimation(.koreSnappy) { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month }
                 } label: {
                     Text(thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated)))
                         .font(.inter(13, .semibold))
@@ -114,7 +114,7 @@ struct MonthZoom: View {
     private func step(_ icon: String, label: String, by delta: Int) -> some View {
         Button {
             Haptics.selection()
-            withAnimation(.snappy) { month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month }
+            withAnimation(.koreSnappy) { month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month }
         } label: {
             KoreIcon(name: icon, size: 16)
                 .foregroundStyle(Color(token: Tokens.text))
@@ -223,7 +223,7 @@ struct MonthZoom: View {
         let loaded = await Task.detached(priority: .userInitiated) {
             vault.dayDigests(days, layout: layout, openTasks: tasks, notes: notes)
         }.value
-        withAnimation(.smooth(duration: 0.2)) { digests = loaded }
+        withAnimation(.koreSmooth) { digests = loaded }
     }
 }
 

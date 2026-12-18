@@ -102,7 +102,7 @@ struct ClashBanner: View {
     }
 
     private func choice(_ title: String, _ answer: ClashChoice) -> some View {
-        Button { withAnimation(.snappy) { chrome.resolveClash(answer) } } label: {
+        Button { withAnimation(.koreSnappy) { chrome.resolveClash(answer) } } label: {
             Text(title)
                 .font(.inter(14, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
@@ -161,7 +161,7 @@ struct EmptyState: View {
         // Settles in rather than popping onto the screen.
         .opacity(shown ? 1 : 0)
         .offset(y: shown || reduceMotion ? 0 : Tokens.space2)
-        .onAppear { withAnimation(.smooth(duration: 0.35)) { shown = true } }
+        .onAppear { withAnimation(.koreSmooth) { shown = true } }
     }
 }
 
@@ -278,14 +278,14 @@ struct NoteRowButton<Content: View>: View {
     private func dragEnded(_ dx: CGFloat, _ velocity: CGFloat) {
         let base = revealed ? -Self.actionsWidth : 0
         let open = base + dx + velocity * 0.15 < -Self.actionsWidth / 2
-        withAnimation(.snappy) {
+        withAnimation(.koreSnappy) {
             revealed = open
             offset = open ? -Self.actionsWidth : 0
         }
     }
 
     private func close() {
-        withAnimation(.snappy) { revealed = false; offset = 0 }
+        withAnimation(.koreSnappy) { revealed = false; offset = 0 }
     }
 
     private func roundAction(_ icon: String, label: String, tint: UIColor, ink: UIColor, action: @escaping () -> Void) -> some View {

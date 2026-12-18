@@ -40,7 +40,7 @@ final class BarVisibility {
 
     private func set(_ value: Bool) {
         guard hidden != value else { return }
-        withAnimation(.smooth(duration: 0.3)) { hidden = value }
+        withAnimation(.koreSmooth) { hidden = value }
     }
 }
 

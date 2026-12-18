@@ -19,6 +19,15 @@ extension MacSession {
         let visible = window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
         window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
+        if args.contains("-KorePaneCheck"), let window {
+            await MotionDemo.runIfAsked(self, window: window)
+            if let note {
+                await checkPaneCorners(note: note, window: window, dir: dir, mode: "check")
+                await propertyClickCheck(window: window, dir: dir)
+            }
+            await paneCheck(window, dir: dir)
+            exit(0)
+        }
         // The Library shelf open on Claude Code's folder.
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
@@ -426,6 +435,42 @@ extension MacSession {
         NSApp.terminate(nil)
     }
 
+    /// Reproduce the sidebar, version history and the narrow split on a test vault.
+    private func paneCheck(_ window: NSWindow, dir: URL) async {
+        func shot(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(650))
+            Self.capture(window, to: dir.appendingPathComponent(name + ".png"))
+        }
+        showsSidebar = false
+        sidebarTabs = true
+        go(.today)
+        await shot("daily")
+        showsSidebar = true
+        await shot("sidebar")
+        toggleHistory()
+        await shot("history")
+        toggleHistory()
+        showsSidebar = false
+        try? await Task.sleep(for: .milliseconds(60))
+        showsSidebar = true
+        sidebarTabs = false
+        await shot("reversed")
+        go(.allNotes)
+        split(.right, route: .graph)
+        await shot("graph")
+        go(.memory)
+        await shot("memory")
+        go(.type("project"))
+        await shot("collection")
+        window.setContentSize(NSSize(width: 780, height: 600))
+        await shot("narrow")
+        toggleZoom()
+        await shot("zoom")
+        toggleZoom()
+        closeActiveTab()
+        await shot("single")
+    }
+
     /// A note shaped like a real vault's (a title heading, loose `tldr`,
     /// `company`, `up`, `pinned`): a real click on its `tldr` value must give
     /// the field the keyboard, and Return must write the typed words to the
@@ -433,7 +478,7 @@ extension MacSession {
     private func propertyClickCheck(window: NSWindow, dir: URL) async {
         guard let store else { return }
         let path = "Inbox/Property click.md"
-        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n# Property click\n\nThe body.\n"
+        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n\n# Property click\n\nThe body.\n"
         try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
         try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
         store.noteChangedOnDisk(path)

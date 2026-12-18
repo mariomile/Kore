@@ -16,7 +16,6 @@ struct GraphPage: View {
     @State private var map: GraphMap?
     /// Where each note is, in layout units; moves while the map settles.
     @State private var points: [CGPoint] = []
-    @State private var settling = false
     @State private var view = GraphViewport()
     @State private var hovered: Int?
     @State private var dragFrom: CGPoint?
@@ -29,10 +28,9 @@ struct GraphPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            AdaptiveToolbar(title: "Graph") { header }
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .clearsPaneCorner()
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
                 .clipped()
@@ -51,8 +49,8 @@ struct GraphPage: View {
         .task(id: "\(mapKey)-\(visibility.front)") {
             guard visibility.front, laidOut != mapKey else { return }
             let key = mapKey
-            await load()
-            if !Task.isCancelled { laidOut = key }
+            await load(key: key)
+            if !Task.isCancelled, visibility.front, key == mapKey { laidOut = key }
         }
     }
 
@@ -93,24 +91,28 @@ struct GraphPage: View {
     /// Tauri's does: the force layout runs off the main thread and hands a
     /// frame over about thirty times a second, the view fitting the map
     /// until you pan or zoom.
-    private func load() async {
+    private func load(key: String) async {
         let listed = store.notes, withDays = daily
         let tags = store.noteTags, vault = store.vault, layout = store.daily
         // The map, its paint (neighbours, label order) and the layout's start
         // are all worked out off the main thread: on a 5,000-note vault they
         // held the page's first frame.
-        let (built, builtPaint, start) = await Task.detached(priority: .userInitiated) {
+        let result = await cancellableDetached { () -> (GraphMap, GraphPaint, ForceLayout)? in
+            guard !Task.isCancelled else { return nil }
             // The list holds notes only; the days come from the index.
             let notes = withDays ? listed + (vault.index?.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC", [], { NoteSummary($0) }) ?? []) : listed
             var built = GraphMap.build(notes: notes, tags: tags, vault: vault, layout: false)
+            guard !Task.isCancelled else { return nil }
             for i in built.nodes.indices { built.nodes[i].isDaily = layout.date(of: built.nodes[i].path) != nil }
             let radii = built.incoming.map(GraphReadability.radius)
             let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
             return (built, GraphPaint(map: built), start)
-        }.value
+        }
         // Left before the map was ready: nothing to show, and no main-thread
         // work landing on the page that is on screen now.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, visibility.front, key == mapKey,
+              let (built, builtPaint, start) = result else { return }
+        laidOut = nil
         var tinted = builtPaint
         tinted.tint(built)
         paint = tinted
@@ -119,8 +121,7 @@ struct GraphPage: View {
         view = GraphViewport()
         points = Self.points(start)
         view.fit(points, in: size)
-        settling = true
-        let frames = AsyncStream<[CGPoint]> { out in
+        let frames = AsyncStream<[CGPoint]>(bufferingPolicy: .bufferingNewest(1)) { out in
             let work = Task.detached(priority: .userInitiated) {
                 var force = start
                 var shown = Date()
@@ -131,16 +132,16 @@ struct GraphPage: View {
                         shown = Date()
                     }
                 }
-                out.yield(Self.points(force))
+                if !Task.isCancelled { out.yield(Self.points(force)) }
                 out.finish()
             }
             out.onTermination = { _ in work.cancel() }
         }
         for await frame in frames {
+            guard !Task.isCancelled else { return }
             points = frame
             if !view.touched { view.fit(frame, in: size) }
         }
-        settling = false
     }
 
     nonisolated private static func points(_ force: ForceLayout) -> [CGPoint] {
@@ -196,7 +197,9 @@ struct GraphPage: View {
                 .padding(MacTokens.space4)
             }
         } else {
-            Color.clear
+            ProgressView("Loading graph…")
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -313,21 +316,45 @@ struct GraphPaint {
         let visible = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
 
         // Links: resting, receded, lit.
-        var base = Path(), receded = Path(), lit = Path()
+        // A single path with thousands of crossings makes Core Graphics
+        // compute their intersections together. Bound that work per stroke
+        // and composite opacity once so crossings keep the same weight.
+        struct Links {
+            var paths: [Path] = []
+            var count = 0
+
+            mutating func add(_ p: CGPoint, _ q: CGPoint) {
+                if count % 128 == 0 { paths.append(Path()) }
+                let i = paths.count - 1
+                paths[i].move(to: p)
+                paths[i].addLine(to: q)
+                count += 1
+            }
+
+            func draw(in context: GraphicsContext, color: Color, opacity: Double, width: CGFloat = 1) {
+                guard !paths.isEmpty else { return }
+                var group = context
+                group.opacity = opacity
+                group.drawLayer { layer in
+                    for path in paths { layer.stroke(path, with: .color(color), lineWidth: width) }
+                }
+            }
+        }
+        var base = Links(), receded = Links(), lit = Links()
         for (a, b) in edges {
             let p = screen[a], q = screen[b]
             guard visible.contains(p) || visible.contains(q) || CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y)).intersects(visible) else { continue }
             if let spot {
-                if a == spot || b == spot { lit.move(to: p); lit.addLine(to: q) } else { receded.move(to: p); receded.addLine(to: q) }
+                if a == spot || b == spot { lit.add(p, q) } else { receded.add(p, q) }
             } else if searching && !(match(a) && match(b)) {
-                receded.move(to: p); receded.addLine(to: q)
+                receded.add(p, q)
             } else {
-                base.move(to: p); base.addLine(to: q)
+                base.add(p, q)
             }
         }
-        context.stroke(base, with: .color(MacTokens.text.opacity(0.13 * edgeAlpha)), lineWidth: 1)
-        context.stroke(receded, with: .color(MacTokens.text.opacity(0.13 * (spot == nil ? 0.2 : 0.35) * edgeAlpha)), lineWidth: 1)
-        context.stroke(lit, with: .color(MacTokens.accent.opacity(0.9)), lineWidth: 1.6)
+        base.draw(in: context, color: MacTokens.text, opacity: 0.13 * edgeAlpha)
+        receded.draw(in: context, color: MacTokens.text, opacity: 0.13 * (spot == nil ? 0.2 : 0.35) * edgeAlpha)
+        lit.draw(in: context, color: MacTokens.accent, opacity: 0.9, width: 1.6)
 
         // Notes, ordinary ones first and hubs on top, each ringed in the
         // surface so a cluster reads as separate dots.
@@ -540,6 +567,7 @@ struct GraphMap: Sendable {
         var edges: [(Int, Int)] = []
         var directed = Set<Int64>()
         for (i, note) in notes.enumerated() {
+            guard !Task.isCancelled else { return GraphMap(nodes: [], edges: []) }
             let text = (try? vault.read(note.path)) ?? ""
             let ns = text as NSString
             var tag = tags[note.path]?.first

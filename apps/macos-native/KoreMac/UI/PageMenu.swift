@@ -49,6 +49,7 @@ private struct PageMenu: View {
     @Environment(VaultStore.self) private var store
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
     @State private var foot: Foot?
+    @State private var shareablePath: String?
     /// The note's text, read once as the menu opens.
     @State private var text = ""
 
@@ -102,7 +103,14 @@ private struct PageMenu: View {
         .task(id: path) {
             guard let path else { return }
             text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
-            await readFoot(path)
+            // Resolve availability once per menu, off the main thread.
+            // Keep the credential itself out of view state.
+            async let metadata: Void = readFoot(path)
+            if !MacSession.isPreviewRun, !NoteText.isPrivate(text) {
+                let available = await Task.detached(priority: .utility) { GitBackup.token() != nil }.value
+                if !Task.isCancelled { shareablePath = available ? path : nil }
+            }
+            await metadata
         }
     }
 
@@ -140,7 +148,7 @@ private struct PageMenu: View {
             run { FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: locked ? nil : .bool(true)) } }
         }
         .help("Locks this note out of AI. Backup and sync still include it.")
-        if !locked, GitBackup.token() != nil {
+        if !locked, shareablePath == path {
             let sharing = session.sharingNotes.contains(path)
             MenuRow(icon: "Cloud", title: sharing ? "Publishing…" : gist == nil ? "Share with private link" : "Unpublish link", active: gist != nil) {
                 share(path, gist)
@@ -203,8 +211,10 @@ private struct PageMenu: View {
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
         if let note = store.note(at: path) { next.linksIn = await store.backlinks(to: note).count }
+        guard !Task.isCancelled else { return }
         foot = next
         if let last = await HistoryItem.lastEdit(path: path, store: store, cloud: session.cloud) {
+            guard !Task.isCancelled else { return }
             next.who = last.who
             next.agent = last.agent
             next.when = last.date
@@ -232,11 +242,12 @@ private struct PageMenu: View {
         Task {
             defer { session.sharingNotes.remove(path) }
             do {
+                let token = await Task.detached(priority: .userInitiated) { GitBackup.token() }.value
                 if let gist {
-                    try await NoteGist.unpublish(gist, token: GitBackup.token())
+                    try await NoteGist.unpublish(gist, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }
                 } else {
-                    let published = try await NoteGist.publish(text: text, title: title, token: GitBackup.token())
+                    let published = try await NoteGist.publish(text: text, title: title, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(published.record, in: $0) }
                     Self.copy(published.url)
                 }

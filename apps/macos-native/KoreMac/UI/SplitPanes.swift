@@ -11,9 +11,6 @@ import UniformTypeIdentifiers
 extension EnvironmentValues {
     /// The pane a page is in, for what it opens into itself (the launcher).
     @Entry var paneID: MacPane.ID?
-    /// How far a page's own top-right chrome steps left so the pane's corner
-    /// buttons never cover it (Tauri's --pane-corner-clear).
-    @Entry var paneCornerClear: CGFloat = 0
 }
 
 extension UTType {
@@ -48,6 +45,8 @@ final class PaneArea: PageCard {
     var onEqualize: (() -> Void)?
     var onFocus: ((MacPane.ID) -> Void)?
     var onMove: ((MacPane.ID, MacPane.ID, PaneTree.Side) -> Void)?
+    /// Use the full tree even when only a zoomed pane is visible.
+    var dropTree: (() -> PaneTree)?
     var onDropTab: ((MacTab.ID, UUID, PaneZone) -> Void)?
     /// Where what is carried would land: a pane (or the split's root, for its
     /// whole edge) and the zone of it. `pane` is the pane a grip carries.
@@ -67,6 +66,14 @@ final class PaneArea: PageCard {
     static let gap = MacTokens.space2
     /// The least a drag leaves a pane, so none collapses to nothing.
     static let minimum: CGFloat = 240
+
+    static func fits(_ tree: PaneTree, splitting target: UUID, side: PaneTree.Side, in bounds: CGRect) -> Bool {
+        guard tree.id == target || tree.leaves.contains(target) else { return false }
+        let candidate = tree.splitting(target, side: side, with: UUID())
+        return candidate.rects(in: bounds, gap: gap).values.allSatisfy {
+            $0.width >= minimum && $0.height >= minimum
+        }
+    }
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -188,6 +195,7 @@ final class PaneArea: PageCard {
         defer { land(nil) }
         guard let landing, landing.pane == nil, let data = sender.draggingPasteboard.data(forType: Self.tabType),
               let tab = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return false }
+        guard accepts(landing.target, landing.zone) else { return false }
         onDropTab?(tab, landing.target, landing.zone)
         return true
     }
@@ -200,9 +208,14 @@ final class PaneArea: PageCard {
     /// would land. False where it would land nowhere.
     @discardableResult
     func hover(at point: NSPoint) -> Bool {
-        guard let hit = zone(at: point) else { land(nil); return false }
+        guard let hit = zone(at: point), accepts(hit.target, hit.zone) else { land(nil); return false }
         land((nil, hit.target, hit.zone))
         return true
+    }
+
+    private func accepts(_ target: UUID, _ zone: PaneZone) -> Bool {
+        guard case .side(let side) = zone else { return boxes[target] != nil }
+        return Self.fits(dropTree?() ?? tree ?? .pane(target), splitting: target, side: side, in: bounds)
     }
 
     private func land(_ next: (pane: MacPane.ID?, target: UUID, zone: PaneZone)?) {
@@ -463,43 +476,75 @@ final class PaneBox: NSView {
     }
 }
 
-/// A pane's page with its corner controls: the split menu on every pane, the
-/// page's ••• menu on a note or a day, a close button in a split.
+/// Split controls live outside the scrolling page. The window owns the
+/// single-pane split menu, so no page has to guess a trailing inset.
 struct PaneRoot: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
     @Environment(\.pageVisibility) private var visibility
 
-    private static let button: CGFloat = 28
-    private static let spacing: CGFloat = 2
-
     var body: some View {
-        let menu = PageMenuButton.shows(page.route)
-        let count = CGFloat(1 + (visibility.split ? 2 : 0) + (menu ? 1 : 0))
-        PageView(route: page.route)
-            .environment(\.paneID, page.pane)
-            .environment(\.paneCornerClear, count * Self.button + (count - 1) * Self.spacing + MacTokens.space2)
-            .overlay(alignment: .topTrailing) {
-                PaneCorner(pane: page.pane, route: page.route, split: visibility.split)
-                    .padding(.top, MacTokens.paneCornerTop)
-                    .padding(.trailing, MacTokens.paneCornerTrailing)
+        VStack(spacing: 0) {
+            if visibility.split {
+                HStack(spacing: MacTokens.space2) {
+                    Text(session.title(of: page.route))
+                        .font(MacTokens.row)
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ViewThatFits(in: .horizontal) {
+                        PaneCorner(pane: page.pane, route: page.route, split: true)
+                        PaneCorner(pane: page.pane, route: page.route, split: true, compact: true)
+                    }
+                    .layoutPriority(1)
+                }
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: MacTokens.titleBar)
+                Divider()
             }
+            PageView(route: page.route)
+                .environment(\.paneID, page.pane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
     }
 }
 
-/// One row in a pane's top-right corner, the same in every pane (Tauri's
-/// pane-corner-controls): the grip of a split's pane, the split menu, the
-/// page's ••• menu, then the close button of a split's pane.
-private struct PaneCorner: View {
+/// Keep the same filters and actions accessible in a narrow pane.
+struct AdaptiveToolbar<Content: View>: View {
+    let title: String
+    var dismissOnSearch = false
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content()
+            HStack(spacing: MacTokens.space2) {
+                Text(title).font(MacTokens.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                StripButton(icon: "MoreHorizontal", help: "\(title) options") { expanded.toggle() }
+                    .popover(isPresented: $expanded) {
+                        content().fixedSize().padding(MacTokens.space3)
+                    }
+            }
+        }
+        .onChange(of: dismissOnSearch) { expanded = false }
+    }
+}
+
+/// The split button and its menu, and the close button of a split's pane.
+struct PaneCorner: View {
     let pane: MacPane.ID
     let route: MacRoute
     let split: Bool
+    var compact = false
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 2) {
-            if split {
+            if split && !compact {
                 PaneGrip(pane: pane)
                     .frame(width: 28, height: 28)
                     .help("Drag to move this pane")
@@ -529,11 +574,11 @@ private struct PaneCorner: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .onHover { hovering = $0 }
-            .iconHelp("Split")
+            .iconHelp(compact ? "Pane options" : "Split")
             if PageMenuButton.shows(route) {
                 PageMenuButton(route: route, pane: pane)
             }
-            if split {
+            if split && !compact {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }
         }
@@ -577,8 +622,8 @@ struct PaneLauncher: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         }
-        .onAppear { focused = true; refresh() }
-        .onChange(of: query) { highlight = 0; refresh() }
+        .onAppear { focused = true }
+        .task(id: trimmed) { await refresh() }
     }
 
     private var field: some View {
@@ -599,7 +644,7 @@ struct PaneLauncher: View {
     }
 
     private var picks: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 3), spacing: MacTokens.space2) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: MacTokens.space2)], spacing: MacTokens.space2) {
             ForEach(Self.picks, id: \.label) { pick in
                 LauncherPick(label: pick.label, icon: pick.icon) { go(pick.route) }
             }
@@ -626,16 +671,26 @@ struct PaneLauncher: View {
         return .handled
     }
 
-    private func refresh() {
+    private func refresh() async {
         let q = trimmed
-        guard !q.isEmpty else {
-            results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(Self.shown))
-            return
-        }
-        Task {
+        highlight = 0
+        results = []
+        if q.isEmpty {
+            let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in
+                var top: [(note: NoteSummary, date: Date)] = []
+                for note in notes {
+                    let date = opens[note.path] ?? note.modified
+                    if top.count == limit, let last = top.last, date <= last.date { continue }
+                    let index = top.firstIndex { $0.date < date } ?? top.count
+                    top.insert((note, date), at: index)
+                    if top.count > limit { top.removeLast() }
+                }
+                return top.map(\.note)
+            }.value
+            if !Task.isCancelled { results = recent }
+        } else {
             let found = await store.lookup(q)
-            guard trimmed == q else { return }
-            results = Array(found.prefix(Self.shown))
+            if !Task.isCancelled { results = Array(found.prefix(Self.shown)) }
         }
     }
 

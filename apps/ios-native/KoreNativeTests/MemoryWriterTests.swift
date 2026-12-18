@@ -42,6 +42,18 @@ final class MemoryWriterTests: XCTestCase {
         XCTAssertNil(MemoryWriter.load(root: root))
     }
 
+    func testCancelledOverviewDoesNotReplaceTheNextRead() async throws {
+        let vault = try XCTUnwrap(root)
+        try put("System/memory/decisions/2026-12-18.md", "# Keep shortcuts")
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await MemoryStore.load(root: vault)
+        }.value
+        XCTAssertNil(cancelled)
+        let fresh = await MemoryStore.load(root: vault)
+        XCTAssertEqual(fresh?.1.decisions.first?.title, "Keep shortcuts")
+    }
+
     func testFactFormatMatchesTheKit() {
         XCTAssertEqual(MemoryWriter.formatFact("Ada  prefers\nshort meetings", ["source": "chat", "since": "2027-01-15"]), "- Ada prefers short meetings [source: chat; since: 2027-01-15]")
         XCTAssertEqual(MemoryWriter.formatFact("x", ["was": "old", "since": "2027-01-15", "source": "s"]), "- x [source: s; since: 2027-01-15; was: old]")

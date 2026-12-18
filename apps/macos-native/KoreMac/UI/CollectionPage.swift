@@ -232,7 +232,7 @@ private struct ViewTabs: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Add a view")
+            .iconHelp("Add a view")
         }
     }
 }
@@ -254,7 +254,7 @@ private struct ViewTab: View {
                     KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
                 }
                 .buttonStyle(.korePlain)
-                .help("Delete view")
+                .iconHelp("Delete view")
             }
         }
         .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
@@ -315,7 +315,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "Layers", text: name, active: name != nil)
         }
         .toolMenu()
-        .help("Group")
+        .iconHelp("Group")
         .disabled(groupable.isEmpty)
     }
 
@@ -352,7 +352,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "Sliders", text: view.filters.isEmpty ? nil : "\(view.filters.count)", active: !view.filters.isEmpty)
         }
         .toolMenu()
-        .help("Filter")
+        .iconHelp("Filter")
     }
 
     private func add(_ filter: ViewFilter) {
@@ -381,7 +381,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "SortVertical", text: nil, active: !view.sorts.isEmpty)
         }
         .toolMenu()
-        .help(view.sorts.isEmpty ? "Sort" : "Sorted by " + TypeLens.sortSummary(view.sorts, properties: type.properties))
+        .iconHelp(view.sorts.isEmpty ? "Sort" : "Sorted by " + TypeLens.sortSummary(view.sorts, properties: type.properties))
     }
 
     private func moreMenu(_ view: SavedView) -> some View {
@@ -406,7 +406,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "MoreHorizontal", text: nil, active: false)
         }
         .toolMenu()
-        .help("More")
+        .iconHelp("More")
     }
 }
 
@@ -822,7 +822,7 @@ private struct CollectionLane: View {
                     KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
                 }
                 .buttonStyle(.korePlain)
-                .help("New note in \(column.label)")
+                .iconHelp("New note in \(column.label)")
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 28)

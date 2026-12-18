@@ -317,7 +317,7 @@ private struct SearchSettings: View {
                         Button { save(excluded.filter { $0 != folder }) } label: {
                             KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
                         }
-                        .buttonStyle(.korePlain).help("Include \(folder) again")
+                        .buttonStyle(.korePlain).iconHelp("Include \(folder) again")
                     }
                     .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))

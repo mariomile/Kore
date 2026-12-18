@@ -171,7 +171,7 @@ struct TasksPage: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Filter tasks")
+        .iconHelp("Filter tasks")
     }
 
     /// Every open task, for the header's count.

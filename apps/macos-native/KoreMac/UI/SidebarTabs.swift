@@ -193,7 +193,6 @@ private struct RailButton: View {
         }
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help.spokenName)
+        .iconHelp(help)
     }
 }

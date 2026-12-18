@@ -7,6 +7,22 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.30 (2026-12-18)
+
+> Split panes with their own header, and pages that keep up
+
+### New
+- **[SplitRight] A header for every pane:** in a split, each pane shows its title with its own split, ••• and close buttons, so they never sit over the page.
+- **[MoreHorizontal] Narrow panes keep their tools:** when a pane is too narrow for a page's toolbar, its filters and views move into a ••• menu.
+
+### Faster
+- **[Sparkles] Steadier sidebar:** opening and closing the sidebar no longer shifts the title bar or the panes.
+- **[Sym-database] Lighter pages:** collections, the graph, card pictures and Memory do their reading off screen and stop as soon as you leave the page.
+
+### Fixed
+- **[SplitRight] No squeezed panes:** a split or a dropped tab that would leave a pane too small is refused instead.
+- **[Sliders] No false "No matches":** a collection waits for its notes' properties before saying nothing matches.
+
 ## 0.2.29 (2026-12-18)
 
 > No right sidebar: the note's details live in the note

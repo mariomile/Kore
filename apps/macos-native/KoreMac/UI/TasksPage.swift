@@ -63,6 +63,7 @@ struct TasksPage: View {
                         .padding(.horizontal, MacTokens.space1)
                     StripButton(icon: "Plus", help: "New task") { adding = true }
                 }
+                .clearsPaneCorner()
                 .frame(height: 56)
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)
@@ -308,7 +309,7 @@ struct TaskRow: View {
                 .contentShape(Circle())
             }
             .buttonStyle(KorePress(scale: 0.88))
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            .onFirstTextLine(MacTokens.textXs)
             Text(task.words.isEmpty ? task.text : task.words)
                 .font(MacTokens.row)
                 .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)

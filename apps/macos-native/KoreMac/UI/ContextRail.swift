@@ -96,7 +96,7 @@ private struct NoteRail: View {
                         ForEach(tasks) { task in
                             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                                 Circle().strokeBorder(MacTokens.textSecondary, lineWidth: 1.25).frame(width: 14, height: 14)
-                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                                    .onFirstTextLine(MacTokens.textXs)
                                 Text(task.words.isEmpty ? task.text : task.words)
                                     .font(MacTokens.row)
                                     .foregroundStyle(MacTokens.text)
@@ -109,8 +109,8 @@ private struct NoteRail: View {
                 }
                 NoteOutline(path: path, text: text, title: note?.title)
                 LocalGraphSection(path: path)
+                NoteActions(path: path, showTrash: note != nil)
                 NoteHistorySection(path: path)
-                if let note { NoteActions(note: note) }
             }
             .padding(.bottom, MacTokens.space4)
         }
@@ -210,10 +210,8 @@ private struct DayRail: View {
                 if below {
                     DayEventsSection(day: day)
                     OnThisDaySection(day: day)
-                    if let note = Self.dailyNote(for: day, in: store) {
-                        NoteHistorySection(path: note.path)
-                        NoteActions(note: note)
-                    }
+                    NoteActions(path: store.daily.path(for: day))
+                    NoteHistorySection(path: store.daily.path(for: day))
                 }
             }
             .padding(.bottom, MacTokens.space4)
@@ -550,36 +548,85 @@ struct RailRow: View {
     }
 }
 
-/// Note actions (note-actions-section.tsx): pin, show in Finder, copy link.
+/// Note actions (note-actions-section.tsx), the same rows as Tauri: pin,
+/// lock, share with a private link, export, who wrote each line, and on a
+/// note (not a day) Move to Trash. A day not written yet takes them too:
+/// the first one writes its file.
 private struct NoteActions: View {
-    let note: NoteSummary
+    let path: String
+    var showTrash = false
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
+    @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
+    @State private var sharing = false
+
+    private var text: String {
+        session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+    }
 
     var body: some View {
+        let text = self.text
+        let pinned = NoteText.frontmatterValues(text).first { $0.key == "pinned" }?.value.text == "true"
+        let locked = NoteText.isPrivate(text)
+        let gist = NoteGist.record(in: text)
         RailSection(title: "Note actions") {
-            action(note.pinned ? "PinOff" : "Pin", note.pinned ? "Unpin this note" : "Pin this note") {
-                Task { await store.setPinned(!note.pinned, note: note) }
+            action("Pin", pinned ? "Un-pin this note" : "Pin this note", active: pinned) {
+                FileActions.edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: pinned ? nil : "true") }
             }
-            action("FolderOpen", "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) }
-            action("Link", "Copy link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            action("Lock", locked ? "Unlock note" : "Lock note", active: locked) {
+                FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: locked ? nil : .bool(true)) }
             }
-            let locked = FileActions.isPrivate(note, store: store)
-            action("Lock", locked ? "Make not private" : "Make private") {
-                FileActions.setPrivate(!locked, note, store: store, session: session)
+            .help("Locks this note out of AI. Backup and sync still include it.")
+            if !locked, GitBackup.token() != nil {
+                action("Cloud", sharing ? "Publishing…" : gist == nil ? "Share with private link" : "Unpublish link", active: gist != nil) { share(gist) }
+                    .disabled(sharing)
+                if let gist {
+                    action("Link", "Copy private link") { copy(gist.url) }
+                }
             }
-            action("Paperclip", "Attach file") { FileActions.attach(to: note, store: store, session: session) }
-            action("Pencil", "Rename") { FileActions.rename(note, store: store, session: session) }
-            action("Share", "Export as HTML") { FileActions.exportHTML(note, store: store) }
+            action("Share", "Export as HTML") {
+                if let note = store.note(at: path) { FileActions.exportHTML(note, store: store) }
+            }
+            action("Bot", lineAuthors ? "Hide who wrote each line" : "Show who wrote each line", active: lineAuthors) {
+                lineAuthors.toggle()
+                MacAppearance.changed()
+            }
+            if showTrash, let note = store.note(at: path) {
+                action("Trash", "Move to Trash") { Task { _ = try? await store.trash(note) } }
+            }
         }
     }
 
-    private func action(_ icon: String, _ label: String, _ run: @escaping () -> Void) -> some View {
+    private func copy(_ url: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
+    }
+
+    private func share(_ gist: NoteGist.Record?) {
+        sharing = true
+        let title = store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let text = self.text
+        Task {
+            defer { sharing = false }
+            do {
+                if let gist {
+                    try await NoteGist.unpublish(gist, token: GitBackup.token())
+                    FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }
+                } else {
+                    let published = try await NoteGist.publish(text: text, title: title, token: GitBackup.token())
+                    FileActions.edit(path, store: store, session: session) { NoteGist.setting(published.record, in: $0) }
+                    copy(published.url)
+                }
+            } catch {
+                FileActions.fail(error, doing: gist == nil ? "publish the note" : "unpublish the link")
+            }
+        }
+    }
+
+    private func action(_ icon: String, _ label: String, active: Bool = false, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: icon, size: 16).foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 Text(label).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
                 Spacer(minLength: 0)
             }

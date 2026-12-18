@@ -129,6 +129,7 @@ targets:
             ArticleText.swift,
             SourceNote.swift,
             SharedItems.swift,
+            PostSnapshot.swift,
             ShareLook.swift,
             FolderTree.swift,
             NoteFieldModel.swift,

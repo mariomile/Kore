@@ -62,6 +62,12 @@ struct NoteProperties: View {
                 .animation(MacTokens.snappy, value: unfolded)
             }
         }
+        // ••• > Add a property: the form opens here, under the title.
+        .onChange(of: session.addingPropertyOn, initial: true) { _, on in
+            guard on == path else { return }
+            session.addingPropertyOn = nil
+            adding = true
+        }
     }
 
     private func row(_ line: PropertyLine) -> some View {
@@ -687,18 +693,8 @@ private struct TagAdder: View {
     @State private var hovering = false
 
     var body: some View {
-        let have = Set(carried.map { $0.lowercased() })
         Menu {
-            ForEach(store.types.filter { !have.contains($0.key) }, id: \.key) { type in
-                Button(type.tag) { add(type.tag) }
-            }
-            Divider()
-            Button("New tag…") {
-                if let name = FileActions.ask("Add tag", message: "A tag for this note.", ok: "Add") {
-                    let tag = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-                    if !tag.isEmpty { add(tag) }
-                }
-            }
+            MenuItems(items: MenuAction.addTag(carried: carried, store: store, add: add))
         } label: {
             HStack(spacing: MacTokens.space1) {
                 KoreIcon(name: "Plus", size: 12)

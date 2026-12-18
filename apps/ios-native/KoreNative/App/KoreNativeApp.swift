@@ -232,6 +232,7 @@ struct KoreNativeApp: App {
                 }
                 .sheet(item: $pairLink) { link in
                     NavigationStack { SyncPage(link: link.url) }
+                        .environment(\.closeSettings, { pairLink = nil })
                 }
                 .tint(Color(token: Tokens.accent))
                 .environment(store)

@@ -31,7 +31,7 @@ final class KoreCloudSync {
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
     /// What the running cycle is on, while one runs.
-    private(set) var step: SyncStep?
+    private(set) var step: SyncProgress?
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
@@ -422,7 +422,8 @@ final class KoreCloudSync {
                 let yes = confirmed == .notes
                 if yes { confirmed = nil }
                 paused = try await engine.sync(confirmDeletions: yes, scan: cycle == .full) { [weak self] step in
-                    Task { @MainActor in self?.step = step }
+                    let progress = SyncProgress(step: step)
+                    Task { @MainActor in self?.step = progress }
                 }
                 if cycle == .full {
                     if Self.stoppedShort(paused) { editedAll = editedAll || all } else { comparedAt = .now }
@@ -588,6 +589,12 @@ final class KoreCloudSync {
     func connect(link: String) async throws {
         try await Self.claim(link: link)
         guard let access = CloudAccess.saved else { throw CloudError.badLink }
+        if self.access != nil {
+            // Another Kore Cloud takes over: the old one's engine, key and
+            // sync state go before the new one starts.
+            disconnect()
+            CloudAccess.saved = access
+        }
         Self.pair(vaultID: store.vaultID)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }

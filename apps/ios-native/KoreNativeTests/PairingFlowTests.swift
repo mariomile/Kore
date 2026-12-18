@@ -227,6 +227,32 @@ final class PairingFlowTests: XCTestCase {
         }
     }
 
+    /// A link for another Kore Cloud takes over: this iPhone leaves the first
+    /// one and pulls from the second.
+    func testAnotherKoreCloudTakesOver() async throws {
+        let first = try FakeWorker(selfRevoke: true), second = try FakeWorker(selfRevoke: true)
+        let firstURL = try await first.start(), secondURL = try await second.start()
+        defer { first.stop(); second.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: firstURL, code: first.startPairing()))
+            let pulled = root.appendingPathComponent("Welcome from the Mac.md")
+            for _ in 0..<100 where !FileManager.default.fileExists(atPath: pulled.path) { try await Task.sleep(for: .milliseconds(100)) }
+            try FileManager.default.removeItem(at: pulled)
+
+            try await cloud.connect(link: tauriLink(url: secondURL, code: second.startPairing()))
+            XCTAssertEqual(cloud.access?.url, secondURL)
+            XCTAssertEqual(CloudAccess.saved?.url, secondURL, "the new key is the one kept")
+            for _ in 0..<100 where !(first.devices.isEmpty && FileManager.default.fileExists(atPath: pulled.path)) { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertTrue(first.devices.isEmpty, "the first Kore Cloud no longer lists this iPhone")
+            XCTAssertEqual(second.devices.count, 1)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: pulled.path), "the second one's notes come down from the start")
+            cloud.disconnect()
+        }
+    }
+
     /// A folder opened from Files joins Kore Cloud with a sync record of its
     /// own, from nothing: its notes go up, Kore Cloud's come down, and nothing
     /// is deleted on either side.

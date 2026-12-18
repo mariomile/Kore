@@ -27,7 +27,11 @@ struct SyncControls: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
     @Environment(VaultSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @Environment(\.closeSettings) private var closeSettings
     @State private var moving = false
+    /// The link opens its sheet once, not each time the cards scroll back in.
+    @State private var linkTaken = false
 
     @State private var fleet: CloudDevices?
     @State private var error: String?
@@ -54,6 +58,17 @@ struct SyncControls: View {
                         try? await Task.sleep(for: .seconds(30))
                     }
                 }
+            if primary != nil, !store.conflicts.isEmpty {
+                KoreSection(label: "Needs review", footer: "Edited on two devices at once. Open a note to choose what to keep.") {
+                    ForEach(store.conflicts) { note in
+                        KoreButtonRow(row: KoreRow(glyph: "AlertTriangle", title: note.title, subtitle: note.path, accessory: .chevron, glyphTint: Tokens.warning)) {
+                            IntentInbox.shared.openPath = note.path
+                            closeSettings()
+                        }
+                        .accessibilityIdentifier("conflict-\(note.path)")
+                    }
+                }
+            }
             // The cards are the way in: tap one and its own steps open.
             KoreFootedSection(label: "Sync with", card: false) {
                 tiles(pick: pick)
@@ -69,7 +84,9 @@ struct SyncControls: View {
                         Button("Switch") { if let to = switching { open(to, replacing: primary) } }
                     } message: { Text(switchMessage) }
                     .task {
-                        if let link, !cloud.connected { joining = JoinStart(link: link) }
+                        guard let link, !linkTaken else { return }
+                        linkTaken = true
+                        joining = JoinStart(link: link)
                     }
                     // The method that just connected takes over from the one it replaces.
                     .onChange(of: cloud.connected) { _, on in
@@ -322,7 +339,7 @@ struct SyncControls: View {
     // MARK: GitHub
 
     private var githubLine: SyncStatusLine? {
-        SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
+        SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)?.reviewing(store.conflicts.count)
     }
 
     @ViewBuilder private var githubRows: some View {
@@ -995,7 +1012,7 @@ struct KoreCloudJoinSheet: View {
     let start: JoinStart
     let onDone: () -> Void
 
-    private enum Step: Equatable { case pick, connecting, pulling, done }
+    private enum Step: Equatable { case pick, replace, connecting, pulling, done, joined }
 
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(VaultSession.self) private var session
@@ -1016,8 +1033,9 @@ struct KoreCloudJoinSheet: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
                 switch step {
                 case .pick: pickStep
+                case .replace: replaceStep
                 case .connecting, .pulling: progressStep
-                case .done: doneStep
+                case .done, .joined: doneStep
                 }
             }
             .listRowSeparator(.hidden)
@@ -1040,7 +1058,16 @@ struct KoreCloudJoinSheet: View {
             }
             .ignoresSafeArea()
         }
-        .task { if let link = start.link { await connect(link) } }
+        .task {
+            guard step == .pick, let link = start.link else { return }
+            // A link for the Kore Cloud this iPhone already syncs with changes
+            // nothing, and one for another asks before it takes over.
+            if let current = cloud.access, let invite = CloudClient.parsePairingLink(link) {
+                step = invite.url == current.url ? .joined : .replace
+            } else {
+                await connect(link)
+            }
+        }
         // The first pull is over once Kore Cloud reports anything but syncing.
         .onChange(of: cloud.status) { _, status in
             guard step == .pulling else { return }
@@ -1054,6 +1081,8 @@ struct KoreCloudJoinSheet: View {
     private var description: String {
         switch step {
         case .pick: "On your Mac: Settings, Sync, Add iPhone. Scan the code it shows, or paste the link it copies. The code works once, for ten minutes."
+        case .replace: "This replaces the Kore Cloud this iPhone syncs with now. Where a note differs, the new Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost."
+        case .joined: "This iPhone is already connected to this Kore Cloud and keeps the vault in sync. There is nothing to do."
         case .connecting: "Connecting to your Kore Cloud…"
         case .pulling: "Bringing in your notes. You can close this: it carries on."
         case .done: error == nil ? "This iPhone keeps the vault in sync with your Mac and your agents, the moment anything changes." : "Connected. Kore Cloud will try again on its own."
@@ -1126,6 +1155,17 @@ struct KoreCloudJoinSheet: View {
         }
     }
 
+    private var replaceStep: some View {
+        Section {
+            wideButton("Connect") {
+                guard let link = start.link else { return }
+                step = .pick
+                Task { await connect(link) }
+            }
+            .accessibilityIdentifier("join-replace")
+        }
+    }
+
     private var doneStep: some View {
         Group {
             Section {
@@ -1142,20 +1182,24 @@ struct KoreCloudJoinSheet: View {
                 .accessibilityIdentifier("join-done")
             }
             Section {
-                Button { finish() } label: {
-                    Text("Done")
-                        .font(.kore(.control, .medium))
-                        .foregroundStyle(Color(token: Tokens.textOnAccent))
-                        .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-                .accessibilityIdentifier("join-finish")
+                wideButton("Done", action: finish)
+                    .accessibilityIdentifier("join-finish")
             }
         }
+    }
+
+    private func wideButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.kore(.control, .medium))
+                .foregroundStyle(Color(token: Tokens.textOnAccent))
+                .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 
     /// The clipboard as text: a link copied on the Mac can arrive as a URL

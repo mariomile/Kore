@@ -98,7 +98,7 @@ struct AppendToNoteIntent {
     }
 }
 
-/// Ticks a task in its note: from Siri, a Shortcut, or the Today widget.
+/// Ticks a task in its note: from Siri or a Shortcut.
 struct CompleteTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Complete Task"
     static let description = IntentDescription("Marks a task in your Kore vault as done.")

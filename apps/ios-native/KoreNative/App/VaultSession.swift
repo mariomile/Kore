@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import WidgetKit
 
 /// Which vault is open, and what is on screen while none is: the first-run
 /// choice, a wait for iCloud, or the open vault with its store. Switching,
@@ -31,6 +30,9 @@ final class VaultSession {
         /// True until the iCloud container answered once: "no iCloud" is only
         /// honest after that.
         var resolving = true
+        /// iCloud Drive is shown only where it works: not on an iPhone signed
+        /// out of it, nor in a build Apple has not granted the container.
+        var offersICloud: Bool { documents != nil || resolving }
     }
 
     private(set) var phase: Phase = .resolving
@@ -112,7 +114,7 @@ final class VaultSession {
         icloud = entry.storage == .icloud ? ICloudRefresh(store: next, root: root) : nil
         generation += 1
         phase = .ready
-        WidgetCenter.shared.reloadAllTimelines()
+        TodayWidget.refresh(next.vault)
         print("[kore-native] vault_open \(entry.id)")
         #if os(iOS)
         PerfBench.stamp("vault_ready")
@@ -268,7 +270,7 @@ final class VaultSession {
         github = GitHubSync(store: store)
         icloud = nil
         generation += 1
-        WidgetCenter.shared.reloadAllTimelines()
+        TodayWidget.clear()
         chooseVault()
     }
 

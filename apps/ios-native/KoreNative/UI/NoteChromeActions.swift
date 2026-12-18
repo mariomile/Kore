@@ -223,9 +223,16 @@ extension NoteChromeModel {
 }
 
 /// The note's private link: a secret GitHub gist (NoteGist), recorded in the
-/// note's `gist` property through the editor, so undo, merge and sync treat
-/// it as any other edit.
+/// note's `gist` property through the editor, so merge and sync treat it as
+/// any other edit. Undo leaves it alone: it can't bring a gist back, or delete one.
 extension NoteChromeModel {
+    /// An older version's text, with the link the note has now: the version's
+    /// own may be deleted since, and the live one must stay in reach.
+    @MainActor
+    func restoreVersion(_ source: String) {
+        edit { now in NoteGist.setting(NoteGist.record(in: now), in: source) }
+    }
+
     /// The open editor's text as it would be saved, unsaved typing included;
     /// nil when no editor shows the note.
     @MainActor
@@ -258,7 +265,7 @@ extension NoteChromeModel {
             // The text may have changed since: the record goes into what the
             // editor holds now.
             var recorded = false
-            edit { now in
+            settle { now in
                 recorded = true
                 return NoteGist.setting(published.record, in: now)
             }
@@ -284,7 +291,7 @@ extension NoteChromeModel {
         defer { linkBusy = nil }
         do {
             try await NoteGist.unpublish(record, token: try await token())
-            edit { NoteGist.setting(nil, in: $0) }
+            settle { NoteGist.setting(nil, in: $0) }
             Haptics.notify(.success)
         } catch {
             Operations.shared.fail("Unpublishing gist", error.localizedDescription)

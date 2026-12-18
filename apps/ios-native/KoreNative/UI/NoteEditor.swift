@@ -51,7 +51,7 @@ struct NoteEditorScreen: View {
                     NoteVersionOverlay(path: note.path, preview: versionPreview) {
                         withAnimation(.snappy) { self.versionPreview = nil }
                     } restore: { source in
-                        chrome.edit { _ in source }
+                        chrome.restoreVersion(source)
                     }
                     .transition(.opacity)
                 }
@@ -591,6 +591,7 @@ struct NoteEditor: UIViewRepresentable {
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
         coordinator.flush()
+        coordinator.closed = true
         coordinator.settleTitle()
     }
 
@@ -681,6 +682,8 @@ struct NoteEditor: UIViewRepresentable {
         private var pendingSave: DispatchWorkItem?
         /// Set once the file was renamed, moved or deleted from the menu.
         private var retired = false
+        /// Set once the page is gone: its last text is on its way to the file.
+        var closed = false
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
         /// The template text shown on a note that has no file yet.
@@ -892,6 +895,10 @@ struct NoteEditor: UIViewRepresentable {
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
+            chrome.settle = { [weak self] change in
+                guard let self, !self.closed else { return }
+                self.transformText(undoable: false, change)
+            }
             chrome.tintLines = { [weak self] in self?.tintLines() }
             chrome.headings = { [weak self] in
                 guard let text = self?.textView?.textStorage.string else { return [] }
@@ -2469,16 +2476,21 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         /// Replaces the text with what `change` makes of it (nil keeps it), the
-        /// caret where it was, and saves like typing.
-        func transformText(_ change: (String) -> String?) {
+        /// caret where it was, and saves like typing. Not `undoable`: Undo
+        /// never takes it back, and it is saved at once.
+        func transformText(undoable: Bool = true, _ change: (String) -> String?) {
             // A file renamed, moved or deleted takes no more text from here.
-            guard !retired, let view = textView, let next = change(view.textStorage.string), next != view.textStorage.string else { return }
+            guard !retired, let view = textView else { return }
+            // It comes when it comes, also mid-composition: the word so far is kept.
+            if !undoable, view.markedTextRange != nil { view.unmarkText() }
+            guard let next = change(view.textStorage.string), next != view.textStorage.string else { return }
             let caret = view.selectedRange.location
             let grown = (next as NSString).length - view.textStorage.length
             styler.needsFullRestyle = true
-            view.editWhole(next)
+            if undoable { view.editWhole(next) } else { view.settleWhole(next) }
             view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
             textViewDidChange(view)
+            if !undoable, !rewriting { flush() }
             // Changed from outside the keyboard (a restore, a property
             // sheet): no line is the caret's, so no marker opens up.
             if !view.isFirstResponder, let old = styler.caret {

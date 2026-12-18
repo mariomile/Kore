@@ -504,7 +504,7 @@ enum RichText {
         s = s.replacing(#/!\[[^\]]*\]\([^)]*\)/#) { _ in "" }
         s = s.replacing(#/\[\[([^\]|]+)\|([^\]]+)\]\]/#) { String($0.2) }
         s = s.replacing(#/\[\[([^\]]+)\]\]/#) { String($0.1) }
-        s = s.replacing(#/\[([^\]]+)\]\(([^)\s]+)\)/#) { m in
+        s = s.replacing(#/\[([^\]]+)\]\(([^)\s]+)\)/#) { m -> String in
             guard html else { return m.1 == m.2 ? String(m.2) : "\(m.1) (\(m.2))" }
             return opens(String(m.2)) ? "<a href=\"\(m.2)\">\(m.1)</a>" : String(m.1)
         }

@@ -82,7 +82,41 @@ final class PrivateLinkTests: XCTestCase {
         h.save()
         XCTAssertEqual(NoteGist.record(in: h.file), kept, "saved as any edit")
         h.undo()
-        XCTAssertNil(NoteGist.record(in: h.text), "and undone as any edit")
+        XCTAssertEqual(NoteGist.record(in: h.text), kept, "the gist is live: Undo keeps its record")
+        XCTAssertTrue(h.text.hasSuffix("# Case\n\nFirst more"), "and never undoes typing at places that moved, got \(h.text)")
+        let published = h.text
+        h.type("!")
+        h.undo()
+        XCTAssertEqual(h.text, published, "what is typed after it is undone as ever")
+    }
+
+    func testUndoNeverBringsBackADeletedLink() async {
+        let h = EditorHarness(raw: NoteGist.setting(record, in: "# Case\n\nFirst"), selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        h.type(" more")
+        FakeGitHub.answer = { _ in (204, "") }
+        await h.coordinator.chrome.unpublishLink(token: { "test-token" })
+        XCTAssertEqual(h.text, "# Case\n\nFirst more")
+        h.undo()
+        XCTAssertEqual(h.text, "# Case\n\nFirst more")
+    }
+
+    func testRestoringAVersionKeepsTheLinkTheNoteHasNow() {
+        let old = NoteGist.Record(id: "g0", url: "https://gist.github.com/g0", file: "Old.md", hash: "y")
+        let h = EditorHarness(raw: NoteGist.setting(record, in: "New words"), selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        h.coordinator.chrome.restoreVersion("Old words")
+        XCTAssertEqual(h.text, NoteGist.setting(record, in: "Old words"))
+        h.coordinator.chrome.restoreVersion(NoteGist.setting(old, in: "Older words"))
+        XCTAssertEqual(h.text, NoteGist.setting(record, in: "Older words"))
+        h.undo()
+        XCTAssertEqual(h.text, NoteGist.setting(record, in: "Old words"), "a restore is undone as any edit")
+
+        let plain = EditorHarness("New words|")
+        defer { plain.tearDown() }
+        plain.coordinator.chrome.restoreVersion(NoteGist.setting(old, in: "Old words"))
+        XCTAssertEqual(plain.text, "Old words", "a link deleted since doesn't come back")
     }
 
     func testPublishingAgainUpdatesTheSameGist() async {
@@ -104,7 +138,7 @@ final class PrivateLinkTests: XCTestCase {
         let chrome = h.coordinator.chrome, created = self.created
         FakeGitHub.answer = { call in
             if call.method == "DELETE" { return (204, "") }
-            DispatchQueue.main.sync { chrome.edit = { _ in } }
+            DispatchQueue.main.sync { chrome.settle = { _ in } }
             return (201, created)
         }
         await chrome.publishLink(token: { "test-token" })

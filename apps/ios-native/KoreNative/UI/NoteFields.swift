@@ -136,6 +136,9 @@ final class NoteChromeModel {
     /// Applies a change to the editor's text (nil leaves it as it is); the
     /// editor saves it like any typing.
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }
+    /// As `edit`, for what Undo must never take back. Never called when no
+    /// open editor can take the change.
+    @ObservationIgnored var settle: (@escaping (String) -> String?) -> Void = { _ in }
     /// What the note's private link is busy with ("Publishing…"), one at a time.
     var linkBusy: String?
     /// Which agent wrote each line, while the editor shows it (nil: off).

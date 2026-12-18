@@ -205,7 +205,6 @@ struct VersionHistoryView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .clearsPaneCorner()
             .padding(MacTokens.space2)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {

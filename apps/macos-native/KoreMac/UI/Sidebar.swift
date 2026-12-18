@@ -12,29 +12,12 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The title bar's line: the traffic lights, then search. With the
-            // tabs in the sidebar the strip's controls take this line and the
-            // search a row of its own. The setting decides, not the column
-            // being open: the sidebar keeps its shape while it leaves.
             HStack(spacing: MacTokens.space2) {
-                if session.sidebarTabs {
-                    SidebarStripControls().modifier(HeldInWindow())
-                    Spacer(minLength: 0)
-                } else {
-                    SearchPill { session.showsQuickOpen = true }
-                }
+                SearchPill { session.showsQuickOpen = true }
                 AudioMemoButton()
             }
-            // Tauri's band: past the lights (pl-21), or 12 pt in full screen
-            // where they hide (10 with search on this line); 12 / 8 at the end.
-            .padding(.leading, session.sidebarTabs ? ColumnEdges.sidebarControls : WindowChrome.shared.fullScreen ? 10 : MacTokens.trafficLightClearance)
-            .padding(.trailing, session.sidebarTabs ? MacTokens.space3 : MacTokens.space2)
-            .frame(height: MacTokens.titleBar)
-            if session.sidebarTabs {
-                SearchPill { session.showsQuickOpen = true }
-                    .padding(.horizontal, 10)
-                    .padding(.top, MacTokens.space1)
-            }
+            .padding(.horizontal, MacTokens.space2)
+            .padding(.top, MacTokens.space1)
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
@@ -219,7 +202,7 @@ private struct NavRow: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .iconHelp(help)
         .routeMenu(route)
     }
@@ -329,7 +312,7 @@ struct SidebarRow: View {
                 .toneFade(hovering).animation(MacTokens.snappy, value: active))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
-        .buttonStyle(KorePress(scale: 0.98))
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -493,7 +476,6 @@ private struct VaultFooter: View {
             .onHover { hovering = $0 }
             .help("Open another vault")
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
-                .settingsOrigin(sidebarOpen: true)
         }
     }
 }

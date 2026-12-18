@@ -116,9 +116,6 @@ final class MacSession {
     /// Settings stays built while its card travels back to its button
     /// (SettingsSheet says when it has arrived).
     var settingsBuilt = false
-    /// Where the Settings button is in the window, with the sidebar open
-    /// and closed: the card grows out of it and goes back into it.
-    @ObservationIgnored var settingsOrigins: [Bool: CGPoint] = [:]
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
@@ -164,8 +161,7 @@ final class MacSession {
     }
 
     /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
-    /// open tabs list in the sidebar and the tab bar goes, so pages use the
-    /// full height. With the sidebar collapsed the bar comes back.
+    /// open tabs move into the sidebar, leaving the current title in the strip.
     static let sidebarTabsKey = "kore.mac.sidebarTabs"
     var sidebarTabs = UserDefaults.standard.bool(forKey: MacSession.sidebarTabsKey) {
         didSet { UserDefaults.standard.set(sidebarTabs, forKey: Self.sidebarTabsKey) }
@@ -211,9 +207,9 @@ final class MacSession {
         tabs = [MacTab(route: .today)]
         active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey)
+        if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
-        let cloud = KoreCloudSync(store: store)
+        let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
         self.cloud = cloud
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
@@ -237,7 +233,7 @@ final class MacSession {
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
-            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false {
+            if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
@@ -250,13 +246,18 @@ final class MacSession {
 
     // MARK: Kore Cloud
 
+    /// Synthetic runs must not connect the test vault to personal accounts.
+    static let isPreviewRun = ProcessInfo.processInfo.arguments.contains {
+        $0 == "-KoreSnapshot" || $0 == "-KoreBench"
+    }
+
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
-        guard let cloud, cloud.connected, ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false else { return }
+        guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
     }
 
@@ -367,8 +368,14 @@ final class MacSession {
     /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
+        let target = pane ?? tabs[active].focus
+        if let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView),
+           !PaneArea.fits(tabs[active].tree, splitting: target, side: side, in: area.bounds) {
+            if route == .launcher { NSSound.beep() } else { newTab(route) }
+            return
+        }
         ActionSignpost.begin("paneSplit")
-        tabs[active].split(pane ?? tabs[active].focus, side: side, route: route)
+        tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
     }
 

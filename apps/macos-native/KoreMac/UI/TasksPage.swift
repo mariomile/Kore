@@ -53,18 +53,19 @@ struct TasksPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // One line: title and count, then search, layout and + (mock "Tasks").
-                HStack(spacing: MacTokens.space1) {
-                    PageTitle("Tasks", count: "\(openCount) open")
-                    if searching { FilterField(text: $filter).padding(.leading, MacTokens.space3) }
-                    Spacer(minLength: MacTokens.space2)
-                    StripButton(icon: "Search", help: "Search tasks") { searching.toggle(); if !searching { filter = "" } }
-                    filterMenu
-                    LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
-                        .padding(.horizontal, MacTokens.space1)
-                    StripButton(icon: "Plus", help: "New task") { adding = true }
+                AdaptiveToolbar(title: "Tasks", dismissOnSearch: searching) {
+                    HStack(spacing: MacTokens.space1) {
+                        PageTitle("Tasks", count: "\(openCount) open")
+                        Spacer(minLength: MacTokens.space2)
+                        StripButton(icon: "Search", help: "Search tasks") { searching.toggle(); if !searching { filter = "" } }
+                        filterMenu
+                        LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
+                            .padding(.horizontal, MacTokens.space1)
+                        StripButton(icon: "Plus", help: "New task") { adding = true }
+                    }
                 }
-                .clearsPaneCorner()
                 .frame(height: 56)
+                if searching { FilterField(text: $filter).padding(.bottom, MacTokens.space2) }
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)
                     .padding(.bottom, MacTokens.space2)

@@ -9,30 +9,39 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            // The same three, drawn the same, as the sidebar's top line shows
-            // while the tabs live in it.
-            SidebarStripControls()
-            ScrollView(.horizontal) {
-                // One container for the strip's glass: the front tab's pill
-                // is the same glass from tab to tab, so it glides as the
-                // solid pill does.
-                GlassEffectContainer(spacing: MacTokens.space1) {
-                    HStack(spacing: MacTokens.space1) {
-                        ForEach(session.tabs) { tab in
-                            TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+                .disabled(!session.canGoBack)
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+                .disabled(!session.canGoForward)
+            if session.tabsInSidebar {
+                Text(session.title(of: session.route))
+                    .font(MacTokens.row)
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(1)
+                    .padding(.leading, MacTokens.space2)
+            } else {
+                ScrollView(.horizontal) {
+                    // One container for the strip's glass: the front tab's pill
+                    // is the same glass from tab to tab, so it glides as the
+                    // solid pill does.
+                    GlassEffectContainer(spacing: MacTokens.space1) {
+                        HStack(spacing: MacTokens.space1) {
+                            ForEach(session.tabs) { tab in
+                                TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                                    .transition(.opacity)
+                            }
+                            StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                         }
-                        StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                     }
+                    .padding(.horizontal, MacTokens.space1)
+                    .animation(MacTokens.snappy, value: session.active)
+                    .animation(MacTokens.snappy, value: session.tabs.map(\.id))
                 }
-                .padding(.horizontal, MacTokens.space1)
-                .animation(MacTokens.snappy, value: session.active)
-                .animation(MacTokens.snappy, value: session.tabs.map(\.id))
+                .scrollIndicators(.never)
             }
-            .scrollIndicators(.never)
             Spacer(minLength: 0)
         }
-        .padding(.leading, ColumnEdges.stripInset(sidebarOpen: session.showsSidebar))
     }
 }
 
@@ -59,7 +68,7 @@ struct StripButton: View {
                 .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .iconHelp(help)
     }
@@ -102,7 +111,7 @@ private struct TabPill: View {
                     .foregroundStyle(active ? MacTokens.accent : MacTokens.textMuted)
             }
             Text(title)
-                .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
+                .font(MacTokens.row)
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)

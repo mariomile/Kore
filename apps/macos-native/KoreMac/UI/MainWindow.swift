@@ -26,36 +26,16 @@ private struct Columns: View {
     }
 
     private var sideWidth: CGFloat { session.sideColumn }
-    /// The tab strip rides the card's leading edge, its inset easing between
-    /// the two. With the tabs in the sidebar it is there only while the
-    /// sidebar is closed: it keeps its place and shows as the column leaves.
-    private var stripGlide: GlideShift {
-        if session.sidebarTabs { return GlideShift(progress: sideOpen, offset: { _ in 0 }, opacity: { 1 - $0 }) }
-        let closed = ColumnEdges.closedStrip
-        let open = session.sidebarWidth + ColumnEdges.stripInset(sidebarOpen: true)
-        let layout = sideWidth + ColumnEdges.stripInset(sidebarOpen: session.showsSidebar)
-        return GlideShift(progress: sideOpen, offset: { closed + (open - closed) * $0 - layout })
-    }
 
     var body: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: sideWidth)
-            VStack(spacing: 0) {
-                if session.tabsInSidebar {
-                    // No tab bar: the page takes its height back.
-                    Color.clear.frame(height: MacTokens.space2)
-                } else {
-                    TabStrip()
-                        .frame(height: MacTokens.titleBar)
-                        .modifier(stripGlide)
-                }
-                TabPages()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(CardLift())
-                    .padding(.leading, MacTokens.space2)
-                    .padding(.bottom, MacTokens.space2)
-            }
-            .frame(minWidth: 360)
+            TabPages()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(CardLift())
+                .padding(.leading, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+                .frame(minWidth: 360)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -68,7 +48,6 @@ private struct Columns: View {
                     .allowsHitTesting(!session.showsSidebar)
                     .accessibilityHidden(session.showsSidebar)
                 Sidebar()
-                    .environment(\.sidebarOpen, session.showsSidebar)
                     .frame(width: session.sidebarWidth)
                     .overlay(alignment: .trailing) {
                         ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth)
@@ -83,7 +62,19 @@ private struct Columns: View {
         }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
-            withAnimation(MacTokens.glide) { sideOpen = shown ? 1 : 0 }
+            withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
+        }
+        // The same band owns the controls in both tab placements.
+        .padding(.top, MacTokens.titleBar)
+        .overlay(alignment: .top) {
+            HStack(spacing: MacTokens.space2) {
+                TabStrip()
+                let tab = session.tabs[session.active]
+                if !tab.isSplit { PaneCorner(pane: tab.focus, route: session.route, split: false) }
+            }
+            .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
+            .padding(.trailing, MacTokens.space4)
+            .frame(height: MacTokens.titleBar)
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -188,7 +179,7 @@ private struct TabPages: View {
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
-                  focus: tab.focus, lead: session.sideColumn,
+                  focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn,
                   column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
@@ -239,6 +230,8 @@ private struct KeptPages: NSViewRepresentable {
     /// How they tile; nil for one page filling the card.
     let tree: PaneTree?
     let focus: MacPane.ID
+    /// A zoomed pane still needs its split menu even when it fills the window.
+    let isSplit: Bool
     /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
     let lead: CGFloat
     let column: CGFloat?
@@ -272,6 +265,7 @@ private struct KeptPages: NSViewRepresentable {
         area.onEqualize = { [session] in session.equalizePanes() }
         area.onFocus = { [session] in session.focusPane($0) }
         area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
+        area.dropTree = { [session] in session.tabs[session.active].tree }
         area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
         return area
     }
@@ -321,7 +315,7 @@ private struct KeptPages: NSViewRepresentable {
             boxes[key.pane] = host.box
             host.box.carded = split
             host.box.dimmed = split && key.pane != focus
-            if host.visibility.split != split { host.visibility.split = split }
+            if host.visibility.split != isSplit { host.visibility.split = isSplit }
             if host.box.superview !== container {
                 container.addSubview(host.box)
                 host.visibility.front = true

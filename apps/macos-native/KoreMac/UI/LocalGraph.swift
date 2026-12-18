@@ -35,7 +35,6 @@ struct LocalGraphPage: View {
             PageTitle(store.note(at: path)?.displayTitle ?? "Local graph",
                       count: graph.map { "\($0.map.nodes.count) note\($0.map.nodes.count == 1 ? "" : "s")" + ($0.hidden > 0 ? " · +\($0.hidden) more" : "") })
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .clearsPaneCorner()
             HStack(spacing: 2) {
                 ForEach([1, 2], id: \.self) { level in
                     GraphControl(label: level == 1 ? "1 step" : "2 steps", on: depth == level) { depth = level }

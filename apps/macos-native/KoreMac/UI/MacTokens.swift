@@ -391,26 +391,3 @@ extension View {
         return alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + cap / 2 }
     }
 }
-
-extension MacTokens {
-    /// Where a pane's corner row of 28 pt buttons sits (Tauri's top-3.5
-    /// right-3): its line runs 28 pt down the card. A page's own top row
-    /// that shares the corner centres on that line.
-    static let paneCornerTop: CGFloat = 14
-    static let paneCornerTrailing: CGFloat = 12
-}
-
-/// Tauri's `clear-pane-corner`: keeps a page's top-right chrome clear of its
-/// pane's corner buttons (`PaneRoot` says how wide they are).
-private struct PaneCornerClear: ViewModifier {
-    @Environment(\.paneCornerClear) private var clear
-
-    func body(content: Content) -> some View {
-        content.padding(.trailing, clear)
-    }
-}
-
-extension View {
-    func clearsPaneCorner() -> some View { modifier(PaneCornerClear()) }
-}
-

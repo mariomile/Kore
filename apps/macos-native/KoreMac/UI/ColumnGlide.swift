@@ -11,8 +11,7 @@ import SwiftUI
 /// The window lays out for the new state once, at the click: the page is
 /// never resized again while the column travels. What moves afterwards is
 /// position and clip alone. The page card rides Core Animation (`PageCard`),
-/// off the main thread; the light chrome around it (the tab strip, the
-/// sidebar) is drawn from the column's progress, 0 closed to 1
+/// off the main thread. The sidebar is drawn from the column's progress, 0 closed to 1
 /// open, on the same spring. A second click mid-flight turns both around
 /// from where they are.
 struct GlideShift: ViewModifier, Animatable {
@@ -105,41 +104,6 @@ class PageCard: NSView {
         move.fromValue = from
         move.toValue = 0
         move.duration = move.settlingDuration
-        layer.add(move, forKey: nil)
-    }
-}
-
-extension EnvironmentValues {
-    /// Whether the sidebar is open, for what in it keeps its place while it travels.
-    @Entry var sidebarOpen = true
-}
-
-/// Where the columns' chrome sits from the window's leading edge.
-@MainActor
-enum ColumnEdges {
-    /// How far the tab strip starts into the page column: past the traffic
-    /// lights over the 44 pt strip while the sidebar is closed (Tauri's
-    /// pl-10). Full screen hides the lights and the strip takes its edge back.
-    static func stripInset(sidebarOpen: Bool) -> CGFloat {
-        sidebarOpen || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width
-    }
-    /// The first control on the sidebar's top line while the tabs live in it.
-    static var sidebarControls: CGFloat { WindowChrome.shared.fullScreen ? MacTokens.space3 : MacTokens.trafficLightClearance }
-    /// The first control on the tab strip while the sidebar is closed.
-    static var closedStrip: CGFloat { CollapsedRail.width + stripInset(sidebarOpen: false) }
-}
-
-/// The sidebar's toggle and history arrows while the tabs live in it. Closed,
-/// the tab strip shows the same three in the same place, so they stay where
-/// they are in the window while the column leaves from under them and comes
-/// back: the button just clicked never moves from the pointer.
-struct HeldInWindow: ViewModifier {
-    @Environment(\.sidebarOpen) private var open
-    @Environment(MacSession.self) private var session
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: open ? 0 : session.sidebarWidth + ColumnEdges.closedStrip - ColumnEdges.sidebarControls)
-            .animation(MacTokens.glide, value: open)
+        layer.add(move, forKey: "kore.column." + UUID().uuidString)
     }
 }

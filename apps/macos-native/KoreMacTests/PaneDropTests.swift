@@ -39,6 +39,16 @@ import XCTest
         XCTAssertEqual(area.zone(at: NSPoint(x: 250, y: 300))?.zone, .middle)
     }
 
+    func testZoomedDropChecksTheUnderlyingSplitAndKeepsTheMiddleAvailable() {
+        let left = UUID(), right = UUID()
+        let shown = area(nil, panes: [left])
+        shown.dropTree = { PaneTree.pane(left).splitting(left, side: .right, with: right) }
+        shown.setFrameSize(NSSize(width: 800, height: 600))
+        shown.layoutSubtreeIfNeeded()
+        XCTAssertFalse(shown.hover(at: NSPoint(x: 795, y: 300)))
+        XCTAssertTrue(shown.hover(at: NSPoint(x: 400, y: 300)))
+    }
+
     func testAnAdoptedPaneKeepsItsHistoryAndTheFocus() {
         var tab = MacTab(route: .today)
         var page = MacPane(route: .tasks)

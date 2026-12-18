@@ -35,7 +35,9 @@ struct NotesPage: View {
         _files = State(initialValue: kept?.allFiles ?? [])
     }
 
-    /// Each scope's last lists, shared by every page showing it.
+    /// Only unfiltered results are shared. Two panes can search the same
+    /// folder independently without re-sorting one another's results.
+    @State private var filtered = Listing()
     @MainActor private static var kept: [Scope: Listing] = [:]
 
     /// The page's lists, worked out once per change of what they read: on a
@@ -58,9 +60,9 @@ struct NotesPage: View {
         let key = Listing.Key(scope: scope, show: show, filter: filter, sort: sort,
                               store: ObjectIdentifier(store), notes: store.notesVersion, revision: store.revision, tags: store.revision,
                               files: files, tagged: tagged.count)
-        let listing = Self.kept[scope] ?? Listing()
+        let listing = filter.isEmpty ? (Self.kept[scope] ?? Listing()) : filtered
         if listing.key != key {
-            Self.kept[scope] = listing
+            if filter.isEmpty { Self.kept[scope] = listing }
             listing.tagged = tagged
             listing.allFiles = files
             listing.key = key
@@ -76,15 +78,11 @@ struct NotesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tauri lets a narrow page clip the toolbar's right end rather
-            // than widen the page: the window's columns never move for it.
-            // The clip ends before the pane's corner buttons, never under them.
-            toolbar
+            AdaptiveToolbar(title: title) { toolbar }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
-                .clearsPaneCorner()
                 .frame(height: 56)
             if notes.isEmpty && subfolderList.isEmpty && folderFiles.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
@@ -110,10 +108,16 @@ struct NotesPage: View {
         // so the page reads as one surface (Tauri's grid).
         .background(layout == "cards" ? MacTokens.surfaceApp : .clear)
         .task(id: scope) {
-            if case .tag(let tag) = scope { tagged = await store.notes(tagged: tag) }
+            if case .tag(let tag) = scope {
+                let found = await store.notes(tagged: tag)
+                guard !Task.isCancelled else { return }
+                tagged = found
+            }
             if scope == .all || { if case .folder = scope { true } else { false } }() {
                 let vault = store.vault
-                files = await Task.detached(priority: .userInitiated) { vault.files() }.value
+                let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
+                guard !Task.isCancelled else { return }
+                files = found
             }
         }
     }
@@ -227,16 +231,17 @@ struct NotesTable: View {
     static let trailing: CGFloat = MacTokens.pageGutter
 
     var body: some View {
-        GeometryReader { geo in
-            table(NotesGrid(width: geo.size.width))
-        }
-    }
-
-    private func table(_ grid: NotesGrid) -> some View {
+        // Resizing changes column widths, not the table's backing data.
         let entries = folders.map { folder in
             NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
         } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
-        return VStack(spacing: 0) {
+        return GeometryReader { geo in
+            table(NotesGrid(width: geo.size.width), entries: entries)
+        }
+    }
+
+    private func table(_ grid: NotesGrid, entries: [NotesRowTable.Entry]) -> some View {
+        VStack(spacing: 0) {
             NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
                 .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
@@ -265,16 +270,24 @@ struct NotesGrid: Equatable {
     var subject: CGFloat = 240
     var snippet: CGFloat = 0
     var types: CGFloat = 176
-    static let updated: CGFloat = 96
+    var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
-        let free = max(0, width - NotesTable.inset - NotesTable.trailing - NotesGrid.updated - 3 * NotesGrid.gap)
-        // Titles first: the type column keeps what its chips need.
-        types = min(free / 3, 176)
-        subject = min(free - types, 240)
-        snippet = max(0, free - types - subject)
+        let available = max(0, width - NotesTable.inset - NotesTable.trailing)
+        // Keep a readable subject before admitting a date, tags or snippet.
+        subject = available
+        types = 0
+        guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
+        subject -= updated + NotesGrid.gap
+        guard subject >= 180 + NotesGrid.gap + 88 else { return }
+        types = min((subject - NotesGrid.gap) / 3, 176)
+        subject -= types + NotesGrid.gap
+        if subject >= 240 + NotesGrid.gap + 80 {
+            snippet = subject - 240 - NotesGrid.gap
+            subject = 240
+        }
     }
 }
 
@@ -295,9 +308,9 @@ private struct GridRow<A: View, B: View, C: View, D: View>: View {
             // Subject and snippet may give way (a legacy scroller narrows
             // the rows a little), so rows stay on the header's left edge.
             subject.frame(minWidth: 0, maxWidth: grid.subject, alignment: .leading).layoutPriority(1)
-            snippet.frame(minWidth: 0, maxWidth: grid.snippet, alignment: .leading).clipped()
-            types.frame(width: grid.types, alignment: .trailing)
-            updated.frame(width: NotesGrid.updated, alignment: .trailing)
+            if grid.snippet > 0 { snippet.frame(width: grid.snippet, alignment: .leading).clipped() }
+            if grid.types > 0 { types.frame(width: grid.types, alignment: .trailing) }
+            if grid.updated > 0 { updated.frame(width: grid.updated, alignment: .trailing) }
         }
         .lineLimit(1)
         .padding(.leading, NotesTable.inset)
@@ -522,17 +535,17 @@ struct FileCard: View {
     var body: some View {
         Button { session.openPath(file.path) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    if let picture {
-                        Image(nsImage: picture).resizable().scaledToFill()
-                    } else {
-                        KoreIcon(name: file.kind.icon, size: 40).foregroundStyle(MacTokens.textMuted)
+                Rectangle()
+                    .fill(picture == nil ? Color.clear : MacTokens.surfaceHover)
+                    .aspectRatio(16 / 10, contentMode: .fit)
+                    .overlay {
+                        if let picture {
+                            Image(nsImage: picture).resizable().scaledToFill()
+                        } else {
+                            KoreIcon(name: file.kind.icon, size: 40).foregroundStyle(MacTokens.textMuted)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16 / 10, contentMode: .fit)
-                .background(picture == nil ? Color.clear : MacTokens.surfaceHover)
-                .clipped()
+                    .clipped()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
                     Text("\(kindLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file))")
@@ -545,15 +558,37 @@ struct FileCard: View {
         }
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
-        .task(id: file.path) {
+        .task(id: file) {
+            picture = nil
             guard file.kind == .image else { return }
             let url = store.vault.url(for: file.path)
-            let thumb = await Task.detached(priority: .utility) { () -> CGImage? in
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-                return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 640] as CFDictionary)
-            }.value
+            let thumb = await CardThumbnails.shared.image(url, file: file)
+            guard !Task.isCancelled else { return }
             picture = thumb.map { NSImage(cgImage: $0, size: .zero) }
         }
+    }
+}
+
+/// One decode at a time across panes. A card scrolled out of view while
+/// queued drops its request before opening the file.
+private actor CardThumbnails {
+    static let shared = CardThumbnails()
+    private let cache = NSCache<NSString, CGImage>()
+
+    private init() { cache.totalCostLimit = 32 * 1024 * 1024 }
+
+    func image(_ url: URL, file: VaultFile) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        let key = "\(file.modified.timeIntervalSinceReferenceDate):\(file.bytes):\(url.path)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceShouldCacheImmediately: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 640]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 }
 
@@ -562,7 +597,7 @@ struct FileCard: View {
 struct CardColumns: View {
     let notes: [NoteSummary]
     var files: [VaultFile] = []
-    @State private var width: CGFloat = 900
+    @State private var count = 3
 
     private enum Item: Identifiable {
         case note(NoteSummary), file(VaultFile)
@@ -570,13 +605,12 @@ struct CardColumns: View {
     }
 
     var body: some View {
-        let count = max(1, Int((width + MacTokens.space4) / (240 + MacTokens.space4)))
         let items = notes.map(Item.note) + files.map(Item.file)
         HStack(alignment: .top, spacing: MacTokens.space4) {
             ForEach(0..<count, id: \.self) { column in
                 LazyVStack(spacing: MacTokens.space4) {
-                    ForEach(Array(stride(from: column, to: items.count, by: count)), id: \.self) { i in
-                        switch items[i] {
+                    ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { item in
+                        switch item {
                         case .note(let note): NoteCard(note: note)
                         case .file(let file): FileCard(file: file)
                         }
@@ -585,7 +619,9 @@ struct CardColumns: View {
                 .frame(maxWidth: .infinity, alignment: .top)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: Int.self) {
+            max(1, Int(($0.size.width + MacTokens.space4) / (240 + MacTokens.space4)))
+        } action: { count = $0 }
     }
 }
 

@@ -11,6 +11,8 @@ struct MemoryPage: View {
 
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+    @State private var loadedRevision: Int?
     @State private var phase = Phase.loading
     @State private var view: Shown?
     @State private var selected: String?
@@ -32,34 +34,35 @@ struct MemoryPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: store.revision) {
-            let root = store.vault.root
-            let result = await Task.detached(priority: .userInitiated) { () -> (CyberBrainConfig, MemoryOverview)? in
-                guard let config = MemoryStore.config(root: root) else { return nil }
-                return (config, MemoryStore.overview(root: root, config: config))
-            }.value
+        .task(id: visibility.front ? store.revision : nil) {
+            guard visibility.front, loadedRevision != store.revision else { return }
+            let revision = store.revision
+            let result = await MemoryStore.load(root: store.vault.root)
+            guard !Task.isCancelled, visibility.front, revision == store.revision else { return }
+            loadedRevision = revision
             phase = result.map { .ready($0.0, $0.1) } ?? .unset
         }
     }
 
     private func header(_ config: CyberBrainConfig?, _ overview: MemoryOverview?) -> some View {
-        HStack(spacing: MacTokens.space3) {
-            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                Text("Memory").font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
-                if let config {
-                    ViewThatFits(in: .horizontal) {
-                        Text("What your agents did and learned, written as notes in this vault · cyber-brain \(config.version)")
-                            .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).fixedSize()
-                        Color.clear.frame(width: 0, height: 0)
+        AdaptiveToolbar(title: "Memory") {
+            HStack(spacing: MacTokens.space3) {
+                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                    Text("Memory").font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
+                    if let config {
+                        ViewThatFits(in: .horizontal) {
+                            Text("What your agents did and learned, written as notes in this vault · cyber-brain \(config.version)")
+                                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
                     }
                 }
+                Spacer(minLength: MacTokens.space3)
+                if let overview { tabs(overview) }
             }
-            Spacer(minLength: MacTokens.space3)
-            if let overview { tabs(overview) }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
-        .clearsPaneCorner()
         .frame(height: 56)
     }
 

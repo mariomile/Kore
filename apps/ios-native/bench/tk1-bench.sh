@@ -74,6 +74,13 @@ for round in $(seq 1 "$rounds"); do
     fi
     b=$(size)
     link "korenative://bench?do=scroll&secs=4"
+    # Where the main thread spends the scroll, once per engine: the top of
+    # the heaviest stacks, into the log.
+    if [ "$round" = 1 ]; then
+      pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
+      [ -n "$pid" ] && (sleep 0.5; sample "$pid" 3 -mayDie -file "$out/sample-$engine.txt" > /dev/null 2>&1;
+        echo "tk1-bench: $engine sample, heaviest frames:"; awk '/Sort by top of stack/{f=1;next} f&&NF{print "  " $0} f&&/^$/{exit}' "$out/sample-$engine.txt" | head -40) &
+    fi
     wait_for "bench_done scroll" 30 "$b" || say "$engine scroll: no result"
     for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_dropped scroll_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"

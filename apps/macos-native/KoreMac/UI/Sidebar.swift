@@ -29,25 +29,29 @@ struct Sidebar: View {
             .padding(.leading, WindowChrome.shared.fullScreen ? (session.tabsInSidebar ? MacTokens.space3 : 10) : MacTokens.trafficLightClearance)
             .padding(.trailing, session.tabsInSidebar ? MacTokens.space3 : MacTokens.space2)
             .frame(height: MacTokens.titleBar)
+            .sidebarCascade(0)
             if session.tabsInSidebar {
                 SearchPill { session.showsQuickOpen = true }
                     .padding(.horizontal, 10)
                     .padding(.top, MacTokens.space1)
+                    .sidebarCascade(1)
             }
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
                 .padding(.top, MacTokens.space3)
+                .sidebarCascade(1)
             ScrollView {
                 // No gap between shelves: each title brings its own 16 pt
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
-                    if session.tabsInSidebar { SidebarTabs() }
-                    pinned
-                    types
-                    folders
-                    tagShelf
-                    LibraryShelf()
+                    // Each shelf arrives a beat after the one above it.
+                    if session.tabsInSidebar { SidebarTabs().sidebarCascade(2) }
+                    pinned.sidebarCascade(2)
+                    types.sidebarCascade(3)
+                    folders.sidebarCascade(4)
+                    tagShelf.sidebarCascade(5)
+                    LibraryShelf().sidebarCascade(6)
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.top, MacTokens.space1)
@@ -56,9 +60,11 @@ struct Sidebar: View {
                 // never clips them from the leading edge.
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
             SidebarTrashRow()
                 .padding(.horizontal, MacTokens.space2)
+                .sidebarCascade(7)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -73,6 +79,7 @@ struct Sidebar: View {
             VaultFooter()
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
+                .sidebarCascade(7)
         }
         .task(id: store.revision) {
             tags = await store.tags()
@@ -218,7 +225,7 @@ private struct NavRow: View {
                 .contentShape(Circle())
         }
         .buttonStyle(KorePress())
-        .help(help)
+        .iconHelp(help)
     }
 }
 
@@ -260,7 +267,7 @@ struct Shelf<Content: View>: View {
                                 .frame(width: 20, height: 20).contentShape(Rectangle())
                         }
                         .buttonStyle(.korePlain)
-                        .help(addHelp)
+                        .iconHelp(addHelp)
                         .opacity(hovering ? 1 : 0)
                     }
                 }
@@ -453,7 +460,8 @@ struct SearchPill: View {
 }
 
 /// The vault at the sidebar's foot: its colour square and name (a click
-/// switches vault), and Settings.
+/// switches vault), the update button while a new version is on its way,
+/// and Settings.
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
@@ -479,7 +487,9 @@ private struct VaultFooter: View {
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .help("Open another vault")
-            StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.smooth) { session.showsSettings = true } }
+            UpdateButton()
+            StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
+                .settingsOrigin(sidebarOpen: true)
         }
     }
 }

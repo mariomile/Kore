@@ -70,7 +70,6 @@ targets:
       - path: ../ios-native/KoreNative/UI/CodeHighlight.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
-      - path: ../ios-native/KoreNative/Vault/PostSnapshot.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared

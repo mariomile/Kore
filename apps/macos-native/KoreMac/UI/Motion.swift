@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Kore's motion on the Mac (docs/design.md, Native apps): the shared three
-/// springs and a fade from Design/KoreMotion.swift, never constants of the
+/// Kore's motion on the Mac (docs/design.md, Native apps): the shared springs
+/// and a fade from Design/KoreMotion.swift, never constants of the
 /// Mac's own. Springs are interruptible, and only transform and opacity move.
 /// Under Reduce Motion every spring becomes the fade. Motion runs beside the
 /// change, never in front of it: a page is on screen the moment it is asked
@@ -14,10 +14,22 @@ extension MacTokens {
     static var smooth: Animation { Animation.koreSmooth.reduced(reduceMotion) }
     /// A small reward only: a task checked, a pin set.
     static var bouncy: Animation { Animation.koreBouncy.reduced(reduceMotion) }
+    /// A panel coming from where it lives: a side column out of its edge,
+    /// Settings out of its button. It settles with a touch of life.
+    static var arrive: Animation { Animation.koreArrive.reduced(reduceMotion) }
+    /// The same panel going back: quicker, and no overshoot.
+    static var leave: Animation { Animation.koreLeave.reduced(reduceMotion) }
+    /// The beat between two parts arriving one after the other.
+    static let cascadeStep = 0.035
     /// Colour and opacity alone: hover tones, labels coming and going.
     static var fade: Animation { .koreFade }
 
-    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The Mac's Reduce Motion setting. `-KoreFullMotion YES` plays the full
+    /// motion regardless: CI runners have the setting on, and the motion
+    /// video and the frame bench have to see what a Mac shows.
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !UserDefaults.standard.bool(forKey: "KoreFullMotion")
+    }
 }
 
 /// A press: the control sinks a little while held and settles back on release.

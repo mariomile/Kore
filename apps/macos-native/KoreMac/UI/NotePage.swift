@@ -272,7 +272,7 @@ struct NoteHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .help("Change icon")
+        .iconHelp("Change icon")
         .popover(isPresented: $pickingIcon) { iconPicker }
     }
 
@@ -298,7 +298,7 @@ struct NoteHeader: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 
     private func pillAction(_ label: String, action: @escaping () -> Void) -> some View {

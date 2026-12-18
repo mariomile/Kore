@@ -101,7 +101,7 @@ struct MacTypeEditor: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
-            .help("Icon")
+            .iconHelp("Icon")
             .popover(isPresented: $pickingIcon) {
                 NoteIconPicker(current: draft.icon) { draft.icon = $0; pickingIcon = false }
             }
@@ -529,6 +529,6 @@ private struct PropertyRow: View {
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }

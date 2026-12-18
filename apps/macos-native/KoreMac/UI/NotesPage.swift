@@ -702,7 +702,7 @@ struct LayoutToggle: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 }
 

@@ -7,6 +7,20 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.29 (2026-12-18)
+
+> No right sidebar: the note's details live in the note
+
+### New
+- **[MoreHorizontal] Everything in the ••• menu:** each pane's corner has a ••• menu with Ask about this note, Version history, Local graph, Add tag, Add a property and the note's actions.
+- **[History] Version history over the note:** the note's versions by day, git and Kore Cloud together with who made them, a preview of each and Restore (⌥⌘H).
+- **[Calendar] Events on the daily note:** the day's calendar events as pills under the date, and On this day as one folded card at the bottom.
+
+### Fixed
+- **[Notes] Write right under the title:** the hidden Add tag row under a title no longer takes the clicks meant for the first line.
+- **[Check] Dividers:** a `---` line reads as a thin divider across the page, as in the other Kore apps.
+- **[Link] One private link per note:** sharing a note twice while the first share is still running publishes it once.
+
 ## 0.2.28 (2026-12-18)
 
 > Updates you can see, and tabs that drop onto panes
@@ -163,12 +177,12 @@ words for the person using the app.
 ## 0.2.15 (2026-12-15)
 
 ### New
-- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in Kore for Mac. With the sidebar closed, a slim rail keeps search, the pages and Settings.
+- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in the other Kore apps. With the sidebar closed, a slim rail keeps search, the pages and Settings.
 - Appearance redone: theme and colour scheme as small previews of the window, the accent as swatches, sizes as segmented pills.
 - Folders in cards look like Kore for Mac's: folder cards with their newest notes peeking out, then note and file cards in columns.
 - Graph laid out as in Kore for Mac: linked notes pull together, hubs are bigger and named first, labels never pile up. Drag to pan, pinch or ⌘-scroll to zoom, double-click to fit.
 - Notes, folders and pages change as other apps write to the vault (Claude Code, Obsidian, Kore for Mac, git), and notes made while Kore for Mac was closed show at launch.
-- Ticking a repeating task in a note adds its next occurrence, as in Kore for Mac.
+- Ticking a repeating task in a note adds its next occurrence, as in the other Kore apps.
 - Every button shows its press; a done task and a column snapping back knock the trackpad.
 
 ### Faster

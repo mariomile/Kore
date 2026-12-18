@@ -1,0 +1,25 @@
+name: TauriShare
+options: { deploymentTarget: { iOS: '27.0' } }
+settings: { base: { SWIFT_VERSION: '5.0', GENERATE_INFOPLIST_FILE: YES } }
+targets:
+  TauriShare:
+    type: application
+    platform: iOS
+    sources: [Host]
+    dependencies: [{ target: TauriShareExt }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.kore.sharecompare, CODE_SIGN_ENTITLEMENTS: group.entitlements, INFOPLIST_KEY_CFBundleDisplayName: Kore Tauri, INFOPLIST_KEY_UILaunchScreen_Generation: YES } }
+  TauriShareExt:
+    type: app-extension
+    platform: iOS
+    sources: [{ path: '../../../../desktop/src-tauri/gen/apple/ShareExtension', excludes: [Info.plist, '*.entitlements'] }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.kore.sharecompare.share, CODE_SIGN_ENTITLEMENTS: group.entitlements, GENERATE_INFOPLIST_FILE: NO, INFOPLIST_FILE: '../../../../desktop/src-tauri/gen/apple/ShareExtension/Info.plist', KORE_DISPLAY_NAME: Kore Tauri } }
+  Compare:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: TauriShare }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.kore.sharecompare.ui } }
+schemes:
+  Compare:
+    build: { targets: { TauriShare: all, Compare: [test] } }
+    test: { targets: [Compare] }

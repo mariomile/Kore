@@ -126,26 +126,11 @@ final class SourceNoteTests: XCTestCase {
 
     // MARK: Title and link
 
-    func testYouTubeTitlesDropTheSite() throws {
-        let video = try XCTUnwrap(URL(string: "https://youtu.be/pW3wlkPoFZs?si=x")), page = try XCTUnwrap(URL(string: "https://example.com"))
-        XCTAssertEqual(SourceNote.title("Claude Code +\n Obsidian - YouTube", of: video), "Claude Code + Obsidian")
-        XCTAssertEqual(SourceNote.title("How to - YouTube", of: page), "How to - YouTube")
-    }
-
     func testVideoLinksAreTheWatchLink() throws {
         for url in ["https://youtu.be/pW3wlkPoFZs?si=abc", "https://www.youtube.com/shorts/pW3wlkPoFZs", "https://www.youtube.com/watch?t=3&v=pW3wlkPoFZs"] {
             XCTAssertEqual(try note(url, "A", .embed).address, "https://www.youtube.com/watch?v=pW3wlkPoFZs")
         }
         XCTAssertEqual(try note("https://example.com/a?b=c", "A", .card).address, "https://example.com/a?b=c")
-    }
-
-    /// What the sheet calls a video or a post is what its note reads.
-    func testKindsFollowTheLink() throws {
-        func kind(_ link: String) throws -> ShareLook.Kind { .of(try XCTUnwrap(URL(string: link))) }
-        XCTAssertEqual(try kind("https://youtu.be/dQw4w9WgXcQ"), .video)
-        XCTAssertEqual(try kind("https://www.youtube.com/@channel"), .page)
-        XCTAssertEqual(try kind("https://x.com/i/web/status/123"), .post)
-        XCTAssertEqual(try kind("https://x.com/someone"), .page)
     }
 
     func testTodaysLink() {
@@ -159,20 +144,28 @@ final class SourceNoteTests: XCTestCase {
         XCTAssertNotNil(id.wholeMatch(of: /[0-9a-hjkmnp-tv-z]{26}/))
     }
 
-    func testLooksInAFolder() throws {
-        let suite = "SourceNoteTests"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        XCTAssertFalse(ShareLook.Kind.page.looks(quoting: true, inFolder: true).contains(.text))
-        XCTAssertTrue(ShareLook.Kind.page.looks(quoting: true, inFolder: false).contains(.text))
-        defaults.set("text", forKey: "share.look.page")
-        XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: true, defaults: defaults), .card, "a remembered Text is the card in a folder")
-        XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: false, defaults: defaults), .text)
-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: true, defaults: defaults), .text, "a post in a folder starts as its card")
-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "and in today's note, as in Tauri")
-        defaults.set("embed", forKey: "share.look.post")
-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "an old remembered Embed is not kept")
+    // MARK: In a note it does not own
+
+    /// Tauri's placedCaptureBlock: the link in its look, a paragraph of its own.
+    func testBlocks() throws {
+        let url = "https://example.com/a"
+        XCTAssertEqual(try note(url, "A", .link, thought: "Why").block(), "[A](\(url))\n\nWhy")
+        XCTAssertEqual(try note(url, "A", .card).block(), url)
+        XCTAssertEqual(try note(url, "A", .compact).block(), "```embed\n\(url)\nlayout: compact\n```")
+        XCTAssertEqual(try note(url, "A", .large).block(), "```embed\n\(url)\nlayout: large\n```")
+        XCTAssertEqual(try note("https://youtu.be/pW3wlkPoFZs?si=x", "A", .embed).block(), "![](https://youtu.be/pW3wlkPoFZs?si=x)", "as shared")
+    }
+
+    func testTextQuotesTheSelectionElseThePageElseItsDescription() throws {
+        let url = "https://example.com/a", page = SourceNote.Content(body: .article("One.\n\nTwo."))
+        XCTAssertEqual(try note(url, "A", .text, selection: "Mine", thought: "Why").block(with: page), "\(url)\n\n> Mine\n\nWhy")
+        XCTAssertFalse(try note(url, "A", .text, selection: "Mine").blockWaits)
+        var whole = try note(url, "A", .text)
+        whole.about = "About it"
+        XCTAssertTrue(whole.blockWaits)
+        XCTAssertEqual(whole.block(), "\(url)\n\n> About it")
+        XCTAssertEqual(whole.block(with: page), "\(url)\n\n> One.\n>\n> Two.")
+        XCTAssertFalse(try note(url, "A", .card).blockWaits)
     }
 
     // MARK: Filled by the app
@@ -214,7 +207,7 @@ final class SourceNoteTests: XCTestCase {
         let (vault, pending) = try place()
         var post = try note(postURL, "Karpathy post", .text)
         post.captured = .now
-        let card = post.card(with: nil)
+        let card = post.block()
         XCTAssertEqual(card, "- [@karpathy](\(postURL)) [[X posts]]", "the link alone until it is read")
         let today = "daily/2026-12-17.md"
         try FileManager.default.createDirectory(at: vault.url(for: today).deletingLastPathComponent(), withIntermediateDirectories: true)

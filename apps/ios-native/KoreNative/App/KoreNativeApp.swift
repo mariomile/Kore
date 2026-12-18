@@ -387,6 +387,7 @@ struct KoreNativeApp: App {
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                     fillSourceNotes()
                 } else if phase == .background {
+                    publishShareTargets()
                     cloud.suspend()
                     github.suspend()
                     session.sceneBackground()
@@ -408,6 +409,7 @@ struct KoreNativeApp: App {
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 fillSourceNotes()
+                publishShareTargets()
                 if inbox.newNote { openNewNote() }
                 if inbox.captureTask || inbox.record { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
@@ -469,20 +471,27 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
-    /// What was shared into a folder gets its whole content, read here: the
-    /// share sheet saved the link alone rather than wait on the network.
+    /// What the share sheet could not write itself goes into the vault, then
+    /// what was shared gets its whole content, read here: the sheet saved the
+    /// link alone rather than wait on the network.
     private func fillSourceNotes() {
         guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
         fillingSourceNotes = true
         let vault = store.vault
         Task {
             await Task.detached(priority: .utility) {
+                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
                 }
             }.value
             fillingSourceNotes = false
         }
+    }
+
+    private func publishShareTargets() {
+        let vault = store.vault
+        Task.detached(priority: .utility) { ShareTargetList.publish(from: vault) }
     }
 
     /// The Chat button's long-press menu: the six latest chats.

@@ -27,7 +27,7 @@ enum SharedItems {
 
     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-            var text = await object(String.self, from: provider)
+            var text = await plainText(provider)
             if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
                 text = await withCheckedContinuation { done in
                     _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
@@ -35,24 +35,33 @@ enum SharedItems {
                     }
                 }
             }
-            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
-                text = String(data: data, encoding: .utf8)
-            }
             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
         }
         return nil
+    }
+
+    /// Read as an item, not as a string object: the text an app hands to the
+    /// system sheet travels archived, and an object takes the archive's bytes
+    /// for the words.
+    private static func plainText(_ provider: NSItemProvider) async -> String? {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else { return nil }
+        return await withCheckedContinuation { done in
+            provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) { item, _ in
+                let words: String? = switch item {
+                case let text as String: text
+                case let styled as NSAttributedString: styled.string
+                case let bytes as Data: String(data: bytes, encoding: .utf8)
+                default: nil
+                }
+                done.resume(returning: words)
+            }
+        }
     }
 
     private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
     where T._ObjectiveCType: NSItemProviderReading {
         await withCheckedContinuation { done in
             _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
-        }
-    }
-
-    private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
-        await withCheckedContinuation { done in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
         }
     }
 }

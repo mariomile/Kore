@@ -438,7 +438,9 @@ final class KoreCloudSync {
         Task {
             do {
                 switch try await CloudClient(access: access).registerPush(registration) {
-                case .accepted: Self.pushSent = (access.deviceId, registration)
+                case .accepted:
+                    Self.pushSent = (access.deviceId, registration)
+                    print("[kore-native] push token given to Kore Cloud (\(registration.env.rawValue))")
                 case .unsupported: print("[kore-native] Kore Cloud sends no silent push yet: background sync stays on iOS's own wakes")
                 }
             } catch {

@@ -6,6 +6,14 @@ extension Vault {
     static func wrote(_ url: URL) {
         NotificationCenter.default.post(name: .koreVaultWrote, object: url)
     }
+
+    /// Says sync wrote or removed attachments at `paths`: the pages showing
+    /// them look again.
+    static func filesChanged(_ paths: [String]) {
+        guard !paths.isEmpty else { return }
+        AttachmentNames.shared.forget()
+        NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: paths)
+    }
 }
 
 extension Notification.Name {

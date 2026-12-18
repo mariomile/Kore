@@ -570,7 +570,7 @@ final class KoreCloudSync {
         guard fileEngine === files else { return }
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
-        if !touched.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched) }
+        Vault.filesChanged(touched)
     }
 
     /// Shows the files' news when the notes are in sync or the status is

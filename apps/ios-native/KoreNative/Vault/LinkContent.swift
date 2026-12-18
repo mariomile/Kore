@@ -223,7 +223,9 @@ struct XPostAnswer {
     /// post that is gone; throws when neither could say.
     static func json(_ id: String) async throws -> [String: Any]? {
         if let url = LinkPreviews.postURL(id), let answer = try? await read(url), answer["user"] != nil { return answer }
-        return try await fxPost(id).flatMap(asXAnswers)
+        guard let tweet = try await fxPost(id) else { return nil }
+        guard let answer = asXAnswers(tweet) else { throw URLError(.cannotParseResponse) }
+        return answer
     }
 
     /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
@@ -233,8 +235,8 @@ struct XPostAnswer {
     }
 
     private static func fxPost(_ id: String) async throws -> [String: Any]? {
-        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-              let tweet = try await read(url)?["tweet"] as? [String: Any], tweet["id"] as? String == id else { return nil }
+        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"), let answer = try await read(url) else { return nil }
+        guard let tweet = answer["tweet"] as? [String: Any], tweet["id"] as? String == id else { throw URLError(.cannotParseResponse) }
         return tweet
     }
 
@@ -250,6 +252,8 @@ struct XPostAnswer {
     /// own photos' links are not.
     static func asXAnswers(_ tweet: [String: Any]) -> [String: Any]? {
         guard let author = tweet["author"] as? [String: Any], let raw = tweet["raw_text"] as? [String: Any], var text = raw["text"] as? String else { return nil }
+        // A reply's leading mentions stay out, as X's own range has it.
+        if let from = (raw["display_text_range"] as? [Int])?.first, from > 0 { text = String(String.UnicodeScalarView(text.unicodeScalars.dropFirst(from))) }
         var links: [[String: Any]] = []
         for facet in raw["facets"] as? [[String: Any]] ?? [] {
             guard let short = facet["original"] as? String else { continue }

@@ -169,7 +169,8 @@ final class EditorImages {
     /// A PDF's first page to draw `width` points wide, or nil while it
     /// renders (`onPixels` follows) or when the file can't be drawn.
     func pdfPage(_ source: String, width: CGFloat) -> UIImage? {
-        guard !pdfMissing.contains(source), let url = fileURL(source) else { return nil }
+        guard !pdfMissing.contains(source) else { return nil }
+        guard let url = fileURL(source) else { missing.insert(source); return nil }
         let pixelWidth = width * UIScreen.main.scale
         return Self.cached("pdf:\(url.path)|\(Int(pixelWidth))", make: {
             guard let document = PDFDocument(url: url), !document.isLocked, let page = document.page(at: 0) else { return nil }

@@ -56,7 +56,7 @@ final class SavedPostTests: XCTestCase {
         XCTAssertEqual(fragments(h).filter { $0.card != nil }.flatMap(\.imageFrames).count, 0, "none is here yet")
         let assets = h.root.appendingPathComponent("assets")
         for photo in photos { try FileManager.default.copyItem(at: assets.appendingPathComponent("page.png"), to: assets.appendingPathComponent(photo)) }
-        NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: photos.map { "assets/" + $0 })
+        Vault.filesChanged(photos.map { "assets/" + $0 })
         EditorHarness.spin(0.2)
         h.view.fill?.styleAll()
         h.view.textLayoutManager!.ensureLayout(for: h.view.textLayoutManager!.documentRange)

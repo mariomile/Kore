@@ -9,6 +9,10 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.29 (2026-12-18)
 
+### New
+- Each search result says where the note lives and what type it is, so two notes with the same name are easy to tell apart.
+- After an update, a dot on the Settings button stays until you have read what's new.
+
 ### Fixed
 - The share sheet saves again: "Couldn't save" is gone, the same post shared twice is saved once, and "A note" lists your notes after you open Kore once.
 - Posts from X get their words and photos again, and photos that reach the iPhone after their note show by themselves, instead of gray text.

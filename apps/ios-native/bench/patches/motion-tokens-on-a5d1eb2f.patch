@@ -1,0 +1,1147 @@
+From 1b52b752aa87cdee4a4ee8940c806fd462ab9753 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 11:42:24 +0000
+Subject: [PATCH] refactor(native-iphone): every transition uses the motion
+ tokens
+
+126 animation literals (.snappy, .smooth, hand-written springs and short
+eases) across 30 files now read koreSnappy, koreSmooth, koreBouncy and
+koreFade, and the Reduce Motion ternaries use .reduced(_:). Loops, level
+meters and keyframes keep their own timing. Editor files, block selection,
+the keyboard toolbar, PostCard, LinkCards and the share extension untouched.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RZCPgr38TREN17Ra1ruXDt
+---
+ .../KoreNative/App/KoreNativeApp.swift        | 16 +++---
+ .../KoreNative/Design/KoreComponents.swift    |  4 +-
+ .../KoreNative/UI/AgentInkViews.swift         |  6 +--
+ .../KoreNative/UI/AudioMemoPanel.swift        |  4 +-
+ .../KoreNative/UI/BacklinkGroups.swift        | 12 ++---
+ .../KoreNative/UI/BarVisibility.swift         |  2 +-
+ .../KoreNative/UI/CanvasesScreen.swift        |  2 +-
+ apps/ios-native/KoreNative/UI/ChatAdd.swift   |  2 +-
+ .../KoreNative/UI/ChatReplyViews.swift        |  4 +-
+ .../ios-native/KoreNative/UI/ChatScreen.swift | 54 +++++++++----------
+ .../KoreNative/UI/CloudVersionsScreens.swift  |  2 +-
+ .../KoreNative/UI/CollectionEmbed.swift       |  2 +-
+ .../ios-native/KoreNative/UI/Components.swift |  8 +--
+ apps/ios-native/KoreNative/UI/DayDrop.swift   |  2 +-
+ apps/ios-native/KoreNative/UI/FocusMode.swift |  2 +-
+ .../KoreNative/UI/GlobalSearch.swift          |  2 +-
+ apps/ios-native/KoreNative/UI/MonthZoom.swift |  6 +--
+ .../KoreNative/UI/NoteAppearance.swift        |  2 +-
+ apps/ios-native/KoreNative/UI/NoteList.swift  | 26 ++++-----
+ apps/ios-native/KoreNative/UI/NotesHome.swift |  8 +--
+ .../KoreNative/UI/OnThisDayFooter.swift       |  2 +-
+ .../KoreNative/UI/OperationsPills.swift       |  4 +-
+ .../KoreNative/UI/PressScaleStyle.swift       |  2 +-
+ apps/ios-native/KoreNative/UI/Shell.swift     |  6 +--
+ .../KoreNative/UI/SyncStatusPill.swift        |  2 +-
+ .../KoreNative/UI/TasksScreen.swift           | 32 +++++------
+ .../KoreNative/UI/TodayScreen.swift           | 26 ++++-----
+ .../ios-native/KoreNative/UI/TypeEditor.swift |  4 +-
+ .../KoreNative/UI/TypeLayoutViews.swift       |  4 +-
+ apps/ios-native/KoreNative/UI/TypeTable.swift |  4 +-
+ 30 files changed, 126 insertions(+), 126 deletions(-)
+
+diff --git a/apps/ios-native/KoreNative/App/KoreNativeApp.swift b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+index a75e3198..3dde38f3 100644
+--- a/apps/ios-native/KoreNative/App/KoreNativeApp.swift
++++ b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+@@ -152,7 +152,7 @@ struct KoreNativeApp: App {
+                 .id(appearance.revision)
+                 // Another vault: every screen and sheet is rebuilt on it.
+                 .id(session.generation)
+-                .animation(.snappy, value: keyboard.visible)
++                .animation(.koreSnappy, value: keyboard.visible)
+                 .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
+                 // Under the keyboard too: while it slides away nothing behind
+                 // the pages may show through.
+@@ -198,17 +198,17 @@ struct KoreNativeApp: App {
+                 .overlay(alignment: .bottom) {
+                     if let announcement, session.phase == .ready {
+                         UpdateToast(announcement: announcement) {
+-                            withAnimation(.snappy) { self.announcement = nil }
++                            withAnimation(.koreSnappy) { self.announcement = nil }
+                             whatsNewSince = WhatsNew.Since(version: announcement.since)
+                         }
+                         .environment(\.tabBarClearance, KoreTabBar.clearance)
+                         .task {
+                             try? await Task.sleep(for: .seconds(12))
+-                            withAnimation(.snappy) { self.announcement = nil }
++                            withAnimation(.koreSnappy) { self.announcement = nil }
+                         }
+                     }
+                 }
+-                .animation(.snappy, value: announcement)
++                .animation(.koreSnappy, value: announcement)
+                 // A link that can't open yet says why (Tauri #968).
+                 .overlay(alignment: .bottom) {
+                     if let notice = inbox.notice {
+@@ -217,11 +217,11 @@ struct KoreNativeApp: App {
+                             .id(notice)
+                             .task(id: notice) {
+                                 try? await Task.sleep(for: .seconds(4))
+-                                if inbox.notice == notice { withAnimation(.snappy) { inbox.notice = nil } }
++                                if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
+                             }
+                     }
+                 }
+-                .animation(.snappy, value: inbox.notice)
++                .animation(.koreSnappy, value: inbox.notice)
+                 .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
+                 .fullScreenCover(isPresented: $showSearch) {
+                     GlobalSearchSheet(seed: $searchSeed) { note in
+@@ -242,7 +242,7 @@ struct KoreNativeApp: App {
+                 .overlay {
+                     if session.phase != .ready { VaultGate().environment(session) }
+                 }
+-                .animation(.smooth, value: session.phase)
++                .animation(.koreSmooth, value: session.phase)
+                 .task(id: session.generation) {
+                     guard session.phase == .ready else { return }
+                     // Sync starts on the list the vault closed with: a pull
+@@ -264,7 +264,7 @@ struct KoreNativeApp: App {
+                     indexMeanings()
+                     if announcement == nil, let found = WhatsNew.announce() {
+                         try? await Task.sleep(for: .seconds(1))
+-                        withAnimation(.snappy) { announcement = found }
++                        withAnimation(.koreSnappy) { announcement = found }
+                     }
+                     guard !reportedLaunch else { return }
+                     reportedLaunch = true
+diff --git a/apps/ios-native/KoreNative/Design/KoreComponents.swift b/apps/ios-native/KoreNative/Design/KoreComponents.swift
+index 813792a8..7202ec07 100644
+--- a/apps/ios-native/KoreNative/Design/KoreComponents.swift
++++ b/apps/ios-native/KoreNative/Design/KoreComponents.swift
+@@ -75,7 +75,7 @@ struct KorePressStyle: ButtonStyle {
+         configuration.label
+             .background(shape.fill(Color(token: configuration.isPressed ? Tokens.surfaceActive : .clear)))
+             .scaleEffect(configuration.isPressed ? 0.97 : 1)
+-            .animation(.spring(duration: 0.3, bounce: 0.1), value: configuration.isPressed)
++            .animation(.koreSnappy, value: configuration.isPressed)
+     }
+ }
+ 
+@@ -224,7 +224,7 @@ struct KoreSegmented<Value: Hashable>: View {
+         HStack(spacing: 0) {
+             ForEach(options, id: \.value) { option in
+                 Button {
+-                    withAnimation(.spring(duration: 0.3, bounce: 0.1)) { selection = option.value }
++                    withAnimation(.koreSnappy) { selection = option.value }
+                 } label: {
+                     HStack(spacing: Tokens.space1 + 2) {
+                         if let icon = option.icon { KoreIcon(name: icon, size: 18) }
+diff --git a/apps/ios-native/KoreNative/UI/AgentInkViews.swift b/apps/ios-native/KoreNative/UI/AgentInkViews.swift
+index bfd7f928..3a827e04 100644
+--- a/apps/ios-native/KoreNative/UI/AgentInkViews.swift
++++ b/apps/ios-native/KoreNative/UI/AgentInkViews.swift
+@@ -34,12 +34,12 @@ struct AwayCard: View {
+                     InkButton(title: "See changes", icon: "History") { seeing = true }
+                     InkButton(title: "Keep", icon: "CheckCircle") {
+                         Haptics.selection()
+-                        withAnimation(.snappy) { ink.keep(away.map(\.id)) }
++                        withAnimation(.koreSnappy) { ink.keep(away.map(\.id)) }
+                     }
+                     if away.count == 1 {
+                         InkButton(title: "Undo", icon: "Undo") {
+                             Haptics.notify(.success)
+-                            withAnimation(.snappy) { _ = ink.undo(away[0], in: store.vault) }
++                            withAnimation(.koreSnappy) { _ = ink.undo(away[0], in: store.vault) }
+                         }
+                     }
+                 }
+@@ -122,7 +122,7 @@ struct InkMark: View {
+             if !run.why.isEmpty {
+                 InkButton(title: "Why", selected: why) {
+                     Haptics.selection()
+-                    withAnimation(.snappy) { why.toggle() }
++                    withAnimation(.koreSnappy) { why.toggle() }
+                 }
+                 .fixedSize()
+             }
+diff --git a/apps/ios-native/KoreNative/UI/AudioMemoPanel.swift b/apps/ios-native/KoreNative/UI/AudioMemoPanel.swift
+index 50669bfa..7298580e 100644
+--- a/apps/ios-native/KoreNative/UI/AudioMemoPanel.swift
++++ b/apps/ios-native/KoreNative/UI/AudioMemoPanel.swift
+@@ -146,7 +146,7 @@ struct AudioMemoPill: View {
+                 .accessibilityIdentifier("audio-memo-pill")
+             }
+         }
+-        .animation(.snappy, value: memos.status)
++        .animation(.koreSnappy, value: memos.status)
+     }
+ }
+ 
+@@ -180,6 +180,6 @@ struct FirstReadPill: View {
+                 .transition(.scale(scale: 0.9).combined(with: .opacity))
+             }
+         }
+-        .animation(.snappy, value: progress == nil)
++        .animation(.koreSnappy, value: progress == nil)
+     }
+ }
+diff --git a/apps/ios-native/KoreNative/UI/BacklinkGroups.swift b/apps/ios-native/KoreNative/UI/BacklinkGroups.swift
+index be233e92..4f8805d8 100644
+--- a/apps/ios-native/KoreNative/UI/BacklinkGroups.swift
++++ b/apps/ios-native/KoreNative/UI/BacklinkGroups.swift
+@@ -27,7 +27,7 @@ struct BacklinksFooter: View {
+             VStack(alignment: .leading, spacing: 0) {
+                 HStack(spacing: 0) {
+                     Button {
+-                        withAnimation(.snappy) { expanded.toggle() }
++                        withAnimation(.koreSnappy) { expanded.toggle() }
+                     } label: {
+                         HStack(spacing: Tokens.space2) {
+                             KoreIcon(name: "ChevronRight", size: 16)
+@@ -61,7 +61,7 @@ struct BacklinksFooter: View {
+                 }
+                 if links.count > shown {
+                     Button {
+-                        withAnimation(.snappy) { shown += Self.page }
++                        withAnimation(.koreSnappy) { shown += Self.page }
+                     } label: {
+                         Text("Show \(min(Self.page, links.count - shown)) more")
+                             .font(.kore(.control, .semibold))
+@@ -78,7 +78,7 @@ struct BacklinksFooter: View {
+             .frame(maxWidth: .infinity, alignment: .leading)
+             .sheet(isPresented: $options) {
+                 BacklinksOptionsSheet(sort: $sort) { open in
+-                    withAnimation(.snappy) {
++                    withAnimation(.koreSnappy) {
+                         expanded = true
+                         all = (open, all.count + 1)
+                     }
+@@ -125,7 +125,7 @@ private struct BacklinkGroup: View {
+                 .buttonStyle(.plain)
+                 if !link.context.isEmpty {
+                     Button {
+-                        withAnimation(.snappy) { open.toggle() }
++                        withAnimation(.koreSnappy) { open.toggle() }
+                     } label: {
+                         KoreIcon(name: "ChevronRight", size: 16)
+                             .foregroundStyle(Color(token: Tokens.textMuted))
+@@ -155,8 +155,8 @@ private struct BacklinkGroup: View {
+                 .transition(.opacity)
+             }
+         }
+-        .onChange(of: sectionExpanded) { _, now in withAnimation(.snappy) { open = now } }
+-        .onChange(of: all.count) { _, _ in withAnimation(.snappy) { open = all.open } }
++        .onChange(of: sectionExpanded) { _, now in withAnimation(.koreSnappy) { open = now } }
++        .onChange(of: all.count) { _, _ in withAnimation(.koreSnappy) { open = all.open } }
+         .task(id: open) {
+             guard open, snippets == nil, let vault = model.vault else { return }
+             let stem = ((model.path as NSString).lastPathComponent as NSString).deletingPathExtension
+diff --git a/apps/ios-native/KoreNative/UI/BarVisibility.swift b/apps/ios-native/KoreNative/UI/BarVisibility.swift
+index f2552284..f78103d6 100644
+--- a/apps/ios-native/KoreNative/UI/BarVisibility.swift
++++ b/apps/ios-native/KoreNative/UI/BarVisibility.swift
+@@ -40,7 +40,7 @@ final class BarVisibility {
+ 
+     private func set(_ value: Bool) {
+         guard hidden != value else { return }
+-        withAnimation(.smooth(duration: 0.3)) { hidden = value }
++        withAnimation(.koreSmooth) { hidden = value }
+     }
+ }
+ 
+diff --git a/apps/ios-native/KoreNative/UI/CanvasesScreen.swift b/apps/ios-native/KoreNative/UI/CanvasesScreen.swift
+index 523fa3b5..6529143c 100644
+--- a/apps/ios-native/KoreNative/UI/CanvasesScreen.swift
++++ b/apps/ios-native/KoreNative/UI/CanvasesScreen.swift
+@@ -58,7 +58,7 @@ struct CanvasesScreen: View {
+         VStack(alignment: .leading, spacing: Tokens.space3) {
+             KorePill(title: "Archived", icon: archiveOpen ? "ChevronDown" : "ChevronRight", count: archived.count) {
+                 Haptics.selection()
+-                withAnimation(.snappy) { archiveOpen.toggle() }
++                withAnimation(.koreSnappy) { archiveOpen.toggle() }
+             }
+             .padding(.horizontal, KoreLayout.margin)
+             .accessibilityIdentifier("canvases-archived")
+diff --git a/apps/ios-native/KoreNative/UI/ChatAdd.swift b/apps/ios-native/KoreNative/UI/ChatAdd.swift
+index 417f34b0..0e6833ed 100644
+--- a/apps/ios-native/KoreNative/UI/ChatAdd.swift
++++ b/apps/ios-native/KoreNative/UI/ChatAdd.swift
+@@ -234,7 +234,7 @@ private struct RecentPhotoTile: View {
+             .clipShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+         }
+         .buttonStyle(PressScaleStyle())
+-        .animation(.snappy, value: added)
++        .animation(.koreSnappy, value: added)
+         .accessibilityLabel(added ? "Photo added" : "Add photo")
+         .task { image = await library.thumbnail(asset, side: 88 * scale) }
+     }
+diff --git a/apps/ios-native/KoreNative/UI/ChatReplyViews.swift b/apps/ios-native/KoreNative/UI/ChatReplyViews.swift
+index b0d47037..56f54596 100644
+--- a/apps/ios-native/KoreNative/UI/ChatReplyViews.swift
++++ b/apps/ios-native/KoreNative/UI/ChatReplyViews.swift
+@@ -15,7 +15,7 @@ struct ChatThinkingLine: View {
+         let working = live && thinking.durationMs == nil
+         VStack(alignment: .leading, spacing: Tokens.space2) {
+             Button {
+-                withAnimation(.snappy) { open.toggle() }
++                withAnimation(.koreSnappy) { open.toggle() }
+             } label: {
+                 HStack(spacing: Tokens.space1) {
+                     Text(thinking.line(live: live)).font(.inter(13)).lineLimit(1)
+@@ -56,7 +56,7 @@ struct ChatContextSources: View {
+     var body: some View {
+         VStack(alignment: .leading, spacing: Tokens.space2) {
+             Button {
+-                withAnimation(.snappy) { open.toggle() }
++                withAnimation(.koreSnappy) { open.toggle() }
+             } label: {
+                 HStack(spacing: Tokens.space2) {
+                     KoreIcon(name: "Note", size: 14)
+diff --git a/apps/ios-native/KoreNative/UI/ChatScreen.swift b/apps/ios-native/KoreNative/UI/ChatScreen.swift
+index 5d67b671..4f1f7b54 100644
+--- a/apps/ios-native/KoreNative/UI/ChatScreen.swift
++++ b/apps/ios-native/KoreNative/UI/ChatScreen.swift
+@@ -64,7 +64,7 @@ struct ChatScreen: View {
+                         .accessibilityHidden(true)
+                 }
+             }
+-            .animation(.easeOut(duration: 0.2), value: addOpen)
++            .animation(.koreFade, value: addOpen)
+             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+             .background(Color(token: Tokens.surfaceApp))
+             .overlay(alignment: .bottom) {
+@@ -76,17 +76,17 @@ struct ChatScreen: View {
+             if showDrawer {
+                 Color(token: Tokens.text).opacity(0.12)
+                     .ignoresSafeArea()
+-                    .onTapGesture { withAnimation(.snappy) { showDrawer = false } }
++                    .onTapGesture { withAnimation(.koreSnappy) { showDrawer = false } }
+                     .transition(.opacity)
+-                ChatDrawer(chat: chat, close: { withAnimation(.snappy) { showDrawer = false } }, newChat: newChat,
++                ChatDrawer(chat: chat, close: { withAnimation(.koreSnappy) { showDrawer = false } }, newChat: newChat,
+                            madeWithAI: { showMadeWithAI = true })
+                     .transition(.move(edge: .leading))
+             }
+         }
+         .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+             // An edge swipe opens the drawer, a swipe left closes it.
+-            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.snappy) { showDrawer = true } }
+-            if showDrawer, value.translation.width < -60 { withAnimation(.snappy) { showDrawer = false } }
++            if !showDrawer, value.startLocation.x < 40, value.translation.width > 80 { withAnimation(.koreSnappy) { showDrawer = true } }
++            if showDrawer, value.translation.width < -60 { withAnimation(.koreSnappy) { showDrawer = false } }
+         })
+         .sheet(isPresented: $showModels) { ModelPicker(chat: chat) }
+         .sheet(isPresented: $showMadeWithAI) {
+@@ -177,7 +177,7 @@ struct ChatScreen: View {
+         HStack {
+             roundButton("PanelLeft", label: "Chats") {
+                 composing = false
+-                withAnimation(.snappy) { showDrawer = true }
++                withAnimation(.koreSnappy) { showDrawer = true }
+             }
+             Spacer()
+             if !chat.isEmpty {
+@@ -194,7 +194,7 @@ struct ChatScreen: View {
+         }
+         .padding(.horizontal, Tokens.space4)
+         .padding(.vertical, Tokens.space2)
+-        .animation(.snappy, value: chat.isEmpty)
++        .animation(.koreSnappy, value: chat.isEmpty)
+     }
+ 
+     /// The title opens the chat's menu, as Kore's (chat-conversation-menu.tsx):
+@@ -313,7 +313,7 @@ struct ChatScreen: View {
+                     }
+                 }
+                 if prompts.count > 3, !showAllPrompts {
+-                    Button { withAnimation(.snappy) { showAllPrompts = true } } label: {
++                    Button { withAnimation(.koreSnappy) { showAllPrompts = true } } label: {
+                         Text("Show \(prompts.count - 3) more")
+                             .font(.kore(.control, .medium))
+                             .foregroundStyle(Color(token: Tokens.textSecondary))
+@@ -383,7 +383,7 @@ struct ChatScreen: View {
+             // A growing reply keeps the transcript pinned to its last line.
+             .defaultScrollAnchor(.bottom, for: .sizeChanges)
+             .onChange(of: chat.current.messages.count) { _, _ in
+-                withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
++                withAnimation(.koreSnappy) { proxy.scrollTo("end", anchor: .bottom) }
+             }
+         }
+     }
+@@ -513,9 +513,9 @@ struct ChatScreen: View {
+         .padding(.horizontal, KoreLayout.margin)
+         .padding(.bottom, Tokens.space2)
+         .animation(.easeInOut(duration: 0.45), value: thinking)
+-        .animation(.snappy, value: chat.attached)
+-        .animation(.snappy, value: chat.attachedImages)
+-        .animation(.snappy, value: chat.attachedFiles)
++        .animation(.koreSnappy, value: chat.attached)
++        .animation(.koreSnappy, value: chat.attachedImages)
++        .animation(.koreSnappy, value: chat.attachedFiles)
+     }
+ 
+     /// Waiting for the first words of a reply.
+@@ -535,7 +535,7 @@ struct ChatScreen: View {
+                 .contentShape(Circle())
+         }
+         .buttonStyle(PressScaleStyle())
+-        .animation(.spring(duration: 0.35, bounce: 0.3), value: addOpen)
++        .animation(.koreBouncy, value: addOpen)
+         .accessibilityLabel(addOpen ? "Close add menu" : "Add")
+     }
+ 
+@@ -558,13 +558,13 @@ struct ChatScreen: View {
+         addMounted = true
+         let total = AddMenu.count(addActions)
+         if reduceMotion {
+-            withAnimation(.easeInOut(duration: 0.2)) { addOut = total }
++            withAnimation(.koreFade) { addOut = total }
+             return
+         }
+         Task { @MainActor in
+             for step in 1...total {
+                 guard addOpen else { return }
+-                withAnimation(.spring(duration: 0.42, bounce: 0.26)) { addOut = step }
++                withAnimation(.koreBouncy) { addOut = step }
+                 try? await Task.sleep(for: .milliseconds(32))
+             }
+         }
+@@ -573,7 +573,7 @@ struct ChatScreen: View {
+     /// Folds the menu back into the composer and runs `action` as it goes.
+     private func closeAdd(then action: (() -> Void)? = nil) {
+         addOpen = false
+-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.3)) {
++        withAnimation(.koreSnappy.reduced(reduceMotion)) {
+             addOut = 0
+         } completion: {
+             if !addOpen { addMounted = false }
+@@ -654,8 +654,8 @@ struct ChatScreen: View {
+         }
+         .buttonStyle(PressScaleStyle())
+         .opacity(chat.streaming || canSend ? 1 : 0.3)
+-        .animation(.snappy, value: canSend)
+-        .animation(.spring(duration: 0.3, bounce: 0.3), value: chat.streaming)
++        .animation(.koreSnappy, value: canSend)
++        .animation(.koreBouncy, value: chat.streaming)
+         .disabled(!chat.streaming && !canSend)
+         .accessibilityLabel(steering ? "Steer" : chat.streaming ? "Stop" : "Send")
+     }
+@@ -671,7 +671,7 @@ struct ChatScreen: View {
+     private func newChat() {
+         dictation.stop()
+         draft = ""
+-        withAnimation(.snappy) {
++        withAnimation(.koreSnappy) {
+             chat.newChat()
+             showDrawer = false
+         }
+@@ -695,10 +695,10 @@ struct ChatScreen: View {
+     }
+ 
+     private func flash(_ text: String) {
+-        withAnimation(.snappy) { toast = text }
++        withAnimation(.koreSnappy) { toast = text }
+         Task {
+             try? await Task.sleep(for: .seconds(2))
+-            withAnimation(.snappy) { toast = nil }
++            withAnimation(.koreSnappy) { toast = nil }
+         }
+     }
+ }
+@@ -886,7 +886,7 @@ struct ActivityFold<Row: View>: View {
+     var body: some View {
+         VStack(alignment: .leading, spacing: Tokens.space1) {
+             Button {
+-                withAnimation(.snappy) { toggled = !open }
++                withAnimation(.koreSnappy) { toggled = !open }
+             } label: {
+                 HStack(spacing: Tokens.space2) {
+                     if working { ProgressView().controlSize(.mini) }
+@@ -924,7 +924,7 @@ struct FailedToolRow: View {
+     var body: some View {
+         VStack(alignment: .leading, spacing: Tokens.space1) {
+             Button {
+-                withAnimation(.snappy) { open.toggle() }
++                withAnimation(.koreSnappy) { open.toggle() }
+             } label: {
+                 HStack(spacing: Tokens.space2) {
+                     KoreIcon(name: "Refresh", size: 14)
+@@ -1357,7 +1357,7 @@ private struct ModelPicker: View {
+         .koreFittedDetent(showsEffort ? 620 : 560)
+         .presentationBackground(Color(token: Tokens.surfaceApp))
+         .presentationCornerRadius(28)
+-        .animation(.snappy, value: chat.model)
++        .animation(.koreSnappy, value: chat.model)
+         .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
+     }
+ 
+@@ -1439,7 +1439,7 @@ private struct EffortSlider: View {
+                 .multilineTextAlignment(.center)
+         }
+         .koreFeedback(.selection, trigger: effort)
+-        .animation(.snappy, value: effort)
++        .animation(.koreSnappy, value: effort)
+         .accessibilityElement(children: .ignore)
+         .accessibilityLabel("Effort")
+         .accessibilityValue(effort.name)
+@@ -1508,10 +1508,10 @@ private struct CopyReplyButton: View {
+         Button {
+             UIPasteboard.general.string = text
+             Haptics.selection()
+-            withAnimation(.snappy) { copied = true }
++            withAnimation(.koreSnappy) { copied = true }
+             Task {
+                 try? await Task.sleep(for: .seconds(1.5))
+-                withAnimation(.snappy) { copied = false }
++                withAnimation(.koreSnappy) { copied = false }
+             }
+         } label: {
+             KoreIcon(name: copied ? "Check" : "Copy", size: 16)
+diff --git a/apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift b/apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift
+index 27f67be3..cd26bfed 100644
+--- a/apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift
++++ b/apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift
+@@ -369,7 +369,7 @@ struct RecentlyDeletedScreen: View {
+                 guard !store.exists(path) else { continue }
+                 let restored = try await store.restoreNote(source, to: path)
+                 Haptics.notify(.success)
+-                withAnimation(.snappy) { notes.removeAll { $0.id == note.id } }
++                withAnimation(.koreSnappy) { notes.removeAll { $0.id == note.id } }
+                 openNote(restored)
+                 return
+             }
+diff --git a/apps/ios-native/KoreNative/UI/CollectionEmbed.swift b/apps/ios-native/KoreNative/UI/CollectionEmbed.swift
+index 1549f364..00f8887d 100644
+--- a/apps/ios-native/KoreNative/UI/CollectionEmbed.swift
++++ b/apps/ios-native/KoreNative/UI/CollectionEmbed.swift
+@@ -244,7 +244,7 @@ struct CollectionEmbedView: View {
+     private func showAll(_ count: Int) -> some View {
+         Button {
+             Haptics.selection()
+-            withAnimation(.easeOut(duration: 0.15)) { all = true }
++            withAnimation(.koreFade) { all = true }
+         } label: {
+             Text("Show all \(count)")
+                 .font(.kore(.control, .medium))
+diff --git a/apps/ios-native/KoreNative/UI/Components.swift b/apps/ios-native/KoreNative/UI/Components.swift
+index 6312195a..1e5f9919 100644
+--- a/apps/ios-native/KoreNative/UI/Components.swift
++++ b/apps/ios-native/KoreNative/UI/Components.swift
+@@ -102,7 +102,7 @@ struct ClashBanner: View {
+     }
+ 
+     private func choice(_ title: String, _ answer: ClashChoice) -> some View {
+-        Button { withAnimation(.snappy) { chrome.resolveClash(answer) } } label: {
++        Button { withAnimation(.koreSnappy) { chrome.resolveClash(answer) } } label: {
+             Text(title)
+                 .font(.inter(14, .semibold))
+                 .foregroundStyle(Color(token: Tokens.text))
+@@ -161,7 +161,7 @@ struct EmptyState: View {
+         // Settles in rather than popping onto the screen.
+         .opacity(shown ? 1 : 0)
+         .offset(y: shown || reduceMotion ? 0 : Tokens.space2)
+-        .onAppear { withAnimation(.smooth(duration: 0.35)) { shown = true } }
++        .onAppear { withAnimation(.koreSmooth) { shown = true } }
+     }
+ }
+ 
+@@ -278,14 +278,14 @@ struct NoteRowButton<Content: View>: View {
+     private func dragEnded(_ dx: CGFloat, _ velocity: CGFloat) {
+         let base = revealed ? -Self.actionsWidth : 0
+         let open = base + dx + velocity * 0.15 < -Self.actionsWidth / 2
+-        withAnimation(.snappy) {
++        withAnimation(.koreSnappy) {
+             revealed = open
+             offset = open ? -Self.actionsWidth : 0
+         }
+     }
+ 
+     private func close() {
+-        withAnimation(.snappy) { revealed = false; offset = 0 }
++        withAnimation(.koreSnappy) { revealed = false; offset = 0 }
+     }
+ 
+     private func roundAction(_ icon: String, label: String, tint: UIColor, ink: UIColor, action: @escaping () -> Void) -> some View {
+diff --git a/apps/ios-native/KoreNative/UI/DayDrop.swift b/apps/ios-native/KoreNative/UI/DayDrop.swift
+index 01db5dfd..5382bc69 100644
+--- a/apps/ios-native/KoreNative/UI/DayDrop.swift
++++ b/apps/ios-native/KoreNative/UI/DayDrop.swift
+@@ -83,7 +83,7 @@ final class DayDrop {
+             MainActor.assumeIsolated {
+                 guard let self else { return }
+                 self.hover = nil
+-                withAnimation(.smooth(duration: 0.3)) { self.weekOffset += 1 }
++                withAnimation(.koreSmooth) { self.weekOffset += 1 }
+                 Haptics.selection()
+             }
+         }
+diff --git a/apps/ios-native/KoreNative/UI/FocusMode.swift b/apps/ios-native/KoreNative/UI/FocusMode.swift
+index 38fbc758..0380ec60 100644
+--- a/apps/ios-native/KoreNative/UI/FocusMode.swift
++++ b/apps/ios-native/KoreNative/UI/FocusMode.swift
+@@ -64,7 +64,7 @@ struct FocusModeBar: View {
+                     .monospacedDigit()
+                     .padding(.leading, Tokens.space3)
+                     .accessibilityIdentifier("focus-words")
+-                Button { withAnimation(.snappy) { focus.set(false) } } label: {
++                Button { withAnimation(.koreSnappy) { focus.set(false) } } label: {
+                     KoreIcon(name: "Close", size: 16)
+                         .frame(width: 44, height: 44)
+                         .contentShape(Circle())
+diff --git a/apps/ios-native/KoreNative/UI/GlobalSearch.swift b/apps/ios-native/KoreNative/UI/GlobalSearch.swift
+index 7b91f054..238bb391 100644
+--- a/apps/ios-native/KoreNative/UI/GlobalSearch.swift
++++ b/apps/ios-native/KoreNative/UI/GlobalSearch.swift
+@@ -57,7 +57,7 @@ private struct PullToSearch: ViewModifier {
+                 .padding(.top, Tokens.space2)
+                 .offset(y: (progress - 1) * 60)
+                 .opacity(min(1, progress * 4))
+-                .animation(.easeOut(duration: 0.15), value: armed)
++                .animation(.koreFade, value: armed)
+                 .allowsHitTesting(false)
+                 .accessibilityHidden(true)
+             }
+diff --git a/apps/ios-native/KoreNative/UI/MonthZoom.swift b/apps/ios-native/KoreNative/UI/MonthZoom.swift
+index 4f740e31..4645d00b 100644
+--- a/apps/ios-native/KoreNative/UI/MonthZoom.swift
++++ b/apps/ios-native/KoreNative/UI/MonthZoom.swift
+@@ -95,7 +95,7 @@ struct MonthZoom: View {
+                 step("ChevronLeft", label: "Previous month", by: -1)
+                 Button {
+                     Haptics.selection()
+-                    withAnimation(.snappy) { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month }
++                    withAnimation(.koreSnappy) { month = calendar.dateInterval(of: .month, for: .now)?.start ?? month }
+                 } label: {
+                     Text(thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated)))
+                         .font(.inter(13, .semibold))
+@@ -114,7 +114,7 @@ struct MonthZoom: View {
+     private func step(_ icon: String, label: String, by delta: Int) -> some View {
+         Button {
+             Haptics.selection()
+-            withAnimation(.snappy) { month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month }
++            withAnimation(.koreSnappy) { month = Calendar.current.date(byAdding: .month, value: delta, to: month) ?? month }
+         } label: {
+             KoreIcon(name: icon, size: 16)
+                 .foregroundStyle(Color(token: Tokens.text))
+@@ -223,7 +223,7 @@ struct MonthZoom: View {
+         let loaded = await Task.detached(priority: .userInitiated) {
+             vault.dayDigests(days, layout: layout, openTasks: tasks, notes: notes)
+         }.value
+-        withAnimation(.smooth(duration: 0.2)) { digests = loaded }
++        withAnimation(.koreSmooth) { digests = loaded }
+     }
+ }
+ 
+diff --git a/apps/ios-native/KoreNative/UI/NoteAppearance.swift b/apps/ios-native/KoreNative/UI/NoteAppearance.swift
+index 13f676c0..571fd0c4 100644
+--- a/apps/ios-native/KoreNative/UI/NoteAppearance.swift
++++ b/apps/ios-native/KoreNative/UI/NoteAppearance.swift
+@@ -29,7 +29,7 @@ struct NoteCoverView: View {
+                 }
+             }
+             .clipped()
+-            .animation(.smooth, value: image == nil)
++            .animation(.koreSmooth, value: image == nil)
+             .accessibilityHidden(true)
+             .task(id: source) { image = await Self.load(source, vault: vault) }
+     }
+diff --git a/apps/ios-native/KoreNative/UI/NoteList.swift b/apps/ios-native/KoreNative/UI/NoteList.swift
+index 6fd74198..2cbc4078 100644
+--- a/apps/ios-native/KoreNative/UI/NoteList.swift
++++ b/apps/ios-native/KoreNative/UI/NoteList.swift
+@@ -262,11 +262,11 @@ struct NoteListScreen: View {
+                 }
+             }
+             .padding(.bottom, Tokens.space4)
+-            .animation(.snappy, value: layout)
+-            .animation(.snappy, value: folder)
+-            .animation(.snappy, value: segment)
+-            .animation(.snappy, value: home)
+-            .animation(.snappy, value: typeKey)
++            .animation(.koreSnappy, value: layout)
++            .animation(.koreSnappy, value: folder)
++            .animation(.koreSnappy, value: segment)
++            .animation(.koreSnappy, value: home)
++            .animation(.koreSnappy, value: typeKey)
+         }
+         .scrollDismissesKeyboard(.immediately)
+         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
+@@ -297,7 +297,7 @@ struct NoteListScreen: View {
+         }
+         .onChange(of: openOnFolders) { _, on in
+             guard isRoot else { return }
+-            withAnimation(.snappy) { goHome(); if on { home = false; segment = .folders } }
++            withAnimation(.koreSnappy) { goHome(); if on { home = false; segment = .folders } }
+         }
+         .task(id: SearchKey(query: query, chips: chipFilters)) {
+             // Meaning is searched for plain words only: a query with operators,
+@@ -313,7 +313,7 @@ struct NoteListScreen: View {
+             Perf.shared.record("semantic_query", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+             guard !Task.isCancelled else { return }
+             let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+-            withAnimation(.snappy) { related = paths.compactMap { byPath[$0] } }
++            withAnimation(.koreSnappy) { related = paths.compactMap { byPath[$0] } }
+         }
+         // "Search in Kore" from Siri or a Shortcut.
+         .task(id: IntentInbox.shared.search) {
+@@ -325,7 +325,7 @@ struct NoteListScreen: View {
+         // The Notes tab tapped while on its root: back to the home.
+         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
+             guard isRoot else { return }
+-            withAnimation(.snappy) { goHome() }
++            withAnimation(.koreSnappy) { goHome() }
+         }
+         // A #tag tapped in a note: every note carrying it.
+         .task(id: IntentInbox.shared.tag) {
+@@ -403,7 +403,7 @@ struct NoteListScreen: View {
+                                  case .updated: updated = nil
+                                  }
+                              },
+-                             reset: { withAnimation(.snappy) { resetFilters() } })
++                             reset: { withAnimation(.koreSnappy) { resetFilters() } })
+         }
+         .alert("New folder", isPresented: $naming) {
+             TextField("Name", text: $newFolder)
+@@ -463,7 +463,7 @@ struct NoteListScreen: View {
+     private func back() {
+         if isRoot {
+             // The tab opened on the folders (Settings, Notes): Back is the home.
+-            withAnimation(.snappy) { goHome() }
++            withAnimation(.koreSnappy) { goHome() }
+         } else {
+             dismiss()
+         }
+@@ -758,7 +758,7 @@ struct NoteListScreen: View {
+     /// page it sits bare beside the gear, as Tauri's bar draws it.
+     private func typeSearchButton(_ type: NoteType) -> some View {
+         Button {
+-            withAnimation(.snappy) {
++            withAnimation(.koreSnappy) {
+                 typeSearching.toggle()
+                 if !typeSearching { typeQuery = "" }
+             }
+@@ -869,7 +869,7 @@ struct NoteListScreen: View {
+                 // The folder keeps its subfolders setting under its new name.
+                 let included = includeSubfolders.wrappedValue
+                 includeSubfolders.wrappedValue = true
+-                withAnimation(.snappy) { folder = destination }
++                withAnimation(.koreSnappy) { folder = destination }
+                 includeSubfolders.wrappedValue = included
+             } catch {
+                 Operations.shared.fail("Moving folder", error.localizedDescription)
+@@ -917,7 +917,7 @@ struct NoteListScreen: View {
+                 } else {
+                     ForEach(matching) { facet in
+                         KorePill(title: "#" + facet.tag, count: facet.count) {
+-                            withAnimation(.snappy) {
++                            withAnimation(.koreSnappy) {
+                                 if !tags.contains(where: { $0.caseInsensitiveCompare(facet.tag) == .orderedSame }) { tags.append(facet.tag) }
+                                 query = pending.rest
+                                 if home { home = false; segment = .notes }
+diff --git a/apps/ios-native/KoreNative/UI/NotesHome.swift b/apps/ios-native/KoreNative/UI/NotesHome.swift
+index a271583b..fa091736 100644
+--- a/apps/ios-native/KoreNative/UI/NotesHome.swift
++++ b/apps/ios-native/KoreNative/UI/NotesHome.swift
+@@ -201,7 +201,7 @@ struct NotesHomeList: View, Equatable {
+             // without Edit, so the card never jumps when the first pin lands.
+             SectionLabel(text: "Pinned", action: empty ? nil : (editing ? "Done" : "Edit", {
+                 Haptics.selection()
+-                withAnimation(.snappy) { editing.toggle() }
++                withAnimation(.koreSnappy) { editing.toggle() }
+             }))
+             .frame(minHeight: KoreLayout.target, alignment: .bottom)
+             .padding(.horizontal, Tokens.sectionInset)
+@@ -310,7 +310,7 @@ private struct PinDrop: DropDelegate {
+     func dropEntered(info: DropInfo) {
+         guard let dragging, dragging != target else { return }
+         Haptics.selection()
+-        withAnimation(.snappy) { store.movePin(dragging, onto: target) }
++        withAnimation(.koreSnappy) { store.movePin(dragging, onto: target) }
+     }
+ 
+     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+@@ -440,7 +440,7 @@ struct PinPickerSheet: View {
+             .accessibilityValue(pinned ? "Pinned" : "")
+             if let disclosure, let folder {
+                 Button {
+-                    withAnimation(.snappy) {
++                    withAnimation(.koreSnappy) {
+                         if disclosure { expanded.remove(folder) } else { expanded.insert(folder) }
+                     }
+                 } label: {
+@@ -581,7 +581,7 @@ struct FolderTreeView: View {
+             .buttonStyle(KorePressStyle())
+             .contextMenu { FolderPinMenu(path: path) }
+             Button {
+-                withAnimation(.snappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
++                withAnimation(.koreSnappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
+             } label: {
+                 KoreIcon(name: "ChevronRight", size: 14)
+                     .rotationEffect(.degrees(isOpen ? 90 : 0))
+diff --git a/apps/ios-native/KoreNative/UI/OnThisDayFooter.swift b/apps/ios-native/KoreNative/UI/OnThisDayFooter.swift
+index d6902bef..738a8542 100644
+--- a/apps/ios-native/KoreNative/UI/OnThisDayFooter.swift
++++ b/apps/ios-native/KoreNative/UI/OnThisDayFooter.swift
+@@ -17,7 +17,7 @@ struct OnThisDayFooter: View {
+         if let day = model.onThisDay, !day.isEmpty {
+             VStack(alignment: .leading, spacing: 0) {
+                 Button {
+-                    withAnimation(.snappy) { expanded.toggle() }
++                    withAnimation(.koreSnappy) { expanded.toggle() }
+                 } label: {
+                     HStack(spacing: Tokens.space2) {
+                         KoreIcon(name: "ChevronRight", size: 16)
+diff --git a/apps/ios-native/KoreNative/UI/OperationsPills.swift b/apps/ios-native/KoreNative/UI/OperationsPills.swift
+index 8bad27dc..998f673b 100644
+--- a/apps/ios-native/KoreNative/UI/OperationsPills.swift
++++ b/apps/ios-native/KoreNative/UI/OperationsPills.swift
+@@ -33,13 +33,13 @@ final class Operations {
+     func warn(_ label: String, _ message: String? = nil) { add(label, message, failed: false) }
+ 
+     func dismiss(_ id: Int) {
+-        withAnimation(.snappy) { items.removeAll { $0.id == id } }
++        withAnimation(.koreSnappy) { items.removeAll { $0.id == id } }
+     }
+ 
+     private func add(_ label: String, _ message: String?, failed: Bool) {
+         let id = nextID
+         nextID += 1
+-        withAnimation(.snappy) { items.append(Item(id: id, label: label, message: message, failed: failed)) }
++        withAnimation(.koreSnappy) { items.append(Item(id: id, label: label, message: message, failed: failed)) }
+         Task { [weak self] in
+             try? await Task.sleep(for: Self.linger)
+             self?.dismiss(id)
+diff --git a/apps/ios-native/KoreNative/UI/PressScaleStyle.swift b/apps/ios-native/KoreNative/UI/PressScaleStyle.swift
+index 64647741..c7c0397e 100644
+--- a/apps/ios-native/KoreNative/UI/PressScaleStyle.swift
++++ b/apps/ios-native/KoreNative/UI/PressScaleStyle.swift
+@@ -5,6 +5,6 @@ struct PressScaleStyle: ButtonStyle {
+     func makeBody(configuration: Configuration) -> some View {
+         configuration.label
+             .scaleEffect(configuration.isPressed ? 0.92 : 1)
+-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
++            .animation(.koreSnappy, value: configuration.isPressed)
+     }
+ }
+diff --git a/apps/ios-native/KoreNative/UI/Shell.swift b/apps/ios-native/KoreNative/UI/Shell.swift
+index 2502ea34..04b55221 100644
+--- a/apps/ios-native/KoreNative/UI/Shell.swift
++++ b/apps/ios-native/KoreNative/UI/Shell.swift
+@@ -182,7 +182,7 @@ struct KoreTabBar: View {
+         }
+         lastTap = (item, now)
+         if tab == item { reselect(item) }
+-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
++        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
+     }
+ 
+     private func tabLabel(_ item: AppTab) -> some View {
+@@ -269,7 +269,7 @@ struct CaptureSheet: View {
+                     chip("Task", icon: "CheckCircle", .task)
+                     chip("Note", icon: "NotePlus", .note)
+                     Spacer(minLength: 0)
+-                    Button { withAnimation(.snappy) { recording = true } } label: {
++                    Button { withAnimation(.koreSnappy) { recording = true } } label: {
+                         KoreIcon(name: "Microphone", size: 20)
+                             .foregroundStyle(Color(token: Tokens.text))
+                             .frame(width: 40, height: 40)
+@@ -331,7 +331,7 @@ struct CaptureSheet: View {
+     private func startRecordingIfAsked() {
+         guard IntentInbox.shared.record else { return }
+         IntentInbox.shared.record = false
+-        withAnimation(.snappy) { recording = true }
++        withAnimation(.koreSnappy) { recording = true }
+     }
+ 
+     private func chip(_ title: String, icon: String, _ target: Destination) -> some View {
+diff --git a/apps/ios-native/KoreNative/UI/SyncStatusPill.swift b/apps/ios-native/KoreNative/UI/SyncStatusPill.swift
+index 56ba9093..29934f89 100644
+--- a/apps/ios-native/KoreNative/UI/SyncStatusPill.swift
++++ b/apps/ios-native/KoreNative/UI/SyncStatusPill.swift
+@@ -51,7 +51,7 @@ struct SyncStatusPill: View {
+                 .transition(.scale(scale: 0.8).combined(with: .opacity))
+             }
+         }
+-        .animation(.snappy, value: line?.kind)
++        .animation(.koreSnappy, value: line?.kind)
+         .onChange(of: currentLine?.kind, initial: true) {
+             if currentLine?.kind != .syncing { held = currentLine }
+         }
+diff --git a/apps/ios-native/KoreNative/UI/TasksScreen.swift b/apps/ios-native/KoreNative/UI/TasksScreen.swift
+index ce82a1ed..4036583d 100644
+--- a/apps/ios-native/KoreNative/UI/TasksScreen.swift
++++ b/apps/ios-native/KoreNative/UI/TasksScreen.swift
+@@ -166,7 +166,7 @@ struct TasksScreen: View, Equatable {
+                         // filters' Completed switch, as on Kore's iPhone.
+                         ForEach(TaskView.allCases.filter { $0 != .done }) { item in
+                             TaskViewChip(title: item.title, count: counts[item] ?? 0, active: view == item) {
+-                                withAnimation(.snappy) { view = item }
++                                withAnimation(.koreSnappy) { view = item }
+                             }
+                         }
+                     }
+@@ -311,7 +311,7 @@ struct TasksScreen: View, Equatable {
+             let shown = rows
+             above[task.id] = shown.firstIndex(where: { $0.id == task.id }).flatMap { $0 > 0 ? shown[$0 - 1].id : nil }
+         }
+-        withAnimation(.snappy) { ticked[task.id] = undo ? nil : task }
++        withAnimation(.koreSnappy) { ticked[task.id] = undo ? nil : task }
+         if !undo { done += 1 }
+         Task {
+             guard await store.toggle(task) else {
+@@ -322,15 +322,15 @@ struct TasksScreen: View, Equatable {
+             }
+             guard !undo else { above[task.id] = nil; return }
+             // The row stays, struck through, until Archive; Undo waits a while.
+-            withAnimation(.snappy) { undoable = task }
++            withAnimation(.koreSnappy) { undoable = task }
+             try? await Task.sleep(for: .seconds(4))
+-            if undoable?.id == task.id { withAnimation(.snappy) { undoable = nil } }
++            if undoable?.id == task.id { withAnimation(.koreSnappy) { undoable = nil } }
+         }
+     }
+ 
+     /// Hides this session's completed tasks, as Kore's Archive does.
+     private func archive() {
+-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35)) {
++        withAnimation(.koreSmooth.reduced(reduceMotion)) {
+             for task in ticked.values where listed(task) { hidden.insert(Self.key(task)) }
+             ticked = [:]
+             above = [:]
+@@ -392,12 +392,12 @@ struct TasksScreen: View, Equatable {
+ 
+     /// Puts a task that already left back: unticks it in its file.
+     private func undo(_ task: TaskItem) {
+-        withAnimation(.snappy) { undoable = nil }
++        withAnimation(.koreSnappy) { undoable = nil }
+         // Still struck on screen: ticking again opens it.
+         if ticked[task.id] != nil { tick(task); return }
+         Task {
+             guard await store.toggle(task) else { refused(task.checked ? "Completing task" : "Reopening task"); return }
+-            withAnimation(.snappy) { _ = hidden.remove(Self.key(task)) }
++            withAnimation(.koreSnappy) { _ = hidden.remove(Self.key(task)) }
+         }
+     }
+ 
+@@ -652,10 +652,10 @@ struct TaskEditSheet: View {
+                     chip("Tomorrow", icon: "Sun", day: Calendar.current.date(byAdding: .day, value: 1, to: today))
+                     chip("Next week", icon: "CalendarDays", day: Calendar.current.date(byAdding: .day, value: 7, to: today))
+                     FilterChip(title: due.map { TaskRow.dueLabel($0) } ?? "Pick a day", icon: "Calendar", active: picking, menu: true) {
+-                        withAnimation(.snappy) { picking.toggle() }
++                        withAnimation(.koreSnappy) { picking.toggle() }
+                     }
+                     FilterChip(title: time ?? "Time", icon: "History", active: pickingTime || time != nil, menu: false) {
+-                        withAnimation(.snappy) {
++                        withAnimation(.koreSnappy) {
+                             if time == nil { time = "09:00"; due = due ?? Calendar.current.startOfDay(for: .now) }
+                             pickingTime.toggle()
+                             picking = false
+@@ -663,21 +663,21 @@ struct TaskEditSheet: View {
+                     }
+                     if due != nil {
+                         FilterChip(title: "No date", icon: "Close", active: false, menu: false) {
+-                            withAnimation(.snappy) { due = nil; time = nil; picking = false; pickingTime = false }
++                            withAnimation(.koreSnappy) { due = nil; time = nil; picking = false; pickingTime = false }
+                         }
+                     }
+                     if time != nil {
+                         FilterChip(title: "No time", icon: "Close", active: false, menu: false) {
+-                            withAnimation(.snappy) { time = nil; pickingTime = false }
++                            withAnimation(.koreSnappy) { time = nil; pickingTime = false }
+                         }
+                     }
+                     // Kore's priority: `!` medium, `!!` high; tap again to clear.
+                     FilterChip(title: "!", icon: "Flag", active: priority == 1, menu: false) {
+-                        withAnimation(.snappy) { priority = priority == 1 ? 0 : 1 }
++                        withAnimation(.koreSnappy) { priority = priority == 1 ? 0 : 1 }
+                     }
+                     .accessibilityLabel("Medium priority")
+                     FilterChip(title: "!!", icon: "Flag", active: priority == 2, menu: false) {
+-                        withAnimation(.snappy) { priority = priority == 2 ? 0 : 2 }
++                        withAnimation(.koreSnappy) { priority = priority == 2 ? 0 : 2 }
+                     }
+                     .accessibilityLabel("High priority")
+                     Menu {
+@@ -732,7 +732,7 @@ struct TaskEditSheet: View {
+     private static let repeats = [TaskRepeat(every: 1, unit: .day), TaskRepeat(every: 1, unit: .week), TaskRepeat(every: 1, unit: .month), TaskRepeat(every: 1, unit: .year)]
+ 
+     private func setRepeat(_ rule: TaskRepeat?) {
+-        withAnimation(.snappy) { repeatRule = rule }
++        withAnimation(.koreSnappy) { repeatRule = rule }
+     }
+ 
+     /// The time as a wheel's date: today at `HH:MM`.
+@@ -759,7 +759,7 @@ struct TaskEditSheet: View {
+ 
+     private func chip(_ title: String, icon: String, day: Date?) -> some View {
+         FilterChip(title: title, icon: icon, active: day != nil && due == day, menu: false) {
+-            withAnimation(.snappy) { due = day; picking = false }
++            withAnimation(.koreSnappy) { due = day; picking = false }
+         }
+     }
+ 
+@@ -818,7 +818,7 @@ struct TaskFiltersSheet: View {
+     private func row(_ title: String, _ key: WritableKeyPath<TaskFilters, Bool>) -> some View {
+         let on = filters[keyPath: key]
+         return Button {
+-            withAnimation(.snappy) { filters[keyPath: key].toggle() }
++            withAnimation(.koreSnappy) { filters[keyPath: key].toggle() }
+         } label: {
+             KoreRow(title: title, accessory: on ? .check : .none)
+                 .padding(.horizontal, Tokens.rowPadding)
+diff --git a/apps/ios-native/KoreNative/UI/TodayScreen.swift b/apps/ios-native/KoreNative/UI/TodayScreen.swift
+index ec876dba..13e6c6d9 100644
+--- a/apps/ios-native/KoreNative/UI/TodayScreen.swift
++++ b/apps/ios-native/KoreNative/UI/TodayScreen.swift
+@@ -65,15 +65,15 @@ struct TodayScreen: View {
+         .background(PinchIn(enabled: !zoomed) {
+             Haptics.impact(.light)
+             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = true }
++            withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = true }
+         })
+         .overlay {
+             if zoomed {
+                 MonthZoom(origin: heading ?? day, open: { target in
+                     go(to: target)
+-                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
++                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                 }, close: {
+-                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
++                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
+                 })
+                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
+             }
+@@ -122,16 +122,16 @@ struct TodayScreen: View {
+             if let moved = DayDrop.shared.moved {
+                 GlassToast(text: moved.text, icon: "Calendar", action: ("Undo", {
+                     moved.undo()
+-                    withAnimation(.smooth) { DayDrop.shared.moved = nil }
++                    withAnimation(.koreSmooth) { DayDrop.shared.moved = nil }
+                 }))
+                 .id(moved.id)
+                 .task(id: moved.id) {
+                     try? await Task.sleep(for: .seconds(5))
+-                    withAnimation(.smooth) { if DayDrop.shared.moved == moved { DayDrop.shared.moved = nil } }
++                    withAnimation(.koreSmooth) { if DayDrop.shared.moved == moved { DayDrop.shared.moved = nil } }
+                 }
+             }
+         }
+-        .animation(.smooth(duration: 0.3), value: DayDrop.shared.moved)
++        .animation(.koreSmooth, value: DayDrop.shared.moved)
+         .onAppear { Perf.shared.end("today_open") }
+     }
+ 
+@@ -243,7 +243,7 @@ struct TodayScreen: View {
+             .opacity(DayDrop.shared.active ? 0 : 1)
+             .allowsHitTesting(!DayDrop.shared.active)
+         }
+-        .animation(.easeInOut(duration: 0.15), value: DayDrop.shared.active)
++        .animation(.koreFade, value: DayDrop.shared.active)
+     }
+ 
+     /// While a block is carried: "Drop on a day", "Move to Fri, Dec 11", or
+@@ -344,7 +344,7 @@ private struct DayPage: View {
+             }
+             backlinks = nil
+             let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
+-            withAnimation(.snappy) { backlinks = found }
++            withAnimation(.koreSnappy) { backlinks = found }
+         }
+     }
+ }
+@@ -424,7 +424,7 @@ struct MonthPicker: View {
+     private func step(_ icon: String, label: String, by delta: Int) -> some View {
+         Button {
+             Haptics.selection()
+-            withAnimation(.snappy) { year += delta }
++            withAnimation(.koreSnappy) { year += delta }
+         } label: {
+             KoreIcon(name: icon, size: 18)
+                 .foregroundStyle(Color(token: Tokens.text))
+@@ -511,15 +511,15 @@ struct WeekStrip: View {
+             }
+         }
+         .onChange(of: start, initial: true) { DayDrop.shared.days = days }
+-        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .smooth(duration: 0.18), value: drop.hover)
+-        .animation(.easeInOut(duration: 0.2), value: drop.active)
++        .animation(.koreSmooth.reduced(reduceMotion), value: drop.hover)
++        .animation(.koreFade, value: drop.active)
+         // The circle slides however the day changed: a tap here, a page
+         // swiped below, a jump from the month.
+-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.78), value: selected)
++        .animation(.koreSnappy.reduced(reduceMotion), value: selected)
+         .gesture(
+             DragGesture(minimumDistance: 24).onEnded { value in
+                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
+-                withAnimation(.snappy) { browsed += value.translation.width < 0 ? 1 : -1 }
++                withAnimation(.koreSnappy) { browsed += value.translation.width < 0 ? 1 : -1 }
+             }
+         )
+     }
+diff --git a/apps/ios-native/KoreNative/UI/TypeEditor.swift b/apps/ios-native/KoreNative/UI/TypeEditor.swift
+index 504ade82..c21c4171 100644
+--- a/apps/ios-native/KoreNative/UI/TypeEditor.swift
++++ b/apps/ios-native/KoreNative/UI/TypeEditor.swift
+@@ -406,7 +406,7 @@ struct TypeEditorSheet: View {
+         if !draft.parents.isEmpty || !addable.isEmpty {
+             let expanded = advanced ?? !draft.parents.isEmpty
+             Section {
+-                Button { withAnimation(.snappy) { advanced = !expanded } } label: {
++                Button { withAnimation(.koreSnappy) { advanced = !expanded } } label: {
+                     Text(expanded ? "Hide advanced" : "Advanced")
+                         .font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.textMuted))
+                         .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
+@@ -630,7 +630,7 @@ struct TypeFieldPage: View {
+                 .listRowInsets(EdgeInsets())
+                 .listRowSeparator(.hidden)
+                 if !moreKinds, !TypeKinds.more.contains(property.type) {
+-                    Button { withAnimation(.snappy) { moreKinds = true } } label: {
++                    Button { withAnimation(.koreSnappy) { moreKinds = true } } label: {
+                         Text("More types").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.accent))
+                             .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading).contentShape(Rectangle())
+                     }
+diff --git a/apps/ios-native/KoreNative/UI/TypeLayoutViews.swift b/apps/ios-native/KoreNative/UI/TypeLayoutViews.swift
+index 0f0dc76c..3895f955 100644
+--- a/apps/ios-native/KoreNative/UI/TypeLayoutViews.swift
++++ b/apps/ios-native/KoreNative/UI/TypeLayoutViews.swift
+@@ -559,7 +559,7 @@ struct TypeTimeline: View {
+                 Spacer(minLength: 0)
+                 KorePill(title: "Today") {
+                     Haptics.selection()
+-                    withAnimation(.snappy) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
++                    withAnimation(.koreSnappy) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
+                 }
+             }
+             .padding(.horizontal, Tokens.screenMargin)
+@@ -699,7 +699,7 @@ struct TypeTimeline: View {
+                 let title = CGFloat(row.note.displayTitle.count) * 7.4
+                 // A title beside a short bar still shows the bar's place.
+                 let end = x + width + (width >= title + 24 ? 0 : title + Tokens.space2)
+-                let back = { withAnimation(.snappy) { position.scrollTo(x: max(0, x - viewport / 4)) } }
++                let back = { withAnimation(.koreSnappy) { position.scrollTo(x: max(0, x - viewport / 4)) } }
+                 HStack {
+                     if end < offsetX + 4 {
+                         chip(row.note.displayTitle, icon: "ChevronLeft", go: back)
+diff --git a/apps/ios-native/KoreNative/UI/TypeTable.swift b/apps/ios-native/KoreNative/UI/TypeTable.swift
+index 6f886253..b63c880f 100644
+--- a/apps/ios-native/KoreNative/UI/TypeTable.swift
++++ b/apps/ios-native/KoreNative/UI/TypeTable.swift
+@@ -53,7 +53,7 @@ struct TypeCollection: View {
+                 TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, open: open)
+             }
+         }
+-        .animation(.snappy, value: view)
++        .animation(.koreSnappy, value: view)
+         .sheet(item: $sheet) { which in
+             switch which {
+             case .views: TypeViewsSheet(state: state, available: available, failed: writeFailed)
+@@ -458,7 +458,7 @@ struct TypeTable: View {
+                        startPoint: .leading, endPoint: .trailing)
+             .frame(width: 10)
+             .opacity(scrollX > 0.5 ? 1 : 0)
+-            .animation(.easeOut(duration: 0.15), value: scrollX > 0.5)
++            .animation(.koreFade, value: scrollX > 0.5)
+             .allowsHitTesting(false)
+     }
+ 
+-- 
+2.43.0
+

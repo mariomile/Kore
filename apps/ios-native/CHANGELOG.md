@@ -12,6 +12,7 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - Selecting blocks no longer moves the page. Each selected block's card lines up with the text on both sides and is as tall as its lines. The round checks are gone: tap a block to add it or drop it.
 - VoiceOver reads every block while you select, says whether it is selected, and selects or deselects it.
+- With "Start with a bullet" off, Daily no longer keeps the iPhone busy without end, which slowed the app and drained the battery.
 - A table or a code block is selected, moved, copied and deleted as one block, never row by row.
 - Scrolling with blocks selected is lighter in long notes.
 - Articles saved from a wiki no longer carry its notice boxes, "edit" links and bits of raw links.

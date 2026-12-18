@@ -468,7 +468,11 @@ final class NoteTextView: UITextView {
     /// it jumped to by its own guess of what is above it: `drift` is how far
     /// that is from the paragraphs' heights, and the end moves with it.
     private func textEnd() -> CGFloat? {
-        guard let fill, textStorage.length > 0 else { return nil }
+        guard let fill else { return nil }
+        // An empty page is one line tall. Without its own length the footer
+        // stood at the page's end, which counts the footer's room: the two
+        // moved each other for ever.
+        guard textStorage.length > 0 else { return Tokens.prose(Tokens.bodySize).lineHeight }
         if let shown = textOnScreen(around: 0), shown.length > 0 {
             let end = NSMaxRange(shown)
             if let bottom = end >= textStorage.length ? lastLineBottom() : laidOutBottom(before: end) {

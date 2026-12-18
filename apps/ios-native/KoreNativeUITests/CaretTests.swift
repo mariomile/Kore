@@ -109,8 +109,18 @@ final class CaretTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
+        // The simulator can have a hardware keyboard connected, and then the
+        // on-screen one never comes up: wait a little, then check either way.
+        let height = app.windows.firstMatch.frame.height
+        for _ in 0..<8 where app.keyboards.firstMatch.frame.minY >= height { p(0.25) }
         p(1.2)
         let keyboard = app.keyboards.firstMatch.frame.minY
+        guard keyboard < height else {
+            // A hardware keyboard: only the editing bar comes up, the tapped
+            // line is already in view, and nothing may move it.
+            XCTAssertEqual(caret.frame.midY, 640, accuracy: 30, "the line stays under the finger: \(caret.frame)")
+            return
+        }
         XCTAssertLessThan(caret.frame.maxY, keyboard - 40, "the line is above the keyboard and its bar: \(caret.frame)")
         XCTAssertGreaterThan(caret.frame.minY, keyboard - 160, "and no further up than it needs: \(caret.frame)")
     }

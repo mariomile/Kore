@@ -36,7 +36,7 @@ extension MacSession {
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
         // A type's collection: its table view, then its board (the CI vault's `project`).
-        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project"))] }
+        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project")), ("grid", .type("project"))] }
         // The boards (the CI vault's Boards/Launch.canvas).
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
@@ -54,7 +54,7 @@ extension MacSession {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {
-                if ["type", "board", "calendar", "timeline"].contains(name) {
+                if ["type", "board", "calendar", "timeline", "grid"].contains(name) {
                     UserDefaults.standard.set(name == "type" ? "all" : name, forKey: "kore.type.activeView.project")
                     // The same page twice keeps its view: leave it so it reads the new one.
                     go(.allNotes)

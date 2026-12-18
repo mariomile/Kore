@@ -93,7 +93,7 @@ struct NotesPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         if case .folder(let folder) = scope { subfolders(of: folder) }
-                        CardColumns(notes: notes, files: folderFiles)
+                        CardColumns(items: FolderCardItem.all(notes, folderFiles)) { $0.card }
                     }
                     .padding(.leading, NotesTable.inset)
                     .padding(.trailing, MacTokens.space6)
@@ -441,8 +441,11 @@ struct ShowMenu: View {
 }
 
 /// A note as a card: title and a few lines of its text, on the surface ramp.
-struct NoteCard: View {
+/// A typed note's card carries its property chips under the title
+/// (all-notes-grid.tsx `CardPropertyChips`).
+struct NoteCard<Chips: View>: View {
     let note: NoteSummary
+    @ViewBuilder var chips: Chips
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -460,6 +463,7 @@ struct NoteCard: View {
                         KoreIcon(name: "Pin", size: 12).foregroundStyle(MacTokens.textMuted).padding(.top, 2)
                     }
                 }
+                chips
                 if !note.preview.isEmpty {
                     Text(note.preview)
                         .font(MacTokens.font(MacTokens.textXs))
@@ -486,6 +490,52 @@ struct NoteCard: View {
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
+    }
+}
+
+extension NoteCard where Chips == EmptyView {
+    init(note: NoteSummary) { self.init(note: note) { EmptyView() } }
+}
+
+/// Chips that wrap onto the next line instead of widening the card
+/// (Tauri's `flex flex-wrap gap-1.5`).
+struct ChipFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = Self.rows(subviews, width: width, spacing: spacing)
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in Self.rows(subviews, width: bounds.width, spacing: spacing) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+                x += min(size.width, bounds.width) + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    /// Subviews in rows no wider than `width`; one wider than the row gets
+    /// a row of its own and is offered the row's width (a text truncates).
+    static func rows(_ subviews: Subviews, width: CGFloat, spacing: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
+        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let w = min(size.width, width)
+            if let last = rows.last, !last.items.isEmpty, last.width + spacing + w <= width {
+                rows[rows.count - 1] = (last.items + [index], last.width + spacing + w, max(last.height, size.height))
+            } else {
+                rows.append(([index], w, size.height))
+            }
+        }
+        return rows
     }
 }
 
@@ -592,36 +642,40 @@ private actor CardThumbnails {
     }
 }
 
-/// The notes, then the files, dealt left to right into as many columns as
-/// fit at 240 pt and up (all-notes-grid.tsx dealIntoColumns).
-struct CardColumns: View {
-    let notes: [NoteSummary]
-    var files: [VaultFile] = []
+/// Cards dealt left to right into as many columns as fit at 240 pt and up,
+/// each column as tall as what its cards show (all-notes-grid.tsx dealIntoColumns).
+struct CardColumns<Item: Identifiable, Card: View>: View {
+    let items: [Item]
+    @ViewBuilder let card: (Item) -> Card
     @State private var count = 3
 
-    private enum Item: Identifiable {
-        case note(NoteSummary), file(VaultFile)
-        var id: String { switch self { case .note(let n): "n" + n.path; case .file(let f): "f" + f.path } }
-    }
-
     var body: some View {
-        let items = notes.map(Item.note) + files.map(Item.file)
         HStack(alignment: .top, spacing: MacTokens.space4) {
             ForEach(0..<count, id: \.self) { column in
                 LazyVStack(spacing: MacTokens.space4) {
-                    ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { item in
-                        switch item {
-                        case .note(let note): NoteCard(note: note)
-                        case .file(let file): FileCard(file: file)
-                        }
-                    }
+                    ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { card($0) }
                 }
-                .frame(maxWidth: .infinity, alignment: .top)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
             }
         }
         .onGeometryChange(for: Int.self) {
             max(1, Int(($0.size.width + MacTokens.space4) / (240 + MacTokens.space4)))
         } action: { count = $0 }
+    }
+}
+
+/// A folder's grid: its notes, then its files.
+enum FolderCardItem: Identifiable {
+    case note(NoteSummary), file(VaultFile)
+    var id: String { switch self { case .note(let n): "n" + n.path; case .file(let f): "f" + f.path } }
+
+    static func all(_ notes: [NoteSummary], _ files: [VaultFile]) -> [FolderCardItem] { notes.map(note) + files.map(file) }
+
+    @ViewBuilder var card: some View {
+        switch self {
+        case .note(let note): NoteCard(note: note)
+        case .file(let file): FileCard(file: file)
+        }
     }
 }
 

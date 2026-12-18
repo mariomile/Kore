@@ -107,7 +107,7 @@ struct ReopenPill: View {
                 .foregroundStyle(MacTokens.text)
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: 26)
-                .background(Capsule().fill(MacTokens.surfaceHover))
+                .background(Capsule().fill(MacTokens.surfaceActive))
                 .contentShape(Capsule())
             }
             .buttonStyle(KorePress())
@@ -116,9 +116,11 @@ struct ReopenPill: View {
         .padding(.leading, MacTokens.space4)
         .padding(.trailing, MacTokens.space1 + 2)
         .frame(height: 34)
-        .background(Capsule().fill(MacGlass.on ? MacTokens.surface.opacity(0.72) : MacTokens.surface))
-        .koreGlass(Capsule(), interactive: false)
-        .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
+        // Solid, one step up the ramp, with a hairline: it floats over the
+        // page's own text, which glass would let read through it.
+        .background(Capsule().fill(MacTokens.surfaceHover))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .task(id: closed.id) {

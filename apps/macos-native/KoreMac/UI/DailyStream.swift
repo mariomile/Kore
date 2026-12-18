@@ -40,6 +40,7 @@ struct DailyStream: View {
                 .padding(.top, MacTokens.space8)
                 .padding(.bottom, 240)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.automatic)
             .onAppear {
                 days = Self.window(around: Calendar.current.startOfDay(for: Date()))

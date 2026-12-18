@@ -144,7 +144,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.footer = foot
         }
 
-        let scroll = embedded ? EmbeddedScrollView() : NSScrollView()
+        let scroll = embedded ? EmbeddedScrollView() : PageScrollView()
         if embedded {
             scroll.contentView = PassthroughClipView()
             text.minSize = .zero
@@ -767,9 +767,10 @@ final class EditorHandle {
 }
 
 
-/// The scroll view around an editor that is one row of a longer page: as tall
-/// as its text, with the wheel and the caret's scrolling passed to the page.
-final class EmbeddedScrollView: NSScrollView {
+/// The scroll view of a page (an editor, the notes list). It rubber-bands only where there
+/// is something to scroll, as Tauri's page does: never sideways, and not up
+/// or down while the note fits (a short daily note stays put under the wheel).
+class PageScrollView: NSScrollView {
     private var watch: NSObjectProtocol?
 
     override var documentView: NSView? {
@@ -778,12 +779,30 @@ final class EmbeddedScrollView: NSScrollView {
             guard let documentView else { return }
             documentView.postsFrameChangedNotifications = true
             watch = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: documentView, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.invalidateIntrinsicContentSize() }
+                MainActor.assumeIsolated { self?.documentResized() }
             }
+            documentResized()
         }
     }
 
     deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+
+    override func tile() {
+        super.tile()
+        documentResized()
+    }
+
+    func documentResized() {
+        horizontalScrollElasticity = .none
+        let fits = (documentView?.frame.height ?? 0) <= contentView.bounds.height + 0.5
+        verticalScrollElasticity = fits ? .none : .allowed
+    }
+}
+
+/// The scroll view around an editor that is one row of a longer page: as tall
+/// as its text, with the wheel and the caret's scrolling passed to the page.
+final class EmbeddedScrollView: PageScrollView {
+    override func documentResized() { invalidateIntrinsicContentSize() }
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: max(64, documentView?.frame.height ?? 64))

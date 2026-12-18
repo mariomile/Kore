@@ -56,6 +56,7 @@ struct Sidebar: View {
                 // never clips them from the leading edge.
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
             SidebarTrashRow()
                 .padding(.horizontal, MacTokens.space2)

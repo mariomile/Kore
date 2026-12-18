@@ -16,11 +16,10 @@ enum VaultMove {
         return VaultLibrary.deviceVaults(base: documents, documents: documents).map(\.folder)
     }
 
-    /// Moves one vault. `carry` copies what is kept outside the vault under
-    /// its path and answers the old records; a throw anywhere leaves the vault
-    /// where it was, and no half move behind.
+    /// Moves one vault and the `records` kept outside it under its path; a
+    /// throw anywhere leaves the vault where it was, and no half move behind.
     static func run(_ folder: String, base: URL = VaultLibrary.localBase, documents: URL = VaultLibrary.documents,
-                    carry: (_ old: URL, _ new: URL) throws -> [URL]) throws {
+                    records: (_ old: URL, _ new: URL) -> [(from: URL, to: URL)]) throws {
         let fm = FileManager.default
         let old = documents.appendingPathComponent(folder, isDirectory: true), new = base.appendingPathComponent(folder, isDirectory: true)
         let copy = base.appendingPathComponent("Moving", isDirectory: true)
@@ -28,7 +27,7 @@ enum VaultMove {
         if fm.fileExists(atPath: copy.path) { try fm.removeItem(at: copy) }
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
         var made = copy
-        let records: [URL]
+        var carried: [(from: URL, to: URL)] = []
         do {
             try fm.copyItem(at: old, to: copy)
             guard try contents(of: copy) == contents(of: old) else { throw CocoaError(.fileWriteUnknown) }
@@ -37,15 +36,21 @@ enum VaultMove {
             try fm.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.moveItem(at: copy, to: new)
             made = new
-            records = try carry(old, new)
+            carried = records(old, new)
+            for record in carried {
+                // The old record or none: never one of another copy of the
+                // vault, which would take the notes that copy lacked for deletions.
+                if fm.fileExists(atPath: record.to.path) { try fm.removeItem(at: record.to) }
+                if fm.fileExists(atPath: record.from.path) { try fm.copyItem(at: record.from, to: record.to) }
+            }
             try setAside(old, in: documents.appendingPathComponent(backups, isDirectory: true))
         } catch {
-            if fm.fileExists(atPath: old.path) { try? fm.removeItem(at: made) }
+            if fm.fileExists(atPath: old.path) { for place in [made] + carried.map(\.to) { try? fm.removeItem(at: place) } }
             throw error
         }
         // A folder put back at the old place syncs from scratch, which only
         // merges: with this record its missing notes would read as deletions.
-        for record in records { try? fm.removeItem(at: record) }
+        for record in carried { try? fm.removeItem(at: record.from) }
     }
 
     private static func setAside(_ vault: URL, in folder: URL) throws {
@@ -86,28 +91,19 @@ enum VaultMove {
         /// The path the open vault last had.
         var last: String?
 
-        func carry(from old: URL, to new: URL) throws -> [URL] {
-            var records: [URL] = []
+        func places(from old: URL, to new: URL) -> [(from: URL, to: URL)] {
+            var places: [(from: URL, to: URL)] = []
             if let cloud {
-                records.append(try replace(CloudSyncState.folder(for: cloud, vault: new), with: CloudSyncState.folder(for: cloud, vault: old)))
+                places.append((CloudSyncState.folder(for: cloud, vault: old), CloudSyncState.folder(for: cloud, vault: new)))
             }
             if let github {
                 // Its record has the whole path, and an update changes the app's
                 // container: the path this vault last opened at is the one.
                 let tail = "/Documents/" + old.path.components(separatedBy: "/Documents/").dropFirst().joined(separator: "/Documents/")
                 let before = last.flatMap { $0.hasSuffix(tail) ? URL(fileURLWithPath: $0, isDirectory: true) : nil } ?? old
-                records.append(try replace(GitHubSyncState.folder(for: github, vault: new), with: GitHubSyncState.folder(for: github, vault: before)))
+                places.append((GitHubSyncState.folder(for: github, vault: before), GitHubSyncState.folder(for: github, vault: new)))
             }
-            return records
-        }
-
-        /// The old record, or none: never one of another copy of the vault,
-        /// which would take the notes that copy lacked for deletions.
-        private func replace(_ record: URL, with old: URL) throws -> URL {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: record.path) { try fm.removeItem(at: record) }
-            if fm.fileExists(atPath: old.path) { try fm.copyItem(at: old, to: record) }
-            return old
+            return places
         }
     }
 }

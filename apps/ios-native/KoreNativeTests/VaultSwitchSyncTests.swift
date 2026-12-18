@@ -134,7 +134,7 @@ final class VaultSwitchSyncTests: XCTestCase {
         _ = try await CloudSyncEngine(cloud: cloud, vault: old, state: CloudSyncState(for: access, vault: old.root)).sync()
         let before = await cloud.pushed.count
 
-        try VaultMove.run("Vaults/Kore", base: shared, documents: documents, carry: VaultMove.Records(cloud: access).carry)
+        try VaultMove.run("Vaults/Kore", base: shared, documents: documents, records: VaultMove.Records(cloud: access).places)
         let moved = opens("Vaults/Kore")
         XCTAssertFalse(FileManager.default.fileExists(atPath: CloudSyncState.folder(for: access, vault: old.root).path), "a folder put back there merges, never deletes")
         XCTAssertEqual(moved.root.path, shared.appendingPathComponent("Vaults/Kore").path)
@@ -178,7 +178,12 @@ final class VaultSwitchSyncTests: XCTestCase {
     func testAMoveCutShortStartsOver() throws {
         let old = try vault("Documents/Vaults/Kore", notes: ["A.md": "one"])
         _ = try vault("Group/Moving", notes: ["Half.md": "half"])
-        XCTAssertThrowsError(try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+        // The first record is copied, the second has nowhere to go.
+        let carried = temp.appendingPathComponent("record")
+        XCTAssertThrowsError(try VaultMove.run("Vaults/Kore", base: shared, documents: documents) { old, _ in
+            [(old, carried), (old, self.temp.appendingPathComponent("missing/record"))]
+        })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: carried.path), "nor a record")
         XCTAssertEqual(opens("Vaults/Kore").root.path, old.root.path)
         XCTAssertEqual(backups, [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared.appendingPathComponent("Moving").path))

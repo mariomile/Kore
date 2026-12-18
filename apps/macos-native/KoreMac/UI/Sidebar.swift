@@ -225,8 +225,7 @@ private struct NavRow: View {
                 .contentShape(Circle())
         }
         .buttonStyle(KorePress())
-        .help(help)
-        .accessibilityLabel(help.spokenName)
+        .iconHelp(help)
     }
 }
 
@@ -268,7 +267,7 @@ struct Shelf<Content: View>: View {
                                 .frame(width: 20, height: 20).contentShape(Rectangle())
                         }
                         .buttonStyle(.korePlain)
-                        .help(addHelp)
+                        .iconHelp(addHelp)
                         .opacity(hovering ? 1 : 0)
                     }
                 }

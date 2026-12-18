@@ -69,8 +69,7 @@ struct StripButton: View {
         }
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help.spokenName)
+        .iconHelp(help)
     }
 }
 
@@ -80,6 +79,14 @@ extension String {
     /// hidden from it.
     var spokenName: String {
         components(separatedBy: "  ").first ?? self
+    }
+}
+
+extension View {
+    /// The tooltip of an icon-only control, which is also its VoiceOver
+    /// name (without the shortcut): one call so the two never drift apart.
+    func iconHelp(_ text: String) -> some View {
+        help(text).accessibilityLabel(text.spokenName)
     }
 }
 

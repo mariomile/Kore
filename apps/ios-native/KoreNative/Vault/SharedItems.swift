@@ -77,10 +77,11 @@ enum SharedItems {
         #endif
     }
 
+    /// A page as its plain words: they are saved on one line, where Markdown's
+    /// headings and tables would be noise.
     private static func read(_ bytes: Data, as type: UTType) -> String? {
         guard type == .html else { return String(data: bytes, encoding: .utf8) }
-        guard let page = HTMLNode.parse(bytes, charset: nil), let base = URL(string: "about:blank") else { return nil }
-        return HTMLMarkdown(base: base).render(page)
+        return HTMLNode.parse(bytes, charset: nil)?.lines
     }
 
     private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?

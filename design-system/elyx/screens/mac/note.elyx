@@ -1,0 +1,701 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/mac/window.elyx" as win
+import "components/row.elyx" as rows
+import "components/task-row.elyx" as tasks
+import "components/pill.elyx" as pills
+import "icons/Note.svg" as noteIcon
+import "icons/Circle.svg" as circleIcon
+import "icons/Sparkles.svg" as calloutIcon
+import "icons/ChevronRight.svg" as chevronIcon
+import "icons/Monitor.svg" as macIcon
+import "icons/Phone.svg" as phoneIcon
+import "icons/Bot.svg" as agentIcon
+import "screens/mac/today/note-light.jpg" as todayLight
+import "screens/mac/today/note-dark.jpg" as todayDark
+
+// Mac note + rail. Today: light from 0.2.8 (2026-12-14), dark from
+// 2026-12-17 (tabs in the sidebar). Target: the cover as a 12 tone with
+// the folder chip, title 28, body 16 in the readable column, a neutral
+// callout tone, the rail as labelled 12 tones (Tasks, Outline,
+// Properties, Versions) whose labels sit on the row glyph line.
+file {}
+
+todayShot = frame {
+  left: 0px,
+  top: 0px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac 0.2.8, light.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(appearance=dark)
+todayShotDark = frame {
+  left: 0px,
+  top: 700px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac, 2026-12-17, dark.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(platform=mac, appearance=light)
+target = frame : win.macWindow {
+  left: 1040px,
+  top: 0px,
+  doc: "Target: design system applied.",
+
+  sidebar {
+    tabCurrent {
+      sideTitle {
+        contents: "Project Atlas"
+      }
+    }
+  }
+
+  sidebar {
+    places {
+      placeDaily {
+        fill: .nil,
+
+        glyph {
+          fill: c.colors.text-secondary
+        }
+      }
+
+      placeNotes {
+        fill: c.colors.surface-active,
+
+        glyph {
+          fill: c.colors.text
+        }
+      }
+    }
+  }
+
+  page {
+    overrides: [
+      insert(cover),
+      insert(noteTitle, after = cover),
+      insert(leadText, after = noteTitle),
+      insert(lead, after = leadText),
+      insert(nextHeading, after = lead),
+      insert(noteTasks, after = nextHeading),
+      insert(owner, after = noteTasks),
+      insert(callout, after = owner),
+      insert(backlinks, after = callout)
+    ],
+
+    cover = frame {
+      width: 100%,
+      height: 112px,
+      layout: {stack: {direction: .row, align-items: .start}},
+      padding: 12px,
+      corner-radius: r.radius.xl,
+      fill: {
+        linear-gradient: {
+          stops: [
+            {color: c.colors.accent-soft, position: 0%},
+            {color: c.colors.surface-hover, position: 100%}
+          ]
+        }
+      },
+      children: coverChip,
+
+      coverChip = frame : pills.chip {
+        fill: c.colors.surface,
+
+        pillLabel {
+          contents: "Projects"
+        }
+      }
+    }
+
+    noteTitle = text {
+      contents: "Project Atlas",
+      font-size: t.size.title,
+      font-style: t.weight.title,
+      fill: c.colors.text
+    }
+
+    leadText = text {
+      width: 100%,
+      contents: "A new onboarding for small teams.",
+      font-size: t.size.body,
+      fill: c.colors.text
+    }
+
+    lead = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [leadTag1, leadTag2],
+
+      leadTag1 = frame {
+        layout: {stack: {}},
+        padding: [2px, 6px],
+        corner-radius: r.radius.sm,
+        fill: c.colors.accent-soft,
+        children: leadTag1Label,
+
+        leadTag1Label = text {
+          contents: "#project",
+          font-size: t.size.body,
+          fill: c.colors.accent-soft-text
+        }
+      }
+
+      leadTag2 = frame {
+        layout: {stack: {}},
+        padding: [2px, 6px],
+        corner-radius: r.radius.sm,
+        fill: c.colors.accent-soft,
+        children: leadTag2Label,
+
+        leadTag2Label = text {
+          contents: "#atlas",
+          font-size: t.size.body,
+          fill: c.colors.accent-soft-text
+        }
+      }
+    }
+
+    nextHeading = text {
+      contents: "Next",
+      font-size: t.size.body,
+      font-style: "SemiBold",
+      fill: c.colors.text
+    }
+
+    noteTasks = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [nt1, nt2],
+
+      nt1 = frame : tasks.taskLine {
+        width: 100%,
+
+        taskText {
+          contents: "Write the pricing page"
+        }
+
+        due {
+          display: .visible,
+
+          dueLabel {
+            contents: "Tue, Dec 15"
+          }
+        }
+      }
+
+      nt2 = frame : tasks.taskLine {
+        width: 100%,
+
+        taskText {
+          contents: "Interview five customers"
+        }
+
+        due {
+          display: .visible,
+
+          dueLabel {
+            contents: "Fri, Dec 18"
+          }
+        }
+      }
+    }
+
+    owner = text {
+      contents: "Owner: Ada Lovelace",
+      font-size: t.size.body,
+      fill: c.colors.text,
+      subrange: [{range: [7, 19], fill: c.colors.accent}]
+    }
+
+    callout = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      padding: 16px,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [calloutHead, calloutBody],
+
+      calloutHead = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+        children: [calloutGlyph, calloutTitle],
+
+        calloutGlyph = asset {
+          contents: calloutIcon,
+          width: l.layout.glyph,
+          height: l.layout.glyph,
+          fill: c.colors.accent
+        }
+
+        calloutTitle = text {
+          contents: "Launch plan",
+          font-size: t.size.body,
+          font-style: "SemiBold",
+          fill: c.colors.text
+        }
+      }
+
+      calloutBody = text {
+        contents: "Ship to ten teams first, then widen.",
+        font-size: t.size.body,
+        fill: c.colors.text
+      }
+    }
+
+    backlinks = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+      children: [backlinksChevron, backlinksText],
+
+      backlinksChevron = asset {
+        contents: chevronIcon,
+        width: l.layout.accessory,
+        height: l.layout.accessory,
+        fill: c.colors.text-muted
+      }
+
+      backlinksText = text {
+        contents: "Incoming backlinks 3",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+  }
+
+  rail {
+    overrides: [
+      insert(railHead),
+      insert(tasksLabel, after = railHead),
+      insert(tasksTone, after = tasksLabel),
+      insert(outlineLabel, after = tasksTone),
+      insert(outlineTone, after = outlineLabel),
+      insert(propsLabel, after = outlineTone),
+      insert(propsTone, after = propsLabel),
+      insert(versionsLabel, after = propsTone),
+      insert(versionsTone, after = versionsLabel)
+    ],
+
+    railHead = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .start, item-gap: 8px}},
+      padding-left: 4px,
+      padding-top: 4px,
+      padding-bottom: 4px,
+      children: [railHeadGlyph, railHeadText],
+
+      railHeadGlyph = asset {
+        contents: noteIcon,
+        width: l.layout.glyph,
+        height: l.layout.glyph,
+        fill: c.colors.text-secondary
+      }
+
+      railHeadText = frame {
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [railTitle, railSub],
+
+        railTitle = text {
+          contents: "Project Atlas",
+          font-size: t.size.headline,
+          font-style: t.weight.headline,
+          fill: c.colors.text
+        }
+
+        railSub = text {
+          contents: "Edited at 8:06am",
+          font-size: t.size.meta,
+          fill: c.colors.text-muted
+        }
+      }
+    }
+
+    tasksLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [tasksLabelText, tasksLabelCount],
+
+      tasksLabelText = text {
+        contents: "Tasks",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+
+      tasksLabelCount = text {
+        contents: "2",
+        font-size: t.size.secondary,
+        fill: c.colors.text-muted
+      }
+    }
+
+    tasksTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [rt1, rt2],
+
+      rt1 = frame : tasks.taskRow {
+        width: 100%,
+
+        taskText {
+          contents: "Write the pricing page"
+        }
+
+        due {
+          display: .none
+        }
+      }
+
+      rt2 = frame : tasks.taskRow {
+        width: 100%,
+
+        taskText {
+          contents: "Interview five customers"
+        }
+
+        due {
+          display: .none
+        }
+      }
+    }
+
+    outlineLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [outlineLabelText],
+
+      outlineLabelText = text {
+        contents: "Outline",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    outlineTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [ol1],
+
+      ol1 = frame : rows.rowPlain {
+        width: 100%,
+
+        glyphSlot {
+          display: .none
+        }
+
+        labels {
+          title {
+            contents: "Next",
+            font-style: "Medium"
+          }
+        }
+      }
+    }
+
+    propsLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [propsLabelText],
+
+      propsLabelText = text {
+        contents: "Properties",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    propsTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [pTags, pStatus, pPriority, pOwner, pDue, pShipped],
+
+      pTags = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pTagsName, pTagsValue],
+
+        pTagsName = text {
+          width: 96px,
+          contents: "Tags",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pTagsValue = frame {
+          height: l.layout.tag,
+          layout: {stack: {align-items: .center}},
+          padding-left: 6px,
+          padding-right: 6px,
+          corner-radius: r.radius.sm,
+          fill: c.colors.accent-soft,
+          children: pTagsLabel,
+
+          pTagsLabel = text {
+            contents: "#project",
+            font-size: t.size.meta,
+            font-style: "Medium",
+            fill: c.colors.accent-soft-text
+          }
+        }
+      }
+
+      pStatus = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pStatusName, pStatusValue],
+
+        pStatusName = text {
+          width: 96px,
+          contents: "Status",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pStatusValue = frame {
+          height: l.layout.tag,
+          layout: {stack: {align-items: .center}},
+          padding-left: 6px,
+          padding-right: 6px,
+          corner-radius: r.radius.sm,
+          fill: c.colors.success-soft,
+          children: pStatusLabel,
+
+          pStatusLabel = text {
+            contents: "Active",
+            font-size: t.size.meta,
+            font-style: "Medium",
+            fill: c.colors.success
+          }
+        }
+      }
+
+      pPriority = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pPriorityName, pPriorityValue],
+
+        pPriorityName = text {
+          width: 96px,
+          contents: "Priority",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pPriorityValue = frame {
+          height: l.layout.tag,
+          layout: {stack: {align-items: .center}},
+          padding-left: 6px,
+          padding-right: 6px,
+          corner-radius: r.radius.sm,
+          fill: c.colors.warning-soft,
+          children: pPriorityLabel,
+
+          pPriorityLabel = text {
+            contents: "High",
+            font-size: t.size.meta,
+            font-style: "Medium",
+            fill: c.colors.warning
+          }
+        }
+      }
+
+      pOwner = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pOwnerName, pOwnerValue],
+
+        pOwnerName = text {
+          width: 96px,
+          contents: "Owner",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pOwnerValue = text {
+          contents: "Ada Lovelace",
+          font-size: t.size.row,
+          fill: c.colors.accent
+        }
+      }
+
+      pDue = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pDueName, pDueValue],
+
+        pDueName = text {
+          width: 96px,
+          contents: "Due",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pDueValue = text {
+          contents: "Dec 20, 2026",
+          font-size: t.size.row,
+          fill: c.colors.text
+        }
+      }
+
+      pShipped = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center}},
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [pShippedName, pShippedValue],
+
+        pShippedName = text {
+          width: 96px,
+          contents: "Shipped",
+          font-size: t.size.row,
+          fill: c.colors.text-secondary
+        }
+
+        pShippedValue = asset {
+          contents: circleIcon,
+          width: l.layout.glyph,
+          height: l.layout.glyph,
+          fill: c.colors.text-muted
+        }
+      }
+    }
+
+    versionsLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [versionsLabelText],
+
+      versionsLabelText = text {
+        contents: "Versions",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    versionsTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [v1, v2, v3],
+
+      v1 = frame : rows.rowValue {
+        width: 100%,
+        fill: c.colors.surface-active,
+        corner-radius: r.radius.lg,
+
+        glyphSlot {
+          glyph {
+            contents: macIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "This Mac"
+          }
+        }
+
+        value {
+          contents: "Now"
+        }
+
+        trailing {
+          display: .none
+        }
+      }
+
+      v2 = frame : rows.rowValue {
+        width: 100%,
+
+        glyphSlot {
+          glyph {
+            contents: agentIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "Claude"
+          }
+        }
+
+        value {
+          contents: "7:29am"
+        }
+
+        trailing {
+          display: .none
+        }
+      }
+
+      v3 = frame : rows.rowValue {
+        width: 100%,
+
+        glyphSlot {
+          glyph {
+            contents: phoneIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "iPhone"
+          }
+        }
+
+        value {
+          contents: "6:32am"
+        }
+
+        trailing {
+          display: .none
+        }
+      }
+    }
+  }
+}
+
+@with-context(platform=mac, appearance=dark)
+targetDark = frame : target {
+  left: 1040px,
+  top: 700px,
+  doc: "Target: dark."
+}

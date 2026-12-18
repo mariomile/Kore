@@ -1,0 +1,826 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/mac/window.elyx" as win
+import "icons/NoteEdit.svg" as tabIcon
+import "components/row.elyx" as rows
+import "components/task-row.elyx" as tasks
+import "components/icon-button.elyx" as buttons
+import "components/pill.elyx" as pills
+import "icons/Calendar.svg" as calendarIcon
+import "icons/CalendarDays.svg" as weekIcon
+import "icons/ChevronLeft.svg" as prevIcon
+import "icons/ChevronRight.svg" as nextIcon
+import "icons/Sparkles.svg" as askIcon
+import "icons/History.svg" as historyIcon
+import "icons/Note.svg" as tabNoteIcon
+import "screens/mac/today/daily-light.jpg" as todayLight
+import "screens/mac/today/daily-dark.jpg" as todayDark
+
+// Mac Daily. Today: Kore Native for Mac on 2026-12-16 (sidebar pass).
+// Target: no rule under the date title, the date controls on the page
+// gutter, note text in the readable column, the calendar rail with its
+// rows in 12 tones (tone 12 / inset 4 / row 8) and the ask field last.
+file {}
+
+todayShot = frame {
+  left: 0px,
+  top: 0px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac, 2026-12-16, light.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(appearance=dark)
+todayShotDark = frame {
+  left: 0px,
+  top: 700px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: dark.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(platform=mac, appearance=light)
+target = frame : win.macWindow {
+  left: 1040px,
+  top: 0px,
+  doc: "Target: design system applied.",
+
+  sidebar {
+    tabCurrent {
+      sideGlyph {
+        contents: tabIcon
+      }
+
+      sideTitle {
+        contents: "Daily notes"
+      }
+    }
+
+    tabOther {
+      sideGlyph {
+        contents: tabNoteIcon
+      }
+
+      sideTitle {
+        contents: "Project Atlas"
+      }
+    }
+  }
+
+  page {
+    overrides: [
+      insert(dateBar),
+      insert(dateTitle, after = dateBar),
+      insert(morning, after = dateTitle),
+      insert(coffee, after = morning),
+      insert(taskList, after = coffee),
+      insert(notesHeading, after = taskList),
+      insert(launch, after = notesHeading)
+    ],
+
+    dateBar = frame {
+      width: 100%,
+      height: l.layout.iconButton,
+      layout: {
+        stack: {
+          direction: .row,
+          align-items: .center,
+          justify-content: .end,
+          item-gap: 4px
+        }
+      },
+      children: [calButton, prevDay, dayChip, nextDay],
+
+      calButton = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: calendarIcon
+        }
+      }
+
+      prevDay = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: prevIcon
+        }
+      }
+
+      dayChip = frame : pills.chip {
+        pillLabel {
+          contents: "Dec 16",
+          font-style: "Medium",
+          fill: c.colors.text
+        }
+      }
+
+      nextDay = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: nextIcon
+        }
+      }
+    }
+
+    dateTitle = text {
+      contents: "Wed, December 16th, 2026",
+      font-size: t.size.title,
+      font-style: t.weight.title,
+      fill: c.colors.accent
+    }
+
+    morning = text {
+      contents: "Morning",
+      font-size: t.size.body,
+      font-style: "SemiBold",
+      fill: c.colors.text
+    }
+
+    coffee = text {
+      width: 100%,
+      contents: "Coffee with Ada Lovelace about Project Atlas.",
+      font-size: t.size.body,
+      fill: c.colors.text,
+      subrange: [
+        {range: [12, 24], fill: c.colors.accent},
+        {range: [31, 44], fill: c.colors.accent}
+      ]
+    }
+
+    taskList = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [t1, t2, t3],
+
+      t1 = frame : tasks.taskLine {
+        width: 100%,
+
+        taskText {
+          contents: "Send the Atlas brief to the team"
+        }
+      }
+
+      t2 = frame : tasks.taskLine {
+        width: 100%,
+
+        taskText {
+          contents: "Book the dentist"
+        }
+
+        due {
+          display: .visible,
+
+          dueLabel {
+            contents: "Fri, Dec 18"
+          }
+        }
+      }
+
+      t3 = frame : tasks.taskLineDone {
+        width: 100%,
+
+        taskText {
+          contents: "Review the budget"
+        }
+      }
+    }
+
+    notesHeading = text {
+      contents: "Notes",
+      font-size: t.size.body,
+      font-style: "SemiBold",
+      fill: c.colors.text
+    }
+
+    launch = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [launchText, launchTag],
+
+      launchText = text {
+        contents: "The launch moved to Friday.",
+        font-size: t.size.body,
+        fill: c.colors.text
+      }
+
+      launchTag = frame {
+        layout: {stack: {}},
+        padding: [2px, 6px],
+        corner-radius: r.radius.sm,
+        fill: c.colors.accent-soft,
+        children: launchTagLabel,
+
+        launchTagLabel = text {
+          contents: "#atlas",
+          font-size: t.size.body,
+          fill: c.colors.accent-soft-text
+        }
+      }
+    }
+  }
+
+  rail {
+    overrides: [
+      insert(railHead),
+      insert(monthBar, after = railHead),
+      insert(calendar, after = monthBar),
+      insert(weekTone, after = calendar),
+      insert(eventsLabel, after = weekTone),
+      insert(eventsTone, after = eventsLabel),
+      insert(onThisDay, after = eventsTone),
+      insert(railSpacer, after = onThisDay),
+      insert(askField, after = railSpacer)
+    ],
+
+    railHead = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .start, item-gap: 8px}},
+      padding-left: 4px,
+      padding-top: 4px,
+      padding-bottom: 4px,
+      children: [railHeadGlyph, railHeadText],
+
+      railHeadGlyph = asset {
+        contents: calendarIcon,
+        width: l.layout.glyph,
+        height: l.layout.glyph,
+        fill: c.colors.text-secondary
+      }
+
+      railHeadText = frame {
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [railTitle, railSub],
+
+        railTitle = text {
+          contents: "Wednesday, December 16",
+          font-size: t.size.headline,
+          font-style: t.weight.headline,
+          fill: c.colors.text
+        }
+
+        railSub = text {
+          contents: "Daily note",
+          font-size: t.size.meta,
+          fill: c.colors.text-muted
+        }
+      }
+    }
+
+    monthBar = frame {
+      width: 100%,
+      height: l.layout.iconButton,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 2px}},
+      padding-left: 4px,
+      children: [monthTitle, monthPrev, monthNext],
+
+      monthTitle = text {
+        width: 100%,
+        contents: "December 2026",
+        font-size: t.size.headline,
+        font-style: t.weight.headline,
+        fill: c.colors.text
+      }
+
+      monthPrev = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: prevIcon
+        }
+      }
+
+      monthNext = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: nextIcon
+        }
+      }
+    }
+
+    calendar = frame {
+      width: 100%,
+      layout: {
+        grid: {
+          columns: [1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr],
+          row-gap: 10px,
+          justify-items: .center,
+          align-items: .center
+        }
+      },
+      padding-bottom: 4px,
+      children: [
+        h0,
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6,
+        h7,
+        w49,
+        d00,
+        d01,
+        d02,
+        d03,
+        d04,
+        d05,
+        d06,
+        w50,
+        d10,
+        d11,
+        d12,
+        d13,
+        d14,
+        d15,
+        d16,
+        w51,
+        d20,
+        d21,
+        d22,
+        d23,
+        d24,
+        d25,
+        d26,
+        w52,
+        d30,
+        d31,
+        d32,
+        d33,
+        d34,
+        d35,
+        d36,
+        w53,
+        d40,
+        d41,
+        d42,
+        d43,
+        d44,
+        d45,
+        d46
+      ],
+
+      h0 = text {
+        contents: "",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h1 = text {
+        contents: "Mo",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h2 = text {
+        contents: "Tu",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h3 = text {
+        contents: "We",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h4 = text {
+        contents: "Th",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h5 = text {
+        contents: "Fr",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h6 = text {
+        contents: "Sa",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      h7 = text {
+        contents: "Su",
+        font-size: t.size.meta,
+        font-style: "Medium",
+        fill: c.colors.text-secondary
+      }
+
+      w49 = text {
+        contents: "49",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      d00 = text {
+        contents: "30",
+        font-size: t.size.control,
+        fill: c.colors.text-muted
+      }
+
+      d01 = text {
+        contents: "1",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d02 = text {
+        contents: "2",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d03 = text {
+        contents: "3",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d04 = text {
+        contents: "4",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d05 = text {
+        contents: "5",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d06 = text {
+        contents: "6",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      w50 = text {
+        contents: "50",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      d10 = text {
+        contents: "7",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d11 = text {
+        contents: "8",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d12 = text {
+        contents: "9",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d13 = text {
+        contents: "10",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d14 = text {
+        contents: "11",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d15 = text {
+        contents: "12",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d16 = text {
+        contents: "13",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      w51 = text {
+        contents: "51",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      d20 = text {
+        contents: "14",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d21 = text {
+        contents: "15",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d22 = frame {
+        width: 24px,
+        height: 24px,
+        corner-radius: r.radius.full,
+        fill: c.colors.accent-fill,
+        layout: {stack: {justify-content: .center, align-items: .center}},
+        children: d22Label,
+
+        d22Label = text {
+          contents: "16",
+          font-size: t.size.control,
+          font-style: "SemiBold",
+          fill: c.colors.text-on-brand
+        }
+      }
+
+      d23 = text {
+        contents: "17",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d24 = text {
+        contents: "18",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d25 = text {
+        contents: "19",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d26 = text {
+        contents: "20",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      w52 = text {
+        contents: "52",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      d30 = text {
+        contents: "21",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d31 = text {
+        contents: "22",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d32 = text {
+        contents: "23",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d33 = text {
+        contents: "24",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d34 = text {
+        contents: "25",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d35 = text {
+        contents: "26",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d36 = text {
+        contents: "27",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      w53 = text {
+        contents: "53",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      d40 = text {
+        contents: "28",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d41 = text {
+        contents: "29",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d42 = text {
+        contents: "30",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d43 = text {
+        contents: "31",
+        font-size: t.size.control,
+        fill: c.colors.text
+      }
+
+      d44 = text {
+        contents: "1",
+        font-size: t.size.control,
+        fill: c.colors.text-muted
+      }
+
+      d45 = text {
+        contents: "2",
+        font-size: t.size.control,
+        fill: c.colors.text-muted
+      }
+
+      d46 = text {
+        contents: "3",
+        font-size: t.size.control,
+        fill: c.colors.text-muted
+      }
+    }
+
+    weekTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: weekRow,
+
+      weekRow = frame : rows.rowValue {
+        width: 100%,
+
+        glyphSlot {
+          glyph {
+            contents: weekIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "Week 51"
+          }
+        }
+
+        value {
+          contents: "Dec 14 – 20 · Not started"
+        }
+      }
+    }
+
+    eventsLabel = text {
+      contents: "Events",
+      font-size: t.size.secondary,
+      fill: c.colors.text-secondary,
+      padding-left: 4px
+    }
+
+    eventsTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      padding: l.layout.cardInset,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [ev1, ev2],
+
+      ev1 = frame : rows.rowValue {
+        width: 100%,
+
+        glyphSlot {
+          glyph {
+            contents: calendarIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "Atlas review"
+          }
+        }
+
+        value {
+          contents: "10:00"
+        }
+
+        trailing {
+          display: .none
+        }
+      }
+
+      ev2 = frame : rows.rowValue {
+        width: 100%,
+
+        glyphSlot {
+          glyph {
+            contents: calendarIcon
+          }
+        }
+
+        labels {
+          title {
+            contents: "Dentist"
+          }
+        }
+
+        value {
+          contents: "17:30"
+        }
+
+        trailing {
+          display: .none
+        }
+      }
+    }
+
+    onThisDay = frame : rows.row {
+      width: 100%,
+      padding-left: 4px,
+
+      glyphSlot {
+        glyph {
+          contents: historyIcon
+        }
+      }
+
+      labels {
+        title {
+          contents: "On this day",
+          fill: c.colors.text-secondary
+        }
+      }
+    }
+
+    railSpacer = frame {
+      width: 1px,
+      height: 100%
+    }
+
+    askField = frame {
+      width: 100%,
+      height: l.layout.rowDouble,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      padding-left: 12px,
+      corner-radius: r.radius.full,
+      fill: c.colors.surface-hover,
+      children: [askGlyph, askText],
+
+      askGlyph = asset {
+        contents: askIcon,
+        width: l.layout.glyph,
+        height: l.layout.glyph,
+        fill: c.colors.text-secondary
+      }
+
+      askText = text {
+        contents: "Ask about this day",
+        font-size: t.size.control,
+        fill: c.colors.text-muted
+      }
+    }
+  }
+}
+
+@with-context(platform=mac, appearance=dark)
+targetDark = frame : target {
+  left: 1040px,
+  top: 700px,
+  doc: "Target: dark."
+}

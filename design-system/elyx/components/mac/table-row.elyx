@@ -1,0 +1,94 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+
+// Mac table row (All notes, folder and type tables): 28, no rules between
+// rows, subject in Medium, the type as a neutral chip in its column,
+// the time muted and right-aligned. Selected = surface-active pill.
+@with-context(platform=mac)
+file {}
+
+@variants(tableRowTyped, tableRowSelected)
+export tableRow = frame {
+  left: 0px,
+  top: 0px,
+  doc: "Table row, 28.",
+  width: 560px,
+  height: l.layout.rowSingle,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+  padding-left: l.layout.rowInset,
+  padding-right: l.layout.rowInset,
+  corner-radius: r.radius.lg,
+  children: [subject, typeCell, time],
+
+  subject = text {
+    width: 100%,
+    contents: "Moved Orbit to January",
+    font-size: t.size.row,
+    font-style: "Medium",
+    fill: c.colors.text
+  }
+
+  typeCell = frame {
+    width: 88px,
+    layout: {stack: {direction: .row}},
+    children: typeChip,
+
+    typeChip = frame {
+      display: .hidden,
+      height: l.layout.tag,
+      layout: {stack: {align-items: .center}},
+      padding-left: 6px,
+      padding-right: 6px,
+      corner-radius: r.radius.full,
+      fill: c.colors.surface-hover,
+      children: typeLabel,
+
+      typeLabel = text {
+        contents: "Project",
+        font-size: t.size.meta,
+        fill: c.colors.text-secondary
+      }
+    }
+  }
+
+  time = text {
+    width: 56px,
+    contents: "8:06am",
+    font-size: t.size.meta,
+    fill: c.colors.text-muted,
+    align: .right
+  }
+}
+
+tableRowTyped = frame : tableRow {
+  top: 56px,
+  doc: "With a type chip.",
+
+  subject {
+    contents: "Compass"
+  }
+
+  typeCell {
+    typeChip {
+      display: .visible
+    }
+  }
+}
+
+tableRowSelected = frame : tableRow {
+  top: 112px,
+  doc: "Selected (typed).",
+  fill: c.colors.surface-active,
+
+  subject {
+    contents: "Project Atlas"
+  }
+
+  typeCell {
+    typeChip {
+      display: .visible
+    }
+  }
+}

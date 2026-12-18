@@ -34,10 +34,15 @@ on its `file` block or on one top-level frame.
 ```text
 tokens/       generated: colors, space, radius, type roles, layout
 components/   KoreRow, KoreCard, SectionLabel, KorePill, KoreIconButton,
-              KoreSegmented, search pill, note row, task row
-  iphone/     tab bar, collection/document headers, sheet header
-  mac/        sidebar row
-screens/      each screen: today (a screenshot of the app) and target
+              KoreSegmented, search pill, note row, task row, heat cell
+  iphone/     screen, tab bar, collection/document headers, sheet header
+  mac/        window (toolbar, sidebar with tabs, page, rail), sidebar
+              row, table row
+screens/      each screen: today (a screenshot of the app, in today/) and
+              target, light and dark
+  iphone/     Daily, All notes, note, Tasks, Settings, chat
+  mac/        Daily, All notes, note + rail, Tasks, Insights, Settings
+brand/        the Kore mark (light/dark image tokens)
 library.elyx  every component, iPhone/Mac x light/dark
 icons/        Kore Solar glyphs (copied from Kore Native's asset catalog)
 ```

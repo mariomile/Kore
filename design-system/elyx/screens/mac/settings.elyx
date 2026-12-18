@@ -1,0 +1,588 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/mac/sidebar-row.elyx" as side
+import "components/icon-button.elyx" as buttons
+import "components/pill.elyx" as pills
+import "icons/Refresh.svg" as syncIcon
+import "icons/Sparkles.svg" as aiIcon
+import "icons/Bot.svg" as agentIcon
+import "icons/Plug.svg" as appsIcon
+import "icons/Sun.svg" as lookIcon
+import "icons/Pencil.svg" as writeIcon
+import "icons/Folder.svg" as vaultIcon
+import "icons/Info.svg" as aboutIcon
+import "icons/Close.svg" as closeIcon
+import "icons/CloudOff.svg" as offIcon
+import "icons/Cloud.svg" as cloudIcon
+import "icons/GithubMark.svg" as githubIcon
+import "icons/ICloudMark.svg" as icloudIcon
+import "icons/Link.svg" as linkIcon
+import "screens/mac/today/settings-light.jpg" as todayLight
+import "screens/mac/today/settings-dark.jpg" as todayDark
+
+// Mac Settings window, Sync page. Today: light from 0.2.8 (2026-12-14),
+// dark from 2026-12-17. Target: the window fits its content, sidebar rows
+// are the main sidebar rows (28, 13), the page header is headline 14 with
+// the close X on the header line, the status and Kore Cloud groups are 12
+// tones with their labels on the row glyph line, providers as option
+// tiles with their real logos, one solid accent button.
+file {}
+
+todayShot = frame {
+  left: 0px,
+  top: 0px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac 0.2.8, light.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(appearance=dark)
+todayShotDark = frame {
+  left: 0px,
+  top: 700px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac, 2026-12-17, dark.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayDark, sizing: .fill}}
+}
+
+@with-context(platform=mac, appearance=light)
+target = frame {
+  left: 1120px,
+  top: 24px,
+  doc: "Target: design system applied.",
+  width: 860px,
+  height: 520px,
+  fill: c.colors.surface,
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  shadow: {
+    drop-shadow: {
+      color: opacity(c.colors.text, 12%),
+      offset: point(0px, 12px),
+      blur-radius: 40px,
+      spread: 0px,
+      style: .smooth
+    }
+  },
+  layout: {stack: {direction: .row}},
+  children: [settingsSide, settingsContent],
+
+  settingsSide = frame {
+    width: 220px,
+    height: 100%,
+    fill: c.colors.surface-app,
+    layout: {stack: {direction: .column, item-gap: 2px}},
+    padding-left: 8px,
+    padding-right: 8px,
+    padding-top: 20px,
+    children: [
+      settingsTitle,
+      titleGap,
+      sSync,
+      sAi,
+      sAgents,
+      sApps,
+      sideGap1,
+      sLook,
+      sWriting,
+      sideGap2,
+      sVault,
+      sAbout
+    ],
+
+    settingsTitle = text {
+      contents: "Settings",
+      font-size: t.size.headline,
+      font-style: t.weight.headline,
+      fill: c.colors.text,
+      padding-left: 8px
+    }
+
+    titleGap = frame {
+      width: 1px,
+      height: 12px
+    }
+
+    sSync = frame : side.sidebarRowSelected {
+      width: 100%,
+
+      sideGlyph {
+        contents: syncIcon
+      }
+
+      sideTitle {
+        contents: "Sync"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sAi = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: aiIcon
+      }
+
+      sideTitle {
+        contents: "AI in Kore"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sAgents = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: agentIcon
+      }
+
+      sideTitle {
+        contents: "Connect Agents"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sApps = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: appsIcon
+      }
+
+      sideTitle {
+        contents: "Connected apps"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sideGap1 = frame {
+      width: 1px,
+      height: 12px
+    }
+
+    sLook = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: lookIcon
+      }
+
+      sideTitle {
+        contents: "Appearance"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sWriting = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: writeIcon
+      }
+
+      sideTitle {
+        contents: "Writing"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sideGap2 = frame {
+      width: 1px,
+      height: 12px
+    }
+
+    sVault = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: vaultIcon
+      }
+
+      sideTitle {
+        contents: "Vault"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+
+    sAbout = frame : side.sidebarRow {
+      width: 100%,
+
+      sideGlyph {
+        contents: aboutIcon
+      }
+
+      sideTitle {
+        contents: "About Kore"
+      }
+
+      sideCount {
+        display: .none
+      }
+    }
+  }
+
+  settingsContent = frame {
+    width: 100%,
+    height: 100%,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    padding-left: l.layout.pageGutter,
+    padding-right: l.layout.pageGutter,
+    padding-top: 16px,
+    children: [
+      contentHead,
+      intro,
+      statusLabel,
+      statusTone,
+      cloudLabel,
+      cloudTone
+    ],
+
+    contentHead = frame {
+      width: 100%,
+      height: l.layout.iconButton,
+      layout: {stack: {direction: .row, align-items: .center}},
+      children: [contentTitle, closeButton],
+
+      contentTitle = text {
+        width: 100%,
+        contents: "Sync",
+        font-size: t.size.headline,
+        font-style: t.weight.headline,
+        fill: c.colors.text
+      }
+
+      closeButton = frame : buttons.contentButton {
+        glyph {
+          contents: closeIcon
+        }
+      }
+    }
+
+    intro = text {
+      width: 100%,
+      contents: "Keep your notes the same on every device, and get them back if something goes wrong.",
+      font-size: t.size.row,
+      fill: c.colors.text-secondary
+    }
+
+    statusLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [statusLabelText],
+
+      statusLabelText = text {
+        contents: "Status",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    statusTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 12px}},
+      padding: 12px,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [statusRow, syncWith, options],
+
+      statusRow = frame {
+        width: 100%,
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+        children: [statusDisc, statusText],
+
+        statusDisc = frame {
+          width: 32px,
+          height: 32px,
+          corner-radius: r.radius.full,
+          fill: c.colors.surface,
+          layout: {stack: {justify-content: .center, align-items: .center}},
+          children: statusGlyph,
+
+          statusGlyph = asset {
+            contents: offIcon,
+            width: 16px,
+            height: 16px,
+            fill: c.colors.text-secondary
+          }
+        }
+
+        statusText = frame {
+          layout: {stack: {direction: .column, item-gap: 2px}},
+          children: [statusTitle, statusSub],
+
+          statusTitle = text {
+            contents: "Sync is off",
+            font-size: t.size.row,
+            font-style: "SemiBold",
+            fill: c.colors.text
+          }
+
+          statusSub = text {
+            contents: "Your notes stay on this Mac. Pick a way to sync below.",
+            font-size: t.size.secondary,
+            fill: c.colors.text-secondary
+          }
+        }
+      }
+
+      syncWith = text {
+        contents: "Sync with",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+
+      options = frame {
+        width: 100%,
+        layout: {stack: {direction: .row, item-gap: 8px}},
+        children: [optCloud, optGithub, optIcloud],
+
+        optCloud = frame {
+          width: 100%,
+          layout: {stack: {direction: .column, item-gap: 8px}},
+          padding: 12px,
+          corner-radius: r.radius.lg,
+          fill: c.colors.surface,
+          children: [optCloudDisc, optCloudText],
+
+          optCloudDisc = frame {
+            width: 28px,
+            height: 28px,
+            corner-radius: r.radius.full,
+            fill: c.colors.surface-hover,
+            layout: {stack: {justify-content: .center, align-items: .center}},
+            children: optCloudGlyph,
+
+            optCloudGlyph = asset {
+              contents: cloudIcon,
+              width: 16px,
+              height: 16px,
+              fill: c.colors.text
+            }
+          }
+
+          optCloudText = frame {
+            layout: {stack: {direction: .column, item-gap: 2px}},
+            children: [optCloudTitle, optCloudSub],
+
+            optCloudTitle = text {
+              contents: "Kore Cloud",
+              font-size: t.size.row,
+              font-style: "Medium",
+              fill: c.colors.text
+            }
+
+            optCloudSub = text {
+              contents: "Instant",
+              font-size: t.size.meta,
+              fill: c.colors.text-muted
+            }
+          }
+        }
+
+        optGithub = frame {
+          width: 100%,
+          layout: {stack: {direction: .column, item-gap: 8px}},
+          padding: 12px,
+          corner-radius: r.radius.lg,
+          fill: c.colors.surface,
+          children: [optGithubDisc, optGithubText],
+
+          optGithubDisc = frame {
+            width: 28px,
+            height: 28px,
+            corner-radius: r.radius.full,
+            fill: c.colors.surface-hover,
+            layout: {stack: {justify-content: .center, align-items: .center}},
+            children: optGithubGlyph,
+
+            optGithubGlyph = asset {
+              contents: githubIcon,
+              width: 16px,
+              height: 16px,
+              fill: c.colors.text
+            }
+          }
+
+          optGithubText = frame {
+            layout: {stack: {direction: .column, item-gap: 2px}},
+            children: [optGithubTitle, optGithubSub],
+
+            optGithubTitle = text {
+              contents: "GitHub",
+              font-size: t.size.row,
+              font-style: "Medium",
+              fill: c.colors.text
+            }
+
+            optGithubSub = text {
+              contents: "No repository",
+              font-size: t.size.meta,
+              fill: c.colors.text-muted
+            }
+          }
+        }
+
+        optIcloud = frame {
+          width: 100%,
+          layout: {stack: {direction: .column, item-gap: 8px}},
+          padding: 12px,
+          corner-radius: r.radius.lg,
+          fill: c.colors.surface,
+          children: [optIcloudDisc, optIcloudText],
+
+          optIcloudDisc = frame {
+            width: 28px,
+            height: 28px,
+            corner-radius: r.radius.full,
+            fill: c.colors.surface-hover,
+            layout: {stack: {justify-content: .center, align-items: .center}},
+            children: optIcloudGlyph,
+
+            optIcloudGlyph = asset {
+              contents: icloudIcon,
+              width: 16px,
+              height: 16px,
+              fill: c.colors.text-muted
+            }
+          }
+
+          optIcloudText = frame {
+            layout: {stack: {direction: .column, item-gap: 2px}},
+            children: [optIcloudTitle, optIcloudSub],
+
+            optIcloudTitle = text {
+              contents: "iCloud Drive",
+              font-size: t.size.row,
+              font-style: "Medium",
+              fill: c.colors.text-muted
+            }
+
+            optIcloudSub = text {
+              contents: "Off with Kore Cloud",
+              font-size: t.size.meta,
+              fill: c.colors.text-muted
+            }
+          }
+        }
+      }
+    }
+
+    cloudLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [cloudLabelText],
+
+      cloudLabelText = text {
+        contents: "Kore Cloud",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    cloudTone = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 12px}},
+      padding: 12px,
+      corner-radius: r.radius.xl,
+      fill: c.colors.surface-hover,
+      children: [setupText, setupRow, pairRow],
+
+      setupText = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [setupTitle, setupBody],
+
+        setupTitle = text {
+          contents: "Set up Kore Cloud",
+          font-size: t.size.row,
+          font-style: "SemiBold",
+          fill: c.colors.text
+        }
+
+        setupBody = text {
+          width: 100%,
+          contents: "Keep this vault reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account; private notes never leave this Mac.",
+          font-size: t.size.secondary,
+          fill: c.colors.text-secondary
+        }
+      }
+
+      setupRow = frame {
+        width: 100%,
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 12px}},
+        children: [setupHint, setupButton],
+
+        setupHint = text {
+          width: 100%,
+          contents: "Needs a free Cloudflare account.",
+          font-size: t.size.secondary,
+          fill: c.colors.text-muted
+        }
+
+        setupButton = frame : pills.pillPrimary {
+          pillLabel {
+            contents: "Set up Kore Cloud"
+          }
+        }
+      }
+
+      pairRow = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+        children: [pairGlyph, pairText],
+
+        pairGlyph = asset {
+          contents: linkIcon,
+          width: l.layout.glyph,
+          height: l.layout.glyph,
+          fill: c.colors.text-secondary
+        }
+
+        pairText = text {
+          contents: "Or use a pairing link from another Kore",
+          font-size: t.size.row,
+          fill: c.colors.accent
+        }
+      }
+    }
+  }
+}
+
+@with-context(platform=mac, appearance=dark)
+targetDark = frame : target {
+  left: 1120px,
+  top: 644px,
+  doc: "Target: dark."
+}

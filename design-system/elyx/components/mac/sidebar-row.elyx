@@ -17,15 +17,35 @@ export sidebarRow = frame {
   doc: "Sidebar row, 28.",
   width: 228px,
   height: l.layout.rowSingle,
-  layout: {stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}},
+  layout: {
+    stack: {direction: .row, align-items: .center, item-gap: l.layout.glyphGap}
+  },
   padding-left: l.layout.rowInset,
   padding-right: l.layout.rowInset,
   corner-radius: r.radius.lg,
   children: [sideGlyph, sideTitle, sideCount],
 
-  sideGlyph = asset {contents: folderIcon, width: l.layout.glyph, height: l.layout.glyph, fill: c.colors.text-secondary},
-  sideTitle = text {width: 100%, contents: "Projects", font-size: t.size.row, font-style: t.weight.row, fill: c.colors.text},
-  sideCount = text {contents: "24", font-size: t.size.meta, font-style: t.weight.meta, fill: c.colors.text-muted}
+  sideGlyph = asset {
+    contents: folderIcon,
+    width: l.layout.glyph,
+    height: l.layout.glyph,
+    fill: c.colors.text-secondary
+  }
+
+  sideTitle = text {
+    width: 100%,
+    contents: "Projects",
+    font-size: t.size.row,
+    font-style: t.weight.row,
+    fill: c.colors.text
+  }
+
+  sideCount = text {
+    contents: "24",
+    font-size: t.size.meta,
+    font-style: t.weight.meta,
+    fill: c.colors.text-muted
+  }
 }
 
 sidebarRowSelected = frame : sidebarRow {
@@ -43,7 +63,18 @@ sidebarRowHover = frame : sidebarRow {
 sidebarLabel = frame : sidebarRow {
   top: 168px,
   doc: "Section label: secondary, aligned with the row glyphs.",
-  sideGlyph {display: .none},
-  sideTitle {contents: "Folders", font-size: t.size.secondary, fill: c.colors.text-secondary},
-  sideCount {display: .none}
+
+  sideGlyph {
+    display: .none
+  }
+
+  sideTitle {
+    contents: "Folders",
+    font-size: t.size.secondary,
+    fill: c.colors.text-secondary
+  }
+
+  sideCount {
+    display: .none
+  }
 }

@@ -1,0 +1,528 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/mac/window.elyx" as win
+import "icons/Checklist.svg" as tabIcon
+import "components/icon-button.elyx" as buttons
+import "components/pill.elyx" as pills
+import "components/task-row.elyx" as tasks
+import "icons/Search.svg" as searchIcon
+import "icons/SortVertical.svg" as sortIcon
+import "icons/BoardView.svg" as boardIcon
+import "icons/Plus.svg" as plusIcon
+import "icons/AlarmClock.svg" as overdueIcon
+import "icons/Star.svg" as todayIcon
+import "icons/CalendarDays.svg" as upcomingIcon
+import "icons/Note.svg" as noteIcon
+import "screens/mac/today/tasks-light.jpg" as todayLight
+
+// Mac Tasks. Today: Kore Native for Mac 0.2.8 (2026-12-14), light only.
+// Target: the rail closes by itself (nothing selected), the one-line
+// header, neutral filter chips with the active one in accent-soft, group
+// labels with the glyph in the 20 slot so their text sits on the task
+// text column, date chips (danger only when overdue), source note muted.
+file {}
+
+todayShot = frame {
+  left: 0px,
+  top: 0px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac 0.2.8, light.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(platform=mac, appearance=light)
+target = frame : win.macWindow {
+  left: 1040px,
+  top: 0px,
+  doc: "Target: design system applied, rail closed.",
+
+  sidebar {
+    tabCurrent {
+      sideGlyph {
+        contents: tabIcon
+      }
+
+      sideTitle {
+        contents: "Tasks"
+      }
+    }
+  }
+
+  sidebar {
+    places {
+      placeDaily {
+        fill: .nil,
+
+        glyph {
+          fill: c.colors.text-secondary
+        }
+      }
+
+      placeTasks {
+        fill: c.colors.surface-active,
+
+        glyph {
+          fill: c.colors.text
+        }
+      }
+    }
+  }
+
+  rail {
+    display: .none
+  }
+
+  page {
+    width: 724px,
+    padding-left: 24px,
+    padding-right: 24px,
+    overrides: [
+      insert(header),
+      insert(filters, after = header),
+      insert(overdueGroup, after = filters),
+      insert(todayGroup, after = overdueGroup),
+      insert(upcomingGroup, after = todayGroup)
+    ],
+
+    header = frame {
+      width: 100%,
+      height: l.layout.iconButton,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      padding-left: 8px,
+      children: [
+        headerTitle,
+        headerCount,
+        headerSpacer,
+        findTask,
+        sortTasks,
+        boardTasks,
+        newTask
+      ],
+
+      headerTitle = text {
+        contents: "Tasks",
+        font-size: t.size.headline,
+        font-style: t.weight.headline,
+        fill: c.colors.text
+      }
+
+      headerCount = text {
+        contents: "8 open",
+        font-size: t.size.secondary,
+        fill: c.colors.text-muted
+      }
+
+      headerSpacer = frame {
+        width: 100%,
+        height: 1px
+      }
+
+      findTask = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: searchIcon
+        }
+      }
+
+      sortTasks = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: sortIcon
+        }
+      }
+
+      boardTasks = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: boardIcon
+        }
+      }
+
+      newTask = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: plusIcon
+        }
+      }
+    }
+
+    filters = frame {
+      layout: {stack: {direction: .row, item-gap: 6px}},
+      padding-left: 8px,
+      children: [f1, f2, f3, f4, f5, f6],
+
+      f1 = frame : pills.chip {
+        pillLabel {
+          contents: "Inbox 2"
+        }
+      }
+
+      f2 = frame : pills.chipActive {
+        pillLabel {
+          contents: "Today 3"
+        }
+      }
+
+      f3 = frame : pills.chip {
+        pillLabel {
+          contents: "Upcoming 2"
+        }
+      }
+
+      f4 = frame : pills.chip {
+        pillLabel {
+          contents: "Projects 3"
+        }
+      }
+
+      f5 = frame : pills.chip {
+        pillLabel {
+          contents: "All 8"
+        }
+      }
+
+      f6 = frame : pills.chip {
+        pillLabel {
+          contents: "Done"
+        }
+      }
+    }
+
+    overdueGroup = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [overdue, t1],
+
+      overdue = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center,
+            item-gap: l.layout.glyphGap
+          }
+        },
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [overdueGlyph, overdueText, overdueCount],
+
+        overdueGlyph = frame {
+          width: l.layout.glyphSlot,
+          layout: {stack: {justify-content: .center}},
+          children: overdueGlyphAsset,
+
+          overdueGlyphAsset = asset {
+            contents: overdueIcon,
+            width: l.layout.glyph,
+            height: l.layout.glyph,
+            fill: c.colors.danger
+          }
+        }
+
+        overdueText = text {
+          contents: "Overdue",
+          font-size: t.size.row,
+          font-style: "Medium",
+          fill: c.colors.danger
+        }
+
+        overdueCount = text {
+          width: 100%,
+          contents: "1",
+          font-size: t.size.row,
+          fill: c.colors.text-muted
+        }
+      }
+
+      t1 = frame : tasks.taskOverdue {
+        width: 100%,
+
+        taskText {
+          contents: "Renew the passport"
+        }
+
+        overrides: [insert(t1Src, after = tasks.taskRow.due)],
+
+        t1Src = frame {
+          layout: {
+            stack: {direction: .row, align-items: .center, item-gap: 4px}
+          },
+          children: [t1SrcGlyph, t1SrcDate],
+
+          t1SrcGlyph = asset {
+            contents: noteIcon,
+            width: 12px,
+            height: 12px,
+            fill: c.colors.text-muted
+          }
+
+          t1SrcDate = text {
+            contents: "Dec 11",
+            font-size: t.size.meta,
+            fill: c.colors.text-muted
+          }
+        }
+      }
+    }
+
+    todayGroup = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [today, t2, t3],
+
+      today = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center,
+            item-gap: l.layout.glyphGap
+          }
+        },
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [todayGlyph, todayText, todayCount, todayAction],
+
+        todayGlyph = frame {
+          width: l.layout.glyphSlot,
+          layout: {stack: {justify-content: .center}},
+          children: todayGlyphAsset,
+
+          todayGlyphAsset = asset {
+            contents: todayIcon,
+            width: l.layout.glyph,
+            height: l.layout.glyph,
+            fill: c.colors.text
+          }
+        }
+
+        todayText = text {
+          contents: "Today",
+          font-size: t.size.row,
+          font-style: "Medium",
+          fill: c.colors.text
+        }
+
+        todayCount = text {
+          width: 100%,
+          contents: "2",
+          font-size: t.size.row,
+          fill: c.colors.text-muted
+        }
+
+        todayAction = text {
+          contents: "Add",
+          font-size: t.size.secondary,
+          font-style: "Medium",
+          fill: c.colors.accent
+        }
+      }
+
+      t2 = frame : tasks.taskRow {
+        width: 100%,
+
+        due {
+          display: .none
+        }
+
+        taskText {
+          contents: "Send the Atlas brief to the team"
+        }
+
+        overrides: [insert(t2Src, after = tasks.taskRow.due)],
+
+        t2Src = frame {
+          layout: {
+            stack: {direction: .row, align-items: .center, item-gap: 4px}
+          },
+          children: [t2SrcGlyph, t2SrcDate],
+
+          t2SrcGlyph = asset {
+            contents: noteIcon,
+            width: 12px,
+            height: 12px,
+            fill: c.colors.text-muted
+          }
+
+          t2SrcDate = text {
+            contents: "Dec 14",
+            font-size: t.size.meta,
+            fill: c.colors.text-muted
+          }
+        }
+      }
+
+      t3 = frame : tasks.taskRow {
+        width: 100%,
+
+        due {
+          display: .none
+        }
+
+        taskText {
+          contents: "Book the dentist"
+        }
+
+        overrides: [insert(t3Src, after = tasks.taskRow.due)],
+
+        t3Src = frame {
+          layout: {
+            stack: {direction: .row, align-items: .center, item-gap: 4px}
+          },
+          children: [t3SrcGlyph, t3SrcDate],
+
+          t3SrcGlyph = asset {
+            contents: noteIcon,
+            width: 12px,
+            height: 12px,
+            fill: c.colors.text-muted
+          }
+
+          t3SrcDate = text {
+            contents: "Dec 14",
+            font-size: t.size.meta,
+            fill: c.colors.text-muted
+          }
+        }
+      }
+    }
+
+    upcomingGroup = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [upcoming, t4, t5],
+
+      upcoming = frame {
+        width: 100%,
+        height: l.layout.rowSingle,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center,
+            item-gap: l.layout.glyphGap
+          }
+        },
+        padding-left: l.layout.rowInset,
+        padding-right: l.layout.rowInset,
+        children: [upcomingGlyph, upcomingText, upcomingCount],
+
+        upcomingGlyph = frame {
+          width: l.layout.glyphSlot,
+          layout: {stack: {justify-content: .center}},
+          children: upcomingGlyphAsset,
+
+          upcomingGlyphAsset = asset {
+            contents: upcomingIcon,
+            width: l.layout.glyph,
+            height: l.layout.glyph,
+            fill: c.colors.text
+          }
+        }
+
+        upcomingText = text {
+          contents: "Upcoming",
+          font-size: t.size.row,
+          font-style: "Medium",
+          fill: c.colors.text
+        }
+
+        upcomingCount = text {
+          width: 100%,
+          contents: "2",
+          font-size: t.size.row,
+          fill: c.colors.text-muted
+        }
+      }
+
+      t4 = frame : tasks.taskRow {
+        width: 100%,
+
+        due {
+          dueLabel {
+            contents: "Tue, Dec 22"
+          }
+        }
+
+        taskText {
+          contents: "Write the pricing page"
+        }
+
+        overrides: [insert(t4Src, after = tasks.taskRow.due)],
+
+        t4Src = frame {
+          layout: {
+            stack: {direction: .row, align-items: .center, item-gap: 4px}
+          },
+          children: [t4SrcGlyph, t4SrcDate],
+
+          t4SrcGlyph = asset {
+            contents: noteIcon,
+            width: 12px,
+            height: 12px,
+            fill: c.colors.text-muted
+          }
+
+          t4SrcDate = text {
+            contents: "Project Atlas",
+            font-size: t.size.meta,
+            fill: c.colors.text-muted
+          }
+        }
+      }
+
+      t5 = frame : tasks.taskRow {
+        width: 100%,
+
+        due {
+          dueLabel {
+            contents: "Wed, Dec 23"
+          }
+        }
+
+        taskText {
+          contents: "Interview five customers"
+        }
+
+        overrides: [insert(t5Src, after = tasks.taskRow.due)],
+
+        t5Src = frame {
+          layout: {
+            stack: {direction: .row, align-items: .center, item-gap: 4px}
+          },
+          children: [t5SrcGlyph, t5SrcDate],
+
+          t5SrcGlyph = asset {
+            contents: noteIcon,
+            width: 12px,
+            height: 12px,
+            fill: c.colors.text-muted
+          }
+
+          t5SrcDate = text {
+            contents: "Project Atlas",
+            font-size: t.size.meta,
+            fill: c.colors.text-muted
+          }
+        }
+      }
+    }
+  }
+}
+
+@with-context(platform=mac, appearance=dark)
+targetDark = frame : target {
+  left: 1040px,
+  top: 700px,
+  doc: "Target: dark."
+}

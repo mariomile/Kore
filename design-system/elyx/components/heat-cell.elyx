@@ -1,0 +1,38 @@
+import "tokens/colors.elyx" as c
+
+// Activity heatmap cell: the surface ramp for empty days, then four accent
+// steps. One layer per day; pages lay cells out in a grid.
+@variants(heat1, heat2, heat3, heat4)
+export heat0 = frame {
+  left: 0px,
+  top: 0px,
+  doc: "No writing that day.",
+  width: 12px,
+  height: 12px,
+  corner-radius: 3px,
+  fill: c.colors.surface-hover
+}
+
+heat1 = frame : heat0 {
+  left: 24px,
+  doc: "Light.",
+  fill: opacity(c.colors.accent, 30%)
+}
+
+heat2 = frame : heat0 {
+  left: 48px,
+  doc: "Some.",
+  fill: opacity(c.colors.accent, 55%)
+}
+
+heat3 = frame : heat0 {
+  left: 72px,
+  doc: "Lots.",
+  fill: opacity(c.colors.accent, 80%)
+}
+
+heat4 = frame : heat0 {
+  left: 96px,
+  doc: "Most.",
+  fill: c.colors.accent
+}

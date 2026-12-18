@@ -2089,7 +2089,7 @@ struct NoteEditor: UIViewRepresentable {
             // Safari, Mail, Notes or Pages arrives as Markdown.
             let own = board.data(forPasteboardType: RichText.markdownType).flatMap { String(data: $0, encoding: .utf8) }
             let incoming = own ?? RichText.markdown(from: board)
-            // Lines pasted into a list item become items of that list.
+            // Lines pasted into a list item stay in that item.
             if let lines = incoming ?? board.string, let (range, listed) = listPaste(lines, at: selection, in: view) {
                 view.edit(range, listed)
                 view.selectedRange = NSRange(location: range.location + (listed as NSString).length, length: 0)
@@ -2107,32 +2107,15 @@ struct NoteEditor: UIViewRepresentable {
             return true
         }
 
-        /// Several lines pasted on a list item, as Tauri pastes them: list
-        /// lines keep their own nesting under the item's indent (replacing
-        /// an empty item), plain lines each become an item like it. Nil
-        /// when the caret is not on a list item or the paste is one line.
+        /// Several lines pasted on a list item (`TypingRules.pasteInItem`):
+        /// what they replace and what goes there. Nil for any other paste.
         private func listPaste(_ pasted: String, at selection: NSRange, in view: UITextView) -> (NSRange, String)? {
-            var lines = pasted.components(separatedBy: "\n")
-            while lines.count > 1, lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
-            guard lines.count > 1 else { return nil }
             let text = view.textStorage.string as NSString
             let line = caretLine(text, selection.location)
             var lineText = line.length > 0 ? text.substring(with: line) : ""
             if lineText.hasSuffix("\n") { lineText.removeLast() }
-            guard let m = lineText.range(of: #"^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. )"#, options: .regularExpression) else { return nil }
-            let head = String(lineText[m])
-            let indent = String(head.prefix { $0 == " " || $0 == "\t" })
-            let marker = String(head.dropFirst(indent.count))
-            let next = marker.contains("[") ? "- [ ] " : marker
-            let isItem = { (l: String) in l.trimmingCharacters(in: .whitespaces).isEmpty || l.range(of: Self.listPattern, options: .regularExpression) != nil }
-            let emptyItem = lineText == head && selection.location == NSMaxRange(NSRange(location: line.location, length: (lineText as NSString).length))
-            if lines.allSatisfy(isItem) {
-                let block = lines.map { $0.isEmpty ? $0 : indent + $0 }.joined(separator: "\n")
-                if emptyItem { return (NSRange(location: line.location, length: (lineText as NSString).length), block) }
-                return (selection, "\n" + block)
-            }
-            let rest = lines.dropFirst().map { indent + next + $0.trimmingCharacters(in: .whitespaces) }
-            return (selection, ([lines[0]] + rest).joined(separator: "\n"))
+            guard let paste = TypingRules.pasteInItem(pasted, line: lineText, caret: selection.location - line.location) else { return nil }
+            return (paste.replacesItem ? NSRange(location: line.location, length: (lineText as NSString).length) : selection, paste.text)
         }
 
         /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)

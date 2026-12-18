@@ -391,11 +391,26 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.text, "ac", "PST-01: one undo step takes the whole paste")
     }
 
-    func testPST02_pasteMultiLineTextOntoAnEmptyBulletSplitsIntoItems() {
-        let h = EditorHarness("- |")
-        defer { h.tearDown() }
-        h.paste("x\ny")
-        XCTAssertEqual(h.marked, "- x\n- y|", "PST-02: Tauri splits the paste into two items")
+    func testPST02_linesPastedInAListItemStayInIt() {
+        for (start, pasted, want) in [
+            ("- a|", "x\ny\nz", "- ax\n  y\n  z|"),
+            ("- |", "x\ny", "- x\n  y|"),
+            ("- a|b", "x\ny\n", "- ax\n  y|b"),
+            ("- [ ] a|", "x\ny", "- [ ] ax\n  y|"),
+            ("1. a|\n2. b", "x\ny", "1. ax\n   y|\n2. b"),
+            ("- a\n  - b|", "x\ny", "- a\n  - bx\n    y|"),
+            ("- a|", "x\n\ny", "- ax\n\n  y|"),
+            ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
+        ] {
+            let h = EditorHarness(start)
+            h.paste(pasted)
+            XCTAssertEqual(h.marked, want, "PST-02: \(pasted.debugDescription) on \(start.debugDescription)")
+            h.undo()
+            XCTAssertEqual(h.marked, start, "PST-02: one undo takes the whole paste")
+            h.tearDown()
+        }
+        XCTAssertNil(TypingRules.pasteInItem("x\ny", line: "a", caret: 1), "PST-02: only on a list item")
+        XCTAssertNil(TypingRules.pasteInItem("x\n", line: "- a", caret: 3), "PST-02: one line pastes as it is")
     }
 
     func testPST03_pasteAMarkdownListStylesAtOnce() {

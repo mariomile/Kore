@@ -380,7 +380,7 @@ Paste converts rich text to Markdown (RichText.markdown), URL-on-empty-line beco
 | ID | Case | Expected (spec ref) | Test kind | Test | Status |
 |---|---|---|---|---|---|
 | PST-01 | Paste plain text mid-paragraph `a\|c` with `b` | `ab\|c` one undo step | unit | `EditorContentTests.testPST01_pastePlainTextMidParagraph` | covered |
-| PST-02 | Paste plain multi-line text onto an empty bullet `- \|` with `x\ny` | `- x\ny`: Tauri splits into two items `- x\n- y`. Pin | unit | `EditorContentTests.testPST02_pasteMultiLineTextOntoAnEmptyBulletSplitsIntoItems` | fixed |
+| PST-02 | Paste plain multi-line text in a list item `- a\|` with `x\ny\nz` | `- ax\n  y\n  z`: the lines stay in that item, indented to its text, as Tauri (MW plainTextToSlice; editor-audit-2026-12-16) | unit | `EditorContentTests.testPST02_linesPastedInAListItemStayInIt` | fixed |
 | PST-03 | Paste a Markdown list into a paragraph | Text lands as written; styler styles it at once (needsFullRestyle) | unit | `EditorContentTests.testPST03_pasteAMarkdownListStylesAtOnce` | covered |
 | PST-04 | Paste a Markdown list into an indented bullet `\t- \|` | Pasted lines are re-indented under the item, or at least do not lose the item's indent; pin Tauri | unit | `EditorContentTests.testPST04_pasteAListIntoAnIndentedBulletKeepsTheIndent` | fixed |
 | PST-05 | Paste a URL on an empty line | Becomes a link card per the site's look (LinkLooks.defaultLook) | unit | `EditorContentTests.testPST05_aUrlPastedOnAnEmptyLineTakesTheSitesLook` | covered |

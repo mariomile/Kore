@@ -88,6 +88,36 @@ enum TypingRules {
         return "[[" + (words.hasPrefix("[") ? String(words.dropFirst()) : words)
     }
 
+    private static let pastedOnItem = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+] |\d+\. )(?:\[[ xX]\] )?"#)
+    private static let listLine = try! NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d+\.) "#)
+
+    /// Several lines pasted at `caret` on the list item `line` (Meowdown's
+    /// plainTextToSlice): plain lines stay in that item, each indented to
+    /// its text; list lines keep their nesting under the item's indent, in
+    /// place of an empty item (`replacesItem`). Nil when `line` is no list
+    /// item or the paste is one line.
+    static func pasteInItem(_ pasted: String, line: String, caret: Int) -> (text: String, replacesItem: Bool)? {
+        let ns = line as NSString
+        guard let item = pastedOnItem.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let isBlank = { (l: String) in l.trimmingCharacters(in: .whitespaces).isEmpty }
+        var lines = pasted.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        while lines.count > 1, isBlank(lines[lines.count - 1]) { lines.removeLast() }
+        while lines.count > 1, isBlank(lines[0]) { lines.removeFirst() }
+        guard lines.count > 1 else { return nil }
+        let indent = ns.substring(with: item.range(at: 1))
+        let indented = { (by: String, l: String) in isBlank(l) ? "" : by + l }
+        let isListLine = { (l: String) in listLine.firstMatch(in: l, range: NSRange(location: 0, length: (l as NSString).length)) != nil }
+        // Under a list line, an indented one is that item's own text.
+        if isListLine(lines[0]), lines.allSatisfy({ isBlank($0) || isListLine($0) || $0.first == " " || $0.first == "\t" }) {
+            let block = lines.map { indented(indent, $0) }.joined(separator: "\n")
+            let isEmpty = item.range.length == ns.length && caret == ns.length
+            return (isEmpty ? block : "\n" + block, isEmpty)
+        }
+        // A task's lines start under its box, as Meowdown writes them.
+        let inside = indent + String(repeating: " ", count: item.range(at: 2).length)
+        return (([lines[0]] + lines.dropFirst().map { indented(inside, $0) }).joined(separator: "\n"), false)
+    }
+
     private static func substitution(_ before: String, rules: [(NSRegularExpression, String)], suffix: String, undoable: Bool) -> Edit? {
         let ns = before as NSString
         for (regex, replacement) in rules {

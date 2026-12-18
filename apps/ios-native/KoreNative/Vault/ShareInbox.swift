@@ -245,7 +245,9 @@ enum ShareTargetsFile {
     static func note(_ paths: [String], in vault: Vault, now: Date = .now) {
         guard !paths.isEmpty,
               let file = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)?.appendingPathComponent(name) else { return }
-        let notes = paths.map { path in (path: path, title: title(of: path, in: vault)) }
+        // Daily notes are not offered: Today is its own row.
+        let daily = DailyLayout.load(root: vault.root)
+        let notes = paths.filter { daily.date(of: $0) == nil }.map { path in (path: path, title: title(of: path, in: vault)) }
         guard let data = adding(notes, to: try? Data(contentsOf: file), now: now) else { return }
         try? data.write(to: file, options: .atomic)
     }

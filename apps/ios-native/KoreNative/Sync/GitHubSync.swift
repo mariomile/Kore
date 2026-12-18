@@ -167,6 +167,8 @@ final class GitHubSync {
     private func show(_ disk: (changed: [String], removed: [String])) async {
         let changed = disk.changed.filter { $0.hasSuffix(".md") }, removed = disk.removed.filter { $0.hasSuffix(".md") }
         store.vault.index?.wrote(disk.changed + disk.removed)
+        let files = (disk.changed + disk.removed).filter { !$0.hasSuffix(".md") }
+        if !files.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: files) }
         applying = true
         defer { applying = false }
         if changed.count + removed.count > 50 {

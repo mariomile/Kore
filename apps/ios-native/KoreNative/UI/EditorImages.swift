@@ -33,7 +33,7 @@ final class EditorImages {
     /// each fills: drawing one gets the next ones ready.
     private var order: [(source: String, room: CGSize)] = []
     private var redrawing = false
-    private var namesObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     /// Decoded pictures, shared by every note, so a day swiped back to, or
     /// one waiting beside the screen, has them at once.
@@ -49,16 +49,19 @@ final class EditorImages {
     init(vault: Vault, folder: String) {
         self.vault = vault
         self.folder = folder
-        // A file found once the vault's names are listed: show it.
-        namesObserver = NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
-            guard let self, !self.missing.isEmpty else { return }
-            self.missing.removeAll()
-            self.onChange?()
+        // A file found once the vault's names are listed, or one sync brought
+        // after its note: show it.
+        observers = [AttachmentNames.built, .koreFilesChangedOnDisk].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, !self.missing.isEmpty else { return }
+                self.missing.removeAll()
+                self.onChange?()
+            }
         }
     }
 
     deinit {
-        if let namesObserver { NotificationCenter.default.removeObserver(namesObserver) }
+        observers.forEach(NotificationCenter.default.removeObserver)
     }
 
     static func isWeb(_ source: String) -> Bool {

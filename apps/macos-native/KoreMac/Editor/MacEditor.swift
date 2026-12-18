@@ -151,6 +151,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
 
         let scroll = embedded ? EmbeddedScrollView() : PageScrollView()
+        if !embedded { scroll.setAccessibilityIdentifier("page.scroll") }
         scroll.contentView = embedded ? PassthroughClipView() : PageClipView()
         if embedded {
             text.minSize = .zero
@@ -859,6 +860,18 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
+        resizeSoon()
+    }
+
+    /// SwiftUI can change what it draws without a new intrinsic size reaching
+    /// AppKit (content filled in by a task while the page was off screen):
+    /// a frame that no longer fits the content asks for a new layout too.
+    override func layout() {
+        super.layout()
+        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+    }
+
+    private func resizeSoon() {
         guard !pending, onResize != nil else { return }
         pending = true
         DispatchQueue.main.async { [weak self] in

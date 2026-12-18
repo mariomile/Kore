@@ -62,7 +62,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" test.log
       - name: Screenshots (synthetic vault)
@@ -97,6 +97,37 @@ jobs:
           for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
+      # Mario 2026-12-18: no Native release without end-to-end flows on the
+      # real app. XCUITest drives the built app over the CI vault with mouse
+      # and keys; its screenshots join the log below.
+      - name: End-to-end flows (real app)
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -resultBundlePath e2e.xcresult \
+            | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert" || true
+          grep -q "TEST SUCCEEDED" e2e.log
+      - name: End-to-end screenshots
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          [ -d e2e.xcresult ] || exit 0
+          mkdir -p e2e-shots shots
+          xcrun xcresulttool export attachments --path e2e.xcresult --output-path e2e-shots || exit 0
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          root = pathlib.Path("e2e-shots")
+          for test in json.loads((root / "manifest.json").read_text()):
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
+                  src = root / a["exportedFileName"]
+                  if src.suffix.lower() == ".png":
+                      shutil.copy(src, pathlib.Path("shots") / ("e2e-" + pathlib.Path(name).stem + ".png"))
+          PY
+          ls shots | grep e2e || true
       - name: Motion demo (screen recording)
         if: always()
         working-directory: apps/macos-native

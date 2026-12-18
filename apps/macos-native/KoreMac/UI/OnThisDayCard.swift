@@ -23,6 +23,8 @@ struct OnThisDayCard: View {
                         content
                             .padding(.horizontal, MacTokens.space4)
                             .padding(.bottom, MacTokens.space4)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("onThisDay.content")
                             .transition(.opacity)
                     }
                 }
@@ -54,6 +56,7 @@ struct OnThisDayCard: View {
         .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .accessibilityValue(session.onThisDayOpen ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("onThisDay.toggle")
     }
 
     private var content: some View {

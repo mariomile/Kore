@@ -1382,7 +1382,7 @@ struct NoteEditor: UIViewRepresentable {
             notes.filter { $0.path != path }.map { note in
                 let type = typeOf(note.path)
                 return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
-                             detail: NotePickerRows.detail(path: note.path, typeName: type?.name),
+                             detail: NotePlace.detail(path: note.path, typeName: type?.name),
                              image: NotePickerRows.image(for: type, size: 16)) { pick(note) }
             }
         }
@@ -2854,8 +2854,10 @@ struct NoteEditor: UIViewRepresentable {
             indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
         }
 
-        /// The caret's block: its line and the deeper lines under it.
+        /// The caret's block: its line and the deeper lines under it, or the
+        /// table or code block that starts there.
         private func block(at line: NSRange, in text: NSString) -> NSRange {
+            if let whole = styler.wholeBlock(at: line, in: text), whole.location == line.location { return whole }
             let first = text.substring(with: line)
             let width = Self.width(first.prefix { $0 == " " || $0 == "\t" })
             var end = NSMaxRange(line)
@@ -2943,8 +2945,11 @@ struct NoteEditor: UIViewRepresentable {
                 while cursor > 0 {
                     let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
                     cursor = prev.location
-                    guard let found = matches(text.substring(with: prev)) else { continue }
-                    return found ? NSRange(location: prev.location, length: line.location - prev.location) : nil
+                    // A table or code block above is passed whole, never split.
+                    if let whole = styler.wholeBlock(at: prev, in: text), NSMaxRange(whole) <= line.location { cursor = whole.location }
+                    let head = text.lineRange(for: NSRange(location: cursor, length: 0))
+                    guard let found = matches(text.substring(with: head)) else { continue }
+                    return found ? NSRange(location: cursor, length: line.location - cursor) : nil
                 }
                 return nil
             }
@@ -3639,7 +3644,12 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView else { return NSRange(location: location, length: 0) }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return NSRange(location: 0, length: 0) }
-        return block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+        return wholeBlock(at: location) ?? block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+    }
+
+    func wholeBlock(at location: Int) -> NSRange? {
+        guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
+        return styler.wholeBlock(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
     }
 
     func canMoveBlock(at location: Int, up: Bool) -> Bool {

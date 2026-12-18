@@ -57,6 +57,36 @@ final class ShareInboxTests: XCTestCase {
         XCTAssertEqual(try vault.read(today), "```\n## Links\n```\n\n## [[Links]]\n\nhttps://example.com/a\n")
     }
 
+    /// The list is there after one opening, also for a vault with days alone.
+    func testTheAppPublishesTheNotesTheSheetOffers() throws {
+        try write("# One\n", to: "Work/one.md")
+        _ = vault.listNotes()
+        ShareTargetList.publish(from: vault, to: root)
+        let file = root.appendingPathComponent(ShareTargetsFile.name)
+        XCTAssertEqual(try JSONDecoder().decode(ShareTargetList.self, from: Data(contentsOf: file)).notes.map(\.path), ["Work/one.md"])
+        try FileManager.default.removeItem(at: file)
+        let days = Vault(root: root.appendingPathComponent("days", isDirectory: true))
+        _ = try days.save("- a\n", to: days.todayPath(), base: "")
+        _ = days.listNotes()
+        ShareTargetList.publish(from: days, to: root)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// A vault made before the App Group opens where it is, beside newer ones.
+    func testAVaultInDocumentsIsFoundAndStaysThere() throws {
+        let fm = FileManager.default
+        let group = root.appendingPathComponent("group"), documents = root.appendingPathComponent("documents")
+        for folder in ["documents/Vaults/Kore", "documents/Vaults/Both", "group/Vaults/Both", "group/Vaults/New"] {
+            try fm.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        XCTAssertEqual(VaultLibrary.deviceVaults(base: group, documents: documents).map(\.name), ["Both", "Kore", "New"])
+        func place(_ folder: String) -> String { VaultLibrary.deviceRoot(folder, base: group, documents: documents).path }
+        XCTAssertEqual(place("Vaults/Kore"), documents.appendingPathComponent("Vaults/Kore").path)
+        XCTAssertEqual(place("Vaults/Both"), documents.appendingPathComponent("Vaults/Both").path, "never hidden by an older copy")
+        XCTAssertEqual(place("Vaults/New"), group.appendingPathComponent("Vaults/New").path)
+        XCTAssertEqual(place("Vaults/Fresh"), group.appendingPathComponent("Vaults/Fresh").path, "a new one goes to the shared storage")
+    }
+
     func testTheSameLinkTwiceIsOne() throws {
         try share(link(page))
         XCTAssertEqual(try share(link(page)), [], "nothing changed")

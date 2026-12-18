@@ -7,6 +7,22 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.29 (2026-12-18)
+
+### New
+- Each search result says where the note lives and what type it is, so two notes with the same name are easy to tell apart.
+- After an update, a dot on the Settings button stays until you have read what's new.
+
+### Fixed
+- The share sheet saves again: "Couldn't save" is gone, the same post shared twice is saved once, and "A note" lists your notes after you open Kore once.
+- Posts from X get their words and photos again, and photos that reach the iPhone after their note show by themselves, instead of gray text.
+- Selecting blocks no longer moves the page. Each selected block's card lines up with the text on both sides and is as tall as its lines. The round checks are gone: tap a block to add it or drop it.
+- VoiceOver reads every block while you select, says whether it is selected, and selects or deselects it.
+- With "Start with a bullet" off, Daily no longer keeps the iPhone busy without end, which slowed the app and drained the battery.
+- A table or a code block is selected, moved, copied and deleted as one block, never row by row.
+- Scrolling with blocks selected is lighter in long notes.
+- Articles saved from a wiki no longer carry its notice boxes, "edit" links and bits of raw links.
+
 ## 0.3.28 (2026-12-18)
 
 ### New

@@ -152,23 +152,27 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             return rect.minY < visible.maxY
         }
 
-        // Frontmatter stays put; a fence moves as one piece.
+        // Frontmatter stays put; a fence or a table moves as one piece.
+        var pieces = protected.fences
+        for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
+            if let table = EditorSyntax.table(text, line.range) { pieces.append(table.block) }
+        }
         var units: [Unit] = []
         for line in lines {
             if let frontmatter = protected.frontmatter, line.range.location < NSMaxRange(frontmatter) { continue }
-            if let fence = protected.fences.first(where: { NSLocationInRange(line.range.location, $0) }),
-               let last = units.last, NSLocationInRange(last.range.location, fence) {
+            if let piece = pieces.first(where: { NSLocationInRange(line.range.location, $0) }),
+               let last = units.last, NSLocationInRange(last.range.location, piece) {
                 units[units.count - 1].range = NSUnionRange(last.range, line.range)
                 units[units.count - 1].rect = last.rect.union(line.rect)
                 continue
             }
             units.append(line)
         }
-        // A fence cut by the screen edge stays out: moving around part of it
+        // A piece cut by the screen edge stays out: moving around part of it
         // would split it.
         let whole = { (unit: Unit) -> Bool in
-            guard let fence = protected.fences.first(where: { NSLocationInRange(unit.range.location, $0) }) else { return true }
-            return NSEqualRanges(NSIntersectionRange(fence, unit.range), fence)
+            guard let piece = pieces.first(where: { NSLocationInRange(unit.range.location, $0) }) else { return true }
+            return NSEqualRanges(NSIntersectionRange(piece, unit.range), piece)
         }
         while let first = units.first, !whole(first) { units.removeFirst() }
         while let last = units.last, !whole(last) { units.removeLast() }
@@ -449,8 +453,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             guard length > 0, visible.contains(CGRect(x: visible.minX, y: rect.minY, width: 1, height: rect.height)) else { return rect.minY < visible.maxY }
             let range = NSRange(location: location, length: length)
             if let frontmatter = protected.frontmatter, location < NSMaxRange(frontmatter) { return true }
-            // Code moves only as a whole fence: its lines wait until all are on screen.
-            if protected.fences.contains(where: { NSLocationInRange(location, $0) }) { return true }
+            // Code and tables move only whole: their lines never join one by one.
+            if protected.fences.contains(where: { NSLocationInRange(location, $0) }) || EditorSyntax.table(text, range) != nil { return true }
             if NSMaxRange(range) <= first { above.append(Unit(range: range, rect: rect)) }
             if location >= last { below.append(Unit(range: range, rect: rect)) }
             return rect.minY < visible.maxY
@@ -505,10 +509,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         label.textColor = Tokens.textOnAccent
         label.textAlignment = .center
         label.accessibilityIdentifier = "drag-count"
-        let side = max(SelectCircle.size, label.intrinsicContentSize.width + Tokens.space2)
-        label.frame = CGRect(x: face.frame.maxX - side + Tokens.space1, y: face.frame.minY - Tokens.space2, width: side, height: SelectCircle.size)
+        let size: CGFloat = 22
+        let side = max(size, label.intrinsicContentSize.width + Tokens.space2)
+        label.frame = CGRect(x: face.frame.maxX - side + Tokens.space1, y: face.frame.minY - Tokens.space2, width: side, height: size)
         label.backgroundColor = Tokens.accentFill
-        label.layer.cornerRadius = SelectCircle.size / 2
+        label.layer.cornerRadius = size / 2
         label.layer.cornerCurve = .continuous
         label.clipsToBounds = true
         card.addSubview(label)

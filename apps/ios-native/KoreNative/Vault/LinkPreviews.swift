@@ -245,9 +245,7 @@ final class LinkPreviews {
     }
 
     private static func fetchPost(_ id: String) async -> LinkPreview? {
-        guard let url = postURL(id),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let json = (try? await XPostAnswer.json(id)) ?? nil,
               let text = json["text"] as? String, let user = json["user"] as? [String: Any],
               let name = user["name"] as? String, let handle = user["screen_name"] as? String else { return nil }
         var words = text

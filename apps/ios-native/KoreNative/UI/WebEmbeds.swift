@@ -6,7 +6,8 @@ import WebKit
 /// card (the fragment draws the backdrop), in the text view's own
 /// coordinates so it scrolls with the text. A diagram draws with Pele (MIT,
 /// from Obsidian, the same renderer as the Tauri app) from a script bundled
-/// with the app, so it needs no network; HTML and pages run in a view with
+/// with the app, so it needs no network, and a ` ```math ` block with KaTeX
+/// (MIT, what Tauri's editor uses) the same way; HTML and pages run in a view with
 /// no access to the app, and a link in them opens in the browser.
 final class WebEmbeds: NSObject {
     weak var host: NoteTextView?
@@ -116,6 +117,11 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         Bundle.main.url(forResource: "pele.global", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     }()
 
+    /// KaTeX's script, read once.
+    private static let katex: String = {
+        Bundle.main.url(forResource: "katex.min", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }()
+
     init(spec: WebSpec) {
         self.spec = spec
         let config = WKWebViewConfiguration()
@@ -149,8 +155,11 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        guard case .mermaid = spec.source else { return }
-        web.evaluateJavaScript("document.documentElement.style.cssText = \(Self.quoted(Self.variables(traitCollection)));")
+        switch spec.source {
+        case .mermaid: web.evaluateJavaScript("document.documentElement.style.cssText = \(Self.quoted(Self.variables(traitCollection)));")
+        case .math where traitCollection.hasDifferentColorAppearance(comparedTo: previous): load()
+        default: break
+        }
     }
 
     // MARK: Content
@@ -163,6 +172,8 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
             web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
         case .mermaid(let source):
             web.loadHTMLString(Self.diagram(source, traits: traitCollection), baseURL: nil)
+        case .math(let source):
+            web.loadHTMLString(Self.formula(source, traits: traitCollection), baseURL: nil)
         case .collection, .base, .media:
             break
         }
@@ -207,6 +218,27 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         var host = document.getElementById('d');
         try { pele.mount(host, \(quoted(source)), { links: false, images: false, zoom: false }); }
         catch (e) { host.textContent = String(e && e.message || e); host.style.cssText += 'font: 14px -apple-system; color: var(--pele-muted);'; }
+        function report() { webkit.messageHandlers.size.postMessage(Math.ceil(host.getBoundingClientRect().height)); }
+        new ResizeObserver(report).observe(host); report();
+        </script></body></html>
+        """
+    }
+
+    /// A formula as Tauri draws it: KaTeX's MathML, which needs neither its
+    /// stylesheet nor its fonts; a mistake in it shows in red.
+    private static func formula(_ source: String, traits: UITraitCollection) -> String {
+        """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        html, body { margin: 0; background: transparent; }
+        #f { padding: \(Tokens.space3)px; box-sizing: border-box; overflow-x: auto; font: \(Tokens.bodySize)px -apple-system, system-ui, sans-serif; color: \(hex(Tokens.text, traits)); }
+        </style><script>\(katex)</script></head>
+        <body><div id="f"></div><script>
+        var host = document.getElementById('f');
+        try { katex.render(\(quoted(source)), host, { displayMode: true, throwOnError: false, output: 'mathml', errorColor: '\(hex(Tokens.destructive, traits))' }); }
+        catch (e) { host.textContent = String(e); }
         function report() { webkit.messageHandlers.size.postMessage(Math.ceil(host.getBoundingClientRect().height)); }
         new ResizeObserver(report).observe(host); report();
         </script></body></html>

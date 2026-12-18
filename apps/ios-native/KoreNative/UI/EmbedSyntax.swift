@@ -200,6 +200,12 @@ enum EmbedSyntax {
         opener.trimmingCharacters(in: .whitespaces).lowercased() == "```mermaid"
     }
 
+    // MARK: Math
+
+    static func isMathFence(_ opener: String) -> Bool {
+        opener.trimmingCharacters(in: .whitespaces) == "```math"
+    }
+
     // MARK: Sub pages
 
     /// A page is a list item whose first line ends with `^page-xxxxxx`

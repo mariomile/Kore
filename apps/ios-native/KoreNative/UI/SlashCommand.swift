@@ -12,9 +12,20 @@ enum SlashCommand: Equatable {
     case template(String, String)
     /// A live view of a type's notes (its tag and name): a collection fence.
     case collection(String, String)
+    #if os(iOS)
+    /// A formula block, and a file from Files. The Mac editor has neither yet.
+    case math, file
+    #endif
 
     static let allCases: [SlashCommand] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider, .embedLink, .embedHTML]
+        + phoneOnly
         + EditorSyntax.calloutKinds.map { .callout($0) }
+
+    #if os(iOS)
+    private static let phoneOnly: [SlashCommand] = [.math, .file]
+    #else
+    private static let phoneOnly: [SlashCommand] = []
+    #endif
 
     var title: String {
         switch self {
@@ -38,6 +49,10 @@ enum SlashCommand: Equatable {
         case .divider: "Divider"
         case .embedLink: "Embed a link"
         case .embedHTML: "Embed HTML"
+        #if os(iOS)
+        case .math: "Math"
+        case .file: "Attach file"
+        #endif
         }
     }
 
@@ -61,6 +76,10 @@ enum SlashCommand: Equatable {
         case .callout(let kind): Self.calloutIcons[kind] ?? "Quote"
         case .template: "Note"
         case .collection: "TableView"
+        #if os(iOS)
+        case .math: "Sym-calculator"
+        case .file: "Paperclip"
+        #endif
         }
     }
 
@@ -84,6 +103,10 @@ enum SlashCommand: Equatable {
         case .callout: "> [!"
         case .template: "Template"
         case .collection: "View"
+        #if os(iOS)
+        case .math: "```math"
+        case .file: ""
+        #endif
         }
     }
 
@@ -110,6 +133,10 @@ enum SlashCommand: Equatable {
         case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
         case .template: ["template"]
         case .collection(let tag, let name): ["type", "collection", "database", "view", tag.lowercased(), name.lowercased()]
+        #if os(iOS)
+        case .math: ["latex"]
+        case .file: ["attachment", "file", "upload"]
+        #endif
         }
     }
 

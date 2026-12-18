@@ -661,7 +661,7 @@ struct NoteEditor: UIViewRepresentable {
         var beforeZoom: NoteTextView.Place?
         /// The templates `/query` can pick, read when the menu opens.
         private var slashTemplates: [NoteTemplates.Entry]?
-        /// Where "Image from Photos" puts the embed once a photo is picked.
+        /// Where "Image from Photos" and "Attach file" put the embed once one is picked.
         private var imageInsertAt: Int?
         /// The keyboard's frame on screen, so the menu never opens under it.
         private var keyboard: CGRect = .null
@@ -1584,6 +1584,7 @@ struct NoteEditor: UIViewRepresentable {
             case .numbered: setBlockPrefix("\(nextNumber(in: view)). ", in: view)
             case .quote: setBlockPrefix("> ", in: view)
             case .code: insertCodeBlock(in: view)
+            case .math: insertCodeBlock(language: "math", in: view)
             case .link: insert("[[]]", caretAfter: 2, in: view)
             case .date:
                 let name = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -1591,6 +1592,9 @@ struct NoteEditor: UIViewRepresentable {
             case .image:
                 imageInsertAt = at
                 pickImage(from: view)
+            case .file:
+                imageInsertAt = at
+                pickFiles(from: view)
             case .callout(let kind):
                 // Tauri's formatCalloutBlock, the caret on its body line.
                 let block = "> [!\(kind.uppercased())]\n> "
@@ -1670,9 +1674,9 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         /// A fenced block with the caret inside it.
-        private func insertCodeBlock(in view: UITextView) {
+        private func insertCodeBlock(language: String = "", in view: UITextView) {
             styler.needsFullRestyle = true
-            insertBlock("```\n\n```", caret: 4, in: view)
+            insertBlock("```\(language)\n\n```", caret: 4 + (language as NSString).length, in: view)
         }
 
         /// A block of lines with the caret `caret` characters into it: on
@@ -1993,6 +1997,31 @@ struct NoteEditor: UIViewRepresentable {
             var top = view.window?.rootViewController
             while let next = top?.presentedViewController { top = next }
             top?.present(picker, animated: true)
+        }
+
+        /// Attach file: any files from Files, as Tauri's picker takes them.
+        private func pickFiles(from view: UITextView) {
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+            picker.allowsMultipleSelection = true
+            picker.delegate = self
+            var top = view.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            top?.present(picker, animated: true)
+        }
+
+        /// Puts the files in the vault and their embeds at `location`, each
+        /// as a dropped file.
+        func attach(_ urls: [URL], at location: Int) {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let files = urls.compactMap { url in (try? Data(contentsOf: url)).map { (data: $0, name: url.lastPathComponent) } }
+                DispatchQueue.main.async {
+                    guard let self, let view = self.textView else { return }
+                    if files.count < urls.count { Haptics.notify(.error) }
+                    guard !files.isEmpty else { return }
+                    view.selectedRange = NSRange(location: min(location, view.textStorage.length), length: 0)
+                    for file in files { self.dropFile(file.data, named: file.name) }
+                }
+            }
         }
 
         /// The picked photo goes into the vault's attachments and its embed
@@ -3486,6 +3515,18 @@ struct NoteEditor: UIViewRepresentable {
             }
         }
     }
+}
+
+// MARK: - Attach file
+
+extension NoteEditor.Coordinator: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let at = imageInsertAt else { return }
+        imageInsertAt = nil
+        attach(urls, at: at)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { imageInsertAt = nil }
 }
 
 // MARK: - Block selection

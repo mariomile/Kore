@@ -138,7 +138,12 @@ final class MainThreadWatch {
         if ms > 50 { print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart())) }
     }
 
-    func reset() { longest = 0 }
+    /// A stretch under way starts again from here: what came before (the
+    /// keyboard opening, say) is not the next driver's.
+    func reset() {
+        longest = 0
+        if woke > 0 { woke = DispatchTime.now().uptimeNanoseconds }
+    }
 }
 
 /// Frame intervals while a driver runs: frames per second, the 95th

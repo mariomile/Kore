@@ -65,6 +65,16 @@ struct StripButton: View {
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityLabel(help.spokenName)
+    }
+}
+
+extension String {
+    /// A tooltip's name without its shortcut ("Settings  ⌘," reads
+    /// "Settings"): what VoiceOver calls an icon-only button, whose icon is
+    /// hidden from it.
+    var spokenName: String {
+        components(separatedBy: "  ").first ?? self
     }
 }
 
@@ -93,6 +103,7 @@ private struct TabPill: View {
             .buttonStyle(.korePlain)
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
+            .accessibilityLabel("Close tab")
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)

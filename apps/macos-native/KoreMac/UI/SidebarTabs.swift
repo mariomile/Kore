@@ -79,6 +79,7 @@ private struct SidebarTabRow: View {
             .buttonStyle(KorePress())
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
+            .accessibilityLabel("Close tab")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)
@@ -163,6 +164,7 @@ struct CollapsedRail: View {
             }
             .buttonStyle(KorePress())
             .help("\(session.vaultName)  ⌘\\")
+            .accessibilityLabel("Show sidebar")
             RailButton(icon: "Settings", help: "Settings  ⌘,", active: session.showsSettings) { session.showsSettings = true }
                 .settingsOrigin(sidebarOpen: false)
             .padding(.bottom, MacTokens.space3)
@@ -192,5 +194,6 @@ private struct RailButton: View {
         .buttonStyle(KorePress())
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityLabel(help.spokenName)
     }
 }

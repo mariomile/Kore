@@ -225,6 +225,7 @@ private struct NavRow: View {
         }
         .buttonStyle(KorePress())
         .help(help)
+        .accessibilityLabel(help.spokenName)
     }
 }
 

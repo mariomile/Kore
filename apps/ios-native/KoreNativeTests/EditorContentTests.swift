@@ -1247,9 +1247,10 @@ final class EditorContentTests: XCTestCase {
         defer { h.tearDown() }
         h.save()
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        // Its own agent: a write joins the same agent's last run, which an
-        // earlier pass of this test has kept.
-        let write = AgentWrite(path: h.path, agent: "TestAgent \(UUID().uuidString)", why: nil, atMs: nowMs, seq: 9_000_000, before: "intro\nmine", after: "intro\nagent line\nmine")
+        // Its own agent and number: a write joins the same agent's last run,
+        // which an earlier pass of this test has kept, and one whose number
+        // is known is dropped.
+        let write = AgentWrite(path: h.path, agent: "TestAgent \(UUID().uuidString)", why: nil, atMs: nowMs, seq: Int.random(in: 9_000_000..<900_000_000), before: "intro\nmine", after: "intro\nagent line\nmine")
         AgentInk.shared.record([write])
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()

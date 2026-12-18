@@ -54,8 +54,8 @@ class PageCard: NSView {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
     private var columns: Columns?
-    /// How far each edge starts from its place.
-    private var pending: (lead: CGFloat, trail: CGFloat)?
+    /// How much wider the last change of size left the card.
+    private var lastResize: CGFloat = 0
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -75,40 +75,29 @@ class PageCard: NSView {
         layer.masksToBounds = true
     }
 
-    /// The columns as the layout now has them: a change sets the card moving.
+    override func setFrameSize(_ size: NSSize) {
+        if size.width != frame.width { lastResize = size.width - frame.width }
+        super.setFrameSize(size)
+    }
+
+    /// The columns as the layout now has them: a change sets the card moving,
+    /// in this same turn. The springs go on with the new frame, whichever of
+    /// the two the layout brings first, so the card is never drawn in its new
+    /// place before it starts from the old one.
     func follow(_ new: Columns) {
         defer { columns = new }
-        guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
-        pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
-                   trail: (pending?.trail ?? 0) + new.trail - old.trail)
-        needsLayout = true
-        // Whichever comes first sets it off: the new size, the layout pass,
-        // or the end of this turn when the layout had already run.
-        DispatchQueue.main.async { [weak self] in self?.glide() }
-    }
-
-    override func setFrameSize(_ size: NSSize) {
-        let resized = size != frame.size
-        super.setFrameSize(size)
-        if resized { glide() }
-    }
-
-    override func layout() {
-        super.layout()
-        glide()
-    }
-
-    /// The card has its new frame: the springs start from the old one.
-    private func glide() {
-        guard let move = pending, let layer else { return }
-        pending = nil
+        guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion, let layer else { return }
+        // How far each edge starts from its place.
+        let lead = old.lead - new.lead
+        let wider = new.trail - old.trail - lead
         let spring = MacTokens.glideSpring
-        let wider = move.trail - move.lead
-        Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
+        Self.settle(layer, "position.x", from: lead + layer.anchorPoint.x * wider, spring)
         Self.settle(layer, "bounds.size.width", from: wider, spring)
         guard let column else { return }
+        // The card's width for the new columns, whether it has it yet or not.
+        let width = abs(lastResize + wider) < 0.5 ? bounds.width : bounds.width - wider
         func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
-        let shift = margin(bounds.width + wider) - margin(bounds.width)
+        let shift = margin(width + wider) - margin(width)
         for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift, spring) }
     }
 

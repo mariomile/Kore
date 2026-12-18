@@ -32,7 +32,7 @@ struct NotePage: View {
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle && session.livePath == path
-                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false)
+                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
                           .environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },

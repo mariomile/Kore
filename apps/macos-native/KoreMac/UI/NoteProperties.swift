@@ -12,6 +12,11 @@ struct NoteProperties: View {
     let text: String
     /// Whether the pointer is on the title (reveals "Add tag").
     var reveal = true
+    /// A bare note keeps the hidden "Add tag" row's height under the title.
+    /// Under a `# ` heading inside the text nothing points at it, so it takes
+    /// no room there (it would swallow clicks between the title and the
+    /// body) until ••• > Add a property asks for it.
+    var holdsRoom = true
     @State private var hoveringAdd = false
     /// The note whose folded fields are open: another note folds them again.
     @State private var unfoldedOn: String?
@@ -29,7 +34,9 @@ struct NoteProperties: View {
         let typed = shown.filter(\.typed)
         let loose = shown.filter { !$0.typed }
         Group {
-            if tags.isEmpty, lines.isEmpty {
+            if tags.isEmpty, lines.isEmpty, !holdsRoom, !adding {
+                Color.clear.frame(height: 0)
+            } else if tags.isEmpty, lines.isEmpty {
                 // A plain note stays a title and a body: a quiet "Add tag"
                 // shows while the pointer is on the title, holding its height
                 // so the body never shifts (Tauri's bare properties).

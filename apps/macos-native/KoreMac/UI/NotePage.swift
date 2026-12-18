@@ -179,6 +179,14 @@ struct NoteHeader: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
+    /// The picture of the cover, loaded once per cover off the main thread.
+    @State private var coverImage: NSImage?
+    /// The cover position being dragged in Reposition mode (nil when not repositioning).
+    @State private var coverDraft: Double?
+    @State private var changingCover = false
+    @State private var coverWidth: CGFloat = 0
+    @State private var coverLink = ""
+    @State private var coverLinkInvalid = false
 
     private static let coverHeight: CGFloat = 160
 

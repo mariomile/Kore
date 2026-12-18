@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Opens the share sheet Kore's iPhone app has (`ShareView`, compiled from
-/// the Tauri app's own sources) once its note list is on disk.
+/// the Tauri app's own sources).
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let state = ShareState()
@@ -12,9 +12,7 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         Task {
-            async let listed: Void = Task.detached(priority: .userInitiated) { ShareTargetList.publish(from: .resolve()) }.value
             state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
-            await listed
             show()
         }
     }
@@ -58,43 +56,12 @@ private final class SharedContext: NSExtensionContext {
         guard !plain,
               let shared = await SharedItems.read(providers) else { return context }
         let item = NSExtensionItem()
-        item.attachments = switch shared {
-        case .link(let url): [NSItemProvider(object: url as NSURL)]
-        case .text(let words): [NSItemProvider(object: words as NSString)]
+        // The sheet reads a text that is one address as that link.
+        let words = switch shared {
+        case .link(let url): url.absoluteString
+        case .text(let words): words
         }
+        item.attachments = [NSItemProvider(item: words as NSString, typeIdentifier: UTType.plainText.identifier)]
         return SharedContext(host: context, items: [item])
-    }
-}
-
-/// The note list the sheet offers (`ShareTargets`, core's share-targets.ts),
-/// from the vault's index as it stands: nothing walks the vault.
-private struct ShareTargetList: Encodable {
-    struct Note: Encodable { let path, title: String, mtime: Double }
-    struct Folder: Encodable { let path: String, count: Int }
-
-    private static let mostNotes = 8_000
-
-    var version = 1
-    let notes: [Note]
-    let folders: [Folder]
-    let newNoteFolder: String
-
-    static func publish(from vault: Vault) {
-        guard let notes = vault.storedNotes(),
-              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CaptureInbox.groupId) else { return }
-        var counts: [String: Int] = [:]
-        for note in notes {
-            var folder = (note.path as NSString).deletingLastPathComponent
-            while !folder.isEmpty {
-                counts[folder, default: 0] += 1
-                folder = (folder as NSString).deletingLastPathComponent
-            }
-        }
-        let list = ShareTargetList(
-            notes: notes.prefix(mostNotes).map { Note(path: $0.path, title: $0.displayTitle, mtime: $0.modified.timeIntervalSince1970 * 1000) },
-            folders: counts.map { Folder(path: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.path < $1.path },
-            newNoteFolder: vault.newNoteFolder
-        )
-        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargets.fileName), options: .atomic)
     }
 }

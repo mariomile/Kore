@@ -386,6 +386,7 @@ struct KoreNativeApp: App {
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                     fillSourceNotes()
                 } else if phase == .background {
+                    publishShareTargets()
                     cloud.suspend()
                     github.suspend()
                     session.sceneBackground()
@@ -407,6 +408,7 @@ struct KoreNativeApp: App {
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 fillSourceNotes()
+                publishShareTargets()
                 if inbox.newNote { openNewNote() }
                 if inbox.captureTask || inbox.record { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
@@ -484,6 +486,11 @@ struct KoreNativeApp: App {
             }.value
             fillingSourceNotes = false
         }
+    }
+
+    private func publishShareTargets() {
+        let vault = store.vault
+        Task.detached(priority: .utility) { ShareTargetList.publish(from: vault) }
     }
 
     /// The Chat button's long-press menu: the six latest chats.

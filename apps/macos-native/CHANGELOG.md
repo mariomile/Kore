@@ -17,10 +17,10 @@ words for the person using the app.
 - **[PanelLeft] Sidebar that moves with the page:** the sidebar and context panel open and close as one piece with the page, in a quarter of a second.
 
 ### Fixed
+- **[Notes] Properties under every title:** a note with a blank line between its properties and its `# ` title shows Status, Tags and its type's fields under the title again.
 - **[Lock] No more password prompts:** Kore Native keeps its own keychain items, so it stops asking for your login password.
 - **[LayoutGrid] Pane corners in one line:** grip, split and close sit at the same height in every pane, clear of each page's own buttons.
 - **[Check] No emoji icons:** notes and types no longer offer to pick an emoji as their icon. Icons already in a note still show.
-- **[Notes] Properties under every title:** a note with a blank line between its properties and its `# ` title shows Status, Tags and its type's fields under the title again.
 
 ## 0.2.27 (2026-12-18)
 

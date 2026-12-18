@@ -17,10 +17,10 @@ enum NoteGist {
         case privateNote, empty, noGitHub, noGistAccess, rejected(Int), failed(String)
         var errorDescription: String? {
             switch self {
-            case .privateNote: "This note is private, so it never leaves this Mac."
-            case .empty: "The note is empty — nothing to publish."
+            case .privateNote: "This note is private, so it never leaves this device."
+            case .empty: "The note is empty: nothing to publish."
             case .noGitHub: "Connect GitHub in Settings to publish gists."
-            case .noGistAccess: "GitHub refused gist access (404) — reconnect GitHub to grant it."
+            case .noGistAccess: "GitHub refused gist access (404). Reconnect GitHub to grant it."
             case .rejected(let status): "GitHub rejected the token (\(status))."
             case .failed(let message): message
             }

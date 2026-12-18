@@ -117,8 +117,9 @@ struct ReopenPill: View {
         .padding(.trailing, MacTokens.space1 + 2)
         .frame(height: 34)
         // Solid, one step up the ramp, with a hairline: it floats over the
-        // page's own text, which glass would let read through it.
-        .background(Capsule().fill(MacTokens.surfaceHover))
+        // page's own text, which glass would let read through it. The ramp's
+        // steps are tints, so they sit on the opaque page surface.
+        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)

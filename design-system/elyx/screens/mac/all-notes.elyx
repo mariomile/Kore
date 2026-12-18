@@ -1,0 +1,547 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "components/mac/window.elyx" as win
+import "icons/Notes.svg" as tabIcon
+import "components/mac/table-row.elyx" as tables
+import "components/icon-button.elyx" as buttons
+import "components/pill.elyx" as pills
+import "components/task-row.elyx" as tasks
+import "icons/List.svg" as listIcon
+import "icons/LayoutGrid.svg" as gridIcon
+import "icons/Plus.svg" as plusIcon
+import "icons/Star.svg" as typeIcon
+import "icons/ExternalLink.svg" as openIcon
+import "screens/mac/today/all-light.jpg" as todayLight
+
+// Mac All notes. Today: Kore Native for Mac 0.2.8 (2026-12-14), light only.
+// Target: the one-line collection header (headline + muted count), a
+// table on 28 rows with no rules, neutral type chips, the selected row as
+// a surface-active pill, and the rail showing the selected note: the rail
+// never sits on an empty "Select a note" state.
+file {}
+
+todayShot = frame {
+  left: 0px,
+  top: 0px,
+  width: 980px,
+  height: 648px,
+  doc: "Today: Kore Native for Mac 0.2.8, light.",
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  fill: {image: {ref: todayLight, sizing: .fill}}
+}
+
+@with-context(platform=mac, appearance=light)
+target = frame : win.macWindow {
+  left: 1040px,
+  top: 0px,
+  doc: "Target: design system applied.",
+
+  sidebar {
+    tabCurrent {
+      sideGlyph {
+        contents: tabIcon
+      }
+
+      sideTitle {
+        contents: "All notes"
+      }
+    }
+  }
+
+  sidebar {
+    places {
+      placeDaily {
+        fill: .nil,
+
+        glyph {
+          fill: c.colors.text-secondary
+        }
+      }
+
+      placeNotes {
+        fill: c.colors.surface-active,
+
+        glyph {
+          fill: c.colors.text
+        }
+      }
+    }
+  }
+
+  page {
+    padding-left: 24px,
+    padding-right: 24px,
+    overrides: [
+      insert(header),
+      insert(columns, after = header),
+      insert(table, after = columns)
+    ],
+
+    header = frame {
+      width: 100%,
+      height: l.layout.iconButton,
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      padding-left: 8px,
+      children: [
+        headerTitle,
+        headerCount,
+        sortChip,
+        headerSpacer,
+        viewList,
+        viewGrid,
+        newNote
+      ],
+
+      headerTitle = text {
+        contents: "Notes",
+        font-size: t.size.headline,
+        font-style: t.weight.headline,
+        fill: c.colors.text
+      }
+
+      headerCount = text {
+        contents: "18 notes",
+        font-size: t.size.secondary,
+        fill: c.colors.text-muted
+      }
+
+      sortChip = frame : pills.chip {
+        pillLabel {
+          contents: "Last updated"
+        }
+      }
+
+      headerSpacer = frame {
+        width: 100%,
+        height: 1px
+      }
+
+      viewList = frame : buttons.contentButton {
+        fill: c.colors.surface-active,
+
+        glyph {
+          contents: listIcon,
+          fill: c.colors.text
+        }
+      }
+
+      viewGrid = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: gridIcon
+        }
+      }
+
+      newNote = frame : buttons.contentButton {
+        fill: .nil,
+
+        glyph {
+          contents: plusIcon
+        }
+      }
+    }
+
+    columns = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 8px}},
+      padding-left: l.layout.rowInset,
+      padding-right: l.layout.rowInset,
+      children: [colSubject, colType, colUpdated],
+
+      colSubject = text {
+        width: 100%,
+        contents: "Subject",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      colType = text {
+        width: 88px,
+        contents: "Type",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted
+      }
+
+      colUpdated = text {
+        width: 56px,
+        contents: "Updated",
+        font-size: t.size.meta,
+        fill: c.colors.text-muted,
+        align: .right
+      }
+    }
+
+    table = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [
+        n0,
+        n1,
+        n2,
+        n3,
+        n4,
+        n5,
+        n6,
+        n7,
+        n8,
+        n9,
+        n10,
+        n11,
+        n12,
+        n13,
+        n14,
+        n15,
+        n16,
+        n17
+      ],
+
+      n0 = frame : tables.tableRowSelected {
+        width: 100%,
+
+        subject {
+          contents: "Project Atlas"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Project"
+            }
+          }
+        }
+      }
+
+      n1 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Moved Orbit to January"
+        }
+      }
+
+      n2 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Planned the Atlas launch"
+        }
+      }
+
+      n3 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Atlas ships first"
+        }
+      }
+
+      n4 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Loops"
+        }
+      }
+
+      n5 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Now"
+        }
+      }
+
+      n6 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Agents"
+        }
+      }
+
+      n7 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Compass"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Project"
+            }
+          }
+        }
+      }
+
+      n8 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Lighthouse"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Project"
+            }
+          }
+        }
+      }
+
+      n9 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Orbit"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Project"
+            }
+          }
+        }
+      }
+
+      n10 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Garden"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Project"
+            }
+          }
+        }
+      }
+
+      n11 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Journal"
+        }
+      }
+
+      n12 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Recipes"
+        }
+      }
+
+      n13 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Ideas for the weekend"
+        }
+      }
+
+      n14 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Writing well"
+        }
+      }
+
+      n15 = frame : tables.tableRow {
+        width: 100%,
+
+        subject {
+          contents: "Designing Data-Intensive…"
+        }
+      }
+
+      n16 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Grace Hopper"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Person"
+            }
+          }
+        }
+      }
+
+      n17 = frame : tables.tableRowTyped {
+        width: 100%,
+
+        subject {
+          contents: "Ada Lovelace"
+        }
+
+        typeCell {
+          typeChip {
+            typeLabel {
+              contents: "Person"
+            }
+          }
+        }
+      }
+    }
+  }
+
+  rail {
+    padding: 16px,
+    overrides: [
+      insert(previewHead),
+      insert(previewLead, after = previewHead),
+      insert(previewTags, after = previewLead),
+      insert(nextLabel, after = previewTags),
+      insert(previewTasks, after = nextLabel),
+      insert(openButton, after = previewTasks)
+    ],
+
+    previewHead = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [previewTitle, previewMeta],
+
+      previewTitle = text {
+        contents: "Project Atlas",
+        font-size: 20,
+        font-style: t.weight.title,
+        fill: c.colors.text
+      }
+
+      previewMeta = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [previewType, previewWhen],
+
+        previewType = frame : pills.typeChip {
+          pillLabel {
+            contents: "Project"
+          }
+        }
+
+        previewWhen = text {
+          contents: "Edited at 8:06am",
+          font-size: t.size.meta,
+          fill: c.colors.text-muted
+        }
+      }
+    }
+
+    previewLead = text {
+      width: 100%,
+      contents: "A new onboarding for small teams. Ship to ten teams first, then widen.",
+      font-size: t.size.row,
+      fill: c.colors.text-secondary
+    }
+
+    previewTags = frame {
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      children: [pt1, pt2],
+
+      pt1 = frame {
+        layout: {stack: {}},
+        padding: [1px, 6px],
+        corner-radius: r.radius.sm,
+        fill: c.colors.accent-soft,
+        children: pt1Label,
+
+        pt1Label = text {
+          contents: "#project",
+          font-size: t.size.meta,
+          fill: c.colors.accent-soft-text
+        }
+      }
+
+      pt2 = frame {
+        layout: {stack: {}},
+        padding: [1px, 6px],
+        corner-radius: r.radius.sm,
+        fill: c.colors.accent-soft,
+        children: pt2Label,
+
+        pt2Label = text {
+          contents: "#atlas",
+          font-size: t.size.meta,
+          fill: c.colors.accent-soft-text
+        }
+      }
+    }
+
+    nextLabel = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, item-gap: 4px}},
+      padding-left: 4px,
+      children: [nextLabelText],
+
+      nextLabelText = text {
+        contents: "Next",
+        font-size: t.size.secondary,
+        fill: c.colors.text-secondary
+      }
+    }
+
+    previewTasks = frame {
+      width: 100%,
+      layout: {stack: {direction: .column}},
+      children: [pv1, pv2],
+
+      pv1 = frame : tasks.taskRow {
+        width: 100%,
+        padding-left: 4px,
+
+        taskText {
+          contents: "Write the pricing page"
+        }
+
+        due {
+          display: .none
+        }
+      }
+
+      pv2 = frame : tasks.taskRow {
+        width: 100%,
+        padding-left: 4px,
+
+        taskText {
+          contents: "Interview five customers"
+        }
+
+        due {
+          display: .none
+        }
+      }
+    }
+
+    openButton = frame : pills.pill {
+      pillIcon {
+        contents: openIcon
+      }
+
+      pillLabel {
+        contents: "Open note"
+      }
+    }
+  }
+}
+
+@with-context(platform=mac, appearance=dark)
+targetDark = frame : target {
+  left: 1040px,
+  top: 700px,
+  doc: "Target: dark."
+}

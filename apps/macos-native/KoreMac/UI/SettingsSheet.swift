@@ -67,7 +67,6 @@ struct SettingsSheet: View {
     /// The card grows out of the Settings button and goes back into it: a
     /// panel has a place it lives while it is closed.
     @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The lit row's tone glides to the page chosen.
     @Namespace private var selection
 
@@ -86,7 +85,7 @@ struct SettingsSheet: View {
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card
                     .frame(width: size.width, height: size.height)
-                    .scaleEffect(shown || reduceMotion ? 1 : 0.86, anchor: origin(of: size, in: proxy))
+                    .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.86, anchor: origin(of: size, in: proxy))
                     .opacity(shown ? 1 : 0)
             }
         }

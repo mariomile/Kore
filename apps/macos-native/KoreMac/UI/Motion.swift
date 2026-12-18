@@ -24,7 +24,12 @@ extension MacTokens {
     /// Colour and opacity alone: hover tones, labels coming and going.
     static var fade: Animation { .koreFade }
 
-    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The Mac's Reduce Motion setting. `-KoreFullMotion YES` plays the full
+    /// motion regardless: CI runners have the setting on, and the motion
+    /// video and the frame bench have to see what a Mac shows.
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !UserDefaults.standard.bool(forKey: "KoreFullMotion")
+    }
 }
 
 /// A press: the control sinks a little while held and settles back on release.

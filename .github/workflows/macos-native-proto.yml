@@ -23,6 +23,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Every Tauri string the Mac never shows is a likely missing piece;
+      # the baseline only shrinks (apps/macos-native/ci/parity-scan.py).
+      - name: Tauri parity gate
+        run: python3 apps/macos-native/ci/parity-scan.py
       - name: Pick the newest Xcode
         run: |
           latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)

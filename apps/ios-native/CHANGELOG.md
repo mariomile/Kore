@@ -7,6 +7,16 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.28 (2026-12-18)
+
+### New
+- Share with private link, in a note's ••• menu: with GitHub connected, the note becomes a secret gist and its link is copied. Once shared, Published URL opens it, copies it, updates it with the latest note or unpublishes it. Locked notes are never shared.
+- Export as HTML, in the same menu: the note as one page with its pictures and tables, to save to Files, print or send.
+- Show who wrote each line, in the same menu with Kore Cloud: the lines an agent wrote are tinted, each agent in its own color. Lines you wrote or changed stay plain.
+
+### Fixed
+- Icons beside text that wraps sit on its first line: error messages, conflict notices, tasks, cards and canvases.
+
 ## 0.3.27 (2026-12-17)
 
 ### New

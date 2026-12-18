@@ -41,9 +41,11 @@ enum CaretRules {
             // Before hidden syntax (a list marker at the line's start): the
             // system places a caret by a glyph that is not there. It stands
             // where the first letter after the syntax is drawn, as on the
-            // other side of it.
+            // other side of it, centred on the letter's edge as the system
+            // centres every caret.
             let glyph = layout.glyphIndexForCharacter(at: shown)
-            rect.origin.x = origin.x + layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minX
+            let edge = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minX
+            rect.origin.x = origin.x + edge - rect.width / 2
         }
         return rect
     }

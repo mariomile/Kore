@@ -110,29 +110,32 @@ extension MacSession {
                 if let window { await checkPaneCorners(note: note, window: window, dir: dir, mode: mode) }
             }
             if let note, let store, let subject = AskSubject.note(note, store: store) {
-                // "Ask about this note" in the rail, one question answered.
-                go(.note(note))
-                subject.start(chat)
-                askingOn = subject.key
+                // "Ask about this note" from the page's ••• menu: Chat in a split on the right.
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                subject.ask(in: self, beside: nil)
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
-                askingOn = nil
                 chat.newChat()
+                closeActiveTab()
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                // The local graph beside the note, as the ••• menu opens it.
+                openToTheRight(.localGraph(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
+                closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
-                // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
+                // Version history (Kore Cloud and git) over the note; then Recently deleted.
                 go(.note(note))
                 try? await Task.sleep(for: .milliseconds(1200))
-                let current = (try? store.vault.read(note)) ?? ""
-                let entries = NoteVersions.timeline(history: VersionsDemo.history(path: note, current: current), current: current,
-                                                    devices: VersionsDemo.devices, me: VersionsDemo.me)
-                if entries.count > 2 {
-                    versionPreview = VersionPreview(path: note, entry: entries[2], previous: entries[3].source)
-                    try? await Task.sleep(for: .milliseconds(1500))
-                    if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
-                    versionPreview = nil
-                }
+                // Version history over the note, an older version picked.
+                showHistory(of: note, at: nil)
+                try? await Task.sleep(for: .milliseconds(1800))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
+                historyPath = nil
                 go(.trash)
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
@@ -561,16 +564,15 @@ extension MacSession {
     }
 
     /// The pane corner's buttons, by the names `PaneCorner` gives them.
-    static let cornerLabels: Set<String> = ["Move this pane", "Split", "Close pane", "Toggle context panel"]
+    static let cornerLabels: Set<String> = ["Move this pane", "Split", "More", "Close pane"]
 
     /// Each page kind in the right pane of a split, with the tabs in the
-    /// sidebar and the rail closed (its opener in the corner row too): any
+    /// sidebar (the page's ••• in the corner row too): any
     /// page control under a corner button, and how far the two panes' corner
     /// rows sit from each other and from each page's own top row.
     func checkPaneCorners(note: String, window: NSWindow, dir: URL, mode: String) async {
         let tabs = sidebarTabs
         sidebarTabs = true
-        if railShown { toggleRail() }
         defer { sidebarTabs = tabs }
         for route in [MacRoute.allNotes, .chat, .tasks, .graph, .memory, .today, .note(note)] {
             newTab(.note(note))

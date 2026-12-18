@@ -3,7 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A note: its folder path, its title when the text does not open with one,
-/// and the live editor. The inspector beside it shows the note's details.
+/// and the live editor: its properties under the title, its headings as
+/// dashes in the margin, its actions and versions in the pane's ••• menu.
 struct NotePage: View {
     let path: String
     @Environment(MacSession.self) private var session
@@ -31,7 +32,7 @@ struct NotePage: View {
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle && session.livePath == path
-                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false)
+                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
                           .environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
@@ -64,13 +65,23 @@ struct NotePage: View {
                 activity.userInfo = ["path": path]
                 activity.isEligibleForHandoff = true
             }
-            // An earlier Kore Cloud version picked in the rail covers the editor,
-            // which stays mounted under it: nothing typed is lost.
-            .overlay {
-                if let preview = session.versionPreview, preview.path == path {
-                    NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }
+            // The headings as dashes in the right margin, under the pane's corner row.
+            .overlay(alignment: .topTrailing) {
+                if session.livePath == path {
+                    NoteOutline(path: path, text: session.liveText, title: summary.title)
+                        .padding(.top, MacTokens.space12 + MacTokens.space8)
+                        .padding(.trailing, MacTokens.space2)
                 }
             }
+            // ••• > Version history covers the editor, which stays mounted
+            // under it: nothing typed is lost.
+            .overlay {
+                if session.historyPath == path {
+                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
+                        .transition(.opacity)
+                }
+            }
+            .animation(MacTokens.smooth, value: session.historyPath == path)
             .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
@@ -349,7 +360,7 @@ struct IncomingBacklinks: View {
                             .font(MacTokens.font(MacTokens.textSm))
                             .foregroundStyle(MacTokens.accent)
                         if open {
-                            Text(ContextRail.readable(link.context))
+                            Text(Self.readable(link.context))
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.text)
                                 .lineLimit(3)
@@ -362,5 +373,25 @@ struct IncomingBacklinks: View {
             .padding(.top, MacTokens.space8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+extension IncomingBacklinks {
+    /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
+    /// its words in the link colour, never with its brackets.
+    static func readable(_ context: String) -> AttributedString {
+        var out = AttributedString()
+        var rest = Substring(context)
+        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
+            out += AttributedString(String(rest[..<open.lowerBound]))
+            let inner = rest[open.upperBound..<close.lowerBound]
+            let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
+            var link = AttributedString(shown)
+            link.foregroundColor = MacTokens.accent
+            out += link
+            rest = rest[close.upperBound...]
+        }
+        out += AttributedString(String(rest))
+        return out
     }
 }

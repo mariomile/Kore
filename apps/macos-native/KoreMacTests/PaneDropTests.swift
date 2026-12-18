@@ -50,19 +50,4 @@ import XCTest
         XCTAssertEqual(tab.back, [.tasks])
         XCTAssertEqual(tab.tree.leaves.last, page.id)
     }
-
-    /// The top-right pane (where the closed rail's opener joins the corner
-    /// row): the right one of two side by side, the top one of two stacked.
-    func testTheCornerPaneIsTheTopRightOne() {
-        var row = MacTab(route: .today)
-        let left = row.focus
-        let right = row.split(left, side: .right, route: .tasks)
-        XCTAssertEqual(row.cornerPane, right)
-        var column = MacTab(route: .today)
-        let top = column.focus
-        column.split(top, side: .bottom, route: .tasks)
-        XCTAssertEqual(column.cornerPane, top)
-        column.split(top, side: .right, route: .chat)
-        XCTAssertNotEqual(column.cornerPane, top)
-    }
 }

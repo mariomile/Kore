@@ -104,7 +104,7 @@ struct MemoryPage: View {
                 } else {
                     let entry = overview.episodes.first { $0.path == selected } ?? overview.episodes[0]
                     GeometryReader { geo in
-                        // Narrow (the rail open on a small window): the list, and
+                        // Narrow (a split pane or a small window): the list, and
                         // a picked episode in its place with a way back.
                         let narrow = geo.size.width < 700
                         HStack(alignment: .top, spacing: MacTokens.space6) {

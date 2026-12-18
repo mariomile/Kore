@@ -198,7 +198,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         style(storage, in: title)
     }
 
-    /// The column changed width (the window, the rail, Full width): the
+    /// The column changed width (the window, a split, Full width): the
     /// lines sized to it, tables and images, style again; the rest reflows.
     func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
         guard abs(width - columnWidth) >= 0.5, width > 0 else { return }

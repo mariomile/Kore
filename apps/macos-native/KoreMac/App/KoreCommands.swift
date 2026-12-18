@@ -57,7 +57,8 @@ struct KoreCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
-            Button("Toggle Context Panel") { session.toggleRail() }.keyboardShortcut("\\", modifiers: [.command, .shift])
+            Button(session.historyPath == nil ? "Version History" : "Close Version History") { session.toggleHistory() }
+                .keyboardShortcut("h", modifiers: [.command, .option])
             Divider()
             // Tauri's split bindings (pane-corner-controls.tsx).
             Button("Split Right") { session.split(.right) }.keyboardShortcut("\\", modifiers: [.command, .option])

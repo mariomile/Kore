@@ -106,19 +106,15 @@ Notes in this chat | chat/chat-context-overview.tsx
 Notes this chat reads show up here. | chat/chat-context-overview.tsx
 Notes used for this reply | chat/chat-context-sources.tsx
 Chat copied | chat/chat-conversation-menu.tsx
-Copy chat | chat/chat-conversation-menu.tsx
 Could not copy the chat | chat/chat-conversation-menu.tsx
 Could not save the chat as a note | chat/chat-conversation-menu.tsx
 No past chats | chat/chat-conversation-menu.tsx
 Recent chats | chat/chat-conversation-menu.tsx
-Save as note | chat/chat-conversation-menu.tsx
-Copy reply | chat/chat-copy-button.tsx
 Chat message | chat/chat-input.tsx
 This agent’s soul and memories ride into every message. Click to manage agents. | chat/chat-input.tsx
 Toggle external tools | chat/chat-input.tsx
 Always-on instructions | chat/chat-instructions-menu.tsx
 Chat instructions | chat/chat-instructions-menu.tsx
-Save reply as note | chat/chat-save-note-button.tsx
 Chat with your notes | chat/chat-screen.tsx
 Chat name | chat/chat-title.tsx
 Browsed | chat/chat-tool-chip.tsx

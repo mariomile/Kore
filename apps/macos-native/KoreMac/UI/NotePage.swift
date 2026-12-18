@@ -332,6 +332,42 @@ private extension UnitPoint {
 struct IncomingBacklinks: View {
     let links: [Backlink]
     @Environment(MacSession.self) private var session
+    /// backlink-sort.ts: "title" | "date" | "mentions", and its direction.
+    @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
+    @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
+
+    private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
+
+    private var sorted: [Backlink] {
+        let up: [Backlink]
+        switch sortField {
+        case "title": up = links.sorted { $0.note.displayTitle.localizedStandardCompare($1.note.displayTitle) == .orderedAscending }
+        case "mentions": up = links.sorted { ($0.mentions, $1.note.displayTitle) < ($1.mentions, $0.note.displayTitle) }
+        default: up = links.sorted { $0.date < $1.date }
+        }
+        return ascending ? up : up.reversed()
+    }
+
+    /// The "⋯" beside the heading (backlinks-menu.tsx): Expand all / Collapse
+    /// all, then the sorts; choosing the active sort again flips it.
+    private var menu: some View {
+        Menu {
+            Button("Expand all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = true } }
+            Button("Collapse all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = false } }
+            Divider()
+            ForEach(Self.sorts, id: \.0) { field, label in
+                Button {
+                    if sortField == field { ascending.toggle() } else { sortField = field; ascending = field == "title" }
+                } label: {
+                    Text(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label)
+                }
+            }
+        } label: {
+            KoreIcon(name: "MoreHorizontal", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .iconHelp("Backlinks options")
+    }
     /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
     /// titles only. Once opened it stays open across notes until Kore quits.
     private var open: Bool { session.backlinksOpen }
@@ -341,6 +377,7 @@ struct IncomingBacklinks: View {
             Color.clear.frame(height: 1)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
+                HStack(spacing: MacTokens.space1) {
                 Button { withAnimation(MacTokens.snappy) { session.backlinksOpen.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
@@ -352,8 +389,10 @@ struct IncomingBacklinks: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.korePlain)
+                menu
+                }
                 // Folded: the source titles alone; open: each with its line.
-                ForEach(links) { link in
+                ForEach(sorted) { link in
                     VStack(alignment: .leading, spacing: MacTokens.space1) {
                         Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
                             .buttonStyle(.korePlain)

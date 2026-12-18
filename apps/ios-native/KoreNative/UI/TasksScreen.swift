@@ -166,7 +166,7 @@ struct TasksScreen: View, Equatable {
                         // filters' Completed switch, as on Kore's iPhone.
                         ForEach(TaskView.allCases.filter { $0 != .done }) { item in
                             TaskViewChip(title: item.title, count: counts[item] ?? 0, active: view == item) {
-                                withAnimation(.snappy) { view = item }
+                                withAnimation(.koreSnappy) { view = item }
                             }
                         }
                     }
@@ -311,7 +311,7 @@ struct TasksScreen: View, Equatable {
             let shown = rows
             above[task.id] = shown.firstIndex(where: { $0.id == task.id }).flatMap { $0 > 0 ? shown[$0 - 1].id : nil }
         }
-        withAnimation(.snappy) { ticked[task.id] = undo ? nil : task }
+        withAnimation(.koreSnappy) { ticked[task.id] = undo ? nil : task }
         if !undo { done += 1 }
         Task {
             guard await store.toggle(task) else {
@@ -322,15 +322,15 @@ struct TasksScreen: View, Equatable {
             }
             guard !undo else { above[task.id] = nil; return }
             // The row stays, struck through, until Archive; Undo waits a while.
-            withAnimation(.snappy) { undoable = task }
+            withAnimation(.koreSnappy) { undoable = task }
             try? await Task.sleep(for: .seconds(4))
-            if undoable?.id == task.id { withAnimation(.snappy) { undoable = nil } }
+            if undoable?.id == task.id { withAnimation(.koreSnappy) { undoable = nil } }
         }
     }
 
     /// Hides this session's completed tasks, as Kore's Archive does.
     private func archive() {
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35)) {
+        withAnimation(.koreSmooth.reduced(reduceMotion)) {
             for task in ticked.values where listed(task) { hidden.insert(Self.key(task)) }
             ticked = [:]
             above = [:]
@@ -392,12 +392,12 @@ struct TasksScreen: View, Equatable {
 
     /// Puts a task that already left back: unticks it in its file.
     private func undo(_ task: TaskItem) {
-        withAnimation(.snappy) { undoable = nil }
+        withAnimation(.koreSnappy) { undoable = nil }
         // Still struck on screen: ticking again opens it.
         if ticked[task.id] != nil { tick(task); return }
         Task {
             guard await store.toggle(task) else { refused(task.checked ? "Completing task" : "Reopening task"); return }
-            withAnimation(.snappy) { _ = hidden.remove(Self.key(task)) }
+            withAnimation(.koreSnappy) { _ = hidden.remove(Self.key(task)) }
         }
     }
 
@@ -652,10 +652,10 @@ struct TaskEditSheet: View {
                     chip("Tomorrow", icon: "Sun", day: Calendar.current.date(byAdding: .day, value: 1, to: today))
                     chip("Next week", icon: "CalendarDays", day: Calendar.current.date(byAdding: .day, value: 7, to: today))
                     FilterChip(title: due.map { TaskRow.dueLabel($0) } ?? "Pick a day", icon: "Calendar", active: picking, menu: true) {
-                        withAnimation(.snappy) { picking.toggle() }
+                        withAnimation(.koreSnappy) { picking.toggle() }
                     }
                     FilterChip(title: time ?? "Time", icon: "History", active: pickingTime || time != nil, menu: false) {
-                        withAnimation(.snappy) {
+                        withAnimation(.koreSnappy) {
                             if time == nil { time = "09:00"; due = due ?? Calendar.current.startOfDay(for: .now) }
                             pickingTime.toggle()
                             picking = false
@@ -663,21 +663,21 @@ struct TaskEditSheet: View {
                     }
                     if due != nil {
                         FilterChip(title: "No date", icon: "Close", active: false, menu: false) {
-                            withAnimation(.snappy) { due = nil; time = nil; picking = false; pickingTime = false }
+                            withAnimation(.koreSnappy) { due = nil; time = nil; picking = false; pickingTime = false }
                         }
                     }
                     if time != nil {
                         FilterChip(title: "No time", icon: "Close", active: false, menu: false) {
-                            withAnimation(.snappy) { time = nil; pickingTime = false }
+                            withAnimation(.koreSnappy) { time = nil; pickingTime = false }
                         }
                     }
                     // Kore's priority: `!` medium, `!!` high; tap again to clear.
                     FilterChip(title: "!", icon: "Flag", active: priority == 1, menu: false) {
-                        withAnimation(.snappy) { priority = priority == 1 ? 0 : 1 }
+                        withAnimation(.koreSnappy) { priority = priority == 1 ? 0 : 1 }
                     }
                     .accessibilityLabel("Medium priority")
                     FilterChip(title: "!!", icon: "Flag", active: priority == 2, menu: false) {
-                        withAnimation(.snappy) { priority = priority == 2 ? 0 : 2 }
+                        withAnimation(.koreSnappy) { priority = priority == 2 ? 0 : 2 }
                     }
                     .accessibilityLabel("High priority")
                     Menu {
@@ -732,7 +732,7 @@ struct TaskEditSheet: View {
     private static let repeats = [TaskRepeat(every: 1, unit: .day), TaskRepeat(every: 1, unit: .week), TaskRepeat(every: 1, unit: .month), TaskRepeat(every: 1, unit: .year)]
 
     private func setRepeat(_ rule: TaskRepeat?) {
-        withAnimation(.snappy) { repeatRule = rule }
+        withAnimation(.koreSnappy) { repeatRule = rule }
     }
 
     /// The time as a wheel's date: today at `HH:MM`.
@@ -759,7 +759,7 @@ struct TaskEditSheet: View {
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
         FilterChip(title: title, icon: icon, active: day != nil && due == day, menu: false) {
-            withAnimation(.snappy) { due = day; picking = false }
+            withAnimation(.koreSnappy) { due = day; picking = false }
         }
     }
 
@@ -818,7 +818,7 @@ struct TaskFiltersSheet: View {
     private func row(_ title: String, _ key: WritableKeyPath<TaskFilters, Bool>) -> some View {
         let on = filters[keyPath: key]
         return Button {
-            withAnimation(.snappy) { filters[keyPath: key].toggle() }
+            withAnimation(.koreSnappy) { filters[keyPath: key].toggle() }
         } label: {
             KoreRow(title: title, accessory: on ? .check : .none)
                 .padding(.horizontal, Tokens.rowPadding)

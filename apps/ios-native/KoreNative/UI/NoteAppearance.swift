@@ -29,7 +29,7 @@ struct NoteCoverView: View {
                 }
             }
             .clipped()
-            .animation(.smooth, value: image == nil)
+            .animation(.koreSmooth, value: image == nil)
             .accessibilityHidden(true)
             .task(id: source) { image = await Self.load(source, vault: vault) }
     }

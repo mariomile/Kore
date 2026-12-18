@@ -51,7 +51,7 @@ struct SyncStatusPill: View {
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: line?.kind)
+        .animation(.koreSnappy, value: line?.kind)
         .onChange(of: currentLine?.kind, initial: true) {
             if currentLine?.kind != .syncing { held = currentLine }
         }

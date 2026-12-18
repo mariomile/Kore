@@ -5,6 +5,6 @@ struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .animation(.koreSnappy, value: configuration.isPressed)
     }
 }

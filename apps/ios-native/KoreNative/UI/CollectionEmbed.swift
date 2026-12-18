@@ -244,7 +244,7 @@ struct CollectionEmbedView: View {
     private func showAll(_ count: Int) -> some View {
         Button {
             Haptics.selection()
-            withAnimation(.easeOut(duration: 0.15)) { all = true }
+            withAnimation(.koreFade) { all = true }
         } label: {
             Text("Show all \(count)")
                 .font(.kore(.control, .medium))

@@ -65,15 +65,15 @@ struct TodayScreen: View {
         .background(PinchIn(enabled: !zoomed) {
             Haptics.impact(.light)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = true }
+            withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = true }
         })
         .overlay {
             if zoomed {
                 MonthZoom(origin: heading ?? day, open: { target in
                     go(to: target)
-                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
+                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
                 }, close: {
-                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
+                    withAnimation(.koreSmooth.reduced(reduceMotion)) { zoomed = false }
                 })
                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
             }
@@ -122,16 +122,16 @@ struct TodayScreen: View {
             if let moved = DayDrop.shared.moved {
                 GlassToast(text: moved.text, icon: "Calendar", action: ("Undo", {
                     moved.undo()
-                    withAnimation(.smooth) { DayDrop.shared.moved = nil }
+                    withAnimation(.koreSmooth) { DayDrop.shared.moved = nil }
                 }))
                 .id(moved.id)
                 .task(id: moved.id) {
                     try? await Task.sleep(for: .seconds(5))
-                    withAnimation(.smooth) { if DayDrop.shared.moved == moved { DayDrop.shared.moved = nil } }
+                    withAnimation(.koreSmooth) { if DayDrop.shared.moved == moved { DayDrop.shared.moved = nil } }
                 }
             }
         }
-        .animation(.smooth(duration: 0.3), value: DayDrop.shared.moved)
+        .animation(.koreSmooth, value: DayDrop.shared.moved)
         .onAppear { Perf.shared.end("today_open") }
     }
 
@@ -243,7 +243,7 @@ struct TodayScreen: View {
             .opacity(DayDrop.shared.active ? 0 : 1)
             .allowsHitTesting(!DayDrop.shared.active)
         }
-        .animation(.easeInOut(duration: 0.15), value: DayDrop.shared.active)
+        .animation(.koreFade, value: DayDrop.shared.active)
     }
 
     /// While a block is carried: "Drop on a day", "Move to Fri, Dec 11", or
@@ -344,7 +344,7 @@ private struct DayPage: View {
             }
             backlinks = nil
             let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
-            withAnimation(.snappy) { backlinks = found }
+            withAnimation(.koreSnappy) { backlinks = found }
         }
     }
 }
@@ -424,7 +424,7 @@ struct MonthPicker: View {
     private func step(_ icon: String, label: String, by delta: Int) -> some View {
         Button {
             Haptics.selection()
-            withAnimation(.snappy) { year += delta }
+            withAnimation(.koreSnappy) { year += delta }
         } label: {
             KoreIcon(name: icon, size: 18)
                 .foregroundStyle(Color(token: Tokens.text))
@@ -511,15 +511,15 @@ struct WeekStrip: View {
             }
         }
         .onChange(of: start, initial: true) { DayDrop.shared.days = days }
-        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .smooth(duration: 0.18), value: drop.hover)
-        .animation(.easeInOut(duration: 0.2), value: drop.active)
+        .animation(.koreSmooth.reduced(reduceMotion), value: drop.hover)
+        .animation(.koreFade, value: drop.active)
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.78), value: selected)
+        .animation(.koreSnappy.reduced(reduceMotion), value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                withAnimation(.snappy) { browsed += value.translation.width < 0 ? 1 : -1 }
+                withAnimation(.koreSnappy) { browsed += value.translation.width < 0 ? 1 : -1 }
             }
         )
     }

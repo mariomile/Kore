@@ -57,7 +57,7 @@ private struct PullToSearch: ViewModifier {
                 .padding(.top, Tokens.space2)
                 .offset(y: (progress - 1) * 60)
                 .opacity(min(1, progress * 4))
-                .animation(.easeOut(duration: 0.15), value: armed)
+                .animation(.koreFade, value: armed)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }

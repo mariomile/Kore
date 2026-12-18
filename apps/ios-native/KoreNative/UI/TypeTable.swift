@@ -53,7 +53,7 @@ struct TypeCollection: View {
                 TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, open: open)
             }
         }
-        .animation(.snappy, value: view)
+        .animation(.koreSnappy, value: view)
         .sheet(item: $sheet) { which in
             switch which {
             case .views: TypeViewsSheet(state: state, available: available, failed: writeFailed)
@@ -458,7 +458,7 @@ struct TypeTable: View {
                        startPoint: .leading, endPoint: .trailing)
             .frame(width: 10)
             .opacity(scrollX > 0.5 ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: scrollX > 0.5)
+            .animation(.koreFade, value: scrollX > 0.5)
             .allowsHitTesting(false)
     }
 

@@ -21,6 +21,14 @@ final class PaneArea: PageCard {
     var onResize: ((UUID, [CGFloat]) -> Void)?
     var onEqualize: (() -> Void)?
     var onFocus: ((MacPane.ID) -> Void)?
+    var onMove: ((MacPane.ID, MacPane.ID, PaneTree.Side) -> Void)?
+    /// Where a pane carried by its grip would land.
+    private var landing: (pane: MacPane.ID, target: MacPane.ID, side: PaneTree.Side)?
+    private lazy var preview: PanePreview = {
+        let view = PanePreview()
+        view.isHidden = true
+        return view
+    }()
     private var tree: PaneTree?
     private var boxes: [MacPane.ID: PaneBox] = [:]
     private var focus: MacPane.ID?
@@ -82,6 +90,53 @@ final class PaneArea: PageCard {
         onFocus?(id)
     }
 
+    // MARK: Moving a pane
+
+    /// The grip carried `pane` to a point in the window: the half of the
+    /// pane under it nearest the pointer lights up as where it would land.
+    func carry(_ pane: MacPane.ID, to point: NSPoint) {
+        let local = convert(point, from: nil)
+        guard tree != nil, let hit = boxes.first(where: { $0.key != pane && $0.value.frame.contains(local) }) else {
+            land(nil); return
+        }
+        let target = hit.key, frame = hit.value.frame
+        let edges: [(PaneTree.Side, CGFloat)] = [
+            (.left, (local.x - frame.minX) / frame.width), (.right, (frame.maxX - local.x) / frame.width),
+            (.top, (local.y - frame.minY) / frame.height), (.bottom, (frame.maxY - local.y) / frame.height),
+        ]
+        let side = edges.min { $0.1 < $1.1 }!.0
+        land((pane, target, side))
+        boxes[pane]?.alphaValue = 0.5
+    }
+
+    /// The grip let go: the pane lands where the preview showed, or stays.
+    func drop(_ pane: MacPane.ID) {
+        if let landing, landing.pane == pane { onMove?(pane, landing.target, landing.side) }
+        land(nil)
+        boxes[pane]?.alphaValue = pane == focus ? 1 : 0.95
+    }
+
+    private func land(_ next: (pane: MacPane.ID, target: MacPane.ID, side: PaneTree.Side)?) {
+        landing = next
+        guard let next, let frame = boxes[next.target]?.frame else { preview.isHidden = true; return }
+        var half = frame
+        switch next.side {
+        case .left: half.size.width /= 2
+        case .right: half.size.width /= 2; half.origin.x += half.width
+        case .top: half.size.height /= 2
+        case .bottom: half.size.height /= 2; half.origin.y += half.height
+        }
+        if preview.superview !== self { addSubview(preview) }
+        if subviews.last !== preview { addSubview(preview, positioned: .above, relativeTo: nil) }
+        let appearing = preview.isHidden
+        preview.isHidden = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = appearing || MacTokens.reduceMotion ? 0 : 0.12
+            context.allowsImplicitAnimation = true
+            preview.frame = half
+        }
+    }
+
     // MARK: Resizing
 
     private func gap(at point: NSPoint) -> PaneTree.Gap? {
@@ -128,6 +183,103 @@ final class PaneArea: PageCard {
         guard let gap = drag?.gap else { return super.mouseUp(with: event) }
         drag = nil
         if let sizes = tree?.sizes(of: gap.split), sizes != gap.sizes { onResize?(gap.split, sizes) }
+    }
+}
+
+/// Where a carried pane would land: the target's half in the accent's soft tint.
+private final class PanePreview: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.backgroundColor = MacTokens.ns(.accentSoft).cgColor
+        layer.borderColor = MacTokens.ns(.accent).withAlphaComponent(0.55).cgColor
+        layer.borderWidth = 2
+        layer.cornerRadius = MacTokens.radiusXl
+        layer.cornerCurve = .continuous
+    }
+}
+
+/// The six-dot grip in a split pane's corner: drag it onto another pane to
+/// move this one there (Mario 2026-12-18, "Maniglia nell'angolo").
+private struct PaneGrip: NSViewRepresentable {
+    let pane: MacPane.ID
+
+    func makeNSView(context: Context) -> GripView { GripView(pane: pane) }
+    func updateNSView(_ view: GripView, context: Context) {}
+
+    final class GripView: NSView {
+        let pane: MacPane.ID
+        private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+        private var carrying = false { didSet { if carrying != oldValue { needsDisplay = true } } }
+        private var pressed: NSPoint?
+
+        init(pane: MacPane.ID) {
+            self.pane = pane
+            super.init(frame: NSRect(x: 0, y: 0, width: 28, height: 28))
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .cursorUpdate], owner: self))
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel("Move this pane")
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override var intrinsicContentSize: NSSize { NSSize(width: 28, height: 28) }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseEntered(with event: NSEvent) { hovering = true }
+        override func mouseExited(with event: NSEvent) { hovering = false }
+        override func cursorUpdate(with event: NSEvent) { (carrying ? NSCursor.closedHand : NSCursor.openHand).set() }
+
+        private var area: PaneArea? {
+            sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? PaneArea }.first
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            if hovering || carrying {
+                MacTokens.ns(.surfaceHover).setFill()
+                NSBezierPath(ovalIn: bounds).fill()
+            }
+            MacTokens.ns(hovering || carrying ? .text : .textMuted).setFill()
+            let dot: CGFloat = 2.5, gap: CGFloat = 5
+            for column in 0..<2 {
+                for row in 0..<3 {
+                    let x = bounds.midX + (CGFloat(column) - 0.5) * gap - dot / 2
+                    let y = bounds.midY + CGFloat(row - 1) * gap - dot / 2
+                    NSBezierPath(ovalIn: NSRect(x: x, y: y, width: dot, height: dot)).fill()
+                }
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) { pressed = event.locationInWindow }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let pressed else { return }
+            let point = event.locationInWindow
+            // Past 5 pt a press is a carry (as the block grip).
+            if !carrying, hypot(point.x - pressed.x, point.y - pressed.y) < 5 { return }
+            if !carrying { carrying = true; NSCursor.closedHand.set() }
+            area?.carry(pane, to: point)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            pressed = nil
+            guard carrying else { return }
+            carrying = false
+            area?.drop(pane)
+            NSCursor.openHand.set()
+        }
     }
 }
 
@@ -181,7 +333,7 @@ struct PaneRoot: View {
         // The opener itself is drawn by the window (MainWindow's RailToggle),
         // in this corner, so it glides with the card.
         let opener = session.tabsInSidebar && !session.railShown && visibility.corner
-        let count = CGFloat(1 + (visibility.split ? 1 : 0) + (opener ? 1 : 0))
+        let count = CGFloat(1 + (visibility.split ? 2 : 0) + (opener ? 1 : 0))
         PageView(route: page.route)
             .environment(\.paneID, page.pane)
             .environment(\.paneCornerClear, count * Self.button + (count - 1) * Self.spacing + MacTokens.space2)
@@ -202,6 +354,11 @@ private struct PaneCorner: View {
 
     var body: some View {
         HStack(spacing: 2) {
+            if split {
+                PaneGrip(pane: pane)
+                    .frame(width: 28, height: 28)
+                    .help("Drag to move this pane")
+            }
             Menu {
                 Button("Split Right") { session.split(.right, from: pane) }
                 Button("Split Down") { session.split(.bottom, from: pane) }

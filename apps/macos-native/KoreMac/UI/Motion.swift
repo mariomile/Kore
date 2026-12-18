@@ -19,8 +19,16 @@ extension MacTokens {
     static var arrive: Animation { Animation.koreArrive.reduced(reduceMotion) }
     /// The same panel going back: quicker, and no overshoot.
     static var leave: Animation { Animation.koreLeave.reduced(reduceMotion) }
-    /// The beat between two parts arriving one after the other.
-    static let cascadeStep = 0.035
+    /// A side column opening or closing with the page beside it.
+    /// `-KoreGlidePace 4` plays it that many times slower: the motion video
+    /// records a dozen frames a second, and a glide lasts a quarter of one.
+    static var glideSpring: KoreTokensGen.Motion.Spring {
+        let pace = UserDefaults.standard.double(forKey: glidePaceKey)
+        let spring = KoreTokensGen.Motion.glide
+        return pace > 1 ? .init(duration: spring.duration * pace, damping: spring.damping) : spring
+    }
+    static let glidePaceKey = "KoreGlidePace"
+    static var glide: Animation { Animation(glideSpring).reduced(reduceMotion) }
     /// Colour and opacity alone: hover tones, labels coming and going.
     static var fade: Animation { .koreFade }
 

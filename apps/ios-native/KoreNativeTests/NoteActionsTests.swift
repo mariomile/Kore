@@ -311,10 +311,20 @@ final class LineAgentsTests: XCTestCase {
         }
         let history = CloudNoteHistory(live: live(2, "Claude"), versions: [kept(1, nil, "one\nthree")])
         h.coordinator.chrome.lineAgents = LineAgents(history: history, agreed: (2, "one\ntwo\nthree"))
+        // The lines are compared off the main thread.
+        let deadline = Date().addingTimeInterval(2)
+        while tint("two") == nil, Date() < deadline { EditorHarness.spin(0.01) }
         XCTAssertNil(tint("one"))
         XCTAssertNotNil(tint("two"))
         h.type("!")
         XCTAssertNil(tint("two"), "edited here: the owner's line now")
+        // Its own save is nothing to ask Kore Cloud about; another writer's is.
+        h.save()
+        let asked = h.coordinator.chrome.outsideChanges
+        h.diskChange(h.file)
+        XCTAssertEqual(h.coordinator.chrome.outsideChanges, asked)
+        h.diskChange(h.file + "\nfour")
+        XCTAssertEqual(h.coordinator.chrome.outsideChanges, asked + 1)
         h.coordinator.chrome.lineAgents = nil
         XCTAssertNil(tint("two"))
     }

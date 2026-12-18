@@ -158,6 +158,14 @@ final class KoreCloudSync {
         await engine?.noteReason(path, why: why)
     }
 
+    /// The last text of a note this iPhone and Kore Cloud share, with its
+    /// version, from the sync that is running.
+    func agreed(on path: String) async -> (version: Int, source: String)? {
+        guard let access, status != .needsDeviceVault else { return nil }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        return await engine?.agreed(on: path)
+    }
+
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         inBackground = false

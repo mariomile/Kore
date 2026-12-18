@@ -148,6 +148,9 @@ final class NoteChromeModel {
     @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
     /// Tints the agents' lines in the editor.
     @ObservationIgnored var tintLines: () -> Void = {}
+    /// Grows when the open note takes in text another writer put in its file,
+    /// never for its own saves.
+    var outsideChanges = 0
     /// Opens a sheet over the page.
     @ObservationIgnored var present: (ChromeSheet) -> Void = { _ in }
     @ObservationIgnored private var loadedTags: [String]?

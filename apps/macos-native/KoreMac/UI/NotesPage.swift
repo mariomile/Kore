@@ -213,8 +213,10 @@ struct NotesPage: View {
                 ForEach(children, id: \.self) { child in
                     FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
                                subfolders: tree[child]?.count ?? 0)
+                        .id("d" + child)
                 }
             }
+            .scrollTargetLayout()
         }
     }
 }

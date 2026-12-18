@@ -207,16 +207,6 @@ Change icon | notes/note-appearance.tsx
 Copy note path | notes/note-context-menu.tsx
 Move to folder… | notes/note-context-menu.tsx
 Cover image file | notes/note-cover-picker.tsx
-Cover image link | notes/note-cover-picker.tsx
-Paste an image link… | notes/note-cover-picker.tsx
-Use an https link to an image. | notes/note-cover-picker.tsx
-Use link | notes/note-cover-picker.tsx
-Change cover | notes/note-cover.tsx
-Drag the image to reposition | notes/note-cover.tsx
-Remove cover | notes/note-cover.tsx
-Reposition | notes/note-cover.tsx
-Reposition cover | notes/note-cover.tsx
-Save position | notes/note-cover.tsx
 Note icon | notes/note-icon-glyph.tsx
 Note outline | notes/note-outline-rail.tsx
 Show note outline | notes/note-outline-rail.tsx

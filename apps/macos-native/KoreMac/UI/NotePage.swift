@@ -146,6 +146,22 @@ struct NoteAppearance: Equatable {
     }
 
     var remoteCover: URL? { cover.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil } }
+
+    /// The cover's picture, read once per cover value (off the body pass):
+    /// the vault file, or the https image fetched.
+    func loadCover(root: URL?) async -> NSImage? {
+        if let root, let image = coverImage(root: root) { return image }
+        guard let url = remoteCover, let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        return NSImage(data: data)
+    }
+
+    /// An https image link as the `cover:` value (note-cover-picker.tsx
+    /// coverLinkValue), else nil: a cover is fetched every time the note opens.
+    static func coverLinkValue(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("https://"), URL(string: trimmed)?.host != nil else { return nil }
+        return trimmed
+    }
 }
 
 /// The note's head (note-appearance.tsx): the cover band with the
@@ -220,11 +236,12 @@ struct NoteHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .top) {
                 // The picture fills a band the column sizes; it never sizes the column.
-                Color.clear
-                    .frame(height: Self.coverHeight)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: coverAlignment) { coverPicture }
+                CoverPicture(image: coverImage, position: coverDraft ?? appearance.coverY, height: Self.coverHeight,
+                             draft: coverDraft == nil ? nil : $coverDraft)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                    .onDrop(of: [.image, .fileURL], isTargeted: nil) { providers in
+                        coverDraft == nil && dropCover(providers)
+                    }
                 HStack {
                     breadcrumb
                         .padding(.horizontal, MacTokens.space3)
@@ -232,14 +249,44 @@ struct NoteHeader: View {
                         .background(Capsule().fill(MacTokens.surface.opacity(0.9)))
                         .opacity((path as NSString).deletingLastPathComponent.isEmpty ? 0 : 1)
                     Spacer(minLength: 0)
-                    HStack(spacing: MacTokens.space1) {
-                        pillAction("Change") { pickCover() }
-                        pillAction("Remove") { set("cover", nil); set("cover_y", nil) }
-                    }
-                    .opacity(hovering ? 1 : 0)
                 }
                 .padding(MacTokens.space3)
+                // note-cover.tsx: Change, Reposition and Remove at the band's
+                // bottom-right while hovered; Reposition swaps them for Save
+                // position and Cancel, and only Save writes `cover_y:`.
+                HStack(spacing: MacTokens.space1) {
+                    Spacer(minLength: 0)
+                    if let draft = coverDraft {
+                        pillAction("Save position") { set("cover_y", String(Int(draft.rounded()))); coverDraft = nil }
+                        pillAction("Cancel") { coverDraft = nil }
+                    } else {
+                        pillAction("Change") { changingCover = true }
+                            .accessibilityLabel("Change cover")
+                            .popover(isPresented: $changingCover, arrowEdge: .bottom) { coverPanel }
+                        if CoverPicture.slack(of: coverImage, width: coverWidth, height: Self.coverHeight) > 0 {
+                            pillAction("Reposition") { coverDraft = appearance.coverY }
+                                .accessibilityLabel("Reposition cover")
+                        }
+                        pillAction("Remove") { set("cover", nil); set("cover_y", nil) }
+                            .accessibilityLabel("Remove cover")
+                    }
+                }
+                .opacity(hovering || coverDraft != nil || changingCover ? 1 : 0)
+                .padding(MacTokens.space3)
+                .frame(height: Self.coverHeight, alignment: .bottom)
+                if coverDraft != nil {
+                    Text("Drag the image to reposition")
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textOnAccent)
+                        .padding(.horizontal, MacTokens.space2)
+                        .frame(height: 24)
+                        .background(Capsule().fill(MacTokens.scrim.opacity(0.6)))
+                        .frame(height: Self.coverHeight)
+                        .allowsHitTesting(false)
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { coverWidth = $0 }
+            .task(id: appearance.cover) { coverImage = await appearance.loadCover(root: root) }
             if appearance.icon != nil {
                 iconView
                     .padding(.leading, MacTokens.space2)
@@ -248,22 +295,70 @@ struct NoteHeader: View {
         }
     }
 
-    private var coverAlignment: Alignment { UnitPoint(x: 0.5, y: appearance.coverY / 100).alignment }
-
-    @ViewBuilder private var coverPicture: some View {
-        if let root, let image = appearance.coverImage(root: root) {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } else if let url = appearance.remoteCover {
-            AsyncImage(url: url) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                MacTokens.surfaceHover
+    /// note-cover-picker.tsx: upload an image (copied into the vault), paste
+    /// an https link, or drop an image.
+    private var coverPanel: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
+            VStack(spacing: MacTokens.space2) {
+                SettingsButton(title: "Upload image", icon: "Image") { changingCover = false; pickCover() }
+                Text("or drop an image here")
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textMuted)
             }
-        } else {
-            MacTokens.surfaceHover
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, MacTokens.space4)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
+            .onDrop(of: [.image, .fileURL], isTargeted: nil) { dropCover($0) }
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                HStack(spacing: MacTokens.space2) {
+                    SettingsTextField(placeholder: "Paste an image link…", text: $coverLink, width: 220)
+                        .accessibilityLabel("Cover image link")
+                        .onSubmit(useCoverLink)
+                        .onChange(of: coverLink) { coverLinkInvalid = false }
+                    SettingsButton(title: "Use link", disabled: coverLink.trimmingCharacters(in: .whitespaces).isEmpty, action: useCoverLink)
+                }
+                if coverLinkInvalid {
+                    Text("Use an https link to an image.")
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.destructive)
+                }
+            }
         }
+        .padding(MacTokens.space3)
+        .frame(width: 320)
+    }
+
+    private func useCoverLink() {
+        guard let value = NoteAppearance.coverLinkValue(coverLink) else { coverLinkInvalid = true; return }
+        set("cover", value)
+        set("cover_y", nil)
+        coverLink = ""
+        changingCover = false
+    }
+
+    /// A dropped image file (or image data) becomes the cover, copied into
+    /// the vault's attachments.
+    private func dropCover(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first else { return false }
+        if provider.canLoadObject(ofClass: URL.self) {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, let data = try? Data(contentsOf: url), NSImage(data: data) != nil else { return }
+                Task { @MainActor in saveCover(data, named: url.lastPathComponent) }
+            }
+            return true
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+            guard let data, NSImage(data: data) != nil else { return }
+            Task { @MainActor in saveCover(data, named: "cover.png") }
+        }
+        return true
+    }
+
+    private func saveCover(_ data: Data, named name: String) {
+        guard let file = try? store.vault.saveAttachment(data, named: name) else { return }
+        set("cover", "attachments/" + file)
+        set("cover_y", nil)
+        changingCover = false
     }
 
     @ViewBuilder private var iconView: some View {
@@ -279,8 +374,9 @@ struct NoteHeader: View {
 
     @ViewBuilder private var addActions: some View {
         if appearance.cover == nil {
-            roundAction("Image", "Add cover") { pickCover() }
-                .opacity(hovering ? 1 : 0)
+            roundAction("Image", "Add cover") { changingCover = true }
+                .popover(isPresented: $changingCover, arrowEdge: .bottom) { coverPanel }
+                .opacity(hovering || changingCover ? 1 : 0)
         }
     }
 
@@ -314,17 +410,59 @@ struct NoteHeader: View {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.message = "Choose a cover picture"
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url),
-              let file = try? store.vault.saveAttachment(data, named: url.lastPathComponent) else { return }
-        set("cover", "attachments/" + file)
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        saveCover(data, named: url.lastPathComponent)
     }
 
     /// `icon:rocket-launch` → the `Sym-rocket-launch` glyph Kore draws for it.
     static func symbolAsset(_ name: String) -> String { "Sym-" + name }
 }
 
-private extension UnitPoint {
-    var alignment: Alignment { y < 0.34 ? .top : y > 0.66 ? .bottom : .center }
+/// The cover cropped to its band at `position` (note-cover.tsx): the image
+/// fills the width (or the height, when it is too wide) and slides
+/// vertically by `position` percent of what the band crops off. With a
+/// `draft`, dragging moves it; one full slack of travel spans 0 to 100.
+struct CoverPicture: View {
+    let image: NSImage?
+    let position: Double
+    let height: CGFloat
+    var draft: Binding<Double?>? = nil
+    @State private var dragStart: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            if let image, image.size.width > 0, image.size.height > 0 {
+                let scale = max(width / image.size.width, height / image.size.height)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let slack = max(0, size.height - height)
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: size.width, height: size.height)
+                    .offset(x: (width - size.width) / 2, y: -slack * position / 100)
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                        guard let draft, slack > 0 else { return }
+                        let start = dragStart ?? position
+                        dragStart = start
+                        draft.wrappedValue = min(100, max(0, (start - value.translation.height / slack * 100).rounded()))
+                    }.onEnded { _ in dragStart = nil }, including: draft == nil ? .subviews : .all)
+            } else {
+                MacTokens.surfaceHover
+            }
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .pointerStyle(draft != nil ? .grabIdle : nil)
+    }
+
+    /// How many points the band crops off the image vertically (note-cover
+    /// coverVerticalSlack): 0 means nothing to reposition.
+    static func slack(of image: NSImage?, width: CGFloat, height: CGFloat) -> CGFloat {
+        guard let image, image.size.width > 0, image.size.height > 0, width > 0 else { return 0 }
+        let scale = max(width / image.size.width, height / image.size.height)
+        return max(0, image.size.height * scale - height)
+    }
 }
 
 /// Tauri's "Incoming backlinks (N)" under the note: each source's title in

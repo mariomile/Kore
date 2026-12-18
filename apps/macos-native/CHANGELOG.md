@@ -12,14 +12,15 @@ words for the person using the app.
 > Updates you can see, and tabs that drop onto panes
 
 ### New
-- **[Sparkles] What's new, in the corner:** each update shows up as a card at the bottom of the sidebar. Click it for the release's story and restart into it, or let it install when you quit.
-- **[SplitRight] Drop a tab onto a pane:** drag a tab from the strip or the sidebar onto a pane. The middle opens it there, an edge opens it beside.
-- **[PanelLeft] Sidebar that moves with the page:** the sidebar and context panel open and close as one piece with the page, in a quarter of a second; no controls change on the way.
+- **[Sparkles] What's new, in the corner:** each update shows up as a card at the bottom of the sidebar. Click it to see what changed.
+- **[SplitRight] Drop a tab onto a pane:** drag a tab onto a pane: the middle opens it there, an edge opens it beside.
+- **[PanelLeft] Sidebar that moves with the page:** the sidebar and context panel open and close as one piece with the page, in a quarter of a second.
 
 ### Fixed
-- **[Lock] No more password prompts:** Kore Native keeps its own keychain items, so it never asks for your login password for the ones Kore made.
-- **[LayoutGrid] Pane corners in one line:** grip, split and close sit at the same height in every pane, clear of each page's own buttons, and the right sidebar's opener no longer covers a pane's ×.
+- **[Lock] No more password prompts:** Kore Native keeps its own keychain items, so it stops asking for your login password.
+- **[LayoutGrid] Pane corners in one line:** grip, split and close sit at the same height in every pane, clear of each page's own buttons.
 - **[Check] No emoji icons:** notes and types no longer offer to pick an emoji as their icon. Icons already in a note still show.
+- **[Notes] Properties under every title:** a note with a blank line between its properties and its `# ` title shows Status, Tags and its type's fields under the title again.
 
 ## 0.2.27 (2026-12-18)
 

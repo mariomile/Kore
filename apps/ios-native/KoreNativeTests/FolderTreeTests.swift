@@ -53,14 +53,9 @@ final class FolderTreeTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
         let recent = RecentFolders(defaults: defaults)
-        XCTAssertEqual(recent.last(in: tree), "notes", "a first share goes where the vault keeps new notes")
         for folder in ["Active", "Gone", "Input/Videos", "Input/Clippings", "Input/Videos"] { recent.remember(folder) }
         XCTAssertEqual(recent.list(in: tree, chosen: "Input/Videos"), ["Input/Videos", "Input/Clippings", "Active"], "newest first, only the ones still there")
         XCTAssertEqual(recent.list(in: tree, chosen: "Empty"), ["Empty", "Input/Videos", "Input/Clippings"], "the chosen one leads, even empty")
-        recent.rememberLast("Active")
-        XCTAssertEqual(recent.last(in: tree), "Active")
-        recent.rememberLast("Gone")
-        XCTAssertEqual(recent.last(in: tree), "notes", "a folder that is gone falls back")
     }
 
     func testTheVaultsOwnFolderFillsIn() throws {

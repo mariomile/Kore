@@ -317,7 +317,7 @@ private struct SearchSettings: View {
                         Button { save(excluded.filter { $0 != folder }) } label: {
                             KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
                         }
-                        .buttonStyle(.korePlain).help("Include \(folder) again")
+                        .buttonStyle(.korePlain).iconHelp("Include \(folder) again")
                     }
                     .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
@@ -451,12 +451,30 @@ struct AboutSettings: View {
                            isOn: $autoUpdate)
                 .disabled(!Updates.shared.available)
                 .onChange(of: autoUpdate) { _, on in Updates.shared.installsAutomatically = on }
-            LabeledRow("New version", "Kore checks once a day on its own.") {
-                SettingsButton(title: "Check now", disabled: !Updates.shared.available) { Updates.shared.check() }
+            LabeledRow("New version", updateStatus) {
+                if case .ready = Updates.shared.phase {
+                    SettingsButton(title: "Restart now", icon: "Refresh") { Updates.shared.restart() }
+                } else {
+                    SettingsButton(title: Updates.shared.phase == .checking ? "Checking…" : "Check now",
+                                   disabled: !Updates.shared.available || Updates.shared.phase == .checking) { Updates.shared.check() }
+                }
             }
         }
         SettingsSection("Privacy") {
             SettingsNote("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
+        }
+    }
+
+    /// What the updater is doing, in the row's detail line.
+    private var updateStatus: String {
+        switch Updates.shared.phase {
+        case .idle, .checking: "Kore checks once a day on its own."
+        case .upToDate: "You have the latest version."
+        case .downloading(let version, let progress):
+            progress.map { "Downloading \(version) · \(Int($0 * 100))%" } ?? "Downloading \(version)…"
+        case .ready(let version): "\(version) is downloaded. It installs when you quit, or restart now."
+        case .installing: "Installing…"
+        case .failed(let message): "Couldn’t check: \(message)"
         }
     }
 

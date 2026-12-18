@@ -26,6 +26,7 @@ struct DailyPage: View {
                 DatePill(day: day) { session.showsMonth = true }
                     .padding(.top, MacTokens.space3)
                     .padding(.trailing, MacTokens.space5)
+                    .clearsPaneCorner()
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
@@ -114,7 +115,7 @@ struct DatePill: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.korePlain)
-            .help("Month view · pinch in")
+            .iconHelp("Month view · pinch in")
             PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
                        labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
                        previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",

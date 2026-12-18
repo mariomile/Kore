@@ -21,7 +21,7 @@ struct KoreCommands: Commands {
             Button("Open Vault…") { session.chooseVault() }
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Close Tab") { session.closeActiveTab() }.keyboardShortcut("w")
+            Button(session.tabs[session.active].isSplit ? "Close Pane" : "Close Tab") { session.closeActiveTab() }.keyboardShortcut("w")
         }
         // Tauri's bindings (lib/shortcuts.ts): ⌘T Tasks, ⌘J Chat, ⇧⌘\\ the
         // context panel, ⌃Tab between tabs. ⇧⌘G stays Find Previous.
@@ -58,6 +58,13 @@ struct KoreCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
             Button("Toggle Context Panel") { session.toggleRail() }.keyboardShortcut("\\", modifiers: [.command, .shift])
+            Divider()
+            // Tauri's split bindings (pane-corner-controls.tsx).
+            Button("Split Right") { session.split(.right) }.keyboardShortcut("\\", modifiers: [.command, .option])
+            Button("Split Down") { session.split(.bottom) }.keyboardShortcut("\\", modifiers: [.command, .option, .shift])
+            Button(session.tabs[session.active].zoomed == nil ? "Zoom Pane" : "Show All Panes") { session.toggleZoom() }
+                .keyboardShortcut(.return, modifiers: [.command, .option])
+                .disabled(!session.tabs[session.active].isSplit)
             Button(MacAppearance.focusMode ? "Leave Focus Mode" : "Focus Mode") {
                 UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
                 NotificationCenter.default.post(name: .koreFocusMode, object: nil)

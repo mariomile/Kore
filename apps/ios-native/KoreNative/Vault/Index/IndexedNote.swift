@@ -69,6 +69,8 @@ struct IndexedNote {
     let properties: [Property]
     let text: String
     let preview: String
+    /// The file holds a sync's conflict markers: the note needs review.
+    let hasConflict: Bool
 
     /// The note's first `# ` heading, named or not.
     var heading: String? { headings.first { $0.level == 1 && !$0.text.isEmpty }?.text }
@@ -80,6 +82,7 @@ struct IndexedNote {
         hasher.combine(title)
         hasher.combine(preview)
         hasher.combine(frontmatter.pin.isPinned)
+        hasher.combine(hasConflict)
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }
@@ -157,6 +160,7 @@ struct IndexedNote {
         properties = frontmatter.properties
         text = reader.text
         preview = reader.preview
+        hasConflict = source.contains("<<<<<<< ") && NoteMerge.hasConflictMarkers(source)
     }
 
     // MARK: Names

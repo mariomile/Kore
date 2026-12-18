@@ -202,6 +202,42 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("zebra"), [])
     }
 
+    private static let clash = "# Plan\n\n<<<<<<< Mac\nMonday\n=======\nTuesday\n>>>>>>> iPhone\n"
+
+    /// Any kind of note with a sync's markers needs review; markers shown
+    /// inside a code block are an example, not a clash.
+    func testNotesWithConflictMarkersNeedReview() throws {
+        try put("plan.md", Self.clash)
+        try put("daily/2026-12-18.md", Self.clash.replacingOccurrences(of: "# Plan\n\n", with: ""))
+        try put("how-git-works.md", "```\n" + Self.clash + "```\n")
+        XCTAssertEqual(vault.conflictedNotes().map(\.path), ["daily/2026-12-18.md", "plan.md"])
+        _ = try vault.save(ConflictMarkers.resolve(Self.clash, keep: .ours), to: "plan.md", base: Self.clash)
+        XCTAssertEqual(vault.conflictedNotes().map(\.path), ["daily/2026-12-18.md"])
+    }
+
+    /// The store's list follows what sync brings, a resolved note, a folder
+    /// that moves and a note that goes.
+    @MainActor func testTheReviewListFollowsTheNotes() async throws {
+        try put("work/plan.md", Self.clash)
+        let store = VaultStore(vault: vault, id: "review")
+        await store.load()
+        XCTAssertEqual(store.conflicts, [ConflictedNote(path: "work/plan.md", title: "Plan")])
+        try put("b.md", Self.clash)
+        await store.notesChangedOnDisk(["b.md"], removed: [])
+        XCTAssertEqual(store.conflicts.map(\.path), ["b.md", "work/plan.md"])
+        try await store.moveFolder("work", to: "home")
+        XCTAssertEqual(store.conflicts.map(\.path), ["b.md", "home/plan.md"])
+        store.didSave(path: "home/plan.md", text: "# Plan\n\nMonday\n")
+        XCTAssertEqual(store.conflicts.map(\.path), ["b.md"])
+        let b = try XCTUnwrap(store.note(at: "b.md"))
+        let moved = try await store.move(b, toFolder: "home")
+        let deadline = Date().addingTimeInterval(5)
+        while store.conflicts.map(\.path) != [moved.path], Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(store.conflicts.map(\.path), ["home/b.md"], "one entry, at its new place")
+        store.noteRemovedOnDisk(moved.path)
+        XCTAssertEqual(store.conflicts, [])
+    }
+
     func testEditsMadeOutsideAreFoundOnTheNextListing() throws {
         try put("a.md", "# One\n")
         XCTAssertEqual(vault.listNotes().map(\.title), ["One"])

@@ -27,6 +27,8 @@ final class VaultStore {
     /// Bumped on every change to `tasks` or `completedTasks`, for the same caches.
     private(set) var tasksVersion = 0
     private(set) var loaded = false
+    /// The notes two devices edited at once, until someone picks what to keep.
+    private(set) var conflicts: [ConflictedNote] = []
     /// How far the first read of the vault is, while there is one (Tauri #975).
     private(set) var firstRead: FirstReadProgress?
     /// The first read's progress while it is worth showing, else nil.
@@ -123,6 +125,19 @@ final class VaultStore {
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(listed.count)")
         await loadOrganization()
+        await loadConflicts()
+    }
+
+    /// Asked again when a note changed meanwhile: the answer is older than it.
+    private func loadConflicts() async {
+        let vault = self.vault
+        while true {
+            let asked = revision
+            let found = await Task.detached(priority: .utility) { vault.conflictedNotes() }.value
+            guard asked == revision else { continue }
+            if found != conflicts { conflicts = found }
+            return
+        }
     }
 
     /// The list this vault closed with, at once, as Tauri's list answers
@@ -378,8 +393,51 @@ final class VaultStore {
 
     // MARK: File actions (rename, move, delete)
 
+    /// Where the files this app renamed, moved, trashed or put back went, in order.
+    @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = []
+    /// The notes and folders being moved right now.
+    @ObservationIgnored private var moving: [String] = []
+
+    /// Where the note that was at `path` is now, after the moves from
+    /// `since` on (a count of `fileMoves`) and any still under way: in
+    /// `.trash/` when it was deleted.
+    func whereabouts(of path: String, since: Int) async -> String {
+        while true {
+            let now = place(of: path, since: since)
+            guard moving.contains(where: { now == $0 || now.hasPrefix($0 + "/") }) else { return now }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func place(of path: String, since: Int) -> String {
+        fileMoves.dropFirst(since).reduce(path) { at, move in
+            if at == move.from { return move.to }
+            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
+        }
+    }
+
+    /// The private links on their way to or from GitHub, one per note: kept
+    /// here and not on the page, so a note closed and opened again, or renamed
+    /// meanwhile, can't send a second gist.
+    private var linkWork: [(path: String, since: Int, label: String)] = []
+
+    /// What the note's private link is busy with ("Publishing…").
+    func linkWork(on path: String) -> String? {
+        linkWork.first { place(of: $0.path, since: $0.since) == path }?.label
+    }
+
+    func beginLinkWork(_ label: String, on path: String) { linkWork.append((path, fileMoves.count, label)) }
+
+    func endLinkWork(on path: String, since: Int) { linkWork.removeAll { $0.path == path && $0.since == since } }
+
+    private func moved(_ path: String) {
+        if let at = moving.firstIndex(of: path) { moving.remove(at: at) }
+    }
+
     /// Renames a note and rewrites links to it. Returns its new summary.
     func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let result = try await Task.detached(priority: .userInitiated) { try vault.rename(note.path, to: title) }.value
         replace(note.path, with: result.path)
@@ -388,6 +446,8 @@ final class VaultStore {
     }
 
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let next = try await Task.detached(priority: .userInitiated) { try vault.move(note.path, toFolder: folder) }.value
         replace(note.path, with: next)
@@ -396,8 +456,11 @@ final class VaultStore {
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
     func trash(_ note: NoteSummary) async throws -> String {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(note.path) }.value
+        fileMoves.append((note.path, trashed))
         noteRemovedOnDisk(note.path)
         return trashed
     }
@@ -407,6 +470,7 @@ final class VaultStore {
         vault.index?.wrote([path])
         forgetShapes { $0 == path }
         notes.removeAll { $0.path == path }
+        conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
@@ -417,6 +481,7 @@ final class VaultStore {
     func restore(_ trashed: String, to path: String) async {
         let vault = self.vault
         guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
+        fileMoves.append((trashed, path))
         noteChangedOnDisk(path)
     }
 
@@ -428,8 +493,11 @@ final class VaultStore {
     /// Renames or moves a folder: every note row under it follows, and the
     /// notes whose `[[Folder/…]]` links were rewritten refresh.
     func moveFolder(_ folder: String, to destination: String) async throws {
+        moving.append(folder)
+        defer { moved(folder) }
         let vault = self.vault
         let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
+        fileMoves.append((folder, destination))
         let prefix = folder + "/"
         forgetShapes { $0.hasPrefix(prefix) }
         var moved: [NoteSummary] = []
@@ -440,6 +508,7 @@ final class VaultStore {
             moved.append(next)
             return next
         }
+        conflicts = conflicts.map { $0.path.hasPrefix(prefix) ? ConflictedNote(path: destination + "/" + $0.path.dropFirst(prefix.count), title: $0.title) : $0 }
         noteTags = Dictionary(noteTags.map { key, tags in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, tags) }, uniquingKeysWith: { a, _ in a })
         if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
             saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
@@ -459,12 +528,16 @@ final class VaultStore {
 
     /// Moves a folder and the notes in it to the vault's trash.
     func trashFolder(_ folder: String) async throws {
+        moving.append(folder)
+        defer { moved(folder) }
         let vault = self.vault
-        _ = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        let trashed = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        fileMoves.append((folder, trashed))
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
         forgetShapes { $0.hasPrefix(prefix) }
         notes.removeAll { $0.path.hasPrefix(prefix) }
+        conflicts.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
@@ -473,6 +546,7 @@ final class VaultStore {
 
     /// A file moved: the old row goes, the new one comes in at the top.
     private func replace(_ old: String, with new: String) {
+        fileMoves.append((old, new))
         if let at = opens[old] {
             var next = opens
             next[old] = nil
@@ -481,6 +555,7 @@ final class VaultStore {
         }
         forgetShapes { $0 == old }
         notes.removeAll { $0.path == old }
+        conflicts.removeAll { $0.path == old }
         noteTags[old] = nil
         // Both halves of the move in one push, so Kore Cloud sees a move.
         onLocalChange?([old])
@@ -594,6 +669,7 @@ final class VaultStore {
         noteTags = tags
         revision += 1
         if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+        await loadConflicts()
         Task.detached(priority: .background) {
             for path in removed { await NoteSearchIndex.remove(path) }
             for (note, _) in read { await NoteSearchIndex.update(note) }
@@ -672,6 +748,9 @@ final class VaultStore {
             Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         }
         if next != notes { notes = next }
+        let known = conflicts.first { $0.path == path }
+        let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
+        if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
         if noteTags[path] != tags { noteTags[path] = tags }
     }
 }

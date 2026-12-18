@@ -3,14 +3,25 @@ import Foundation
 /// What a sync cycle is doing right now, in the notes' own words
 /// (apps/desktop/src/mobile/sync-status.ts `STEP_DETAIL`).
 enum SyncStep: Sendable {
-    case downloading, uploading
+    case preparing, downloading, merging, uploading
 
-    var detail: String {
+    var words: String {
         switch self {
+        case .preparing: "Getting ready"
         case .downloading: "Downloading changes"
+        case .merging: "Applying changes from your other devices"
         case .uploading: "Uploading your changes"
         }
     }
+}
+
+/// The step under way and when it began, so a stuck cycle names what never
+/// finished: "Downloading changes since 08:41."
+struct SyncProgress: Equatable, Sendable {
+    let step: SyncStep
+    var since = Date()
+
+    var detail: String { "\(step.words) since \(since.formatted(date: .omitted, time: .shortened))." }
 }
 
 /// The plain-language status the pill and Settings show
@@ -34,7 +45,7 @@ struct SyncStatusLine: Equatable {
     var quiet: Bool { kind == .synced }
 
     /// `nil` before this iPhone has a Kore Cloud to speak of or has synced once.
-    init?(_ status: KoreCloudSync.Status, step: SyncStep?, connected: Bool) {
+    init?(_ status: KoreCloudSync.Status, step: SyncProgress?, connected: Bool) {
         guard connected else { return nil }
         switch status {
         case .off:
@@ -56,7 +67,7 @@ struct SyncStatusLine: Equatable {
     }
 
     /// GitHub's cycle in the same words (`mobileSyncStatus`).
-    init?(_ status: GitHubSync.Status, step: SyncStep?, connected: Bool, lastSyncedAt: Date?) {
+    init?(_ status: GitHubSync.Status, step: SyncProgress?, connected: Bool, lastSyncedAt: Date?) {
         guard connected else { return nil }
         switch status {
         case .idle:
@@ -71,6 +82,16 @@ struct SyncStatusLine: Equatable {
         case .offline(let message):
             self.init(.offline, "Offline", message)
         }
+    }
+
+    /// The same line once `count` notes hold conflict markers: they outlive
+    /// any one cycle and come before an error or no connection, but not before
+    /// a running cycle, which may be bringing the fix.
+    func reviewing(_ count: Int) -> SyncStatusLine {
+        guard count > 0, kind != .syncing else { return self }
+        return SyncStatusLine(.review, "Needs review", count == 1
+            ? "A note was edited on two devices at once. Open it to choose what to keep."
+            : "\(count.formatted()) notes were edited on two devices at once. Open them to choose what to keep.")
     }
 
     private init(_ kind: Kind, _ label: String, _ detail: String?) {

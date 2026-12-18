@@ -59,6 +59,7 @@ struct MemoryPage: View {
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
+        .clearsPaneCorner()
         .frame(height: 56)
     }
 

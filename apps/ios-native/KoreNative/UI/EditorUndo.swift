@@ -33,6 +33,18 @@ extension UITextView {
         let change = TextChange(from: textStorage.string, to: next)
         edit(change.range, change.string, whole: true)
     }
+
+    /// `editWhole` that Undo doesn't take back: what it writes is already
+    /// true elsewhere (a published link). UIKit's typing steps hold places in
+    /// the text as it was and this moves them, so Undo starts over, as after
+    /// a change from disk.
+    func settleWhole(_ next: String) {
+        let change = TextChange(from: textStorage.string, to: next)
+        inputDelegate?.textWillChange(self)
+        textStorage.replaceCharacters(in: change.range, with: change.string)
+        inputDelegate?.textDidChange(self)
+        undoManager?.removeAllActions()
+    }
 }
 
 /// The one stretch of whole lines that turns a text into another.

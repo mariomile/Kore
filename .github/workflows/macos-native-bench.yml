@@ -81,7 +81,7 @@ jobs:
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" \
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" -KoreFullMotion YES \
               -ApplePersistenceIgnoreState YES & echo $! > app.pid )
           for i in $(seq 1 600); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true

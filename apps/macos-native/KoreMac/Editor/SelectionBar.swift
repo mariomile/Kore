@@ -129,7 +129,7 @@ struct SelectionPill: View {
     }
 
     private func button(_ icon: String, _ help: String, tint: Color = MacTokens.textSecondary, action: @escaping () -> Void) -> some View {
-        PillIcon(icon: icon, tint: tint, action: action).help(help)
+        PillIcon(icon: icon, tint: tint, action: action).iconHelp(help)
     }
 }
 

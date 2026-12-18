@@ -1,32 +1,18 @@
 import SwiftUI
 
 /// A type's icon (Tauri's icon-picker-panel.tsx): the app's symbols with a
-/// search, a grid of suggested emoji, a field for any emoji, and Remove icon
-/// while one is set. Values are the `icon:` spelling: an emoji, or `icon:<name>`.
+/// search, and Remove icon while one is set, an old emoji included. Values
+/// are the `icon:` spelling, `icon:<name>`.
 struct TypeIconPicker: View {
     let current: String?
     let pick: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var typed = ""
-
-    /// A short curated set; any other emoji comes through the field below.
-    static let suggested = ["📁", "📚", "📖", "📝", "📌", "📅", "🗓️", "✅", "🎯", "🚀", "💡", "🔥", "⭐", "❤️", "🧠", "👤", "👥", "🏢",
-                            "🤝", "💬", "📞", "✉️", "💰", "💳", "🛒", "🧾", "🔧", "⚙️", "🧪", "🔬", "🎨", "🎵", "🎬", "📷", "🌍", "✈️",
-                            "🏠", "🍽️", "🏃", "🌱"]
 
     /// The symbols a search keeps: names holding the words, all when empty.
     static func symbols(matching query: String) -> [(name: String, hint: String)] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         return TagSymbols.all.filter { needle.isEmpty || $0.name.contains(needle) }
-    }
-
-    /// The first emoji of what was typed, else nil: letters never become an
-    /// icon mid-keystroke.
-    static func firstEmoji(in text: String) -> String? {
-        guard let first = text.trimmingCharacters(in: .whitespaces).first,
-              let scalar = first.unicodeScalars.first, scalar.value > 0xFF, scalar.properties.isEmoji else { return nil }
-        return String(first)
     }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: Tokens.space1), count: 6)
@@ -49,23 +35,6 @@ struct TypeIconPicker: View {
                     if shown.isEmpty {
                         Text("No icon matches.").font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
                     }
-                    SectionTitle(text: "Emoji")
-                    LazyVGrid(columns: columns, spacing: Tokens.space1) {
-                        ForEach(Self.suggested, id: \.self) { emoji in
-                            cell(selected: emoji == current, label: emoji) { choose(emoji) } content: {
-                                Text(emoji).font(.system(size: 24))
-                            }
-                        }
-                    }
-                    TextField("Or type any emoji", text: $typed)
-                        .font(.inter(16))
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(height: 48)
-                        .background(Capsule().fill(Color(token: Tokens.surface)))
-                        .accessibilityLabel("Any emoji")
-                        .onChange(of: typed) { _, text in
-                            if let emoji = Self.firstEmoji(in: text) { choose(emoji) }
-                        }
                 }
                 .padding(.horizontal, Tokens.space4)
                 .padding(.bottom, Tokens.space6)

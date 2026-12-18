@@ -8,6 +8,7 @@ import SwiftUI
 struct SyncStatusPill: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
+    @Environment(VaultStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
     /// A cycle shows its turning arrows only once it has run a second: the
@@ -31,7 +32,7 @@ struct SyncStatusPill: View {
         if let demo = UserDefaults.standard.string(forKey: "KoreDemoSyncStatus"), let kind = SyncStatusLine.Kind(demo) {
             return SyncStatusLine(demo: kind)
         }
-        return [cloudLine, githubLine].compactMap { $0 }.first { !$0.quiet }
+        return [cloudLine, githubLine].compactMap { $0?.reviewing(store.conflicts.count) }.first { !$0.quiet }
     }
 
     var body: some View {

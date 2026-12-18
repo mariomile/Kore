@@ -31,7 +31,7 @@ struct ChatPage: View {
                 KoreIcon(name: "List").foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.korePlain)
-            .help("Chats")
+            .iconHelp("Chats")
             .popover(isPresented: $showsChats, arrowEdge: .bottom) {
                 ChatList(chat: chat) { showsChats = false }
             }
@@ -58,11 +58,15 @@ struct ChatPage: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Chat options")
+            .iconHelp("Chat options")
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space4)
-        .frame(height: 44)
+        .clearsPaneCorner()
+        // On the pane corner's line, so its buttons and the corner's read as one row.
+        .frame(height: 28)
+        .padding(.top, MacTokens.paneCornerTop)
+        .padding(.bottom, 2)
     }
 }
 
@@ -132,7 +136,7 @@ struct ChatComposer: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.korePlain)
-                    .help("Add a note to the chat")
+                    .iconHelp("Add a note to the chat")
                     .popover(isPresented: $picking, arrowEdge: .top) {
                         ChatNotePicker { note in
                             if !chat.attached.contains(where: { $0.path == note.path }) { chat.attached.append(note) }
@@ -201,7 +205,7 @@ struct ChatComposer: View {
         }
         .buttonStyle(.korePlain)
         .disabled(empty && !chat.streaming)
-        .help(chat.streaming ? "Stop" : "Send")
+        .iconHelp(chat.streaming ? "Stop" : "Send")
     }
 
     private func send() {
@@ -256,7 +260,7 @@ private struct ChatMessageView: View {
                 }
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                        KoreIcon(name: "Info", size: 14)
+                        KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
                         Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
                         Spacer(minLength: 0)
                         Button("Retry", action: retry)

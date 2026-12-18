@@ -207,7 +207,9 @@ extension FileActions {
         }
         let vault = store.vault
         do {
-            let text = try vault.read(path)
+            // A day not written yet starts empty (its first action makes it).
+            let missing = !FileManager.default.fileExists(atPath: vault.url(for: path).path)
+            let text = missing ? "" : try vault.read(path)
             let next = change(text)
             guard next != text else { return }
             _ = try vault.save(next, to: path, base: text)

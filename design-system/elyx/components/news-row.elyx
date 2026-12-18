@@ -1,0 +1,51 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/layout.elyx" as l
+import "tokens/radius.elyx" as r
+import "icons/Share.svg" as shareIcon
+
+// One piece of news in the What's new sheet: neutral disc, a title that says
+// what the person can now do, one short line.
+export newsRow = frame {
+  doc: "News row: disc 32, title, one line.",
+  width: 361px,
+  layout: {stack: {item-gap: 12px}},
+  children: [newsDisc, newsText],
+
+  newsDisc = frame {
+    width: 32px,
+    height: 32px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.colors.surface-hover,
+    corner-radius: r.radius.full,
+    children: newsGlyph,
+
+    newsGlyph = asset {
+      width: l.layout.glyph,
+      height: l.layout.glyph,
+      fill: c.colors.text-secondary,
+      contents: shareIcon
+    }
+  }
+
+  newsText = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 2px}},
+    children: [newsTitle, newsBody],
+
+    newsTitle = text {
+      width: 100%,
+      fill: c.colors.text,
+      contents: "Save from any app, into any folder",
+      font-size: t.size.row,
+      font-style: "SemiBold"
+    }
+
+    newsBody = text {
+      width: 100%,
+      fill: c.colors.text-secondary,
+      contents: "The share sheet now keeps the full content.",
+      font-size: t.size.secondary
+    }
+  }
+}

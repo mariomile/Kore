@@ -25,11 +25,13 @@ final class CaretRectTests: XCTestCase {
             let view = h.view
             let caret = h.caretRect
             let at = view.selectedRange.location
-            guard let start = view.position(from: view.beginningOfDocument, offset: at),
-                  let end = view.position(from: start, offset: 1), let range = view.textRange(from: start, to: end) else { XCTFail(id); continue }
-            let letter = view.firstRect(for: range)
-            XCTAssertLessThanOrEqual(caret.midX, letter.minX + 0.5, "\(id): \(marked.debugDescription) caret \(caret) letter \(letter)")
-            XCTAssertGreaterThanOrEqual(caret.midX, letter.minX - 2.5, "\(id): \(marked.debugDescription) caret \(caret) letter \(letter)")
+            guard let before = view.position(from: view.beginningOfDocument, offset: at),
+                  let after = view.position(from: before, offset: 1), let range = view.textRange(from: before, to: after) else { XCTFail(id); continue }
+            // Where the letter is drawn: its end less its width. UIKit's own
+            // start edge for it is wrong in the same way as the caret.
+            let letter = view.textStorage.attributedSubstring(from: NSRange(location: at, length: 1))
+            let start = view.firstRect(for: range).maxX - letter.size().width
+            XCTAssertEqual(caret.midX, start, accuracy: 0.7, "\(id): \(marked.debugDescription) caret \(caret), the letter starts at \(start)")
             h.tearDown()
         }
     }

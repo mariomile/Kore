@@ -16,7 +16,11 @@ enum SharedItems {
 
     private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await object(URL.self, from: provider), !url.isFileURL { return url }
+            guard let url = await object(URL.self, from: provider), !url.isFileURL else { continue }
+            // iOS reads words that start with a link as one URL, the spaces
+            // encoded: those are still words.
+            if let words = await object(String.self, from: provider), words.contains(" "), URL(string: words) == url { continue }
+            return url
         }
         return nil
     }

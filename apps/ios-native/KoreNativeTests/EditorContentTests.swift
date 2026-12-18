@@ -402,7 +402,7 @@ final class EditorContentTests: XCTestCase {
             ("- a|", "x\n\ny", "- ax\n\n  y|"),
             ("- |", "- x\n  more\n- y", "- x\n  more\n- y|"),
             // In the properties a list is YAML: the paste stays as it was copied.
-            ("---\ntags:\n  - a|\n---\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\n"),
+            ("---\ntags:\n  - a|\n---\nBody\n", "b\nc", "---\ntags:\n  - ab\nc|\n---\nBody\n"),
         ] {
             let h = EditorHarness(start)
             h.paste(pasted)

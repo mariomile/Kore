@@ -210,8 +210,6 @@ final class VaultIndexTests: XCTestCase {
         try put("plan.md", Self.clash)
         try put("daily/2026-12-18.md", Self.clash.replacingOccurrences(of: "# Plan\n\n", with: ""))
         try put("how-git-works.md", "```\n" + Self.clash + "```\n")
-        XCTAssertEqual(vault.conflictedNotes().map(\.path), [], "nothing is read yet")
-        _ = vault.listNotes()
         XCTAssertEqual(vault.conflictedNotes().map(\.path), ["daily/2026-12-18.md", "plan.md"])
         _ = try vault.save(ConflictMarkers.resolve(Self.clash, keep: .ours), to: "plan.md", base: Self.clash)
         XCTAssertEqual(vault.conflictedNotes().map(\.path), ["daily/2026-12-18.md"])

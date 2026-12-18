@@ -396,6 +396,10 @@ final class MacSession {
 
     func swapPane(_ pane: MacPane.ID) { tabs[active].swap(pane) }
 
+    func movePane(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
+        tabs[active].move(pane, to: target, side: side)
+    }
+
     /// A pane leaves its split for a tab of its own, right after the split.
     func movePaneToTab(_ pane: MacPane.ID) {
         guard let moved = tabs[active].pane(pane), tabs[active].remove(pane) else { return }
@@ -736,6 +740,13 @@ struct MacTab: Identifiable, Equatable {
         guard zoomed == nil, let other = [PaneTree.Side.right, .left, .bottom, .top]
             .compactMap({ tree.neighbour(of: pane, toward: $0) }).first else { return }
         tree = tree.swapping(pane, other)
+    }
+
+    /// A pane picked up by its grip lands on `side` of `target`.
+    mutating func move(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
+        guard pane != target, zoomed == nil, let rest = tree.removing(pane) else { return }
+        tree = rest.splitting(target, side: side, with: pane)
+        focus = pane
     }
 
     mutating func toggleZoom(_ pane: MacPane.ID) {

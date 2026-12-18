@@ -161,12 +161,12 @@ page), filled in the next pass.
 | Today widget and Live Activity | Small, medium, large; record widget; recording Live Activity with Stop | ? | ✓ plus lock-screen families and controls (extra) | no |
 | Deep links | today, tasks, daily, search, note, append, checkbox, task; bad link shows a toast | ? | ½ verbs ✓; a malformed link shows nothing | PairingFlowTests (pair only) |
 | Onboarding | iCloud, this device, open folder, GitHub; Kore Cloud join by link | ? | ½ choices ✓; with Kore Cloud on only "Make a vault on this iPhone" | UI VaultTests.testICloudFirstRun, testLaunchPathSkipsOnboarding |
-| Split panes: free tiling | Any pane splits right or below, nested (Tauri #1035, pane-tree.ts) | ✗ | n/a (Mac only) |  |
-| Split panes: a split is a sidebar tab | Arc style; each pane one page with its own back/forward, no per-pane tab strip; layout per device | ✗ | n/a |  |
-| Split panes: making one | Drag a tab or sidebar row onto a pane edge (center/right/below preview), pane Split button, ⌥⌘\ right, ⌥⌘⇧\ down (⌘D stays Today) | ✗ | n/a |  |
-| Split panes: new pane launcher | Search field + Today, Chat, Notes, Tasks, Graph, recent notes (pane-launcher.tsx) | ✗ | n/a |  |
-| Split panes: pane menu | Split right/down, Zoom pane ⌥⌘↩, Swap, Move to its own tab, Close ⌘W; focus to the neighbour | ✗ | n/a |  |
-| Split panes: resize | No dividers: drag the gap, double-click to equalize | ✗ | n/a |  |
+| Split panes: free tiling | Any pane splits right or below, nested (Tauri #1035, pane-tree.ts) | ½ code in (f8233970), CI shot pending | n/a (Mac only) |  |
+| Split panes: a split is a sidebar tab | Arc style; each pane one page with its own back/forward, no per-pane tab strip; layout per device | ½ code in: focused-pane history, sidebar row names the focused page + the others; layout not saved across launches yet | n/a |  |
+| Split panes: making one | Drag a tab or sidebar row onto a pane edge (center/right/below preview), pane Split button, ⌥⌘\ right, ⌥⌘⇧\ down (⌘D stays Today) | ½ Split button, ⌥⌘\, ⌥⌘⇧\, Open to the Right on row menus, ⌘-click; drag onto a pane edge not yet | n/a |  |
+| Split panes: new pane launcher | Search field + Today, Chat, Notes, Tasks, Graph, recent notes (pane-launcher.tsx) | ½ search + 6 picks + recent | n/a |  |
+| Split panes: pane menu | Split right/down, Zoom pane ⌥⌘↩, Swap, Move to its own tab, Close ⌘W; focus to the neighbour | ½ all items | n/a |  |
+| Split panes: resize | No dividers: drag the gap, double-click to equalize | ½ drag gap (240 pt minimum), double-click equalizes | n/a |  |
 | Preview of a post or video | A pasted X post or YouTube link with Tauri's snapshot reads as the post (face, name, handle, date, words, photos, quote) or the video (poster, title, channel, play), under a list item at its indent | ✓ MacPostCard from the shared PostSnapshot (e812be0c) | ✓ LinkCard (no date or quote yet) | CI shot light/dark-previews.png, `previews 2` |
 
 ## Editor

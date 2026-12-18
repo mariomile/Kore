@@ -272,9 +272,6 @@ Anything that takes an MCP server | settings/agent-list.tsx
 Claude, ChatGPT and Grok connect to it from the Agents page. | settings/agents-kore-cloud-field.tsx
 Notes uploaded | settings/agents-kore-cloud-field.tsx
 Set up Kore Cloud from Kore on your Mac. | settings/agents-kore-link.tsx
-Copy Claude Code command | settings/agents-mcp-field.tsx
-Copy config | settings/agents-mcp-field.tsx
-Read-only (no tools that write) | settings/agents-mcp-field.tsx
 Allow this script | settings/agents-memory-kit-field.tsx
 Allowed to run | settings/agents-memory-kit-field.tsx
 Inserted below the selection | settings/ai-prompt-dialog.tsx

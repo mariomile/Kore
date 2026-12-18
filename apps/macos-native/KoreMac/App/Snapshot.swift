@@ -191,10 +191,22 @@ extension MacSession {
                 newTab(.tasks)
                 try? await Task.sleep(for: .milliseconds(1000))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs.png")) }
+                // ⌘ held: each tab's key in place of its icon.
+                CommandKeyWatch.shared.hold(true)
+                try? await Task.sleep(for: .milliseconds(600))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs-keys.png")) }
+                CommandKeyWatch.shared.hold(false)
                 closeActiveTab()
                 try? await Task.sleep(for: .milliseconds(900))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-closed.png")) }
                 closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(400))
+                // ⇧⌘T brings the last one back; the shots after it see no pill.
+                reopenClosedTab()
+                try? await Task.sleep(for: .milliseconds(700))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-reopened.png")) }
+                closeActiveTab()
+                if let closed = justClosed { forgetJustClosed(closed.id) }
                 try? await Task.sleep(for: .milliseconds(400))
             }
             // The update card as a new version's first launch shows it, then

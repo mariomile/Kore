@@ -447,7 +447,7 @@ struct ScrollWheel: NSViewRepresentable {
     }
 }
 
-/// A graph map drawn on a canvas: the full Graph page and the rail's local
+/// A graph map drawn on a canvas: the full Graph page and a note's local
 /// graph draw the same dots, lines and names.
 enum GraphDrawing {
     static func draw(_ map: GraphMap, in context: inout GraphicsContext, place: @escaping (CGPoint) -> CGPoint,
@@ -567,7 +567,7 @@ struct GraphMap: Sendable {
     }
 
     /// Tauri's force layout (ForceLayout) settled at once, then put in the
-    /// unit square: the rail's local graph draws from this.
+    /// unit square: a note's local graph draws from this.
     static func layout(_ nodes: inout [Node], _ edges: [(Int, Int)]) {
         let n = nodes.count
         guard n > 0 else { return }

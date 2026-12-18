@@ -463,8 +463,8 @@ final class PaneBox: NSView {
     }
 }
 
-/// A pane's page with its corner controls: the split menu on every pane, a
-/// close button in a split, left of the rail's opener on the pane beside it.
+/// A pane's page with its corner controls: the split menu on every pane, the
+/// page's ••• menu on a note or a day, a close button in a split.
 struct PaneRoot: View {
     let page: KeptPage
     @Environment(MacSession.self) private var session
@@ -474,14 +474,13 @@ struct PaneRoot: View {
     private static let spacing: CGFloat = 2
 
     var body: some View {
-        // With no tab strip, the closed rail's opener ends the top-right pane's row.
-        let opener = session.tabsInSidebar && !session.railShown && visibility.corner
-        let count = CGFloat(1 + (visibility.split ? 2 : 0) + (opener ? 1 : 0))
+        let menu = PageMenuButton.shows(page.route)
+        let count = CGFloat(1 + (visibility.split ? 2 : 0) + (menu ? 1 : 0))
         PageView(route: page.route)
             .environment(\.paneID, page.pane)
             .environment(\.paneCornerClear, count * Self.button + (count - 1) * Self.spacing + MacTokens.space2)
             .overlay(alignment: .topTrailing) {
-                PaneCorner(pane: page.pane, split: visibility.split, opener: opener)
+                PaneCorner(pane: page.pane, route: page.route, split: visibility.split)
                     .padding(.top, MacTokens.paneCornerTop)
                     .padding(.trailing, MacTokens.paneCornerTrailing)
             }
@@ -489,12 +488,12 @@ struct PaneRoot: View {
 }
 
 /// One row in a pane's top-right corner, the same in every pane (Tauri's
-/// pane-corner-controls): the grip, the split menu and the close button of a
-/// split's pane, then the closed rail's opener in the top-right pane.
+/// pane-corner-controls): the grip of a split's pane, the split menu, the
+/// page's ••• menu, then the close button of a split's pane.
 private struct PaneCorner: View {
     let pane: MacPane.ID
+    let route: MacRoute
     let split: Bool
-    let opener: Bool
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -531,10 +530,12 @@ private struct PaneCorner: View {
             .fixedSize()
             .onHover { hovering = $0 }
             .iconHelp("Split")
+            if PageMenuButton.shows(route) {
+                PageMenuButton(route: route, pane: pane)
+            }
             if split {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }
-            if opener { RailToggle(shown: false) }
         }
     }
 }

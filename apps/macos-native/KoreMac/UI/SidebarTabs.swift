@@ -9,7 +9,7 @@ extension MacRoute {
         case .today, .day: "Pencil"
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
-        case .graph: "Graph"
+        case .graph, .localGraph: "Graph"
         case .chat: "Chat"
         case .folder: "Folder"
         case .type: "Layers"

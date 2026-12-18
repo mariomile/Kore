@@ -254,7 +254,7 @@ private struct QuickRow: View {
 enum PaletteCommand: String, CaseIterable, Hashable {
     case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
-    case toggleSidebar, toggleRail, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
+    case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
@@ -282,7 +282,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .nextDay: "Next day"
         case .previousDay: "Previous day"
         case .toggleSidebar: "Toggle sidebar"
-        case .toggleRail: "Toggle right sidebar"
+        case .versionHistory: "Version history"
         case .focusMode: "Toggle focus mode"
         case .settings: "Settings"
         case .connectAgents: "Connect Agents"
@@ -320,7 +320,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .previousDay: "⌥⌘←"
         case .settings: "⌘,"
         case .toggleSidebar: "⌘\\"
-        case .toggleRail: "⇧⌘\\"
+        case .versionHistory: "⌥⌘H"
         case .focusMode: "⌃⇧⌘F"
         default: nil
         }
@@ -345,7 +345,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .newTab, .closeTab: ["tab"]
         case .back, .forward: ["history", "navigate"]
         case .nextDay, .previousDay: ["day", "daily", "tomorrow", "yesterday"]
-        case .toggleSidebar, .toggleRail: ["sidebar", "panel", "inspector", "hide", "show"]
+        case .toggleSidebar: ["sidebar", "panel", "hide", "show"]
+        case .versionHistory: ["versions", "history", "restore", "undo", "changes"]
         case .focusMode: ["focus", "zen", "dim", "writing"]
         case .settings: ["preferences", "options"]
         case .connectAgents: ["agents", "mcp", "claude", "codex", "other ai"]
@@ -382,7 +383,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .forward: "ChevronRight"
         case .nextDay: "ChevronRight"
         case .previousDay: "ChevronLeft"
-        case .toggleSidebar, .toggleRail: "PanelLeft"
+        case .toggleSidebar: "PanelLeft"
+        case .versionHistory: "History"
         case .focusMode: "Pencil"
         case .settings, .appearance: "Settings"
         case .connectAgents: "Bot"
@@ -424,7 +426,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .nextDay: session.stepDay(1)
         case .previousDay: session.stepDay(-1)
         case .toggleSidebar: session.showsSidebar.toggle()
-        case .toggleRail: session.toggleRail()
+        case .versionHistory: session.toggleHistory()
         case .focusMode:
             UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
             NotificationCenter.default.post(name: .koreFocusMode, object: nil)

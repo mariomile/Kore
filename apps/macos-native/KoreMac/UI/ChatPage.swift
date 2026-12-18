@@ -115,7 +115,6 @@ struct ChatMessages: View {
 /// the round accent button sends or stops; the model sits under it.
 struct ChatComposer: View {
     let chat: ChatController
-    var placeholder = "Ask Kore anything, @ for context"
     @Environment(VaultStore.self) private var store
     @State private var draft = ""
     @State private var picking = false
@@ -170,6 +169,11 @@ struct ChatComposer: View {
                 .padding(.trailing, MacTokens.space3)
         }
         .onAppear { focused = true }
+    }
+
+    /// A chat about one note (••• > Ask about this note) asks about it by name.
+    private var placeholder: String {
+        chat.attached.count == 1 ? "Ask about \(chat.attached[0].displayTitle)…" : "Ask Kore anything, @ for context"
     }
 
     private var attachedChips: some View {
@@ -529,11 +533,6 @@ struct MacMarkdownText: View {
         }
         return out
     }
-
-    /// The `[[targets]]` an answer names, for the rail's "Notes in this chat".
-    static func links(_ text: String) -> [String] {
-        text.matches(of: #/\[\[([^\]|#]+)/#).map { String($0.1) }
-    }
 }
 
 // MARK: Model, chats, notes
@@ -708,7 +707,7 @@ private struct ChatNotePicker: View {
             FilterField(text: $query, placeholder: "Add a note", width: 248)
                 .padding(.bottom, MacTokens.space1)
             ForEach(notes) { note in
-                RailRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
+                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
                     .padding(.horizontal, MacTokens.space1)
             }
             if notes.isEmpty {

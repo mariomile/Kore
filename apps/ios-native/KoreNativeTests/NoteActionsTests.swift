@@ -201,10 +201,12 @@ final class PrivateLinkTests: XCTestCase {
     }
 
     func testALockedOrEmptyNoteNeverReachesGitHub() async {
-        for text in ["---\nprivate: true\n---\nSecret", ""] {
+        for (text, reason) in [("---\nprivate: true\n---\nSecret", NoteGist.Failure.privateNote), ("", NoteGist.Failure.empty)] {
             let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
             await h.coordinator.chrome.publishLink(token: { "test-token" })
             XCTAssertTrue(FakeGitHub.calls.isEmpty, text)
+            XCTAssertEqual(Operations.shared.items.last?.label, "Publishing gist")
+            XCTAssertEqual(Operations.shared.items.last?.message, reason.localizedDescription)
             XCTAssertNil(NoteGist.record(in: h.text))
             h.tearDown()
         }

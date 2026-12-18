@@ -239,6 +239,8 @@ final class AudioMemos {
 
     private(set) var status = Status.idle
     @ObservationIgnored private var running = false
+    /// A recording ended while a pass ran: one more pass takes it.
+    @ObservationIgnored private var askedAgain = false
 
     /// Files a finished recording under `audio-memos/` and returns its identity.
     static func capture(_ temporary: URL, in vault: Vault, at date: Date = Date()) throws -> AudioMemoIdentity {
@@ -277,9 +279,16 @@ final class AudioMemos {
     /// status. Why a memo waits is said once, after its recording (`asked`);
     /// the pass at every foreground waits without a word.
     func reconcile(vault: Vault, asked: Bool) async {
-        guard !running else { return }
+        guard !running else { askedAgain = askedAgain || asked; return }
         running = true
-        defer { running = false }
+        await pass(vault, asked: asked)
+        running = false
+        guard askedAgain else { return }
+        askedAgain = false
+        await reconcile(vault: vault, asked: true)
+    }
+
+    private func pass(_ vault: Vault, asked: Bool) async {
         let memos = Self.pending(in: vault)
         guard !memos.isEmpty else { status = .idle; return }
         let store = AIStore.shared
@@ -287,7 +296,7 @@ final class AudioMemos {
         status = .transcribing(memos.count)
         var remaining = memos.count
         for memo in memos {
-            if Task.isCancelled { return }
+            if Task.isCancelled { status = .idle; return }
             do {
                 let transcript = try await transcribe(memo, vault: vault, store: store)
                 try await write(memo, transcript: transcript, vault: vault, store: store)

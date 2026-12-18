@@ -95,7 +95,7 @@ struct KoreNativeApp: App {
         for path in VaultChangeSignal.drain() {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }
-        TodayWidget.refresh(Vault.resolve())
+        TodayWidgetSync.refresh(Vault.resolve())
     }
 
     var body: some Scene {
@@ -396,7 +396,7 @@ struct KoreNativeApp: App {
                     if store.loaded { publishShareTargets() }
                 } else if phase == .background {
                     publishShareTargets()
-                    TodayWidget.refresh(store.vault)
+                    TodayWidgetSync.refresh(store.vault)
                     cloud.suspend()
                     github.suspend()
                     session.sceneBackground()

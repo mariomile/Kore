@@ -114,7 +114,7 @@ final class VaultSession {
         icloud = entry.storage == .icloud ? ICloudRefresh(store: next, root: root) : nil
         generation += 1
         phase = .ready
-        TodayWidget.refresh(next.vault)
+        TodayWidgetSync.refresh(next.vault)
         print("[kore-native] vault_open \(entry.id)")
         #if os(iOS)
         PerfBench.stamp("vault_ready")
@@ -270,7 +270,7 @@ final class VaultSession {
         github = GitHubSync(store: store)
         icloud = nil
         generation += 1
-        TodayWidget.clear()
+        TodayWidgetSync.clear()
         chooseVault()
     }
 

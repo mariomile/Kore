@@ -229,7 +229,12 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(store.conflicts.map(\.path), ["b.md", "home/plan.md"])
         store.didSave(path: "home/plan.md", text: "# Plan\n\nMonday\n")
         XCTAssertEqual(store.conflicts.map(\.path), ["b.md"])
-        store.noteRemovedOnDisk("b.md")
+        let b = try XCTUnwrap(store.note(at: "b.md"))
+        let moved = try await store.move(b, toFolder: "home")
+        let deadline = Date().addingTimeInterval(5)
+        while store.conflicts.map(\.path) != [moved.path], Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(store.conflicts.map(\.path), ["home/b.md"], "one entry, at its new place")
+        store.noteRemovedOnDisk(moved.path)
         XCTAssertEqual(store.conflicts, [])
     }
 

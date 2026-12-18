@@ -56,6 +56,15 @@ final class PrivateLinkTests: XCTestCase {
         XCTAssertEqual(NoteGist.setting(nil, in: NoteGist.setting(record, in: "Plain\n")), "Plain\n")
     }
 
+    /// A gist online must stay in reach whatever else the properties hold.
+    func testAMistakeInAnotherPropertyKeepsTheLink() {
+        for line in ["title: a: b", "a: [1", "\tx: 1"] {
+            let text = NoteGist.setting(record, in: "---\n\(line)\n---\nWords")
+            XCTAssertTrue(NoteFrontmatter(text).entries.isEmpty, "unreadable: \(line)")
+            XCTAssertEqual(NoteGist.record(in: text), record, line)
+        }
+    }
+
     func testPublishingRecordsTheGistInTheTextAsItIsNow() async {
         let h = EditorHarness("# Case\n\nFirst|")
         defer { h.tearDown() }
@@ -215,6 +224,22 @@ final class PrivateLinkTests: XCTestCase {
         XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
         XCTAssertEqual(Operations.shared.items.last?.message, "The note was locked, so its link was deleted.")
         XCTAssertNil(NoteGist.record(in: h.text))
+    }
+
+    /// Locked, then closed and renamed before GitHub answers: the new gist goes too.
+    func testANoteLockedAndClosedMeanwhileTakesItsGistWithIt() async throws {
+        let h = EditorHarness("Words|")
+        defer { h.tearDown() }
+        let chrome = page(h)
+        let store = try XCTUnwrap(chrome.store), note = try XCTUnwrap(h.vault.summary(of: h.path))
+        await publish(chrome) {
+            chrome.edit { NoteText.settingProperty($0, key: "private", value: .bool(true)) }
+            h.save()
+            chrome.edit = { _ in }
+            _ = try? await store.rename(note, to: "Moved")
+        }
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
+        XCTAssertNil(NoteGist.record(in: try h.vault.read("notes/Moved.md")))
     }
 
     /// Locked while the sign-in was renewed: nothing is sent.

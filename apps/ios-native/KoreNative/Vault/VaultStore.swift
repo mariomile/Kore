@@ -128,10 +128,16 @@ final class VaultStore {
         await loadConflicts()
     }
 
+    /// Asked again when a note changed meanwhile: the answer is older than it.
     private func loadConflicts() async {
         let vault = self.vault
-        let found = await Task.detached(priority: .utility) { vault.conflictedNotes() }.value
-        if found != conflicts { conflicts = found }
+        while true {
+            let asked = revision
+            let found = await Task.detached(priority: .utility) { vault.conflictedNotes() }.value
+            guard asked == revision else { continue }
+            if found != conflicts { conflicts = found }
+            return
+        }
     }
 
     /// The list this vault closed with, at once, as Tauri's list answers
@@ -549,6 +555,7 @@ final class VaultStore {
         }
         forgetShapes { $0 == old }
         notes.removeAll { $0.path == old }
+        conflicts.removeAll { $0.path == old }
         noteTags[old] = nil
         // Both halves of the move in one push, so Kore Cloud sees a move.
         onLocalChange?([old])

@@ -205,10 +205,16 @@ extension NoteChromeModel {
                 if EditorImages.isWeb(source) { return source }
                 return images.fileURL(source).flatMap(EditorImages.dataURI)
             }
-            // One page at a time: the last one, perhaps of a locked note, goes.
-            let home = FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
-            try? FileManager.default.removeItem(at: home)
-            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            // Earlier pages, perhaps of a locked note, go: all but the last
+            // hour's, which a share sheet may still be copying.
+            let files = FileManager.default
+            let exports = files.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
+            for old in (try? files.contentsOfDirectory(at: exports, includingPropertiesForKeys: [.creationDateKey])) ?? [] {
+                let made = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                if made.timeIntervalSinceNow < -3600 { try? files.removeItem(at: old) }
+            }
+            let home = exports.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try files.createDirectory(at: home, withIntermediateDirectories: true)
             let file = home.appendingPathComponent(RichText.pageFileName(name))
             try Data(page.utf8).write(to: file, options: .atomic)
             return file
@@ -244,6 +250,16 @@ extension NoteChromeModel {
     }
 
     private enum Kept { case kept, gone, unsaved }
+
+    /// Whether the note that was at `path` is locked now: in the open editor,
+    /// or in its file once the closed page's last words are in it.
+    @MainActor
+    private func isLocked(at path: String, since: Int) async -> Bool {
+        if path == self.path, let liveText { return NoteText.isPrivate(liveText) }
+        await written()
+        let home = await store?.whereabouts(of: path, since: since) ?? path
+        return (try? vault?.read(home)).map(NoteText.isPrivate) ?? false
+    }
 
     /// Writes the link's record (nil removes it) into the note that was at
     /// `path`: in the open editor's text as it is now, or in the file when
@@ -291,7 +307,7 @@ extension NoteChromeModel {
             let before = NoteGist.record(in: text)
             let published = try await NoteGist.publish(text: text, title: store?.note(at: path)?.displayTitle ?? title, token: key)
             let isNew = published.record.id != before?.id
-            if isNew, NoteText.isPrivate(currentText) {
+            if isNew, await isLocked(at: path, since: since) {
                 try await takeBack(published.record, key: key, because: "locked")
             }
             switch await keep(published.record, at: path, since: since) {

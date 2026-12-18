@@ -14,10 +14,13 @@ words for the person using the app: what they can now do, what works better.
 - [] or [x] and a space start a task; + and a space a circle task.
 - Backspace right after a replacement puts back what you typed, and one undo takes it away.
 - A third Return at the end of a code block leaves the block, as on the Mac.
+- Type / and pick Math to write a formula and see it drawn, or Attach file to add any file to the note.
+- With a keyboard: ⌘⇧K starts a link to a note, ⌘⇧Return makes a circle task.
 
 ### Fixed
 - An X post shared to Today is saved as its whole card, as in Kore's main app: who wrote it, all its words and its photos, under Links. It is also saved when X sends the link with words around it.
 - An X card shows the post as Kore's main app does: the date, the post it replies to or quotes, all its words with their line breaks, and up to four photos.
+- Several lines pasted into a list item stay in that item.
 - The bar over the keyboard matches Kore's main iPhone app: flat, the tools side by side from the left.
 - Property names, values and the share sheet now follow your Text Size setting, and so does the Search button on Notes.
 - The thinking dots and the thinking line in chat hold still when Reduce Motion is on.

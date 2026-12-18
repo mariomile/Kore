@@ -445,6 +445,8 @@ struct SearchPill: View {
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
+    /// Bumped when the colour changes, so the square redraws.
+    @State private var colorTick = 0
 
     var body: some View {
         VStack(spacing: MacTokens.space2) {
@@ -456,11 +458,38 @@ private struct VaultFooter: View {
 
     private var row: some View {
         HStack(spacing: MacTokens.space2) {
-            Button { session.chooseVault() } label: {
+            // graph-footer.tsx: the vault opens the switch menu.
+            Menu {
+                let current = session.store?.vault.root.standardizedFileURL.path
+                ForEach(RecentVaults.all, id: \.path) { url in
+                    Toggle(isOn: Binding(get: { url.path == current }, set: { _ in if url.path != current { session.open(url) } })) {
+                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }
+                    }
+                }
+                Divider()
+                Button("Insights") { session.go(.insights) }
+                Button("Activity") { session.go(.activity) }
+                if let current {
+                    Menu("Vault color") {
+                        ForEach(VaultColor.allCases) { option in
+                            Toggle(isOn: Binding(get: { VaultColor.of(current) == option }, set: { _ in
+                                VaultColor.set(option, for: current)
+                                colorTick += 1
+                            })) {
+                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }
+                            }
+                        }
+                    }
+                    Button("Reveal vault in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: current)])
+                    }
+                }
+                Button("Open another vault…") { session.chooseVault() }
+                Button("User settings") { session.showsSettings = true }
+            } label: {
                 HStack(spacing: MacTokens.space2) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(MacTokens.accentFill)
-                        .frame(width: 14, height: 14)
+                    VaultSwatch(color: VaultColor.of(session.store?.vault.root.standardizedFileURL.path ?? ""))
+                        .id(colorTick)
                     Text(session.vaultName)
                         .font(MacTokens.row)
                         .foregroundStyle(MacTokens.text)
@@ -472,9 +501,11 @@ private struct VaultFooter: View {
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }
+            .menuStyle(.button)
             .buttonStyle(.korePlain)
+            .menuIndicator(.hidden)
             .onHover { hovering = $0 }
-            .help("Open another vault")
+            .help(session.store?.vault.root.path ?? "Switch vault")
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
     }

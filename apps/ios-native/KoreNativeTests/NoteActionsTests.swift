@@ -191,8 +191,8 @@ final class PrivateLinkTests: XCTestCase {
     }
 
     func testANoteDeletedMeanwhileTakesItsGistWithIt() async throws {
-        for (status, reason) in [(204, "The note was deleted, so its link was too."),
-                                 (500, "The note is gone but its gist is still online. Its link is copied: delete it on GitHub.")] {
+        for (status, reason) in [(204, "The note was deleted, so its link was deleted."),
+                                 (500, "The note was deleted but its gist is still online. Its link is copied: delete it on GitHub.")] {
             FakeGitHub.calls = []
             let h = EditorHarness("Words|")
             defer { h.tearDown() }
@@ -204,6 +204,62 @@ final class PrivateLinkTests: XCTestCase {
             XCTAssertEqual(Operations.shared.items.last?.message, reason)
             XCTAssertEqual(h.file, "", "and the note stays deleted")
         }
+    }
+
+    /// Locked while it was on its way: the new gist goes again.
+    func testANoteLockedMeanwhileTakesItsGistWithIt() async {
+        let h = EditorHarness("Words|")
+        defer { h.tearDown() }
+        let chrome = page(h)
+        await publish(chrome) { chrome.edit { NoteText.settingProperty($0, key: "private", value: .bool(true)) } }
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
+        XCTAssertEqual(Operations.shared.items.last?.message, "The note was locked, so its link was deleted.")
+        XCTAssertNil(NoteGist.record(in: h.text))
+    }
+
+    /// Locked while the sign-in was renewed: nothing is sent.
+    func testANoteLockedBeforeTheSignInIsReadyNeverLeaves() async {
+        let h = EditorHarness("Words|")
+        defer { h.tearDown() }
+        let chrome = page(h)
+        await chrome.publishLink(token: {
+            chrome.edit { NoteText.settingProperty($0, key: "private", value: .bool(true)) }
+            return "test-token"
+        })
+        XCTAssertTrue(FakeGitHub.calls.isEmpty)
+        XCTAssertEqual(Operations.shared.items.last?.message, NoteGist.Failure.privateNote.localizedDescription)
+    }
+
+    /// Closed, renamed and opened again while it publishes: the new page
+    /// knows, and a second tap sends nothing.
+    func testTheNoteOpenedAgainMeanwhileSendsNoSecondGist() async throws {
+        let h = EditorHarness("Words|")
+        defer { h.tearDown() }
+        let chrome = page(h)
+        let store = try XCTUnwrap(chrome.store), note = try XCTUnwrap(h.vault.summary(of: h.path))
+        await publish(chrome) {
+            _ = try? await store.rename(note, to: "Moved")
+            let again = NoteChromeModel()
+            again.path = "notes/Moved.md"
+            again.vault = h.vault
+            again.store = store
+            XCTAssertEqual(again.linkBusy, "Publishing…")
+            await again.publishLink(token: { "test-token" })
+        }
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST"])
+        XCTAssertNil(store.linkWork(on: "notes/Moved.md"), "and it is free again after")
+    }
+
+    /// The shapes Tauri's YAML writer gives a record: a long name folded over
+    /// two lines, one that starts with a quote, an id of digits only.
+    func testARecordTauriWroteIsReadWhole() {
+        func file(_ lines: String, id: String = "0a1b2c") -> NoteGist.Record? {
+            NoteGist.record(in: "---\ngist:\n  id: \(id)\n  url: https://gist.github.com/x\n  file: \(lines)\n  hash: \"0011223344556677\"\n---\nWords")
+        }
+        XCTAssertEqual(file("Quarterly planning notes and the many open questions that\n    we still have to answer.md")?.file, "Quarterly planning notes and the many open questions that we still have to answer.md")
+        XCTAssertEqual(file("'\"Deep work\" notes.md'")?.file, "\"Deep work\" notes.md")
+        XCTAssertEqual(file("A.md", id: "12345")?.id, "12345")
+        XCTAssertNil(file("A.md", id: "abc/star"), "never another address on GitHub")
     }
 
     func testALockedOrEmptyNoteNeverReachesGitHub() async {
@@ -281,6 +337,10 @@ final class NotePageExportTests: XCTestCase {
         let html = page("<script>x</script> [a](https://x.io/\"onclick=\"y)")
         XCTAssertFalse(html.contains("<script>"), html)
         XCTAssertFalse(html.contains("\"onclick"), html)
+        // A picture inside a link's address: its tag must not land in the link's.
+        let nested = page("[click](https://e.com/![a](https://x.y/ onfocus=alert`1` autofocus z))")
+        XCTAssertFalse(nested.contains("href=\"https://e.com/"), nested)
+        XCTAssertFalse(page("\u{FFFC}0\u{FFFC} ![a](https://x.y/a.png)").contains("<p><img"), "the note can't name a picture's place")
         // Only web, mail and in-page addresses are links; the rest is words.
         let links = page("[run](javascript:alert) [Run](JavaScript:alert) [data](data:text/html,x) [web](HTTPS://x.io) [mail](mailto:a@x.io) [up](#top)")
         XCTAssertTrue(links.contains("<p>run Run data <a href=\"HTTPS://x.io\">web</a> <a href=\"mailto:a@x.io\">mail</a> <a href=\"#top\">up</a></p>"), links)

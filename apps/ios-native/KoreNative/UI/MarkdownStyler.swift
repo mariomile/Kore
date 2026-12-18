@@ -434,9 +434,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func setInkRoom(_ room: [String: CGFloat], in storage: NSTextStorage) {
         guard room != inkRoom else { return }
         inkRoom = room
-        storage.beginEditing()
-        restyleAll(storage)
-        storage.endEditing()
+        restyleUnlessComposing(storage)
     }
 
     /// The wash behind each line an agent wrote ("Show who wrote each
@@ -446,6 +444,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func setLineWash(_ wash: [String: UIColor], in storage: NSTextStorage) {
         guard wash != lineWash else { return }
         lineWash = wash
+        restyleUnlessComposing(storage)
+    }
+
+    /// Words still being composed keep their marks: `finishComposing` styles
+    /// the text once they are committed.
+    private func restyleUnlessComposing(_ storage: NSTextStorage) {
+        guard !composing else { needsRestyleAfterComposing = true; return }
         storage.beginEditing()
         restyleAll(storage)
         storage.endEditing()

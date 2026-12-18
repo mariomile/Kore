@@ -422,7 +422,8 @@ enum RichText {
     /// that is missing leaves its words.
     private static func pageInline(_ text: String, image: (String) -> String?) -> String {
         var pictures: [String] = []
-        let held = text.replacing(#/!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/#) { match -> String in
+        // The character that holds a picture's place never comes from the note.
+        let held = text.replacingOccurrences(of: "\u{FFFC}", with: "").replacing(#/!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]|!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/#) { match -> String in
             let source = String(match.1 ?? match.4 ?? "")
             let label = String(match.2 ?? match.3 ?? "")
             guard let address = image(source) else { return match.1 == nil ? label : source }
@@ -508,7 +509,8 @@ enum RichText {
         s = s.replacing(#/\[\[([^\]]+)\]\]/#) { String($0.1) }
         s = s.replacing(#/\[([^\]]+)\]\(([^)\s]+)\)/#) { m -> String in
             guard html else { return m.1 == m.2 ? String(m.2) : "\(m.1) (\(m.2))" }
-            return opens(String(m.2)) ? "<a href=\"\(m.2)\">\(m.1)</a>" : String(m.1)
+            // A picture's place inside an address would put its tag in the link's own.
+            return opens(String(m.2)) && !m.2.contains("\u{FFFC}") ? "<a href=\"\(m.2)\">\(m.1)</a>" : String(m.1)
         }
         let marks: [(Regex<(Substring, Substring)>, String)] = [
             (#/\*\*([^*]+)\*\*/#, "b"), (#/__([^_]+)__/#, "b"), (#/\*([^*]+)\*/#, "i"), (#/\b_([^_]+)_\b/#, "i"),

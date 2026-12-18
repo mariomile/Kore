@@ -141,27 +141,35 @@ struct VersionHistoryView: View {
 
     // MARK: Left: the picked version
 
+    /// The moment and its writer, then the two actions; a narrow pane gets
+    /// the short words before it would cut the moment.
     private var bar: some View {
+        ViewThatFits(in: .horizontal) {
+            barRow(short: false)
+            barRow(short: true)
+        }
+        .padding(.leading, MacTokens.pageGutter)
+        .padding(.trailing, MacTokens.space4)
+        .frame(height: 56)
+    }
+
+    private func barRow(short: Bool) -> some View {
         HStack(spacing: MacTokens.space2) {
             if let item = pickedItem {
-                // Two lines, so a split pane's narrow bar keeps the moment whole.
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.moment).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
                     Text("\(item.who) · \(item.origin == .cloud ? "from Kore Cloud" : "from Git")")
                         .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                 }
                 .lineLimit(1)
-                .layoutPriority(-1)
+                .fixedSize()
             }
             Spacer(minLength: MacTokens.space2)
-            BarButton(title: "Back to current", primary: false) { close() }
+            BarButton(title: short ? "Back" : "Back to current", primary: false) { close() }
                 .keyboardShortcut(.cancelAction)
-            BarButton(title: restoring ? "Restoring…" : "Restore this version", primary: true) { restorePicked() }
+            BarButton(title: restoring ? "Restoring…" : short ? "Restore" : "Restore this version", primary: true) { restorePicked() }
                 .disabled(restoring || picked.flatMap { texts[$0] } == nil)
         }
-        .padding(.leading, MacTokens.pageGutter)
-        .padding(.trailing, MacTokens.space4)
-        .frame(height: 56)
     }
 
     @ViewBuilder private var preview: some View {

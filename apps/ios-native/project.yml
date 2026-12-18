@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.25'
-    CURRENT_PROJECT_VERSION: '202612170227'
+    MARKETING_VERSION: '0.3.26'
+    CURRENT_PROJECT_VERSION: '202612181155'
 targets:
   KoreNative:
     type: application

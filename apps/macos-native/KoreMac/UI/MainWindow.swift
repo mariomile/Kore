@@ -349,6 +349,7 @@ private struct KeptPages: NSViewRepresentable {
         area.onEqualize = { [session] in session.equalizePanes() }
         area.onFocus = { [session] in session.focusPane($0) }
         area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
+        area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
         return area
     }
 

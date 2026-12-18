@@ -2,36 +2,30 @@ import AppKit
 import SwiftUI
 
 /// The vault window, laid out as Tauri's workspace (workspace-content.tsx):
-/// the sidebar and the context rail sit on the sunken app ground, the page
-/// is a rounded card between them, and the tab strip runs above the page on
-/// the title bar's 44 pt line, the traffic lights centred on it.
+/// the sidebar sits on the sunken app ground, the page is a rounded card
+/// beside it, and the tab strip runs above the page on the title bar's 44 pt
+/// line, the traffic lights centred on it. There is no right sidebar (Mario
+/// 2026-12-18, "niente sidebar, solo split"): a page's details live in the
+/// page, its actions in its pane's ••• menu, and anything beside it in a split.
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
 
     var body: some View { Columns(session: session) }
 }
 
-/// The window's three columns. The layout below is always the one of the
-/// state asked for; `sideOpen` and `railOpen` follow it on a spring and
-/// everything that moves is drawn from them (ColumnGlide.swift).
+/// The window's columns. The layout below is always the one of the state
+/// asked for; `sideOpen` follows it on a spring and everything that moves
+/// is drawn from it (ColumnGlide.swift).
 private struct Columns: View {
     let session: MacSession
-    @Environment(VaultStore.self) private var store
     @State private var sideOpen: CGFloat
-    @State private var railOpen: CGFloat
-    /// The rail stays built while it travels out.
-    @State private var railBuilt: Bool
 
     init(session: MacSession) {
         self.session = session
         _sideOpen = State(initialValue: session.showsSidebar ? 1 : 0)
-        _railOpen = State(initialValue: session.railShown ? 1 : 0)
-        _railBuilt = State(initialValue: session.railShown)
     }
 
     private var sideWidth: CGFloat { session.sideColumn }
-    private var railRoom: CGFloat { session.railRoom }
-    private var fullRailRoom: CGFloat { session.railWidth + MacTokens.space2 }
     /// The tab strip rides the card's leading edge, its inset easing between
     /// the two. With the tabs in the sidebar it is there only while the
     /// sidebar is closed: it keeps its place and shows as the column leaves.
@@ -55,8 +49,6 @@ private struct Columns: View {
                         .frame(height: MacTokens.titleBar)
                         .modifier(stripGlide)
                 }
-                // No tab strip: the closed rail's opener sits in the corner row of
-                // the top-right pane (PaneCorner), with that pane's own buttons.
                 TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(CardLift())
@@ -64,7 +56,6 @@ private struct Columns: View {
                     .padding(.bottom, MacTokens.space2)
             }
             .frame(minWidth: 360)
-            Color.clear.frame(width: railRoom)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -80,8 +71,7 @@ private struct Columns: View {
                     .environment(\.sidebarOpen, session.showsSidebar)
                     .frame(width: session.sidebarWidth)
                     .overlay(alignment: .trailing) {
-                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
-                                     grows: 1, other: session.railShown ? session.railWidth : 0)
+                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth)
                             .offset(x: MacTokens.space1)
                     }
                     // One piece, its whole width out of the window's edge.
@@ -91,32 +81,9 @@ private struct Columns: View {
                     .accessibilityHidden(!session.showsSidebar)
             }
         }
-        // The rail is a card that travels in from the window's trailing edge.
-        .overlay(alignment: .trailing) {
-            if railBuilt {
-                railCard
-                    .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in (1 - $0) * (fullRailRoom + MacTokens.space2) }))
-            }
-        }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
             withAnimation(MacTokens.glide) { sideOpen = shown ? 1 : 0 }
-        }
-        .onChange(of: session.railShown) { _, shown in
-            if shown { railBuilt = true }
-            withAnimation(MacTokens.glide) { railOpen = shown ? 1 : 0 } completion: {
-                // Off the edge: the rail stops being built until it is asked for again.
-                if !session.railShown { railBuilt = false }
-            }
-        }
-        // With the tab strip, the context panel's toggle bookends it in the
-        // window's top-right corner, as Tauri's.
-        .overlay(alignment: .topTrailing) {
-            if !session.tabsInSidebar {
-                RailToggle(shown: session.railShown)
-                    .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, MacTokens.space2)
-            }
         }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
@@ -134,33 +101,11 @@ private struct Columns: View {
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
         .navigationTitle(session.vaultName)
     }
-
-    private var railCard: some View {
-        ContextRail(route: session.route)
-            .frame(width: session.railWidth)
-            .background(MacTokens.surface)
-            .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .modifier(CardLift())
-            .overlay(alignment: .leading) {
-                ResizeHandle(width: Bindable(session).railWidth, range: 240...800, fallback: MacTokens.railWidth,
-                             grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
-                    .offset(x: -MacTokens.space1 - 4)
-            }
-            // No tab strip: the rail keeps its toggle in its own card's
-            // corner (Tauri's ContextCornerToggle, top-3 right-3).
-            .overlay(alignment: .topTrailing) {
-                if session.tabsInSidebar { RailToggle(shown: true).padding(12) }
-            }
-            .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
-            .padding(.bottom, MacTokens.space2)
-    }
 }
 
 extension MacSession {
     /// The room the sidebar column takes in the layout, open or collapsed.
     var sideColumn: CGFloat { showsSidebar ? sidebarWidth : CollapsedRail.width }
-    /// The room the rail takes from the page: its card and the gap before it.
-    var railRoom: CGFloat { railShown ? railWidth + MacTokens.space2 : 0 }
 }
 
 extension MacRoute {
@@ -172,17 +117,6 @@ extension MacRoute {
         case .chat: MacTokens.readingWidth + 2 * MacTokens.pageGutter
         default: nil
         }
-    }
-}
-
-/// The context panel's show/hide toggle (Tauri's PanelToggle side right):
-/// a plain round icon button, muted while the panel is hidden.
-struct RailToggle: View {
-    let shown: Bool
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        StripButton(icon: "PanelLeft", mirrored: true, size: 14, muted: !shown, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
     }
 }
 
@@ -254,8 +188,7 @@ private struct TabPages: View {
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
-                  focus: tab.focus, corner: tab.cornerPane,
-                  columns: PageCard.Columns(lead: session.sideColumn, trail: session.railRoom),
+                  focus: tab.focus, lead: session.sideColumn,
                   column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
@@ -284,8 +217,6 @@ struct KeptPage: Hashable {
     var front: Bool
     /// Its tab is split: the pane carries a close button and a menu with more.
     var split = false
-    /// The pane in the split's top-right corner, where the rail's opener sits.
-    var corner = true
     init(front: Bool) { self.front = front }
 }
 
@@ -308,9 +239,8 @@ private struct KeptPages: NSViewRepresentable {
     /// How they tile; nil for one page filling the card.
     let tree: PaneTree?
     let focus: MacPane.ID
-    let corner: MacPane.ID
-    /// The columns either side of the card, and the front page's reading column (`PageCard`).
-    let columns: PageCard.Columns
+    /// The room the sidebar column takes before the card, and the front page's reading column (`PageCard`).
+    let lead: CGFloat
     let column: CGFloat?
     let session: MacSession
     let store: VaultStore
@@ -348,7 +278,7 @@ private struct KeptPages: NSViewRepresentable {
 
     func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
-        container.follow(columns)
+        container.follow(lead: lead)
         let hosts = context.coordinator
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -392,7 +322,6 @@ private struct KeptPages: NSViewRepresentable {
             host.box.carded = split
             host.box.dimmed = split && key.pane != focus
             if host.visibility.split != split { host.visibility.split = split }
-            if host.visibility.corner != (key.pane == corner) { host.visibility.corner = key.pane == corner }
             if host.box.superview !== container {
                 container.addSubview(host.box)
                 host.visibility.front = true
@@ -437,6 +366,7 @@ struct PageView: View {
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
         case .graph: GraphPage()
+        case .localGraph(let path): LocalGraphPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): FolderPage(folder: folder)
@@ -477,16 +407,12 @@ private struct FolderPage: View {
     }
 }
 
-/// The edge between a side panel and the page: drag to resize, double-click
+/// The edge between the sidebar and the page: drag to resize, double-click
 /// for the default width. The page always keeps 360 pt (EDITOR_MIN_WIDTH_PX).
-/// `grows` is +1 when dragging right widens the panel (the sidebar), -1 for
-/// the rail on the right.
 private struct ResizeHandle: View {
     @Binding var width: CGFloat
     let range: ClosedRange<CGFloat>
     let fallback: CGFloat
-    let grows: CGFloat
-    let other: CGFloat
     @State private var start: CGFloat?
     @State private var hovering = false
 
@@ -503,7 +429,7 @@ private struct ResizeHandle: View {
                     .onChanged { drag in
                         let base = start ?? width
                         start = base
-                        width = clamp(base + grows * drag.translation.width)
+                        width = clamp(base + drag.translation.width)
                     }
                     .onEnded { _ in start = nil }
             )
@@ -513,7 +439,7 @@ private struct ResizeHandle: View {
 
     private func clamp(_ value: CGFloat) -> CGFloat {
         let window = NSApp.keyWindow?.frame.width ?? 1280
-        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - other - 2 * MacTokens.space2))
+        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
         return min(cap, max(range.lowerBound, value.rounded()))
     }
 }

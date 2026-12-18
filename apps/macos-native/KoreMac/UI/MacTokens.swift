@@ -244,10 +244,9 @@ enum MacTokens {
     static var sidebarRow: CGFloat { MacAppearance.density.sidebarRow }
     static let sidebarIcon: CGFloat = 16
     /// The window's columns as Tauri draws them: the sidebar (`--sidebar-width`
-    /// with its 8 pt gutter), the context rail, and the title bar's line,
+    /// with its 8 pt gutter) and the title bar's line,
     /// which the tab strip shares with the traffic lights.
     static let sidebarWidth: CGFloat = 260
-    static let railWidth: CGFloat = 312
     static let titleBar: CGFloat = 44
     /// Where chrome starts after the traffic lights (`pl-21`).
     static let trafficLightClearance: CGFloat = 84
@@ -401,12 +400,8 @@ extension MacTokens {
     static let paneCornerTrailing: CGFloat = 12
 }
 
-/// Tauri's `clear-pane-corner`: while the closed right sidebar's opener sits
-/// in the page card's top-right corner (tabs in the sidebar, rail closed),
-/// a page's top-right chrome steps left by the opener's width and gap, so
-/// the two never overlap.
-/// Keeps a page's top-right chrome clear of its pane's corner buttons
-/// (`PaneRoot` says how wide they are).
+/// Tauri's `clear-pane-corner`: keeps a page's top-right chrome clear of its
+/// pane's corner buttons (`PaneRoot` says how wide they are).
 private struct PaneCornerClear: ViewModifier {
     @Environment(\.paneCornerClear) private var clear
 

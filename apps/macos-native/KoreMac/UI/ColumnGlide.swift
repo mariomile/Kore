@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// How the side columns open and close (the sidebar, the context rail).
+/// How the sidebar column opens and closes.
 ///
-/// A column and the page beside it move as one piece, the way a split view's
+/// The column and the page beside it move as one piece, the way a split view's
 /// sidebar does: the column slides its whole width out of the window's edge,
 /// nothing in it fades, scales or arrives on its own, and the page's edge
 /// keeps to it on one quick spring with no overshoot, the same both ways.
@@ -12,7 +12,7 @@ import SwiftUI
 /// never resized again while the column travels. What moves afterwards is
 /// position and clip alone. The page card rides Core Animation (`PageCard`),
 /// off the main thread; the light chrome around it (the tab strip, the
-/// sidebar, the rail) is drawn from each column's progress, 0 closed to 1
+/// sidebar) is drawn from the column's progress, 0 closed to 1
 /// open, on the same spring. A second click mid-flight turns both around
 /// from where they are.
 struct GlideShift: ViewModifier, Animatable {
@@ -32,8 +32,8 @@ struct GlideShift: ViewModifier, Animatable {
     }
 }
 
-/// The page card between the columns. Its frame is always the layout's; when
-/// a column opens or closes, the card's edges start where they were and
+/// The page card beside the sidebar. Its frame is always the layout's; when
+/// the sidebar opens or closes, the card's edges start where they were and
 /// travel to where they are on a spring the render server runs, so a page
 /// however heavy never costs the main thread a frame of it. The page keeps
 /// the place a live resize would give it: on the card's leading edge, or
@@ -41,19 +41,14 @@ struct GlideShift: ViewModifier, Animatable {
 /// column, so text is never cut from the start of its lines. The springs
 /// add up: a second click mid-flight turns the card around from where it is.
 class PageCard: NSView {
-    /// The room the columns take either side of the card.
-    struct Columns: Equatable {
-        var lead: CGFloat
-        var trail: CGFloat
-    }
-
     /// The width the front page centres its content in, nil when it fills the card.
     var column: CGFloat?
     /// Its pages sit in cards of their own (a split tab): it draws no surface.
     var tiled = false {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
-    private var columns: Columns?
+    /// The room the sidebar column takes before the card.
+    private var lead: CGFloat?
     /// How much wider the last change of size left the card.
     private var lastResize: CGFloat = 0
 
@@ -80,18 +75,18 @@ class PageCard: NSView {
         super.setFrameSize(size)
     }
 
-    /// The columns as the layout now has them: a change sets the card moving,
+    /// The sidebar's room as the layout now has it: a change sets the card moving,
     /// in this same turn. The springs go on with the new frame, whichever of
     /// the two the layout brings first, so the card is never drawn in its new
     /// place before it starts from the old one.
-    func follow(_ new: Columns) {
-        defer { columns = new }
-        guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion, let layer else { return }
-        // How far each edge starts from its place.
-        let lead = old.lead - new.lead
-        let wider = new.trail - old.trail - lead
+    func follow(lead new: CGFloat) {
+        defer { lead = new }
+        guard let old = lead, old != new, window != nil, !MacTokens.reduceMotion, let layer else { return }
+        // How far each edge starts from its place: the leading one moves, the trailing one stays.
+        let edge = old - new
+        let wider = -edge
         let spring = MacTokens.glideSpring
-        Self.settle(layer, "position.x", from: lead + layer.anchorPoint.x * wider, spring)
+        Self.settle(layer, "position.x", from: edge + layer.anchorPoint.x * wider, spring)
         Self.settle(layer, "bounds.size.width", from: wider, spring)
         guard let column else { return }
         // The card's width for the new columns, whether it has it yet or not.

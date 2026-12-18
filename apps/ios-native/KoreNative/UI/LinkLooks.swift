@@ -5,9 +5,9 @@ import Foundation
 ///
 /// - **Mention** `[Title](url)`: a pill with the site's icon, inside a sentence.
 /// - **Card** a bare URL on its own line: title, site and thumbnail.
-/// - **Preview** `![](url)` for an X post or a YouTube video (the real
-///   post, the playable video), an ` ```embed ` fence with `layout: large`
-///   for any other page (its picture across the top).
+/// - **Preview** `![](url)` for a YouTube video (the playable video), an X
+///   post's Markdown card (`XPostCard`), an ` ```embed ` fence with
+///   `layout: large` for any other page (its picture across the top).
 /// - **Plain** `<url>`: the address as a link, never a card.
 enum LinkLook: String, CaseIterable {
     case mention, card, preview, plain
@@ -40,6 +40,11 @@ enum LinkLooks {
     /// A video or a post Kore can show as the real thing.
     static func isPreviewable(_ url: String) -> Bool {
         LinkIDs.youtube(url) != nil || URL(string: url).flatMap(LinkIDs.xPost) != nil
+    }
+
+    /// A post on X.
+    static func isPost(_ url: String) -> Bool {
+        URL(string: url).flatMap(LinkIDs.xPost) != nil
     }
 
     /// `![](url)` of a video or a post, alone on its line, with the snapshot
@@ -154,7 +159,8 @@ enum LinkLooks {
         switch look {
         case .mention, .plain: true
         case .card: spot.ownLine
-        case .preview: spot.ownLine && (isPreviewable(spot.url) || !spot.marked)
+        // An X post's preview is a list item of its own (XPostCard): never inside another.
+        case .preview: spot.ownLine && (isPreviewable(spot.url) && !isPost(spot.url) || !spot.marked)
         }
     }
 
@@ -168,6 +174,8 @@ enum LinkLooks {
         case .card:
             return spot.url
         case .preview:
+            // An X post as the share sheet writes it, its card read in after (XPostCard).
+            if let card = XPostCard.head(spot.url) { return card }
             return isPreviewable(spot.url) ? "![](\(spot.url))" : "```embed\n\(spot.url)\nlayout: large\n```"
         case .plain:
             return "<\(spot.url)>"

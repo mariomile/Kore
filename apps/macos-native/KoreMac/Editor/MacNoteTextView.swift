@@ -662,6 +662,29 @@ final class MacNoteTextView: NSTextView {
     /// A web address pasted into the note, for its Links card.
     var onPastedLink: ((String) -> Void)?
 
+    /// An X post's first line just written (its URL, the line, where): the
+    /// editor reads the post and hands the whole card to `placePostCard`.
+    var onPostCardHead: ((String, String, Int) -> Void)?
+
+    /// Puts an X post's read card where its first line `head` stands
+    /// (`XPostCard.place`), one undoable step; the caret keeps its place in
+    /// the text around it. Nothing when the line was edited or removed meanwhile.
+    func placePostCard(_ card: String, for head: String, near: Int) {
+        guard let storage = textStorage, isEditable,
+              let at = XPostCard.place(of: head, in: storage.string as NSString, near: near),
+              shouldChangeText(in: at, replacementString: card) else { return }
+        let selection = selectedRange()
+        undoableTyping = nil
+        storage.replaceCharacters(in: at, with: card)
+        didChangeText()
+        let grown = (card as NSString).length - at.length
+        if selection.location >= NSMaxRange(at) {
+            setSelectedRange(NSRange(location: selection.location + grown, length: selection.length))
+        } else if selection.location > at.location {
+            setSelectedRange(NSRange(location: at.location + (card as NSString).length, length: 0))
+        }
+    }
+
     /// Pictures and web copies paste too, not only plain text.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
         super.readablePasteboardTypes + [.png, .tiff, .html, .rtf, .fileURL, NSPasteboard.PasteboardType(RichText.markdownType)]
@@ -725,6 +748,7 @@ final class MacNoteTextView: NSTextView {
                     let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
                     type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
+                    if XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
                     return true
                 }
             } else {

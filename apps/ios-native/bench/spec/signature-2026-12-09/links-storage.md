@@ -136,3 +136,7 @@ Migration of existing notes: none. Every shape above is already valid in both ap
 3. Where do per-site defaults live so both apps share them: a file in the vault (`kore/` config dir, synced) or a setting per device?
 4. Mention for a link alone in its paragraph: keep it a Mention, or offer "Turn into card" on a long press only (my pick)?
 5. Do you want Preview for non-embeddable articles at all beyond `large`, e.g. a snapshot of the article image and title stored in `assets/` for offline?
+
+## Update 2026-12-14: one format for X posts
+
+Mario chose (2026-12-14) one stored shape for every X post: the captured Markdown card above (`- ![|40](avatar) **Name** [@handle](…) [day](post-url) [[X posts]]`, words and photos quoted under it). Preview of an X post now writes that card (Native `XPostCard`: the head line at once, the read card in its place once the post is fetched); `![](x.com/…)` with a snapshot comment is no longer written, only read for old notes. YouTube keeps `![](url)`.

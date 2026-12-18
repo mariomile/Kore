@@ -32,6 +32,7 @@ struct NoteEditorScreen: View {
     var body: some View {
         page
             .modifier(NoteChromeSheets(model: chrome, note: note))
+            .modifier(LineAuthorsLoader(path: note.path, chrome: chrome))
             .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, run: fileAction))
             .sheet(isPresented: $showBacklinks) {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
@@ -201,6 +202,7 @@ struct NoteEditorScreen: View {
                     NoteChromeMenuItems.Lock(model: chrome)
                     NoteChromeMenuItems.PrivateLink(model: chrome, signedIn: github.signedIn)
                     NoteChromeMenuItems.ExportHTML(model: chrome)
+                    if cloud.connected || VersionsDemo.on { NoteChromeMenuItems.LineAuthors() }
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -759,6 +761,7 @@ struct NoteEditor: UIViewRepresentable {
             PerfBench.lap("properties")
             refreshOutline()
             inkMarks?.refresh()
+            tintLines()
             guardWritingTools(text, in: view)
             PerfBench.lap("load_done")
             PerfBench.stamp("editor_loaded")
@@ -889,6 +892,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
+            chrome.tintLines = { [weak self] in self?.tintLines() }
             chrome.headings = { [weak self] in
                 guard let text = self?.textView?.textStorage.string else { return [] }
                 return OutlineRail.headings(in: text)
@@ -2454,6 +2458,14 @@ struct NoteEditor: UIViewRepresentable {
             placeTitleIcon()
             styler.previewsAllowed = !NoteText.isPrivate(text)
             DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
+        }
+
+        /// The agents' lines in their own washes (Tauri's line authors), in
+        /// the text as it is now: what changed since has no agent.
+        private func tintLines() {
+            guard let view = textView else { return }
+            let found = chrome.lineAgents?.carried(to: view.textStorage.string).byWords ?? [:]
+            styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
         }
 
         /// Replaces the text with what `change` makes of it (nil keeps it), the

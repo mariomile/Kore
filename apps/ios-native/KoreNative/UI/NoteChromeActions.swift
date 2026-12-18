@@ -118,6 +118,66 @@ enum NoteChromeMenuItems {
             }
         }
     }
+
+    /// "Show who wrote each line" (Tauri's `editorLineAuthors`), for every
+    /// note at once. Only offered with Kore Cloud, which knows the writers.
+    struct LineAuthors: View {
+        @AppStorage(EditorPrefs.lineAuthorsKey) private var on = false
+
+        var body: some View {
+            Button {
+                Haptics.selection()
+                on.toggle()
+            } label: {
+                Label(on ? "Hide who wrote each line" : "Show who wrote each line", image: "Bot")
+            }
+        }
+    }
+}
+
+/// Reads who wrote a note's lines from Kore Cloud while "Show who wrote each
+/// line" is on: when the page opens, and again when the file changes from
+/// outside the editor. What is typed here has no agent, so it needs no asking.
+struct LineAuthorsLoader: ViewModifier {
+    let path: String
+    let chrome: NoteChromeModel
+    @Environment(VaultStore.self) private var store
+    @Environment(KoreCloudSync.self) private var cloud: KoreCloudSync?
+    @AppStorage(EditorPrefs.lineAuthorsKey) private var on = false
+    @State private var wasOn: Bool?
+    @State private var changes = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
+                if on, note.object as? String == path { changes += 1 }
+            }
+            .task(id: "\(path)|\(on)|\(changes)") { await load() }
+    }
+
+    private func load() async {
+        let justAsked = wasOn == false && on
+        wasOn = on
+        guard on else { chrome.lineAgents = nil; return }
+        let vault = store.vault, path = path
+        if VersionsDemo.on {
+            let current = (try? vault.read(path)) ?? ""
+            chrome.lineAgents = LineAgents(history: VersionsDemo.history(current: current), agreed: (5, current))
+            return
+        }
+        guard let access = cloud?.access else { chrome.lineAgents = nil; return }
+        do {
+            let history = try await CloudClient(access: access).history(path: path)
+            let found = await Task.detached(priority: .userInitiated) {
+                let agreed = CloudSyncState(for: access, vault: vault.root).synced(path)
+                return LineAgents(history: history, agreed: agreed.map { ($0.version, $0.source) })
+            }.value
+            if !Task.isCancelled { chrome.lineAgents = found }
+        } catch {
+            // Said to who just asked for it, not on every note opened offline.
+            if justAsked, !Task.isCancelled { Operations.shared.fail("Showing who wrote each line", error.localizedDescription) }
+        }
+    }
 }
 
 /// The note as an HTML file, written only once the share sheet asks for it.

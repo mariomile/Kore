@@ -138,6 +138,10 @@ final class NoteChromeModel {
     @ObservationIgnored var edit: (@escaping (String) -> String?) -> Void = { _ in }
     /// What the note's private link is busy with ("Publishing…"), one at a time.
     var linkBusy: String?
+    /// Which agent wrote each line, while the editor shows it (nil: off).
+    @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
+    /// Tints the agents' lines in the editor.
+    @ObservationIgnored var tintLines: () -> Void = {}
     /// Opens a sheet over the page.
     @ObservationIgnored var present: (ChromeSheet) -> Void = { _ in }
     @ObservationIgnored private var loadedTags: [String]?

@@ -59,10 +59,16 @@ export class VaultLive extends DurableObject<Env> {
     }
   }
 
-  /** Push the phones that missed a write, soon: one alarm covers a whole burst. */
+  /**
+   * Push the phones that missed a write, soon: one alarm covers a whole
+   * burst, and a later one (a trailing push held by the limit) is pulled
+   * forward so a phone not held is not kept waiting behind it.
+   */
   async schedulePush(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + PUSH_DELAY_MS)
+    const soon = Date.now() + PUSH_DELAY_MS
+    const alarm = await this.ctx.storage.getAlarm()
+    if (alarm === null || alarm > soon) {
+      await this.ctx.storage.setAlarm(soon)
     }
   }
 

@@ -124,7 +124,7 @@ describe('silent pushes', () => {
     return { local, call, phone, sent, scheduled: () => scheduled }
   }
 
-  it('pushes the other phones once for a write, never the phone that made it', async () => {
+  it('marks the other phones for a batch of writes and pushes them, never the phone that made it', async () => {
     const { local, call, phone, sent, scheduled } = await pushEnv()
     const writer = await phone('a'.repeat(64))
     await phone('b'.repeat(64))
@@ -139,6 +139,7 @@ describe('silent pushes', () => {
       }),
     })
     await Promise.all(waits)
+    // One batch of writes, one mark (every later batch marks again).
     expect(scheduled()).toBe(1)
     const alarms: number[] = []
     const object = new VaultLive(
@@ -155,6 +156,25 @@ describe('silent pushes', () => {
     await object.alarm()
     expect(sent.map((push) => push.token)).toEqual(['b'.repeat(64)])
     expect(sent[0]?.seq).toBeGreaterThanOrEqual(2)
+  })
+
+  it('pulls a later trailing alarm forward for a new write, never pushes one back', async () => {
+    const { local } = await pushEnv()
+    let alarm: number | null = Date.now() + 25_000
+    const object = new VaultLive(
+      {
+        storage: {
+          getAlarm: async () => alarm,
+          setAlarm: async (at: number) => void (alarm = at),
+        },
+      } as never,
+      local,
+    )
+    await object.schedulePush()
+    expect(alarm).toBeLessThanOrEqual(Date.now() + PUSH_DELAY_MS)
+    const soon = alarm
+    await object.schedulePush()
+    expect(alarm).toBe(soon)
   })
 })
 

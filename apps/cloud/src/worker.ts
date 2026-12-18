@@ -61,9 +61,11 @@ function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
 }
 
 /**
- * Wakes every open window after a write and, once per request, marks every
- * phone but the writer (`device:<id>`) as behind and asks the live object to
- * push them (`push.ts`), without holding up the response.
+ * Wakes every open window after each batch of writes, marks every phone but the writer
+ * (`device:<id>`) as behind and asks the live object to push them
+ * (`push.ts`), without holding up the response. Marking runs for every batch,
+ * not once per request: a push sent between two batches of one request (an
+ * MCP tool, a run log) clears the mark, and the later batch must set it again.
  */
 function notifyLive(
   env: Env,
@@ -72,14 +74,12 @@ function notifyLive(
 ): (seq: number) => void {
   const channel = live(env)
   const pushing = channel !== null && apnsConfig(env) !== null
-  let marked = false
   return (seq) => {
     if (channel === null) {
       return
     }
     ctx.waitUntil(channel.notify(seq).catch(() => {}))
-    if (pushing && !marked) {
-      marked = true
+    if (pushing) {
       ctx.waitUntil(
         new PushRegistry(env.DB)
           .markPending(writer)

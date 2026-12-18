@@ -468,25 +468,27 @@ struct PaneRoot: View {
     private static let spacing: CGFloat = 2
 
     var body: some View {
-        // The opener itself is drawn by the window (MainWindow's RailToggle),
-        // in this corner, so it glides with the card.
+        // With no tab strip, the closed rail's opener ends the top-right pane's row.
         let opener = session.tabsInSidebar && !session.railShown && visibility.corner
         let count = CGFloat(1 + (visibility.split ? 2 : 0) + (opener ? 1 : 0))
         PageView(route: page.route)
             .environment(\.paneID, page.pane)
             .environment(\.paneCornerClear, count * Self.button + (count - 1) * Self.spacing + MacTokens.space2)
             .overlay(alignment: .topTrailing) {
-                PaneCorner(pane: page.pane, split: visibility.split)
-                    .padding(.top, 14)
-                    .padding(.trailing, 12 + (opener ? Self.button + Self.spacing : 0))
+                PaneCorner(pane: page.pane, split: visibility.split, opener: opener)
+                    .padding(.top, MacTokens.paneCornerTop)
+                    .padding(.trailing, MacTokens.paneCornerTrailing)
             }
     }
 }
 
-/// The split button and its menu, and the close button of a split's pane.
+/// One row in a pane's top-right corner, the same in every pane (Tauri's
+/// pane-corner-controls): the grip, the split menu and the close button of a
+/// split's pane, then the closed rail's opener in the top-right pane.
 private struct PaneCorner: View {
     let pane: MacPane.ID
     let split: Bool
+    let opener: Bool
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -526,6 +528,7 @@ private struct PaneCorner: View {
             if split {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }
+            if opener { RailToggle(shown: false) }
         }
     }
 }

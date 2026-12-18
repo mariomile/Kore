@@ -82,6 +82,7 @@ struct NotesPage: View {
             toolbar
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
+                .clearsPaneCorner()
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
                 .clipped()

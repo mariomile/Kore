@@ -107,6 +107,7 @@ extension MacSession {
                 print("[kore-mac] split panes \(tabs[active].panes.count) sidebar \(tabsInSidebar)")
                 closeActiveTab(); closeActiveTab(); closeActiveTab()
                 try? await Task.sleep(for: .milliseconds(400))
+                if let window { await checkPaneCorners(note: note, window: window, dir: dir, mode: mode) }
             }
             if let note, let store, let subject = AskSubject.note(note, store: store) {
                 // "Ask about this note" in the rail, one question answered.
@@ -531,6 +532,65 @@ extension MacSession {
         if let text = view as? MacNoteTextView { return text }
         for sub in view.subviews { if let found = textView(in: sub) { return found } }
         return nil
+    }
+
+    /// Every view under `view`, `view` included.
+    static func descendants(of view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants(of: $0) }
+    }
+
+    /// The controls of an accessibility tree: label (or role) and screen frame.
+    static func controls(in element: Any, depth: Int = 0) -> [(label: String, frame: NSRect)] {
+        guard depth < 40, let node = element as? NSAccessibilityProtocol else { return [] }
+        var out: [(label: String, frame: NSRect)] = []
+        let roles: Set<NSAccessibility.Role> = [.button, .popUpButton, .menuButton, .textField, .checkBox, .radioButton, .comboBox]
+        if let role = node.accessibilityRole(), roles.contains(role), !node.accessibilityFrame().isEmpty {
+            out.append((node.accessibilityLabel() ?? role.rawValue, node.accessibilityFrame()))
+        }
+        for child in node.accessibilityChildren() ?? [] { out += controls(in: child, depth: depth + 1) }
+        return out
+    }
+
+    /// The pane corner's buttons, by the names `PaneCorner` gives them.
+    static let cornerLabels: Set<String> = ["Move this pane", "Split", "Close pane", "Toggle context panel"]
+
+    /// Each page kind in the right pane of a split, with the tabs in the
+    /// sidebar and the rail closed (its opener in the corner row too): any
+    /// page control under a corner button, and how far the two panes' corner
+    /// rows sit from each other and from each page's own top row.
+    func checkPaneCorners(note: String, window: NSWindow, dir: URL, mode: String) async {
+        let tabs = sidebarTabs
+        sidebarTabs = true
+        if railShown { toggleRail() }
+        defer { sidebarTabs = tabs }
+        for route in [MacRoute.allNotes, .chat, .tasks, .graph, .memory, .today, .note(note)] {
+            newTab(.note(note))
+            split(.right, route: route)
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard let area = Self.find(PaneArea.self, in: window.contentView) else { continue }
+            let boxes = area.subviews.compactMap { $0 as? PaneBox }.sorted { $0.frame.minX < $1.frame.minX }
+            let rows = boxes.map { Self.controls(in: $0) }
+            let corners = rows.map { $0.filter { Self.cornerLabels.contains($0.label) } }
+            let mids = corners.compactMap { $0.first?.frame.midY }
+            let drift = (mids.max() ?? 0) - (mids.min() ?? 0)
+            var hits: [String] = []
+            for (row, corner) in zip(rows, corners) {
+                let zone = corner.map(\.frame).reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -2, dy: -2)
+                hits += row.filter { !Self.cornerLabels.contains($0.label) && $0.frame.intersects(zone) }.map(\.label)
+                // Each corner's buttons never cover one another.
+                for (i, one) in corner.enumerated() {
+                    for other in corner.dropFirst(i + 1) where one.frame.insetBy(dx: 1, dy: 1).intersects(other.frame) {
+                        hits.append("\(one.label)×\(other.label)")
+                    }
+                }
+            }
+            let names = corners.map { $0.map(\.label).joined(separator: ",") }.joined(separator: " | ")
+            print("[kore-mac] corner \(route.signpost): overlaps [\(hits.joined(separator: ", "))] drift \(Int(drift)) buttons \(names)")
+            if route == .allNotes || route == .chat {
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-corner-\(route.signpost).png"))
+            }
+            closeActiveTab(); closeActiveTab()
+        }
     }
 
     /// A rectangle of the screen (AppKit coordinates), child windows included.

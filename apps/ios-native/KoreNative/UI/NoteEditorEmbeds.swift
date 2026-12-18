@@ -187,7 +187,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     }
 
     func zoomBlock(at location: Int) {
-        guard let range = zoomRange(at: location) else { return }
+        guard let range = wholeBlock(at: location) ?? zoomRange(at: location) else { return }
         zoom(into: range)
     }
 

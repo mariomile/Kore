@@ -271,7 +271,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
-        // The rail's outline: a click brings that heading to the top.
+        // The note's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }

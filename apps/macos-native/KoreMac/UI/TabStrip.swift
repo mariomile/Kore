@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The strip on the title bar's line above the page (workspace-tabs-strip):
-/// sidebar toggle, back and forward, the tabs, a new tab, and the context
-/// rail's toggle at the far end.
+/// sidebar toggle, back and forward, the tabs and a new tab.
 struct TabStrip: View {
     @Environment(MacSession.self) private var session
     /// The front tab's pill glides to the tab brought forward.
@@ -33,9 +32,6 @@ struct TabStrip: View {
             .scrollIndicators(.never)
             Spacer(minLength: 0)
         }
-        // The rail's toggle sits in the window's top-right corner (MainWindow);
-        // with the rail closed the strip leaves it room.
-        .padding(.trailing, session.railShown ? 0 : 36)
         .padding(.leading, ColumnEdges.stripInset(sidebarOpen: session.showsSidebar))
     }
 }

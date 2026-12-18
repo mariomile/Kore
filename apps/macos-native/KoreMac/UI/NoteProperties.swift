@@ -269,7 +269,7 @@ private struct PropertyValue: View {
         switch line.type {
         case "checkbox":
             Button { set(line.key, .bool(!checked)) } label: {
-                RailProperty(value: .bool(checked), field: nil, key: line.key).frame(minHeight: 28)
+                PropertyValue(value: .bool(checked), field: nil, key: line.key).frame(minHeight: 28)
             }
             .buttonStyle(.korePlain)
             .accessibilityLabel(line.name)
@@ -310,7 +310,7 @@ private struct PropertyValue: View {
         case "relation", "relations", "person":
             RelationField(line: line, set: set)
         case _ where PropertyLine.readOnly.contains(line.type):
-            if let value = line.value, !line.isEmpty { RailProperty(value: value, field: nil, key: line.key) } else { empty }
+            if let value = line.value, !line.isEmpty { PropertyValue(value: value, field: nil, key: line.key) } else { empty }
         default:
             InlineField(text: line.value?.text ?? "", numeric: line.type == "number", list: false, wraps: true) { typed in
                 let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -472,7 +472,7 @@ private struct NoteLinkPicker: View {
             FilterField(text: $query, placeholder: "Link a note", width: 248)
                 .padding(.bottom, MacTokens.space1)
             ForEach(notes) { note in
-                RailRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
+                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
                     .padding(.horizontal, MacTokens.space1)
             }
             if notes.isEmpty {
@@ -592,7 +592,7 @@ struct DateField: View {
                 .datePickerStyle(.graphical)
                 .labelsHidden()
             if day != nil {
-                RailRow(title: "Clear", action: clear)
+                PickRow(title: "Clear", action: clear)
             }
         }
         .padding(MacTokens.space3)
@@ -716,5 +716,93 @@ private struct TagAdder: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .accessibilityLabel("Add tag")
+    }
+}
+
+/// A property's value as Kore shows it: tags as tag chips, a select in its
+/// colour, a [[link]] as a link, a date in words, a yes/no as a box.
+struct PropertyValue: View {
+    let value: FrontmatterValue
+    let field: SchemaProperty?
+    let key: String
+    @Environment(MacSession.self) private var session
+
+    static func label(_ key: String) -> String { key.prefix(1).uppercased() + key.dropFirst() }
+
+    var body: some View {
+        switch value {
+        case .bool(let on):
+            ZStack {
+                Circle().strokeBorder(on ? .clear : MacTokens.textSecondary, lineWidth: 1.25)
+                if on { Circle().fill(MacTokens.accentFill); KoreIcon(name: "Check", size: 10).foregroundStyle(MacTokens.textOnAccent) }
+            }
+            .frame(width: 14, height: 14)
+        case .list(let items) where key == "tags":
+            chips(items.map { "#" + $0 })
+        case .list(let items):
+            if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
+                HStack(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
+            } else {
+                Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
+            }
+        case .string(let text) where key == "tags":
+            chips(text.split(separator: ",").map { "#" + $0.trimmingCharacters(in: .whitespaces) })
+        case .string(let text):
+            if let field, ["select", "status"].contains(field.type), !text.isEmpty {
+                OptionBadge(option: text, colors: field.colors)
+            } else if text.hasPrefix("[["), text.hasSuffix("]]") {
+                let target = String(text.dropFirst(2).dropLast(2)).components(separatedBy: "|")
+                Button { session.openLink(target[0]) } label: {
+                    Text(target.last ?? target[0]).foregroundStyle(MacTokens.accent).lineLimit(1)
+                }
+                .buttonStyle(.korePlain)
+            } else if let day = Self.isoDay.date(from: text) {
+                Text(day.formatted(.dateTime.day().month(.abbreviated).year())).foregroundStyle(MacTokens.text)
+            } else {
+                Text(text).foregroundStyle(MacTokens.text).lineLimit(3).textSelection(.enabled)
+            }
+        case .number:
+            Text(value.text).foregroundStyle(MacTokens.text).monospacedDigit()
+        }
+    }
+
+    private func chips(_ tags: [String]) -> some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(tags, id: \.self) { tag in
+                Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.accentSoft))
+            }
+        }
+    }
+
+    private static let isoDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+}
+
+/// A row in a picker list: a title and a muted trailing label.
+struct PickRow: View {
+    let title: String
+    var trailing: String? = nil
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted) }
+            }
+            .frame(minHeight: MacTokens.rowSingle)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .opacity(hovering ? 0.8 : 1)
+        .onHover { hovering = $0 }
     }
 }

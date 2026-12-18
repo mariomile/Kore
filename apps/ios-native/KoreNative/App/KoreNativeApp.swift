@@ -268,6 +268,7 @@ struct KoreNativeApp: App {
                     if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
+                        UnreadUpdate.shared.mark(since: found.since)
                         try? await Task.sleep(for: .seconds(1))
                         withAnimation(.koreSnappy) { announcement = found }
                     }

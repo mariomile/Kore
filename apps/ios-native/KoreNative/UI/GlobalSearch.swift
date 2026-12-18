@@ -133,19 +133,22 @@ private struct GlobalSearchRows: View, Equatable {
     let notes: [NoteSummary]
     let words: String
     let zoom: Namespace.ID
+    /// The note's type, named on its place line.
+    let typeOf: (String) -> NoteType?
     let open: (NoteSummary) -> Void
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.words == b.words && a.notes == b.notes }
 
     var body: some View {
-        let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
+        // Every row says where its note lives and what it is, so two notes
+        // with one name read apart without a folder hint (Rex's session rows).
         LazyVStack(spacing: 0) {
             ForEach(notes) { note in
                 NoteRowButton(note: note, zoom: zoom, open: { note in
                     // The note opens on the words that found it.
                     IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
                     open(note)
-                }) { NoteRow(note: note, highlight: words, folderHint: hints[note.path]) }
+                }) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
             }
         }
         .padding(.horizontal, Tokens.screenMargin)
@@ -201,7 +204,7 @@ struct GlobalSearchSheet: View {
             .padding(.bottom, Tokens.space3)
 
             ScrollView {
-                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, open: open)
+                GlobalSearchRows(notes: notes, words: typed.isEmpty ? "" : results?.words ?? "", zoom: zoom, typeOf: { [store] in store.types(of: $0).first }, open: open)
                     .equatable()
             }
             .scrollDismissesKeyboard(.immediately)

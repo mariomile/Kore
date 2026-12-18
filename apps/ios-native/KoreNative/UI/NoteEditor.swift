@@ -1380,7 +1380,7 @@ struct NoteEditor: UIViewRepresentable {
             notes.filter { $0.path != path }.map { note in
                 let type = typeOf(note.path)
                 return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
-                             detail: NotePickerRows.detail(path: note.path, typeName: type?.name),
+                             detail: NotePlace.detail(path: note.path, typeName: type?.name),
                              image: NotePickerRows.image(for: type, size: 16)) { pick(note) }
             }
         }

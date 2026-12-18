@@ -2,15 +2,6 @@ import XCTest
 @testable import Kore_Native
 
 final class NotePickerRowsTests: XCTestCase {
-    func testDetailNamesTypeAndFoldsDeepFolders() {
-        XCTAssertNil(NotePickerRows.detail(path: "Journal.md", typeName: nil), "a root note with no type keeps one line")
-        XCTAssertNil(NotePickerRows.detail(path: "notes/Idea.md", typeName: nil), "the plain notes folder is no crumb")
-        XCTAssertEqual(NotePickerRows.detail(path: "People/Ada.md", typeName: "Person"), "Person · People")
-        XCTAssertEqual(NotePickerRows.detail(path: "Journal.md", typeName: "Person"), "Person")
-        XCTAssertEqual(NotePickerRows.detail(path: "A/B/C.md", typeName: nil), "A › B")
-        XCTAssertEqual(NotePickerRows.detail(path: "Areas/Work/Clients/Acme/Kickoff.md", typeName: nil), "Areas › … › Clients › Acme")
-    }
-
     func testURLFromQuery() {
         XCTAssertEqual(NotePickerRows.url(fromQuery: "example.com"), "https://example.com")
         XCTAssertEqual(NotePickerRows.url(fromQuery: "www.kore.app/docs"), "https://www.kore.app/docs")

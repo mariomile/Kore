@@ -4,33 +4,9 @@ import UIKit
 /// How a note reads in the editor's pickers (the `[[` and `@` chips and the
 /// Link sheet), as the Tauri app's `note-picker-row.tsx`: the type's icon,
 /// the title, and a second line with the type and the folder
-/// (`Person · CRM › People`), so two notes with one name read apart.
+/// (`Person · CRM › People`, NotePlace.detail), so two notes with one name
+/// read apart.
 enum NotePickerRows {
-    /// The folders a note sits in, outermost first; none at the vault root
-    /// or in the plain `notes/` folder (core's `noteFolderCrumbs`).
-    static func crumbs(_ path: String) -> [String] {
-        let segments = path.split(separator: "/").dropLast().map(String.init)
-        if segments.isEmpty || segments == ["notes"] { return [] }
-        return segments
-    }
-
-    /// At most `max` crumbs: the first, an ellipsis, then the last ones
-    /// (core's `foldCrumbs`).
-    static func fold(_ crumbs: [String], max: Int = 3) -> [String] {
-        guard crumbs.count > max else { return crumbs }
-        return [crumbs[0], "…"] + crumbs.suffix(max - 1)
-    }
-
-    /// The row's second line; nil for a root note with no type, which
-    /// keeps a one-line row.
-    static func detail(path: String, typeName: String?) -> String? {
-        var parts: [String] = []
-        if let typeName { parts.append(typeName) }
-        let folded = fold(crumbs(path))
-        if !folded.isEmpty { parts.append(folded.joined(separator: " › ")) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
     /// The web address a query names, or nil when it reads as a search: one
     /// word with a scheme, a `www.` prefix or a dotted domain (a bare domain
     /// gets `https://`). Spaces always mean a search (core's `urlFromQuery`).
@@ -127,7 +103,7 @@ struct LinkSelectionSheet: View {
                     ForEach(notes) { note in
                         let type = typeOf(note.path)
                         row(icon: AnyView(NotePickerIcon(type: type)), title: note.displayTitle,
-                            detail: NotePickerRows.detail(path: note.path, typeName: type?.name), id: "link-note-\(note.title)") {
+                            detail: NotePlace.detail(path: note.path, typeName: type?.name), id: "link-note-\(note.title)") {
                             pickNote(note)
                             dismiss()
                         }

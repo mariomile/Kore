@@ -165,6 +165,31 @@ final class LinkContentTests: XCTestCase {
         XCTAssertFalse(post.isCut)
     }
 
+    /// A pasted post's read card takes the line just written, not an older one
+    /// of the same post, nor the head of a card already read.
+    func testAPastedPostsCardGoesOnItsOwnLine() throws {
+        let url = "https://x.com/karpathy/status/1886192184808149383"
+        let head = try XCTUnwrap(XPostCard.head(url))
+        XCTAssertNil(XPostCard.head("https://x.com/karpathy"))
+        let text = "\(head)\n\nBetween\n\n\(head)\n" as NSString
+        let second = text.range(of: head, options: .backwards)
+        XCTAssertEqual(XPostCard.place(of: head, in: text, near: second.location), second)
+        XCTAssertEqual(XPostCard.place(of: head, in: text, near: 0)?.location, 0)
+        XCTAssertNil(XPostCard.place(of: head, in: "\(head) more" as NSString, near: 0))
+    }
+
+    /// Words typed after a pasted post never join its quote.
+    func testTheCaretLeavesThePastedCard() {
+        let head = NSRange(location: 10, length: 5)
+        let after = XPostCard.landing("the card", over: head, caret: NSRange(location: 15, length: 0))
+        XCTAssertEqual(after.text, "the card\n\n")
+        XCTAssertEqual(after.caret, NSRange(location: 20, length: 0))
+        let above = XPostCard.landing("the card", over: head, caret: NSRange(location: 4, length: 2))
+        XCTAssertEqual(above.text, "the card")
+        XCTAssertEqual(above.caret, NSRange(location: 4, length: 2))
+        XCTAssertEqual(XPostCard.landing("the card", over: head, caret: NSRange(location: 17, length: 0)).caret.location, 20)
+    }
+
     func testPictureTypes() throws {
         XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b?format=png&name=large"))), "png")
         XCTAssertEqual(XPostAnswer.imageExtension(try XCTUnwrap(URL(string: "https://pbs.twimg.com/media/b.JPG"))), "jpg")

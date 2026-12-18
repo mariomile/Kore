@@ -296,12 +296,7 @@ OCR new assets automatically | settings/describe-assets-field.tsx
 Forget this vault. Files stay on disk. | settings/destructive-section.tsx
 Move the entire selected folder and everything inside it to Trash. | settings/destructive-section.tsx
 Animate the text cursor as it moves while editing. | settings/editor-section.tsx
-Every day in one scroll | settings/editor-section.tsx
-How the daily notes are laid out on the Mac. | settings/editor-section.tsx
-Move between days with ‹ › | settings/editor-section.tsx
 Shade the lines an agent or the Kore host last changed, from the vault | settings/editor-section.tsx
-The reading size of the note editor. | settings/editor-section.tsx
-Your OS interface font | settings/editor-section.tsx
 Create a token | settings/github-auth-step.tsx
 Create repository | settings/github-auth-step.tsx
 Personal access token | settings/github-auth-step.tsx

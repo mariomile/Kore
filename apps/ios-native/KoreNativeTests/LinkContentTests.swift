@@ -48,6 +48,30 @@ final class LinkContentTests: XCTestCase {
         """)
     }
 
+    /// A wiki page as MediaWiki serves it: its notices, "[edit]" links and
+    /// Wikidata pencils are not the article.
+    func testAWikiPagesNoticesStayOut() throws {
+        let page = try XCTUnwrap(article("""
+        <html><body><main><div id="siteSub" class="noprint">From the encyclopedia</div>
+        <table class="box-Primary_sources plainlinks metadata ambox"><tr><td><a href="/wiki/File:Book.svg"><img src="/book.png"></a></td>
+        <td>This article <b>relies on <a href="/wiki/R">references</a></b><br><i>Find sources:</i> <a href="/s">news</a></td></tr></table>
+        <table class="infobox"><tr><td><a href="/wiki/File:Mark.svg"><img src="/mark.png" alt="Mark"></a></td></tr>
+        <tr><th>Website</th><td>one<br>two <span class="noprint"><a href="/q"><img src="/pencil.png" alt="Edit this"></a></span></td></tr></table>
+        <div class="mw-heading"><h2>History</h2><span class="mw-editsection"><span>[</span><a href="/edit">edit</a><span>]</span></span></div>
+        <p>\(words)</p><div role="navigation" class="navbox"><table><tr><td>Related</td></tr></table></div>
+        <div class="printfooter">Retrieved from here</div></main></body></html>
+        """))
+        XCTAssertEqual(page.markdown, """
+        | ![Mark](https://example.com/mark.png) |  |
+        | --- | --- |
+        | Website | one two |
+
+        ## History
+
+        \(words.trimmingCharacters(in: .whitespaces))
+        """)
+    }
+
     func testBylineFromJSONLD() throws {
         let page = try XCTUnwrap(article("""
         <html><head><meta property="article:author" content="https://facebook.com/someone"><script type="application/ld+json">

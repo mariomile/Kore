@@ -14,6 +14,7 @@ words for the person using the app: what they can now do, what works better.
 - VoiceOver reads every block while you select, says whether it is selected, and selects or deselects it.
 - A table or a code block is selected, moved, copied and deleted as one block, never row by row.
 - Scrolling with blocks selected is lighter in long notes.
+- Articles saved from a wiki no longer carry its notice boxes, "edit" links and bits of raw links.
 
 ## 0.3.28 (2026-12-18)
 

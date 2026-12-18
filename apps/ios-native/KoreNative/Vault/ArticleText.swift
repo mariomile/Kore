@@ -174,8 +174,16 @@ struct HTMLMarkdown {
 
     func render(_ node: HTMLNode) -> String { fragment([node]) }
 
+    /// MediaWiki's notices about the page, "[edit]" links, page footer and
+    /// anything a site leaves out of print.
+    private static let furnitureClasses: Set<String> = ["ambox", "mw-editsection", "mw-jump-link", "navbox", "printfooter", "noprint"]
+
+    private static func isPageNotice(_ node: HTMLNode) -> Bool {
+        node.attributes["class"]?.split(whereSeparator: \.isWhitespace).contains { furnitureClasses.contains(String($0)) } ?? false
+    }
+
     private func isLeftOut(_ node: HTMLNode) -> Bool {
-        if Self.skipped.contains(node.tag) || Self.furniture.contains(node.tag) { return true }
+        if Self.skipped.contains(node.tag) || Self.furniture.contains(node.tag) || Self.isPageNotice(node) { return true }
         if node.attributes["hidden"] != nil || node.attributes["aria-hidden"] == "true" { return true }
         return (node.tag == "ul" || node.tag == "div") && isLinkList(node)
     }
@@ -259,7 +267,7 @@ struct HTMLMarkdown {
     private func table(_ node: HTMLNode) -> String {
         let rows = node.all { $0.tag == "tr" }.map { row in
             row.children.filter { $0.tag == "td" || $0.tag == "th" }.map {
-                Self.trimmed(inline($0.children)).replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
+                Self.trimmed(inline($0.children)).replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\\\n", with: " ").replacingOccurrences(of: "\n", with: " ")
             }
         }.filter { !$0.isEmpty }
         guard let width = rows.map(\.count).max() else { return "" }
@@ -272,7 +280,7 @@ struct HTMLMarkdown {
 
     private func inline(_ nodes: [HTMLNode]) -> String {
         var out = ""
-        for node in nodes where !Self.skipped.contains(node.tag) {
+        for node in nodes where !Self.skipped.contains(node.tag) && !Self.isPageNotice(node) {
             var piece = inline(node)
             if out.hasSuffix(" "), node.tag != "code" { piece = String(piece.drop { $0 == " " }) }
             out += piece
@@ -297,6 +305,8 @@ struct HTMLMarkdown {
         case "a":
             let label = Self.trimmed(inline(node.children))
             guard let address = address(node.attributes["href"], schemes: ["http", "https", "mailto"]) else { return label }
+            // A picture that opens its own file page is the picture.
+            if label.wholeMatch(of: /!\[[^\]]*\]\([^)]*\)/) != nil { return label }
             return label.isEmpty ? "" : "[\(label)](\(address))"
         case "img":
             guard let address = address(node.attributes["src"], schemes: ["http", "https"]) else { return "" }

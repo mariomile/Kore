@@ -97,7 +97,7 @@ struct GraphPage: View {
         // The map, its paint (neighbours, label order) and the layout's start
         // are all worked out off the main thread: on a 5,000-note vault they
         // held the page's first frame.
-        let work = Task.detached(priority: .userInitiated) { () -> (GraphMap, GraphPaint, ForceLayout)? in
+        let result = await cancellableDetached { () -> (GraphMap, GraphPaint, ForceLayout)? in
             guard !Task.isCancelled else { return nil }
             // The list holds notes only; the days come from the index.
             let notes = withDays ? listed + (vault.index?.rows("SELECT \(NoteSummary.columns) FROM notes n WHERE n.kind = 'daily' ORDER BY n.mtime DESC", [], { NoteSummary($0) }) ?? []) : listed
@@ -108,7 +108,6 @@ struct GraphPage: View {
             let start = ForceLayout(radii: radii, edges: built.edges.map { ForceLayout.Edge(a: $0.0, b: $0.1, weight: Double(built.weights[Int64($0.0) << 32 | Int64($0.1)] ?? 1)) })
             return (built, GraphPaint(map: built), start)
         }
-        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         // Left before the map was ready: nothing to show, and no main-thread
         // work landing on the page that is on screen now.
         guard !Task.isCancelled, visibility.front, key == mapKey,

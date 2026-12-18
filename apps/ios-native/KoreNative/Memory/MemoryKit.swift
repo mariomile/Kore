@@ -688,12 +688,11 @@ enum MemoryStore {
     }
 
     static func load(root: URL) async -> (CyberBrainConfig, MemoryOverview)? {
-        let work = Task.detached(priority: .userInitiated) { () -> (CyberBrainConfig, MemoryOverview)? in
+        await cancellableDetached { () -> (CyberBrainConfig, MemoryOverview)? in
             guard !Task.isCancelled, let config = config(root: root),
                   let data = overview(root: root, config: config) else { return nil }
             return (config, data)
         }
-        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     /// Everything the Memory view shows. Missing files read as empty, never fail.

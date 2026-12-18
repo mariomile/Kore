@@ -51,7 +51,7 @@ struct CollectionPage: View {
         .task(id: visibility.front ? key : nil) {
             guard visibility.front, key != loaded else { return }
             let vault = store.vault
-            let work = Task.detached(priority: .userInitiated) {
+            let read = await cancellableDetached {
                 var result: [String: [String: FrontmatterValue]] = [:]
                 for start in stride(from: 0, to: paths.count, by: 128) {
                     if Task.isCancelled { break }
@@ -60,7 +60,6 @@ struct CollectionPage: View {
                 }
                 return result
             }
-            let read = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, visibility.front else { return }
             values = TypeSource.merged(read, source)
             loaded = key

@@ -1,0 +1,327 @@
+import "tokens/colors.elyx" as c
+import "tokens/type.elyx" as t
+import "tokens/radius.elyx" as r
+import "components/pill.elyx" as pills
+import "components/icon-button.elyx" as buttons
+import "components/news-row.elyx" as newsRows
+import "icons/Close.svg" as closeIcon
+import "icons/Lock.svg" as lockIcon
+import "icons/Refresh.svg" as syncIcon
+import "icons/Note.svg" as noteIcon
+import "icons/Checklist.svg" as tasksIcon
+import "icons/Calendar.svg" as dailyIcon
+
+// What's new: what Mac shows after an update that installed by itself.
+// Copy comes from releases 0.225 to 0.229 in apps/desktop/CHANGELOG.md.
+file {}
+
+@with-context(platform="mac", appearance="light")
+whatsNew = frame {
+  doc: "Opens once, after Kore has updated itself. Nothing to install.",
+  left: 0px,
+  top: 0px,
+  width: 480px,
+  layout: {stack: {direction: .column, item-gap: 20px}},
+  fill: c.colors.surface,
+  shadow: {
+    drop-shadow: {
+      color: opacity(c.colors.text, 12%),
+      offset: point(0px, 12px),
+      blur-radius: 40px,
+      spread: 0px,
+      style: .smooth
+    }
+  },
+  corner-radius: r.radius.xl2,
+  overflow: .clip,
+  padding: 24px,
+  children: [head, hero, lead, news, foot],
+
+  head = frame {
+    width: 100%,
+    layout: {stack: {item-gap: 12px}},
+    children: [headText, closeButton],
+
+    headText = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [headTitle, headSub],
+
+      headTitle = text {
+        fill: c.colors.text,
+        contents: "What's new in Kore",
+        font-size: t.size.title,
+        font-style: t.weight.title
+      }
+
+      headSub = text {
+        fill: c.colors.text-secondary,
+        contents: "Version 0.229 is already installed.",
+        font-size: t.size.row
+      }
+    }
+
+    closeButton = frame : buttons.contentButton {
+      glyph {
+        contents: closeIcon
+      }
+    }
+  }
+
+  hero = frame {
+    doc: "Illustration of the headline feature, drawn with the app's own surfaces.",
+    width: 100%,
+    height: 196px,
+    layout: {stack: {item-gap: 8px}},
+    fill: c.colors.accent-soft,
+    corner-radius: r.radius.xl,
+    padding: 16px,
+    children: [paneNote, paneSide],
+
+    paneNote = frame {
+      width: 100%,
+      height: 100%,
+      layout: {stack: {direction: .column, item-gap: 10px}},
+      fill: c.colors.surface,
+      corner-radius: r.radius.lg,
+      padding: 12px,
+      children: [paneNoteHead, noteLine1, noteLine2, noteLine3, noteLine4],
+
+      paneNoteHead = frame {
+        layout: {stack: {align-items: .center, item-gap: 6px}},
+        children: [paneNoteIcon, paneNoteTitle],
+
+        paneNoteIcon = asset {
+          width: 16px,
+          height: 16px,
+          fill: c.colors.accent,
+          contents: noteIcon
+        }
+
+        paneNoteTitle = text {
+          fill: c.colors.text,
+          contents: "Project Atlas",
+          font-size: t.size.secondary,
+          font-style: "SemiBold"
+        }
+      }
+
+      noteLine1 = frame {
+        width: 100%,
+        height: 6px,
+        fill: c.colors.surface-active,
+        corner-radius: r.radius.full
+      }
+
+      noteLine2 = frame {
+        width: 100%,
+        height: 6px,
+        fill: c.colors.surface-active,
+        corner-radius: r.radius.full
+      }
+
+      noteLine3 = frame {
+        width: 140px,
+        height: 6px,
+        fill: c.colors.surface-active,
+        corner-radius: r.radius.full
+      }
+
+      noteLine4 = frame {
+        width: 96px,
+        height: 6px,
+        fill: c.colors.surface-active,
+        corner-radius: r.radius.full
+      }
+    }
+
+    paneSide = frame {
+      width: 164px,
+      height: 100%,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      children: [paneTasks, paneDaily],
+
+      paneTasks = frame {
+        width: 100%,
+        height: 100%,
+        layout: {stack: {direction: .column, item-gap: 10px}},
+        fill: c.colors.surface,
+        corner-radius: r.radius.lg,
+        padding: 12px,
+        children: [paneTasksHead, taskLine1, taskLine2],
+
+        paneTasksHead = frame {
+          layout: {stack: {align-items: .center, item-gap: 6px}},
+          children: [paneTasksIcon, paneTasksTitle],
+
+          paneTasksIcon = asset {
+            width: 16px,
+            height: 16px,
+            fill: c.colors.accent,
+            contents: tasksIcon
+          }
+
+          paneTasksTitle = text {
+            fill: c.colors.text,
+            contents: "Tasks",
+            font-size: t.size.secondary,
+            font-style: "SemiBold"
+          }
+        }
+
+        taskLine1 = frame {
+          width: 100%,
+          height: 6px,
+          fill: c.colors.surface-active,
+          corner-radius: r.radius.full
+        }
+
+        taskLine2 = frame {
+          width: 80px,
+          height: 6px,
+          fill: c.colors.surface-active,
+          corner-radius: r.radius.full
+        }
+      }
+
+      paneDaily = frame {
+        width: 100%,
+        height: 100%,
+        layout: {stack: {direction: .column, item-gap: 10px}},
+        fill: c.colors.surface,
+        corner-radius: r.radius.lg,
+        padding: 12px,
+        children: [paneDailyHead, dailyLine1, dailyLine2],
+
+        paneDailyHead = frame {
+          layout: {stack: {align-items: .center, item-gap: 6px}},
+          children: [paneDailyIcon, paneDailyTitle],
+
+          paneDailyIcon = asset {
+            width: 16px,
+            height: 16px,
+            fill: c.colors.accent,
+            contents: dailyIcon
+          }
+
+          paneDailyTitle = text {
+            fill: c.colors.text,
+            contents: "Today",
+            font-size: t.size.secondary,
+            font-style: "SemiBold"
+          }
+        }
+
+        dailyLine1 = frame {
+          width: 100%,
+          height: 6px,
+          fill: c.colors.surface-active,
+          corner-radius: r.radius.full
+        }
+
+        dailyLine2 = frame {
+          width: 104px,
+          height: 6px,
+          fill: c.colors.surface-active,
+          corner-radius: r.radius.full
+        }
+      }
+    }
+  }
+
+  lead = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [leadTitle, leadBody],
+
+    leadTitle = text {
+      fill: c.colors.text,
+      contents: "See your notes side by side",
+      font-size: t.size.headline,
+      font-style: t.weight.headline
+    }
+
+    leadBody = text {
+      width: 100%,
+      fill: c.colors.text-secondary,
+      contents: "Drag a tab to any edge to open it next to what you're working on. Tile as many as you like.",
+      font-size: t.size.row
+    }
+  }
+
+  news = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    children: [newsShare, newsSync, newsPrivate],
+
+    newsShare = frame : newsRows.newsRow {
+      width: 100%
+    }
+
+    newsSync = frame : newsRows.newsRow {
+      width: 100%,
+
+      newsDisc {
+        newsGlyph {
+          contents: syncIcon
+        }
+      }
+
+      newsText {
+        newsTitle {
+          contents: "Sync asks before a big delete"
+        }
+
+        newsBody {
+          contents: "If 20 or more files are about to go, Kore stops first."
+        }
+      }
+    }
+
+    newsPrivate = frame : newsRows.newsRow {
+      width: 100%,
+
+      newsDisc {
+        newsGlyph {
+          contents: lockIcon
+        }
+      }
+
+      newsText {
+        newsTitle {
+          contents: "Private notes stay private"
+        }
+
+        newsBody {
+          contents: "Even when the note's properties have a typo."
+        }
+      }
+    }
+  }
+
+  foot = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 12px}},
+    children: [allReleases, continueButton],
+
+    allReleases = text {
+      width: 100%,
+      fill: c.colors.accent,
+      contents: "All releases",
+      font-size: t.size.row
+    }
+
+    continueButton = frame : pills.pillPrimary {
+      pillLabel {
+        contents: "Continue"
+      }
+    }
+  }
+}
+
+@with-context(platform="mac", appearance="dark")
+whatsNewDark = frame : whatsNew {
+  doc: "Same sheet, dark.",
+  left: 800px,
+  top: 0px
+}

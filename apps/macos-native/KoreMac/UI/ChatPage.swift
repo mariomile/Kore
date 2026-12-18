@@ -42,7 +42,12 @@ struct ChatPage: View {
             Spacer(minLength: MacTokens.space2)
             Menu {
                 Button("New chat") { chat.newChat() }
-                Button("Save chat as note") {
+                Button("Copy chat") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(chat.current.markdown, forType: .string)
+                }
+                .disabled(chat.isEmpty || chat.streaming)
+                Button("Save as note") {
                     if let path = chat.saveAsNote(vault: store.vault) {
                         store.noteChangedOnDisk(path)
                         session.go(.note(path))
@@ -81,7 +86,12 @@ struct ChatMessages: View {
                         ChatMessageView(
                             message: message,
                             streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } }
+                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } },
+                            saveReply: {
+                                guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
+                                store.noteChangedOnDisk(path)
+                                session.go(.note(path))
+                            }
                         )
                         .id(message.id)
                     }
@@ -225,7 +235,9 @@ private struct ChatMessageView: View {
     let message: ChatMessage
     let streaming: Bool
     let retry: () -> Void
+    let saveReply: () -> Void
     @Environment(MacSession.self) private var session
+    @State private var copied = false
 
     var body: some View {
         if message.role == .user {
@@ -273,9 +285,40 @@ private struct ChatMessageView: View {
                     .padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
                 }
+                if !streaming, !message.text.isEmpty { replyActions }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Under a finished answer (chat-copy-button.tsx, chat-save-note-button.tsx):
+    /// copy its text, or keep it as a note of its own.
+    private var replyActions: some View {
+        HStack(spacing: 2) {
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(message.text, forType: .string)
+                withAnimation(MacTokens.snappy) { copied = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    withAnimation(MacTokens.snappy) { copied = false }
+                }
+            } label: { replyGlyph(copied ? "Check" : "Copy") }
+            .buttonStyle(.korePlain)
+            .iconHelp(copied ? "Copied" : "Copy reply")
+            Button(action: saveReply) { replyGlyph("NotePlus") }
+                .buttonStyle(.korePlain)
+                .iconHelp("Save reply as note")
+        }
+        .padding(.leading, -6)
+        .padding(.top, -MacTokens.space1)
+    }
+
+    private func replyGlyph(_ name: String) -> some View {
+        KoreIcon(name: name, size: 14)
+            .foregroundStyle(MacTokens.textMuted)
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
     }
 
     private func row(_ line: ToolActivity) -> some View {

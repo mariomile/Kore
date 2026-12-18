@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-18 — 0.230.0
+
+- Shipped #1046 silent push to paired iPhones + #1047 push retries, Worker 0.9.5. Off in production until APNS_KEY and APNS_KEY_ID secrets are set.
+
 ## 2026-12-17 — 0.229.1
 
 - Shipped #1037 corner tab drops pick the nearer outer edge (split panes follow-up).

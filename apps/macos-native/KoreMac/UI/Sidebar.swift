@@ -104,6 +104,7 @@ struct Sidebar: View {
                 SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
                            active: session.route == .type(type.key)) { session.open(.type(type.key)) }
                     .routeMenu(.type(type.key))
+                    .accessibilityIdentifier("sidebar.type.\(type.key)")
             }
         }
     }

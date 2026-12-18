@@ -277,6 +277,7 @@ private struct ViewTabs: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .iconHelp("Add a view")
+            .accessibilityIdentifier("type.addView")
         }
     }
 }
@@ -309,6 +310,8 @@ private struct ViewTab: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("type.view.\(view.id)")
     }
 }
 
@@ -655,10 +658,14 @@ private struct CollectionTable: View {
                     head("Title", icon: "Note", width: Self.titleWidth, lead: true)
                         .frozenColumn(pinned > 0, at: scrollX)
                         .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                         head(property.name, icon: CollectionCell.icon(property.type), width: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
                             .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("type.column.\(property.key)")
                     }
                 }
                 if let group {
@@ -1056,6 +1063,7 @@ private struct CollectionGrid: View {
             .padding(.top, MacTokens.space2)
             .padding(.bottom, MacTokens.space10)
         }
+        .accessibilityIdentifier("type.grid")
     }
 }
 

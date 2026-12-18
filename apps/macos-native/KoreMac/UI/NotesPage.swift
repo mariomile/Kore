@@ -547,8 +547,10 @@ struct GridCardSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        // minWidth 0: a card is its column's width whatever it holds; what
+        // won't fit is clipped by the card, never widens it past the column.
         content
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
             .background(shape.fill(MacTokens.surface)
                 .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
             .clipShape(shape)

@@ -913,8 +913,9 @@ private struct CollectionCard: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, MacTokens.space2)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
+        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
         .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
         .contentShape(Rectangle())
         .onTapGesture { session.open(.note(row.note.path)) }

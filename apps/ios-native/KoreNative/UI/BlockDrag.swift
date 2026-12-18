@@ -505,10 +505,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         label.textColor = Tokens.textOnAccent
         label.textAlignment = .center
         label.accessibilityIdentifier = "drag-count"
-        let side = max(SelectCircle.size, label.intrinsicContentSize.width + Tokens.space2)
-        label.frame = CGRect(x: face.frame.maxX - side + Tokens.space1, y: face.frame.minY - Tokens.space2, width: side, height: SelectCircle.size)
+        let size: CGFloat = 22
+        let side = max(size, label.intrinsicContentSize.width + Tokens.space2)
+        label.frame = CGRect(x: face.frame.maxX - side + Tokens.space1, y: face.frame.minY - Tokens.space2, width: side, height: size)
         label.backgroundColor = Tokens.accentFill
-        label.layer.cornerRadius = SelectCircle.size / 2
+        label.layer.cornerRadius = size / 2
         label.layer.cornerCurve = .continuous
         label.clipsToBounds = true
         card.addSubview(label)

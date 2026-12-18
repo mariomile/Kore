@@ -210,7 +210,7 @@ struct TaskTextEditor: UIViewRepresentable {
                 chips += parent.suggest(link.text).map { note in
                     let type = parent.typeOf(note.path)
                     return FormatBar.Suggestion(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
-                                                detail: NotePickerRows.detail(path: note.path, typeName: type?.name),
+                                                detail: NotePlace.detail(path: note.path, typeName: type?.name),
                                                 image: NotePickerRows.image(for: type, size: 16)) { [weak self] in self?.completeLink(Self.target(of: note, among: self?.parent.suggest(Self.stem(note.path)) ?? [])) }
                 }
                 bar.show(chips)

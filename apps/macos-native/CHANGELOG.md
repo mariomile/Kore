@@ -7,6 +7,13 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.31 (2026-12-18)
+
+> One look for every X post
+
+### New
+- **[Link] Pasted X posts are cards:** pasting an X link writes the same card the share sheet saves: the author, the words and the photos, kept in your vault.
+
 ## 0.2.30 (2026-12-18)
 
 > Split panes with their own header, and pages that keep up

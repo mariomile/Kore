@@ -72,10 +72,8 @@ enum NoteChromeMenuItems {
         @Environment(\.openURL) private var openURL
 
         var body: some View {
-            let text = model.currentText
-            let allowed = signedIn && !NoteText.isPrivate(text)
-            if let gist = NoteGist.record(in: text) {
-                let stale = gist.hash != NoteGist.bodyHash(String(NoteText.splitFrontmatter(text).1))
+            let allowed = signedIn && !model.link.isPrivate
+            if let gist = model.link.gist {
                 Menu {
                     if let url = URL(string: gist.url), url.scheme == "https" || url.scheme == "http" {
                         Button { openURL(url) } label: { Label(gist.url, image: "ExternalLink") }
@@ -87,7 +85,7 @@ enum NoteChromeMenuItems {
                     } label: { Label("Copy published URL", image: "Copy") }
                     if allowed {
                         Button { Task { await model.publishLink() } } label: {
-                            Label(stale ? "Update gist with latest note" : "Update published gist", image: "Refresh")
+                            Label(model.link.stale ? "Update gist with latest note" : "Update published gist", image: "Refresh")
                         }
                         .disabled(model.linkBusy != nil)
                         Button { Task { await model.unpublishLink() } } label: {

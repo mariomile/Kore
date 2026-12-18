@@ -142,6 +142,14 @@ final class NoteChromeModel {
     /// Waits until what the editor last had to save is in the file, also
     /// after its page closed.
     @ObservationIgnored var written: () async -> Void = {}
+    /// The private link in the text as last saved, for the note menu.
+    struct Link: Equatable {
+        var gist: NoteGist.Record?
+        var isPrivate = false
+        /// The note changed since it was published.
+        var stale = false
+    }
+    var link = Link()
     /// What the note's private link is busy with ("Publishing…"), one at a time.
     var linkBusy: String?
     /// Which agent wrote each line, while the editor shows it (nil: off).

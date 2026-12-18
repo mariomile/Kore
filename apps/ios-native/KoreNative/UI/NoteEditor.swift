@@ -761,6 +761,7 @@ struct NoteEditor: UIViewRepresentable {
             view.setNeedsLayout()
             PerfBench.lap("placed")
             refreshProperties(text)
+            readLink(stored)
             PerfBench.lap("properties")
             refreshOutline()
             inkMarks?.refresh()
@@ -2460,6 +2461,25 @@ struct NoteEditor: UIViewRepresentable {
 
         // MARK: Properties
 
+        /// The note menu's private link, read when the text is loaded or
+        /// saved; the body is compared with the published one off the main thread.
+        private func readLink(_ text: String) {
+            linkReads += 1
+            var link = NoteChromeModel.Link(gist: NoteGist.record(in: text), isPrivate: NoteText.isPrivate(text))
+            if link.gist == chrome.link.gist { link.stale = chrome.link.stale }
+            if chrome.link != link { chrome.link = link }
+            guard let gist = link.gist else { return }
+            let turn = linkReads
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let stale = gist.hash != NoteGist.bodyHash(String(NoteText.splitFrontmatter(text).1))
+                DispatchQueue.main.async {
+                    guard let self, self.linkReads == turn, self.chrome.link.stale != stale else { return }
+                    self.chrome.link.stale = stale
+                }
+            }
+        }
+        private var linkReads = 0
+
         private func refreshProperties(_ text: String) {
             guard !hosts.isEmpty else { return }
             let body = NoteText.splitFrontmatter(text).1
@@ -3525,6 +3545,7 @@ struct NoteEditor: UIViewRepresentable {
             // The note has a file from here on: the seed is its text, not a stand-in.
             seedText = nil
             refreshProperties(lf)
+            readLink(lf)
             if let view = textView { guardWritingTools(lf, in: view) }
             let base = self.base
             self.base = text

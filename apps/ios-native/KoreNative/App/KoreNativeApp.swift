@@ -211,7 +211,8 @@ struct KoreNativeApp: App {
                 .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
-                    if let notice = inbox.notice {
+                    // After the update toast, which has the same place.
+                    if let notice = inbox.notice, announcement == nil {
                         GlassToast(text: notice, icon: "Info")
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .id(notice)

@@ -47,6 +47,8 @@ final class VaultSession {
     /// A vault opened from Files that Kore could not reach at launch: the
     /// first-run screen asks for the folder again.
     var lostFolder: VaultEntry?
+    /// The vaults are on their way to the shared storage (`VaultMove`).
+    private(set) var movingVaults = false
 
     init() {
         let blank = Self.blankStore()
@@ -59,7 +61,37 @@ final class VaultSession {
         VaultLibrary.adoptOldSettings()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(Self.demoKoreCloud(launch), root: root)
-        } else if let saved = VaultLibrary.active {
+        } else if case let folders = VaultMove.pending(), !folders.isEmpty {
+            movingVaults = true
+            Task { await move(folders) }
+        } else {
+            openLast()
+        }
+    }
+
+    /// Moves the vaults out of Documents, then opens the last one. One that
+    /// cannot move opens from where it is, and the next launch tries again.
+    private func move(_ folders: [String]) async {
+        let moved = await Task.detached(priority: .userInitiated) {
+            folders.filter { folder in
+                do {
+                    try VaultMove.run(folder)
+                    VaultIndex.forget(VaultLibrary.documents.appendingPathComponent(folder, isDirectory: true))
+                    print("[kore-native] vault_moved \(folder)")
+                    return true
+                } catch {
+                    print("[kore-native] vault not moved, opened where it is: \(error.localizedDescription)")
+                    return false
+                }
+            }
+        }.value
+        movingVaults = false
+        openLast()
+        if !moved.isEmpty { IntentInbox.shared.notice = "The share sheet and widgets can now use your notes. A backup is in Files." }
+    }
+
+    private func openLast() {
+        if let saved = VaultLibrary.active {
             if saved.storage == .icloud {
                 Task { await openSaved(saved) }
             } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {

@@ -29,10 +29,14 @@ final class GitHubSyncState {
     private var dirty = false
 
     init(for link: GitHubLink, vault: URL) {
-        let folder = Self.root.appendingPathComponent(Self.digest("\(vault.standardizedFileURL.path)|\(link.repo.fullName)@\(link.branch)"), isDirectory: true)
+        let folder = Self.folder(for: link, vault: vault)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("index.json")
         index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+    }
+
+    static func folder(for link: GitHubLink, vault: URL) -> URL {
+        root.appendingPathComponent(digest("\(vault.standardizedFileURL.path)|\(link.repo.fullName)@\(link.branch)"), isDirectory: true)
     }
 
     var head: String? { index.head }

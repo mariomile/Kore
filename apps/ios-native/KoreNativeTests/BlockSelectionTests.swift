@@ -181,6 +181,75 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertTrue(marks(h).isEmpty, "they leave with the selection")
     }
 
+    // MARK: Tables and code blocks
+
+    private static let pieces = "above\n| A | B |\n| --- | --- |\n| one | two |\nmiddle\n```swift\nlet a = 1\n\nlet b = 2\n```\nbelow"
+
+    /// As Tauri: a tap on any row or line takes the whole table or code block.
+    func testATableAndACodeBlockAreOneBlockEach() {
+        let h = opened(Self.pieces)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        let table = at(h, "| A"), code = at(h, "```swift")
+        selector.select(at(h, "two"))
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(selector.starts, [table], "a row selects its table")
+        tap(h, at: CGPoint(x: h.view.bounds.midX, y: caret(h, at(h, "let b") + 2).midY))
+        XCTAssertEqual(selector.starts, [table, code], "a line selects its code block")
+        EditorHarness.spin(0.3)
+        let shown = cards(h)
+        XCTAssertEqual(shown.count, 2)
+        guard shown.count == 2 else { return }
+        XCTAssertTrue(shown[0].frame.minY <= caret(h, at(h, "A |")).minY && shown[0].frame.maxY >= caret(h, at(h, "two")).maxY, "one card over every row")
+        XCTAssertTrue(shown[1].frame.minY <= caret(h, at(h, "let a")).minY && shown[1].frame.maxY >= caret(h, at(h, "let b")).maxY, "one card over every line")
+        XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["above", "Table: A, B, one, two", "middle", "Code: let a = 1\n\nlet b = 2", "below"])
+        tap(h, at: CGPoint(x: h.view.bounds.midX, y: caret(h, at(h, "A |")).midY))
+        XCTAssertEqual(selector.starts, [code], "a tap on another row lets the table go")
+        selector.zoom()
+        XCTAssertEqual(h.coordinator.styler.zoom, NSRange(location: code, length: at(h, "below") - code), "Zoom opens all of it")
+        h.coordinator.zoomOut()
+        selector.select(code)
+        selector.remove()
+        XCTAssertEqual(h.text, "above\n| A | B |\n| --- | --- |\n| one | two |\nmiddle\nbelow", "Delete takes the whole code block")
+    }
+
+    func testMovingPastOrWithATableOrACodeBlockNeverSplitsIt() {
+        let table = "| A | B |\n| --- | --- |\n| one | two |\n", code = "```swift\nlet a = 1\n\nlet b = 2\n```\n"
+        let h = opened(Self.pieces)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "middle"))
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "above\nmiddle\n" + table + code + "below", "up past a table")
+        selector.clear()
+        selector.select(at(h, "let b"))
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "above\nmiddle\n" + code + table + "below", "a code block past a table")
+        XCTAssertEqual(selector.starts, [at(h, "```swift")], "still selected, whole")
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "above\n" + code + "middle\n" + table + "below")
+        selector.clear()
+        XCTAssertTrue(drag(h, from: "one", to: "below"), "a held row lifts the table")
+        XCTAssertEqual(h.text, "above\n" + code + "middle\nbelow\n" + table.dropLast(), "and drops it whole")
+    }
+
+    func testCommandsThatWouldBreakATableOrACodeBlockLeaveItAlone() {
+        let h = opened(Self.pieces)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "one"))
+        selector.select(at(h, "middle"))
+        selector.select(at(h, "let a"))
+        selector.setKind(.bullet)
+        XCTAssertEqual(h.text, Self.pieces.replacingOccurrences(of: "middle", with: "- middle"), "only the paragraph turns into a bullet")
+        XCTAssertEqual(IntentInbox.shared.notice, "Tables and code blocks stay as they are.")
+        IntentInbox.shared.notice = nil
+        selector.clear()
+        selector.select(at(h, "one"))
+        selector.duplicate()
+        XCTAssertTrue(h.text.contains("| one | two |\n\n| A | B |"), "the copy is a table of its own")
+    }
+
     // MARK: Alignment
 
     /// The note of Mario's 0.3.28 screenshot: an empty bullet, then the

@@ -38,6 +38,8 @@ enum BlockKind: Hashable {
 @MainActor protocol BlockEditing: AnyObject {
     /// The block starting on the line at `location`: that line and the deeper lines under it.
     func blockRange(at location: Int) -> NSRange
+    /// The table or code block `location` is anywhere in.
+    func wholeBlock(at location: Int) -> NSRange?
     func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
@@ -294,7 +296,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// Adds the block at `location` (a swipe, a hold), the keyboard going down.
     func select(_ location: Int) {
         guard let view else { return }
-        let start = (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
+        let start = editor?.wholeBlock(at: location)?.location
+            ?? (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
         guard index(of: start) == nil else { return }
         if view.isFirstResponder {
             // The keyboard going down must not move the page: the block stays
@@ -512,7 +515,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         guard scrollWatch == nil else { return }
         scrollWatch = view.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
-            MainActor.assumeIsolated { self?.placeMarks(in: view) }
+            MainActor.assumeIsolated { self?.placeMarks(in: view, anew: false) }
         }
         sizeWatch = view.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.relayout() }
@@ -521,8 +524,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: VoiceOver
 
-    /// One mark over every block line on screen (and a screen beyond).
-    private func placeMarks(in view: NoteTextView) {
+    /// One mark over every block line on screen (and a screen beyond). A
+    /// scroll (`anew` false) adds only the missing ones: the rest move with
+    /// the page.
+    private func placeMarks(in view: NoteTextView, anew: Bool = true) {
         guard active, let editor else { return }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return }
@@ -538,8 +543,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let selected = starts.map { editor.blockRange(at: $0) }
         var seen = Set<Int>()
         while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            let whole = editor.wholeBlock(at: location)
+            let line = whole ?? text.lineRange(for: NSRange(location: location, length: 0))
             location = NSMaxRange(line)
+            if !anew, let mark = marks[line.location] {
+                if mark.frame.minY > bottom { break }
+                seen.insert(line.location)
+                continue
+            }
             let words = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
             guard line.location >= front, !words.isEmpty else { continue }
             let frame = cardRect(of: line, in: view)
@@ -555,7 +566,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                 return made
             }()
             mark.frame = frame
-            let label = RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
+            let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
             mark.accessibilityLabel = !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
             mark.on = selected.contains { NSLocationInRange(line.location, $0) }
         }
@@ -563,6 +574,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             mark.removeFromSuperview()
             marks[start] = nil
         }
+    }
+
+    /// What a table or a code block says: its cells, its code.
+    private static func spoken(_ block: String) -> String {
+        guard block.hasPrefix("|") else {
+            return "Code: " + block.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.joined(separator: "\n")
+        }
+        let cells = TableEdit.cells(block).enumerated().filter { $0.offset != 1 }.flatMap(\.element)
+        return "Table: " + cells.map(RichText.plain).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// VoiceOver toggling a block: one inside a selected block is that block's.
@@ -589,9 +609,18 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
+    /// A marker or a date on its first line would break a table or a code
+    /// block: it is left alone, and says so.
+    private func staysAsIs(_ start: Int) -> Bool {
+        guard editor?.wholeBlock(at: start) != nil else { return false }
+        IntentInbox.shared.notice = "Tables and code blocks stay as they are."
+        return true
+    }
+
     func setKind(_ kind: BlockKind) {
         guard let view else { return }
         eachBlock { start in
+            if staysAsIs(start) { return }
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: start, length: 0))
             var lineText = text.substring(with: line)
@@ -614,6 +643,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let date = day.formatted(.iso8601.year().month().day())
         eachBlock { start in
+            if staysAsIs(start) { return }
             let text = view.textStorage.string as NSString
             var line = text.lineRange(for: NSRange(location: start, length: 0))
             if BlockKind.of(text.substring(with: line)) != .task {
@@ -678,9 +708,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         eachBlock { start in
             let range = editor.blockRange(at: start)
             var copy = (view.textStorage.string as NSString).substring(with: range)
-            var at = NSMaxRange(range)
-            if !copy.hasSuffix("\n") { copy = "\n" + copy } else if at == view.textStorage.length && !copy.hasSuffix("\n") { at += 0 }
-            view.edit(NSRange(location: at, length: 0), copy)
+            if !copy.hasSuffix("\n") { copy = "\n" + copy }
+            // Right under the first, a second table would be more of its rows.
+            if EditorSyntax.table(view.textStorage.string as NSString, (view.textStorage.string as NSString).lineRange(for: NSRange(location: start, length: 0))) != nil { copy = "\n" + copy }
+            view.edit(NSRange(location: NSMaxRange(range), length: 0), copy)
         }
         Haptics.impact(.light)
     }
@@ -761,7 +792,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     /// Turn into: Page, for the one selected block.
     func makePage() {
-        guard let editor, starts.count == 1, let start = starts.first else { return }
+        guard let editor, starts.count == 1, let start = starts.first, !staysAsIs(start) else { return }
         clear()
         editor.makePage(at: start)
     }
@@ -775,13 +806,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Geometry
 
-    /// The line under `point`, when it holds text.
+    /// The line under `point` (or the table or code block), when it holds text.
     private func blockLine(at point: CGPoint) -> NSRange? {
         guard let view, let position = view.closestPosition(to: point) else { return nil }
         let location = view.offset(from: view.beginningOfDocument, to: position)
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return nil }
-        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        let line = editor?.wholeBlock(at: location) ?? text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
         // The point must be on the line's own rows, not below the last one.
         let rect = self.rect(of: line, in: view)
         guard point.y >= rect.minY, point.y <= rect.maxY else { return nil }

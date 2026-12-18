@@ -31,6 +31,8 @@ enum MacRoute: Hashable {
     case library(String, String)
     /// Kore's built-in browser, one session for the whole app.
     case browser
+    /// What a new split pane shows until something is picked (Tauri's PaneLauncher).
+    case launcher
 
     /// The signpost a visit to this page is measured under (ActionSignpost).
     var signpost: String {
@@ -54,6 +56,7 @@ enum MacRoute: Hashable {
         case .file: "open.file"
         case .library: "open.library"
         case .browser: "open.browser"
+        case .launcher: "open.launcher"
         }
     }
 
@@ -69,7 +72,7 @@ enum MacRoute: Hashable {
     /// picked: the rail steps aside there by itself (design system 9).
     var railIsEmpty: Bool {
         switch self {
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base: true
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .launcher: true
         default: false
         }
     }
@@ -346,6 +349,63 @@ final class MacSession {
     func goBack() { tabs[active].goBack() }
     func goForward() { tabs[active].goForward() }
 
+    // MARK: Panes
+
+    /// A pane takes the focus (a click or a key in it): the sidebar, the
+    /// rail, back and forward and ⌘W follow it.
+    func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
+
+    /// `next` in one pane of the tab in front, which takes the focus.
+    func go(_ next: MacRoute, in pane: MacPane.ID) {
+        focusPane(pane)
+        go(next)
+    }
+
+    /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
+    /// on the launcher unless a page is given.
+    func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
+        ActionSignpost.begin("paneSplit")
+        tabs[active].split(pane ?? tabs[active].focus, side: side, route: route)
+        if case .note(let path) = route { store?.recordOpen(path) }
+    }
+
+    /// A click on a row that opens a page: with ⌘ held it opens to the right.
+    func open(_ route: MacRoute) {
+        if NSEvent.modifierFlags.contains(.command) { openToTheRight(route) } else { go(route) }
+    }
+
+    /// ⌘-click and "Open to the Right": the pane already showing the page
+    /// takes the focus; else the pane on the right shows it; else a new pane
+    /// opens there (Tauri's openInPane).
+    func openToTheRight(_ route: MacRoute) {
+        let tab = tabs[active]
+        if let holder = tab.pane(showing: route) {
+            if tab.isSplit { focusPane(holder) } else { split(.right, route: route) }
+            return
+        }
+        if let beside = tab.tree.neighbour(of: tab.focus, toward: .right) {
+            go(route, in: beside)
+        } else {
+            split(.right, route: route)
+        }
+    }
+
+    func closePane(_ pane: MacPane.ID) { tabs[active].remove(pane) }
+
+    func toggleZoom(_ pane: MacPane.ID? = nil) { tabs[active].toggleZoom(pane ?? tabs[active].focus) }
+
+    func swapPane(_ pane: MacPane.ID) { tabs[active].swap(pane) }
+
+    /// A pane leaves its split for a tab of its own, right after the split.
+    func movePaneToTab(_ pane: MacPane.ID) {
+        guard let moved = tabs[active].pane(pane), tabs[active].remove(pane) else { return }
+        tabs.insert(MacTab(pane: moved), at: active + 1)
+        active += 1
+    }
+
+    func resizeSplit(_ split: UUID, to sizes: [CGFloat]) { tabs[active].resize(split, to: sizes) }
+    func equalizePanes() { tabs[active].equalize() }
+
     // MARK: Tabs
 
     /// ⇧⌘T: a new tab on Today, after the one in front.
@@ -373,7 +433,10 @@ final class MacSession {
         if active >= tabs.count || i < active { active = max(0, active - 1) }
     }
 
-    func closeActiveTab() { close(tabs[active].id) }
+    /// ⌘W: the focused pane of a split, else the tab.
+    func closeActiveTab() {
+        if tabs[active].isSplit { closePane(tabs[active].focus) } else { close(tabs[active].id) }
+    }
 
     /// A tab dragged onto another in the sidebar's Tabs shelf takes its place;
     /// the tab in front stays in front.
@@ -417,6 +480,7 @@ final class MacSession {
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
+        case .launcher: "New pane"
         }
     }
 
@@ -493,7 +557,7 @@ final class MacSession {
 
     /// A row of a notes list: a note opens as a note, a file as its page.
     func openPath(_ path: String) {
-        if !openFile(path) { go(.note(path)) }
+        if !openFile(path) { open(.note(path)) }
     }
 
     /// ⌥⌘← and ⌥⌘→ on a day page.
@@ -562,8 +626,8 @@ final class MacSession {
     }
 }
 
-/// One tab: the page it shows and the pages behind and ahead of it.
-struct MacTab: Identifiable, Equatable {
+/// One pane: the page it shows and the pages behind and ahead of it.
+struct MacPane: Identifiable, Equatable {
     let id = UUID()
     private(set) var route: MacRoute
     private(set) var back: [MacRoute] = []
@@ -572,8 +636,11 @@ struct MacTab: Identifiable, Equatable {
     init(route: MacRoute) { self.route = route }
 
     mutating func visit(_ next: MacRoute) {
-        back.append(route)
-        if back.count > 100 { back.removeFirst() }
+        // A new pane's launcher is a way in, not a page to come back to.
+        if route != .launcher {
+            back.append(route)
+            if back.count > 100 { back.removeFirst() }
+        }
         forward = []
         route = next
     }
@@ -588,5 +655,92 @@ struct MacTab: Identifiable, Equatable {
         guard let next = forward.popLast() else { return }
         back.append(route)
         route = next
+    }
+}
+
+/// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
+/// tab, Mario 2026-12-17: "lo split è una tab"). Everything that reads or
+/// moves "the tab's page" acts on the focused pane, so a tab of one pane is
+/// what a tab always was.
+struct MacTab: Identifiable, Equatable {
+    let id = UUID()
+    private(set) var panes: [MacPane]
+    private(set) var tree: PaneTree
+    private(set) var focus: MacPane.ID
+    /// The pane zoomed to fill the tab (⌥⌘↩), nil when all show.
+    private(set) var zoomed: MacPane.ID?
+
+    init(route: MacRoute) { self.init(pane: MacPane(route: route)) }
+
+    init(pane: MacPane) {
+        panes = [pane]
+        tree = .pane(pane.id)
+        focus = pane.id
+    }
+
+    private var focused: Int { panes.firstIndex { $0.id == focus } ?? 0 }
+    var route: MacRoute { panes[focused].route }
+    var back: [MacRoute] { panes[focused].back }
+    var forward: [MacRoute] { panes[focused].forward }
+    var isSplit: Bool { panes.count > 1 }
+    /// The panes on screen: all of them, or the zoomed one.
+    var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
+
+    func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
+    /// The pane in the top-right corner, beside the rail, where its opener sits.
+    var cornerPane: MacPane.ID {
+        if let zoomed { return zoomed }
+        let boxes = tree.rects(in: CGRect(x: 0, y: 0, width: 1, height: 1), gap: 0)
+        return boxes.filter { abs($0.value.maxX - 1) < 1e-6 }.min { $0.value.minY < $1.value.minY }?.key ?? focus
+    }
+    /// The pane already showing `route`, if one does.
+    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
+
+    mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
+    mutating func goBack() { panes[focused].goBack() }
+    mutating func goForward() { panes[focused].goForward() }
+
+    mutating func focus(_ pane: MacPane.ID) {
+        if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }
+    }
+
+    /// Opens `route` in a new pane on `side` of `target` and focuses it.
+    @discardableResult
+    mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
+        let pane = MacPane(route: route)
+        panes.append(pane)
+        tree = tree.splitting(target, side: side, with: pane.id)
+        zoomed = nil
+        focus = pane.id
+        return pane.id
+    }
+
+    /// Takes a pane out; the focus goes to the pane beside it. False for the
+    /// last pane, which a tab never loses.
+    @discardableResult
+    mutating func remove(_ pane: MacPane.ID) -> Bool {
+        guard isSplit, let rest = tree.removing(pane) else { return false }
+        let heir = [PaneTree.Side.left, .right, .top, .bottom].compactMap { tree.neighbour(of: pane, toward: $0) }.first
+        tree = rest
+        panes.removeAll { $0.id == pane }
+        if zoomed == pane { zoomed = nil }
+        if focus == pane { focus = heir ?? tree.leaves[0] }
+        return true
+    }
+
+    mutating func resize(_ split: UUID, to sizes: [CGFloat]) { tree = tree.resizing(split, to: sizes) }
+    mutating func equalize() { tree = tree.equalized }
+
+    /// Trades places with the pane beside (right, else left, below, above).
+    mutating func swap(_ pane: MacPane.ID) {
+        guard zoomed == nil, let other = [PaneTree.Side.right, .left, .bottom, .top]
+            .compactMap({ tree.neighbour(of: pane, toward: $0) }).first else { return }
+        tree = tree.swapping(pane, other)
+    }
+
+    mutating func toggleZoom(_ pane: MacPane.ID) {
+        guard isSplit else { return }
+        zoomed = zoomed == pane ? nil : pane
+        focus = pane
     }
 }

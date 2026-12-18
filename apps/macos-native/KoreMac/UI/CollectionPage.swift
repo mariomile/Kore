@@ -675,7 +675,7 @@ private struct CollectionRow: View {
                 .frame(width: CollectionTable.titleWidth, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { session.go(.note(row.note.path)) }
+                .onTapGesture { session.open(.note(row.note.path)) }
             ForEach(properties, id: \.key) { property in
                 cell(property)
                     .padding(.horizontal, 10)

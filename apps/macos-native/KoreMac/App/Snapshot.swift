@@ -76,6 +76,19 @@ extension MacSession {
             try? await Task.sleep(for: .milliseconds(1800))
             if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-month.png")) }
             showsMonth = false
+            if let note {
+                // A split tab: the note beside Tasks, then a launcher under Tasks.
+                newTab(.note(note))
+                split(.right, route: .tasks)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split.png")) }
+                split(.bottom)
+                try? await Task.sleep(for: .milliseconds(1200))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-launcher.png")) }
+                print("[kore-mac] split panes \(tabs[active].panes.count) sidebar \(tabsInSidebar)")
+                closeActiveTab(); closeActiveTab(); closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(400))
+            }
             if let note, let store, let subject = AskSubject.note(note, store: store) {
                 // "Ask about this note" in the rail, one question answered.
                 go(.note(note))

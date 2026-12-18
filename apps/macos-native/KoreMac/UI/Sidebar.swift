@@ -100,17 +100,17 @@ struct Sidebar: View {
                     switch pin.kind {
                     case .folder:
                         SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
-                                   active: session.route == .folder(pin.target)) { session.go(.folder(pin.target)) }
+                                   active: session.route == .folder(pin.target)) { session.open(.folder(pin.target)) }
                             .routeMenu(.folder(pin.target))
                     case .type:
                         let type = store.type(pin.target)
                         SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
-                                   active: session.route == .type(pin.target)) { session.go(.type(pin.target)) }
+                                   active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
                             .routeMenu(.type(pin.target))
                     }
                 }
                 ForEach(pinnedNotes) { note in
-                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
                         .routeMenu(.note(note.path))
                 }
             }
@@ -124,7 +124,7 @@ struct Sidebar: View {
             }
             ForEach(store.types) { type in
                 SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
-                           active: session.route == .type(type.key)) { session.go(.type(type.key)) }
+                           active: session.route == .type(type.key)) { session.open(.type(type.key)) }
                     .routeMenu(.type(type.key))
             }
         }
@@ -136,7 +136,7 @@ struct Sidebar: View {
         Shelf(title: "Folders") {
             MacFolderTree(parent: "", depth: 0, children: lists.folders)
             ForEach(lists.rootNotes) { note in
-                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
                     .routeMenu(.note(note.path))
             }
         }
@@ -148,7 +148,7 @@ struct Sidebar: View {
         if !shown.isEmpty {
             Shelf(title: "Tags") {
                 ForEach(Array(shown)) { tag in
-                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.go(.tag(tag.tag)) }
+                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.open(.tag(tag.tag)) }
                         .routeMenu(.tag(tag.tag))
                 }
             }
@@ -196,12 +196,12 @@ private struct NavRow: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            button("Pencil", "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
-            button("Note", "All notes  ⌘⇧A", active: session.route == .allNotes || isNote) { session.go(.allNotes) }
-            button("Checklist", "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
-            button("Chat", "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
-            button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
-            if memoryKit { button("Notebook", "Memory", active: session.route == .memory) { session.go(.memory) } }
+            button("Pencil", "Daily notes  ⌘D", .today, active: session.route.isDaily)
+            button("Note", "All notes  ⌘⇧A", .allNotes, active: session.route == .allNotes || isNote)
+            button("Checklist", "Tasks  ⌘T", .tasks, active: session.route == .tasks)
+            button("Chat", "Chat  ⌘J", .chat, active: session.route == .chat)
+            button("Graph", "Graph", .graph, active: session.route == .graph)
+            if memoryKit { button("Notebook", "Memory", .memory, active: session.route == .memory) }
             Spacer()
         }
         .animation(MacTokens.snappy, value: session.route)
@@ -214,8 +214,8 @@ private struct NavRow: View {
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
 
-    private func button(_ icon: String, _ help: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func button(_ icon: String, _ help: String, _ route: MacRoute, active: Bool) -> some View {
+        Button { session.open(route) } label: {
             KoreIcon(name: icon)
                 .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
@@ -226,6 +226,7 @@ private struct NavRow: View {
         }
         .buttonStyle(KorePress())
         .iconHelp(help)
+        .routeMenu(route)
     }
 }
 
@@ -390,11 +391,12 @@ private struct FolderBranch: View {
         let hasChildren = !(children[folder] ?? []).isEmpty
         SidebarRow(icon: open && hasChildren ? "FolderOpen" : "Folder", label: (folder as NSString).lastPathComponent,
                    depth: depth, active: session.route == .folder(folder)) {
-            session.go(.folder(folder))
+            session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
+            Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
             if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
             Divider()
             Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }

@@ -256,17 +256,32 @@ private struct TabPages: View {
     private static let keep = 4
 
     var body: some View {
-        let front = session.tabs[session.active].id
+        let tab = session.tabs[session.active]
         let pages = session.tabs
-            .filter { $0.id == front || kept.contains($0.id) }
-            .map { KeptPages.Key(tab: $0.id, route: $0.route) }
-        KeptPages(pages: pages, front: KeptPages.Key(tab: front, route: session.tabs[session.active].route),
+            .filter { $0.id == tab.id || kept.contains($0.id) }
+            .flatMap(\.shownPages)
+        KeptPages(pages: pages, front: tab.shownPages, tree: tab.zoomed == nil && tab.isSplit ? tab.tree : nil,
+                  focus: tab.focus, corner: tab.cornerPane,
                   columns: PageCard.Columns(lead: session.sideColumn, trail: session.railRoom),
-                  column: session.route.readingColumn, session: session, store: store)
-            .onChange(of: front, initial: true) { old, id in
+                  column: tab.isSplit ? nil : session.route.readingColumn, session: session, store: store)
+            .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
     }
+}
+
+extension MacTab {
+    /// The page each pane on screen shows.
+    var shownPages: [KeptPage] {
+        shown.compactMap { id in pane(id).map { KeptPage(tab: self.id, pane: id, route: $0.route) } }
+    }
+}
+
+/// A page: one route in one pane of one tab.
+struct KeptPage: Hashable {
+    let tab: MacTab.ID
+    let pane: MacPane.ID
+    let route: MacRoute
 }
 
 /// Whether a kept page is the one on screen. Pages read it to hold work
@@ -274,6 +289,10 @@ private struct TabPages: View {
 /// up again when they come back to the front.
 @Observable final class PageVisibility {
     var front: Bool
+    /// Its tab is split: the pane carries a close button and a menu with more.
+    var split = false
+    /// The pane in the split's top-right corner, where the rail's opener sits.
+    var corner = true
     init(front: Bool) { self.front = front }
 }
 
@@ -281,52 +300,58 @@ extension EnvironmentValues {
     @Entry var pageVisibility = PageVisibility(front: true)
 }
 
-/// The kept pages, each in its own hosting view, only the front one in the
+/// The kept pages, each in its own hosting view, only the front tab's in the
 /// window: a page out of the window takes no part in SwiftUI's updates
-/// (an accent change or a vault edit re-renders the page on screen, not all
+/// (an accent change or a vault edit re-renders the pages on screen, not all
 /// the kept ones) nor in AppKit's layout and display, and a page change to a
 /// kept page puts its view back with its graph already built. The swap runs
-/// with layer actions off, so it is never animated.
+/// with layer actions off, so it is never animated. A split tab's panes are
+/// tiled by `PaneArea`, each in a card of its own.
 private struct KeptPages: NSViewRepresentable {
-    /// A page: one route in one tab.
-    struct Key: Hashable {
-        let tab: MacTab.ID
-        let route: MacRoute
-    }
-
-    /// The current page of each kept tab, which always stay built.
-    let pages: [Key]
-    let front: Key
+    /// The current page of each pane of each kept tab, which always stay built.
+    let pages: [KeptPage]
+    /// The front tab's pages on screen.
+    let front: [KeptPage]
+    /// How they tile; nil for one page filling the card.
+    let tree: PaneTree?
+    let focus: MacPane.ID
+    let corner: MacPane.ID
     /// The columns either side of the card, and the front page's reading column (`PageCard`).
     let columns: PageCard.Columns
     let column: CGFloat?
     let session: MacSession
     let store: VaultStore
-    /// Pages a tab has left that stay built, most recent first.
+    /// Pages a pane has left that stay built, most recent first.
     private static let left = 6
 
     final class Coordinator {
         final class Host {
-            let view: NSHostingView<AnyView>
+            let box: PaneBox
             let visibility: PageVisibility
             /// What had the keys when the page went out of sight.
             weak var focus: NSView?
-            init(view: NSHostingView<AnyView>, visibility: PageVisibility) {
-                self.view = view
+            init(box: PaneBox, visibility: PageVisibility) {
+                self.box = box
                 self.visibility = visibility
             }
         }
-        var hosts: [Key: Host] = [:]
-        /// The pages tabs have left, most recent first.
-        var recent: [Key] = []
-        var front: Key?
+        var hosts: [KeptPage: Host] = [:]
+        /// The pages panes have left, most recent first.
+        var recent: [KeptPage] = []
+        var front: [KeptPage] = []
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> PageCard { PageCard() }
+    func makeNSView(context: Context) -> PaneArea {
+        let area = PaneArea()
+        area.onResize = { [session] split, sizes in session.resizeSplit(split, to: sizes) }
+        area.onEqualize = { [session] in session.equalizePanes() }
+        area.onFocus = { [session] in session.focusPane($0) }
+        return area
+    }
 
-    func updateNSView(_ container: PageCard, context: Context) {
+    func updateNSView(_ container: PaneArea, context: Context) {
         container.column = column
         container.follow(columns)
         let hosts = context.coordinator
@@ -335,50 +360,61 @@ private struct KeptPages: NSViewRepresentable {
         defer { CATransaction.commit() }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
-        if let old = hosts.front, !current.contains(old) { hosts.recent.insert(old, at: 0) }
+        hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
         hosts.recent = Array(hosts.recent.filter { !current.contains($0) && tabs.contains($0.tab) }
-            .reduce(into: [Key]()) { if !$0.contains($1) { $0.append($1) } }
+            .reduce(into: [KeptPage]()) { if !$0.contains($1) { $0.append($1) } }
             .prefix(Self.left))
         let keep = current.union(hosts.recent)
         for (key, host) in hosts.hosts where !keep.contains(key) {
-            host.view.removeFromSuperview()
+            host.box.removeFromSuperview()
             hosts.hosts[key] = nil
         }
         for key in pages where hosts.hosts[key] == nil {
-            let visibility = PageVisibility(front: key == front)
-            let view = NSHostingView(rootView: root(key.route, visibility))
+            let visibility = PageVisibility(front: false)
+            let view = NSHostingView(rootView: root(key, visibility))
             view.sizingOptions = []
             view.safeAreaRegions = []
-            view.autoresizingMask = [.width, .height]
-            hosts.hosts[key] = Coordinator.Host(view: view, visibility: visibility)
+            let box = PaneBox(content: view, pane: key.pane)
+            hosts.hosts[key] = Coordinator.Host(box: box, visibility: visibility)
         }
+        let shown = Set(front)
         let window = container.window
-        if hosts.front != front, let window, let responder = window.firstResponder as? NSView,
-           responder.isDescendant(of: container) {
-            // Keys never go on into a page that is out of sight; the page
-            // keeps what had them for when it comes back.
-            if let old = hosts.front, let host = hosts.hosts[old], responder.isDescendant(of: host.view) { host.focus = responder }
-            window.makeFirstResponder(nil)
-        }
-        let changed = hosts.front != front
-        hosts.front = front
-        for (key, host) in hosts.hosts where key != front && host.view.superview != nil {
-            host.view.removeFromSuperview()
+        // Keys never go on into a page that is out of sight; the page keeps
+        // what had them for when it comes back.
+        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil {
+            if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host.box) {
+                host.focus = responder
+                window?.makeFirstResponder(nil)
+            }
+            host.box.removeFromSuperview()
             host.visibility.front = false
         }
-        if let host = hosts.hosts[front], host.view.superview !== container {
-            host.view.frame = container.bounds
-            container.addSubview(host.view)
-            host.visibility.front = true
+        let split = tree != nil
+        var boxes: [MacPane.ID: PaneBox] = [:]
+        for key in front {
+            guard let host = hosts.hosts[key] else { continue }
+            boxes[key.pane] = host.box
+            host.box.carded = split
+            host.box.dimmed = split && key.pane != focus
+            if host.visibility.split != split { host.visibility.split = split }
+            if host.visibility.corner != (key.pane == corner) { host.visibility.corner = key.pane == corner }
+            if host.box.superview !== container {
+                container.addSubview(host.box)
+                host.visibility.front = true
+            }
         }
-        if changed, let host = hosts.hosts[front], let focus = host.focus, focus.isDescendant(of: host.view) {
-            window?.makeFirstResponder(focus)
+        container.place(boxes, tree: tree, focus: focus)
+        let arrived = hosts.front != front
+        hosts.front = front
+        if arrived, let key = front.first(where: { $0.pane == focus }), let host = hosts.hosts[key],
+           let saved = host.focus, saved.isDescendant(of: host.box) {
+            window?.makeFirstResponder(saved)
             host.focus = nil
         }
     }
 
-    private func root(_ route: MacRoute, _ visibility: PageVisibility) -> AnyView {
-        AnyView(PageView(route: route)
+    private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
+        AnyView(PaneRoot(page: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environment(\.pageVisibility, visibility)
             .environment(session)
@@ -421,6 +457,7 @@ struct PageView: View {
         case .file(let path): FilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()
+        case .launcher: PaneLauncher()
         }
     }
 }

@@ -12,6 +12,8 @@ struct ShortcutsSheet: View {
                    ("Back", "⌘["), ("Forward", "⌘]"), ("Previous day", "⌥⌘←"), ("Next day", "⌥⌘→")]),
         ("Tabs and panels", [("New tab", "⇧⌘T"), ("Close tab", "⌘W"), ("Next tab", "⌃⇥"), ("Previous tab", "⌃⇧⇥"),
                              ("Toggle sidebar", "⌘\\"), ("Toggle right sidebar", "⇧⌘\\"), ("Settings", "⌘,")]),
+        ("Split panes", [("Split right", "⌥⌘\\"), ("Split down", "⌥⌘⇧\\"), ("Zoom the pane", "⌥⌘↩"), ("Close the pane", "⌘W"),
+                         ("Open to the right", "⌘-click")]),
         ("Writing", [("Bold", "⌘B"), ("Italic", "⌘I"), ("Link the selection", "⌘K"), ("Toggle a task", "⌘↩"),
                      ("Heading 1 to 6", "⌘1…⌘6"), ("Body text", "⌘0"), ("Numbered list", "⇧⌘7"), ("Bulleted list", "⇧⌘8"), ("Checklist", "⇧⌘9"), ("Indent, outdent", "⌘] ⌘["),
                      ("Slash menu", "/"), ("Link a note", "[[ or ⇧⌘K"), ("Fold section", "⌥⌘["), ("Unfold section", "⌥⌘]"), ("Move block up", "⌥↑"), ("Move block down", "⌥↓"), ("Zoom into block", "⌘⇧."), ("Zoom out", "⌘⇧,"),

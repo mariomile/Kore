@@ -49,9 +49,6 @@ Tags that build on this one | all-notes/tag-children-filter.tsx
 Opening your vault | app-boot-screen.tsx
 Open externally | asset-viewer-dialog.tsx
 Couldn’t load more backlinks. | backlink-load-more.tsx
-Backlinks options | backlinks-menu.tsx
-Collapse all | backlinks-menu.tsx
-Expand all | backlinks-menu.tsx
 Couldn’t load backlinks. | backlinks-panel.tsx
 Visible properties | bases/base-database-page.tsx
 Loading base | bases/base-screen.tsx

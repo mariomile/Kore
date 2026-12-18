@@ -20,17 +20,17 @@ struct NoteChromeSheets: ViewModifier {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.sheet = .properties(key) }
                     }
                 case .outline: OutlineSheet(model: model)
-                case .icon: NoteAppearanceSheet(part: .icon, model: model)
-                case .cover: NoteAppearanceSheet(part: .cover, model: model)
+                case .cover: NoteCoverSheet(model: model)
                 case .types: TypePickerSheet(model: model)
                 }
             }
     }
 }
 
-/// Icon, cover and privacy, in the note menu as Kore's note actions
+/// Cover and privacy, in the note menu as Kore's note actions
 /// (mobile/note-actions-menu.tsx). A daily or weekly note is named by its
-/// date and has no icon or cover.
+/// date and has no cover. An icon a note already has shows and can be taken
+/// off; Kore no longer offers one (Mario, 2026-12-18).
 enum NoteChromeMenuItems {
     struct Appearance: View {
         let model: NoteChromeModel
@@ -39,8 +39,11 @@ enum NoteChromeMenuItems {
         var body: some View {
             if !periodic {
                 let appearance = model.appearance
-                Button { model.present(.icon) } label: {
-                    Label(appearance.icon == nil ? "Add icon" : "Change icon", image: "Sparkles")
+                if appearance.icon != nil {
+                    Button {
+                        Haptics.impact(.light)
+                        model.set("icon", nil)
+                    } label: { Label("Remove icon", image: "Close") }
                 }
                 Button { model.present(.cover) } label: {
                     Label(appearance.cover == nil ? "Add cover" : "Change cover", image: "Image")

@@ -92,12 +92,9 @@ final class ShellParityTests: XCTestCase {
         XCTAssertEqual(TypeDefinition.parentCandidates(own: "vip", types: types, builds: builds), ["person", "lead", "company"])
     }
 
-    func testIconPickerSearchAndTypedEmoji() {
+    func testIconPickerSearch() {
         XCTAssertEqual(TypeIconPicker.symbols(matching: "").count, TagSymbols.all.count)
         XCTAssertTrue(TypeIconPicker.symbols(matching: "FOLD").allSatisfy { $0.name.contains("fold") })
-        XCTAssertEqual(TypeIconPicker.firstEmoji(in: " 🚀 go"), "🚀")
-        XCTAssertNil(TypeIconPicker.firstEmoji(in: "abc"))
-        XCTAssertNil(TypeIconPicker.firstEmoji(in: "7"))
     }
 
     // MARK: Settings search

@@ -250,7 +250,7 @@ enum ChatSettings {
         You can change notes: add to today's daily note, append to a note, edit a note, create one, and \
         complete a task. Do it when asked, then say in one line what you changed.
         To say what a note is (a #book, part of #project), call set_note_type, never write the hashtag into its text.
-        To change how a type looks, call list_tags for its current icon and list_tag_icons for the symbol names the app can draw, then call set_tag_icon with one of those names exactly (or a single emoji): never a guessed name, and never by editing the tags/ definition note by hand.
+        To change how a type looks, call list_tags for its current icon and list_tag_icons for the symbol names the app can draw, then call set_tag_icon with one of those names exactly: never a guessed name, and never by editing the tags/ definition note by hand.
         To change what a type tracks (its collection columns and the fields its notes get), call list_collection first to read the schema it has now, then call set_tag_schema with the whole list you want: every property you keep plus your change, in order. A property you leave out is removed, so never send only the one you are adding. When a property\u{2019}s key changes, set "replaces" to the old key so the notes\u{2019} stored values move with it. Rollup, reverse and formula properties cannot be created this way: pass them back unchanged, or tell the user to set them up on the type\u{2019}s page.
         Write short, plain answers in the user's language. Use Markdown lists only for parallel items.
         """

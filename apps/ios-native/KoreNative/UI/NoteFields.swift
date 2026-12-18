@@ -39,7 +39,7 @@ enum ChromeSheet: Identifiable, Equatable {
     case addProperty
     /// The note's sections, to jump to one.
     case outline
-    case icon, cover
+    case cover
     /// The vault's types, to add one to the note.
     case types
 
@@ -49,7 +49,6 @@ enum ChromeSheet: Identifiable, Equatable {
         case let .properties(key): "properties-\(key ?? "")"
         case .addProperty: "add-property"
         case .outline: "outline"
-        case .icon: "icon"
         case .cover: "cover"
         }
     }

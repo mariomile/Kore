@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { fakeKV } from './kv-fake'
-import { LIVE_PROTOCOL, sendableCloseCode } from './live'
+import { LIVE_PROTOCOL, PUSH_DELAY_MS, VaultLive, sendableCloseCode } from './live'
+import type { ApnsSend } from './push'
+import { NoteStore } from './store'
 import worker, { type Env } from './worker'
 
 const KEY = 'live-owner-key'
@@ -72,6 +74,87 @@ describe('live channel', () => {
       ctx,
     )
     expect(response.status).toBe(404)
+  })
+})
+
+describe('silent pushes', () => {
+  async function pushEnv() {
+    const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+      'sign',
+    ])) as CryptoKeyPair
+    const der = new Uint8Array(
+      (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
+    )
+    const sent: Parameters<ApnsSend>[0][] = []
+    let scheduled = 0
+    const pushStub = { ...stub, schedulePush: async () => void (scheduled += 1) }
+    const local = {
+      DB: fakeD1().binding,
+      OAUTH_KV: fakeKV(),
+      KORE_OWNER_KEY: KEY,
+      LIVE: { idFromName: () => 'id', get: () => pushStub },
+      APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`,
+      APNS_KEY_ID: 'KEY123',
+      APNS_SEND: (async (push) => {
+        sent.push(push)
+        return { status: 200, reason: null }
+      }) satisfies ApnsSend,
+    } as unknown as Env
+    // The schema is ensured once per isolate, for the first database only.
+    await new NoteStore(local.DB).ensureSchema()
+    const call = (path: string, init: RequestInit) =>
+      worker.fetch(new Request(`https://kore.example${path}`, init) as never, local, ctx)
+    const phone = async (token: string) => {
+      const { code } = (await (
+        await call('/devices/pair', { method: 'POST', headers: { authorization: `Bearer ${KEY}` } })
+      ).json()) as { code: string }
+      const { key } = (await (
+        await call('/devices/claim', {
+          method: 'POST',
+          body: JSON.stringify({ code, name: token, kind: 'iphone' }),
+        })
+      ).json()) as { key: string }
+      await call('/devices/push-token', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${key}` },
+        body: JSON.stringify({ token, env: 'production', topic: 'app.kore.native.proto' }),
+      })
+      return key
+    }
+    return { local, call, phone, sent, scheduled: () => scheduled }
+  }
+
+  it('pushes the other phones once for a write, never the phone that made it', async () => {
+    const { local, call, phone, sent, scheduled } = await pushEnv()
+    const writer = await phone('a'.repeat(64))
+    await phone('b'.repeat(64))
+    await call('/sync/push', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${writer}` },
+      body: JSON.stringify({
+        writes: [
+          { path: 'a.md', source: '# A\n', baseVersion: 0 },
+          { path: 'b.md', source: '# B\n', baseVersion: 0 },
+        ],
+      }),
+    })
+    await Promise.all(waits)
+    expect(scheduled()).toBe(1)
+    const alarms: number[] = []
+    const object = new VaultLive(
+      {
+        storage: {
+          getAlarm: async () => null,
+          setAlarm: async (at: number) => void alarms.push(at),
+        },
+      } as never,
+      local,
+    )
+    await object.schedulePush()
+    expect(alarms[0]).toBeGreaterThanOrEqual(Date.now() + PUSH_DELAY_MS - 1_000)
+    await object.alarm()
+    expect(sent.map((push) => push.token)).toEqual(['b'.repeat(64)])
+    expect(sent[0]?.seq).toBeGreaterThanOrEqual(2)
   })
 })
 

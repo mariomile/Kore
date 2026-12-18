@@ -318,3 +318,47 @@ extension PendingSourceNotes {
         return nil
     }
 }
+
+/// An X post pasted into a note, or turned into a Preview, written as the
+/// share sheet writes it (`SourceNote.block` with the Text look): a Markdown
+/// list item that says who wrote it and when, links [[X posts]] and quotes
+/// the words and the photos, kept in the vault. Never `![](url)` with the
+/// post hidden in a snapshot comment: Mario 2026-12-14, one format for every
+/// X post, readable in Obsidian and by agents.
+enum XPostCard {
+    /// What goes in at once: the post's link under its handle and [[X posts]].
+    /// `read` brings the whole card that takes its place. Nil for any link
+    /// that is not a post.
+    static func head(_ url: String) -> String? {
+        note(url)?.block()
+    }
+
+    /// The whole card, its pictures kept in `vault`; nil while the post
+    /// cannot be read (offline, a post that is gone): the head stays.
+    static func read(_ url: String, keepingImagesIn vault: Vault) async -> String? {
+        guard let note = note(url), let content = try? await LinkContent.read(note, keepingImagesIn: vault),
+              case .post = content.body else { return nil }
+        return note.block(with: content)
+    }
+
+    /// Where `head` stands as a whole line of `text`, the last one before
+    /// `near` first (the one just pasted), so the read card goes there.
+    static func place(of head: String, in text: NSString, near: Int) -> NSRange? {
+        var found: NSRange?
+        var from = 0
+        while from < text.length {
+            let at = text.range(of: head, range: NSRange(location: from, length: text.length - from))
+            guard at.location != NSNotFound else { break }
+            let starts = at.location == 0 || text.character(at: at.location - 1) == 10
+            let ends = NSMaxRange(at) == text.length || text.character(at: NSMaxRange(at)) == 10
+            if starts, ends, found == nil || at.location <= near { found = at }
+            from = NSMaxRange(at)
+        }
+        return found
+    }
+
+    private static func note(_ url: String) -> SourceNote? {
+        guard let link = URL(string: url), LinkIDs.xPost(link) != nil else { return nil }
+        return SourceNote(url: link, title: "", look: .text)
+    }
+}

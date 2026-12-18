@@ -339,7 +339,9 @@ final class NotePageExportTests: XCTestCase {
         XCTAssertFalse(html.contains("\"onclick"), html)
         // A picture inside a link's address: its tag must not land in the link's.
         let nested = page("[click](https://e.com/![a](https://x.y/ onfocus=alert`1` autofocus z))")
-        XCTAssertFalse(nested.contains("href=\"https://e.com/"), nested)
+        XCTAssertFalse(nested.contains("onfocus"), nested)
+        let picture = page("[click](https://e.com/![a](https://x.y/a.png))")
+        XCTAssertFalse(picture.contains("href=\"https://e.com/"), picture)
         XCTAssertFalse(page("\u{FFFC}0\u{FFFC} ![a](https://x.y/a.png)").contains("<p><img"), "the note can't name a picture's place")
         // Only web, mail and in-page addresses are links; the rest is words.
         let links = page("[run](javascript:alert) [Run](JavaScript:alert) [data](data:text/html,x) [web](HTTPS://x.io) [mail](mailto:a@x.io) [up](#top)")

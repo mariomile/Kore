@@ -2966,6 +2966,8 @@ struct NoteEditor: UIViewRepresentable {
         private var lastSelection: NSRange?
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            PerfBench.enter()
+            defer { PerfBench.leave() }
             if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
             // An empty last line takes its look from the typing attributes,
             // which keep the line above's (a list's indent): plain text there.
@@ -3033,6 +3035,8 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            PerfBench.enter()
+            defer { PerfBench.leave() }
             moveCaret(to: textView.selectedRange.location, in: textView)
         }
 

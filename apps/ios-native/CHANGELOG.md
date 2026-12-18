@@ -29,6 +29,8 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - The caret at the start of a bullet or a task stands before the first letter. It used to cut through it.
+- The first tap in a note after opening the app keeps the caret where you tapped. It could jump to the end of the note, and on a list item what you typed could land before the bullet.
+- A jump to a heading in a very long note lands on it. It could stop a third of a screen away.
 - An X post shared to Today is saved as its whole card, as in Kore's main app: who wrote it, all its words and its photos, under Links. It is also saved when X sends the link with words around it.
 - An X card shows the post as Kore's main app does: the date, the post it replies to or quotes, all its words with their line breaks, and up to four photos.
 - Several lines pasted into a list item stay in that item.

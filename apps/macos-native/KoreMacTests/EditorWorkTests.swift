@@ -112,3 +112,18 @@ import XCTest
         XCTAssertNil(styler.gripBlock(at: title, in: note))
     }
 }
+
+/// `---` reads as Tauri's divider: hidden dashes on a line its fragment draws.
+@MainActor final class RuleLineTests: XCTestCase {
+    func testADividerLineIsMarkedForTheRuleFragment() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        let text = "# Title\n\nAbove\n\n---\n\nBelow\n"
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: text)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let at = (text as NSString).range(of: "---").location
+        XCTAssertEqual(storage.attribute(.macRule, at: at, effectiveRange: nil) as? Bool, true)
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor, .clear)
+    }
+}

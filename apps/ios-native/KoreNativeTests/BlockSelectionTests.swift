@@ -3,7 +3,7 @@ import UIKit
 @testable import Kore_Native
 
 /// Block selection on a real hosted editor (as EditorUIRowsBTests drives
-/// it): the cards and the count agree, the gutter circles toggle blocks,
+/// it): the cards and the count agree, a tap toggles a block,
 /// and a hold-and-drag carries every selected block at once.
 @MainActor
 final class BlockSelectionTests: XCTestCase {
@@ -33,15 +33,12 @@ final class BlockSelectionTests: XCTestCase {
         h.view.subviews.filter { $0.accessibilityIdentifier == "selected-block" && $0.alpha > 0.5 }.sorted { $0.frame.minY < $1.frame.minY }
     }
 
-    private func circles(_ h: EditorHarness) -> [UIView] {
-        h.view.subviews.filter { $0.accessibilityIdentifier == "block-select-circle" }.sorted { $0.center.y < $1.center.y }
+    /// What VoiceOver finds over the blocks, top to bottom.
+    private func marks(_ h: EditorHarness) -> [UIView] {
+        h.view.subviews.filter { $0.accessibilityIdentifier == "block-mark" }.sorted { $0.frame.minY < $1.frame.minY }
     }
 
-    /// The circle beside the line holding `needle`.
-    private func circle(_ h: EditorHarness, _ needle: String) -> UIView? {
-        let y = caret(h, at(h, needle) + 2).midY
-        return circles(h).min { abs($0.center.y - y) < abs($1.center.y - y) }
-    }
+    private func mark(_ h: EditorHarness, _ words: String) -> UIView? { marks(h).first { $0.accessibilityLabel?.contains(words) == true } }
 
     private final class FakeTap: UITapGestureRecognizer {
         var at: CGPoint = .zero
@@ -140,39 +137,89 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertFalse(h.text.contains("Every change") || h.text.contains("Links like"), "and left this note")
     }
 
-    // MARK: Circles
+    // MARK: Toggling
 
-    func testSelectingShowsACircleForEveryBlockAndTappingOneToggles() {
+    func testATapTogglesABlockAndNeverEdits() {
         let h = opened(Self.welcome)
         defer { h.tearDown() }
         guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
-        let before = caret(h, at(h, "Links like"))
         selector.select(at(h, "- Links"))
-        EditorHarness.spin(0.5)
-        // Title, paragraph, two tasks, the bullet, the quote.
-        XCTAssertEqual(circles(h).count, 6, "a circle beside every block")
-        guard let links = circle(h, "Links like"), let task = circle(h, "Every change") else { return XCTFail("no circles") }
-        XCTAssertTrue(links.accessibilityTraits.contains(.selected), "the selected block's circle is on")
-        XCTAssertFalse(task.accessibilityTraits.contains(.selected), "another block's circle is off")
-        XCTAssertEqual(links.accessibilityLabel, "Select block")
-        XCTAssertGreaterThanOrEqual(links.bounds.width, KoreLayout.target, "a 44 pt target")
-        // The page slid sideways for the gutter, the text did not wrap again.
-        XCTAssertEqual(caret(h, at(h, "Links like")), before, "no line moved inside the page: no reflow")
-        XCTAssertGreaterThan(h.view.convert(CGPoint(x: before.minX, y: 0), to: h.window).x, before.minX, "the text slid right on screen")
-        XCTAssertLessThan(h.view.convert(links.center, to: h.window).x, h.view.convert(CGPoint(x: h.view.textContainerInset.left, y: 0), to: h.window).x, "the circle sits left of the text")
-
-        tap(h, at: task.center)
-        XCTAssertEqual(selector.starts, [at(h, "- [x] Every"), at(h, "- Links")], "a tap on a circle adds its block")
-        XCTAssertTrue(task.accessibilityTraits.contains(.selected), "and fills it")
+        EditorHarness.spin(0.3)
+        let task = CGPoint(x: h.view.bounds.midX, y: caret(h, at(h, "Every change") + 2).midY)
+        tap(h, at: task)
+        XCTAssertEqual(selector.starts, [at(h, "- [x] Every"), at(h, "- Links")], "a tap on a block adds it")
         XCTAssertEqual(h.text, Self.welcome, "a tap while selecting never edits")
         XCTAssertFalse(h.view.isFirstResponder, "nor opens the keyboard")
-        tap(h, at: links.center)
-        XCTAssertEqual(selector.starts, [at(h, "- [x] Every")], "a tap on a filled circle drops its block")
+        tap(h, at: task)
+        XCTAssertEqual(selector.starts, [at(h, "- Links")], "a second tap drops it")
         tap(h, at: CGPoint(x: h.view.bounds.midX, y: caret(h, at(h, "Speed first")).maxY + 200))
         XCTAssertFalse(selector.active, "a tap on empty page ends the selection")
-        EditorHarness.spin(0.5)
-        XCTAssertTrue(circles(h).isEmpty, "the circles leave with it")
-        XCTAssertEqual(h.view.contentOffset.x, 0, accuracy: 0.5, "and the page slides back")
+    }
+
+    func testVoiceOverReadsAndTogglesEveryBlock() {
+        let h = opened(Self.welcome)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        XCTAssertTrue(marks(h).isEmpty, "nothing over the text until a selection starts")
+        selector.select(at(h, "- Links"))
+        EditorHarness.spin(0.3)
+        // Title, paragraph, two tasks, the bullet, the quote.
+        XCTAssertEqual(marks(h).count, 6, "every block is one element: \(marks(h).map { "\($0.frame) \($0.accessibilityLabel ?? "")" })")
+        guard let links = mark(h, "Links like"), let task = mark(h, "Every change") else { return XCTFail("no marks") }
+        XCTAssertFalse(links.accessibilityLabel?.contains("[[") ?? true, "its words, without the Markdown")
+        XCTAssertTrue(links.accessibilityTraits.contains(.selected))
+        XCTAssertEqual(links.accessibilityCustomActions?.map(\.name), ["Deselect"])
+        XCTAssertFalse(task.accessibilityTraits.contains(.selected))
+        XCTAssertEqual(task.accessibilityCustomActions?.map(\.name), ["Select"])
+        XCTAssertTrue(task.accessibilityActivate(), "a double tap selects it")
+        XCTAssertEqual(selector.starts, [at(h, "- [x] Every"), at(h, "- Links")])
+        XCTAssertTrue(task.accessibilityTraits.contains(.selected))
+        let deselect = links.accessibilityCustomActions?.first
+        XCTAssertEqual(deselect.flatMap { $0.actionHandler?($0) }, true)
+        XCTAssertEqual(selector.starts, [at(h, "- [x] Every")], "Deselect drops it")
+        selector.clear()
+        XCTAssertTrue(marks(h).isEmpty, "they leave with the selection")
+    }
+
+    // MARK: Alignment
+
+    /// The note of Mario's 0.3.28 screenshot: an empty bullet, then the
+    /// note's last line, a heading, with a newline after it.
+    static let daily = "- \n\n## Audio mem\n"
+
+    /// Cards hang off the text column (its edge less one token inset, the
+    /// same on the right), hug the lines that show and centre on them, and
+    /// nothing on the page moves when a selection starts or ends.
+    func testCardsFollowTheTextColumnAndThePageStaysStill() {
+        for (name, text) in [("daily", Self.daily), ("welcome", Self.welcome)] {
+            let h = opened(text)
+            defer { h.tearDown() }
+            guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+            let left = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+            let right = h.view.bounds.width - h.view.textContainerInset.right - h.view.textContainer.lineFragmentPadding
+            let needles = name == "daily" ? ["- ", "## Audio"] : ["- [x] Every", "- Links"]
+            let probe = name == "daily" ? "Audio mem" : "This is a"
+            let before = h.view.convert(caret(h, at(h, probe)), to: h.window)
+            for needle in needles { selector.select(at(h, needle)) }
+            EditorHarness.spin(0.6)
+            XCTAssertEqual(h.view.convert(caret(h, at(h, probe)), to: h.window), before, "\(name): no text moves")
+            let shown = cards(h)
+            XCTAssertEqual(shown.count, needles.count)
+            for card in shown {
+                let frame = h.view.convert(card.frame, to: h.window)
+                XCTAssertEqual(frame.minX, left - Tokens.space2, accuracy: 0.5, "\(name): the left edge, one inset off the text")
+                XCTAssertEqual(frame.maxX, right + Tokens.space2, accuracy: 0.5, "\(name): the right edge, the same inset")
+            }
+            if name == "daily", let last = shown.last {
+                let line = caret(h, at(h, "Audio mem") + 2)
+                XCTAssertLessThan(last.frame.height, line.height + 2 * Tokens.space3, "one line, a one-line card: no empty line after it")
+                XCTAssertEqual(last.frame.midY, line.midY, accuracy: 2, "centred on its line")
+                XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["Empty block", "Audio mem"])
+            }
+            selector.clear()
+            EditorHarness.spin(0.5)
+            XCTAssertEqual(h.view.convert(caret(h, at(h, probe)), to: h.window), before, "\(name): nor when it ends")
+        }
     }
 
     // MARK: Multi-block drag

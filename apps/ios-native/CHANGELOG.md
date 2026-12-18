@@ -7,6 +7,12 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.29 (2026-12-18)
+
+### Fixed
+- Selecting blocks no longer moves the page. Each selected block's card lines up with the text on both sides and is as tall as its lines. The round checks are gone: tap a block to add it or drop it.
+- VoiceOver reads every block while you select, says whether it is selected, and selects or deselects it.
+
 ## 0.3.28 (2026-12-18)
 
 ### New

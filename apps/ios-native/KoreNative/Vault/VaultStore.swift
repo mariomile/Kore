@@ -378,8 +378,33 @@ final class VaultStore {
 
     // MARK: File actions (rename, move, delete)
 
+    /// Where the files this app renamed, moved, trashed or put back went, in order.
+    @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = []
+    /// The notes and folders being moved right now.
+    @ObservationIgnored private var moving: [String] = []
+
+    /// Where the note that was at `path` is now, after the moves from
+    /// `since` on (a count of `fileMoves`) and any still under way: in
+    /// `.trash/` when it was deleted.
+    func whereabouts(of path: String, since: Int) async -> String {
+        while true {
+            let now = fileMoves.dropFirst(since).reduce(path) { at, move -> String in
+                if at == move.from { return move.to }
+                return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
+            }
+            guard moving.contains(where: { now == $0 || now.hasPrefix($0 + "/") }) else { return now }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func moved(_ path: String) {
+        if let at = moving.firstIndex(of: path) { moving.remove(at: at) }
+    }
+
     /// Renames a note and rewrites links to it. Returns its new summary.
     func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let result = try await Task.detached(priority: .userInitiated) { try vault.rename(note.path, to: title) }.value
         replace(note.path, with: result.path)
@@ -388,6 +413,8 @@ final class VaultStore {
     }
 
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let next = try await Task.detached(priority: .userInitiated) { try vault.move(note.path, toFolder: folder) }.value
         replace(note.path, with: next)
@@ -396,8 +423,11 @@ final class VaultStore {
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
     func trash(_ note: NoteSummary) async throws -> String {
+        moving.append(note.path)
+        defer { moved(note.path) }
         let vault = self.vault
         let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(note.path) }.value
+        fileMoves.append((note.path, trashed))
         noteRemovedOnDisk(note.path)
         return trashed
     }
@@ -417,6 +447,7 @@ final class VaultStore {
     func restore(_ trashed: String, to path: String) async {
         let vault = self.vault
         guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
+        fileMoves.append((trashed, path))
         noteChangedOnDisk(path)
     }
 
@@ -428,8 +459,11 @@ final class VaultStore {
     /// Renames or moves a folder: every note row under it follows, and the
     /// notes whose `[[Folder/…]]` links were rewritten refresh.
     func moveFolder(_ folder: String, to destination: String) async throws {
+        moving.append(folder)
+        defer { moved(folder) }
         let vault = self.vault
         let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
+        fileMoves.append((folder, destination))
         let prefix = folder + "/"
         forgetShapes { $0.hasPrefix(prefix) }
         var moved: [NoteSummary] = []
@@ -459,8 +493,11 @@ final class VaultStore {
 
     /// Moves a folder and the notes in it to the vault's trash.
     func trashFolder(_ folder: String) async throws {
+        moving.append(folder)
+        defer { moved(folder) }
         let vault = self.vault
-        _ = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        let trashed = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        fileMoves.append((folder, trashed))
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
         forgetShapes { $0.hasPrefix(prefix) }
@@ -473,6 +510,7 @@ final class VaultStore {
 
     /// A file moved: the old row goes, the new one comes in at the top.
     private func replace(_ old: String, with new: String) {
+        fileMoves.append((old, new))
         if let at = opens[old] {
             var next = opens
             next[old] = nil

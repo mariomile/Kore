@@ -132,18 +132,72 @@ final class PrivateLinkTests: XCTestCase {
         XCTAssertEqual(NoteGist.record(in: h.text)?.hash, NoteGist.bodyHash("# Case\n\nNew words"))
     }
 
-    func testANoteClosedMeanwhileLeavesNoOrphanGist() async {
-        let h = EditorHarness("# Case\n\nFirst|")
-        defer { h.tearDown() }
-        let chrome = h.coordinator.chrome, created = self.created
+    /// The note's page as the app sets it up, over `h`'s vault.
+    private func page(_ h: EditorHarness) -> NoteChromeModel {
+        let chrome = h.coordinator.chrome
+        chrome.path = h.path
+        chrome.vault = h.vault
+        chrome.store = VaultStore(vault: h.vault, id: "device:Vaults/Link-\(UUID().uuidString.prefix(6))")
+        return chrome
+    }
+
+    /// GitHub makes the gist, and `meanwhile` happens before it answers.
+    private func publish(_ chrome: NoteChromeModel, deleting: Int = 204, meanwhile: @escaping @MainActor () async -> Void) async {
+        let created = self.created
         FakeGitHub.answer = { call in
-            if call.method == "DELETE" { return (204, "") }
-            DispatchQueue.main.sync { chrome.settle = { _ in } }
+            if call.method == "DELETE" { return (deleting, "") }
+            let done = DispatchSemaphore(value: 0)
+            Task { @MainActor in
+                await meanwhile()
+                chrome.settle = { _ in }
+                done.signal()
+            }
+            done.wait()
             return (201, created)
         }
         await chrome.publishLink(token: { "test-token" })
-        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
-        XCTAssertEqual(FakeGitHub.calls.last?.path, "/gists/g1")
+    }
+
+    func testANoteClosedMeanwhileStillGetsItsLink() async {
+        let h = EditorHarness("# Case\n\nFirst|")
+        defer { h.tearDown() }
+        await publish(page(h)) { h.type(" more") }
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST"], "the gist stays")
+        XCTAssertEqual(NoteGist.record(in: h.file)?.id, "g1", h.file)
+        XCTAssertEqual(UIPasteboard.general.string, "https://gist.github.com/g1")
+        // An editor still open on the file, with typing not saved yet: both land.
+        EditorHarness.spin(0.05)
+        XCTAssertEqual(NoteGist.record(in: h.text)?.id, "g1", h.text)
+        h.save()
+        XCTAssertEqual(NoteGist.record(in: h.file)?.id, "g1", h.file)
+        XCTAssertTrue(h.file.hasSuffix("# Case\n\nFirst more"), h.file)
+    }
+
+    func testANoteRenamedMeanwhileGetsItsLinkAtItsNewPath() async throws {
+        let h = EditorHarness("Words|")
+        defer { h.tearDown() }
+        let chrome = page(h)
+        let store = try XCTUnwrap(chrome.store), note = try XCTUnwrap(h.vault.summary(of: h.path))
+        await publish(chrome) { _ = try? await store.rename(note, to: "Moved") }
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST"])
+        XCTAssertEqual(NoteGist.record(in: try h.vault.read("notes/Moved.md"))?.id, "g1")
+        XCTAssertEqual(h.file, "", "nothing is written at the old path")
+    }
+
+    func testANoteDeletedMeanwhileTakesItsGistWithIt() async throws {
+        for (status, reason) in [(204, "The note was deleted, so its link was too."),
+                                 (500, "The note is gone but its gist is still online. Its link is copied: delete it on GitHub.")] {
+            FakeGitHub.calls = []
+            let h = EditorHarness("Words|")
+            defer { h.tearDown() }
+            let chrome = page(h)
+            let store = try XCTUnwrap(chrome.store), note = try XCTUnwrap(h.vault.summary(of: h.path))
+            await publish(chrome, deleting: status) { _ = try? await store.trash(note) }
+            XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
+            XCTAssertEqual(FakeGitHub.calls.last?.path, "/gists/g1")
+            XCTAssertEqual(Operations.shared.items.last?.message, reason)
+            XCTAssertEqual(h.file, "", "and the note stays deleted")
+        }
     }
 
     func testALockedOrEmptyNoteNeverReachesGitHub() async {

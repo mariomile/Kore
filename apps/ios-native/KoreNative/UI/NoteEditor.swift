@@ -899,6 +899,8 @@ struct NoteEditor: UIViewRepresentable {
                 guard let self, !self.closed else { return }
                 self.transformText(undoable: false, change)
             }
+            let io = self.io
+            chrome.written = { await withCheckedContinuation { done in io.async { done.resume() } } }
             chrome.tintLines = { [weak self] in self?.tintLines() }
             chrome.headings = { [weak self] in
                 guard let text = self?.textView?.textStorage.string else { return [] }

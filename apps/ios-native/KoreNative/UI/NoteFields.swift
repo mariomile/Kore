@@ -139,6 +139,9 @@ final class NoteChromeModel {
     /// As `edit`, for what Undo must never take back. Never called when no
     /// open editor can take the change.
     @ObservationIgnored var settle: (@escaping (String) -> String?) -> Void = { _ in }
+    /// Waits until what the editor last had to save is in the file, also
+    /// after its page closed.
+    @ObservationIgnored var written: () async -> Void = {}
     /// What the note's private link is busy with ("Publishing…"), one at a time.
     var linkBusy: String?
     /// Which agent wrote each line, while the editor shows it (nil: off).

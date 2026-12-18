@@ -9,8 +9,8 @@ import Foundation
 /// This device's APNs address as Kore Cloud keeps it
 /// (`POST /devices/push-token`, apps/cloud/src/devices.ts). It goes when
 /// the device leaves Kore Cloud's list (disconnect revokes it).
-struct PushRegistration: Codable, Equatable, Sendable {
-    enum Environment: String, Codable, Sendable { case sandbox, production }
+struct PushRegistration: Encodable, Equatable, Sendable {
+    enum Environment: String, Encodable, Sendable { case sandbox, production }
 
     /// The APNs device token, lowercase hex.
     let token: String
@@ -32,21 +32,6 @@ struct PushRegistration: Codable, Equatable, Sendable {
         #else
         .production
         #endif
-    }
-
-    /// What Kore Cloud last accepted for each device key, so a launch with
-    /// the same token sends nothing.
-    private static let sentKey = "cloud.push.sent"
-
-    static func sent(for deviceId: String, in defaults: UserDefaults = .standard) -> PushRegistration? {
-        guard let data = (defaults.dictionary(forKey: sentKey) as? [String: Data])?[deviceId] else { return nil }
-        return try? JSONDecoder().decode(PushRegistration.self, from: data)
-    }
-
-    static func remember(_ registration: PushRegistration?, for deviceId: String, in defaults: UserDefaults = .standard) {
-        var all = defaults.dictionary(forKey: sentKey) as? [String: Data] ?? [:]
-        all[deviceId] = registration.flatMap { try? JSONEncoder().encode($0) }
-        defaults.set(all, forKey: sentKey)
     }
 }
 

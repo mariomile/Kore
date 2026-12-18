@@ -423,19 +423,22 @@ final class KoreCloudSync {
     /// The APNs token iOS gave this app. It belongs to the device, not to a
     /// vault: whichever session is paired sends it.
     static var pushToken: Data?
+    /// What Kore Cloud took since launch, and from which device key: the
+    /// token goes once per launch (Apple's advice), and again after a re-pair.
+    private static var pushSent: (deviceId: String, registration: PushRegistration)?
 
-    /// Gives Kore Cloud this device's APNs token, once per device key and
-    /// token: Kore Cloud then wakes the app right after another device
-    /// writes. A Worker without silent push leaves the app on BGAppRefresh.
+    /// Gives Kore Cloud this device's APNs token: Kore Cloud then wakes the
+    /// app right after another device writes. A Worker without silent push
+    /// leaves the app on BGAppRefresh.
     func sendPushToken() {
         guard let access, status != .needsDeviceVault, let token = Self.pushToken,
               let topic = Bundle.main.bundleIdentifier else { return }
         let registration = PushRegistration(deviceToken: token, env: PushRegistration.buildEnvironment, topic: topic)
-        guard PushRegistration.sent(for: access.deviceId) != registration else { return }
+        if let sent = Self.pushSent, sent.deviceId == access.deviceId, sent.registration == registration { return }
         Task {
             do {
                 switch try await CloudClient(access: access).registerPush(registration) {
-                case .accepted: PushRegistration.remember(registration, for: access.deviceId)
+                case .accepted: Self.pushSent = (access.deviceId, registration)
                 case .unsupported: print("[kore-native] Kore Cloud sends no silent push yet: background sync stays on iOS's own wakes")
                 }
             } catch {
@@ -685,7 +688,6 @@ final class KoreCloudSync {
     func disconnect() -> Task<Int?, Never>? {
         let leaving = access.map { CloudClient(access: $0) }
         stop()
-        if let leaving { PushRegistration.remember(nil, for: leaving.access.deviceId) }
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         guard let leaving else { return nil }

@@ -15,16 +15,16 @@ on:
         description: 'Test classes for -only-testing (space separated), empty for the default set'
         required: false
 
-concurrency:
-  group: ios-native-tk1-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
   test:
     runs-on: macos-26
+    # A new push replaces the tests of the last one.
+    concurrency:
+      group: ios-native-tk1-test-${{ github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,6 +117,11 @@ jobs:
 
   bench:
     runs-on: macos-26
+    # A bench run takes most of an hour: a push queues behind it instead of
+    # throwing the numbers away.
+    concurrency:
+      group: ios-native-tk1-bench-${{ github.ref }}
+      cancel-in-progress: false
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

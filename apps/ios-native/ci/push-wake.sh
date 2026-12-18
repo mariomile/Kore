@@ -24,7 +24,13 @@ rm -rf "$vault" "$pushes"
 python3 "$here/make-vault.py" "$vault"
 
 auth="authorization: Bearer $key"
-fail() { echo "FAIL: $*"; exit 1; }
+fail() {
+  echo "FAIL: $*"
+  echo "--- system log about the app and push (last 3 min)"
+  xcrun simctl spawn "$device" log show --last 3m --style compact \
+    --predicate 'eventMessage CONTAINS[c] "kore.native" OR (process == "apsd") OR (eventMessage CONTAINS[c] "remote notification")' 2>/dev/null | tail -80 || true
+  exit 1
+}
 now() { python3 -c 'import time; print(time.time())'; }
 since() { python3 -c "import time; print(round(time.time() - $1, 2))"; }
 cursor() { curl -sf "$worker/sync/changes?since=0&limit=1000" -H "$auth" | python3 -c 'import json,sys; print(json.load(sys.stdin)["cursor"])'; }
@@ -71,6 +77,16 @@ if [ $appToken = no ]; then
   curl -sf -X POST "$worker/devices/push-token" -H "authorization: Bearer $phoneKey" -H 'content-type: application/json' \
     -d "{\"token\":\"$(python3 -c 'print("ab" * 32)')\",\"env\":\"sandbox\",\"topic\":\"$bundle\"}" > /dev/null
 fi
+
+# A push with the app in front reaches it (the live channel has the change).
+printf '{"aps":{"content-available":1},"kore":{"seq":0}}\n' > "$out/front.apns"
+xcrun simctl push "$device" "$bundle" "$out/front.apns"
+front=no
+for i in $(seq 1 10); do
+  if grep -q "silent push: in front" "$out/app.log"; then front=yes; break; fi
+  sleep 1
+done
+echo "a push with the app in front reached it: $front"
 
 # To the background: Settings in front. Long enough for the flush iOS
 # allows as the app leaves, then suspended.

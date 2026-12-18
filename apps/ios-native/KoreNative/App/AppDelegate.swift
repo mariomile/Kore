@@ -29,7 +29,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         // In front, the live channel already brings the change.
-        guard application.applicationState != .active else { return .noData }
+        guard application.applicationState != .active else {
+            print("[kore-native] silent push: in front, the live channel has it")
+            return .noData
+        }
         return await BackgroundSync.wake(PushWake(userInfo: userInfo))
     }
 }

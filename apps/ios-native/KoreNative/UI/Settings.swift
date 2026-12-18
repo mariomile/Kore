@@ -255,6 +255,8 @@ struct SettingsSheet: View {
     @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
     @State private var signal = AppearanceSignal.shared
+    /// An update whose notes aren't read: its row leads the list.
+    @State private var unread = UnreadUpdate.shared
     @State private var path: [SettingsPage] = []
     @State private var query = ""
     @State private var searchShown = false
@@ -356,6 +358,20 @@ struct SettingsSheet: View {
     private var cards: some View {
         ScrollView {
             VStack(spacing: Tokens.space4) {
+                if let since = unread.since {
+                    // The update not read yet comes first, where the dot led.
+                    KoreCard {
+                        SheetRow {
+                            KoreRow(glyph: "Sparkles", title: "Kore updated to \(WhatsNew.version)", subtitle: "See what's new",
+                                    glyphTint: Tokens.accent, trailingView: AnyView(UnreadDot()))
+                                .padding(.horizontal, Tokens.rowPadding)
+                        } sheet: { WhatsNewView(since: since) }
+                        .buttonStyle(KorePressStyle())
+                        .accessibilityIdentifier("settings-unread-update")
+                    }
+                    .padding(.horizontal, KoreLayout.margin)
+                    .transition(.opacity)
+                }
                 KoreCard {
                     NavigationLink(value: SettingsPage.vault) {
                         KoreRow(glyph: "Folder", title: store.vault.root.lastPathComponent, subtitle: vaultDetail, accessory: .chevron)

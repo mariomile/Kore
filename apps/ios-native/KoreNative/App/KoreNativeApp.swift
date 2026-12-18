@@ -262,8 +262,13 @@ struct KoreNativeApp: App {
                     ConnectorSync.shared.attach(store)
                     github.resume()
                     loadRecentChats()
+                    // Harness: `-KoreStartURL korenative://…` opens a screen at
+                    // launch, as `simctl openurl` would, without the system's
+                    // "Open in Kore Native?" alert that stays over every later shot.
+                    if let start = UserDefaults.standard.string(forKey: "KoreStartURL"), let url = URL(string: start) { open(url) }
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
+                        UnreadUpdate.shared.mark(since: found.since)
                         try? await Task.sleep(for: .seconds(1))
                         withAnimation(.koreSnappy) { announcement = found }
                     }
@@ -642,7 +647,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
+    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
@@ -657,6 +662,9 @@ struct KoreNativeApp: App {
         case "today":
             Perf.shared.begin("today_open")
             tab = .daily
+        case "settings":
+            tab = .daily
+            dailyPath = NavigationPath([SettingsRoute()])
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks

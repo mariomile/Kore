@@ -21,7 +21,6 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary]
     @State private var filter = ""
-    @State private var firstVisibleCard: String?
     /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
     /// type, or one kind of loose file.
     @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
@@ -101,7 +100,6 @@ struct NotesPage: View {
                     .padding(.top, MacTokens.space2)
                     .padding(.bottom, MacTokens.space10)
                 }
-                .scrollPosition(id: $firstVisibleCard, anchor: .top)
             } else {
                 NotesTable(notes: notes, folders: subfolderList)
             }
@@ -213,10 +211,8 @@ struct NotesPage: View {
                 ForEach(children, id: \.self) { child in
                     FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
                                subfolders: tree[child]?.count ?? 0)
-                        .id("d" + child)
                 }
             }
-            .scrollTargetLayout()
         }
     }
 }
@@ -620,7 +616,6 @@ struct CardColumns: View {
                         }
                     }
                 }
-                .scrollTargetLayout()
                 .frame(maxWidth: .infinity, alignment: .top)
             }
         }

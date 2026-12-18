@@ -35,7 +35,7 @@ struct TasksPage: View {
         var filtered: [TaskView: [TaskGroup]] = [:]
         var open = 0
         /// The open tasks' tags, most used first, for the filter menu.
-        var tags: [(tag: String, count: Int)] = []
+        var tags: [TagCount] = []
     }
 
     private var current: Listing {
@@ -191,7 +191,7 @@ struct TasksPage: View {
             let tags = current.tags.prefix(12)
             if !tags.isEmpty {
                 Section("Tags") {
-                    ForEach(Array(tags), id: \.tag) { entry in
+                    ForEach(Array(tags), id: \.self) { entry in
                         Toggle("#\(entry.tag)  \(entry.count)", isOn: Binding(get: { hasTag(entry.tag) }, set: { _ in toggleTag(entry.tag) }))
                     }
                 }
@@ -233,13 +233,15 @@ struct TasksPage: View {
     private static let tagPattern = try! NSRegularExpression(pattern: #"(?:^|\s)#([^\s#\[\]]+)"#)
 
     /// The tags open tasks carry, most used first.
-    static func tagCounts(_ tasks: [TaskItem]) -> [(tag: String, count: Int)] {
-        var counts: [String: (tag: String, count: Int)] = [:]
+    struct TagCount: Hashable { let tag: String; var count: Int }
+
+    static func tagCounts(_ tasks: [TaskItem]) -> [TagCount] {
+        var counts: [String: TagCount] = [:]
         for task in tasks {
             let text = task.text as NSString
             for match in tagPattern.matches(in: task.text, range: NSRange(location: 0, length: text.length)) {
                 let tag = text.substring(with: match.range(at: 1))
-                counts[tag.lowercased(), default: (tag, 0)].count += 1
+                counts[tag.lowercased(), default: TagCount(tag: tag, count: 0)].count += 1
             }
         }
         return counts.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag < $1.tag }

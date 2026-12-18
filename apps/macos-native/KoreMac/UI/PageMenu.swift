@@ -155,7 +155,14 @@ private struct PageMenu: View {
             }
             .disabled(sharing)
             if let gist {
-                MenuRow(icon: "Copy", title: "Copy private link") { run { Self.copy(gist.url) } }
+                MenuRow(icon: "Copy", title: "Copy published URL") { run { Self.copy(gist.url) } }
+                // published-url-section.tsx: the gist keeps the text it was
+                // published with until it is updated.
+                let stale = gist.hash != NoteGist.bodyHash(String(NoteText.splitFrontmatter(text).1))
+                MenuRow(icon: "Refresh", title: stale ? "Update gist with latest note" : "Update published gist") {
+                    share(path, nil, republish: true)
+                }
+                .disabled(sharing)
             }
         }
         if let note {
@@ -235,7 +242,9 @@ private struct PageMenu: View {
         NSPasteboard.general.setString(url, forType: .string)
     }
 
-    private func share(_ path: String, _ gist: NoteGist.Record?) {
+    /// Publishes, republishes (`republish`: the record in the note is PATCHed)
+    /// or, given the gist, unpublishes the note.
+    private func share(_ path: String, _ gist: NoteGist.Record?, republish: Bool = false) {
         guard session.sharingNotes.insert(path).inserted else { return }
         let title = store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let text = text
@@ -249,7 +258,7 @@ private struct PageMenu: View {
                 } else {
                     let published = try await NoteGist.publish(text: text, title: title, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(published.record, in: $0) }
-                    Self.copy(published.url)
+                    if !republish { Self.copy(published.url) }
                 }
             } catch {
                 FileActions.fail(error, doing: gist == nil ? "publish the note" : "unpublish the link")

@@ -116,7 +116,6 @@ Add event | context-sidebar/add-meeting-dialog.tsx
 Create backlinked note | context-sidebar/add-meeting-dialog.tsx
 Add attendee | context-sidebar/attendee-combobox.tsx
 Toggle context panel | context-sidebar/context-sidebar.tsx
-Published URL | context-sidebar/daily-context-sidebar.tsx
 Similar notes | context-sidebar/daily-context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
 Open beside | context-sidebar/local-graph-section.tsx
@@ -127,8 +126,6 @@ It moves to your system Trash, where you can restore it. | context-sidebar/note-
 Trash note | context-sidebar/note-trash-action.tsx
 Back to details | context-sidebar/page-ask.tsx
 Open in Chat | context-sidebar/page-ask.tsx
-Copy published URL | context-sidebar/published-url-section.tsx
-Update published gist | context-sidebar/published-url-section.tsx
 Hide section | context-sidebar/sidebar-section.tsx
 Checking iCloud… | enable-local-sync-dialog.tsx
 Keep this folder as-is | enable-local-sync-dialog.tsx

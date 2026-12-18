@@ -202,7 +202,9 @@ extension NoteChromeModel {
                 if EditorImages.isWeb(source) { return source }
                 return images.fileURL(source).flatMap(EditorImages.dataURI)
             }
-            let home = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+            // One page at a time: the last one, perhaps of a locked note, goes.
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
+            try? FileManager.default.removeItem(at: home)
             try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
             let file = home.appendingPathComponent(RichText.pageFileName(name))
             try Data(page.utf8).write(to: file, options: .atomic)
@@ -274,15 +276,21 @@ extension NoteChromeModel {
     @MainActor
     func publishLink(token: () async throws -> String? = { try await GitHubAuth.shared.token() }) async {
         guard linkBusy == nil else { return }
-        linkBusy = "Publishing…"
-        defer { linkBusy = nil }
+        let path = self.path, since = store?.fileMoves.count ?? 0
+        store?.beginLinkWork("Publishing…", on: path)
+        defer { store?.endLinkWork(on: path, since: since) }
         do {
+            // Before the text is read: a sign-in to renew takes a while, and
+            // a note locked meanwhile must not go out.
+            let key = try await token()
             guard let text = liveText else { throw NoteGist.Failure.failed("Open the note and try again.") }
             guard !NoteText.isPrivate(text) else { throw NoteGist.Failure.privateNote }
             let before = NoteGist.record(in: text)
-            let path = self.path, since = store?.fileMoves.count ?? 0
-            let key = try await token()
             let published = try await NoteGist.publish(text: text, title: store?.note(at: path)?.displayTitle ?? title, token: key)
+            let isNew = published.record.id != before?.id
+            if isNew, NoteText.isPrivate(currentText) {
+                try await takeBack(published.record, key: key, because: "locked")
+            }
             switch await keep(published.record, at: path, since: since) {
             case .kept:
                 UIPasteboard.general.string = published.url
@@ -290,17 +298,9 @@ extension NoteChromeModel {
                 UIPasteboard.general.string = published.url
                 throw NoteGist.Failure.failed("The link is live and copied, but the note couldn\u{2019}t save it.")
             case .gone:
-                guard published.record.id != before?.id else {
-                    throw NoteGist.Failure.failed("The note was deleted before its link was updated.")
-                }
+                guard isNew else { throw NoteGist.Failure.failed("The note was deleted before its link was updated.") }
                 // A gist no note knows of could never be unpublished from here.
-                do {
-                    try await NoteGist.unpublish(published.record, token: key)
-                } catch {
-                    UIPasteboard.general.string = published.url
-                    throw NoteGist.Failure.failed("The note is gone but its gist is still online. Its link is copied: delete it on GitHub.")
-                }
-                throw NoteGist.Failure.failed("The note was deleted, so its link was too.")
+                try await takeBack(published.record, key: key, because: "deleted")
             }
             Haptics.notify(.success)
             IntentInbox.shared.notice = "Gist link copied"
@@ -309,13 +309,26 @@ extension NoteChromeModel {
         }
     }
 
+    /// Deletes a gist just made for a note that was `because` (deleted,
+    /// locked) meanwhile, and says so; it always throws.
+    @MainActor
+    private func takeBack(_ record: NoteGist.Record, key: String?, because reason: String) async throws {
+        do {
+            try await NoteGist.unpublish(record, token: key)
+        } catch {
+            UIPasteboard.general.string = record.url
+            throw NoteGist.Failure.failed("The note was \(reason) but its gist is still online. Its link is copied: delete it on GitHub.")
+        }
+        throw NoteGist.Failure.failed("The note was \(reason), so its link was deleted.")
+    }
+
     /// Deletes the gist, then its record: a refused delete keeps the link.
     @MainActor
     func unpublishLink(token: () async throws -> String? = { try await GitHubAuth.shared.token() }) async {
         guard linkBusy == nil, let text = liveText, let record = NoteGist.record(in: text) else { return }
-        linkBusy = "Unpublishing…"
-        defer { linkBusy = nil }
         let path = self.path, since = store?.fileMoves.count ?? 0
+        store?.beginLinkWork("Unpublishing…", on: path)
+        defer { store?.endLinkWork(on: path, since: since) }
         do {
             try await NoteGist.unpublish(record, token: try await token())
             if await keep(nil, at: path, since: since) == .unsaved {

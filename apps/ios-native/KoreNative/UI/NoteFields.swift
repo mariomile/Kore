@@ -151,7 +151,7 @@ final class NoteChromeModel {
     }
     var link = Link()
     /// What the note's private link is busy with ("Publishing…"), one at a time.
-    var linkBusy: String?
+    var linkBusy: String? { store?.linkWork(on: path) }
     /// Which agent wrote each line, while the editor shows it (nil: off).
     @ObservationIgnored var lineAgents: LineAgents? { didSet { if lineAgents != oldValue { tintLines() } } }
     /// Tints the agents' lines in the editor.

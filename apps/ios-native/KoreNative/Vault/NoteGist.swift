@@ -31,20 +31,12 @@ enum NoteGist {
 
     /// The note's `gist` block, when it has one.
     static func record(in text: String) -> Record? {
-        guard let yaml = NoteText.splitFrontmatter(text).0 else { return nil }
-        let lines = yaml.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { $0.hasPrefix("gist:") }) else { return nil }
-        var fields: [String: String] = [:]
-        for line in lines[(start + 1)...] {
-            guard line.first == " " || line.first == "\t" else { break }
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let colon = trimmed.firstIndex(of: ":") else { continue }
-            let value = trimmed[trimmed.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            fields[String(trimmed[..<colon])] = value.count >= 2 && value.hasPrefix("\"") && value.hasSuffix("\"")
-                ? String(value.dropFirst().dropLast()).replacingOccurrences(of: "\\\"", with: "\"") : value
-        }
-        guard let id = fields["id"], let url = fields["url"] else { return nil }
-        return Record(id: id, url: url, file: fields["file"] ?? "", hash: fields["hash"] ?? "")
+        guard case .map(let entries) = NoteFrontmatter(text)["gist"] else { return nil }
+        func field(_ key: String) -> String? { entries.first { $0.key == key }?.value.scalarText }
+        // The id goes into GitHub's address, so it is an id and nothing else.
+        guard let id = field("id"), !id.isEmpty, id.utf8.allSatisfy({ UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0 || UInt8(ascii: "a")...UInt8(ascii: "z") ~= $0 | 32 }),
+              let url = field("url"), let scheme = URL(string: url)?.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return nil }
+        return Record(id: id, url: url, file: field("file") ?? "", hash: field("hash") ?? "")
     }
 
     /// The text with its `gist` block set (nil removes it); other keys stay as written.
@@ -99,9 +91,7 @@ enum NoteGist {
     /// Deletes the gist; one already gone counts as deleted.
     static func unpublish(_ record: Record, token: String?) async throws {
         guard let token else { throw Failure.noGitHub }
-        var request = URLRequest(url: URL(string: "https://api.github.com/gists/\(record.id)")!)
-        request.httpMethod = "DELETE"
-        headers(&request, token: token)
+        let request = try request("DELETE", "gists/\(record.id)", token: token)
         let (_, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) || status == 404 else {
@@ -109,16 +99,18 @@ enum NoteGist {
         }
     }
 
-    private static func headers(_ request: inout URLRequest, token: String) {
+    private static func request(_ method: String, _ path: String, token: String) throws -> URLRequest {
+        guard let url = URL(string: "https://api.github.com/" + path) else { throw Failure.failed("The note\u{2019}s gist link can\u{2019}t be read.") }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        return request
     }
 
     private static func send(_ method: String, _ path: String, token: String, body: [String: Any], missingIsNil: Bool) async throws -> (id: String, url: String)? {
-        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
-        request.httpMethod = method
-        headers(&request, token: token)
+        var request = try request(method, path, token: token)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)

@@ -397,14 +397,32 @@ final class VaultStore {
     /// `.trash/` when it was deleted.
     func whereabouts(of path: String, since: Int) async -> String {
         while true {
-            let now = fileMoves.dropFirst(since).reduce(path) { at, move -> String in
-                if at == move.from { return move.to }
-                return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
-            }
+            let now = place(of: path, since: since)
             guard moving.contains(where: { now == $0 || now.hasPrefix($0 + "/") }) else { return now }
             try? await Task.sleep(for: .milliseconds(20))
         }
     }
+
+    private func place(of path: String, since: Int) -> String {
+        fileMoves.dropFirst(since).reduce(path) { at, move in
+            if at == move.from { return move.to }
+            return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
+        }
+    }
+
+    /// The private links on their way to or from GitHub, one per note: kept
+    /// here and not on the page, so a note closed and opened again, or renamed
+    /// meanwhile, can't send a second gist.
+    private var linkWork: [(path: String, since: Int, label: String)] = []
+
+    /// What the note's private link is busy with ("Publishing…").
+    func linkWork(on path: String) -> String? {
+        linkWork.first { place(of: $0.path, since: $0.since) == path }?.label
+    }
+
+    func beginLinkWork(_ label: String, on path: String) { linkWork.append((path, fileMoves.count, label)) }
+
+    func endLinkWork(on path: String, since: Int) { linkWork.removeAll { $0.path == path && $0.since == since } }
 
     private func moved(_ path: String) {
         if let at = moving.firstIndex(of: path) { moving.remove(at: at) }

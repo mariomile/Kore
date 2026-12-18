@@ -122,7 +122,7 @@ jobs:
     concurrency:
       group: ios-native-tk1-bench-${{ github.ref }}
       cancel-in-progress: false
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,7 +164,7 @@ jobs:
         working-directory: apps/ios-native
         run: |
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          bench/tk1-bench.sh "$app" "${{ steps.sim.outputs.udid }}" bench-out 3
+          bench/tk1-bench.sh "$app" "${{ steps.sim.outputs.udid }}" bench-out 6
           cat bench-out/tk1-bench.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

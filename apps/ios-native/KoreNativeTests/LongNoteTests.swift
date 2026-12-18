@@ -208,17 +208,20 @@ final class LongNoteTests: XCTestCase {
 
     /// The page holds where a jump landed only until the next touch: a block
     /// dragged to the edge scrolls the page by `contentOffset`.
+    /// Measured on the text: the offset itself also shifts when the lines
+    /// above the screen get their true heights.
     func testATouchAfterAJumpLetsThePageGo() {
         let h = open()
         defer { h.tearDown() }
-        h.view.reveal((Self.long as NSString).range(of: "### Detail 130").location)
+        let heading = (Self.long as NSString).range(of: "### Detail 130").location
+        h.view.reveal(heading)
         fill(h)
+        let landed = top(of: heading, h)
         _ = h.view.hitTest(CGPoint(x: 200, y: h.view.contentOffset.y + 300), with: TouchEvent())
-        let y = h.view.contentOffset.y - 200
-        h.view.contentOffset.y = y
+        h.view.contentOffset.y -= 200
         h.view.setNeedsLayout()
         h.view.layoutIfNeeded()
-        XCTAssertEqual(h.view.contentOffset.y, y, accuracy: 40)
+        XCTAssertEqual(top(of: heading, h), landed + 200, accuracy: 12)
     }
 
     func testEveryJumpLandsOnItsMatch() {

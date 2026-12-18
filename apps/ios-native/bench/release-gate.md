@@ -8,6 +8,16 @@ apps/ios-native/scripts/release-gate.sh
 
 Commit first, then run the gate, then upload. The gate uses the agreed simulator, one test at a time, and shuts it down at the end.
 
+## Quick gate between full passes
+
+From 0.3.27 (Mario, 2026-12-17, card "Carico le build Native con il controllo rapido, e quello completo una volta al giorno?": "Sì, controllo rapido"), a batch of fixes ships after the quick gate instead of the full one:
+
+```bash
+apps/ios-native/scripts/quick-gate.sh
+```
+
+It runs in about 15 minutes: tokens and the design-system ratchet, the sync and save suites, the editor keys, the tests of every file changed since the last full pass (`Foo.swift` brings `FooTests`), then Daily, the caret in a long note and long property values in light and dark. A pass writes `build-quick.stamp`. `testflight.sh` uploads on a full pass of this exact code, or on a quick pass of it when `build-gate.full` (written by every full pass) names a commit this one grows from, less than 24 hours old. The full gate (Settings reach, every suite, perf budgets) runs once a day.
+
 ## What it checks
 
 | # | Check | Where | Fails when |
@@ -15,7 +25,7 @@ Commit first, then run the gate, then upload. The gate uses the agreed simulator
 | 1 | Pairing end to end on a fake Kore Cloud (a real HTTP Worker on 127.0.0.1) | `KoreNativeTests/PairingFlowTests` | The link Tauri's Add iPhone makes (`kore://pair?url=<form-encoded>&code=<48 hex>`) doesn't parse in each of its pasted forms: inside text, in quotes or brackets, wrapped over lines, upper case. Also when connect, the first pull or disconnect fails, or the device is still in `/devices` afterwards (Worker 0.8.8). Also when an older Worker (401) blocks the local disconnect, a dead Worker holds Disconnect up, or a folder opened from Files deletes anything on its first sync. |
 | 2 | Sync suites | `MoveSync`, `SyncSafety`, `BackgroundSync`, `CloudFileSync`, `VaultSwitchSync`, `DeletionHold`, `SyncRow` | Any test fails |
 | 3 | Editor suites | `EditorKeys`, `EditorUIRowsA`, `EditorUIRowsB`, `EditorIME`, `CollectionFence`, `EditorContent` | Any test fails |
-| 4 | Fuzzers | `EditorFuzz`, `FuzzShrink` | Any test fails |
+| 4 | Fuzzers, and every other suite in `KoreNativeTests` | `EditorFuzz`, `FuzzShrink`, all the rest | Any test fails |
 | 5 | Settings reach, light then dark | `KoreNativeUITests/ReachTests` | See below |
 | 6 | Perf budgets, on the synthetic 5k vault | `scripts/perf-gate.sh`, `bench/perf-budgets.json` | A median (best of two attempts) is over its budget: launch, note open, search, scroll, typing, memory, CPU. A timing over its budget still passes when the last green build, measured in the same run on the same Mac, is over it too and this one is at most 5% slower; both numbers are printed. Budgets never rise. See [instant.md](instant.md) |
 

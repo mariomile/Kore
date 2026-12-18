@@ -64,7 +64,7 @@ struct FocusModeBar: View {
                     .monospacedDigit()
                     .padding(.leading, Tokens.space3)
                     .accessibilityIdentifier("focus-words")
-                Button { withAnimation(.snappy) { focus.set(false) } } label: {
+                Button { withAnimation(.koreSnappy) { focus.set(false) } } label: {
                     KoreIcon(name: "Close", size: 16)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())

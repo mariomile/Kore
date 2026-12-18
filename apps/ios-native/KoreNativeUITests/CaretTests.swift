@@ -101,13 +101,26 @@ final class CaretTests: XCTestCase {
     func testATapInALongNoteKeepsItsPlace() throws {
         let line = "Lights off, windows closed, heating down to eighteen, and the report went to the usual folder."
         try openEpisode(ending: String(repeating: "\n\n" + line, count: 400))
-        app.swipeUp(velocity: .fast)
+        // A drag with no fling: Xcode 27.3's fast swipe reaches the note's end,
+        // where a tap lands past the last line and nothing is left to bring up.
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 700))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 150)))
         p(2)
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 640)).tap()
         let caret = app.descendants(matching: .any)["editor-caret"].firstMatch
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
+        // The simulator can have a hardware keyboard connected, and then the
+        // on-screen one never comes up: wait a little, then check either way.
+        let height = app.windows.firstMatch.frame.height
+        for _ in 0..<8 where app.keyboards.firstMatch.frame.minY >= height { p(0.25) }
         p(1.2)
         let keyboard = app.keyboards.firstMatch.frame.minY
+        guard keyboard < height else {
+            // A hardware keyboard: only the editing bar comes up, the tapped
+            // line is already in view, and nothing may move it.
+            XCTAssertEqual(caret.frame.midY, 640, accuracy: 30, "the line stays under the finger: \(caret.frame)")
+            return
+        }
         XCTAssertLessThan(caret.frame.maxY, keyboard - 40, "the line is above the keyboard and its bar: \(caret.frame)")
         XCTAssertGreaterThan(caret.frame.minY, keyboard - 160, "and no further up than it needs: \(caret.frame)")
     }

@@ -48,7 +48,7 @@ private struct PullToSearch: ViewModifier {
             .overlay(alignment: .top) {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Search", size: 18)
-                    Text("Search").font(.inter(15, .medium))
+                    Text("Search").font(.kore(.control, .medium))
                 }
                 .foregroundStyle(Color(token: armed ? Tokens.textOnAccent : Tokens.textSecondary))
                 .padding(.horizontal, Tokens.space5)
@@ -57,7 +57,7 @@ private struct PullToSearch: ViewModifier {
                 .padding(.top, Tokens.space2)
                 .offset(y: (progress - 1) * 60)
                 .opacity(min(1, progress * 4))
-                .animation(.easeOut(duration: 0.15), value: armed)
+                .animation(.koreFade, value: armed)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
@@ -192,7 +192,7 @@ struct GlobalSearchSheet: View {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: "Search anything…", text: $query, focused: $focused)
                 Button("Cancel") { dismiss() }
-                    .font(.inter(16, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.accent))
                     .frame(minHeight: 44)
             }

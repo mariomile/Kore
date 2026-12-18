@@ -201,7 +201,7 @@ struct NotesHomeList: View, Equatable {
             // without Edit, so the card never jumps when the first pin lands.
             SectionLabel(text: "Pinned", action: empty ? nil : (editing ? "Done" : "Edit", {
                 Haptics.selection()
-                withAnimation(.snappy) { editing.toggle() }
+                withAnimation(.koreSnappy) { editing.toggle() }
             }))
             .frame(minHeight: KoreLayout.target, alignment: .bottom)
             .padding(.horizontal, Tokens.sectionInset)
@@ -310,7 +310,7 @@ private struct PinDrop: DropDelegate {
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target else { return }
         Haptics.selection()
-        withAnimation(.snappy) { store.movePin(dragging, onto: target) }
+        withAnimation(.koreSnappy) { store.movePin(dragging, onto: target) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
@@ -440,7 +440,7 @@ struct PinPickerSheet: View {
             .accessibilityValue(pinned ? "Pinned" : "")
             if let disclosure, let folder {
                 Button {
-                    withAnimation(.snappy) {
+                    withAnimation(.koreSnappy) {
                         if disclosure { expanded.remove(folder) } else { expanded.insert(folder) }
                     }
                 } label: {
@@ -581,7 +581,7 @@ struct FolderTreeView: View {
             .buttonStyle(KorePressStyle())
             .contextMenu { FolderPinMenu(path: path) }
             Button {
-                withAnimation(.snappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
+                withAnimation(.koreSnappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
             } label: {
                 KoreIcon(name: "ChevronRight", size: 14)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))

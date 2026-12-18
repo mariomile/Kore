@@ -6,7 +6,7 @@
 #
 # 1. Unit: the pairing flow on a fake Kore Cloud (link exactly as Tauri's Add
 #    iPhone makes it, connected, first pull, disconnect, gone from /devices),
-#    the sync suites, the editor suites and the fuzzers.
+#    the sync suites, the editor suites, the fuzzers and every other suite.
 # 2. UI, in light and then dark: every Settings page and the pages it pushes
 #    scroll to their last row, clear of the tab bar, and it takes a tap. Daily:
 #    a long saved post scrolls to its end with "On this day" under its card,
@@ -38,13 +38,9 @@ xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests OnceTests SaveShapeTests PropertiesWidthTests SavedPostTests EditorImagesTests DayPagerTests CaretRectTests SyncSpeedTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests LongNoteTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests VaultIndexParityTests VaultIndexTests SearchQueryTests TagMembershipTests NoteKindsTests NoteNamingTests FirstReadTests DayDigestTests NoteTemplatesTests SpotlightChangesTests"
-only=""
-for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
-echo "gate: unit ($unit)"
-# shellcheck disable=SC2086
+echo "gate: unit (every suite)"
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
-  -derivedDataPath build-chk $only > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
+  -derivedDataPath build-chk > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
@@ -77,4 +73,6 @@ cp -Rp "$here/build-perf/Build/Products/Release-iphonesimulator/Kore Native.app"
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"
+# What a quick gate leans on for the next 24 hours (scripts/quick-gate.sh).
+echo "$(git rev-parse HEAD) $(date +%s)" > "$here/build-gate.full"
 echo "gate: green. Shots in $work/shots"

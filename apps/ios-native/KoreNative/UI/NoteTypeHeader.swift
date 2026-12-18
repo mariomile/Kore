@@ -186,7 +186,7 @@ struct TypedNoteHeader: View {
 
     /// A type pill: search or add types, edit the type's fields, open all its notes, remove it.
     private func typeMenu(_ type: NoteType) -> some View {
-        let count = store.notes(ofType: type.key).count
+        let count = store.noteCount(ofType: type.key)
         return Menu {
             Button { model.present(.types) } label: { Label("Search types", image: "Search") }
             Button { model.present(.types) } label: { Label("Add a type", image: "Plus") }

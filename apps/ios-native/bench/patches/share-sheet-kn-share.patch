@@ -1,0 +1,2453 @@
+From 4fc51190edf68d210658a5e248e233c8dc012a84 Mon Sep 17 00:00:00 2001
+From: mariomiletta <mariomiletta1996@gmail.com>
+Date: Fri, 18 Dec 2026 16:33:11 +0100
+Subject: [PATCH 1/2] native ios: the share sheet is the Tauri app's own, and
+ saves anywhere in the vault
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../KoreNative/App/KoreNativeApp.swift        |   6 +-
+ .../KoreNative/Vault/FolderTree.swift         |  12 -
+ .../KoreNative/Vault/LinkContent.swift        |  13 +-
+ .../KoreNative/Vault/ShareInbox.swift         | 234 ++++++++
+ .../KoreNative/Vault/ShareLook.swift          |  94 +---
+ .../KoreNative/Vault/SharedPage.swift         |  32 --
+ .../KoreNative/Vault/SourceNote.swift         |  60 ++-
+ .../KoreNativeTests/FolderTreeTests.swift     |   5 -
+ .../KoreNativeTests/LinkContentTests.swift    |   4 +-
+ .../KoreNativeTests/ShareInboxTests.swift     | 142 +++++
+ .../KoreNativeTests/SharedPageTests.swift     |  37 --
+ .../KoreNativeTests/SourceNoteTests.swift     |  53 +-
+ .../KoreNativeUITests/SystemTests.swift       |  18 +-
+ apps/ios-native/KoreShare/CaptureInbox.swift  |  64 +++
+ apps/ios-native/KoreShare/ExtensionClass.js   |  43 --
+ apps/ios-native/KoreShare/Info.plist          |  21 +-
+ .../KoreShare/ShareDestination.swift          | 129 -----
+ apps/ios-native/KoreShare/ShareFiles.swift    | 217 --------
+ apps/ios-native/KoreShare/ShareHow.swift      |  38 --
+ .../KoreShare/ShareViewController.swift       | 505 +++---------------
+ apps/ios-native/project.yml                   |  41 +-
+ 21 files changed, 616 insertions(+), 1152 deletions(-)
+ create mode 100644 apps/ios-native/KoreNative/Vault/ShareInbox.swift
+ delete mode 100644 apps/ios-native/KoreNative/Vault/SharedPage.swift
+ create mode 100644 apps/ios-native/KoreNativeTests/ShareInboxTests.swift
+ delete mode 100644 apps/ios-native/KoreNativeTests/SharedPageTests.swift
+ create mode 100644 apps/ios-native/KoreShare/CaptureInbox.swift
+ delete mode 100644 apps/ios-native/KoreShare/ExtensionClass.js
+ delete mode 100644 apps/ios-native/KoreShare/ShareDestination.swift
+ delete mode 100644 apps/ios-native/KoreShare/ShareFiles.swift
+ delete mode 100644 apps/ios-native/KoreShare/ShareHow.swift
+
+diff --git a/apps/ios-native/KoreNative/App/KoreNativeApp.swift b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+index 3dde38f3c..77e035362 100644
+--- a/apps/ios-native/KoreNative/App/KoreNativeApp.swift
++++ b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+@@ -468,14 +468,16 @@ struct KoreNativeApp: App {
+         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
+     }
+ 
+-    /// What was shared into a folder gets its whole content, read here: the
+-    /// share sheet saved the link alone rather than wait on the network.
++    /// What the share sheet could not write itself goes into the vault, then
++    /// what was shared gets its whole content, read here: the sheet saved the
++    /// link alone rather than wait on the network.
+     private func fillSourceNotes() {
+         guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
+         fillingSourceNotes = true
+         let vault = store.vault
+         Task {
+             await Task.detached(priority: .utility) {
++                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
+                 await pending.fill(in: vault) { path in
+                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+                 }
+diff --git a/apps/ios-native/KoreNative/Vault/FolderTree.swift b/apps/ios-native/KoreNative/Vault/FolderTree.swift
+index fa297762b..515fd8473 100644
+--- a/apps/ios-native/KoreNative/Vault/FolderTree.swift
++++ b/apps/ios-native/KoreNative/Vault/FolderTree.swift
+@@ -144,7 +144,6 @@ struct FolderTree: Sendable {
+ struct RecentFolders {
+     static let shown = 3
+     private static let recentKey = "share.folders.recent"
+-    private static let lastKey = "share.folder"
+     private static let kept = 10
+     var defaults = Vault.shared
+ 
+@@ -162,15 +161,4 @@ struct RecentFolders {
+         for folder in last where tree.contains(folder) && !listed.contains(folder) { listed.append(folder) }
+         return Array(listed.prefix(Self.shown))
+     }
+-
+-    /// The folder a share starts on: the last one used while the vault has
+-    /// it, else where the vault keeps new notes.
+-    func last(in tree: FolderTree) -> String {
+-        defaults?.string(forKey: Self.lastKey).flatMap { tree.contains($0) ? $0 : nil } ?? tree.newNoteFolder
+-    }
+-
+-    func rememberLast(_ folder: String) {
+-        remember(folder)
+-        defaults?.set(folder, forKey: Self.lastKey)
+-    }
+ }
+diff --git a/apps/ios-native/KoreNative/Vault/LinkContent.swift b/apps/ios-native/KoreNative/Vault/LinkContent.swift
+index a4c0c3a72..75f6ac2c4 100644
+--- a/apps/ios-native/KoreNative/Vault/LinkContent.swift
++++ b/apps/ios-native/KoreNative/Vault/LinkContent.swift
+@@ -25,13 +25,6 @@ enum LinkContent {
+         return try await article(note.url)
+     }
+ 
+-    /// `text` cut at the last paragraph that fits.
+-    static func bounded(_ text: String) -> String {
+-        guard let limit = text.index(text.startIndex, offsetBy: longest, limitedBy: text.endIndex), limit < text.endIndex else { return text }
+-        let cut = text.range(of: "\n\n", options: .backwards, range: text.startIndex..<limit)?.lowerBound ?? limit
+-        return text[..<cut] + "\n\n*Text cut at \(longest) characters.*"
+-    }
+-
+     // MARK: Network
+ 
+     /// Nil for a refusal, another kind of file (`type`), or more than
+@@ -76,7 +69,7 @@ enum LinkContent {
+         secure?.scheme = "https"
+         guard let (data, response) = try await load(URLRequest(url: secure?.url ?? url), type: "html"),
+               let article = ArticleText(html: data, charset: response.textEncodingName, url: response.url ?? url) else { return nil }
+-        return .init(body: .article(bounded(article.markdown)), author: article.author, published: article.published)
++        return .init(body: .article(SourceNote.bounded(article.markdown, to: longest)), author: article.author, published: article.published)
+     }
+ 
+     // MARK: Transcript
+@@ -96,7 +89,7 @@ enum LinkContent {
+         let text = Captions.markdown(Captions.lines(captions))
+         guard !text.isEmpty else { return nil }
+         let author = (player["videoDetails"] as? [String: Any])?["author"] as? String
+-        return .init(body: .transcript(bounded("*Captions: \(track.name)*\n\n\(text)")), author: author.flatMap { $0.isEmpty ? nil : $0 })
++        return .init(body: .transcript(SourceNote.bounded("*Captions: \(track.name)*\n\n\(text)", to: longest)), author: author.flatMap { $0.isEmpty ? nil : $0 })
+     }
+ 
+     // MARK: Post
+@@ -291,7 +284,7 @@ extension PendingSourceNotes {
+                         let base = try vault.read(item.path)
+                         // Its own line only: the same post shared twice is two lines.
+                         if let at = Self.line(card, in: base) {
+-                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.card(with: content)), to: item.path, base: base)
++                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.block(with: content)), to: item.path, base: base)
+                         }
+                     } else {
+                         _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())
+diff --git a/apps/ios-native/KoreNative/Vault/ShareInbox.swift b/apps/ios-native/KoreNative/Vault/ShareInbox.swift
+new file mode 100644
+index 000000000..5fa6ff12f
+--- /dev/null
++++ b/apps/ios-native/KoreNative/Vault/ShareInbox.swift
+@@ -0,0 +1,234 @@
++import Foundation
++
++/// What the share sheet saved, waiting in the App Group to be written into
++/// the vault. The sheet drops a share here, which never waits on the vault or
++/// loses the share to one it cannot reach, then writes it in; the app writes
++/// whatever is left when it opens. One folder per share: `item.json` and the
++/// files that came with it.
++struct ShareInbox: Sendable {
++    struct Item: Codable, Equatable, Sendable {
++        enum Content: Codable, Equatable, Sendable {
++            case link(url: URL, title: String, selection: String, description: String, look: ShareLook)
++            case text(String)
++            /// The names the files were shared with; they are stored as `0`, `1`…
++            case files([String])
++        }
++
++        enum Place: Codable, Equatable, Sendable {
++            case today
++            case note(String)
++            case new(title: String, folder: String)
++        }
++
++        var id = UUID().uuidString
++        var content: Content
++        var place = Place.today
++        var thought = ""
++        /// When it was shared: decides which daily note is "today".
++        var shared = Date()
++    }
++
++    let folder: URL
++
++    /// Nil without the App Group (an unsigned build).
++    static var shared: ShareInbox? {
++        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup)
++            .map { ShareInbox(folder: $0.appendingPathComponent("Library/Application Support/ShareInbox", isDirectory: true)) }
++    }
++
++    private static let record = "item.json"
++    private static let taken = "taken"
++    /// A share taken this long ago was dropped by a process that died.
++    private static let patience: TimeInterval = 120
++
++    /// Whole or not at all: the folder gets its name once everything is in it.
++    func add(_ item: Item, files: [URL] = []) throws {
++        let fm = FileManager.default
++        let draft = folder.appendingPathComponent(item.id + ".part", isDirectory: true)
++        try fm.createDirectory(at: draft, withIntermediateDirectories: true)
++        do {
++            for (index, file) in files.enumerated() { try fm.copyItem(at: file, to: draft.appendingPathComponent("\(index)")) }
++            try JSONEncoder().encode(item).write(to: draft.appendingPathComponent(Self.record))
++            try fm.moveItem(at: draft, to: folder.appendingPathComponent(item.id, isDirectory: true))
++        } catch {
++            try? fm.removeItem(at: draft)
++            throw error
++        }
++    }
++
++    /// Writes every waiting share into `vault`, oldest first, and returns the
++    /// notes it changed. One that fails stays for the next time.
++    func drain(into vault: Vault, pending: PendingSourceNotes? = .shared, now: Date = .now) -> [String] {
++        let fm = FileManager.default
++        func names() -> [URL] { (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
++        for left in names() where left.pathExtension == Self.taken {
++            let since = (try? left.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
++            if now.timeIntervalSince(since) > Self.patience { try? fm.moveItem(at: left, to: left.deletingPathExtension()) }
++        }
++        let waiting = names().filter(\.pathExtension.isEmpty).compactMap { url -> (url: URL, item: Item)? in
++            guard let item = try? JSONDecoder().decode(Item.self, from: Data(contentsOf: url.appendingPathComponent(Self.record))) else { return nil }
++            return (url, item)
++        }
++        var changed: [String] = []
++        for (url, item) in waiting.sorted(by: { $0.item.shared < $1.item.shared }) {
++            // The sheet and the app may both be here: a rename has one winner.
++            let mine = url.appendingPathExtension(Self.taken)
++            guard (try? fm.moveItem(at: url, to: mine)) != nil else { continue }
++            try? fm.setAttributes([.modificationDate: now], ofItemAtPath: mine.path)
++            do {
++                changed += try vault.place(item, files: mine, pending: pending)
++                try? fm.removeItem(at: mine)
++            } catch {
++                try? fm.moveItem(at: mine, to: url)
++            }
++        }
++        return changed
++    }
++}
++
++/// Writes a share where the sheet said, in the Markdown Tauri writes
++/// (placed-capture.ts, file-capture.ts): today's note, a link under Links and
++/// anything else in the day's own body; the end of a note; or a note of its
++/// own, linked from today.
++extension Vault {
++    private static let links = "Links"
++
++    /// Returns the paths changed: none when the note already holds the link.
++    fileprivate func place(_ item: ShareInbox.Item, files folder: URL, pending: PendingSourceNotes?) throws -> [String] {
++        let today = DailyLayout.load(root: root).path(for: item.shared)
++        switch item.content {
++        case .text(let words):
++            try edit(today) { NoteBlocks.appending(item: words, to: $0) }
++            return [today]
++        case .files(let names):
++            let block = try attach(names, from: folder, thought: item.thought)
++            if case .new(let title, let place) = item.place {
++                let title = Self.title(title, else: "Shared files")
++                let path = try createNote(titled: title, in: place, text: "---\nid: \(SourceNote.newID())\n---\n# \(title)\n\n\(block)\n")
++                try edit(today) { NoteBlocks.inserting(SourceNote.wikiLink(to: path, title: title), beforeSection: Self.links, in: $0) }
++                return [path, today]
++            }
++            if let path = picked(item) {
++                try edit(path) { NoteBlocks.appending(block, to: $0) }
++                return [path]
++            }
++            try edit(today) { NoteBlocks.inserting(block, beforeSection: Self.links, in: $0) }
++            return [today]
++        case .link(let url, let title, let selection, let description, let look):
++            var note = SourceNote(url: url, title: Self.title(title, else: url.host() ?? url.absoluteString), look: look,
++                                  selection: selection, thought: item.thought, captured: item.shared, about: description)
++            if case .new(let title, let place) = item.place {
++                note.title = Self.title(title, else: note.title)
++                let path = try createNote(titled: note.title, in: place, text: note.markdown())
++                // Without it the note keeps the link alone, as for a page that cannot be read.
++                if note.hasContent { try? pending?.add(.init(note: note, path: path)) }
++                try edit(today) { NoteBlocks.appending(SourceNote.wikiLink(to: path, title: note.title), underSection: Self.links, in: $0) }
++                return [path, today]
++            }
++            let path = picked(item) ?? today, block = note.block()
++            guard try !current(path).contains(url.absoluteString) else { return [] }
++            try edit(path) { path == today && picked(item) == nil ? NoteBlocks.appending(block, underSection: Self.links, in: $0) : NoteBlocks.appending(block, to: $0) }
++            if note.blockWaits { try? pending?.add(.init(note: note, path: path, card: block)) }
++            return [path]
++        }
++    }
++
++    /// The note picked in the sheet; nil when it is gone, and today takes it.
++    private func picked(_ item: ShareInbox.Item) -> String? {
++        guard case .note(let path) = item.place, Vault.present(url(for: path)) else { return nil }
++        return path
++    }
++
++    /// The note's text, empty when there is none yet. One that is there and
++    /// cannot be read throws: it would be written over.
++    private func current(_ path: String) throws -> String {
++        Vault.present(url(for: path)) ? try String(contentsOf: url(for: path), encoding: .utf8) : ""
++    }
++
++    private func edit(_ path: String, _ change: (String) -> String) throws {
++        let base = try current(path)
++        _ = try save(change(base), to: path, base: base)
++    }
++
++    /// Copies the files into the attachment folder; returns the paragraphs
++    /// that show them: a picture as itself, any other file as its link.
++    private func attach(_ names: [String], from folder: URL, thought: String) throws -> String {
++        var blocks: [String] = []
++        for (index, name) in names.enumerated() {
++            let data = try Data(contentsOf: folder.appendingPathComponent("\(index)"), options: .mappedIfSafe)
++            let own = name as NSString
++            let ext = own.pathExtension.lowercased()
++            let path = try keepAsset(data, named: Self.slug(own.deletingPathExtension.replacingOccurrences(of: ".", with: "-")) + (ext.isEmpty ? "" : "." + ext))
++            let picture = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif"].contains(ext)
++            blocks.append(picture ? "![](\(SourceNote.destination(path)))" : SourceNote.link(name, path))
++        }
++        return (blocks + (thought.isEmpty ? [] : [thought])).joined(separator: "\n\n")
++    }
++
++    /// A title on one line, without what would break a `[[link]]`.
++    private static func title(_ title: String, else fallback: String) -> String {
++        let line = title.replacing(/[\[\]|\s]+/, with: " ").trimmingCharacters(in: .whitespaces)
++        return line.isEmpty ? fallback : line
++    }
++}
++
++/// Where a block goes in a note's text, as core's markdown/edit.ts puts it:
++/// a paragraph of its own, one blank line from what is around it.
++enum NoteBlocks {
++    static func appending(_ block: String, to text: String) -> String {
++        joined(text[...], block, "")
++    }
++
++    /// At the end of the `## [[title]]` section, made at the note's end when
++    /// missing; a plain `## title` becomes the link.
++    static func appending(_ block: String, underSection title: String, in text: String) -> String {
++        var lines = text.components(separatedBy: "\n")
++        guard let section = section(title, in: lines) else { return appending("## [[\(title)]]\n\n" + block, to: text) }
++        if !lines[section.lowerBound].contains("[[") { lines[section.lowerBound] = "## [[\(title)]]" }
++        return joined(lines[..<section.upperBound].joined(separator: "\n")[...], block, lines[section.upperBound...].joined(separator: "\n"))
++    }
++
++    /// In the note's own body: above that section, else at the end.
++    static func inserting(_ block: String, beforeSection title: String, in text: String) -> String {
++        let lines = text.components(separatedBy: "\n")
++        guard let section = section(title, in: lines) else { return appending(block, to: text) }
++        return joined(lines[..<section.lowerBound].joined(separator: "\n")[...], block, lines[section.lowerBound...].joined(separator: "\n"))
++    }
++
++    /// `words`, on one line, as the last item of the list the note ends with,
++    /// else as a list of its own.
++    static func appending(item words: String, to text: String) -> String {
++        let words = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
++        let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
++        // The list's own first-level line, above what is indented under it.
++        let last = written.components(separatedBy: "\n").last { !$0.isEmpty && !$0.hasPrefix(" ") && !$0.hasPrefix("\t") }
++        guard let mark = last?.firstMatch(of: /^([-*+])\s/)?.output.1 else { return appending("- " + words, to: text) }
++        return kept(text[...]) + "\n\(mark) \(words)\n"
++    }
++
++    private static func joined(_ before: Substring, _ block: String, _ after: String) -> String {
++        let before = kept(before)
++        return (before.isEmpty ? "" : before + "\n\n") + block + "\n" + (after.isEmpty ? "" : "\n" + after)
++    }
++
++    private static func kept(_ text: Substring) -> String {
++        text.lastIndex { !$0.isWhitespace }.map { String(text[...$0]) } ?? ""
++    }
++
++    /// The section's lines, from its heading to the next of its level or
++    /// higher; headings inside code blocks are code.
++    private static func section(_ title: String, in lines: [String]) -> Range<Int>? {
++        var start: Int?, fence: Substring?
++        for (index, line) in lines.enumerated() {
++            if let mark = line.prefixMatch(of: /\s{0,3}(```|~~~)/)?.output.1 {
++                if fence == nil { fence = mark } else if fence == mark { fence = nil }
++            }
++            guard fence == nil, let heading = line.firstMatch(of: /^(#{1,2})[ \t]+(.*)$/)?.output else { continue }
++            if let start { return start..<index }
++            let name = heading.2.trimmingCharacters(in: .whitespacesAndNewlines)
++            let target = name.wholeMatch(of: /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/).map { String($0.output.1).trimmingCharacters(in: .whitespaces) } ?? name
++            if heading.1 == "##", TextRules.fold(target) == TextRules.fold(title) { start = index }
++        }
++        return start.map { $0..<lines.count }
++    }
++}
+diff --git a/apps/ios-native/KoreNative/Vault/ShareLook.swift b/apps/ios-native/KoreNative/Vault/ShareLook.swift
+index 884e4389a..bedd072bf 100644
+--- a/apps/ios-native/KoreNative/Vault/ShareLook.swift
++++ b/apps/ios-native/KoreNative/Vault/ShareLook.swift
+@@ -1,95 +1,17 @@
+-import Foundation
+-
+-/// How a shared link is written, as Tauri's share sheet offers it
+-/// (ShareExtension/ShareChoices.swift): the looks each kind of link has, the
+-/// one a first share starts on, and the last one picked, remembered per kind.
+-/// The Markdown is the shape Kore's link looks read (UI/LinkLooks.swift).
++/// How a shared link is written. The share sheet picks it with Kore's own
++/// enum of the same cases (desktop ShareExtension/ShareChoices.swift), which
++/// stands in for this file in the KoreShare target.
+ enum ShareLook: String, Codable {
+-    /// `[Title](url)`: a pill inside the line.
++    /// `[Title](url)`.
+     case link
++    /// An ` ```embed ` fence with `layout: compact`.
++    case compact
+     /// The bare URL on its own line: title, site and picture.
+     case card
+-    /// A page's ```` ```embed ```` fence with `layout: large`.
++    /// The fence with `layout: large`.
+     case large
+     /// `![](url)`: the real post, the playable video.
+     case embed
+-    /// The bare URL with the selected text (else the page's description) quoted
+-    /// under it; for a post in a folder, its Markdown card.
++    /// The bare URL with the page's words quoted under it; a post's Markdown card.
+     case text
+-
+-    enum Kind: String {
+-        case post, video, page
+-
+-        static func of(_ url: URL) -> Kind {
+-            LinkIDs.xPost(url) != nil ? .post : LinkIDs.youtube(url.absoluteString) != nil ? .video : .page
+-        }
+-
+-        /// The looks offered, in the order the sheet lists them. Text needs
+-        /// words from the page to quote. A page or a video in a folder always
+-        /// keeps its whole text there, so Text is not offered; a post there
+-        /// can be its Markdown card.
+-        func looks(quoting: Bool, inFolder: Bool) -> [ShareLook] {
+-            switch self {
+-            case .post: [.link, .text, .embed]
+-            case .video: [.link, .embed, .card]
+-            case .page: [.link, .card, .large] + (quoting && !inFolder ? [.text] : [])
+-            }
+-        }
+-
+-        /// A post starts as its card, in a folder and in a note alike, as in
+-        /// Tauri: readable in any Markdown app and by any agent, where the
+-        /// embed is a bare URL outside Kore.
+-        fileprivate func defaultLook(inFolder: Bool) -> ShareLook {
+-            switch self {
+-            case .post: .text
+-            case .video: .embed
+-            case .page: .card
+-            }
+-        }
+-
+-        fileprivate func key(inFolder: Bool) -> String {
+-            "share.look." + (self == .post ? "post-card" : rawValue)
+-        }
+-    }
+-
+-    func label(for kind: Kind) -> String {
+-        switch self {
+-        case .link: "Link"
+-        case .card: "Card"
+-        case .large: "Large"
+-        case .embed: kind == .video ? "Video" : "Embed"
+-        case .text: kind == .post ? "Post" : "Text"
+-        }
+-    }
+-
+-    /// The last look picked for `kind`, else its default: a remembered Text
+-    /// is the page's card in a folder.
+-    static func remembered(for kind: Kind, quoting: Bool, inFolder: Bool, defaults: UserDefaults = .standard) -> ShareLook {
+-        defaults.string(forKey: kind.key(inFolder: inFolder)).flatMap(ShareLook.init)
+-            .flatMap { kind.looks(quoting: quoting, inFolder: inFolder).contains($0) ? $0 : nil } ?? kind.defaultLook(inFolder: inFolder)
+-    }
+-
+-    static func remember(_ look: ShareLook, for kind: Kind, inFolder: Bool) {
+-        UserDefaults.standard.set(look.rawValue, forKey: kind.key(inFolder: inFolder))
+-    }
+-
+-    /// The lines that write `address` this way, a thought after it. A list
+-    /// item but for the large fence, which never sits after a list marker;
+-    /// a card or an embed keeps its line to itself, so the thought goes below.
+-    func markdown(address: String, label: String, thought: String, quote: String? = nil) -> String {
+-        switch self {
+-        case .link:
+-            return "- [\(label)](\(address))" + (thought.isEmpty ? "" : " · " + thought)
+-        case .card:
+-            return "- \(address)" + (thought.isEmpty ? "" : "\n  " + thought)
+-        case .embed:
+-            return "- ![](\(address))" + (thought.isEmpty ? "" : "\n  " + thought)
+-        case .text:
+-            // Each line quoted, under the URL inside the list item.
+-            let lines = (quote ?? "").components(separatedBy: .newlines).map { $0.isEmpty ? "  >" : "  > " + $0 }
+-            return "- \(address)" + (quote == nil ? "" : "\n" + lines.joined(separator: "\n")) + (thought.isEmpty ? "" : "\n  " + thought)
+-        case .large:
+-            return "```embed\n\(address)\nlayout: large\n```" + (thought.isEmpty ? "" : "\n" + thought)
+-        }
+-    }
+ }
+diff --git a/apps/ios-native/KoreNative/Vault/SharedPage.swift b/apps/ios-native/KoreNative/Vault/SharedPage.swift
+deleted file mode 100644
+index a5198c859..000000000
+--- a/apps/ios-native/KoreNative/Vault/SharedPage.swift
++++ /dev/null
+@@ -1,32 +0,0 @@
+-import Foundation
+-
+-/// What Safari's preprocessing script (KoreShare/ExtensionClass.js) reads
+-/// from the page being shared, as Tauri's share extension does: the title,
+-/// the text the user selected, and the page's own description.
+-struct SharedPage: Equatable {
+-    var url: URL
+-    var title: String
+-    var selection: String
+-    var description: String
+-
+-    /// Decodes the property list Safari hands the extension. Nil for
+-    /// anything that is not an http(s) page, so the share falls back to the
+-    /// plain URL or text attachment instead of failing.
+-    static func parse(_ item: Any?) -> SharedPage? {
+-        guard let dict = item as? NSDictionary,
+-              let results = dict[NSExtensionJavaScriptPreprocessingResultsKey] as? NSDictionary,
+-              let address = results["url"] as? String,
+-              let url = URL(string: address), url.scheme?.hasPrefix("http") == true
+-        else { return nil }
+-        func text(_ key: String) -> String {
+-            (results[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+-        }
+-        return SharedPage(url: url, title: text("title"), selection: text("selection"), description: text("description"))
+-    }
+-
+-    /// The words a "Text" share quotes: the selection, else the page's
+-    /// description (Tauri's `capturedWords` without the page fetch).
+-    var quotable: String? {
+-        [selection, description].first { !$0.isEmpty }
+-    }
+-}
+diff --git a/apps/ios-native/KoreNative/Vault/SourceNote.swift b/apps/ios-native/KoreNative/Vault/SourceNote.swift
+index 5b9bbfd8b..9cda54b9f 100644
+--- a/apps/ios-native/KoreNative/Vault/SourceNote.swift
++++ b/apps/ios-native/KoreNative/Vault/SourceNote.swift
+@@ -21,12 +21,14 @@ struct SourceNote: Codable, Equatable, Sendable {
+     /// The note's `id` property.
+     var id = SourceNote.newID()
+     let url: URL
+-    let title: String
++    var title: String
+     let look: ShareLook
+     var selection = ""
+     var thought = ""
+     /// When it was shared.
+     var captured = Date()
++    /// The page's own description, quoted when its text cannot be read.
++    var about: String?
+ 
+     /// What was behind the link, once read.
+     struct Content: Sendable {
+@@ -77,6 +79,10 @@ struct SourceNote: Codable, Equatable, Sendable {
+         isPost ? look == .text : !LinkIDs.isLinkedIn(url)
+     }
+ 
++    /// Whether `block` gets more once the link is read: a post's card, or the
++    /// whole text of a page shared as Text without a selection.
++    var blockWaits: Bool { look == .text && hasContent && (isPost || selection.isEmpty) }
++
+     // MARK: The note
+ 
+     func markdown(with content: Content? = nil) -> String {
+@@ -93,7 +99,7 @@ struct SourceNote: Codable, Equatable, Sendable {
+             if case .post(let post) = content?.body { return [card(post)] }
+             return [card(nil)]
+         }
+-        var blocks = [link]
++        var blocks = [link(to: address)]
+         if !selection.isEmpty { blocks.append(Self.quoted(selection)) }
+         if !thought.isEmpty { blocks.append(thought) }
+         switch content?.body {
+@@ -104,26 +110,43 @@ struct SourceNote: Codable, Equatable, Sendable {
+         return blocks
+     }
+ 
+-    private var link: String {
++    private func link(to address: String) -> String {
+         switch look {
+         case .link: Self.link(title, address)
+         case .card, .text: address
+-        case .large: "```embed\n\(address)\nlayout: large\n```"
++        case .compact, .large: "```embed\n\(address)\nlayout: \(look.rawValue)\n```"
+         case .embed: "![](\(Self.destination(address)))"
+         }
+     }
+ 
++    /// The share as a block in a note it does not own: today's, or one picked
++    /// (Tauri's placedCaptureBlock). The link in its look, for Text the words
++    /// quoted under it, then the thought.
++    func block(with content: Content? = nil) -> String {
++        if isPost, look == .text {
++            if case .post(let post) = content?.body { return card(post) }
++            return card(nil)
++        }
++        var blocks = [link(to: url.absoluteString)]
++        if look == .text {
++            let read: String? = switch content?.body {
++            case .article(let text), .transcript(let text): Self.bounded(text, to: Self.longestQuote)
++            case .post, nil: nil
++            }
++            let words = selection.isEmpty ? read ?? about ?? "" : selection
++            if !words.isEmpty { blocks.append(Self.quoted(words)) }
++        }
++        if !thought.isEmpty { blocks.append(thought) }
++        return blocks.joined(separator: "\n\n")
++    }
++
++    /// The longest text quoted in a note: the note is about more than the page.
++    private static let longestQuote = 60_000
++
+     /// An X post as a plain Markdown card any reader shows as the post: a list
+     /// item that says who wrote it and when and links the [[X posts]] note,
+     /// under it, quoted, the words and the photos, then the thought. Until
+     /// the post is read, the link alone.
+-    /// The post's card on its own, for a note the share adds it to (Tauri's
+-    /// placedCaptureBlock): until the post is read, its link alone.
+-    func card(with content: Content?) -> String {
+-        if case .post(let post) = content?.body { return card(post) }
+-        return card(nil)
+-    }
+-
+     private func card(_ post: Post?) -> String {
+         var byline: [String] = []
+         if let post {
+@@ -147,6 +170,13 @@ struct SourceNote: Codable, Equatable, Sendable {
+ 
+     // MARK: Pieces
+ 
++    /// `text` cut at the last paragraph that fits.
++    static func bounded(_ text: String, to longest: Int) -> String {
++        guard let limit = text.index(text.startIndex, offsetBy: longest, limitedBy: text.endIndex), limit < text.endIndex else { return text }
++        let cut = text.range(of: "\n\n", options: .backwards, range: text.startIndex..<limit)?.lowerBound ?? limit
++        return text[..<cut] + "\n\n*Text cut at \(longest) characters.*"
++    }
++
+     /// The link today's note gets: `[[slug|Title]]`, or `[[Title]]` when the
+     /// file is named by it.
+     static func wikiLink(to path: String, title: String) -> String {
+@@ -155,14 +185,6 @@ struct SourceNote: Codable, Equatable, Sendable {
+         return label == stem || label.isEmpty ? "[[\(stem)]]" : "[[\(stem)|\(label)]]"
+     }
+ 
+-    /// The name a shared page gives its note, on one line; YouTube's titles
+-    /// end with the site's name, and the note is the video's.
+-    static func title(_ page: String, of url: URL) -> String {
+-        let line = page.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+-        let suffix = " - YouTube"
+-        return ShareLook.Kind.of(url) == .video && line.hasSuffix(suffix) ? String(line.dropLast(suffix.count)) : line
+-    }
+-
+     /// `[label](address)`, the label's own brackets escaped.
+     static func link(_ label: String, _ address: String) -> String {
+         "[\(label.replacing(/[\[\]\\]/) { "\\" + $0.output })](\(destination(address)))"
+diff --git a/apps/ios-native/KoreNativeTests/FolderTreeTests.swift b/apps/ios-native/KoreNativeTests/FolderTreeTests.swift
+index ae99c6fca..e41020a23 100644
+--- a/apps/ios-native/KoreNativeTests/FolderTreeTests.swift
++++ b/apps/ios-native/KoreNativeTests/FolderTreeTests.swift
+@@ -53,14 +53,9 @@ final class FolderTreeTests: XCTestCase {
+         defaults.removePersistentDomain(forName: suite)
+         defer { defaults.removePersistentDomain(forName: suite) }
+         let recent = RecentFolders(defaults: defaults)
+-        XCTAssertEqual(recent.last(in: tree), "notes", "a first share goes where the vault keeps new notes")
+         for folder in ["Active", "Gone", "Input/Videos", "Input/Clippings", "Input/Videos"] { recent.remember(folder) }
+         XCTAssertEqual(recent.list(in: tree, chosen: "Input/Videos"), ["Input/Videos", "Input/Clippings", "Active"], "newest first, only the ones still there")
+         XCTAssertEqual(recent.list(in: tree, chosen: "Empty"), ["Empty", "Input/Videos", "Input/Clippings"], "the chosen one leads, even empty")
+-        recent.rememberLast("Active")
+-        XCTAssertEqual(recent.last(in: tree), "Active")
+-        recent.rememberLast("Gone")
+-        XCTAssertEqual(recent.last(in: tree), "notes", "a folder that is gone falls back")
+     }
+ 
+     func testTheVaultsOwnFolderFillsIn() throws {
+diff --git a/apps/ios-native/KoreNativeTests/LinkContentTests.swift b/apps/ios-native/KoreNativeTests/LinkContentTests.swift
+index 79a5d2ee0..0405e28e8 100644
+--- a/apps/ios-native/KoreNativeTests/LinkContentTests.swift
++++ b/apps/ios-native/KoreNativeTests/LinkContentTests.swift
+@@ -70,8 +70,8 @@ final class LinkContentTests: XCTestCase {
+ 
+     func testLongTextIsCutAtAParagraph() {
+         let paragraph = String(repeating: "a", count: 150_000)
+-        XCTAssertEqual(LinkContent.bounded(paragraph + "\n\n" + paragraph), paragraph + "\n\n*Text cut at 200000 characters.*")
+-        XCTAssertEqual(LinkContent.bounded("short"), "short")
++        XCTAssertEqual(SourceNote.bounded(paragraph + "\n\n" + paragraph, to: LinkContent.longest), paragraph + "\n\n*Text cut at 200000 characters.*")
++        XCTAssertEqual(SourceNote.bounded("short", to: LinkContent.longest), "short")
+     }
+ 
+     // MARK: Captions
+diff --git a/apps/ios-native/KoreNativeTests/ShareInboxTests.swift b/apps/ios-native/KoreNativeTests/ShareInboxTests.swift
+new file mode 100644
+index 000000000..6f269745d
+--- /dev/null
++++ b/apps/ios-native/KoreNativeTests/ShareInboxTests.swift
+@@ -0,0 +1,142 @@
++import XCTest
++@testable import Kore_Native
++
++/// What the share sheet saves, as it lands in the vault: the bytes Tauri
++/// writes for the same share (placed-capture.ts, file-capture.ts).
++final class ShareInboxTests: XCTestCase {
++    private var root = FileManager.default.temporaryDirectory
++    private var vault: Vault { Vault(root: root.appendingPathComponent("vault", isDirectory: true)) }
++    private var inbox: ShareInbox { ShareInbox(folder: root.appendingPathComponent("inbox", isDirectory: true)) }
++    private var pending: PendingSourceNotes { PendingSourceNotes(folder: root.appendingPathComponent("pending", isDirectory: true)) }
++    private var today: String { vault.todayPath() }
++    private let page = URL(string: "https://example.com/a")!
++    private let post = URL(string: "https://x.com/karpathy/status/1886192184808149383")!
++
++    override func setUpWithError() throws {
++        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
++        try FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
++    }
++
++    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
++
++    private func link(_ url: URL, _ title: String = "A page", look: ShareLook = .card, selection: String = "", description: String = "") -> ShareInbox.Item.Content {
++        .link(url: url, title: title, selection: selection, description: description, look: look)
++    }
++
++    @discardableResult
++    private func share(_ content: ShareInbox.Item.Content, to place: ShareInbox.Item.Place = .today, thought: String = "", files: [URL] = []) throws -> [String] {
++        try inbox.add(.init(content: content, place: place, thought: thought), files: files)
++        return inbox.drain(into: vault, pending: pending)
++    }
++
++    private func write(_ text: String, to path: String) throws { _ = try vault.save(text, to: path, base: "") }
++
++    private func file(_ name: String, _ bytes: String = "bytes") throws -> URL {
++        let url = root.appendingPathComponent(name)
++        try Data(bytes.utf8).write(to: url)
++        return url
++    }
++
++    func testALinkGoesUnderLinksInToday() throws {
++        XCTAssertEqual(try share(link(page), thought: "Why"), [today])
++        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n\nWhy\n")
++        let other = try XCTUnwrap(URL(string: "https://example.com/b"))
++        try share(link(other, "B [1]", look: .link))
++        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n\nWhy\n\n[B 1](https://example.com/b)\n")
++    }
++
++    func testTheSectionEndsAtTheNextHeadingAndAPlainOneBecomesTheLink() throws {
++        try write("# Today\n\n## Links\n\nold\n\n### Inside\n\nmore\n\n## Later\n\nrest\n", to: today)
++        try share(link(page))
++        XCTAssertEqual(try vault.read(today), "# Today\n\n## [[Links]]\n\nold\n\n### Inside\n\nmore\n\nhttps://example.com/a\n\n## Later\n\nrest\n")
++    }
++
++    func testAHeadingInCodeIsCode() throws {
++        try write("```\n## Links\n```\n", to: today)
++        try share(link(page))
++        XCTAssertEqual(try vault.read(today), "```\n## Links\n```\n\n## [[Links]]\n\nhttps://example.com/a\n")
++    }
++
++    func testTheSameLinkTwiceIsOne() throws {
++        try share(link(page))
++        XCTAssertEqual(try share(link(page)), [], "nothing changed")
++        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\nhttps://example.com/a\n")
++    }
++
++    func testALinkGoesAtTheEndOfTheNotePicked() throws {
++        try write("# Reading\n\nText\n\n\n", to: "notes/reading.md")
++        XCTAssertEqual(try share(link(page), to: .note("notes/reading.md")), ["notes/reading.md"])
++        XCTAssertEqual(try vault.read("notes/reading.md"), "# Reading\n\nText\n\nhttps://example.com/a\n")
++        XCTAssertEqual(try share(link(page), to: .note("notes/gone.md")), [today], "a note that is gone: today")
++    }
++
++    func testALinkAsANoteInAnyFolder() throws {
++        let changed = try share(link(page, look: .large), to: .new(title: "Bitter [lesson]", folder: "Input/Deep/Er"), thought: "Why")
++        XCTAssertEqual(changed, ["Input/Deep/Er/bitter-lesson.md", today])
++        let text = try vault.read(changed[0])
++        XCTAssertTrue(text.contains("\nurl: https://example.com/a\nsource: example.com\n"), text)
++        XCTAssertTrue(text.hasSuffix("# Bitter lesson\n\n```embed\nhttps://example.com/a\nlayout: large\n```\n\nWhy\n"), text)
++        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\n[[bitter-lesson|Bitter lesson]]\n")
++        XCTAssertEqual(pending.items().map(\.path), [changed[0]], "its whole text comes when the app reads it")
++    }
++
++    func testAPostWaitsForItsCardAndAPageForItsText() async throws {
++        try share(link(post, look: .text))
++        XCTAssertEqual(try vault.read(today), "## [[Links]]\n\n- [@karpathy](\(post.absoluteString)) [[X posts]]\n")
++        try write("# Reading\n", to: "reading.md")
++        try share(link(page, look: .text, description: "About it"), to: .note("reading.md"), thought: "Why")
++        XCTAssertEqual(try vault.read("reading.md"), "# Reading\n\nhttps://example.com/a\n\n> About it\n\nWhy\n")
++        await pending.fill(in: vault, read: { note, _ in
++            note.url.host() == "example.com" ? .init(body: .article("One.\n\nTwo."))
++                : .init(body: .post(.init(name: "Andrej", handle: "karpathy", avatar: nil, posted: nil, words: "Words", images: [])))
++        }, wrote: { _ in })
++        XCTAssertEqual(try vault.read("reading.md"), "# Reading\n\nhttps://example.com/a\n\n> One.\n>\n> Two.\n\nWhy\n")
++        XCTAssertTrue(try vault.read(today).hasSuffix("[[X posts]]\n\n  > Words\n"))
++        XCTAssertTrue(pending.items().isEmpty)
++    }
++
++    func testFilesGoInTheDaysBodyAboveLinks() throws {
++        try write("Morning\n\n## [[Links]]\n\nhttps://example.com/b\n", to: today)
++        try share(.files(["IMG 1 (2).JPG", "Q3 Report [final].pdf"]), thought: "Both", files: [try file("a.jpg"), try file("b.pdf")])
++        XCTAssertEqual(try vault.read(today), "Morning\n\n![](assets/img-1-2.jpg)\n\n[Q3 Report \\[final\\].pdf](assets/q3-report-final.pdf)\n\nBoth\n\n## [[Links]]\n\nhttps://example.com/b\n")
++        XCTAssertEqual(try String(contentsOf: vault.url(for: "assets/q3-report-final.pdf"), encoding: .utf8), "bytes")
++    }
++
++    func testAPhotoAsANoteOfItsOwn() throws {
++        let changed = try share(.files(["Sunset.png"]), to: .new(title: "", folder: ""), files: [try file("a.png")])
++        XCTAssertEqual(changed, ["shared-files.md", today])
++        XCTAssertTrue(try vault.read(changed[0]).hasSuffix("---\n# Shared files\n\n![](assets/sunset.png)\n"))
++        XCTAssertEqual(try vault.read(today), "[[shared-files|Shared files]]\n")
++    }
++
++    func testTextJoinsTheListTheDayEndsWith() throws {
++        try share(.text("First\n\nsecond line"))
++        XCTAssertEqual(try vault.read(today), "- First second line\n")
++        try write("# Day\n\n* one\n  * under\n\n", to: "x.md")
++        XCTAssertEqual(NoteBlocks.appending(item: "two", to: try vault.read("x.md")), "# Day\n\n* one\n  * under\n* two\n")
++        XCTAssertEqual(NoteBlocks.appending(item: "two", to: "- one\n\nProse\n"), "- one\n\nProse\n\n- two\n")
++    }
++
++    /// A note that cannot be read now is never written over, nor the share lost.
++    func testAShareWaitsForANoteItCannotRead() throws {
++        let folder = vault.url(for: today).deletingLastPathComponent(), name = vault.url(for: today).lastPathComponent
++        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++        let placeholder = folder.appendingPathComponent(".\(name).icloud")
++        try Data().write(to: placeholder)
++        XCTAssertEqual(try share(link(page)), [])
++        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.url(for: today).path))
++        try FileManager.default.removeItem(at: placeholder)
++        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [today], "written once it is back")
++        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [], "once")
++    }
++
++    func testAShareTheSheetWasStoppedOnIsTakenUpLater() throws {
++        let item = ShareInbox.Item(content: .text("Kept"))
++        try inbox.add(item)
++        let ready = inbox.folder.appendingPathComponent(item.id), taken = ready.appendingPathExtension("taken")
++        try FileManager.default.moveItem(at: ready, to: taken)
++        XCTAssertEqual(inbox.drain(into: vault, pending: pending), [], "someone is writing it")
++        XCTAssertEqual(inbox.drain(into: vault, pending: pending, now: .now + 600), [today])
++        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: inbox.folder.path), [])
++    }
++}
+diff --git a/apps/ios-native/KoreNativeTests/SharedPageTests.swift b/apps/ios-native/KoreNativeTests/SharedPageTests.swift
+deleted file mode 100644
+index 35753caff..000000000
+--- a/apps/ios-native/KoreNativeTests/SharedPageTests.swift
++++ /dev/null
+@@ -1,37 +0,0 @@
+-import XCTest
+-@testable import Kore_Native
+-
+-final class SharedPageTests: XCTestCase {
+-    private func item(_ results: [String: Any]) -> NSDictionary {
+-        [NSExtensionJavaScriptPreprocessingResultsKey: results] as NSDictionary
+-    }
+-
+-    func testReadsTitleSelectionAndDescription() throws {
+-        let page = try XCTUnwrap(SharedPage.parse(item([
+-            "url": "https://example.com/a", "title": " A page ", "selection": "chosen words", "description": "About it",
+-        ])))
+-        XCTAssertEqual(page.url.absoluteString, "https://example.com/a")
+-        XCTAssertEqual(page.title, "A page")
+-        XCTAssertEqual(page.selection, "chosen words")
+-        XCTAssertEqual(page.description, "About it")
+-        XCTAssertEqual(page.quotable, "chosen words")
+-    }
+-
+-    func testMissingDescriptionAndSelectionAreEmpty() throws {
+-        let page = try XCTUnwrap(SharedPage.parse(item(["url": "https://example.com", "title": "T", "selection": ""])))
+-        XCTAssertEqual(page.description, "")
+-        XCTAssertNil(page.quotable)
+-    }
+-
+-    func testDescriptionIsQuotedWhenNothingSelected() throws {
+-        let page = try XCTUnwrap(SharedPage.parse(item(["url": "https://example.com", "description": "About it"])))
+-        XCTAssertEqual(page.quotable, "About it")
+-    }
+-
+-    func testNonWebOrMalformedItemsFallBack() {
+-        XCTAssertNil(SharedPage.parse(item(["url": "mailto:a@b.c"])))
+-        XCTAssertNil(SharedPage.parse(item(["title": "no url"])))
+-        XCTAssertNil(SharedPage.parse(nil))
+-        XCTAssertNil(SharedPage.parse(["url": "https://example.com"] as NSDictionary))
+-    }
+-}
+diff --git a/apps/ios-native/KoreNativeTests/SourceNoteTests.swift b/apps/ios-native/KoreNativeTests/SourceNoteTests.swift
+index cac8f22a4..ab77eafe6 100644
+--- a/apps/ios-native/KoreNativeTests/SourceNoteTests.swift
++++ b/apps/ios-native/KoreNativeTests/SourceNoteTests.swift
+@@ -126,12 +126,6 @@ final class SourceNoteTests: XCTestCase {
+ 
+     // MARK: Title and link
+ 
+-    func testYouTubeTitlesDropTheSite() throws {
+-        let video = try XCTUnwrap(URL(string: "https://youtu.be/pW3wlkPoFZs?si=x")), page = try XCTUnwrap(URL(string: "https://example.com"))
+-        XCTAssertEqual(SourceNote.title("Claude Code +\n Obsidian - YouTube", of: video), "Claude Code + Obsidian")
+-        XCTAssertEqual(SourceNote.title("How to - YouTube", of: page), "How to - YouTube")
+-    }
+-
+     func testVideoLinksAreTheWatchLink() throws {
+         for url in ["https://youtu.be/pW3wlkPoFZs?si=abc", "https://www.youtube.com/shorts/pW3wlkPoFZs", "https://www.youtube.com/watch?t=3&v=pW3wlkPoFZs"] {
+             XCTAssertEqual(try note(url, "A", .embed).address, "https://www.youtube.com/watch?v=pW3wlkPoFZs")
+@@ -139,15 +133,6 @@ final class SourceNoteTests: XCTestCase {
+         XCTAssertEqual(try note("https://example.com/a?b=c", "A", .card).address, "https://example.com/a?b=c")
+     }
+ 
+-    /// What the sheet calls a video or a post is what its note reads.
+-    func testKindsFollowTheLink() throws {
+-        func kind(_ link: String) throws -> ShareLook.Kind { .of(try XCTUnwrap(URL(string: link))) }
+-        XCTAssertEqual(try kind("https://youtu.be/dQw4w9WgXcQ"), .video)
+-        XCTAssertEqual(try kind("https://www.youtube.com/@channel"), .page)
+-        XCTAssertEqual(try kind("https://x.com/i/web/status/123"), .post)
+-        XCTAssertEqual(try kind("https://x.com/someone"), .page)
+-    }
+-
+     func testTodaysLink() {
+         XCTAssertEqual(SourceNote.wikiLink(to: "Input/bitter-lesson.md", title: "Bitter | lesson [1]"), "[[bitter-lesson|Bitter lesson 1]]")
+         XCTAssertEqual(SourceNote.wikiLink(to: "Input/Bitter lesson.md", title: "Bitter lesson"), "[[Bitter lesson]]")
+@@ -159,20 +144,28 @@ final class SourceNoteTests: XCTestCase {
+         XCTAssertNotNil(id.wholeMatch(of: /[0-9a-hjkmnp-tv-z]{26}/))
+     }
+ 
+-    func testLooksInAFolder() throws {
+-        let suite = "SourceNoteTests"
+-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+-        defaults.removePersistentDomain(forName: suite)
+-        defer { defaults.removePersistentDomain(forName: suite) }
+-        XCTAssertFalse(ShareLook.Kind.page.looks(quoting: true, inFolder: true).contains(.text))
+-        XCTAssertTrue(ShareLook.Kind.page.looks(quoting: true, inFolder: false).contains(.text))
+-        defaults.set("text", forKey: "share.look.page")
+-        XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: true, defaults: defaults), .card, "a remembered Text is the card in a folder")
+-        XCTAssertEqual(ShareLook.remembered(for: .page, quoting: true, inFolder: false, defaults: defaults), .text)
+-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: true, defaults: defaults), .text, "a post in a folder starts as its card")
+-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "and in today's note, as in Tauri")
+-        defaults.set("embed", forKey: "share.look.post")
+-        XCTAssertEqual(ShareLook.remembered(for: .post, quoting: false, inFolder: false, defaults: defaults), .text, "an old remembered Embed is not kept")
++    // MARK: In a note it does not own
++
++    /// Tauri's placedCaptureBlock: the link in its look, a paragraph of its own.
++    func testBlocks() throws {
++        let url = "https://example.com/a"
++        XCTAssertEqual(try note(url, "A", .link, thought: "Why").block(), "[A](\(url))\n\nWhy")
++        XCTAssertEqual(try note(url, "A", .card).block(), url)
++        XCTAssertEqual(try note(url, "A", .compact).block(), "```embed\n\(url)\nlayout: compact\n```")
++        XCTAssertEqual(try note(url, "A", .large).block(), "```embed\n\(url)\nlayout: large\n```")
++        XCTAssertEqual(try note("https://youtu.be/pW3wlkPoFZs?si=x", "A", .embed).block(), "![](https://youtu.be/pW3wlkPoFZs?si=x)", "as shared")
++    }
++
++    func testTextQuotesTheSelectionElseThePageElseItsDescription() throws {
++        let url = "https://example.com/a", page = SourceNote.Content(body: .article("One.\n\nTwo."))
++        XCTAssertEqual(try note(url, "A", .text, selection: "Mine", thought: "Why").block(with: page), "\(url)\n\n> Mine\n\nWhy")
++        XCTAssertFalse(try note(url, "A", .text, selection: "Mine").blockWaits)
++        var whole = try note(url, "A", .text)
++        whole.about = "About it"
++        XCTAssertTrue(whole.blockWaits)
++        XCTAssertEqual(whole.block(), "\(url)\n\n> About it")
++        XCTAssertEqual(whole.block(with: page), "\(url)\n\n> One.\n>\n> Two.")
++        XCTAssertFalse(try note(url, "A", .card).blockWaits)
+     }
+ 
+     // MARK: Filled by the app
+@@ -214,7 +207,7 @@ final class SourceNoteTests: XCTestCase {
+         let (vault, pending) = try place()
+         var post = try note(postURL, "Karpathy post", .text)
+         post.captured = .now
+-        let card = post.card(with: nil)
++        let card = post.block()
+         XCTAssertEqual(card, "- [@karpathy](\(postURL)) [[X posts]]", "the link alone until it is read")
+         let today = "daily/2026-12-17.md"
+         try FileManager.default.createDirectory(at: vault.url(for: today).deletingLastPathComponent(), withIntermediateDirectories: true)
+diff --git a/apps/ios-native/KoreNativeUITests/SystemTests.swift b/apps/ios-native/KoreNativeUITests/SystemTests.swift
+index ec966ad3c..6c7590a31 100644
+--- a/apps/ios-native/KoreNativeUITests/SystemTests.swift
++++ b/apps/ios-native/KoreNativeUITests/SystemTests.swift
+@@ -112,16 +112,20 @@ final class SystemTests: XCTestCase {
+         }
+         XCTAssertTrue(kore.waitForExistence(timeout: 5) || photos.buttons["Kore Native"].exists, "Kore Native in the share sheet")
+         (kore.exists ? kore : photos.buttons["Kore Native"].firstMatch).tap()
+-        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 10), "the Kore share card")
++        // The sheet is Tauri's own (ShareView), told apart by its labels.
++        let save = photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to'")).firstMatch
++        XCTAssertTrue(save.waitForExistence(timeout: 10), "the Kore share sheet")
+         shot("share-card")
+-        photos.buttons["share-where-note"].tap()
++        photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A note'")).firstMatch.tap()
++        XCTAssertTrue(photos.navigationBars["A note"].waitForExistence(timeout: 5), "the note page")
+         shot("share-pick-note")
+-        photos.buttons["share-where-new"].tap()
+-        XCTAssertTrue(photos.buttons["folder-done"].waitForExistence(timeout: 5), "the folder page")
++        photos.navigationBars.buttons.firstMatch.tap()
++        photos.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A folder'")).firstMatch.tap()
++        XCTAssertTrue(photos.buttons["Done"].waitForExistence(timeout: 5), "the folder page")
+         shot("share-folder")
+-        photos.buttons["folder-done"].tap()
+-        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 5))
+-        photos.buttons["share-save"].tap()
++        photos.buttons["Done"].tap()
++        XCTAssertTrue(save.waitForExistence(timeout: 5))
++        save.tap()
+         Thread.sleep(forTimeInterval: 2)
+     }
+ }
+diff --git a/apps/ios-native/KoreShare/CaptureInbox.swift b/apps/ios-native/KoreShare/CaptureInbox.swift
+new file mode 100644
+index 000000000..8ec70d344
+--- /dev/null
++++ b/apps/ios-native/KoreShare/CaptureInbox.swift
+@@ -0,0 +1,64 @@
++import Foundation
++import WidgetKit
++
++enum CaptureInboxError: Error {
++    /// A shared file is over `maxFileBytes`.
++    case fileTooLarge
++}
++
++/// Where the share sheet saves, under the name and the calls its views know
++/// (desktop ShareExtension/CaptureInbox.swift). Tauri's app writes a share
++/// into the vault when it next opens; here the extension reaches the vault,
++/// so the share waits in `ShareInbox` only until it is written, moments later.
++enum CaptureInbox {
++    static let groupId = Vault.appGroup
++    static let maxFiles = 10
++    static let maxFileBytes = 100 * 1024 * 1024
++
++    static func isHttpUrl(_ candidate: String) -> Bool {
++        candidate.hasPrefix("https://") || candidate.hasPrefix("http://")
++    }
++
++    static func spoolLink(
++        url: String, title: String, selection: String?, metaDescription: String?,
++        note: String?, look: ShareLook, destination: ShareDestination
++    ) throws {
++        guard let address = URL(string: url) else { throw CocoaError(.coderInvalidValue) }
++        func trimmed(_ text: String?) -> String { text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
++        try save(.init(content: .link(url: address, title: title, selection: trimmed(selection), description: trimmed(metaDescription), look: look),
++                       place: place(destination), thought: note ?? ""))
++    }
++
++    static func spoolFiles(_ files: [SharedFile], note: String?, destination: ShareDestination) throws {
++        for file in files where try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 > maxFileBytes {
++            throw CaptureInboxError.fileTooLarge
++        }
++        try save(.init(content: .files(files.map(\.name)), place: place(destination), thought: note ?? ""), files: files.map(\.url))
++    }
++
++    /// False, saving nothing, for text with no words in it.
++    static func spoolText(_ text: String, source: String) throws -> Bool {
++        guard text.contains(where: { !$0.isWhitespace }) else { return false }
++        try save(.init(content: .text(text)))
++        return true
++    }
++
++    private static func place(_ destination: ShareDestination) -> ShareInbox.Item.Place {
++        switch destination {
++        case .daily: .today
++        case .note(let path, _): .note(path)
++        case .new(let title, let folder): .new(title: title, folder: folder)
++        }
++    }
++
++    private static func save(_ item: ShareInbox.Item, files: [URL] = []) throws {
++        guard let inbox = ShareInbox.shared else { throw CocoaError(.fileNoSuchFile) }
++        try inbox.add(item, files: files)
++        // Goes on after the sheet closes; what iOS cuts short the app writes.
++        ProcessInfo.processInfo.performExpiringActivity(withReason: "Saving to the vault") { expired in
++            guard !expired else { return }
++            for path in inbox.drain(into: .resolve()) { VaultChangeSignal.post(path) }
++            WidgetCenter.shared.reloadAllTimelines()
++        }
++    }
++}
+diff --git a/apps/ios-native/KoreShare/ExtensionClass.js b/apps/ios-native/KoreShare/ExtensionClass.js
+deleted file mode 100644
+index 94ecc2e25..000000000
+--- a/apps/ios-native/KoreShare/ExtensionClass.js
++++ /dev/null
+@@ -1,43 +0,0 @@
+-// Safari's NSExtensionJavaScriptPreprocessingFile: runs in the shared page
+-// and hands the extension the richest capture available in-page — title,
+-// URL, the user's text selection, and the meta/OpenGraph description. The
+-// description lands in the envelope's `metaDescription`, so an offline
+-// capture still saves with one; the app's enrichment pass replaces it later.
+-//
+-// Keys with null/undefined values must be omitted entirely: they break the
+-// NSSecureCoding → NSDictionary bridge on the Swift side (V1 hit this on
+-// pages with no description).
+-
+-var ExtensionClass = function () {}
+-
+-ExtensionClass.prototype = {
+-  run: function (args) {
+-    var pick = function (selector) {
+-      var tag = document.querySelector(selector)
+-      return (tag && tag.content) || null
+-    }
+-    var description =
+-      pick('meta[property="og:description"]') ||
+-      pick('meta[name="og:description"]') ||
+-      pick('meta[name="description"]')
+-
+-    // getSelection() can be null (e.g. in some frame contexts); a throw here
+-    // would skip completionFunction and fail the whole share.
+-    var selection = window.getSelection()
+-
+-    var content = {
+-      title: document.title,
+-      url: window.location.href,
+-      selection: (selection && selection.toString()) || '',
+-    }
+-    if (description) {
+-      content.description = description
+-    }
+-
+-    args.completionFunction(content)
+-  },
+-}
+-
+-// The global Safari looks up by name to run the preprocessor.
+-// eslint-disable-next-line no-unused-vars
+-var ExtensionPreprocessingJS = new ExtensionClass()
+diff --git a/apps/ios-native/KoreShare/Info.plist b/apps/ios-native/KoreShare/Info.plist
+index 83e2823d5..a9a4ec34a 100644
+--- a/apps/ios-native/KoreShare/Info.plist
++++ b/apps/ios-native/KoreShare/Info.plist
+@@ -23,18 +23,7 @@
+ 		<key>NSExtensionAttributes</key>
+ 		<dict>
+ 			<key>NSExtensionActivationRule</key>
+-			<dict>
+-				<key>NSExtensionActivationSupportsFileWithMaxCount</key>
+-				<integer>10</integer>
+-				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
+-				<integer>10</integer>
+-				<key>NSExtensionActivationSupportsText</key>
+-				<true/>
+-				<key>NSExtensionActivationSupportsWebPageWithMaxCount</key>
+-				<integer>1</integer>
+-				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+-				<integer>1</integer>
+-			</dict>
++			<string>SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")) OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" ).@count &gt;= 1).@count &gt;= 1</string>
+ 			<key>NSExtensionJavaScriptPreprocessingFile</key>
+ 			<string>ExtensionClass</string>
+ 		</dict>
+@@ -43,13 +32,5 @@
+ 		<key>NSExtensionPrincipalClass</key>
+ 		<string>ShareViewController</string>
+ 	</dict>
+-	<key>UIAppFonts</key>
+-	<array>
+-		<string>Inter-Regular.ttf</string>
+-		<string>Inter-Medium.ttf</string>
+-		<string>Inter-SemiBold.ttf</string>
+-		<string>Inter-Bold.ttf</string>
+-		<string>Inter-Italic.ttf</string>
+-	</array>
+ </dict>
+ </plist>
+diff --git a/apps/ios-native/KoreShare/ShareDestination.swift b/apps/ios-native/KoreShare/ShareDestination.swift
+deleted file mode 100644
+index 8a51d96b9..000000000
+--- a/apps/ios-native/KoreShare/ShareDestination.swift
++++ /dev/null
+@@ -1,129 +0,0 @@
+-import SwiftUI
+-
+-/// Where a share goes: today's daily note, a note picked from the vault, or a
+-/// new note in any folder (`ShareModel.folder`).
+-enum ShareDestination: Equatable {
+-    case daily
+-    case note(path: String, title: String)
+-    case new
+-
+-    private static let whereKey = "share.where"
+-    private static let noteKey = "share.note"
+-
+-    /// The last choice, so a repeat share is one tap. A note that has since
+-    /// gone from the vault falls back to today.
+-    static func remembered(in notes: [NoteSummary]) -> ShareDestination {
+-        let defaults = Vault.shared
+-        switch defaults?.string(forKey: whereKey) {
+-        case "note":
+-            guard let path = defaults?.string(forKey: noteKey), let note = notes.first(where: { $0.path == path }) else { return .daily }
+-            return .note(path: note.path, title: note.displayTitle)
+-        case "new": return .new
+-        default: return .daily
+-        }
+-    }
+-
+-    func remember() {
+-        let defaults = Vault.shared
+-        switch self {
+-        case .daily: defaults?.set("daily", forKey: Self.whereKey)
+-        case .note(let path, _):
+-            defaults?.set("note", forKey: Self.whereKey)
+-            defaults?.set(path, forKey: Self.noteKey)
+-        case .new: defaults?.set("new", forKey: Self.whereKey)
+-        }
+-    }
+-}
+-
+-/// The sheet's "Where": three round-cornered rows, as the Tauri share sheet
+-/// has them. "A note" opens a search of the vault right under it; "A folder"
+-/// opens the folder pages.
+-struct ShareWhere: View {
+-    let model: ShareModel
+-    @FocusState private var searching: Bool
+-
+-    var body: some View {
+-        VStack(alignment: .leading, spacing: Tokens.space2) {
+-            Text("Where")
+-                .font(.kore(.secondary, .medium))
+-                .foregroundStyle(Color(token: Tokens.textMuted))
+-                .padding(.horizontal, Tokens.space2)
+-            VStack(spacing: Tokens.space1) {
+-                WhereRow(icon: "Calendar", title: "Today", detail: todayDetail, selected: model.destination == .daily, id: "share-where-today") {
+-                    model.choose(.daily)
+-                }
+-                WhereRow(icon: "Note", title: noteTitle ?? "A note…", detail: noteDetail, selected: noteTitle != nil, id: "share-where-note") {
+-                    model.picking.toggle()
+-                    if model.picking { searching = true }
+-                }
+-                if model.picking { picker }
+-                WhereRow(icon: "Folder", title: model.destination == .new ? FolderTree.breadcrumb(model.folder.folder) : "A folder…",
+-                         detail: model.destination == .new ? newDetail : "A new note in any folder", selected: model.destination == .new, id: "share-where-new") {
+-                    model.choose(.new)
+-                    model.folder.pages = [.folders]
+-                }
+-            }
+-            .padding(Tokens.space1)
+-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+-        }
+-    }
+-
+-    private var picker: some View {
+-        VStack(spacing: Tokens.space1) {
+-            HStack(spacing: Tokens.space2) {
+-                KoreIcon(name: "Search", size: 20).foregroundStyle(Color(token: Tokens.textMuted))
+-                TextField("Search notes", text: Binding(get: { model.query }, set: { model.query = $0 }))
+-                    .font(.kore(.row))
+-                    .focused($searching)
+-                    .submitLabel(.search)
+-                    .autocorrectionDisabled()
+-                    .accessibilityIdentifier("share-note-search")
+-            }
+-            .padding(.horizontal, Tokens.space3)
+-            .frame(minHeight: 44)
+-            .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+-            let found = model.matches
+-            if found.isEmpty {
+-                Text(model.notes.isEmpty ? "Open Kore once and your notes appear here." : "No note matches “\(model.query)”.")
+-                    .font(.kore(.control))
+-                    .foregroundStyle(Color(token: Tokens.textSecondary))
+-                    .frame(maxWidth: .infinity)
+-                    .padding(.vertical, Tokens.space4)
+-            } else {
+-                ForEach(found) { note in
+-                    WhereRow(icon: "Note", title: note.displayTitle, detail: note.folder.isEmpty ? "Vault" : note.folder, selected: false, id: "share-note-row") {
+-                        model.choose(.note(path: note.path, title: note.displayTitle))
+-                    }
+-                }
+-            }
+-        }
+-        .padding(.horizontal, Tokens.space2)
+-        .padding(.bottom, Tokens.space2)
+-    }
+-
+-    private var todayDetail: String {
+-        let day = Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+-        return model.landsUnderLinks ? "\(day) · under Links" : day
+-    }
+-
+-    private var noteTitle: String? {
+-        if case .note(_, let title) = model.destination { return title }
+-        return nil
+-    }
+-
+-    private var noteDetail: String {
+-        guard case .note(let path, _) = model.destination else { return "Search your notes" }
+-        let folder = (path as NSString).deletingLastPathComponent
+-        return folder.isEmpty ? "At the end" : "\(folder) · at the end"
+-    }
+-
+-    /// What a note of its own keeps beyond the link.
+-    private var newDetail: String {
+-        switch model.kind {
+-        case .video: "New note · transcript saved"
+-        case .page: "New note · full text saved"
+-        case .post: "New note · post saved"
+-        case nil: "New note"
+-        }
+-    }
+-}
+diff --git a/apps/ios-native/KoreShare/ShareFiles.swift b/apps/ios-native/KoreShare/ShareFiles.swift
+deleted file mode 100644
+index ba4fa00da..000000000
+--- a/apps/ios-native/KoreShare/ShareFiles.swift
++++ /dev/null
+@@ -1,217 +0,0 @@
+-import SwiftUI
+-import UIKit
+-import ImageIO
+-import UniformTypeIdentifiers
+-
+-/// A file shared into Kore: a photo or a PDF (any other file too), copied to
+-/// the extension's own temporary folder so a big one is never held in memory.
+-/// It goes into the vault's attachments when the share is saved.
+-struct SharedFile: Identifiable {
+-    let id = UUID()
+-    let url: URL
+-    let isImage: Bool
+-    let isPDF: Bool
+-    let thumbnail: UIImage?
+-    /// A PDF's page count.
+-    let pages: Int?
+-    let bytes: Int
+-
+-    var name: String { url.lastPathComponent }
+-    var ext: String { url.pathExtension.lowercased() }
+-
+-    static let maxFiles = 10
+-    static let maxBytes = 100 * 1024 * 1024
+-
+-    /// The temporary folder the copies live in; emptied when the sheet closes.
+-    static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("kore-share", isDirectory: true) }
+-
+-    static func isFile(_ provider: NSItemProvider) -> Bool {
+-        provider.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+-            || provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier)
+-            || provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+-    }
+-
+-    /// Copies what the provider holds into `folder`, with a thumbnail for the
+-    /// sheet decoded small, off the main thread. Nil when it cannot be read.
+-    static func load(_ provider: NSItemProvider) async -> SharedFile? {
+-        let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
+-        let type = types.first { $0.conforms(to: .image) } ?? types.first { $0.conforms(to: .pdf) }
+-        let copy: URL? = if let type {
+-            await copyRepresentation(provider, of: type)
+-        } else {
+-            await copyFile(provider)
+-        }
+-        guard let copy else { return nil }
+-        let bytes = (try? copy.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+-        let utType = UTType(filenameExtension: copy.pathExtension)
+-        let isImage = utType?.conforms(to: .image) ?? false
+-        let isPDF = utType?.conforms(to: .pdf) ?? false
+-        return await Task.detached(priority: .userInitiated) {
+-            let pages = isPDF ? CGPDFDocument(copy as CFURL)?.numberOfPages : nil
+-            return SharedFile(url: copy, isImage: isImage, isPDF: isPDF, thumbnail: isImage ? thumbnail(copy, maxPixels: 400) : nil, pages: pages, bytes: bytes)
+-        }.value
+-    }
+-
+-    /// A photo or PDF from Photos, Files or Mail.
+-    private static func copyRepresentation(_ provider: NSItemProvider, of type: UTType) async -> URL? {
+-        await withCheckedContinuation { done in
+-            _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+-                guard let url else { return done.resume(returning: nil) }
+-                var name = provider.suggestedName ?? url.deletingPathExtension().lastPathComponent
+-                if let ext = type.preferredFilenameExtension, (name as NSString).pathExtension.lowercased() != ext { name += "." + ext }
+-                done.resume(returning: copy(url, as: name))
+-            }
+-        }
+-    }
+-
+-    /// Any other file shared by its address.
+-    private static func copyFile(_ provider: NSItemProvider) async -> URL? {
+-        let source: URL? = await withCheckedContinuation { done in
+-            _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+-        }
+-        guard let source, source.isFileURL else { return nil }
+-        let scoped = source.startAccessingSecurityScopedResource()
+-        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+-        return copy(source, as: source.lastPathComponent)
+-    }
+-
+-    /// Into its own subfolder, keeping the file's name.
+-    private static func copy(_ source: URL, as name: String) -> URL? {
+-        let directory = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+-        let target = directory.appendingPathComponent(name)
+-        do {
+-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+-            try FileManager.default.copyItem(at: source, to: target)
+-            return target
+-        } catch {
+-            return nil
+-        }
+-    }
+-
+-    static func thumbnail(_ url: URL, maxPixels: Int) -> UIImage? {
+-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+-        let options: [CFString: Any] = [
+-            kCGImageSourceCreateThumbnailFromImageAlways: true,
+-            kCGImageSourceCreateThumbnailWithTransform: true,
+-            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+-        ]
+-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(UIImage.init(cgImage:))
+-    }
+-
+-    static func discardAll() {
+-        try? FileManager.default.removeItem(at: folder)
+-    }
+-}
+-
+-/// The shared files as they will land: photos as the images they are, a PDF
+-/// or other file as a chip with its name, kind and size.
+-struct FilesPreview: View {
+-    let files: [SharedFile]
+-    let leftOut: Int
+-
+-    /// Photos past this show as a "+N" on the last tile.
+-    private static let maxTiles = 6
+-
+-    var body: some View {
+-        let images = files.filter(\.isImage)
+-        let documents = files.filter { !$0.isImage }
+-        VStack(alignment: .leading, spacing: Tokens.space2) {
+-            if images.count == 1, let image = images.first?.thumbnail {
+-                Image(uiImage: image).resizable().scaledToFill()
+-                    .frame(maxWidth: .infinity)
+-                    .frame(height: 200)
+-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+-            } else if !images.isEmpty {
+-                PhotoGrid(images: images, maxTiles: Self.maxTiles)
+-            }
+-            if !documents.isEmpty {
+-                VStack(spacing: Tokens.space1) {
+-                    ForEach(documents) { FileRow(file: $0) }
+-                }
+-                .padding(Tokens.space1)
+-                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+-            }
+-            if leftOut > 0 {
+-                Text("Kore saves the first \(SharedFile.maxFiles) of \(SharedFile.maxFiles + leftOut).")
+-                    .font(.kore(.secondary))
+-                    .foregroundStyle(Color(token: Tokens.textMuted))
+-                    .frame(maxWidth: .infinity)
+-            }
+-        }
+-        .accessibilityElement(children: .combine)
+-        .accessibilityLabel(label(images: images.count, documents: documents.count))
+-        .accessibilityIdentifier("share-files-preview")
+-    }
+-
+-    private func label(images: Int, documents: Int) -> String {
+-        var parts: [String] = []
+-        if images > 0 { parts.append(images == 1 ? "1 photo" : "\(images) photos") }
+-        if documents > 0 { parts.append(documents == 1 ? "1 file" : "\(documents) files") }
+-        return "Preview, " + parts.joined(separator: " and ")
+-    }
+-}
+-
+-/// Square tiles, three to a row, the last one counting what does not fit.
+-private struct PhotoGrid: View {
+-    let images: [SharedFile]
+-    let maxTiles: Int
+-
+-    var body: some View {
+-        let shown = Array(images.prefix(maxTiles))
+-        let hidden = images.count - shown.count
+-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.space1), count: 3), spacing: Tokens.space1) {
+-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, file in
+-                Color(token: Tokens.surfaceActive)
+-                    .aspectRatio(1, contentMode: .fit)
+-                    .overlay {
+-                        if let image = file.thumbnail {
+-                            Image(uiImage: image).resizable().scaledToFill()
+-                        }
+-                    }
+-                    .overlay {
+-                        if hidden > 0, index == shown.count - 1 {
+-                            ZStack {
+-                                Color(token: Tokens.scrim).opacity(0.45)
+-                                Text("+\(hidden)").font(.inter(20, .semibold)).foregroundStyle(.white)
+-                            }
+-                        }
+-                    }
+-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+-            }
+-        }
+-    }
+-}
+-
+-/// A PDF or other file: icon, name, then its kind, size and pages.
+-private struct FileRow: View {
+-    let file: SharedFile
+-
+-    var body: some View {
+-        HStack(spacing: Tokens.space3) {
+-            KoreIcon(name: "Paperclip", size: 22)
+-                .foregroundStyle(Color(token: Tokens.textSecondary))
+-                .frame(width: 40, height: 40)
+-                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+-            VStack(alignment: .leading, spacing: 1) {
+-                Text(file.name)
+-                    .font(.kore(.row, .medium))
+-                    .foregroundStyle(Color(token: Tokens.text))
+-                    .lineLimit(2)
+-                Text(detail)
+-                    .font(.kore(.secondary))
+-                    .foregroundStyle(Color(token: Tokens.textMuted))
+-                    .lineLimit(1)
+-            }
+-            Spacer(minLength: 0)
+-        }
+-        .padding(.horizontal, Tokens.space3)
+-        .frame(minHeight: 56)
+-    }
+-
+-    private var detail: String {
+-        var parts = [file.isPDF ? "PDF" : file.ext.uppercased()]
+-        parts.append(ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file))
+-        if let pages = file.pages, pages > 0 { parts.append(pages == 1 ? "1 page" : "\(pages) pages") }
+-        return parts.joined(separator: " · ")
+-    }
+-}
+diff --git a/apps/ios-native/KoreShare/ShareHow.swift b/apps/ios-native/KoreShare/ShareHow.swift
+deleted file mode 100644
+index 127aafead..000000000
+--- a/apps/ios-native/KoreShare/ShareHow.swift
++++ /dev/null
+@@ -1,38 +0,0 @@
+-import SwiftUI
+-
+-/// The "How" chips under a shared link.
+-struct ShareHow: View {
+-    let model: ShareModel
+-    let url: URL
+-
+-    var body: some View {
+-        let kind = ShareLook.Kind.of(url)
+-        VStack(alignment: .leading, spacing: Tokens.space2) {
+-            Text("How")
+-                .font(.kore(.secondary, .medium))
+-                .foregroundStyle(Color(token: Tokens.textMuted))
+-                .padding(.horizontal, Tokens.space2)
+-            HStack(spacing: Tokens.space2) {
+-                ForEach(kind.looks(quoting: model.page?.quotable != nil, inFolder: model.destination == .new), id: \.self) { look in
+-                    let active = model.look == look
+-                    Button {
+-                        model.look = look
+-                        ShareLook.remember(look, for: kind, inFolder: model.destination == .new)
+-                    } label: {
+-                        Text(look.label(for: kind))
+-                            .font(.kore(.control, .medium))
+-                            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
+-                            .padding(.horizontal, Tokens.space4)
+-                            .frame(height: 36)
+-                            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surface)))
+-                            .frame(minHeight: 44)
+-                            .contentShape(Capsule())
+-                    }
+-                    .buttonStyle(.plain)
+-                    .accessibilityAddTraits(active ? .isSelected : [])
+-                    .accessibilityIdentifier("share-how-\(look.rawValue)")
+-                }
+-            }
+-        }
+-    }
+-}
+diff --git a/apps/ios-native/KoreShare/ShareViewController.swift b/apps/ios-native/KoreShare/ShareViewController.swift
+index 81783ef59..5710e15d3 100644
+--- a/apps/ios-native/KoreShare/ShareViewController.swift
++++ b/apps/ios-native/KoreShare/ShareViewController.swift
+@@ -1,465 +1,100 @@
+ import SwiftUI
+ import UIKit
+ import UniformTypeIdentifiers
+-import WidgetKit
+ 
+-/// The share sheet's "Kore Native": a link, some text, photos or files go
+-/// into the vault the app reads (the App Group), where the user picks: today's
+-/// daily note, a note from the vault, or a new note in any folder. As the Kore iPhone app
+-/// files them, links go under the daily's `## [[Links]]` section and text,
+-/// photos and files at the end; files are stored in `attachments/`. A line
+-/// typed in the sheet rides along. One tap saves; the sheet closes itself.
++/// Opens the share sheet Kore's iPhone app has (`ShareView`, compiled from
++/// the Tauri app's own sources) once its note list is on disk.
+ @objc(ShareViewController)
+ final class ShareViewController: UIViewController {
+-    private let model = ShareModel()
++    private let state = ShareState()
+ 
+     override func viewDidLoad() {
+         super.viewDidLoad()
+-        model.context = extensionContext
+-        view.backgroundColor = .clear
+-        let host = UIHostingController(rootView: ShareCard(model: model))
+-        host.view.backgroundColor = .clear
++        view.backgroundColor = .systemBackground
++        Task {
++            async let listed: Void = Task.detached(priority: .userInitiated) { ShareTargetList.publish(from: .resolve()) }.value
++            state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
++            await listed
++            show()
++        }
++    }
++
++    private func show() {
++        let host = UIHostingController(rootView: ShareView().environmentObject(state))
+         addChild(host)
+-        host.view.translatesAutoresizingMaskIntoConstraints = false
++        host.view.frame = view.bounds
++        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+         view.addSubview(host.view)
+-        NSLayoutConstraint.activate([
+-            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+-            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+-            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+-            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+-        ])
+         host.didMove(toParent: self)
+-        Task { await model.load() }
+     }
+ }
+ 
+-@MainActor
+-@Observable
+-final class ShareModel {
+-    enum Content {
+-        case link(URL, title: String)
+-        case text(String)
+-        case files([SharedFile])
+-    }
+-
+-    enum Status: Equatable { case loading, ready, saving, saved, failed(String) }
+-
+-    var content: Content?
+-    /// What Safari's script read from the page (selection, description).
+-    var page: SharedPage?
+-    var thought = ""
+-    var status = Status.loading
+-    /// Files shared beyond `SharedFile.maxFiles`.
+-    var filesLeftOut = 0
+-
+-    /// How a shared link is written: the last look picked for its kind and place.
+-    var look = ShareLook.card
+-
+-    // Where it goes.
+-    var destination = ShareDestination.daily
+-    var picking = false
+-    var query = ""
+-    var newTitle = ""
+-    let folder = FolderChoice()
+-    private(set) var notes: [NoteSummary] = []
+-    @ObservationIgnored weak var context: NSExtensionContext?
+-
+-    nonisolated static let linksHeading = "## [[Links]]"
+-
+-    /// Text always lands in today's note; a link or files let the user pick.
+-    var choosesDestination: Bool {
+-        switch content {
+-        case .link, .files: true
+-        default: false
+-        }
+-    }
+-
+-    /// What kind of link was shared, nil for anything else.
+-    var kind: ShareLook.Kind? {
+-        if case .link(let url, _) = content { return .of(url) }
+-        return nil
+-    }
+-
+-    /// Today's daily files a link under its Links section.
+-    var landsUnderLinks: Bool {
+-        if case .link = content { return true }
+-        return false
+-    }
+-
+-    /// The vault's notes matching the search, most recent first; the latest
+-    /// few when it is empty.
+-    var matches: [NoteSummary] {
+-        let words = query.trimmingCharacters(in: .whitespaces)
+-        let found = words.isEmpty ? notes : notes.filter { $0.matches(words) }
+-        return Array(found.prefix(6))
+-    }
+-
+-    func choose(_ next: ShareDestination) {
+-        destination = next
+-        picking = false
+-        recallLook()
+-    }
+-
+-    private func recallLook() {
+-        guard let kind else { return }
+-        look = ShareLook.remembered(for: kind, quoting: page?.quotable != nil, inFolder: destination == .new)
+-    }
++/// The share as the sheet reads it, with what it cannot read put plainly: an
++/// X post sent as words around its address, text sent as bytes or styled.
++private final class SharedContext: NSExtensionContext {
++    private let host: NSExtensionContext
++    private let items: [NSExtensionItem]
+ 
+-    /// A new note's first name: the page's title or the first file's name.
+-    private var suggestedTitle: String {
+-        switch content {
+-        case .link(_, let title): return title
+-        case .files(let files): return files.first.map { ($0.name as NSString).deletingPathExtension } ?? ""
+-        default: return ""
+-        }
++    private init(host: NSExtensionContext, items: [NSExtensionItem]) {
++        self.host = host
++        self.items = items
++        super.init()
+     }
+ 
+-    // MARK: Reading what was shared
+-
+-    func load() async {
+-        let vault = Vault.resolve()
+-        let list = Task.detached(priority: .userInitiated) { vault.listNotes() }
+-        // Today needs no folders: Save waits for them only when a folder is the place.
+-        Task { [folder] in
+-            await folder.load(vault)
+-            folder.folder = RecentFolders().last(in: folder.tree)
+-        }
+-        let items = context?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
+-        let providers = items.flatMap { $0.attachments ?? [] }
+-        // Safari names the page in the item's title or content text.
+-        let pageTitle = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }
+-            .map(Self.oneLine).first { !$0.isEmpty }
+-
+-        // Safari's script hands over the page's title, selection and description.
+-        page = await Self.sharedPage(providers)
++    override var inputItems: [Any] { items }
+ 
+-        // Photos and files, unless the share is really a web page that
+-        // carries a preview image: a link is what the user meant then.
+-        let isWebPage = providers.contains { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) && !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+-        let fileProviders = isWebPage ? [] : providers.filter(SharedFile.isFile)
+-        var files: [SharedFile] = []
+-        for provider in fileProviders.prefix(SharedFile.maxFiles) {
+-            if let file = await SharedFile.load(provider), file.bytes <= SharedFile.maxBytes { files.append(file) }
+-        }
+-        filesLeftOut = max(0, fileProviders.count - SharedFile.maxFiles)
+-        if !files.isEmpty {
+-            content = .files(files)
+-        } else if let page {
+-            content = .link(page.url, title: page.title.isEmpty ? pageTitle ?? page.url.host() ?? page.url.absoluteString : Self.oneLine(page.title))
+-        } else if let shared = await SharedItems.read(providers) {
+-            switch shared {
+-            case .link(let url): content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
+-            case .text(let text): content = .text(text)
+-            }
+-        }
+-        if case .link(let url, let title) = content { content = .link(url, title: SourceNote.title(title, of: url)) }
+-        newTitle = suggestedTitle
+-        notes = await list.value
+-        destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
+-        recallLook()
+-        if content != nil {
+-            status = .ready
+-        } else {
+-            status = .failed(fileProviders.isEmpty ? "Kore can't save this kind of item." : "Kore can't save files over 100 MB.")
+-        }
++    override func completeRequest(returningItems items: [Any]?, completionHandler: ((Bool) -> Void)? = nil) {
++        host.completeRequest(returningItems: items, completionHandler: completionHandler)
+     }
+ 
+-    private static func sharedPage(_ providers: [NSItemProvider]) async -> SharedPage? {
+-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
+-            let item: NSSecureCoding? = await withCheckedContinuation { done in
+-                provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in done.resume(returning: item) }
+-            }
+-            if let page = SharedPage.parse(item) { return page }
++    static func reading(_ context: NSExtensionContext) async -> NSExtensionContext {
++        let providers = context.inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }
++        // A page Safari read, a file, or a web address is read as it is; iOS
++        // also calls words that start with a link an address.
++        let plain = providers.contains { provider in
++            provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) || SharedFiles.isSharedFile(provider)
++                || (SharedFiles.isWebUrl(provider) && !provider.hasItemConformingToTypeIdentifier(UTType.text.identifier))
+         }
+-        return nil
+-    }
+-
+-    /// A title on one line: Safari's titles can carry line breaks, which
+-    /// would break the `- [Title](url)` bullet.
+-    nonisolated private static func oneLine(_ text: String) -> String {
+-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+-    }
+-
+-    // MARK: Saving
+-
+-    func save() {
+-        guard status == .ready, let content else { return }
+-        status = .saving
+-        let thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
+-        let destination = destination
+-        let look = look
+-        let quote = page?.quotable
+-        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+-        let selection = page?.selection ?? ""
+-        let folder = folder.folder
+-        let vault = Vault.resolve()
+-        Task.detached(priority: .userInitiated) {
+-            let outcome: Status
+-            do {
+-                let changed: [String]
+-                if destination == .new {
+-                    changed = try Self.writeNew(content, look: look, thought: thought, selection: selection, title: title.isEmpty ? "Untitled" : title, folder: folder, in: vault)
+-                } else {
+-                    changed = try Self.write(content, look: look, thought: thought, quote: quote, to: destination, in: vault)
+-                }
+-                for path in changed { VaultChangeSignal.post(path) }
+-                WidgetCenter.shared.reloadAllTimelines()
+-                outcome = .saved
+-            } catch {
+-                outcome = .failed("Couldn't save. \(error.localizedDescription)")
+-            }
+-            await MainActor.run { self.finish(outcome) }
++        guard !plain,
++              let shared = await SharedItems.read(providers) else { return context }
++        let item = NSExtensionItem()
++        item.attachments = switch shared {
++        case .link(let url): [NSItemProvider(object: url as NSURL)]
++        case .text(let words): [NSItemProvider(object: words as NSString)]
+         }
+-    }
+-
+-    private func finish(_ outcome: Status) {
+-        status = outcome
+-        guard outcome == .saved else { return }
+-        if choosesDestination { destination.remember() }
+-        if destination == .new { RecentFolders().rememberLast(folder.folder) }
+-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.close() }
+-    }
+-
+-    func close() {
+-        SharedFile.discardAll()
+-        context?.completeRequest(returningItems: [], completionHandler: nil)
+-    }
+-
+-    /// The note's text, empty when there is none yet. One that is there and
+-    /// cannot be read stops the save: it would be written over.
+-    nonisolated private static func current(_ url: URL) throws -> String {
+-        FileManager.default.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
+-    }
+-
+-    /// Writes the share into today's note or the one picked; returns the paths it changed.
+-    nonisolated private static func write(_ content: Content, look: ShareLook, thought: String, quote: String?, to destination: ShareDestination, in vault: Vault) throws -> [String] {
+-        let path = if case .note(let picked, _) = destination { picked } else { vault.todayPath() }
+-        let url = vault.url(for: path)
+-        var text = try current(url)
+-        switch content {
+-        case .link(let link, let title):
+-            let label = title.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+-            // An X post as its card: its link alone now, the app writes the
+-            // post in when it has read it (Tauri's placedCaptureBlock).
+-            let post = look == .text && LinkIDs.xPost(link) != nil ? SourceNote(url: link, title: title, look: look, selection: quote ?? "", thought: thought) : nil
+-            // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
+-            let line = post?.card(with: nil) ?? look.markdown(address: SourceNote.destination(link.absoluteString), label: label, thought: thought, quote: quote)
+-            text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
+-            if let post { try? PendingSourceNotes.shared?.add(.init(note: post, path: path, card: line)) }
+-        case .text(let words):
+-            let lines = words.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
+-            let note = thought.isEmpty ? "" : " · " + thought
+-            text = append((["- " + lines[0] + note] + lines.dropFirst().map { "  " + $0 }).joined(separator: "\n"), to: text)
+-        case .files(let files):
+-            text = append(try embeds(files, thought: thought, in: vault), to: text)
+-        }
+-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+-        try text.write(to: url, atomically: true, encoding: .utf8)
+-        return [path]
+-    }
+-
+-    /// Writes the share as a note of its own in `folder`, and its link in
+-    /// today's note. A link's content is read later by the app: nothing here
+-    /// waits on the network.
+-    nonisolated private static func writeNew(_ content: Content, look: ShareLook, thought: String, selection: String, title: String, folder: String, in vault: Vault) throws -> [String] {
+-        let path: String
+-        switch content {
+-        case .link(let url, _):
+-            let note = SourceNote(url: url, title: title, look: look, selection: selection, thought: thought)
+-            path = try vault.createNote(titled: title, in: folder, text: note.markdown())
+-            // Without it the note keeps the link alone, as for a page that cannot be read.
+-            if note.hasContent { try? PendingSourceNotes.shared?.add(.init(note: note, path: path)) }
+-        case .files(let files):
+-            path = try vault.createNote(titled: title, in: folder, text: "# \(title)\n\n" + embeds(files, thought: thought, in: vault) + "\n")
+-        case .text:
+-            preconditionFailure("Text is saved in today's note, never as a note of its own")
+-        }
+-        let today = vault.todayPath()
+-        let url = vault.url(for: today)
+-        let daily = try current(url)
+-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+-        try Vault.appending("- " + SourceNote.wikiLink(to: path, title: title), underHeading: linksHeading, in: daily).write(to: url, atomically: true, encoding: .utf8)
+-        return [path, today]
+-    }
+-
+-    /// Copies the files into the vault; returns the lines that show them.
+-    nonisolated private static func embeds(_ files: [SharedFile], thought: String, in vault: Vault) throws -> String {
+-        let format = DateFormatter()
+-        format.locale = Locale(identifier: "en_US_POSIX")
+-        format.dateFormat = "yyyy-MM-dd HHmmss"
+-        let stamp = format.string(from: .now)
+-        let photos = files.filter(\.isImage).count
+-        var photo = 0
+-        var lines: [String] = []
+-        for file in files {
+-            let data = try Data(contentsOf: file.url, options: .mappedIfSafe)
+-            if file.isImage {
+-                photo += 1
+-                let name = try vault.saveAttachment(data, named: "Photo \(stamp)\(photos > 1 ? "-\(photo)" : "").\(file.ext)")
+-                lines.append("![[\(name)]]")
+-            } else {
+-                lines.append("- [[\(try vault.saveAttachment(data, named: file.name))]]" + (thought.isEmpty ? "" : " · " + thought))
+-            }
+-        }
+-        if !thought.isEmpty, photos > 0 { lines.insert(thought, at: 0) }
+-        return lines.joined(separator: "\n")
+-    }
+-
+-    nonisolated private static func append(_ block: String, to text: String) -> String {
+-        var out = text
+-        while out.hasSuffix("\n\n") { out.removeLast() }
+-        if !out.isEmpty && !out.hasSuffix("\n") { out += "\n" }
+-        return out + block + "\n"
++        return SharedContext(host: context, items: [item])
+     }
+ }
+ 
+-/// The sheet: what is being saved, a line to add, where it goes, Save.
+-struct ShareCard: View {
+-    let model: ShareModel
+-    @FocusState private var typing: Bool
+-
+-    var body: some View {
+-        @Bindable var model = model
+-        NavigationStack(path: Bindable(model.folder).pages) {
+-            card
+-                .toolbar(.hidden, for: .navigationBar)
+-                .folderPages(model.folder, title: $model.newTitle, footnote: "Today gets a link to the new note.") { model.folder.pages = [] }
+-        }
+-        .tint(Color(token: Tokens.accent))
+-    }
+-
+-    private var canSave: Bool { model.status == .ready && (model.destination != .new || model.folder.loaded) }
+-
+-    private var card: some View {
+-        VStack(alignment: .leading, spacing: Tokens.space3) {
+-            ZStack {
+-                Text("Save to Kore")
+-                    .font(.kore(.headline))
+-                    .foregroundStyle(Color(token: Tokens.text))
+-                KoreIconButton(icon: "Close", label: "Cancel") { model.close() }
+-                    .disabled(model.status == .saving)
+-                    .frame(maxWidth: .infinity, alignment: .leading)
+-                    .accessibilityIdentifier("share-cancel")
+-            }
+-            ScrollView {
+-                VStack(alignment: .leading, spacing: Tokens.space3) {
+-                    preview
+-                    if case .link(let url, _) = model.content, model.status != .loading { ShareHow(model: model, url: url) }
+-                    TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
+-                        .font(.kore(.row))
+-                        .lineLimit(1...4)
+-                        .focused($typing)
+-                        .padding(.horizontal, Tokens.space4)
+-                        .padding(.vertical, Tokens.space3)
+-                        .frame(minHeight: 48)
+-                        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+-                        .disabled(model.status != .ready)
+-                        .accessibilityIdentifier("share-thought")
+-                    if model.choosesDestination, model.status != .loading { ShareWhere(model: model) }
+-                    Text(footnote)
+-                        .font(.kore(.secondary))
+-                        .foregroundStyle(Color(token: Tokens.textMuted))
+-                        .padding(.horizontal, Tokens.space2)
+-                }
++/// The note list the sheet offers (`ShareTargets`, core's share-targets.ts),
++/// from the vault's index as it stands: nothing walks the vault.
++private struct ShareTargetList: Encodable {
++    struct Note: Encodable { let path, title: String, mtime: Double }
++    struct Folder: Encodable { let path: String, count: Int }
++
++    private static let mostNotes = 8_000
++
++    var version = 1
++    let notes: [Note]
++    let folders: [Folder]
++    let newNoteFolder: String
++
++    static func publish(from vault: Vault) {
++        guard let notes = vault.storedNotes(),
++              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CaptureInbox.groupId) else { return }
++        var counts: [String: Int] = [:]
++        for note in notes {
++            var folder = (note.path as NSString).deletingLastPathComponent
++            while !folder.isEmpty {
++                counts[folder, default: 0] += 1
++                folder = (folder as NSString).deletingLastPathComponent
+             }
+-            .scrollIndicators(.hidden)
+-            .scrollDismissesKeyboard(.interactively)
+-            saveButton
+-        }
+-        .padding(Tokens.space4)
+-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+-        .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
+-    }
+-
+-    private var saveButton: some View {
+-        Button { model.save() } label: {
+-            Group {
+-                switch model.status {
+-                case .saving: ProgressView().tint(Color(token: Tokens.textOnAccent))
+-                case .saved: KoreIcon(name: "Check", size: 20)
+-                default: Text(saveTitle).font(.kore(.row, .semibold)).lineLimit(1)
+-                }
+-            }
+-            .foregroundStyle(Color(token: Tokens.textOnAccent))
+-            .padding(.horizontal, Tokens.space4)
+-            .frame(maxWidth: .infinity, minHeight: KoreLayout.rowDouble)
+-            .background(Capsule().fill(Color(token: Tokens.accentFill)))
+-            .contentShape(Capsule())
+-        }
+-        .buttonStyle(.plain)
+-        .opacity(canSave || model.status == .saving || model.status == .saved ? 1 : 0.4)
+-        .disabled(!canSave)
+-        .animation(.snappy, value: model.status)
+-        .accessibilityLabel(model.status == .saved ? "Saved" : saveTitle)
+-        .accessibilityIdentifier("share-save")
+-    }
+-
+-    private var saveTitle: String {
+-        switch model.destination {
+-        case .daily: "Save to Today"
+-        case .note(_, let title): "Save to \(title)"
+-        case .new: "Save to \(FolderTree.name(of: model.folder.folder))"
+-        }
+-    }
+-
+-    @ViewBuilder private var preview: some View {
+-        switch model.content {
+-        case .link(let url, let title):
+-            row(icon: "Link", title: title, detail: url.host() ?? url.absoluteString)
+-        case .text(let words):
+-            row(icon: "Note", title: words, detail: nil)
+-        case .files(let files):
+-            FilesPreview(files: files, leftOut: model.filesLeftOut)
+-        case nil:
+-            if case .failed(let why) = model.status {
+-                row(icon: "Info", title: why, detail: nil)
+-            } else {
+-                HStack { Spacer(); ProgressView(); Spacer() }.frame(minHeight: 64)
+-            }
+-        }
+-    }
+-
+-    private func row(icon: String, title: String, detail: String?) -> some View {
+-        HStack(alignment: .top, spacing: Tokens.space3) {
+-            KoreIcon(name: icon, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+-            VStack(alignment: .leading, spacing: 2) {
+-                Text(title).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(3)
+-                if let detail { Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1) }
+-            }
+-            Spacer(minLength: 0)
+-        }
+-        .padding(Tokens.space4)
+-        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+-    }
+-
+-    private var footnote: String {
+-        if case .failed(let why) = model.status, model.content != nil { return why }
+-        if model.status == .saved { return "Saved." }
+-        let place: String
+-        switch model.destination {
+-        case .daily: place = "today's note"
+-        case .note(_, let title): place = title
+-        case .new: place = "a new note"
+-        }
+-        switch model.content {
+-        case .link where model.destination == .new: return keepsHint
+-        case .link where model.destination == .daily: return "The link goes under Links in today's note."
+-        case .link: return "The link goes at the end of \(place)."
+-        case .files(let files):
+-            let attachments = files.allSatisfy(\.isImage) ? "The photos go" : "The files go"
+-            return "\(attachments) into attachments, linked from \(place)."
+-        default: return "It goes at the end of today's note."
+-        }
+-    }
+-
+-    /// What a note of its own keeps.
+-    private var keepsHint: String {
+-        let what = switch model.kind {
+-        case .video: "The full transcript"
+-        case .post: "The post"
+-        default: "The full text"
+         }
+-        return "\(what) goes in the note, with link, author and date as properties."
++        let list = ShareTargetList(
++            notes: notes.prefix(mostNotes).map { Note(path: $0.path, title: $0.displayTitle, mtime: $0.modified.timeIntervalSince1970 * 1000) },
++            folders: counts.map { Folder(path: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.path < $1.path },
++            newNoteFolder: vault.newNoteFolder
++        )
++        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargets.fileName), options: .atomic)
+     }
+ }
+diff --git a/apps/ios-native/project.yml b/apps/ios-native/project.yml
+index c3dabdd02..c1618347a 100644
+--- a/apps/ios-native/project.yml
++++ b/apps/ios-native/project.yml
+@@ -129,6 +129,7 @@ targets:
+             ArticleText.swift,
+             SourceNote.swift,
+             SharedItems.swift,
++            ShareInbox.swift,
+             PostSnapshot.swift,
+             ShareLook.swift,
+             FolderTree.swift,
+@@ -169,13 +170,18 @@ targets:
+           - Inter-SemiBold.ttf
+           - Inter-Bold.ttf
+           - Inter-Italic.ttf
+-  # The share sheet's "Kore Native": a link, text or photos into today's
+-  # daily note, written straight into the App Group vault.
++  # The share sheet's "Kore Native": a link, text, photos or PDFs into today's
++  # daily note, a note, or a new note in any folder.
+   KoreShare:
+     type: app-extension
+     platform: iOS
+     sources:
++      # The sheet is the Tauri app's own, the same files: its views, what it
++      # reads and what it remembers. KoreShare holds only what differs: where
++      # a share is written (CaptureInbox) and how the sheet opens.
+       - path: KoreShare
++      - path: ../desktop/src-tauri/gen/apple/ShareExtension
++        excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
+       - path: KoreNative/Sync/NoteMerge.swift
+       - path: KoreNative/Vault
+         excludes:
+@@ -209,21 +215,10 @@ targets:
+             BaseExpression.swift,
+             BaseRun.swift,
+             BaseFileEdit.swift,
++            # The sheet's own ShareLook, in ShareChoices.swift.
++            ShareLook.swift,
++            FolderTree.swift,
+           ]
+-      - KoreNative/UI/Theme.swift
+-      - KoreNative/UI/Appearance.swift
+-      - KoreNative/Design/KoreTokens.gen.swift
+-      - KoreNative/UI/Icons.swift
+-      # The folder pages, the same as New note's in the app, and their parts.
+-      - KoreNative/Design/KoreComponents.swift
+-      - KoreNative/Design/KoreMotion.swift
+-      - KoreNative/UI/Haptics.swift
+-      - KoreNative/UI/PressScaleStyle.swift
+-      - KoreNative/UI/SearchPill.swift
+-      - KoreNative/UI/WhereRow.swift
+-      - KoreNative/UI/FolderPages.swift
+-      - KoreNative/Resources/Fonts
+-      - KoreNative/Resources/Icons.xcassets
+     settings:
+       base:
+         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.share
+@@ -242,18 +237,8 @@ targets:
+           NSExtensionAttributes:
+             # Safari runs this script in the page: title, selection, description.
+             NSExtensionJavaScriptPreprocessingFile: ExtensionClass
+-            NSExtensionActivationRule:
+-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+-              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+-              NSExtensionActivationSupportsText: true
+-              NSExtensionActivationSupportsImageWithMaxCount: 10
+-              NSExtensionActivationSupportsFileWithMaxCount: 10
+-        UIAppFonts:
+-          - Inter-Regular.ttf
+-          - Inter-Medium.ttf
+-          - Inter-SemiBold.ttf
+-          - Inter-Bold.ttf
+-          - Inter-Italic.ttf
++            # Tauri's rule: web links, text, photos and PDFs.
++            NSExtensionActivationRule: 'SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")) OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" ).@count >= 1).@count >= 1'
+   # Drives the app through every screen for the overview video
+   # (bench/video/kore-native-overview.mp4). Run with xcodebuild test; see
+   # KoreNativeUITests/TourTests.swift.
+-- 
+2.54.0 (Apple Git-157)
+
+
+From ecaffed2fbb29eb89a1276d22bc8e82df357e011 Mon Sep 17 00:00:00 2001
+From: mariomiletta <mariomiletta1996@gmail.com>
+Date: Fri, 18 Dec 2026 16:50:25 +0100
+Subject: [PATCH 2/2] native ios: the share sheet gets its notes from the app
+ and reads text as the words shared
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../KoreNative/App/KoreNativeApp.swift        |  7 +++
+ .../KoreNative/Vault/ShareTargetList.swift    | 39 ++++++++++++++++
+ .../KoreNative/Vault/SharedItems.swift        | 29 +++++++-----
+ .../KoreNativeTests/ShareInboxTests.swift     | 11 +++++
+ .../KoreNativeTests/SharedItemsTests.swift    |  6 +++
+ .../KoreShare/ShareViewController.swift       | 45 +++----------------
+ apps/ios-native/project.yml                   |  2 +
+ 7 files changed, 90 insertions(+), 49 deletions(-)
+ create mode 100644 apps/ios-native/KoreNative/Vault/ShareTargetList.swift
+
+diff --git a/apps/ios-native/KoreNative/App/KoreNativeApp.swift b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+index 77e035362..ea9807f44 100644
+--- a/apps/ios-native/KoreNative/App/KoreNativeApp.swift
++++ b/apps/ios-native/KoreNative/App/KoreNativeApp.swift
+@@ -386,6 +386,7 @@ struct KoreNativeApp: App {
+                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
+                     fillSourceNotes()
+                 } else if phase == .background {
++                    publishShareTargets()
+                     cloud.suspend()
+                     github.suspend()
+                     session.sceneBackground()
+@@ -407,6 +408,7 @@ struct KoreNativeApp: App {
+             .onChange(of: store.loaded) { _, loaded in
+                 guard loaded else { return }
+                 fillSourceNotes()
++                publishShareTargets()
+                 if inbox.newNote { openNewNote() }
+                 if inbox.captureTask || inbox.record { showCapture = true }
+                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
+@@ -486,6 +488,11 @@ struct KoreNativeApp: App {
+         }
+     }
+ 
++    private func publishShareTargets() {
++        let vault = store.vault
++        Task.detached(priority: .utility) { ShareTargetList.publish(from: vault) }
++    }
++
+     /// The Chat button's long-press menu: the six latest chats.
+     private func loadRecentChats() {
+         let history = ChatHistory()
+diff --git a/apps/ios-native/KoreNative/Vault/ShareTargetList.swift b/apps/ios-native/KoreNative/Vault/ShareTargetList.swift
+new file mode 100644
+index 000000000..77e1e1343
+--- /dev/null
++++ b/apps/ios-native/KoreNative/Vault/ShareTargetList.swift
+@@ -0,0 +1,39 @@
++import Foundation
++
++/// The notes and folders the share sheet offers (core's share-targets.ts):
++/// the extension cannot open the app's index, so the app leaves them in the
++/// App Group, as Tauri's does, once the vault is read and as it goes to the
++/// background.
++struct ShareTargetList: Codable, Equatable {
++    struct Note: Codable, Equatable { let path, title: String, mtime: Double }
++    struct Folder: Codable, Equatable { let path: String, count: Int }
++
++    private static let mostNotes = 8_000
++
++    var version = 1
++    let notes: [Note]
++    let folders: [Folder]
++    let newNoteFolder: String
++
++    /// `notes` newest first. A folder counts the notes of those inside it.
++    init(notes: [NoteSummary], newNoteFolder: String) {
++        var counts: [String: Int] = [:]
++        for note in notes {
++            var folder = (note.path as NSString).deletingLastPathComponent
++            while !folder.isEmpty {
++                counts[folder, default: 0] += 1
++                folder = (folder as NSString).deletingLastPathComponent
++            }
++        }
++        self.notes = notes.prefix(Self.mostNotes).map { Note(path: $0.path, title: $0.displayTitle, mtime: $0.modified.timeIntervalSince1970 * 1000) }
++        folders = counts.map { Folder(path: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.path < $1.path }
++        self.newNoteFolder = newNoteFolder
++    }
++
++    static func publish(from vault: Vault) {
++        guard let notes = vault.storedNotes(),
++              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Vault.appGroup) else { return }
++        let list = ShareTargetList(notes: notes, newNoteFolder: vault.newNoteFolder)
++        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent("share-targets.json"), options: .atomic)
++    }
++}
+diff --git a/apps/ios-native/KoreNative/Vault/SharedItems.swift b/apps/ios-native/KoreNative/Vault/SharedItems.swift
+index 383dedbee..3c2a50065 100644
+--- a/apps/ios-native/KoreNative/Vault/SharedItems.swift
++++ b/apps/ios-native/KoreNative/Vault/SharedItems.swift
+@@ -27,7 +27,7 @@ enum SharedItems {
+ 
+     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
+         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
+-            var text = await object(String.self, from: provider)
++            var text = await plainText(provider)
+             if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
+                 text = await withCheckedContinuation { done in
+                     _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
+@@ -35,24 +35,33 @@ enum SharedItems {
+                     }
+                 }
+             }
+-            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
+-                text = String(data: data, encoding: .utf8)
+-            }
+             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
+         }
+         return nil
+     }
+ 
+-    private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
+-    where T._ObjectiveCType: NSItemProviderReading {
+-        await withCheckedContinuation { done in
+-            _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
++    /// Read as an item, not as a string object: the text an app hands to the
++    /// system sheet travels archived, and an object takes the archive's bytes
++    /// for the words.
++    private static func plainText(_ provider: NSItemProvider) async -> String? {
++        guard provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else { return nil }
++        return await withCheckedContinuation { done in
++            provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) { item, _ in
++                let words: String? = switch item {
++                case let text as String: text
++                case let styled as NSAttributedString: styled.string
++                case let bytes as Data: String(data: bytes, encoding: .utf8)
++                default: nil
++                }
++                done.resume(returning: words)
++            }
+         }
+     }
+ 
+-    private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
++    private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
++    where T._ObjectiveCType: NSItemProviderReading {
+         await withCheckedContinuation { done in
+-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
++            _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
+         }
+     }
+ }
+diff --git a/apps/ios-native/KoreNativeTests/ShareInboxTests.swift b/apps/ios-native/KoreNativeTests/ShareInboxTests.swift
+index 6f269745d..ee7a00f51 100644
+--- a/apps/ios-native/KoreNativeTests/ShareInboxTests.swift
++++ b/apps/ios-native/KoreNativeTests/ShareInboxTests.swift
+@@ -109,6 +109,17 @@ final class ShareInboxTests: XCTestCase {
+         XCTAssertEqual(try vault.read(today), "[[shared-files|Shared files]]\n")
+     }
+ 
++    func testTheListTheSheetOffers() {
++        func note(_ path: String, _ title: String) -> NoteSummary {
++            NoteSummary(path: path, title: title, preview: "", modified: Date(timeIntervalSince1970: 2), folder: "")
++        }
++        let list = ShareTargetList(notes: [note("A/B/one.md", "One"), note("A/two.md", "Two"), note("three.md", "Three")], newNoteFolder: "notes")
++        XCTAssertEqual(list.notes.map(\.path), ["A/B/one.md", "A/two.md", "three.md"])
++        XCTAssertEqual(list.notes.first, .init(path: "A/B/one.md", title: "One", mtime: 2000))
++        XCTAssertEqual(list.folders, [.init(path: "A", count: 2), .init(path: "A/B", count: 1)])
++        XCTAssertEqual(list.newNoteFolder, "notes")
++    }
++
+     func testTextJoinsTheListTheDayEndsWith() throws {
+         try share(.text("First\n\nsecond line"))
+         XCTAssertEqual(try vault.read(today), "- First second line\n")
+diff --git a/apps/ios-native/KoreNativeTests/SharedItemsTests.swift b/apps/ios-native/KoreNativeTests/SharedItemsTests.swift
+index 30cc2811a..adac496ab 100644
+--- a/apps/ios-native/KoreNativeTests/SharedItemsTests.swift
++++ b/apps/ios-native/KoreNativeTests/SharedItemsTests.swift
+@@ -33,6 +33,12 @@ final class SharedItemsTests: XCTestCase {
+         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: address))))
+     }
+ 
++    /// The text of an app that shares a string through the system sheet.
++    func testWordsHandedOverAsAnItem() async {
++        let shared = await SharedItems.read([NSItemProvider(item: "Remember the milk" as NSString, typeIdentifier: UTType.plainText.identifier)])
++        XCTAssertEqual(shared, .text("Remember the milk"))
++    }
++
+     func testAURLAndTextTogetherKeepTheURL() async throws {
+         let shared = await SharedItems.read([NSItemProvider(object: "Look at this" as NSString), NSItemProvider(object: try XCTUnwrap(URL(string: post)) as NSURL)])
+         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: post))))
+diff --git a/apps/ios-native/KoreShare/ShareViewController.swift b/apps/ios-native/KoreShare/ShareViewController.swift
+index 5710e15d3..54c4f7191 100644
+--- a/apps/ios-native/KoreShare/ShareViewController.swift
++++ b/apps/ios-native/KoreShare/ShareViewController.swift
+@@ -3,7 +3,7 @@ import UIKit
+ import UniformTypeIdentifiers
+ 
+ /// Opens the share sheet Kore's iPhone app has (`ShareView`, compiled from
+-/// the Tauri app's own sources) once its note list is on disk.
++/// the Tauri app's own sources).
+ @objc(ShareViewController)
+ final class ShareViewController: UIViewController {
+     private let state = ShareState()
+@@ -12,9 +12,7 @@ final class ShareViewController: UIViewController {
+         super.viewDidLoad()
+         view.backgroundColor = .systemBackground
+         Task {
+-            async let listed: Void = Task.detached(priority: .userInitiated) { ShareTargetList.publish(from: .resolve()) }.value
+             state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
+-            await listed
+             show()
+         }
+     }
+@@ -58,43 +56,12 @@ private final class SharedContext: NSExtensionContext {
+         guard !plain,
+               let shared = await SharedItems.read(providers) else { return context }
+         let item = NSExtensionItem()
+-        item.attachments = switch shared {
+-        case .link(let url): [NSItemProvider(object: url as NSURL)]
+-        case .text(let words): [NSItemProvider(object: words as NSString)]
++        // The sheet reads a text that is one address as that link.
++        let words = switch shared {
++        case .link(let url): url.absoluteString
++        case .text(let words): words
+         }
++        item.attachments = [NSItemProvider(item: words as NSString, typeIdentifier: UTType.plainText.identifier)]
+         return SharedContext(host: context, items: [item])
+     }
+ }
+-
+-/// The note list the sheet offers (`ShareTargets`, core's share-targets.ts),
+-/// from the vault's index as it stands: nothing walks the vault.
+-private struct ShareTargetList: Encodable {
+-    struct Note: Encodable { let path, title: String, mtime: Double }
+-    struct Folder: Encodable { let path: String, count: Int }
+-
+-    private static let mostNotes = 8_000
+-
+-    var version = 1
+-    let notes: [Note]
+-    let folders: [Folder]
+-    let newNoteFolder: String
+-
+-    static func publish(from vault: Vault) {
+-        guard let notes = vault.storedNotes(),
+-              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CaptureInbox.groupId) else { return }
+-        var counts: [String: Int] = [:]
+-        for note in notes {
+-            var folder = (note.path as NSString).deletingLastPathComponent
+-            while !folder.isEmpty {
+-                counts[folder, default: 0] += 1
+-                folder = (folder as NSString).deletingLastPathComponent
+-            }
+-        }
+-        let list = ShareTargetList(
+-            notes: notes.prefix(mostNotes).map { Note(path: $0.path, title: $0.displayTitle, mtime: $0.modified.timeIntervalSince1970 * 1000) },
+-            folders: counts.map { Folder(path: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.path < $1.path },
+-            newNoteFolder: vault.newNoteFolder
+-        )
+-        try? JSONEncoder().encode(list).write(to: group.appendingPathComponent(ShareTargets.fileName), options: .atomic)
+-    }
+-}
+diff --git a/apps/ios-native/project.yml b/apps/ios-native/project.yml
+index c1618347a..3b970ce88 100644
+--- a/apps/ios-native/project.yml
++++ b/apps/ios-native/project.yml
+@@ -130,6 +130,7 @@ targets:
+             SourceNote.swift,
+             SharedItems.swift,
+             ShareInbox.swift,
++            ShareTargetList.swift,
+             PostSnapshot.swift,
+             ShareLook.swift,
+             FolderTree.swift,
+@@ -217,6 +218,7 @@ targets:
+             BaseFileEdit.swift,
+             # The sheet's own ShareLook, in ShareChoices.swift.
+             ShareLook.swift,
++            ShareTargetList.swift,
+             FolderTree.swift,
+           ]
+     settings:
+-- 
+2.54.0 (Apple Git-157)
+

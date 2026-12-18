@@ -75,7 +75,7 @@ struct KorePressStyle: ButtonStyle {
         configuration.label
             .background(shape.fill(Color(token: configuration.isPressed ? Tokens.surfaceActive : .clear)))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.3, bounce: 0.1), value: configuration.isPressed)
+            .animation(.koreSnappy, value: configuration.isPressed)
     }
 }
 
@@ -224,7 +224,7 @@ struct KoreSegmented<Value: Hashable>: View {
         HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
                 Button {
-                    withAnimation(.spring(duration: 0.3, bounce: 0.1)) { selection = option.value }
+                    withAnimation(.koreSnappy) { selection = option.value }
                 } label: {
                     HStack(spacing: Tokens.space1 + 2) {
                         if let icon = option.icon { KoreIcon(name: icon, size: 18) }

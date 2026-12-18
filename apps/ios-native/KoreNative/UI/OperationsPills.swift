@@ -33,13 +33,13 @@ final class Operations {
     func warn(_ label: String, _ message: String? = nil) { add(label, message, failed: false) }
 
     func dismiss(_ id: Int) {
-        withAnimation(.snappy) { items.removeAll { $0.id == id } }
+        withAnimation(.koreSnappy) { items.removeAll { $0.id == id } }
     }
 
     private func add(_ label: String, _ message: String?, failed: Bool) {
         let id = nextID
         nextID += 1
-        withAnimation(.snappy) { items.append(Item(id: id, label: label, message: message, failed: failed)) }
+        withAnimation(.koreSnappy) { items.append(Item(id: id, label: label, message: message, failed: failed)) }
         Task { [weak self] in
             try? await Task.sleep(for: Self.linger)
             self?.dismiss(id)

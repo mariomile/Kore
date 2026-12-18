@@ -406,7 +406,7 @@ struct TypeEditorSheet: View {
         if !draft.parents.isEmpty || !addable.isEmpty {
             let expanded = advanced ?? !draft.parents.isEmpty
             Section {
-                Button { withAnimation(.snappy) { advanced = !expanded } } label: {
+                Button { withAnimation(.koreSnappy) { advanced = !expanded } } label: {
                     Text(expanded ? "Hide advanced" : "Advanced")
                         .font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.textMuted))
                         .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
@@ -630,7 +630,7 @@ struct TypeFieldPage: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 if !moreKinds, !TypeKinds.more.contains(property.type) {
-                    Button { withAnimation(.snappy) { moreKinds = true } } label: {
+                    Button { withAnimation(.koreSnappy) { moreKinds = true } } label: {
                         Text("More types").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.accent))
                             .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading).contentShape(Rectangle())
                     }

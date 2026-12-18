@@ -44,6 +44,8 @@ struct KoreNativeApp: App {
     /// The tabs not on screen are built once the notes are loaded, so the
     /// first frame draws only the one you see.
     @State private var otherTabsBuilt = false
+    /// The vault whose launch passes ran: the foreground runs them again only after that.
+    @State private var launchedGeneration: Int?
     /// Bumped by New, Daily: brings the Daily tab back to today.
     @State private var toToday = 0
     /// The calendar day the app was last in front on (wake to today).
@@ -150,7 +152,7 @@ struct KoreNativeApp: App {
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)
-                .animation(.snappy, value: keyboard.visible)
+                .animation(.koreSnappy, value: keyboard.visible)
                 .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
                 // Under the keyboard too: while it slides away nothing behind
                 // the pages may show through.
@@ -196,17 +198,17 @@ struct KoreNativeApp: App {
                 .overlay(alignment: .bottom) {
                     if let announcement, session.phase == .ready {
                         UpdateToast(announcement: announcement) {
-                            withAnimation(.snappy) { self.announcement = nil }
+                            withAnimation(.koreSnappy) { self.announcement = nil }
                             whatsNewSince = WhatsNew.Since(version: announcement.since)
                         }
                         .environment(\.tabBarClearance, KoreTabBar.clearance)
                         .task {
                             try? await Task.sleep(for: .seconds(12))
-                            withAnimation(.snappy) { self.announcement = nil }
+                            withAnimation(.koreSnappy) { self.announcement = nil }
                         }
                     }
                 }
-                .animation(.snappy, value: announcement)
+                .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
                     if let notice = inbox.notice {
@@ -215,11 +217,11 @@ struct KoreNativeApp: App {
                             .id(notice)
                             .task(id: notice) {
                                 try? await Task.sleep(for: .seconds(4))
-                                if inbox.notice == notice { withAnimation(.snappy) { inbox.notice = nil } }
+                                if inbox.notice == notice { withAnimation(.koreSnappy) { inbox.notice = nil } }
                             }
                     }
                 }
-                .animation(.snappy, value: inbox.notice)
+                .animation(.koreSnappy, value: inbox.notice)
                 .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
                 .fullScreenCover(isPresented: $showSearch) {
                     GlobalSearchSheet(seed: $searchSeed) { note in
@@ -240,15 +242,18 @@ struct KoreNativeApp: App {
                 .overlay {
                     if session.phase != .ready { VaultGate().environment(session) }
                 }
-                .animation(.smooth, value: session.phase)
+                .animation(.koreSmooth, value: session.phase)
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
                     // Sync starts on the list the vault closed with: a pull
                     // never waits for the check of every file behind it.
+                    let store = store
                     await store.showStored()
                     async let checked: Void = store.load()
                     if !store.loaded { await checked }
+                    guard !Task.isCancelled else { return }
                     otherTabsBuilt = true
+                    launchedGeneration = session.generation
                     store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
@@ -259,7 +264,7 @@ struct KoreNativeApp: App {
                     indexMeanings()
                     if announcement == nil, let found = WhatsNew.announce() {
                         try? await Task.sleep(for: .seconds(1))
-                        withAnimation(.snappy) { announcement = found }
+                        withAnimation(.koreSnappy) { announcement = found }
                     }
                     guard !reportedLaunch else { return }
                     reportedLaunch = true
@@ -369,7 +374,7 @@ struct KoreNativeApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
                 if phase == .background { lastSeenDay = Calendar.current.startOfDay(for: .now) }
-                guard store.loaded else { return }
+                guard launchedGeneration == session.generation else { return }
                 if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }
                 if phase == .active {
                     cloud.resume()
@@ -459,7 +464,8 @@ struct KoreNativeApp: App {
     /// Search by meaning: embeds new and changed notes in the background.
     private func indexMeanings() {
         let notes = store.notes, root = store.vault.root
-        Task.detached(priority: .utility) { await SemanticIndex.shared.update(notes, root: root) }
+        // Tauri's semantic.excludeFolders stays out, as on the Mac.
+        Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
     /// What was shared into a folder gets its whole content, read here: the

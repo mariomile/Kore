@@ -45,7 +45,7 @@ struct ShareWhere: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             Text("Where")
-                .font(.inter(13, .medium))
+                .font(.kore(.secondary, .medium))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .padding(.horizontal, Tokens.space2)
             VStack(spacing: Tokens.space1) {
@@ -73,7 +73,7 @@ struct ShareWhere: View {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Search", size: 20).foregroundStyle(Color(token: Tokens.textMuted))
                 TextField("Search notes", text: Binding(get: { model.query }, set: { model.query = $0 }))
-                    .font(.inter(16))
+                    .font(.kore(.row))
                     .focused($searching)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
@@ -85,7 +85,7 @@ struct ShareWhere: View {
             let found = model.matches
             if found.isEmpty {
                 Text(model.notes.isEmpty ? "Open Kore once and your notes appear here." : "No note matches “\(model.query)”.")
-                    .font(.inter(14))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Tokens.space4)

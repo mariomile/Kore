@@ -182,7 +182,7 @@ struct KoreTabBar: View {
         }
         lastTap = (item, now)
         if tab == item { reselect(item) }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
+        withAnimation(.koreSnappy.reduced(reduceMotion)) { tab = item }
     }
 
     private func tabLabel(_ item: AppTab) -> some View {
@@ -269,7 +269,7 @@ struct CaptureSheet: View {
                     chip("Task", icon: "CheckCircle", .task)
                     chip("Note", icon: "NotePlus", .note)
                     Spacer(minLength: 0)
-                    Button { withAnimation(.snappy) { recording = true } } label: {
+                    Button { withAnimation(.koreSnappy) { recording = true } } label: {
                         KoreIcon(name: "Microphone", size: 20)
                             .foregroundStyle(Color(token: Tokens.text))
                             .frame(width: 40, height: 40)
@@ -331,7 +331,7 @@ struct CaptureSheet: View {
     private func startRecordingIfAsked() {
         guard IntentInbox.shared.record else { return }
         IntentInbox.shared.record = false
-        withAnimation(.snappy) { recording = true }
+        withAnimation(.koreSnappy) { recording = true }
     }
 
     private func chip(_ title: String, icon: String, _ target: Destination) -> some View {

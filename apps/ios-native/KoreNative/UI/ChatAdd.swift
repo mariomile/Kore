@@ -234,7 +234,7 @@ private struct RecentPhotoTile: View {
             .clipShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
-        .animation(.snappy, value: added)
+        .animation(.koreSnappy, value: added)
         .accessibilityLabel(added ? "Photo added" : "Add photo")
         .task { image = await library.thumbnail(asset, side: 88 * scale) }
     }

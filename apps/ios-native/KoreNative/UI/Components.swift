@@ -212,7 +212,13 @@ struct NoteRowButton<Content: View>: View {
             Button("Delete", role: .destructive) {
                 NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
                 Task {
-                    do { _ = try await store.trash(note) } catch { Operations.shared.fail("Trashing note", error.localizedDescription) }
+                    do {
+                        _ = try await store.trash(note)
+                    } catch {
+                        // The note stays: an editor open on it goes back to saving it.
+                        NotificationCenter.default.post(name: .koreRetireEditor, object: note.path, userInfo: ["revive": true])
+                        Operations.shared.fail("Trashing note", error.localizedDescription)
+                    }
                 }
             }
         } message: {

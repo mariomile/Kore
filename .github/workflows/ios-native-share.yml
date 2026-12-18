@@ -41,7 +41,8 @@ jobs:
           brew install xcodegen
           rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
           cp ci/IOS26Stubs.swift KoreNative/Intents/
-          sed -i '' 's/iOS: "27.0"/iOS: "26.0"/' project.yml
+          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
+          grep -n "iOS:" project.yml
           python3 - <<'PY'
           p = 'project.yml'
           s = open(p).read()
@@ -58,7 +59,8 @@ jobs:
           done
           xcodegen
           cd bench/patches/share-compare
-          sed -i '' "s/iOS: '27.0'/iOS: '26.0'/" project.yml
+          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
+          grep -n "iOS:" project.yml
           xcodegen
       - name: Pick and boot one simulator
         run: |

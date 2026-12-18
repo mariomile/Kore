@@ -99,21 +99,18 @@ final class PostSnapshot {
         return format.string(from: date)
     }
 
-    private static let parsed = NSCache<NSString, PostSnapshot>()
-    private static let labels = NSCache<NSString, DateFormatter>()
-    private static let fractional: ISO8601DateFormatter = {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return iso
-    }()
-    private static let whole: ISO8601DateFormatter = {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        return iso
+    nonisolated(unsafe) private static let parsed = NSCache<NSString, PostSnapshot>()
+    nonisolated(unsafe) private static let labels = NSCache<NSString, DateFormatter>()
+    nonisolated(unsafe) private static let iso: (fractions: ISO8601DateFormatter, whole: ISO8601DateFormatter) = {
+        let fractions = ISO8601DateFormatter()
+        fractions.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let whole = ISO8601DateFormatter()
+        whole.formatOptions = [.withInternetDateTime]
+        return (fractions, whole)
     }()
 
     private static func date(_ text: String) -> Date? {
-        fractional.date(from: text) ?? whole.date(from: text)
+        iso.fractions.date(from: text) ?? iso.whole.date(from: text)
     }
 
     private static func number(_ value: Any?) -> Double? {

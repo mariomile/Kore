@@ -243,6 +243,10 @@ The native iPhone and Mac apps use three springs and a fade instead
 `koreSmooth`, `koreBouncy`, `koreFade` in Swift). Bouncy is only for a small
 reward such as a check. Transform and opacity only, always interruptible, the
 new content on screen at the tap. Reduce Motion turns every spring into the fade.
+A side column (the Mac's sidebar and context rail) opens and closes on
+`--spring-glide-*` (`koreGlide`): the column and the page beside it move as
+one piece, its whole width out of the window's edge, with no fade, scale,
+stagger or overshoot, and no control changes size or place on the way.
 
 `prefers-reduced-motion` collapses every transition and animation app-wide
 (`index.css`); do not gate individual animations by hand, and do not use

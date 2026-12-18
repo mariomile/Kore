@@ -93,6 +93,10 @@
   --spring-arrive-damping: 0.86; /* @kind other */
   --spring-leave-duration: 320ms; /* @kind other */
   --spring-leave-damping: 1; /* @kind other */
+  /* A side column opening or closing: the column and the page beside it move
+     as one piece, quick and with no overshoot, the same both ways. */
+  --spring-glide-duration: 250ms; /* @kind other */
+  --spring-glide-damping: 1; /* @kind other */
   --fade-duration: 150ms; /* @kind other */
 }
 

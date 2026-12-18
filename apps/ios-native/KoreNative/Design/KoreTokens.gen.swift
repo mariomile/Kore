@@ -4866,6 +4866,7 @@ enum KoreTokensGen {
         static let bouncy = Spring(duration: 0.35, damping: 0.7)
         static let arrive = Spring(duration: 0.42, damping: 0.86)
         static let leave = Spring(duration: 0.32, damping: 1)
+        static let glide = Spring(duration: 0.25, damping: 1)
         static let fade: Double = 0.15
     }
 

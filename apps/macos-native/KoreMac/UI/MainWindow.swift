@@ -32,17 +32,15 @@ private struct Columns: View {
     private var sideWidth: CGFloat { session.sideColumn }
     private var railRoom: CGFloat { session.railRoom }
     private var fullRailRoom: CGFloat { session.railWidth + MacTokens.space2 }
-    /// How far the tab strip starts into the page column: past the traffic
-    /// lights while the sidebar is closed (Tauri's pl-10).
-    private static func stripInset(open: Bool) -> CGFloat {
-        open || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width
-    }
-    /// The tab strip rides the card's leading edge, its inset easing between the two.
-    private var stripShift: (CGFloat) -> CGFloat {
-        let closed = CollapsedRail.width + Self.stripInset(open: false)
-        let open = session.sidebarWidth + Self.stripInset(open: true)
-        let layout = sideWidth + Self.stripInset(open: session.showsSidebar)
-        return { closed + (open - closed) * $0 - layout }
+    /// The tab strip rides the card's leading edge, its inset easing between
+    /// the two. With the tabs in the sidebar it is there only while the
+    /// sidebar is closed: it keeps its place and shows as the column leaves.
+    private var stripGlide: GlideShift {
+        if session.sidebarTabs { return GlideShift(progress: sideOpen, offset: { _ in 0 }, opacity: { 1 - $0 }) }
+        let closed = ColumnEdges.closedStrip
+        let open = session.sidebarWidth + ColumnEdges.stripInset(sidebarOpen: true)
+        let layout = sideWidth + ColumnEdges.stripInset(sidebarOpen: session.showsSidebar)
+        return GlideShift(progress: sideOpen, offset: { closed + (open - closed) * $0 - layout })
     }
 
     var body: some View {
@@ -55,7 +53,7 @@ private struct Columns: View {
                 } else {
                     TabStrip()
                         .frame(height: MacTokens.titleBar)
-                        .modifier(GlideShift(progress: sideOpen, offset: stripShift))
+                        .modifier(stripGlide)
                 }
                 // No tab strip: the closed rail's opener sits in the corner row of
                 // the top-right pane (PaneCorner), with that pane's own buttons.
@@ -73,8 +71,9 @@ private struct Columns: View {
         .overlay(alignment: .leading) {
             ZStack(alignment: .leading) {
                 CollapsedRail()
-                    // Gone by a third of the way, before the sidebar shows over it.
-                    .modifier(GlideShift(progress: sideOpen, offset: { MacTokens.space2 * min(1, max(0, $0)) }, opacity: { 1 - $0 / 0.3 }))
+                    // In its place, never moving: it shows in the room the
+                    // sidebar's edge has left, the last quarter of the way.
+                    .modifier(GlideShift(progress: sideOpen, offset: { _ in 0 }, opacity: { 1 - $0 / 0.25 }))
                     .allowsHitTesting(!session.showsSidebar)
                     .accessibilityHidden(session.showsSidebar)
                 Sidebar()
@@ -85,8 +84,9 @@ private struct Columns: View {
                                      grows: 1, other: session.railShown ? session.railWidth : 0)
                             .offset(x: MacTokens.space1)
                     }
-                    // Out of the window's edge, showing once the strip has gone.
-                    .modifier(GlideShift(progress: sideOpen, offset: { ($0 - 1) * MacTokens.space10 }, opacity: { ($0 - 0.3) / 0.5 }))
+                    // One piece, its whole width out of the window's edge.
+                    .modifier(GlideShift(progress: sideOpen, offset: { [width = session.sidebarWidth] in ($0 - 1) * width },
+                                         opacity: { [shown = session.showsSidebar] in shown || $0 > 0 ? 1 : 0 }))
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
             }
@@ -95,16 +95,16 @@ private struct Columns: View {
         .overlay(alignment: .trailing) {
             if railBuilt {
                 railCard
-                    .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in (1 - $0) * (fullRailRoom + MacTokens.space2) }, opacity: { $0 * 3 }))
+                    .modifier(GlideShift(progress: railOpen, offset: { [fullRailRoom] in (1 - $0) * (fullRailRoom + MacTokens.space2) }))
             }
         }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
-            withAnimation(shown ? MacTokens.arrive : MacTokens.leave) { sideOpen = shown ? 1 : 0 }
+            withAnimation(MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
         .onChange(of: session.railShown) { _, shown in
             if shown { railBuilt = true }
-            withAnimation(shown ? MacTokens.arrive : MacTokens.leave) { railOpen = shown ? 1 : 0 } completion: {
+            withAnimation(MacTokens.glide) { railOpen = shown ? 1 : 0 } completion: {
                 // Off the edge: the rail stops being built until it is asked for again.
                 if !session.railShown { railBuilt = false }
             }

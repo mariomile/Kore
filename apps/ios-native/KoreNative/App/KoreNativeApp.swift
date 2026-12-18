@@ -211,7 +211,8 @@ struct KoreNativeApp: App {
                 .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
-                    if let notice = inbox.notice {
+                    // After the update toast, which has the same place.
+                    if let notice = inbox.notice, announcement == nil {
                         GlassToast(text: notice, icon: "Info")
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .id(notice)
@@ -293,13 +294,14 @@ struct KoreNativeApp: App {
                     openNote(at: target)
                 }
                 // The Add to Today control, or the widget's +: the sheet reads
-                // and clears the flag when it opens.
+                // and clears the flag when it opens. With no vault open yet it
+                // waits for the list to load (below): a memo needs a vault.
                 .onChange(of: inbox.captureTask) { _, pending in
-                    if pending { showCapture = true }
+                    if pending, session.phase == .ready { showCapture = true }
                 }
                 // Record: Siri, the widget, the quick action or `korenative://record`.
                 .onChange(of: inbox.record) { _, pending in
-                    if pending { showCapture = true }
+                    if pending, session.phase == .ready { showCapture = true }
                 }
                 .onChange(of: inbox.search) { _, words in
                     guard words != nil else { return }
@@ -604,15 +606,17 @@ struct KoreNativeApp: App {
                 inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
             }
         case .capture(let line):
-            let path = store.daily.path(for: .now)
-            do {
-                try store.vault.append(line, to: path)
-                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-                noteChanged(path)
-                Haptics.notify(.success)
-                inbox.notice = "Added to today\u{2019}s daily"
-            } catch {
-                inbox.notice = error.localizedDescription
+            Task {
+                do {
+                    let vault = try await Vault.resolveToWrite(), path = vault.todayPath()
+                    try vault.append(line, to: path)
+                    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+                    noteChanged(path)
+                    Haptics.notify(.success)
+                    inbox.notice = "Added to today\u{2019}s daily"
+                } catch {
+                    inbox.notice = error.localizedDescription
+                }
             }
         case nil:
             break

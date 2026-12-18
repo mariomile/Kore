@@ -80,7 +80,7 @@ struct ChatContextSources: View {
                     ForEach(paths, id: \.self) { path in
                         let title = store.vault.summary(of: path)?.displayTitle
                             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-                        let crumb = NotePickerRows.crumbs(path).joined(separator: " › ")
+                        let crumb = NotePlace.crumbs(path).joined(separator: " › ")
                         Button { openNote(path) } label: {
                             HStack(spacing: Tokens.space3) {
                                 KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))

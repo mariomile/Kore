@@ -48,6 +48,22 @@ final class SavedPostTests: XCTestCase {
         }
     }
 
+    /// Sync writes a note before its photos: the open page draws them as they land.
+    func testPhotosThatLandAfterTheirNoteDraw() throws {
+        let photos = (1...8).map { "x-2133555315786576171-\($0).png" }
+        let h = try editor(byline + "  > Words.\n  >\n" + photos.map { "  > ![](assets/\($0))" }.joined(separator: "\n  >\n") + "\n")
+        defer { h.tearDown() }
+        XCTAssertEqual(fragments(h).filter { $0.card != nil }.flatMap(\.imageFrames).count, 0, "none is here yet")
+        let assets = h.root.appendingPathComponent("assets")
+        for photo in photos { try FileManager.default.copyItem(at: assets.appendingPathComponent("page.png"), to: assets.appendingPathComponent(photo)) }
+        Vault.filesChanged(photos.map { "assets/" + $0 })
+        EditorHarness.spin(0.2)
+        h.view.fill?.styleAll()
+        h.view.textLayoutManager!.ensureLayout(for: h.view.textLayoutManager!.documentRange)
+        XCTAssertEqual(fragments(h).filter { $0.card != nil }.flatMap(\.imageFrames).count, 8)
+        XCTAssertTrue(h.view.isHidden((h.text as NSString).range(of: "![](assets/x-2133555315786576171-8.png)")), "and no Markdown shows")
+    }
+
     func testHeadingsInALongPost() throws {
         let part = ["  > Words right above.", "  > ### Phase (Grounded Audit)", "  > More words.", "  > #### Shape the Codebase", "  > - one", "  >"]
         let text = byline + Array(repeating: part, count: 150).joined().joined(separator: "\n") + "\n"

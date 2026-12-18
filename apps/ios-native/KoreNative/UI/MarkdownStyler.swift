@@ -513,6 +513,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         blocks.widgets.first { NSLocationInRange(offset, $0.range) }?.range
     }
 
+    /// The several lines around `line` that are one block: a code fence, a table.
+    func wholeBlock(at line: NSRange, in text: NSString) -> NSRange? {
+        blocks.fences.first { NSLocationInRange(line.location, $0) } ?? EditorSyntax.table(text, line)?.block
+    }
+
     // MARK: Paragraphs
 
     /// Keywords, strings, comments and numbers in a fenced code line, by the

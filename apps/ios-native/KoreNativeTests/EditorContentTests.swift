@@ -1347,4 +1347,35 @@ final class EditorUndoRegressionTests: XCTestCase {
         h.command(.toggleDone)
         XCTAssertEqual(h.text, ticked.replacingOccurrences(of: "[x]", with: "[ ]"), "clearing the box adds nothing")
     }
+
+    /// An empty page's length and its footer's room each counted the other:
+    /// the two flipped between two values and the app never stopped laying
+    /// out (a day with "Start with a bullet" off).
+    func testAnEmptyDaySettles() throws {
+        let key = "editor.defaultBullet"
+        UserDefaults.standard.set(false, forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-day-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // As the daily pager hosts a day nobody wrote in.
+        let editor = NoteEditor(path: "daily/2026-12-17.md", vault: Vault(root: root), backlinks: [], withBacklinks: true,
+                                pageHeader: AnyView(Text("Thursday").frame(height: 61)), onSaved: { _, _ in })
+        let host = UIHostingController(rootView: editor)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let view = try XCTUnwrap(EditorHarness.find(in: host.view))
+        EditorHarness.spin(0.5)
+        XCTAssertNotNil(view.footer, "setup: the day has its footer")
+        XCTAssertEqual(view.textStorage.length, 0, "setup: nothing written")
+        let heights = (0..<6).map { _ -> CGFloat in
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            return view.contentSize.height
+        }
+        XCTAssertEqual(Set(heights).count, 1, "the page keeps one length, got \(heights)")
+    }
 }

@@ -1073,7 +1073,7 @@ final class EditorUIRowsBTests: XCTestCase {
         h.diskChange(agent)
         XCTAssertEqual(h.text, "intro\nagent line\nmineX", "CON-15: both land, got \(h.text.debugDescription)")
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let write = AgentWrite(path: h.path, agent: "TestAgentCON15", why: nil, atMs: nowMs, seq: 8_000_000 + Int(nowMs % 1000), before: "intro\nmine", after: agent)
+        let write = AgentWrite(path: h.path, agent: "TestAgentCON15-\(nowMs)", why: nil, atMs: nowMs, seq: 8_000_000 + Int(nowMs % 1000), before: "intro\nmine", after: agent)
         AgentInk.shared.record([write])
         defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
         h.coordinator.inkMarks?.refresh()

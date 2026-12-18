@@ -54,7 +54,14 @@ struct Vault: Sendable {
         if let path = shared?.string(forKey: VaultLibrary.pathKey), !path.isEmpty {
             return Vault(root: URL(fileURLWithPath: path, isDirectory: true))
         }
-        return Vault(root: VaultLibrary.localBase.appendingPathComponent(VaultLibrary.firstDeviceFolder, isDirectory: true))
+        return Vault(root: VaultLibrary.deviceRoot(VaultLibrary.firstDeviceFolder))
+    }
+
+    /// The same vault, for an intent about to write: after a move in progress,
+    /// so nothing lands in the folder being left.
+    static func resolveToWrite() async throws -> Vault {
+        while await VaultLibrary.moving { try await Task.sleep(for: .milliseconds(100)) }
+        return resolve()
     }
 
     // MARK: List
@@ -304,29 +311,6 @@ struct Vault: Sendable {
             n += 1
         }
         return dir.appendingPathComponent(file)
-    }
-
-    /// Moves every item of `old` into this vault (keeping what is already
-    /// here), then removes `old`. False when something could not move.
-    func moveIn(from old: URL) -> Bool {
-        let fm = FileManager.default
-        do {
-            try fm.createDirectory(at: root, withIntermediateDirectories: true)
-            for item in try fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil) {
-                let target = root.appendingPathComponent(item.lastPathComponent)
-                if fm.fileExists(atPath: target.path) {
-                    // Both have it: keep the newer capture, the older note moves aside.
-                    try fm.moveItem(at: item, to: root.appendingPathComponent("Documents " + item.lastPathComponent))
-                } else {
-                    try fm.moveItem(at: item, to: target)
-                }
-            }
-            try fm.removeItem(at: old)
-            return true
-        } catch {
-            print("[kore-native] vault_move_error \(error.localizedDescription)")
-            return false
-        }
     }
 
     // MARK: First launch

@@ -11,7 +11,15 @@ struct VaultGate: View {
             case .ready:
                 EmptyView()
             case .resolving:
-                ProgressView().controlSize(.large)
+                VStack(spacing: Tokens.space4) {
+                    ProgressView().controlSize(.large)
+                    if session.movingVaults {
+                        Text("Making your notes available to the share sheet and widgets")
+                            .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                    .padding(.horizontal, Tokens.space6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
             case .onboarding:

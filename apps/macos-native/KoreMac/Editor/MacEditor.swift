@@ -55,6 +55,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             guard let session, let origin = PastedResources.origin(of: session.path, text: text?.string) else { return }
             PastedResources.collect(link: address, from: origin, in: vault)
         }
+        text.onPostCardHead = { [vault, weak text] url, head, near in
+            Task { @MainActor [weak text] in
+                guard let card = await XPostCard.read(url, keepingImagesIn: vault) else { return }
+                text?.placePostCard(card, for: head, near: near)
+            }
+        }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }

@@ -81,6 +81,9 @@ final class PrivateLinkTests: XCTestCase {
         XCTAssertNil(h.coordinator.chrome.linkBusy)
         h.save()
         XCTAssertEqual(NoteGist.record(in: h.file), kept, "saved as any edit")
+        let deadline = Date().addingTimeInterval(2)
+        while !h.coordinator.chrome.link.stale, Date() < deadline { EditorHarness.spin(0.01) }
+        XCTAssertEqual(h.coordinator.chrome.link, .init(gist: kept, isPrivate: false, stale: true), "the menu offers to update it")
         h.undo()
         XCTAssertEqual(NoteGist.record(in: h.text), kept, "the gist is live: Undo keeps its record")
         XCTAssertTrue(h.text.hasSuffix("# Case\n\nFirst more"), "and never undoes typing at places that moved, got \(h.text)")

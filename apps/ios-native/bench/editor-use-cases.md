@@ -1,6 +1,6 @@
 # Kore Native editor: use-case and edge-case matrix
 
-Rows: 481 · covered: 354 · fixed: 111 · manual: 12 · decision: 4 · untested: 0
+Rows: 484 · covered: 354 · fixed: 114 · manual: 12 · decision: 4 · untested: 0
 
 Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29, PST 29, UND 26, PCK 38, IME 20, KBD 27, BLK 21, CON 17, SHP 19, TXT 14, LIF 11, AGT 8
 
@@ -283,7 +283,7 @@ Cross-line behaviour of list markers. Tauri owns numbering as a node attribute (
 | LST-14 | Mixed markers in one list `- a\n* b\n+ c` + Return after c | `+ c\n+ \|`; round trip keeps the three markers (MD-xx) | unit | `EditorKeysTests.testLists` | covered |
 | LST-15 | Cmd-Shift-7 / 8 / 9 shortcut meanings | Tauri: 7 = Ordered list, 8 = Bullet list, 9 = Checkbox list (KB keymap.ts). Native now matches. | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST15_listShortcutsFollowTauri` | fixed |
 | LST-16 | Heading shortcuts | Tauri: Mod-1..6 toggle heading levels. Native: Cmd-Opt-1/2/3 and Cmd-Opt-0 for body; H4 to H6 have no shortcut (NoteChrome.swift:722) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST16_headingShortcutsFollowTauri` | fixed |
-| LST-17 | Fold a bullet with children (Tauri Mod-.) | Native has no fold for bullets; heading folds exist (HeadingFolds.swift, HF heading-fold-plugin.test.ts). Pin scope | ui | target not pinned yet: scope of bullet folds | decision |
+| LST-17 | Fold a bullet with children (Tauri Mod-.) | Tauri keeps the fold in the file: a folded bullet is written `+ ` (MW isCollapsibleBullet, listMarkerChar). Native heading folds live outside the file, by heading key (HeadingFolds.swift) | ui | not built: needs `+ ` read and drawn as folded, and the marker as the toggle | decision |
 | LST-18 | Cmd-Shift-Return cycles a circle task | Any line becomes `+ [ ] `, then `+ [x] `, then `- ` (MW rotateCircleTask); a `@repeat` one ticked leaves the next | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testLST18_circleTaskShortcutFollowsTauri` | fixed |
 
 ## TYP: Typing flow
@@ -372,6 +372,7 @@ Away from the caret the syntax is hidden (0.01 pt, clear); on the caret line it 
 | SYN-27 | Table drawn from `\|` rows | Rows aligned, separator row hidden, edit on caret line shows raw pipes | ui | `EditorUIRowsBTests.testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine` | covered |
 | SYN-28 | Frontmatter block | Folded into a properties header away from the caret; raw YAML on the caret | ui | `EditorUIRowsBTests.testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret` | covered |
 | SYN-29 | Reveal while a Dynamic Type size changes | Hidden runs keep zero width at every size (0.01 pt font does not scale) | ui | `EditorUIRowsBTests.testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize` | covered |
+| SYN-30 | A ` ```math ` fence | Drawn by KaTeX as a card, the source while the caret is in it; an empty one keeps its source (MW CodeBlockView). Inline `$x$` and `$$` blocks still show their source | unit | `EditorContentTests.testSYN30_aMathFenceDrawsItsFormula` | fixed |
 
 ## PST: Paste, copy, cut
 
@@ -487,6 +488,8 @@ Slash menu, `#` and `@` and `[[` pickers, the format bar, Link selection and Fin
 | PCK-37 | Find next/previous and Replace All | Count updates, hidden syntax does not count as a match (`**` not found), the selection scrolls into view | ui | `EditorUIRowsBTests.testPCK37_findCountsVisibleTextNotHiddenSyntax` | fixed |
 | PCK-38 | Find with the keyboard hidden / dismissed | Highlights cleared on close; the caret returns where it was | ui | `EditorUIRowsBTests.testPCK38_closingFindClearsTheHighlightsAndKeepsTheCaretPlace` | fixed |
 | PCK-39 | Cmd-Shift-K inserts a wiki link | `[[` before the selected words (their marks gone), the caret after them, the suggestions open; nothing in code or across lines (MW openWikilinkMenu) | unit | `InlineFormatTests.testHardwareShortcutsReachTheEditor`, `EditorKeysTests.testPCK39_wikiLinkShortcutFollowsTauri` | fixed |
+| PCK-40 | Slash "Math" | A ` ```math ` fence with the caret inside (MW slash menu) | unit | `EditorContentTests.testPCK40_slashMathOpensAFormulaWithTheCaretInside` | fixed |
+| PCK-41 | Slash "Attach file" | Files from the picker go to the vault, one embed a line where the slash was (MW slash menu) | unit | `EditorContentTests.testPCK41_slashAttachFileEmbedsTheFilesWhereTheSlashWas` | fixed |
 
 ## IME: IME, dictation, Writing Tools, autocorrect, spell-check
 

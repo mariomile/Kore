@@ -713,6 +713,49 @@ final class EditorContentTests: XCTestCase {
         XCTAssertEqual(h.view.selectedRange, NSRange(location: 10, length: 0), "PCK-07: the caret sits on the empty line inside")
     }
 
+    func testPCK40_slashMathOpensAFormulaWithTheCaretInside() {
+        let h = EditorHarness("intro\n|")
+        defer { h.tearDown() }
+        h.type("/math")
+        slashPick(h, "slash.math", "PCK-40")
+        XCTAssertEqual(h.marked, "intro\n```math\n|\n```", "PCK-40: a math fence, the caret on the empty line inside")
+    }
+
+    func testPCK41_slashAttachFileEmbedsTheFilesWhereTheSlashWas() throws {
+        let h = EditorHarness("intro\n|")
+        defer { h.tearDown() }
+        h.type("/attach")
+        XCTAssertNotNil(slashRow(h, "slash.file"), "PCK-41: the menu offers Attach file")
+        h.backspace(7)
+        let picked = h.root.appendingPathComponent("picked", isDirectory: true)
+        try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        let urls = ["plan.pdf", "notes.zip"].map { picked.appendingPathComponent($0) }
+        for url in urls { try Data("file".utf8).write(to: url) }
+        h.coordinator.attach(urls, at: 6)
+        let deadline = Date().addingTimeInterval(2)
+        while !h.text.contains("notes.zip"), Date() < deadline { EditorHarness.spin(0.01) }
+        XCTAssertEqual(h.text, "intro\n![[plan.pdf]]\n![[notes.zip]]\n", "PCK-41: one embed a line")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("attachments/plan.pdf").path), "PCK-41: the file is in the vault")
+        h.undo()
+        XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
+    }
+
+    /// The formula's card, measured by KaTeX in its web view.
+    func testSYN30_aMathFenceDrawsItsFormula() {
+        let h = opened("intro\n\n```math\nx^2\n```\n\n```math\n```\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        let spec = (h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil) as? EmbedBlock)?.web
+        XCTAssertEqual(spec?.source, .math("x^2\n"), "SYN-30: the fence is a formula's card")
+        let empty = (h.text as NSString).range(of: "```math", options: .backwards).location
+        XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: empty, effectiveRange: nil), "SYN-30: an empty one keeps its source")
+        XCTAssertNotNil(Bundle.main.url(forResource: "katex.min", withExtension: "js"), "SYN-30: KaTeX ships with the app")
+        guard let key = spec?.key else { return }
+        let deadline = Date().addingTimeInterval(10)
+        while WebEmbeds.heights[key] == nil, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertGreaterThan(WebEmbeds.heights[key] ?? 0, 2 * Tokens.space3, "SYN-30: the card reports the drawn formula's height")
+    }
+
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {
         let h = EditorHarness("intro\n|")
         defer { h.tearDown() }

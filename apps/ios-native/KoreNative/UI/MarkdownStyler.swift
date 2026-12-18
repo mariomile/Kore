@@ -1452,6 +1452,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .mermaid(let source):
             let key = "m:\(source.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
+        case .math(let source):
+            let key = "x:\(source.hashValue)"
+            if first { block = EmbedBlock(.web(WebSpec(key: key, source: .math(source), height: embeds.height(key) ?? 80)), width: contentWidth) }
         case .collection(let fence):
             let key = "c:\(fence.body.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
@@ -1551,6 +1554,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     struct Widget {
         enum Kind {
             case mermaid(String)
+            case math(String)
             case embed(EmbedSyntax.Embed)
             case collection(CollectionFence)
             case page
@@ -1618,13 +1622,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return blocks
     }
 
-    /// A closed ` ```mermaid ` or well-formed ` ```embed ` fence is a card.
+    /// A closed ` ```mermaid ` or ` ```math `, or a well-formed ` ```embed ` fence is a card.
     private static func fenceWidget(_ text: NSString, _ fence: NSRange, closer: NSRange) -> Widget? {
         let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
         guard opener.location != closer.location else { return nil }
         let head = text.substring(with: trimmedLine(text, opener))
         let body = text.substring(with: NSRange(location: NSMaxRange(opener), length: closer.location - NSMaxRange(opener)))
         if EmbedSyntax.isMermaidFence(head) { return Widget(range: fence, kind: .mermaid(body)) }
+        // An empty formula keeps its source in view, as in Tauri.
+        if EmbedSyntax.isMathFence(head), !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Widget(range: fence, kind: .math(body)) }
         if head.trimmingCharacters(in: .whitespaces) == "```collection", let collection = CollectionFence.parse(body) {
             return Widget(range: fence, kind: .collection(collection))
         }

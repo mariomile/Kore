@@ -87,6 +87,32 @@ jobs:
             sleep 3
             xcrun simctl io "$device" screenshot "shots/$mode-note.png"
           done
+      - name: Screenshots of global search and an update not read yet
+        working-directory: apps/ios-native
+        run: |
+          set -x
+          device=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for l in d.values() for x in l][0])")
+          for mode in light dark; do
+            xcrun simctl ui "$device" appearance $mode
+            xcrun simctl terminate "$device" app.kore.native.proto || true
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
+            sleep 6
+            xcrun simctl openurl "$device" "korenative://search?q=atlas"
+            sleep 3
+            xcrun simctl io "$device" screenshot "shots/$mode-search.png"
+            # The last launch ran 0.0.1: this one is an update, with its toast.
+            xcrun simctl terminate "$device" app.kore.native.proto
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault" -KoreAnnounceUpdate -kore.whatsNew.lastSeenVersion 0.0.1
+            sleep 5
+            xcrun simctl io "$device" screenshot "shots/$mode-update-toast.png"
+            # The toast has gone (12 s); what is left of it.
+            sleep 14
+            xcrun simctl io "$device" screenshot "shots/$mode-update-after.png"
+            xcrun simctl openurl "$device" "korenative://settings"
+            sleep 3
+            xcrun simctl io "$device" screenshot "shots/$mode-update-settings.png"
+          done
+          xcrun simctl shutdown "$device" || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         working-directory: apps/ios-native

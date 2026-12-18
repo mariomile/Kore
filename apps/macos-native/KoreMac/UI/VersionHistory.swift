@@ -102,17 +102,6 @@ extension HistoryItem {
 
     /// "Today, 11:02am", "Yesterday, 6:47pm", "Dec 9, 10:05am".
     var moment: String { "\(NoteVersions.dayLabel(date)), \(NoteVersions.clock(date))" }
-
-    /// The agent's real logo, by its name (Claude, ChatGPT, Codex, Cursor, Grok, Gemini).
-    static func mark(_ name: String) -> String? {
-        let n = name.lowercased()
-        if n.contains("claude") { return "MarkClaude" }
-        if n.contains("chatgpt") || n.contains("openai") || n.contains("codex") { return "MarkOpenAI" }
-        if n.contains("cursor") { return "MarkCursor" }
-        if n.contains("grok") { return "MarkGrok" }
-        if n.contains("gemini") { return "MarkGemini" }
-        return nil
-    }
 }
 
 /// The history over the note's page; the editor stays mounted under it, so
@@ -162,26 +151,10 @@ struct VersionHistoryView: View {
                     .layoutPriority(-1)
             }
             Spacer(minLength: MacTokens.space2)
-            Button { close() } label: {
-                Text("Back to current")
-                    .font(MacTokens.font(MacTokens.textSm, .medium))
-                    .foregroundStyle(MacTokens.text)
-                    .padding(.horizontal, 14).frame(height: 32)
-                    .background(Capsule().fill(MacTokens.surfaceHover))
-                    .fixedSize()
-            }
-            .buttonStyle(KorePress())
-            .keyboardShortcut(.cancelAction)
-            Button { restorePicked() } label: {
-                Text(restoring ? "Restoring…" : "Restore this version")
-                    .font(MacTokens.font(MacTokens.textSm, .medium))
-                    .foregroundStyle(MacTokens.textOnAccent)
-                    .padding(.horizontal, 14).frame(height: 32)
-                    .background(Capsule().fill(MacTokens.accentFill))
-                    .fixedSize()
-            }
-            .buttonStyle(KorePress())
-            .disabled(restoring || picked.flatMap { texts[$0] } == nil)
+            BarButton(title: "Back to current", primary: false) { close() }
+                .keyboardShortcut(.cancelAction)
+            BarButton(title: restoring ? "Restoring…" : "Restore this version", primary: true) { restorePicked() }
+                .disabled(restoring || picked.flatMap { texts[$0] } == nil)
         }
         .padding(.leading, MacTokens.pageGutter)
         .padding(.trailing, MacTokens.space4)
@@ -300,6 +273,27 @@ struct VersionHistoryView: View {
     }
 }
 
+/// The bar's two capsules: Back to current on the surface ramp, Restore in the accent.
+private struct BarButton: View {
+    let title: String
+    let primary: Bool
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(MacTokens.font(MacTokens.textSm, .medium))
+                .foregroundStyle(primary ? MacTokens.textOnAccent : MacTokens.text)
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(Capsule().fill(primary ? MacTokens.accentFill : MacTokens.surfaceHover))
+                .opacity(enabled ? 1 : 0.5)
+                .fixedSize()
+        }
+        .buttonStyle(KorePress())
+    }
+}
+
 private struct FilterChip: View {
     let label: String
     let on: Bool
@@ -371,7 +365,7 @@ struct HistoryAvatar: View {
         ZStack {
             if agent {
                 Circle().fill(MacTokens.surfaceHover)
-                if let mark = HistoryItem.mark(who) {
+                if let mark = MemoryFormat.agentMark(who.lowercased()) {
                     Image(mark).resizable().scaledToFit().frame(width: size * 0.55, height: size * 0.55)
                 } else {
                     KoreIcon(name: "Bot", size: 14).foregroundStyle(MacTokens.textSecondary)

@@ -28,6 +28,17 @@ struct AskSubject {
                 : "")
     }
 
+    /// The page's subject, for a page one can ask about.
+    static func of(_ route: MacRoute, store: VaultStore) -> AskSubject? {
+        switch route {
+        case .note(let path): Self.note(path, store: store)
+        case .today: Self.day(Date(), store: store)
+        case .day(let day): Self.day(day, store: store)
+        case .folder(let folder): Self.folder(folder)
+        default: nil
+        }
+    }
+
     static func folder(_ folder: String) -> AskSubject {
         AskSubject(
             noun: "folder", focus: [],

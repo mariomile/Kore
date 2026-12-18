@@ -37,11 +37,8 @@ No values to filter by. | all-notes/collection-filter-menu.tsx
 No grouping | all-notes/collection-group-menu.tsx
 Export CSV | all-notes/collection-options-menu.tsx
 Import CSV | all-notes/collection-options-menu.tsx
-New row | all-notes/collection-table.tsx
-New row title | all-notes/collection-table.tsx
 Read-only because notes of this type disagree on this property’s kind | all-notes/collection-table.tsx
 Resize Title | all-notes/collection-table.tsx
-Title, then Enter | all-notes/collection-table.tsx
 Timeline zoom | all-notes/collection-timeline.tsx
 Column options | all-notes/column-header-menu.tsx
 Delete property | all-notes/column-header-menu.tsx

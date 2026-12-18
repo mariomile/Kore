@@ -161,7 +161,7 @@ struct CollectionPage: View {
             default:
                 CollectionTable(rows: rows, properties: properties,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
-                                write: write, create: { create(state, values: [:]) },
+                                write: write, create: { create(state, values: [:], titled: $0) },
                                 columns: ColumnActions(state: state, tag: type.tag),
                                 frozen: state.frozen)
             }
@@ -204,12 +204,19 @@ struct CollectionPage: View {
         }
     }
 
-    private func create(_ state: TypeViewState, values: [String: FrontmatterValue]) {
+    /// A new note of the type. With a title (the table's last row, "Title,
+    /// then Enter") it stays a row in the table; without one it opens.
+    private func create(_ state: TypeViewState, values: [String: FrontmatterValue], titled title: String? = nil) {
+        let note: NoteSummary?
         if let source {
-            if let note = source.create(nil, values) { session.go(.note(note.path)) }
-            return
+            note = source.create(title, values)
+        } else if let title {
+            note = store.newNote(of: type, titled: title, values: values)
+        } else {
+            note = store.newNote(of: type, values: values)
         }
-        if let note = store.newNote(of: type, values: values) { session.go(.note(note.path)) }
+        guard let note else { session.notify("Could not create the note", failed: true); return }
+        if title == nil { session.go(.note(note.path)) }
     }
 }
 
@@ -608,13 +615,17 @@ private struct CollectionTable: View {
     let properties: [SchemaProperty]
     let group: SchemaProperty?
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
-    let create: () -> Void
+    /// Makes a row titled so, from the table's last line.
+    let create: (String) -> Void
     let columns: ColumnActions
     /// TypeViewState.frozen: "" none, `$title` the title, or a field key (everything up to it).
     let frozen: String
     @Environment(MacSession.self) private var session
     /// How far the table has scrolled sideways: frozen columns move back by as much.
     @State private var scrollX: CGFloat = 0
+    /// The last line's title while it is typed; nil shows "New".
+    @State private var draftTitle: String?
+    @FocusState private var draftFocused: Bool
 
     static let titleWidth: CGFloat = 272
 
@@ -626,6 +637,15 @@ private struct CollectionTable: View {
     }
     /// A table row: the single row plus a little air (§3).
     static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
+
+    /// Enter or leaving the field makes the row (an empty title makes none);
+    /// Escape drops it.
+    private func commitDraft() {
+        guard let draft = draftTitle else { return }
+        draftTitle = nil
+        let title = draft.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty { create(title) }
+    }
 
     var body: some View {
         GeometryReader { frame in
@@ -657,17 +677,35 @@ private struct CollectionTable: View {
                 } else {
                     ForEach(rows) { row($0) }
                 }
-                Button(action: create) {
-                    HStack(spacing: MacTokens.space2) {
-                        KoreIcon(name: "Plus", size: 14)
-                        Text("New").font(MacTokens.row)
+                // collection-table.tsx: the last line is always the next row.
+                if let draft = draftTitle {
+                    TextField("", text: Binding(get: { draft }, set: { draftTitle = $0 }),
+                              prompt: Text("Title, then Enter").foregroundStyle(MacTokens.textMuted))
+                        .textFieldStyle(.plain)
+                        .font(MacTokens.font(13, .medium))
+                        .foregroundStyle(MacTokens.text)
+                        .focused($draftFocused)
+                        .accessibilityLabel("New row title")
+                        .onSubmit { commitDraft() }
+                        .onExitCommand { draftTitle = nil }
+                        .onChange(of: draftFocused) { _, focused in if !focused { commitDraft() } }
+                        .padding(.leading, NotesTable.inset)
+                        .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
+                        .onAppear { draftFocused = true }
+                } else {
+                    Button { draftTitle = "" } label: {
+                        HStack(spacing: MacTokens.space2) {
+                            KoreIcon(name: "Plus", size: 14)
+                            Text("New").font(MacTokens.row)
+                        }
+                        .foregroundStyle(MacTokens.textMuted)
+                        .padding(.leading, NotesTable.inset)
+                        .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(MacTokens.textMuted)
-                    .padding(.leading, NotesTable.inset)
-                    .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.korePlain)
+                    .accessibilityLabel("New row")
                 }
-                .buttonStyle(.korePlain)
                 line {
                     Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
                         .padding(.leading, NotesTable.inset)

@@ -39,6 +39,21 @@ final class SharedItemsTests: XCTestCase {
         XCTAssertEqual(shared, .text("Remember the milk"))
     }
 
+    /// A file from Files, or a note's exported page: what it says, not its path.
+    func testATextFileIsSharedAsItsWords() async throws {
+        let files = ["txt": "Remember the milk", "md": "Remember the milk", "html": "<html><head><title>T</title></head><body><main><p>Remember the milk</p></main></body></html>", "rtf": "{\\rtf1\\ansi Remember the milk}"]
+        for (kind, source) in files {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(kind)")
+            try Data(source.utf8).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let byContents = await SharedItems.read([try XCTUnwrap(NSItemProvider(contentsOf: file))])
+            XCTAssertEqual(byContents, .text("Remember the milk"), kind)
+            let type = try XCTUnwrap(UTType(filenameExtension: kind))
+            let byPlace = await SharedItems.read([NSItemProvider(item: file as NSURL, typeIdentifier: type.identifier)])
+            XCTAssertEqual(byPlace, .text("Remember the milk"), "\(kind), as a place on disk")
+        }
+    }
+
     func testAURLAndTextTogetherKeepTheURL() async throws {
         let shared = await SharedItems.read([NSItemProvider(object: "Look at this" as NSString), NSItemProvider(object: try XCTUnwrap(URL(string: post)) as NSURL)])
         XCTAssertEqual(shared, .link(try XCTUnwrap(URL(string: post))))

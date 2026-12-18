@@ -102,7 +102,7 @@ indirect enum HTMLNode {
     var lines: String {
         func written(_ node: HTMLNode) -> String {
             if case .text(let text) = node { return text.replacing(/\s+/, with: " ") }
-            if HTMLMarkdown.skipped.contains(node.tag) { return "" }
+            if HTMLMarkdown.skipped.contains(node.tag) || HTMLMarkdown.furniture.contains(node.tag) { return "" }
             let inside = node.children.map(written).joined()
             return node.tag == "br" || HTMLMarkdown.blocks.contains(node.tag) ? "\n" + inside + "\n" : inside
         }
@@ -169,7 +169,7 @@ struct HTMLMarkdown {
 
     static let skipped: Set<String> = ["script", "style", "noscript", "iframe", "svg", "canvas", "template", "video", "audio", "object", "embed", "head"]
     /// Page furniture around the article.
-    private static let furniture: Set<String> = ["nav", "aside", "footer", "form", "button", "dialog"]
+    static let furniture: Set<String> = ["nav", "aside", "footer", "form", "button", "dialog"]
     static let blocks: Set<String> = ["address", "article", "aside", "blockquote", "dd", "div", "dl", "dt", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul"]
 
     func render(_ node: HTMLNode) -> String { fragment([node]) }

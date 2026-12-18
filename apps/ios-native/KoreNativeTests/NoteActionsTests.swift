@@ -1,0 +1,228 @@
+import XCTest
+@testable import Kore_Native
+
+/// GitHub as the tests see it: every request to it stops here, so none
+/// leaves the machine.
+private final class FakeGitHub: URLProtocol {
+    struct Call { let method: String; let path: String; let body: String; let auth: String? }
+    nonisolated(unsafe) static var calls: [Call] = []
+    /// Answers a call on the loading thread; what the user does meanwhile goes in here.
+    nonisolated(unsafe) static var answer: (Call) -> (Int, String) = { _ in (500, "{}") }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "api.github.com" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        // The body reaches a protocol as a stream.
+        var data = request.httpBody ?? Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let read = stream.read(&buffer, maxLength: buffer.count), read > 0 { data.append(buffer, count: read) }
+            stream.close()
+        }
+        let call = Call(method: request.httpMethod ?? "", path: request.url!.path, body: String(decoding: data, as: UTF8.self),
+                        auth: request.value(forHTTPHeaderField: "Authorization"))
+        Self.calls.append(call)
+        let (status, body) = Self.answer(call)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// The note menu's private link, against a fake GitHub.
+@MainActor
+final class PrivateLinkTests: XCTestCase {
+    private let created = #"{"id": "g1", "html_url": "https://gist.github.com/g1"}"#
+    private let record = NoteGist.Record(id: "g1", url: "https://gist.github.com/g1", file: "Case.md", hash: "x")
+
+    override func setUp() async throws {
+        FakeGitHub.calls = []
+        URLProtocol.registerClass(FakeGitHub.self)
+    }
+
+    override func tearDown() async throws {
+        URLProtocol.unregisterClass(FakeGitHub.self)
+    }
+
+    func testTheRecordRoundTripsAndLeavesTheOtherKeys() {
+        let text = "---\ntags: [idea]\n---\n# Case\n"
+        let with = NoteGist.setting(record, in: text)
+        XCTAssertEqual(NoteGist.record(in: with), record)
+        XCTAssertTrue(with.contains("tags: [idea]"), with)
+        XCTAssertEqual(NoteGist.setting(nil, in: with), text)
+        XCTAssertEqual(NoteGist.setting(nil, in: NoteGist.setting(record, in: "Plain\n")), "Plain\n")
+    }
+
+    func testPublishingRecordsTheGistInTheTextAsItIsNow() async {
+        let h = EditorHarness("# Case\n\nFirst|")
+        defer { h.tearDown() }
+        h.coordinator.chrome.title = "Case"
+        let created = self.created
+        FakeGitHub.answer = { _ in
+            // The user keeps typing while GitHub answers.
+            DispatchQueue.main.sync { MainActor.assumeIsolated { h.type(" more") } }
+            return (201, created)
+        }
+        await h.coordinator.chrome.publishLink(token: { "test-token" })
+
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST"])
+        XCTAssertEqual(FakeGitHub.calls.first?.path, "/gists")
+        XCTAssertEqual(FakeGitHub.calls.first?.auth, "Bearer test-token")
+        XCTAssertTrue(FakeGitHub.calls.first?.body.contains("\"public\":false") == true, "a secret gist")
+        XCTAssertTrue(h.text.hasSuffix("# Case\n\nFirst more"), "what was typed meanwhile stays, got \(h.text)")
+        let kept = NoteGist.record(in: h.text)
+        XCTAssertEqual(kept?.url, "https://gist.github.com/g1")
+        XCTAssertEqual(kept?.file, "Case.md")
+        XCTAssertEqual(kept?.hash, NoteGist.bodyHash("# Case\n\nFirst"), "the hash is of what GitHub has, so the note reads as changed since")
+        XCTAssertEqual(UIPasteboard.general.string, "https://gist.github.com/g1")
+        XCTAssertNil(h.coordinator.chrome.linkBusy)
+        h.save()
+        XCTAssertEqual(NoteGist.record(in: h.file), kept, "saved as any edit")
+        h.undo()
+        XCTAssertNil(NoteGist.record(in: h.text), "and undone as any edit")
+    }
+
+    func testPublishingAgainUpdatesTheSameGist() async {
+        let h = EditorHarness(raw: NoteGist.setting(record, in: "# Case\n\nNew words"), selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        h.coordinator.chrome.title = "Renamed"
+        let created = self.created
+        FakeGitHub.answer = { _ in (200, created) }
+        await h.coordinator.chrome.publishLink(token: { "test-token" })
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["PATCH"])
+        XCTAssertEqual(FakeGitHub.calls.first?.path, "/gists/g1")
+        XCTAssertEqual(NoteGist.record(in: h.text)?.file, "Renamed.md")
+        XCTAssertEqual(NoteGist.record(in: h.text)?.hash, NoteGist.bodyHash("# Case\n\nNew words"))
+    }
+
+    func testANoteClosedMeanwhileLeavesNoOrphanGist() async {
+        let h = EditorHarness("# Case\n\nFirst|")
+        defer { h.tearDown() }
+        let chrome = h.coordinator.chrome, created = self.created
+        FakeGitHub.answer = { call in
+            if call.method == "DELETE" { return (204, "") }
+            DispatchQueue.main.sync { chrome.edit = { _ in } }
+            return (201, created)
+        }
+        await chrome.publishLink(token: { "test-token" })
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["POST", "DELETE"])
+        XCTAssertEqual(FakeGitHub.calls.last?.path, "/gists/g1")
+    }
+
+    func testALockedOrEmptyNoteNeverReachesGitHub() async {
+        for text in ["---\nprivate: true\n---\nSecret", ""] {
+            let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))
+            await h.coordinator.chrome.publishLink(token: { "test-token" })
+            XCTAssertTrue(FakeGitHub.calls.isEmpty, text)
+            XCTAssertNil(NoteGist.record(in: h.text))
+            h.tearDown()
+        }
+    }
+
+    func testUnpublishingDeletesTheGistThenItsRecord() async {
+        let h = EditorHarness(raw: NoteGist.setting(record, in: "# Case\n"), selection: NSRange(location: 0, length: 0))
+        defer { h.tearDown() }
+        FakeGitHub.answer = { _ in (403, "") }
+        await h.coordinator.chrome.unpublishLink(token: { "test-token" })
+        XCTAssertEqual(NoteGist.record(in: h.text), record, "GitHub refused: the link stays")
+        FakeGitHub.answer = { _ in (204, "") }
+        await h.coordinator.chrome.unpublishLink(token: { "test-token" })
+        XCTAssertEqual(FakeGitHub.calls.map(\.method), ["DELETE", "DELETE"])
+        XCTAssertEqual(h.text, "# Case\n")
+    }
+}
+
+/// The note as an HTML page.
+final class NotePageExportTests: XCTestCase {
+    private func page(_ markdown: String, title: String = "Plan") -> String {
+        RichText.page(markdown, title: title, palette: KoreTokensGen.palette(.light, .indigo)) { source in
+            source == "a.png" ? "data:image/png;base64,AA==" : nil
+        }
+    }
+
+    func testTheTitleIsAddedOnlyWhenTheBodyHasNone() {
+        XCTAssertTrue(page("Words", title: "A & B").contains("<h1>A &amp; B</h1><p>Words</p>"))
+        XCTAssertFalse(page("# Plan\n\nWords").contains("<h1>Plan</h1><h1>"))
+        XCTAssertEqual(page("\n# Plan\n").components(separatedBy: "<h1>").count, 2)
+    }
+
+    func testPicturesTravelInsideThePage() {
+        let html = page("![[a.png|300]] and ![A cat](a.png) and ![Lost](b.png)")
+        XCTAssertTrue(html.contains("<img src=\"data:image/png;base64,AA==\" alt=\"\" width=\"300\"> and <img src=\"data:image/png;base64,AA==\" alt=\"A cat\"> and Lost"), html)
+    }
+
+    func testTablesRulesAndCallouts() {
+        let html = page("| A | B |\n|---|:-:|\n| 1 | **2** |\n\n---\n\n> [!tip] Try it\n> Now")
+        XCTAssertTrue(html.contains("<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><b>2</b></td></tr></table>"), html)
+        XCTAssertTrue(html.contains("<hr>"), html)
+        XCTAssertTrue(html.contains("<blockquote><b>Try it</b></blockquote><blockquote>Now</blockquote>"), html)
+    }
+
+    func testTheNotesWordsCantBecomeMarkup() {
+        let html = page("<script>x</script> [a](https://x.io/\"onclick=\"y)")
+        XCTAssertFalse(html.contains("<script>"), html)
+        XCTAssertFalse(html.contains("\"onclick"), html)
+    }
+
+    func testTheFileName() {
+        XCTAssertEqual(RichText.pageFileName("Q1/Q2: plan"), "Q1-Q2- plan.html")
+        XCTAssertEqual(RichText.pageFileName(" "), "note.html")
+    }
+}
+
+/// Who wrote each line, from Kore Cloud's kept texts.
+final class LineAgentsTests: XCTestCase {
+    private func kept(_ version: Int, _ author: String?, _ source: String?) -> CloudKeptVersion {
+        CloudKeptVersion(id: version, path: "n.md", version: version, author: author, writtenAt: "", replacedAt: "", deleted: false, source: source)
+    }
+    private func live(_ version: Int, _ author: String?) -> CloudLiveVersion {
+        CloudLiveVersion(version: version, author: author, device: nil, why: nil, writtenAt: "")
+    }
+
+    func testEachLineKeepsItsLastWriter() {
+        let history = CloudNoteHistory(live: live(3, "Codex"), versions: [kept(2, "Claude", "a\nb\nc\n"), kept(1, nil, "a\n")])
+        let found = LineAgents(history: history, agreed: (3, "a\nB\nc\n"))
+        XCTAssertEqual(found.lines, ["a", "B", "c"])
+        XCTAssertEqual(found.agents, [nil, "Codex", "Claude"])
+        // Typed since, not yet in Kore Cloud: the owner's.
+        XCTAssertEqual(found.carried(to: "new\na\nB\nc mine\n").agents, [nil, nil, "Codex", nil])
+    }
+
+    func testAWriterIsNeverGuessed() {
+        // The oldest kept text is not the note's first: its lines have no known writer.
+        XCTAssertEqual(LineAgents(history: CloudNoteHistory(live: nil, versions: [kept(7, "Claude", "a\n")]), agreed: nil).agents, [nil])
+        // The note's first text is all its writer's.
+        XCTAssertEqual(LineAgents(history: CloudNoteHistory(live: live(1, "Claude"), versions: []), agreed: (1, "a\n")).agents, ["Claude"])
+        // This device is behind Kore Cloud: the newest writer is left out.
+        let behind = CloudNoteHistory(live: live(3, "Claude"), versions: [kept(2, nil, "a\n"), kept(1, nil, "a\n")])
+        XCTAssertEqual(LineAgents(history: behind, agreed: (2, "a\n")).carried(to: "a\nb\n").agents, [nil, nil])
+        // A kept text that came without its words breaks the chain.
+        let gap = CloudNoteHistory(live: nil, versions: [kept(3, "Claude", "a\nb\n"), kept(2, "Codex", nil), kept(1, nil, "a\n")])
+        XCTAssertEqual(LineAgents(history: gap, agreed: nil).agents, [nil, nil])
+    }
+
+    func testWordsTheOwnerAlsoWroteNameNoOne() {
+        let history = CloudNoteHistory(live: live(2, "Claude"), versions: [kept(1, nil, "- [ ] call\n")])
+        XCTAssertEqual(LineAgents(history: history, agreed: (2, "- [ ] call\n- [ ] call\n\nmine\n")).byWords, ["mine": "Claude"])
+    }
+
+    @MainActor
+    func testTheEditorTintsAnAgentsLineUntilItIsEdited() {
+        let h = EditorHarness("one\ntwo|\nthree")
+        defer { h.tearDown() }
+        func tint(_ word: String) -> Any? {
+            h.view.textStorage.attribute(.backgroundColor, at: (h.text as NSString).range(of: word).location, effectiveRange: nil)
+        }
+        let history = CloudNoteHistory(live: live(2, "Claude"), versions: [kept(1, nil, "one\nthree")])
+        h.coordinator.chrome.lineAgents = LineAgents(history: history, agreed: (2, "one\ntwo\nthree"))
+        XCTAssertNil(tint("one"))
+        XCTAssertNotNil(tint("two"))
+        h.type("!")
+        XCTAssertNil(tint("two"), "edited here: the owner's line now")
+        h.coordinator.chrome.lineAgents = nil
+        XCTAssertNil(tint("two"))
+    }
+}

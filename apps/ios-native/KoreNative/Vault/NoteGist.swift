@@ -1,10 +1,10 @@
-import AppKit
 import Foundation
 
 /// "Share with private link" (Tauri's note-gist.ts + core sync/gists.ts): the
 /// note's body as a secret GitHub gist, the link copied, and the gist kept in
 /// the note's frontmatter (`gist: {id, url, file, hash}`) so the next
 /// publish updates the same gist, same as Tauri reads and writes it.
+/// Shared by Mac and iPhone: UIKit/AppKit-free; the host passes the GitHub token.
 enum NoteGist {
     struct Record: Equatable {
         let id: String
@@ -78,11 +78,11 @@ enum NoteGist {
     // MARK: Publish
 
     /// Publishes (or republishes) the note and returns its link.
-    static func publish(text: String, title: String) async throws -> (url: String, record: Record) {
+    static func publish(text: String, title: String, token: String?) async throws -> (url: String, record: Record) {
         guard !NoteText.isPrivate(text) else { throw Failure.privateNote }
         let body = String(NoteText.splitFrontmatter(text).1)
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.empty }
-        guard let token = GitBackup.token() else { throw Failure.noGitHub }
+        guard let token else { throw Failure.noGitHub }
         let name = filename(title)
         var published: (id: String, url: String)?
         if let previous = record(in: text) {
@@ -97,8 +97,8 @@ enum NoteGist {
     }
 
     /// Deletes the gist; one already gone counts as deleted.
-    static func unpublish(_ record: Record) async throws {
-        guard let token = GitBackup.token() else { throw Failure.noGitHub }
+    static func unpublish(_ record: Record, token: String?) async throws {
+        guard let token else { throw Failure.noGitHub }
         var request = URLRequest(url: URL(string: "https://api.github.com/gists/\(record.id)")!)
         request.httpMethod = "DELETE"
         headers(&request, token: token)

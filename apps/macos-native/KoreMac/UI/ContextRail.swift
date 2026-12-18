@@ -610,10 +610,10 @@ private struct NoteActions: View {
             defer { sharing = false }
             do {
                 if let gist {
-                    try await NoteGist.unpublish(gist)
+                    try await NoteGist.unpublish(gist, token: GitBackup.token())
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }
                 } else {
-                    let published = try await NoteGist.publish(text: text, title: title)
+                    let published = try await NoteGist.publish(text: text, title: title, token: GitBackup.token())
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(published.record, in: $0) }
                     copy(published.url)
                 }

@@ -35,7 +35,7 @@ struct CollectionPage: View {
         VStack(alignment: .leading, spacing: 0) {
             if let state = viewState {
                 header(state)
-                content(state, notes: notes)
+                content(state, notes: notes, loading: loaded != key)
             }
             Spacer(minLength: 0)
         }
@@ -115,7 +115,7 @@ struct CollectionPage: View {
 
     // MARK: The view
 
-    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary]) -> some View {
+    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], loading: Bool) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
         let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
@@ -126,7 +126,7 @@ struct CollectionPage: View {
             EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
         } else if typed.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
-        } else if rows.isEmpty && loaded == nil {
+        } else if rows.isEmpty && loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
             EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")

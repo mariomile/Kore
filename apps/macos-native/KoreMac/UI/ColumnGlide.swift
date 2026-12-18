@@ -3,13 +3,18 @@ import SwiftUI
 
 /// How the side columns open and close (the sidebar, the context rail).
 ///
+/// A column and the page beside it move as one piece, the way a split view's
+/// sidebar does: the column slides its whole width out of the window's edge,
+/// nothing in it fades, scales or arrives on its own, and the page's edge
+/// keeps to it on one quick spring with no overshoot, the same both ways.
+///
 /// The window lays out for the new state once, at the click: the page is
 /// never resized again while the column travels. What moves afterwards is
-/// position, clip and opacity alone. The page card rides Core Animation
-/// (`PageCard`), off the main thread; the light chrome around it (the tab
-/// strip, the sidebar, the rail) is drawn from each column's progress, 0
-/// closed to 1 open, on the same spring. A second click mid-flight turns
-/// both around from where they are.
+/// position and clip alone. The page card rides Core Animation (`PageCard`),
+/// off the main thread; the light chrome around it (the tab strip, the
+/// sidebar, the rail) is drawn from each column's progress, 0 closed to 1
+/// open, on the same spring. A second click mid-flight turns both around
+/// from where they are.
 struct GlideShift: ViewModifier, Animatable {
     /// The column's progress, 0 closed to 1 open (past 1 while its spring overshoots).
     var progress: CGFloat
@@ -49,8 +54,8 @@ class PageCard: NSView {
         didSet { if tiled != oldValue { needsDisplay = true } }
     }
     private var columns: Columns?
-    /// How far each edge starts from its place, and whether a column is opening.
-    private var pending: (lead: CGFloat, trail: CGFloat, arriving: Bool)?
+    /// How far each edge starts from its place.
+    private var pending: (lead: CGFloat, trail: CGFloat)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -75,8 +80,7 @@ class PageCard: NSView {
         defer { columns = new }
         guard let old = columns, old != new, window != nil, !MacTokens.reduceMotion else { return }
         pending = (lead: (pending?.lead ?? 0) + old.lead - new.lead,
-                   trail: (pending?.trail ?? 0) + new.trail - old.trail,
-                   arriving: new.lead > old.lead || new.trail > old.trail)
+                   trail: (pending?.trail ?? 0) + new.trail - old.trail)
         needsLayout = true
         // Whichever comes first sets it off: the new size, the layout pass,
         // or the end of this turn when the layout had already run.
@@ -98,7 +102,7 @@ class PageCard: NSView {
     private func glide() {
         guard let move = pending, let layer else { return }
         pending = nil
-        let spring = move.arriving ? KoreTokensGen.Motion.arrive : KoreTokensGen.Motion.leave
+        let spring = MacTokens.glideSpring
         let wider = move.trail - move.lead
         Self.settle(layer, "position.x", from: move.lead + layer.anchorPoint.x * wider, spring)
         Self.settle(layer, "bounds.size.width", from: wider, spring)
@@ -122,25 +126,36 @@ class PageCard: NSView {
 }
 
 extension EnvironmentValues {
-    /// Whether the sidebar is open: its parts come in one after the other.
+    /// Whether the sidebar is open, for what in it keeps its place while it travels.
     @Entry var sidebarOpen = true
 }
 
-/// One part of the sidebar (its top line, the nav row, a shelf, the footer)
-/// arriving a beat after the one above it. Leaving, they all go at once.
-struct SidebarCascade: ViewModifier {
-    /// The part's place from the top, 0 first.
-    let place: Int
+/// Where the columns' chrome sits from the window's leading edge.
+@MainActor
+enum ColumnEdges {
+    /// How far the tab strip starts into the page column: past the traffic
+    /// lights over the 44 pt strip while the sidebar is closed (Tauri's
+    /// pl-10). Full screen hides the lights and the strip takes its edge back.
+    static func stripInset(sidebarOpen: Bool) -> CGFloat {
+        sidebarOpen || WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width
+    }
+    /// The first control on the sidebar's top line while the tabs live in it.
+    static var sidebarControls: CGFloat { WindowChrome.shared.fullScreen ? MacTokens.space3 : MacTokens.trafficLightClearance }
+    /// The first control on the tab strip while the sidebar is closed.
+    static var closedStrip: CGFloat { CollapsedRail.width + stripInset(sidebarOpen: false) }
+}
+
+/// The sidebar's toggle and history arrows while the tabs live in it. Closed,
+/// the tab strip shows the same three in the same place, so they stay where
+/// they are in the window while the column leaves from under them and comes
+/// back: the button just clicked never moves from the pointer.
+struct HeldInWindow: ViewModifier {
     @Environment(\.sidebarOpen) private var open
+    @Environment(MacSession.self) private var session
 
     func body(content: Content) -> some View {
         content
-            .opacity(open ? 1 : 0)
-            .offset(x: open || MacTokens.reduceMotion ? 0 : -MacTokens.space4)
-            .animation(open ? MacTokens.arrive.delay(Double(place) * MacTokens.cascadeStep) : MacTokens.leave, value: open)
+            .offset(x: open ? 0 : session.sidebarWidth + ColumnEdges.closedStrip - ColumnEdges.sidebarControls)
+            .animation(MacTokens.glide, value: open)
     }
-}
-
-extension View {
-    func sidebarCascade(_ place: Int) -> some View { modifier(SidebarCascade(place: place)) }
 }

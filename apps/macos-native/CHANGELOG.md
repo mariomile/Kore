@@ -1,9 +1,25 @@
 # Kore Native for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
-the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
-has), one `- ` line each. Settings, About Kore, What's new lists every version
-this way. Plain words for the person using the app.
+a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
+(only the groups it has), one `- ` line each. The update card and What's new
+show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
+a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
+words for the person using the app.
+
+## 0.2.28 (2026-12-18)
+
+> Updates you can see, and tabs that drop onto panes
+
+### New
+- **[Sparkles] What's new, in the corner:** each update shows up as a card at the bottom of the sidebar. Click it for the release's story and restart into it, or let it install when you quit.
+- **[SplitRight] Drop a tab onto a pane:** drag a tab from the strip or the sidebar onto a pane. The middle opens it there, an edge opens it beside.
+- **[PanelLeft] Sidebar that moves with the page:** the sidebar and context panel open and close as one piece with the page, in a quarter of a second; no controls change on the way.
+
+### Fixed
+- **[Lock] No more password prompts:** Kore Native keeps its own keychain items, so it never asks for your login password for the ones Kore made.
+- **[LayoutGrid] Pane corners in one line:** grip, split and close sit at the same height in every pane, clear of each page's own buttons, and the right sidebar's opener no longer covers a pane's ×.
+- **[Check] No emoji icons:** notes and types no longer offer to pick an emoji as their icon. Icons already in a note still show.
 
 ## 0.2.27 (2026-12-18)
 

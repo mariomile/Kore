@@ -116,7 +116,7 @@ final class MacSession {
     var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
-    /// This launch is a new version's first: What's new marks it "Just installed".
+    /// This launch is a new version's first: the sidebar shows its update card.
     var justUpdated = false
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
@@ -202,9 +202,9 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
-        // A new version's first launch opens What's new on it, once.
+        // A new version's first launch shows its card at the sidebar's foot
+        // (UpdateCard) until What's new is opened on it.
         justUpdated = WhatsNew.announce() != nil
-        showsWhatsNew = justUpdated
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)

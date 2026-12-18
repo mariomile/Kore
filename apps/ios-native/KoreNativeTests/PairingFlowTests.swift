@@ -33,6 +33,9 @@ final class FakeWorker: @unchecked Sendable {
 
     var devices: [Device] { lock.withLock { _devices } }
 
+    /// The Mac removes every device from its list.
+    func removeDevices() { lock.withLock { _devices.removeAll() } }
+
     /// Another device's write, for the next pull to bring down.
     func put(_ path: String, _ source: String) {
         lock.withLock { log.append((path: path, source: source, version: log.filter { $0.path == path }.count + 1)) }
@@ -224,6 +227,114 @@ final class PairingFlowTests: XCTestCase {
             XCTAssertTrue(worker.devices.isEmpty, "the phone left Kore Cloud's list")
             XCTAssertFalse(cloud.connected)
             XCTAssertNil(CloudAccess.saved, "the key is forgotten here")
+        }
+    }
+
+    /// A link for another Kore Cloud takes over: this iPhone leaves the first
+    /// one and pulls from the second.
+    func testAnotherKoreCloudTakesOver() async throws {
+        let first = try FakeWorker(selfRevoke: true), second = try FakeWorker(selfRevoke: true)
+        let firstURL = try await first.start(), secondURL = try await second.start()
+        defer { first.stop(); second.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: firstURL, code: first.startPairing()))
+            let pulled = root.appendingPathComponent("Welcome from the Mac.md")
+            for _ in 0..<100 where !FileManager.default.fileExists(atPath: pulled.path) { try await Task.sleep(for: .milliseconds(100)) }
+            try FileManager.default.removeItem(at: pulled)
+
+            try await cloud.connect(link: tauriLink(url: secondURL, code: second.startPairing()))
+            XCTAssertEqual(cloud.access?.url, secondURL)
+            XCTAssertEqual(CloudAccess.saved?.url, secondURL, "the new key is the one kept")
+            for _ in 0..<100 where !(first.devices.isEmpty && FileManager.default.fileExists(atPath: pulled.path)) { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertTrue(first.devices.isEmpty, "the first Kore Cloud no longer lists this iPhone")
+            XCTAssertEqual(second.devices.count, 1)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: pulled.path), "the second one's notes come down from the start")
+            cloud.disconnect()
+        }
+    }
+
+    private func wait(_ what: String, until done: () -> Bool) async throws {
+        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    /// What a link means depends on what this iPhone syncs: nothing yet, this
+    /// Kore Cloud, another one, another vault, or one that removed it.
+    func testALinkAsksBeforeItTakesAnythingOver() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            CloudAccess.saved = nil
+            let (store, root) = try store(), (otherStore, otherRoot) = try self.store()
+            defer { for each in [root, otherRoot] { try? FileManager.default.removeItem(at: each) } }
+            let cloud = KoreCloudSync(store: store)
+            XCTAssertEqual(cloud.invite(to: url), .first)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("in sync") { if case .synced = cloud.status { true } else { false } }
+            XCTAssertEqual(cloud.invite(to: url), .known)
+            XCTAssertEqual(cloud.invite(to: "https://other.example"), .replaces)
+
+            let other = KoreCloudSync(store: otherStore)
+            XCTAssertEqual(other.invite(to: url), .moves, "another vault is paired")
+            XCTAssertEqual(other.invite(to: "https://other.example"), .moves)
+
+            worker.removeDevices()
+            cloud.syncSoon(force: true)
+            try await wait("the key is refused") { cloud.refused }
+            XCTAssertEqual(cloud.invite(to: url), .again)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("in sync again") { if case .synced = cloud.status { true } else { false } }
+            XCTAssertEqual(cloud.invite(to: url), .known)
+            cloud.disconnect()
+        }
+    }
+
+    /// Kore Cloud moved to another vault here: the first vault's entry leaves
+    /// the device list.
+    func testAnotherVaultTakesOverTheSameKoreCloud() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store(), (otherStore, otherRoot) = try self.store()
+            defer { for each in [root, otherRoot] { try? FileManager.default.removeItem(at: each) } }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            cloud.suspend()
+            let other = KoreCloudSync(store: otherStore)
+            XCTAssertFalse(other.connected)
+            try await other.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("one entry, the new one") { worker.devices.map(\.id) == [other.access?.deviceId] }
+            try await wait("its notes came down") { FileManager.default.fileExists(atPath: otherRoot.appendingPathComponent("Welcome from the Mac.md").path) }
+            other.disconnect()
+        }
+    }
+
+    /// Leaving a Kore Cloud that kept failing: its retry time is not the new one's.
+    func testTheNewKoreCloudDoesNotWaitOutTheOldOnesFailures() async throws {
+        let first = try FakeWorker(selfRevoke: true), second = try FakeWorker(selfRevoke: true)
+        let firstURL = try await first.start(), secondURL = try await second.start()
+        defer { first.stop(); second.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            first.failing = true
+            try await cloud.connect(link: tauriLink(url: firstURL, code: first.startPairing()))
+            for round in 1...3 {
+                try await wait("failed \(round)") { if case .failed = cloud.status { true } else { false } }
+                cloud.syncSoon(force: true)
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            let fulls = cloud.runs.fulls
+            try await cloud.connect(link: tauriLink(url: secondURL, code: second.startPairing()))
+            try await wait("the new one is in sync") { if case .synced = cloud.status { true } else { false } }
+            XCTAssertEqual(cloud.runs.fulls, fulls + 1, "one full cycle, at once")
+            cloud.disconnect()
         }
     }
 

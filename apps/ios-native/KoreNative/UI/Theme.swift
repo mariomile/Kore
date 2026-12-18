@@ -225,6 +225,9 @@ enum EditorPrefs {
         }
     }
 
+    /// "Show who wrote each line" (Tauri's `editorLineAuthors`), off until asked.
+    static let lineAuthorsKey = "editor.lineAuthors"
+
     static var autocorrect: Bool {
         get { UserDefaults.standard.object(forKey: "editor.autocorrect") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "editor.autocorrect") }

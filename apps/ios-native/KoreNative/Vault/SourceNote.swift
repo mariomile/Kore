@@ -21,12 +21,14 @@ struct SourceNote: Codable, Equatable, Sendable {
     /// The note's `id` property.
     var id = SourceNote.newID()
     let url: URL
-    let title: String
+    var title: String
     let look: ShareLook
     var selection = ""
     var thought = ""
     /// When it was shared.
     var captured = Date()
+    /// The page's own description, quoted when its text cannot be read.
+    var about: String?
 
     /// What was behind the link, once read.
     struct Content: Sendable {
@@ -77,6 +79,10 @@ struct SourceNote: Codable, Equatable, Sendable {
         isPost ? look == .text : !LinkIDs.isLinkedIn(url)
     }
 
+    /// Whether `block` gets more once the link is read: a post's card, or the
+    /// whole text of a page shared as Text without a selection.
+    var blockWaits: Bool { look == .text && hasContent && (isPost || selection.isEmpty) }
+
     // MARK: The note
 
     func markdown(with content: Content? = nil) -> String {
@@ -93,7 +99,7 @@ struct SourceNote: Codable, Equatable, Sendable {
             if case .post(let post) = content?.body { return [card(post)] }
             return [card(nil)]
         }
-        var blocks = [link]
+        var blocks = [link(to: address)]
         if !selection.isEmpty { blocks.append(Self.quoted(selection)) }
         if !thought.isEmpty { blocks.append(thought) }
         switch content?.body {
@@ -104,26 +110,43 @@ struct SourceNote: Codable, Equatable, Sendable {
         return blocks
     }
 
-    private var link: String {
+    private func link(to address: String) -> String {
         switch look {
         case .link: Self.link(title, address)
         case .card, .text: address
-        case .large: "```embed\n\(address)\nlayout: large\n```"
+        case .compact, .large: "```embed\n\(address)\nlayout: \(look.rawValue)\n```"
         case .embed: "![](\(Self.destination(address)))"
         }
     }
+
+    /// The share as a block in a note it does not own: today's, or one picked
+    /// (Tauri's placedCaptureBlock). The link in its look, for Text the words
+    /// quoted under it, then the thought.
+    func block(with content: Content? = nil) -> String {
+        if isPost, look == .text {
+            if case .post(let post) = content?.body { return card(post) }
+            return card(nil)
+        }
+        var blocks = [link(to: url.absoluteString)]
+        if look == .text {
+            let read: String? = switch content?.body {
+            case .article(let text), .transcript(let text): Self.bounded(text, to: Self.longestQuote)
+            case .post, nil: nil
+            }
+            let words = selection.isEmpty ? read ?? about ?? "" : selection
+            if !words.isEmpty { blocks.append(Self.quoted(words)) }
+        }
+        if !thought.isEmpty { blocks.append(thought) }
+        return blocks.joined(separator: "\n\n")
+    }
+
+    /// The longest text quoted in a note: the note is about more than the page.
+    private static let longestQuote = 60_000
 
     /// An X post as a plain Markdown card any reader shows as the post: a list
     /// item that says who wrote it and when and links the [[X posts]] note,
     /// under it, quoted, the words and the photos, then the thought. Until
     /// the post is read, the link alone.
-    /// The post's card on its own, for a note the share adds it to (Tauri's
-    /// placedCaptureBlock): until the post is read, its link alone.
-    func card(with content: Content?) -> String {
-        if case .post(let post) = content?.body { return card(post) }
-        return card(nil)
-    }
-
     private func card(_ post: Post?) -> String {
         var byline: [String] = []
         if let post {
@@ -147,20 +170,19 @@ struct SourceNote: Codable, Equatable, Sendable {
 
     // MARK: Pieces
 
+    /// `text` cut at the last paragraph that fits.
+    static func bounded(_ text: String, to longest: Int) -> String {
+        guard let limit = text.index(text.startIndex, offsetBy: longest, limitedBy: text.endIndex), limit < text.endIndex else { return text }
+        let cut = text.range(of: "\n\n", options: .backwards, range: text.startIndex..<limit)?.lowerBound ?? limit
+        return text[..<cut] + "\n\n*Text cut at \(longest) characters.*"
+    }
+
     /// The link today's note gets: `[[slug|Title]]`, or `[[Title]]` when the
     /// file is named by it.
     static func wikiLink(to path: String, title: String) -> String {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let label = title.replacing(/[\[\]|\s]+/, with: " ").trimmingCharacters(in: .whitespaces)
         return label == stem || label.isEmpty ? "[[\(stem)]]" : "[[\(stem)|\(label)]]"
-    }
-
-    /// The name a shared page gives its note, on one line; YouTube's titles
-    /// end with the site's name, and the note is the video's.
-    static func title(_ page: String, of url: URL) -> String {
-        let line = page.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let suffix = " - YouTube"
-        return ShareLook.Kind.of(url) == .video && line.hasSuffix(suffix) ? String(line.dropLast(suffix.count)) : line
     }
 
     /// `[label](address)`, the label's own brackets escaped.

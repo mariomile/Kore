@@ -312,11 +312,51 @@ final class MacNoteTextView: NSTextView {
     /// click to the text instead (a property field that never takes focus).
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        let overlays = [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
         for view in overlays where !view.isHidden && view.frame.contains(local) {
             if let hit = view.hitTest(local) { return hit }
         }
         return super.hitTest(point)
+    }
+
+    private var overlays: [NSView] {
+        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
+    }
+
+    // MARK: Pointer
+
+    /// Whether the pointer is on the text itself: not on a piece laid over it
+    /// (header, properties, cards) nor on anything above the editor in the
+    /// window, such as the Settings card or a dialog. AppKit hands the text
+    /// view its cursor and hover events by area, whatever covers it, so the
+    /// I-beam and the block grip leaked through Settings.
+    private func ownsPointer(_ event: NSEvent) -> Bool {
+        guard let content = window?.contentView else { return true }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return false }
+        return !overlays.contains { hit === $0 || hit.isDescendant(of: $0) }
+    }
+
+    private var pointerOwned = false
+
+    /// No area-wide cursor rects: the cursor follows the pointer test above.
+    override func resetCursorRects() {}
+
+    override func cursorUpdate(with event: NSEvent) { updatePointer(event) }
+
+    /// The text's own cursor (I-beam, or a link's hand) while the pointer is
+    /// on the text; the arrow once when it leaves for something laid over it,
+    /// which then sets its own.
+    @discardableResult
+    private func updatePointer(_ event: NSEvent) -> Bool {
+        let owned = ownsPointer(event)
+        defer { pointerOwned = owned }
+        if owned {
+            let point = convert(event.locationInWindow, from: nil)
+            ((attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
+        } else if pointerOwned {
+            NSCursor.arrow.set()
+        }
+        return owned
     }
 
     // MARK: Collection embeds
@@ -500,13 +540,18 @@ final class MacNoteTextView: NSTextView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let hoverArea { removeTrackingArea(hoverArea) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         hoverArea = area
     }
 
     override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
+        guard updatePointer(event) else {
+            hideGrip()
+            hoverTimer?.invalidate()
+            if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
         let target = attribute(.macLink, at: point) as? String

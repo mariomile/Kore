@@ -78,9 +78,10 @@ struct ClashBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            HStack(alignment: .top, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 KoreIcon(name: "Info", size: 18)
                     .foregroundStyle(Color(token: Tokens.accent))
+                    .onFirstTextLine(capHeight: Tokens.inter(14, .medium).capHeight)
                 Text("The same lines changed on another device. Yours is saved; pick what to keep.")
                     .font(.inter(14, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
@@ -211,7 +212,13 @@ struct NoteRowButton<Content: View>: View {
             Button("Delete", role: .destructive) {
                 NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
                 Task {
-                    do { _ = try await store.trash(note) } catch { Operations.shared.fail("Trashing note", error.localizedDescription) }
+                    do {
+                        _ = try await store.trash(note)
+                    } catch {
+                        // The note stays: an editor open on it goes back to saving it.
+                        NotificationCenter.default.post(name: .koreRetireEditor, object: note.path, userInfo: ["revive": true])
+                        Operations.shared.fail("Trashing note", error.localizedDescription)
+                    }
                 }
             }
         } message: {

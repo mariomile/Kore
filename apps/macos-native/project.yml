@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.25'
-    CURRENT_PROJECT_VERSION: '202612180000'
+    MARKETING_VERSION: '0.2.27'
+    CURRENT_PROJECT_VERSION: '202612180200'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
 targets:
@@ -70,7 +70,6 @@ targets:
       - path: ../ios-native/KoreNative/UI/CodeHighlight.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
-      - path: ../ios-native/KoreNative/Vault/PostSnapshot.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/RichText.swift
         group: Shared
@@ -131,6 +130,12 @@ targets:
       path: KoreMac/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
+        # its own, so no text view or list takes it as plain text.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.kore.native.tab
+            UTTypeDescription: Kore tab
+            UTTypeConformsTo: [public.data]
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml

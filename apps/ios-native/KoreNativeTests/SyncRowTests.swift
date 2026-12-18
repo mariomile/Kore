@@ -33,4 +33,21 @@ final class SyncRowTests: XCTestCase {
         XCTAssertEqual(SyncRow.need(GitHubSync.Status.failed(.auth, "Sign in again")), .error)
         XCTAssertEqual(SyncRow.need(GitHubSync.Status.offline("No network")), .offline)
     }
+
+    func testNotesToReviewComeBeforeAnErrorButNotBeforeARunningCycle() throws {
+        func line(_ status: GitHubSync.Status, _ count: Int) -> SyncStatusLine? {
+            SyncStatusLine(status, step: nil, connected: true, lastSyncedAt: .now)?.reviewing(count)
+        }
+        XCTAssertEqual(line(.idle, 0)?.kind, .synced)
+        XCTAssertEqual(line(.idle, 2)?.label, "Needs review")
+        XCTAssertEqual(line(.idle, 1)?.detail, "A note was edited on two devices at once. Open it to choose what to keep.")
+        XCTAssertEqual(line(.offline("No network"), 1)?.kind, .review)
+        XCTAssertEqual(line(.syncing, 1)?.kind, .syncing)
+    }
+
+    func testAStepSaysWhatItDoesAndSinceWhen() {
+        let since = Date(timeIntervalSince1970: 1_766_000_000)
+        let line = SyncStatusLine(GitHubSync.Status.syncing, step: SyncProgress(step: .merging, since: since), connected: true, lastSyncedAt: nil)
+        XCTAssertEqual(line?.detail, "Applying changes from your other devices since \(since.formatted(date: .omitted, time: .shortened)).")
+    }
 }

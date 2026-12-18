@@ -79,6 +79,20 @@ extension NoteSummary {
     }
 }
 
+/// A note whose file holds a sync's conflict markers.
+struct ConflictedNote: Identifiable, Equatable, Sendable {
+    let path: String
+    let title: String
+    var id: String { path }
+}
+
+extension Vault {
+    /// Every note that needs review, by path (`getConflictedNotes`).
+    func conflictedNotes() -> [ConflictedNote] {
+        index?.rows("SELECT path, title FROM notes WHERE has_conflict = 1 ORDER BY path") { ConflictedNote(path: $0.text(0), title: $0.text(1)) } ?? []
+    }
+}
+
 extension Date {
     /// A time as the index keeps it.
     init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1000) }

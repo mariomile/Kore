@@ -230,7 +230,7 @@ private struct FlowChips: View {
                 Text(item).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
                 Button { remove(item) } label: { KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted) }
                     .buttonStyle(.korePlain)
-                    .help("Remove \(item)")
+                    .iconHelp("Remove \(item)")
             }
             .padding(.leading, 10)
             .padding(.trailing, 6)

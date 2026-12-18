@@ -31,26 +31,19 @@ enum KoreAppCloud {
         }
     }
 
-    private static let service = "kore"
     private static let account = "kore-cloud"
 
-    /// Kore keeps a Kore Cloud on this Mac. Reads the entry's attributes
-    /// only, so macOS asks nothing until Connect.
-    static var available: Bool {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account,
-                                    kSecReturnAttributes as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
-    }
+    /// This app or Kore keeps a Kore Cloud on this Mac. Reads the entry's
+    /// attributes only, so macOS asks nothing until Connect.
+    static var available: Bool { Keychain.exists(account) }
 
-    /// Kore's owner entry. macOS asks once whether this app may read it.
+    /// The owner entry. Kore's is copied over the first time (macOS asks
+    /// once whether this app may read it), then this app reads its own.
     static func owner() -> Owner? {
         Keychain.string(account).flatMap { try? JSONDecoder().decode(Owner.self, from: Data($0.utf8)) }
     }
 
-    /// Kept where Kore keeps it, so both apps see one Kore Cloud on this Mac.
+    /// Kept in this app's own keychain items (Chat/Keychain.swift).
     static func save(_ owner: Owner) {
         guard let data = try? JSONEncoder().encode(owner) else { return }
         Keychain.setString(String(decoding: data, as: UTF8.self), account)

@@ -210,7 +210,8 @@ struct BrowserPage: View {
             }
             .padding(.horizontal, NotesTable.inset - MacTokens.space2)
             .padding(.trailing, 20)
-            .frame(height: 48)
+            .clearsPaneCorner()
+            .frame(height: 56)
             ZStack {
                 BrowserView(view: browser.webView)
                 if let problem = browser.problem {

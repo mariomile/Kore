@@ -70,8 +70,8 @@ final class LinkContentTests: XCTestCase {
 
     func testLongTextIsCutAtAParagraph() {
         let paragraph = String(repeating: "a", count: 150_000)
-        XCTAssertEqual(LinkContent.bounded(paragraph + "\n\n" + paragraph), paragraph + "\n\n*Text cut at 200000 characters.*")
-        XCTAssertEqual(LinkContent.bounded("short"), "short")
+        XCTAssertEqual(SourceNote.bounded(paragraph + "\n\n" + paragraph, to: LinkContent.longest), paragraph + "\n\n*Text cut at 200000 characters.*")
+        XCTAssertEqual(SourceNote.bounded("short", to: LinkContent.longest), "short")
     }
 
     // MARK: Captions

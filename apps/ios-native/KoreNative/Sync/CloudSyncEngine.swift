@@ -159,6 +159,11 @@ actor CloudSyncEngine {
 
     var trackedCount: Int { state.count }
 
+    /// The last text of a note this device and Kore Cloud share, with its version.
+    func agreed(on path: String) -> (version: Int, source: String)? {
+        state.synced(path).map { ($0.version, $0.source) }
+    }
+
     // MARK: Disk
 
     private func read(_ path: String) -> Local {

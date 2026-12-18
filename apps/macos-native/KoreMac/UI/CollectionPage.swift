@@ -71,7 +71,8 @@ struct CollectionPage: View {
                     tools(state)
                 }
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
-                    tabs(state)
+                    // Too narrow for every view: they scroll under a soft edge.
+                    ViewTabs(state: state, type: type)
                     tools(state)
                 }
             }
@@ -208,13 +209,21 @@ private struct ViewTabs: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(state.views) { view in
-                ViewTab(view: view, selected: view.id == state.current.id, closable: state.views.count > 1) {
-                    state.show(view.id)
-                } close: {
-                    try? state.delete(view.id)
+            // More views than room: they scroll under a soft edge, the + stays put.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(state.views) { view in
+                        ViewTab(view: view, selected: view.id == state.current.id, closable: state.views.count > 1) {
+                            state.show(view.id)
+                        } close: {
+                            try? state.delete(view.id)
+                        }
+                    }
                 }
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollEdgeEffectStyle(.soft, for: .horizontal)
+            .fixedSize(horizontal: false, vertical: true)
             Menu {
                 ForEach(SavedView.Layout.allCases, id: \.self) { layout in
                     Button {
@@ -232,7 +241,7 @@ private struct ViewTabs: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Add a view")
+            .iconHelp("Add a view")
         }
     }
 }
@@ -254,7 +263,7 @@ private struct ViewTab: View {
                     KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
                 }
                 .buttonStyle(.korePlain)
-                .help("Delete view")
+                .iconHelp("Delete view")
             }
         }
         .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
@@ -315,7 +324,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "Layers", text: name, active: name != nil)
         }
         .toolMenu()
-        .help("Group")
+        .iconHelp("Group")
         .disabled(groupable.isEmpty)
     }
 
@@ -352,7 +361,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "Sliders", text: view.filters.isEmpty ? nil : "\(view.filters.count)", active: !view.filters.isEmpty)
         }
         .toolMenu()
-        .help("Filter")
+        .iconHelp("Filter")
     }
 
     private func add(_ filter: ViewFilter) {
@@ -381,7 +390,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "SortVertical", text: nil, active: !view.sorts.isEmpty)
         }
         .toolMenu()
-        .help(view.sorts.isEmpty ? "Sort" : "Sorted by " + TypeLens.sortSummary(view.sorts, properties: type.properties))
+        .iconHelp(view.sorts.isEmpty ? "Sort" : "Sorted by " + TypeLens.sortSummary(view.sorts, properties: type.properties))
     }
 
     private func moreMenu(_ view: SavedView) -> some View {
@@ -406,7 +415,7 @@ private struct CollectionTools: View {
             ToolLabel(icon: "MoreHorizontal", text: nil, active: false)
         }
         .toolMenu()
-        .help("More")
+        .iconHelp("More")
     }
 }
 
@@ -675,7 +684,7 @@ private struct CollectionRow: View {
                 .frame(width: CollectionTable.titleWidth, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { session.go(.note(row.note.path)) }
+                .onTapGesture { session.open(.note(row.note.path)) }
             ForEach(properties, id: \.key) { property in
                 cell(property)
                     .padding(.horizontal, 10)
@@ -822,7 +831,7 @@ private struct CollectionLane: View {
                     KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
                 }
                 .buttonStyle(.korePlain)
-                .help("New note in \(column.label)")
+                .iconHelp("New note in \(column.label)")
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 28)

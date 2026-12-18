@@ -25,13 +25,6 @@ enum LinkContent {
         return try await article(note.url)
     }
 
-    /// `text` cut at the last paragraph that fits.
-    static func bounded(_ text: String) -> String {
-        guard let limit = text.index(text.startIndex, offsetBy: longest, limitedBy: text.endIndex), limit < text.endIndex else { return text }
-        let cut = text.range(of: "\n\n", options: .backwards, range: text.startIndex..<limit)?.lowerBound ?? limit
-        return text[..<cut] + "\n\n*Text cut at \(longest) characters.*"
-    }
-
     // MARK: Network
 
     /// Nil for a refusal, another kind of file (`type`), or more than
@@ -76,7 +69,7 @@ enum LinkContent {
         secure?.scheme = "https"
         guard let (data, response) = try await load(URLRequest(url: secure?.url ?? url), type: "html"),
               let article = ArticleText(html: data, charset: response.textEncodingName, url: response.url ?? url) else { return nil }
-        return .init(body: .article(bounded(article.markdown)), author: article.author, published: article.published)
+        return .init(body: .article(SourceNote.bounded(article.markdown, to: longest)), author: article.author, published: article.published)
     }
 
     // MARK: Transcript
@@ -96,7 +89,7 @@ enum LinkContent {
         let text = Captions.markdown(Captions.lines(captions))
         guard !text.isEmpty else { return nil }
         let author = (player["videoDetails"] as? [String: Any])?["author"] as? String
-        return .init(body: .transcript(bounded("*Captions: \(track.name)*\n\n\(text)")), author: author.flatMap { $0.isEmpty ? nil : $0 })
+        return .init(body: .transcript(SourceNote.bounded("*Captions: \(track.name)*\n\n\(text)", to: longest)), author: author.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     // MARK: Post
@@ -291,7 +284,7 @@ extension PendingSourceNotes {
                         let base = try vault.read(item.path)
                         // Its own line only: the same post shared twice is two lines.
                         if let at = Self.line(card, in: base) {
-                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.card(with: content)), to: item.path, base: base)
+                            _ = try vault.save(base.replacingCharacters(in: at, with: item.note.block(with: content)), to: item.path, base: base)
                         }
                     } else {
                         _ = try vault.save(item.note.markdown(with: content), to: item.path, base: item.note.markdown())

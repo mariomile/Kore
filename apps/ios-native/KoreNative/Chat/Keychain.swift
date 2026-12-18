@@ -1,27 +1,91 @@
 import Foundation
 import Security
 
-/// API keys in the iOS Keychain under Kore's service, "kore" (AGENTS.md,
-/// Naming), readable only while the iPhone is unlocked and never synced.
+/// API keys in the Keychain under Kore's service, "kore" (AGENTS.md,
+/// Naming), readable only while the device is unlocked and never synced.
+///
+/// On the Mac the login keychain guards each item with the list of apps it
+/// trusts, fixed when the item is made, and Kore (Tauri) files its secrets
+/// under the same "kore" items. An item one app made makes the other ask for
+/// the login password on every read, and each rewrite hands it back to its
+/// writer (Mario 2026-12-18, "Perché?"). So Kore Native for Mac keeps its
+/// own items, under "kore-native", which every signed update shares and
+/// never asks for. A secret Kore already holds is copied over the first time
+/// it is needed: macOS asks once ("Always Allow" ends it), and never again,
+/// even when the answer was no.
 enum Keychain {
+    #if os(macOS)
+    private static let service = "kore-native"
+    /// Kore's (Tauri's) items, read once per secret and never written.
+    private static let shared = "kore"
+    /// The secrets already taken from `shared` or set here, so a shared item
+    /// is never read again (and a key removed here never comes back from it).
+    private static let settledKey = "kore.mac.keychainSettled"
+    #else
     private static let service = "kore"
+    #endif
 
-    /// Any secret Kore keeps on this iPhone: provider keys, the ChatGPT
+    /// Any secret Kore keeps on this device: provider keys, the ChatGPT
     /// session, the Kore Cloud device key.
-    static func string(_ account: String) -> String? { read(account) }
+    static func string(_ account: String) -> String? {
+        if let value = read(account, service) { return value }
+        #if os(macOS)
+        return adoptShared(account)
+        #else
+        return nil
+        #endif
+    }
 
     static func setString(_ value: String?, _ account: String) {
         if let value, !value.isEmpty { write(value, account) } else { delete(account) }
+        #if os(macOS)
+        settle(account)
+        #endif
     }
 
-    private static func base(_ account: String) -> [String: Any] {
+    #if os(macOS)
+    /// Whether a secret is kept here or by Kore, from its attributes alone,
+    /// which never asks for the password.
+    static func exists(_ account: String) -> Bool {
+        has(account, service) || (!settled.contains(account) && has(account, shared))
+    }
+
+    private static var settled: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: settledKey) ?? [])
+    }
+
+    private static func settle(_ account: String) {
+        var all = settled
+        if all.insert(account).inserted { UserDefaults.standard.set(all.sorted(), forKey: settledKey) }
+    }
+
+    /// Kore's copy of a secret this app has never had: read once (macOS may
+    /// ask, this one time) and filed as this app's own.
+    private static func adoptShared(_ account: String) -> String? {
+        guard !settled.contains(account), has(account, shared) else { return nil }
+        // Settled before the read: a "Deny" is an answer, not a question to ask again.
+        settle(account)
+        guard let value = read(account, shared) else { return nil }
+        write(value, account)
+        return value
+    }
+
+    private static func has(_ account: String, _ service: String) -> Bool {
+        var query = base(account, service)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+    #endif
+
+    private static func base(_ account: String, _ service: String = Keychain.service) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: account]
     }
 
-    private static func read(_ account: String) -> String? {
-        var query = base(account)
+    private static func read(_ account: String, _ service: String) -> String? {
+        var query = base(account, service)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -37,6 +101,9 @@ enum Keychain {
             var add = base(account)
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            #if os(macOS)
+            add[kSecAttrLabel as String] = "Kore Native"
+            #endif
             SecItemAdd(add as CFDictionary, nil)
         }
     }

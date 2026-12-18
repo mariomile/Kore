@@ -139,8 +139,9 @@ struct NoteAppearance: Equatable {
 
 /// The note's head (note-appearance.tsx): the cover band with the
 /// breadcrumb on it, the icon, the inline title for a note whose text has no
-/// `# ` line (#872). Add icon and Add cover wait at the breadcrumb's right end
-/// until the pointer comes by.
+/// `# ` line (#872). Add cover waits at the breadcrumb's right end until the
+/// pointer comes by. An icon already in the note shows; Kore no longer offers
+/// to pick one (Mario 2026-12-18: emoji icons "ad oggi non serve").
 struct NoteHeader: View {
     let path: String
     let title: String?
@@ -151,7 +152,6 @@ struct NoteHeader: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
-    @State private var pickingIcon = false
 
     private static let coverHeight: CGFloat = 160
 
@@ -222,10 +222,6 @@ struct NoteHeader: View {
                         .opacity((path as NSString).deletingLastPathComponent.isEmpty ? 0 : 1)
                     Spacer(minLength: 0)
                     HStack(spacing: MacTokens.space1) {
-                        if appearance.icon == nil {
-                            roundAction("Sym-smile", "Add icon") { pickingIcon = true }
-                                .popover(isPresented: $pickingIcon) { iconPicker }
-                        }
                         pillAction("Change") { pickCover() }
                         pillAction("Remove") { set("cover", nil); set("cover_y", nil) }
                     }
@@ -260,32 +256,20 @@ struct NoteHeader: View {
     }
 
     @ViewBuilder private var iconView: some View {
-        Button { pickingIcon = true } label: {
-            Group {
-                if let icon = appearance.icon, icon.hasPrefix("icon:") {
-                    KoreIcon(name: Self.symbolAsset(String(icon.dropFirst(5))), size: 40).foregroundStyle(MacTokens.textSecondary)
-                } else {
-                    Text(appearance.icon ?? "").font(.system(size: 44))
-                }
+        Group {
+            if let icon = appearance.icon, icon.hasPrefix("icon:") {
+                KoreIcon(name: Self.symbolAsset(String(icon.dropFirst(5))), size: 40).foregroundStyle(MacTokens.textSecondary)
+            } else {
+                Text(appearance.icon ?? "").font(.system(size: 44))
             }
-            .frame(width: 56, height: 56)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.korePlain)
-        .help("Change icon")
-        .popover(isPresented: $pickingIcon) { iconPicker }
+        .frame(width: 56, height: 56)
     }
 
     @ViewBuilder private var addActions: some View {
-        if appearance.icon == nil || appearance.cover == nil {
-            HStack(spacing: 2) {
-                if appearance.icon == nil {
-                    roundAction("Sym-smile", "Add icon") { pickingIcon = true }
-                        .popover(isPresented: $pickingIcon) { iconPicker }
-                }
-                if appearance.cover == nil { roundAction("Image", "Add cover") { pickCover() } }
-            }
-            .opacity(hovering || pickingIcon ? 1 : 0)
+        if appearance.cover == nil {
+            roundAction("Image", "Add cover") { pickCover() }
+                .opacity(hovering ? 1 : 0)
         }
     }
 
@@ -298,7 +282,7 @@ struct NoteHeader: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .help(help)
+        .iconHelp(help)
     }
 
     private func pillAction(_ label: String, action: @escaping () -> Void) -> some View {
@@ -311,13 +295,6 @@ struct NoteHeader: View {
                 .background(Capsule().fill(MacTokens.surface.opacity(0.9)))
         }
         .buttonStyle(.korePlain)
-    }
-
-    private var iconPicker: some View {
-        NoteIconPicker(current: appearance.icon) { picked in
-            pickingIcon = false
-            set("icon", picked)
-        }
     }
 
     /// An image from disk into the vault's attachments, named as the cover.
@@ -337,47 +314,6 @@ struct NoteHeader: View {
 
 private extension UnitPoint {
     var alignment: Alignment { y < 0.34 ? .top : y > 0.66 ? .bottom : .center }
-}
-
-/// Add icon: a grid of emoji, Remove when the note has one (note-icon-picker).
-struct NoteIconPicker: View {
-    let current: String?
-    let pick: (String?) -> Void
-
-    private static let emoji = Array("📝📌⭐️✨🚀🎯💡📚📖🧠💼📈📊🗂️🗓️✅🔥🌱🌍🏠🎨🎵🎬📷🍳☕️💬🤝👤👥🧩⚙️🔒🧪🏃✈️🛠️💰🎁❤️").map(String.init)
-        .reduce(into: [String]()) { out, ch in
-            // Variation selectors ride with the glyph before them.
-            if ch == "\u{FE0F}", let last = out.popLast() { out.append(last + ch) } else { out.append(ch) }
-        }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            HStack {
-                Text("Icon").font(MacTokens.font(MacTokens.textXs, .semibold)).foregroundStyle(MacTokens.text)
-                Spacer()
-                if current != nil {
-                    Button("Remove") { pick(nil) }
-                        .buttonStyle(.korePlain)
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textSecondary)
-                }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: 4), count: 8), spacing: 4) {
-                ForEach(Self.emoji, id: \.self) { glyph in
-                    Button { pick(glyph) } label: {
-                        Text(glyph).font(.system(size: 20))
-                            .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-                                .fill(glyph == current ? MacTokens.surfaceActive : .clear))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.korePlain)
-                }
-            }
-        }
-        .padding(MacTokens.space3)
-        .frame(width: 300)
-    }
 }
 
 /// Tauri's "Incoming backlinks (N)" under the note: each source's title in

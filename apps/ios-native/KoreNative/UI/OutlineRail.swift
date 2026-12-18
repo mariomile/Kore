@@ -44,6 +44,7 @@ final class OutlineRail: UIButton {
             let dash = UIView()
             dash.isUserInteractionEnabled = false
             dash.layer.cornerRadius = 1.5
+            dash.backgroundColor = Tokens.textMuted
             // A phone's margin is narrow: short dashes, a step shorter per level.
             let depth = CGFloat(min(entry.level - shallowest, 3))
             dash.bounds.size = CGSize(width: 16 - depth * 3, height: 3)
@@ -51,7 +52,6 @@ final class OutlineRail: UIButton {
             return dash
         }
         lit = nil
-        highlight(nil)
         setNeedsLayout()
     }
 
@@ -62,10 +62,12 @@ final class OutlineRail: UIButton {
 
     /// Darkens the dash of the section on screen.
     func highlight(_ index: Int?) {
-        lit = index
-        for (i, dash) in dashes.enumerated() {
-            dash.backgroundColor = i == index ? Tokens.accent : Tokens.textMuted
+        // Asked on every frame of a scroll: only the two that change are painted.
+        guard index != lit else { return }
+        for (i, color) in [(lit, Tokens.textMuted), (index, Tokens.accent)] {
+            if let i, dashes.indices.contains(i) { dashes[i].backgroundColor = color }
         }
+        lit = index
     }
 
     override func layoutSubviews() {

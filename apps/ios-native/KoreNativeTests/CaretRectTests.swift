@@ -36,6 +36,30 @@ final class CaretRectTests: XCTestCase {
         }
     }
 
+    /// UIKit puts the caret at the note's end while the keyboard comes up,
+    /// whatever was tapped. The first keyboard after a launch takes longer
+    /// than 0.6 s: the tapped place holds until it is up.
+    func testTheTappedCaretHoldsWhileTheKeyboardIsSlow() {
+        let h = EditorHarness("- Guarda questa riga\n\nLast line.\n|")
+        defer { h.tearDown() }
+        let view = h.view
+        _ = view.resignFirstResponder()
+        EditorHarness.spin(0.1)
+        guard let word = view.position(from: view.beginningOfDocument, offset: 2) else { return XCTFail("CAR-31") }
+        let place = view.caretRect(for: word)
+        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: UIEvent())
+        _ = view.becomeFirstResponder()
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the tap puts the caret at the words, past the hidden marker")
+        // No turn of the run loop: the keyboard has not come up yet.
+        Thread.sleep(forTimeInterval: 0.8)
+        view.selectedTextRange = view.textRange(from: view.endOfDocument, to: view.endOfDocument)
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0), "CAR-31: the caret stays where it was tapped")
+        // A new touch is the user's: it counts at once.
+        _ = view.hitTest(CGPoint(x: place.maxX + 3, y: place.midY), with: UIEvent())
+        view.selectedTextRange = view.textRange(from: view.endOfDocument, to: view.endOfDocument)
+        XCTAssertEqual(view.selectedRange.location, view.textStorage.length, "CAR-31: the next touch moves it")
+    }
+
     func testCaretOnSyntaxOnlyLines() {
         assertFullCaret("> |", id: "CAR-16a")
         assertFullCaret("|> ", id: "CAR-16b")

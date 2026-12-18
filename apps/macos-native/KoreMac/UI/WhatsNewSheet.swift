@@ -16,14 +16,20 @@ struct WhatsNewSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if stories.indices.contains(index) {
-                page(stories[index])
-                    .id(stories[index].version)
-                    .transition(.opacity)
+                // A short window gets a shorter picture and the items' titles
+                // only, so the sheet always fits.
+                ViewThatFits(in: .vertical) {
+                    page(stories[index], hero: 250, details: true)
+                    page(stories[index], hero: 150, details: true)
+                    page(stories[index], hero: 110, details: false)
+                }
+                .id(stories[index].version)
+                .transition(.opacity)
             } else {
                 EmptyState(icon: "Sparkles", title: "No release notes yet", detail: "Changes show up here with the next version of Kore.")
                     .frame(height: 320)
+                footer
             }
-            footer
         }
         .padding(EdgeInsets(top: 12, leading: 12, bottom: 14, trailing: 12))
         .frame(width: 520)
@@ -47,10 +53,10 @@ struct WhatsNewSheet: View {
         if session.justUpdated { UpdateCard.dismiss(current) }
     }
 
-    private func page(_ story: ReleaseStory) -> some View {
+    private func page(_ story: ReleaseStory, hero: CGFloat, details: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ReleaseHero(story: story, inset: 28, corner: 16)
-                .frame(height: 250)
+            ReleaseHero(story: story, inset: hero / 9, corner: 16)
+                .frame(height: hero)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                     Text("Kore Native \(story.version)")
@@ -71,16 +77,18 @@ struct WhatsNewSheet: View {
             .padding(.horizontal, 10)
             .padding(.top, MacTokens.space4)
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(story.items, id: \.self) { item($0) }
+                ForEach(story.items, id: \.self) { item($0, details: details) }
             }
             .padding(.horizontal, 10)
             .padding(.top, MacTokens.space4)
             actions(story)
+            footer
         }
     }
 
-    private func item(_ item: ReleaseStory.Item) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+    private func item(_ item: ReleaseStory.Item, details: Bool) -> some View {
+        let detail = details ? item.detail : ""
+        return HStack(alignment: .top, spacing: 14) {
             KoreIcon(name: item.icon, size: 18)
                 .foregroundStyle(MacTokens.textSecondary)
                 .frame(width: 36, height: 36)
@@ -89,15 +97,15 @@ struct WhatsNewSheet: View {
                 Text(item.title)
                     .font(MacTokens.font(MacTokens.textBase, .medium))
                     .foregroundStyle(MacTokens.text)
-                if !item.detail.isEmpty {
-                    Text(item.detail)
+                if !detail.isEmpty {
+                    Text(detail)
                         .font(MacTokens.font(MacTokens.textSm))
                         .foregroundStyle(MacTokens.textSecondary)
                         .lineSpacing(3)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, item.detail.isEmpty ? 8 : 1)
+            .padding(.top, detail.isEmpty ? 8 : 1)
         }
     }
 

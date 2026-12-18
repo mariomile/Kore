@@ -82,7 +82,7 @@ struct UpdateCard: View {
 
 /// A release's picture on the accent gradient, tucked into the bottom-right
 /// corner with its top-left rounded, as the card and What's new show it.
-/// Without a picture the gradient carries the Kore mark.
+/// Without a picture the gradient carries the app's icon.
 struct ReleaseHero: View {
     let story: ReleaseStory
     /// The gap the picture leaves at the top and left.
@@ -118,9 +118,9 @@ struct ReleaseHero: View {
     }
 
     private var mark: some View {
-        Image("KoreLogo").renderingMode(.template).resizable().scaledToFit()
-            .frame(width: 40, height: 40)
-            .foregroundStyle(.white)
+        Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit()
+            .frame(width: 56, height: 56)
+            .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

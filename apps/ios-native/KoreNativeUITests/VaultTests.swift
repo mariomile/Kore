@@ -171,8 +171,8 @@ final class VaultTests: XCTestCase {
 
     func testDeviceOnlyThenDelete() {
         launch()
-        wait(text(containing: "Start with iCloud sync"), "onboarding")
-        app.buttons["Or, use this device only"].tap()
+        wait(text(containing: "Start with a vault"), "onboarding")
+        app.buttons["Make a vault on this iPhone"].tap()
         wait(daily, "the app on this device")
         p(2)
         openVaultPage()
@@ -185,7 +185,7 @@ final class VaultTests: XCTestCase {
         p(0.5)
         shot("delete")
         app.buttons["confirm-delete-vault"].firstMatch.tap()
-        wait(text(containing: "Start with iCloud sync"), "first run again after the delete")
+        wait(text(containing: "Start with a vault"), "first run again after the delete")
         p(1)
         shot("onboarding-after-delete")
     }
@@ -194,7 +194,7 @@ final class VaultTests: XCTestCase {
 
     func testOpenFromGitHub() {
         launch()
-        wait(text(containing: "Start with iCloud sync"), "onboarding")
+        wait(text(containing: "Start with a vault"), "onboarding")
         app.buttons["Open a vault from GitHub"].tap()
         let repo = app.textFields["Repository"]
         wait(repo, "the repository field")

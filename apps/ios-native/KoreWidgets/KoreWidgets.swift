@@ -52,17 +52,16 @@ struct TodayProvider: TimelineProvider {
         completion(entry())
     }
 
-    /// Redrawn after every tick or save (the app and the intents ask for
-    /// it), and at midnight, when "today" is another file.
+    /// Redrawn when the app leaves a new digest, after every tick, and at
+    /// midnight, when "today" is another file.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
         let midnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86_400))
         completion(Timeline(entries: [entry()], policy: .after(midnight)))
     }
 
     private func entry() -> TodayEntry {
-        let vault = Vault.resolve()
-        let path = vault.todayPath()
-        return TodayEntry(date: .now, tasks: vault.tasks(in: path), preview: NoteText.prose((try? vault.read(path)) ?? ""))
+        let today = TodayDigestStore.shared?.read()
+        return TodayEntry(date: .now, tasks: today?.tasks ?? [], preview: today?.preview ?? "")
     }
 }
 
@@ -146,7 +145,7 @@ struct TodayView: View {
                     .font(.system(size: 13))
             } else {
                 ForEach(entry.tasks.prefix(2)) { task in
-                    Button(intent: CompleteTaskIntent(task: TaskEntity(task))) {
+                    Button(intent: TickTaskIntent(task)) {
                         Label { Text(task.text).lineLimit(1) } icon: { KoreIcon(name: "Circle", size: 12) }
                             .font(.system(size: 13))
                     }
@@ -173,13 +172,31 @@ struct TodayView: View {
     }
 }
 
-/// One task: the circle and its words. A tap ticks it in the file through
-/// Complete Task, the same intent Siri and Shortcuts run.
+/// Ticks a task from the widget, which cannot reach the vault: the app ticks
+/// it in its note, at once when it runs, else when it next opens.
+struct TickTaskIntent: AppIntent {
+    static let title: LocalizedStringResource = "Complete Task"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Task")
+    var id: String
+
+    init() {}
+    init(_ task: TaskItem) { id = task.id }
+
+    func perform() async throws -> some IntentResult {
+        try TodayDigestStore.shared?.tick(id)
+        VaultChangeSignal.ping()
+        return .result()
+    }
+}
+
+/// One task: the circle and its words.
 struct TaskButton: View {
     let task: TaskItem
 
     var body: some View {
-        Button(intent: CompleteTaskIntent(task: TaskEntity(task))) {
+        Button(intent: TickTaskIntent(task)) {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Circle", size: 16)
                     .foregroundStyle(Color(token: Tokens.textMuted))

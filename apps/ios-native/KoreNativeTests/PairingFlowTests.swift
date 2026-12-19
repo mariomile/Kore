@@ -21,12 +21,22 @@ final class FakeWorker: @unchecked Sendable {
     private var _failing = false
     /// Every sync call answers 500, as a Kore Cloud in trouble.
     var failing: Bool { get { lock.withLock { _failing } } set { lock.withLock { _failing = newValue } } }
+    /// Silent push (Worker 0.9.4): the APNs token each device gave, by id.
+    let push: Bool
+    private var _tokens: [String: String] = [:]
+    var tokens: [String: String] { lock.withLock { _tokens } }
+    /// The device calls in order (`DELETE /devices/push-token`, `DELETE /devices/<id>`…).
+    private var _calls: [String] = []
+    var calls: [String] { lock.withLock { _calls } }
+    /// Where the change feed is now.
+    var seq: Int { lock.withLock { log.count } }
     /// Every write Kore Cloud holds, in order: its place is the change's seq.
     private var log: [(path: String, source: String, version: Int)]
 
     /// `notes` are what a first pull brings down.
-    init(selfRevoke: Bool, notes: [String: String] = ["Welcome from the Mac.md": "# Welcome\n\nWritten on the Mac.\n"]) throws {
+    init(selfRevoke: Bool, push: Bool = false, notes: [String: String] = ["Welcome from the Mac.md": "# Welcome\n\nWritten on the Mac.\n"]) throws {
         self.selfRevoke = selfRevoke
+        self.push = push
         log = notes.keys.sorted().map { (path: $0, source: notes[$0] ?? "", version: 1) }
         listener = try NWListener(using: .tcp, on: .any)
     }
@@ -124,6 +134,9 @@ final class FakeWorker: @unchecked Sendable {
             return (200, json(["version": selfRevoke ? "0.8.8" : "0.8.7"]))
         case _ where caller == nil:
             return (401, json(["error": "unauthorized"]))
+        case _ where path.hasPrefix("/devices/") && request.method != "GET":
+            lock.withLock { _calls.append("\(request.method) \(path)") }
+            return devices(request, path: path, caller: caller)
         case _ where failing && path.hasPrefix("/sync/"):
             return (500, json(["error": "down"]))
         case ("GET", "/devices"):
@@ -139,11 +152,31 @@ final class FakeWorker: @unchecked Sendable {
             let writes = body?["writes"] as? [[String: Any]] ?? []
             lock.withLock { _pushed += writes.map { (path: $0["path"] as? String ?? "", deleted: $0["source"] is NSNull) } }
             return (200, json(["results": writes.map { _ in ["status": "ok", "version": 1] }]))
-        case ("DELETE", _) where path.hasPrefix("/devices/"):
+        default:
+            return (404, json(["error": "not found"]))
+        }
+    }
+
+    /// A device's own calls under /devices/: the push token, and leaving.
+    private func devices(_ request: Request, path: String, caller: Device?) -> (Int, Data) {
+        guard let caller else { return (401, json(["error": "unauthorized"])) }
+        switch (request.method, path) {
+        case ("POST", "/devices/push-token") where push:
+            let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+            guard let token = body?["token"] as? String, body?["env"] as? String == "sandbox", body?["topic"] is String else { return (400, Data()) }
+            lock.withLock { _tokens[caller.id] = token }
+            return (204, Data())
+        case ("DELETE", "/devices/push-token") where push:
+            lock.withLock { _tokens[caller.id] = nil }
+            return (204, Data())
+        case ("DELETE", _):
             guard selfRevoke else { return (401, json(["error": "unauthorized"])) }
             let id = String(path.dropFirst("/devices/".count)).removingPercentEncoding ?? ""
-            guard id == caller?.id else { return (403, json(["error": "forbidden"])) }
-            lock.withLock { _devices.removeAll { $0.id == id } }
+            guard id == caller.id else { return (403, json(["error": "forbidden"])) }
+            lock.withLock {
+                _devices.removeAll { $0.id == id }
+                _tokens[id] = nil
+            }
             return (204, Data())
         default:
             return (404, json(["error": "not found"]))
@@ -381,6 +414,81 @@ final class PairingFlowTests: XCTestCase {
             XCTAssertFalse(cloud.connected)
             XCTAssertNil(CloudAccess.saved)
             XCTAssertEqual(worker.devices.count, 1, "the older Worker still lists it")
+        }
+    }
+
+    // MARK: Silent push
+
+    private func withPushToken(_ body: () async throws -> Void) async rethrows {
+        let saved = KoreCloudSync.pushToken
+        KoreCloudSync.pushToken = Data([0xab, 0xcd, 0x01, 0x23])
+        defer { KoreCloudSync.pushToken = saved }
+        try await body()
+    }
+
+    /// Connected, the app gives Kore Cloud its APNs token; Disconnect takes
+    /// it back before the device leaves the list (the key still works then).
+    func testConnectGivesThePushTokenAndDisconnectTakesItBack() async throws {
+        let worker = try FakeWorker(selfRevoke: true, push: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            try await withPushToken {
+                let (store, root) = try store()
+                defer { try? FileManager.default.removeItem(at: root) }
+                let cloud = KoreCloudSync(store: store)
+                try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+                let id = try XCTUnwrap(worker.devices.first?.id)
+                try await wait("the token is in Kore Cloud") { worker.tokens[id] != nil }
+                XCTAssertEqual(worker.tokens[id], "abcd0123")
+
+                let status = await cloud.disconnect()?.value
+                XCTAssertEqual(status, 204)
+                XCTAssertNil(worker.tokens[id])
+                XCTAssertEqual(worker.calls.filter { $0.hasPrefix("DELETE") }, ["DELETE /devices/push-token", "DELETE /devices/\(id)"])
+            }
+        }
+    }
+
+    /// A push after the Mac writes brings its note down while the app is in
+    /// the background; a push for what is already here pulls nothing.
+    func testAPushBringsTheMacsNoteDownAndAnOldOneIsNothingNew() async throws {
+        let worker = try FakeWorker(selfRevoke: true, push: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("in sync") { if case .synced = cloud.status { true } else { false } }
+            cloud.suspend()
+
+            worker.put("From the Mac.md", "# From the Mac\n\nCame with the push.\n")
+            let result = await cloud.wake(PushWake(seq: worker.seq))
+            XCTAssertEqual(result, .synced)
+            XCTAssertEqual(try? String(contentsOf: root.appendingPathComponent("From the Mac.md"), encoding: .utf8), "# From the Mac\n\nCame with the push.\n")
+
+            let again = await cloud.wake(PushWake(seq: worker.seq))
+            XCTAssertEqual(again, .nothingNew)
+        }
+    }
+
+    /// A Worker from before silent push answers 404: the app stays on
+    /// BGAppRefresh and nothing fails.
+    func testAWorkerWithoutPushSaysSo() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            let access = try XCTUnwrap(CloudAccess.saved)
+            let registration = PushRegistration(deviceToken: Data([1, 2]), env: .sandbox, topic: "app.kore.native.proto")
+            let answer = try await CloudClient(access: access).registerPush(registration)
+            XCTAssertEqual(answer, .unsupported)
         }
     }
 

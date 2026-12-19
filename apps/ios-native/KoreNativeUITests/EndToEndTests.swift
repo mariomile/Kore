@@ -249,6 +249,11 @@ final class EndToEndTests: XCTestCase {
         wait("the memo is in the vault") { memos() == before + 1 }
         let deny = springboard.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
         while deny.waitForExistence(timeout: 1.5) { deny.tap() }
+        // Why it waits is said after the recording, not at every launch.
+        app.terminate()
+        launch()
+        p(3)
+        XCTAssertFalse(app.descendants(matching: .any)["audio-memo-pill"].firstMatch.exists, "no notice at the next launch")
     }
 
     func test06AnXLinkPastedInANoteBecomesItsCard() throws {
@@ -328,5 +333,52 @@ final class EndToEndTests: XCTestCase {
         wait("with the link") { read("Projects/\(made)").contains("e2e=folder") }
         wait("linked from today") { read(today).contains("[[") }
         shot("new-note-today")
+    }
+
+    /// The widget cannot read the vault on an iPhone, so the vault is closed
+    /// and Kore not running while it draws, and while its task is ticked.
+    func test11TheTodayWidgetShowsATaskAndTicksIt() throws {
+        app.terminate()
+        try write("- [ ] Buy stamps\n\n" + read(today), to: today)
+        launch()
+        XCUIDevice.shared.press(.home)
+        p(3)
+        app.terminate()
+        try reach(false)
+        let task = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Buy stamps'")).firstMatch
+        // The Home Screen keeps the widget of an earlier run.
+        if !task.waitForExistence(timeout: 8) { try addTodayWidget() }
+        XCTAssertTrue(task.waitForExistence(timeout: 20), "today's task in the widget")
+        shot("widget")
+        task.tap()
+        wait("the task leaves the widget", 20) { !task.exists }
+        shot("widget-ticked")
+        try reach(true)
+        launch()
+        wait("ticked in its note") { read(today).contains("- [x] Buy stamps") }
+    }
+
+    /// From the Home Screen's edit mode, as a person does.
+    private func addTodayWidget() throws {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+        let edit = springboard.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), "the Home Screen's edit mode")
+        edit.tap()
+        let add = springboard.buttons["Add Widget"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 8), "Add Widget")
+        add.tap()
+        let search = springboard.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the widget gallery")
+        search.tap()
+        search.typeText("Kore Native")
+        let kore = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'Kore Native'")).firstMatch
+        XCTAssertTrue(kore.waitForExistence(timeout: 10), "Kore Native in the gallery")
+        kore.tap()
+        let confirm = springboard.buttons.matching(NSPredicate(format: "label ENDSWITH 'Add Widget'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the Today widget's page")
+        shot("widget-gallery")
+        confirm.tap()
+        p(1)
+        XCUIDevice.shared.press(.home)
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @UIApplicationDelegateAdaptor(QuickActions.self) private var quickActions
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     /// Which vault is open (switching, first run, iCloud). Its store and
     /// Kore Cloud sync are replaced when another vault opens.
@@ -95,6 +95,7 @@ struct KoreNativeApp: App {
         for path in VaultChangeSignal.drain() {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }
+        TodayWidgetSync.refresh(Vault.resolve())
     }
 
     var body: some Scene {
@@ -390,11 +391,12 @@ struct KoreNativeApp: App {
                     indexMeanings()
                     ConnectorSync.shared.pass()
                     // Memos recorded offline, or by the Mac, finish on the next foreground.
-                    Task { await AudioMemos.shared.reconcile(vault: store.vault) }
+                    Task { await AudioMemos.shared.reconcile(vault: store.vault, asked: false) }
                     fillSourceNotes()
                     if store.loaded { publishShareTargets() }
                 } else if phase == .background {
                     publishShareTargets()
+                    TodayWidgetSync.refresh(store.vault)
                     cloud.suspend()
                     github.suspend()
                     session.sceneBackground()

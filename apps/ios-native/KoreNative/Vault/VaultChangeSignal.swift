@@ -13,6 +13,11 @@ enum VaultChangeSignal {
     static func post(_ path: String) {
         let pending = Vault.shared?.stringArray(forKey: key) ?? []
         Vault.shared?.set(pending + [path], forKey: key)
+        ping()
+    }
+
+    /// Wakes the app's handler, if the app runs.
+    static func ping() {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name), nil, nil, true)
     }
 

@@ -354,10 +354,10 @@ final class VaultStore {
         return found
     }
 
-    /// The vault's tags that are not types, nested on `/`.
+    /// The tags nested on `/`, for the sidebar's Tags shelf.
     func tagTree() async -> [TagNode] {
-        let vault = self.vault, types = Set(self.types.map(\.key))
-        return await Task.detached(priority: .userInitiated) { vault.tagTree(types: types) }.value
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.tagTree() }.value
     }
 
     /// Every tag, most used first, for `#query` suggestions: loaded once,

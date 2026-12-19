@@ -40,6 +40,7 @@ struct VaultTextField: View {
             .overlay {
                 if invalid {
                     RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(Color(token: Tokens.destructive), lineWidth: 1.5)
+                        .allowsHitTesting(false)
                 }
             }
             .accessibilityLabel(label)

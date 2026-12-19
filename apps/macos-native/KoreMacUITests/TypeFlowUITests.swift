@@ -105,7 +105,13 @@ final class TypeFlowUITests: KoreFlowTestCase {
         if !offered { print("[e2e] bulk bar: \(bar.debugDescription)") }
         XCTAssertTrue(offered, "the bar offers Property")
         property.click()
-        XCTAssertTrue(app.staticTexts["Set a property on 4 notes"].firstMatch.waitForExistence(timeout: 5), "Property opens its dialog")
+        let opened = element(app, "bulk.property").waitForExistence(timeout: 5)
+        if !opened {
+            shot(app, "bulk-property-missing")
+            print("[e2e] property button \(property.frame) hittable \(property.isHittable); window \(app.windows.firstMatch.frame)")
+            print("[e2e] dialogs: \(app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.contains("propert") })")
+        }
+        XCTAssertTrue(opened, "Property opens its dialog")
         let sheet = element(app, "bulk.property")
         sheet.buttons["Status"].firstMatch.click()
         sheet.buttons["Done"].firstMatch.click()

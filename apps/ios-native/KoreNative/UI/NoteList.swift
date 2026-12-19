@@ -83,6 +83,7 @@ struct NoteListScreen: View {
     @State private var trashing = false
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
+    @State private var expandedTags: Set<String> = []
     /// Folders whose subfolders' notes stay off their page, one per line
     /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
@@ -568,7 +569,7 @@ struct NoteListScreen: View {
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
-            TypesListView { go(type: $0) }
+            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { path.append(Place(tags: [$0])) }
         }
     }
 

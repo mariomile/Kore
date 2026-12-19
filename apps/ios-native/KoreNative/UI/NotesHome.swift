@@ -545,19 +545,37 @@ struct FolderTreeView: View {
     }
 
     private func row(_ path: String, depth: Int, node: Node?) -> some View {
-        let hasChildren = !(node?.children.isEmpty ?? true)
-        let isOpen = expanded.contains(path)
-        // The icon in the card's icon column and the name on its text edge,
-        // as every other row; a child one step in; the disclosure at the end.
-        return HStack(spacing: 0) {
-            Button { open(path) } label: {
+        TreeRow(glyph: store.folderIcon(path), title: (path as NSString).lastPathComponent, count: node?.count ?? 0, depth: depth,
+                isPinned: store.isPinned(folder: path), isOpen: (node?.children.isEmpty ?? true) ? nil : expanded.contains(path),
+                open: { open(path) }, toggle: { expanded.formSymmetricDifference([path]) }) { FolderPinMenu(path: path) }
+    }
+}
+
+/// A row of a tree, the folders' or the tags'. The icon in the card's icon
+/// column and the name on its text edge, as every other row; a child one
+/// step in; the disclosure at the end.
+private struct TreeRow<Actions: View>: View {
+    let glyph: String
+    let title: String
+    let count: Int
+    let depth: Int
+    var isPinned = false
+    /// Nil for a row with nothing under it.
+    let isOpen: Bool?
+    let open: () -> Void
+    let toggle: () -> Void
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: open) {
                 HStack(spacing: Tokens.iconGap) {
-                    KoreGlyph(name: store.folderIcon(path))
-                    Text((path as NSString).lastPathComponent)
+                    KoreGlyph(name: glyph)
+                    Text(title)
                         .font(.kore(.row))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
-                    if store.isPinned(folder: path) {
+                    if isPinned {
                         HStack(spacing: 2) {
                             KoreIcon(name: "Pin", size: 12)
                             Text("Pinned")
@@ -569,7 +587,7 @@ struct FolderTreeView: View {
                         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                     }
                     Spacer(minLength: Tokens.space2)
-                    Text((node?.count ?? 0).formatted())
+                    Text(count.formatted())
                         .font(.kore(.meta))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .monospacedDigit()
@@ -579,37 +597,78 @@ struct FolderTreeView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(KorePressStyle())
-            .contextMenu { FolderPinMenu(path: path) }
-            Button {
-                withAnimation(.koreSnappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
-            } label: {
+            .contextMenu { actions }
+            Button { withAnimation(.koreSnappy, toggle) } label: {
                 KoreIcon(name: "ChevronRight", size: 14)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .rotationEffect(.degrees(isOpen == true ? 90 : 0))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .frame(width: Tokens.space6 + Tokens.space2, height: KoreLayout.target)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(hasChildren ? 1 : 0)
-            .disabled(!hasChildren)
-            .accessibilityLabel(isOpen ? "Close \((path as NSString).lastPathComponent)" : "Open \((path as NSString).lastPathComponent)")
+            .opacity(isOpen == nil ? 0 : 1)
+            .disabled(isOpen == nil)
+            .accessibilityLabel(isOpen == true ? "Close \(title)" : "Open \(title)")
         }
         .padding(.leading, CGFloat(depth) * Tokens.space6)
         .padding(.trailing, Tokens.cardInset)
     }
 }
 
-/// Every type: its icon, its name, where its notes live, how many there are.
-struct TypesListView: View {
+/// Every other tag, what a note is about, nested on `/` as in Kore on the
+/// Mac. A tag opens its page, which lists the notes of the tags under it too.
+private struct TagTreeView: View {
+    let tags: [TagNode]
+    @Binding var expanded: Set<String>
     let open: (String) -> Void
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if store.types.isEmpty {
+        Card {
+            ForEach(flatten(tags, depth: 0), id: \.tag.key) { item in
+                let tag = item.tag
+                TreeRow(glyph: "Hash", title: NoteListScreen.tagDisplayName(tag.name), count: tag.count, depth: item.depth,
+                        isOpen: tag.children.isEmpty ? nil : expanded.contains(tag.key),
+                        open: { open(tag.tag) }, toggle: { expanded.formSymmetricDifference([tag.key]) }) {}
+            }
+        }
+    }
+
+    private func flatten(_ tags: [TagNode], depth: Int) -> [(tag: TagNode, depth: Int)] {
+        tags.flatMap { tag in [(tag, depth)] + (expanded.contains(tag.key) ? flatten(tag.children, depth: depth + 1) : []) }
+    }
+}
+
+/// Every type: its icon, its name, where its notes live, how many there are;
+/// then every other tag.
+struct TypesListView: View {
+    @Binding var expandedTags: Set<String>
+    let open: (String) -> Void
+    let openTag: (String) -> Void
+    @Environment(VaultStore.self) private var store
+    @State private var tags: [TagNode] = []
+
+    private struct Source: Equatable { let tags: [String: [String]], types: [String] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            types
+            if !tags.isEmpty {
+                SectionLabel(text: "Tags")
+                    .padding(.horizontal, Tokens.sectionInset)
+                    .padding(.top, store.types.isEmpty ? 0 : Tokens.space5)
+                    .padding(.bottom, Tokens.space1)
+                TagTreeView(tags: tags, expanded: $expandedTags, open: openTag)
+            }
+        }
+        .task(id: Source(tags: store.noteTags, types: store.types.map(\.key))) { tags = await store.tagTree() }
+    }
+
+    @ViewBuilder private var types: some View {
+        if store.types.isEmpty, tags.isEmpty {
             EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one in Kore on the Mac, or ask Chat.")
                 .padding(.top, 60)
                 .frame(maxWidth: .infinity)
-        } else {
+        } else if !store.types.isEmpty {
             Card {
                 ForEach(store.types) { type in
                     Button { open(type.key) } label: {

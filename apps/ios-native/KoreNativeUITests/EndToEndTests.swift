@@ -52,6 +52,7 @@ final class EndToEndTests: XCTestCase {
         try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n  - name: Owner\n    key: owner\n    type: text\n---\n# Company\n", to: "tags/company.md")
         try write("---\ntags:\n  - company\n  - client\n---\n# Dusk Bot\n\nA typed note.\n\n#voice\n", to: "Notes/Dusk Bot.md")
         try write("# Plain tags\n#recipe #summer\n\nA note with no type.\n", to: "Notes/Plain tags.md")
+        try write("---\ntags: [domain/ai, domain/design]\n---\n# Agents map\n\nA note with nested tags.\n", to: "Notes/Agents map.md")
         try write("# Web/Desktop app references\n\nLinks to look at.\n", to: "Notes/Desktop UI references.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -570,5 +571,24 @@ final class EndToEndTests: XCTestCase {
         let text = shown(app.textViews)?.value as? String ?? ""
         XCTAssertTrue(text.contains("Web/Desktop app references"), "its heading stays in the text: \(text)")
         shot("file-name")
+    }
+
+    func test21NestedTagsOpenUnderTheirParent() throws {
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
+        app.buttons["Types"].firstMatch.tap()
+        let parent = app.buttons["Open Domain"].firstMatch
+        for _ in 0..<4 where !parent.isHittable { app.swipeUp() }
+        XCTAssertTrue(parent.waitForExistence(timeout: 5), "the tag above")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ai'")).firstMatch.exists, "closed at first")
+        parent.tap()
+        let child = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ai'")).firstMatch
+        XCTAssertTrue(child.waitForExistence(timeout: 5), "the tag under it")
+        p(0.6)
+        shot("nested-tags")
+        child.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents map'")).firstMatch.waitForExistence(timeout: 8), "its page lists the note")
+        shot("nested-tag-page")
     }
 }

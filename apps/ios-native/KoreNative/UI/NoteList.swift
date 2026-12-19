@@ -1203,7 +1203,7 @@ struct NoteListScreen: View {
 
     private func loadLinked() async {
         guard let linkedTo else { linked = nil; return }
-        linked = Set(await store.backlinks(to: linkedTo).map(\.note.path))
+        linked = Set(await store.linkSources(of: linkedTo))
     }
 
     private func createFolder() {

@@ -8,11 +8,12 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    func launch() -> XCUIApplication {
+    /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
+    func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
-        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app
@@ -68,5 +69,26 @@ final class DailyFlowUITests: KoreFlowTestCase {
         print("[e2e] on this day \(step): card \(content.frame) window \(window.frame)")
         XCTAssertGreaterThan(content.frame.height, 40, "the opened card has its list (\(step))")
         XCTAssertLessThanOrEqual(content.frame.maxY, window.frame.maxY + 1, "the card's end can be scrolled to (\(step))")
+    }
+}
+
+/// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
+/// pill opens Add event, and Add to daily note writes it under Meetings.
+final class EventFlowUITests: KoreFlowTestCase {
+    func testAnEventPillAddsTheMeetingToTheDaily() {
+        let app = launch(["-KoreDemoEvents"])
+        app.descendants(matching: .any)["sidebar.nav.Pencil"].firstMatch.click()
+        let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
+        pill.click()
+        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        shot(app, "add-event")
+        app.buttons["Add to daily note"].firstMatch.click()
+        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        let written = app.textViews.matching(NSPredicate(format: "value CONTAINS '1:1'")).firstMatch
+        XCTAssertTrue(written.waitForExistence(timeout: 10), "the meeting is in the daily note")
+        shot(app, "add-event-written")
     }
 }

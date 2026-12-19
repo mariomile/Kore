@@ -1077,6 +1077,15 @@ final class NoteTextView: UITextView {
         outline.highlight(currentSection())
     }
 
+    /// Where the last jump went: its section stays lit until the person
+    /// scrolls, also when it is so short that the next one is in the top third.
+    var picked: Int?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        picked = nil
+        return super.accessibilityScroll(direction)
+    }
+
     /// The section on screen: the last heading above the top third of the
     /// page, a line that goes down to the page's foot over the last screen,
     /// so the short sections at the end light up too.
@@ -1084,6 +1093,8 @@ final class NoteTextView: UITextView {
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
         guard let outline, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        if isTracking { picked = nil }
+        if let picked { return outline.entries.lastIndex { $0.location <= picked } }
         let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)
         let end = last > 0 ? min(1, max(0, 1 - (last - top) / min(last, page))) : 0
@@ -1103,6 +1114,7 @@ final class NoteTextView: UITextView {
 
     /// Scrolls so the heading at `location` sits near the top of the page.
     func reveal(_ location: Int) {
+        picked = location
         let there = goNear(location, y: Tokens.space4)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString

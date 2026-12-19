@@ -181,4 +181,32 @@ final class HiddenGlyphTests: XCTestCase {
             XCTAssertTrue(range.location < 300 || abs(range.location - middle) < 300, "invalidated \(range), the caret is at \(middle)")
         }
     }
+
+    /// Each dot is drawn on its item's first line, not on the line above,
+    /// with the caret on another line so every marker is hidden.
+    func testAListMarkerIsDrawnOnItsItemsFirstLine() throws {
+        let text = "Some words that run long enough to wrap onto a second line here\n- first item\n- second item\n\t- nested item\nend"
+        let (h, layout) = try open(text, caret: (text as NSString).length)
+        defer { h.tearDown() }
+        let ns = text as NSString
+        for item in ["first item", "second item", "nested item"] {
+            let letter = ns.range(of: item).location
+            let marker = ns.lineRange(for: NSRange(location: letter, length: 0)).location
+            let drawn = try XCTUnwrap(layout.markerLine(at: marker)), words = try XCTUnwrap(layout.line(at: letter))
+            print("[tk1-diag] \(item): marker glyph line y \(layout.line(at: marker)?.rect.minY ?? -1), letter line y \(words.rect.minY), height \(words.rect.height)")
+            XCTAssertEqual(drawn.rect.minY, words.rect.minY, accuracy: 0.5, "\(item)")
+        }
+    }
+
+    /// A hidden backtick takes no code chip with it.
+    func testHiddenSyntaxHasNoBackground() throws {
+        let text = "- `engine` words\nend"
+        let (h, _) = try open(text, caret: (text as NSString).length)
+        defer { h.tearDown() }
+        let storage = h.view.textStorage
+        let tick = (text as NSString).range(of: "`").location
+        XCTAssertNotNil(storage.attribute(.koreHidden, at: tick, effectiveRange: nil), "the backtick is hidden")
+        let fill = storage.attribute(.backgroundColor, at: tick, effectiveRange: nil) as? UIColor
+        XCTAssertEqual(fill?.cgColor.alpha ?? 0, 0, "no chip under the hidden backtick")
+    }
 }

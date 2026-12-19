@@ -82,7 +82,7 @@ jobs:
             -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             -resultBundlePath tk1.xcresult $only 2>&1 | tee tk1.log \
-            | grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)" | grep -v "^Test Case.*passed" | head -400 || true
+            | grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)|tk1-diag" | grep -v "^Test Case.*passed" | head -400 || true
           grep -qE "TEST (EXECUTE )?SUCCEEDED" tk1.log || {
             echo "::group::tk1: first failures in full"
             grep -n -m 3 -B 3 -A 40 -E "NSInternalInconsistencyException|Fatal error|XCTAssert|crashed|Restarting after" tk1.log | head -200 || true

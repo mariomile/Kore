@@ -128,6 +128,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let noGlyph: [NSAttributedString.Key: Any] = [
         .koreHidden: true,
         .foregroundColor: UIColor.clear,
+        // A hidden backtick keeps no code chip: TextKit 1 fills a background
+        // over glyphs that have no width out to the line's edge.
+        .backgroundColor: UIColor.clear,
         .kern: 0,
     ]
     private static let tooSmall: [NSAttributedString.Key: Any] = [

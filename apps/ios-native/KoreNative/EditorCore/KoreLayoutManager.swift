@@ -199,7 +199,7 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     /// The checkbox or dot, centred in its column left of the item's text
     /// and on the height of its small letters.
     private func draw(_ marker: ListMarker, at index: Int, origin: CGPoint, in context: CGContext) {
-        guard let first = line(at: index) else { return }
+        guard let first = markerLine(at: index) else { return }
         let look = theme
         let indent = (textStorage?.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         let padding = textContainers.first?.lineFragmentPadding ?? 0
@@ -216,6 +216,24 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             context.fillEllipse(in: square(look.box))
             icon("Check", size: look.box * 0.62, ink: look.onTicked)?.draw(in: square(look.box * 0.62))
         }
+    }
+
+    /// The line a list marker at `index` is drawn on: the one its item's
+    /// first shown letter is on. TextKit 1 can leave the glyphless marker on
+    /// the line above.
+    func markerLine(at index: Int) -> (rect: CGRect, baseline: CGFloat, isEmpty: Bool)? {
+        line(at: firstShownCharacter(from: index))
+    }
+
+    /// The first character at or after `index` with a glyph, on the same
+    /// line; `index` itself for an item with nothing after its marker.
+    private func firstShownCharacter(from index: Int) -> Int {
+        guard let storage = textStorage, index < storage.length else { return index }
+        var run = NSRange()
+        guard storage.attribute(.koreHidden, at: index, longestEffectiveRange: &run, in: NSRange(location: 0, length: storage.length)) != nil else { return index }
+        let end = NSMaxRange(run)
+        guard end < storage.length, !Self.endsLine(storage.mutableString.character(at: end)) else { return index }
+        return end
     }
 
     /// The circle and the check, each kept in the ink it was last drawn in.

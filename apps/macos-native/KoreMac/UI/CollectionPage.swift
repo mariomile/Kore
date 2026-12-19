@@ -684,7 +684,19 @@ private struct CollectionTable: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+        // Notion's place for a selection's actions: above the table, where
+        // the page's own controls are (the foot of the page took no clicks).
+        let chosen = selection.kept(in: order)
+        if !chosen.isEmpty {
+            let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
+            let notes = chosen.compactMap { byPath[$0] }
+            CollectionBulkBar(notes: notes, properties: properties, write: write,
+                              clear: { selection.clear() },
+                              setProperty: { settingProperty = BulkTarget(notes: notes) })
+                .padding(.leading, NotesTable.inset - MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+        }
         GeometryReader { frame in
         ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -762,18 +774,6 @@ private struct CollectionTable: View {
         .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentOffset.x) } action: { _, x in
             if pinned > 0 { scrollX = x }
         }
-        }
-        // Under the table, not over it: a SwiftUI overlay on the scroll view
-        // is drawn on top but AppKit gives its clicks to the scroll view.
-        // The table keeps its top, so no row moves when the bar comes.
-        let chosen = selection.kept(in: order)
-        if !chosen.isEmpty {
-            let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
-            let notes = chosen.compactMap { byPath[$0] }
-            CollectionBulkBar(notes: notes, properties: properties, write: write,
-                              clear: { selection.clear() },
-                              setProperty: { settingProperty = BulkTarget(notes: notes) })
-                .padding(.vertical, MacTokens.space3)
         }
         }
         .animation(MacTokens.snappy, value: selection.isEmpty)

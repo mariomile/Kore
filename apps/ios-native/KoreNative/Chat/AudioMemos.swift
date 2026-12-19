@@ -23,10 +23,14 @@ struct AudioMemoIdentity: Equatable, Sendable {
     let ext: String
 
     var title: String { "Audio memo \(date) \(hours):\(minutes):\(seconds)" }
-    var audioPath: String { "audio-memos/\(base).\(ext)" }
+    var fileName: String { "\(base).\(ext)" }
+    /// Where a new recording is filed: the vault's one attachment folder.
+    func audioPath(in folder: String) -> String { folder.isEmpty ? fileName : "\(folder)/\(fileName)" }
     var mime: String { AudioMemoIdentity.mimeByExtension[ext] ?? "audio/mp4" }
 
-    static let directory = "audio-memos"
+    /// Where recordings went before they joined the other attachments:
+    /// still read, never written.
+    static let legacyDirectory = "audio-memos"
     static let mimeByExtension = ["m4a": "audio/mp4", "webm": "audio/webm", "ogg": "audio/ogg", "wav": "audio/wav", "mp3": "audio/mpeg"]
 
     private static let pattern = try! NSRegularExpression(pattern: #"^(audio-memo-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})-\d{3})\.([a-z0-9]+)$"#)
@@ -74,8 +78,8 @@ enum AudioMemoText {
 
     /// The transcript note (`transcriptionNote`): the alias lets the daily
     /// link `[[base|Title]]` resolve, and keep resolving after a rename.
-    static func note(_ memo: AudioMemoIdentity, title: String, body: String) -> String {
-        "---\naliases: [\(memo.base)]\n---\n\n# \(title)\n\n[Recording](\(memo.audioPath))\n\n\(body)\n"
+    static func note(_ memo: AudioMemoIdentity, audioPath: String, title: String, body: String) -> String {
+        "---\naliases: [\(memo.base)]\n---\n\n# \(title)\n\n[Recording](\(audioPath))\n\n\(body)\n"
     }
 
     /// Adds `- [[base|Title]]` under `## [[Audio memos]]` in a daily note's
@@ -242,33 +246,46 @@ final class AudioMemos {
     /// A recording ended while a pass ran: one more pass takes it.
     @ObservationIgnored private var askedAgain = false
 
-    /// Files a finished recording under `audio-memos/` and returns its identity.
+    /// Files a finished recording in the vault's attachment folder (`assets`,
+    /// or the one Obsidian names) and returns its identity.
     static func capture(_ temporary: URL, in vault: Vault, at date: Date = Date()) throws -> AudioMemoIdentity {
         let memo = AudioMemoIdentity.make(at: date)
-        let target = vault.url(for: memo.audioPath)
+        let target = vault.url(for: memo.audioPath(in: vault.attachmentFolder))
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: temporary, to: target)
         Vault.wrote(target)
         return memo
     }
 
-    /// Where transcript notes go: `notes/` in a Kore-layout vault, else the root.
-    static func noteFolder(_ vault: Vault) -> String {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: vault.url(for: "notes").path, isDirectory: &isDirectory) && isDirectory.boolValue ? "notes" : ""
+    /// The recording's vault path: the attachment folder, or the old
+    /// `audio-memos/` for one recorded before it moved.
+    static func audioPath(_ memo: AudioMemoIdentity, vault: Vault) -> String {
+        let legacy = memo.audioPath(in: AudioMemoIdentity.legacyDirectory)
+        let current = memo.audioPath(in: vault.attachmentFolder)
+        return !Vault.present(vault.url(for: current)) && Vault.present(vault.url(for: legacy)) ? legacy : current
     }
 
+    /// Where a new transcript note goes: where the vault keeps new notes.
     private static func notePath(_ memo: AudioMemoIdentity, vault: Vault) -> String {
-        let folder = noteFolder(vault)
+        let folder = vault.newNoteFolder
         return folder.isEmpty ? "\(memo.base).md" : "\(folder)/\(memo.base).md"
+    }
+
+    /// Whether the transcript note is there, wherever it was filed (the
+    /// new-note folder, or `notes/` and the top as before).
+    private static func hasNote(_ memo: AudioMemoIdentity, vault: Vault) -> Bool {
+        let candidates = [notePath(memo, vault: vault), "notes/\(memo.base).md", "\(memo.base).md"]
+        return candidates.contains { FileManager.default.fileExists(atPath: vault.url(for: $0).path) }
     }
 
     /// The recordings with neither a transcript note nor a daily backlink, oldest first.
     static func pending(in vault: Vault) -> [AudioMemoIdentity] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: vault.url(for: AudioMemoIdentity.directory).path)) ?? []
+        let names = [vault.attachmentFolder, AudioMemoIdentity.legacyDirectory].flatMap { folder in
+            (try? FileManager.default.contentsOfDirectory(atPath: vault.url(for: folder).path)) ?? []
+        }
         let layout = DailyLayout.load(root: vault.root)
-        return names.sorted().compactMap(AudioMemoIdentity.parse(fileName:)).filter { memo in
-            if FileManager.default.fileExists(atPath: vault.url(for: notePath(memo, vault: vault)).path) { return false }
+        return Set(names).sorted().compactMap(AudioMemoIdentity.parse(fileName:)).filter { memo in
+            if hasNote(memo, vault: vault) { return false }
             guard let day = memo.day else { return false }
             let daily = (try? vault.read(layout.path(for: day))) ?? ""
             return !AudioMemoText.hasBacklink(daily, memo: memo)
@@ -340,7 +357,7 @@ final class AudioMemos {
     struct OnDeviceUnavailable: Error { let message: String }
 
     private func transcribe(_ memo: AudioMemoIdentity, vault: Vault, store: AIStore) async throws -> String {
-        let url = vault.url(for: memo.audioPath)
+        let url = vault.url(for: Self.audioPath(memo, vault: vault))
         // A cloud provider with a key, else the iPhone's own recognizer.
         for provider in store.configuredTranscriptionProviders {
             guard let config = store.providers.first(where: { $0.provider == provider }), let key = store.apiKey(for: config), !key.isEmpty else { continue }
@@ -405,7 +422,7 @@ final class AudioMemos {
         // the two writes leaves an unlinked note, never a lost transcript.
         let notePath = Self.notePath(memo, vault: vault)
         try FileManager.default.createDirectory(at: vault.url(for: notePath).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try AudioMemoText.note(memo, title: title, body: body).write(to: vault.url(for: notePath), atomically: true, encoding: .utf8)
+        try AudioMemoText.note(memo, audioPath: Self.audioPath(memo, vault: vault), title: title, body: body).write(to: vault.url(for: notePath), atomically: true, encoding: .utf8)
         Vault.wrote(vault.url(for: notePath))
         if let day = memo.day {
             let dailyPath = DailyLayout.load(root: vault.root).path(for: day)
@@ -427,7 +444,7 @@ final class AudioMemos {
         let title = AudioMemoText.memosTitle
         let existing = await Task.detached { vault.resolve(name: title).flatMap(vault.summary(of:)) }.value
         if let existing { return existing.displayTitle }
-        let path = try vault.createNote(named: title)
+        let path = try vault.createNote(named: title, in: vault.newNoteFolder)
         Self.announce(path)
         return title
     }

@@ -68,7 +68,7 @@ final class MacMemoRecorder {
         if let url = stop() { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// Files the take under `audio-memos/` and starts the transcription pass.
+    /// Files the take in the attachment folder and starts the transcription pass.
     func finish() {
         let length = elapsed
         guard let file = stop() else { return }

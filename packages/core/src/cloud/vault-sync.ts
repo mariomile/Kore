@@ -15,6 +15,7 @@ import { hasBinaryIpc } from '../ipc/bridge'
 import { base64ToBytes, bytesToBase64 } from '../lib/base64'
 import type { KoreCloudAccess } from './app'
 import { KoreCloud } from './client'
+import { publishVaultLayout } from './layout-publisher'
 import { gitAgentWritesRecord } from '../sync/commands'
 import type { Fetch } from './cloudflare'
 import { isSyncedFilePath } from './file-rules'
@@ -66,6 +67,12 @@ export interface VaultCloudSyncOptions {
    * (the Mac, whose backup commits every cycle and clears the journal).
    */
   journalAgentWrites: boolean
+  /**
+   * Publish the vault's layout (`.obsidian/`, `.kore.json`) for the phones,
+   * which never receive hidden files: the Mac, and only a layout from the
+   * vault's own settings. Needs the layout loaded first, as a graph open does.
+   */
+  publishLayout: boolean
 }
 
 export interface VaultCloudSync {
@@ -298,6 +305,8 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       void fileEngine.flush()
     }, PUSH_DELAY_MS)
   })
+  // Only once sync has started: a failed start leaves no listener behind.
+  const stopPublishing = options.publishLayout ? publishVaultLayout(cloud) : () => {}
   // Notes first: attachments start once the notes are in.
   void engine
     .reconcile()
@@ -326,6 +335,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     },
     stop() {
       stopped = true
+      stopPublishing()
       clearTimeout(pushTimer)
       clearTimeout(pollTimer)
       closeLive()

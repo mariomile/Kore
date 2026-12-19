@@ -8,9 +8,9 @@ describe('openTabForRoute', () => {
     const route = { kind: 'allNotes', filter: { kind: 'inbox' } } as const
     const tab = openTabForRoute(route)
     const layout = workspaceLayoutSchema.parse({
-      '/g': [{ id: 'main', panes: [{ id: 'main', tabs: [tab], activeKey: null }] }],
+      '/g': { tabs: [tab], activeKey: null },
     })
-    const restored = layout['/g']![0]!.panes[0]!.tabs[0]!
+    const restored = layout['/g']!.tabs[0]!
     expect(routeForOpenTab(restored)).toEqual(route)
     expect(routesEqual(route, { kind: 'allNotes', filter: { kind: 'all' } })).toBe(false)
   })

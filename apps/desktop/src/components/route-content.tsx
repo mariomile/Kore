@@ -7,6 +7,7 @@ import {
   useRef,
   type ReactElement,
 } from 'react'
+import { PaneLauncher } from '@/components/pane-launcher'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
@@ -237,6 +238,12 @@ function RouteView(): ReactElement | null {
     case 'library':
       // Owns its scroll container, like a base.
       return <LibraryFileScreen root={route.root} path={route.path} />
+    case 'split':
+      // A split tab draws its own panes, beside this pane's hidden card.
+      return null
+    case 'launcher':
+      // A pane opened empty asks what to show.
+      return <PaneLauncher />
     case 'graphs':
     // The graph-switcher route is a mobile settings sub-screen; on desktop
     // graph switching lives in the sidebar footer, so it renders as the

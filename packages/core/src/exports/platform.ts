@@ -488,8 +488,10 @@ export {
   type OpenLocalGraphTab,
   type OpenChatTab,
   type OpenTab,
-  type OpenPane,
-  type OpenColumn,
+  type OpenPageTab,
+  type OpenSplitTab,
+  type WorkspaceTabs,
+  openTabKey,
   type OpenSurfaceTab,
   type OpenDailyTab,
   type OpenAllNotesTab,
@@ -497,6 +499,8 @@ export {
   type OpenStaticSurfaceTab,
   type WorkspaceSurface,
 } from '../workspace/layout'
+export * from '../workspace/pane-tree'
+export * from '../workspace/split-tabs'
 export {
   moveSavedCollectionView,
   shiftSavedCollectionView,

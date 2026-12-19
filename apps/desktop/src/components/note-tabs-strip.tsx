@@ -266,9 +266,12 @@ function StripTab({
         onDoubleClick={() => {
           onTogglePin(tab)
         }}
-        className="min-w-0 flex-1 truncate rounded-sm text-left"
+        title={item.subtitle === undefined ? undefined : `${title} · ${item.subtitle}`}
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left"
       >
-        {title}
+        {/* A split shows its layout, so it reads apart from a page tab. */}
+        {tab.kind === 'split' ? <OpenTabIcon tab={tab} className="size-3 shrink-0" /> : null}
+        <span className="min-w-0 truncate">{title}</span>
       </button>
       <button
         type="button"

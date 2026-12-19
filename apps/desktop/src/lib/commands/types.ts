@@ -1,4 +1,4 @@
-import type { FocusDirection } from '@/providers/panes-provider'
+import type { PaneDirection, PaneSide } from '@kore/core'
 import type { Route } from '@/routing/route'
 import type { NavigateOptions } from '@/routing/router'
 
@@ -87,9 +87,11 @@ export interface CommandContext {
   /** Close the active pane (never the last one). */
   closePane: () => void
   /** Move focus to the adjacent pane in the given direction. */
-  focusPane: (target: FocusDirection) => void
-  /** Move the active tab into a new pane split off in the given direction. */
-  moveActiveTab: (direction: 'right' | 'down') => void
+  focusPane: (target: PaneDirection) => void
+  /** Open an empty pane (the launcher) beside the active one. */
+  splitPane: (side: PaneSide) => void
+  /** Enlarge the active split pane to fill its tab, or bring the split back. */
+  zoomPane: () => void
 }
 
 export interface AppCommand {

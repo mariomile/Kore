@@ -10,14 +10,61 @@ import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/
  * handle or the gutter: it must resolve to no target, or `closestCenter`
  * would hand it the nearest pane and move the tab there.
  */
-export function tabDropCollision(
-  args: Parameters<CollisionDetection>[0],
-): ReturnType<CollisionDetection> {
+type Hit = ReturnType<CollisionDetection>[number]
+type Args = Parameters<CollisionDetection>[0]
+
+/** The side a zone id names: `zone:<node>:<side>`. */
+function sideOf(id: string | number): string {
+  const text = String(id)
+  return text.slice(text.lastIndexOf(':') + 1)
+}
+
+function area(args: Args, id: string | number): number {
+  const rect = args.droppableRects.get(id)
+  return rect === undefined ? Infinity : rect.width * rect.height
+}
+
+/** How far the pointer is, in pixels, from the outer edge of the side a band names. */
+function edgeDistance(
+  args: Args,
+  id: string | number,
+  pointer: Args['pointerCoordinates'],
+): number {
+  const rect = args.droppableRects.get(id)
+  if (rect === undefined || pointer === null) {
+    return Infinity
+  }
+  switch (sideOf(id)) {
+    case 'left':
+      return pointer.x - rect.left
+    case 'right':
+      return rect.right - pointer.x
+    case 'top':
+      return pointer.y - rect.top
+    default:
+      return rect.bottom - pointer.y
+  }
+}
+
+export function tabDropCollision(args: Args): ReturnType<CollisionDetection> {
   const within = pointerWithin(args)
   const zones = within.filter((hit) => String(hit.id).startsWith('zone:'))
   const edge = zones.filter((hit) => !String(hit.id).endsWith(':center'))
   if (edge.length > 0) {
-    return edge
+    // Where two bands of one side overlap (a split's outer rim over the
+    // pane band under it), the thinnest wins. Bands of different sides meet
+    // in a corner, where the side whose outer edge is nearer wins.
+    const thinnest = new Map<string, Hit>()
+    for (const hit of edge) {
+      const held = thinnest.get(sideOf(hit.id))
+      if (held === undefined || area(args, hit.id) < area(args, held.id)) {
+        thinnest.set(sideOf(hit.id), hit)
+      }
+    }
+    const pointer = args.pointerCoordinates
+    return [...thinnest.values()].sort(
+      (left, right) => edgeDistance(args, left.id, pointer) - edgeDistance(args, right.id, pointer),
+    )
   }
   if (zones.length > 0) {
     return zones
@@ -25,5 +72,11 @@ export function tabDropCollision(
   if (within.length === 0) {
     return []
   }
-  return closestCenter(args)
+  // Over a pill: reorder among pills, never toward a pane's zone.
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(
+      (container) => !String(container.id).startsWith('zone:'),
+    ),
+  })
 }

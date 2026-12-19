@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import {
   useCallback,
   useEffect,
@@ -332,7 +333,8 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
                 // Days separate by space and each date's own hairline
                 // (Craft's grammar, Plan 28) — no full-width rule between
                 // rows.
-                className="py-8"
+                // The first day drops below the date pill in a narrow pane.
+                className={cn('py-8', index === 0 && '@max-[46rem]/pane:pt-16')}
                 // Focus entering this row (clicking its editor, tabbing in) makes
                 // it the day the sidebar describes.
                 onFocusCapture={() => {

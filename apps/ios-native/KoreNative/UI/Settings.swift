@@ -309,7 +309,7 @@ struct SettingsSheet: View {
         // Search is a header button (spec 7.2); it opens the system field.
         .searchable(text: $query, isPresented: $searchShown, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
         .navigationDestination(for: SettingsPage.self) { page in
-            destination(page).id(signal.sheetRevision)
+            destination(page).id(signal.sheetRevision).pageSurface()
         }
     }
 

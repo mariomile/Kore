@@ -1569,11 +1569,12 @@ private struct NotesDestinations: ViewModifier {
                     // fresh editor, not the old one's text under a new path.
                     NoteDestination(note: note)
                         .id(note.path)
+                        .pageSurface()
                         // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
                         .navigationTransition(.zoom(sourceID: note.id, in: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
-                    NoteListScreen(path: $path, entry: place, zoom: zoom)
+                    NoteListScreen(path: $path, entry: place, zoom: zoom).pageSurface()
                 }
         } else {
             content

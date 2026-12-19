@@ -86,9 +86,9 @@ struct TodayScreen: View {
         // A page swiped to rest moves the strip back to its own week.
         .onChange(of: heading ?? day) { browsed = 0 }
         .navigationTitle(DatePrefs.mobileDayTitle(heading ?? day))
-        .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path) }
+        .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path).pageSurface() }
         .koreFeedback(.selection, trigger: day)
-        .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen() }
+        .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen().pageSurface() }
         // Back from Settings: the pages repaint with any theme change.
         .onAppear { AppearanceSignal.shared.commit() }
         .sheet(isPresented: $showMonth) {

@@ -513,7 +513,8 @@ struct KoreNativeApp: App {
     private func stack(_ item: AppTab, path: Binding<NavigationPath>, @ViewBuilder root: () -> some View) -> some View {
         NavigationStack(path: path) {
             root().background(SwipeBack().frame(width: 0, height: 0))
-                .navigationDestination(for: FileRoute.self) { $0.screen }
+                .pageSurface()
+                .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
@@ -527,7 +528,8 @@ struct KoreNativeApp: App {
     private func notesStack(@ViewBuilder root: () -> some View) -> some View {
         NavigationStack(path: $allPath) {
             root().background(SwipeBack().frame(width: 0, height: 0))
-                .navigationDestination(for: FileRoute.self) { $0.screen }
+                .pageSurface()
+                .navigationDestination(for: FileRoute.self) { $0.screen.pageSurface() }
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })

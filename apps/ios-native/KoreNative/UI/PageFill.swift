@@ -8,7 +8,7 @@ import UIKit
 final class PageFill: NSObject {
     private weak var view: NoteTextView?
     private let styler: MarkdownStyler
-    private let ruler = ParagraphRuler()
+    private let ruler: ParagraphRuler
     private(set) var heights = PageHeights()
     private var link: CADisplayLink?
     /// Off until the note's first frame is on screen, which comes first.
@@ -37,6 +37,7 @@ final class PageFill: NSObject {
     init(view: NoteTextView, styler: MarkdownStyler) {
         self.view = view
         self.styler = styler
+        ruler = ParagraphRuler(textKit1: styler.usesTextKit1)
         super.init()
         heights.guess = { [styler] count in
             // A blank line between blocks draws as no line at all.

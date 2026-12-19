@@ -524,8 +524,12 @@ struct PaneRoot: View {
 struct AdaptiveToolbar<Content: View>: View {
     let title: String
     var dismissOnSearch = false
+    /// The page's top line, beside a lone pane's split and ••• buttons
+    /// (they sit in the card's corner): it ends where they begin.
+    var besideCorner = true
     @ViewBuilder let content: () -> Content
     @State private var expanded = false
+    @Environment(\.pageVisibility) private var visibility
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -539,6 +543,7 @@ struct AdaptiveToolbar<Content: View>: View {
                     }
             }
         }
+        .padding(.trailing, besideCorner && !visibility.split ? PaneCorner.room - MacTokens.space5 : 0)
         .onChange(of: dismissOnSearch) { expanded = false }
     }
 }

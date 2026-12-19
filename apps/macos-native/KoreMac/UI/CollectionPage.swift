@@ -96,7 +96,7 @@ struct CollectionPage: View {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
                     ViewTabs(state: state, type: type)
-                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching) { tools(state) }
+                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching, besideCorner: false) { tools(state) }
                 }
             }
             if searching { FilterField(text: $query) }

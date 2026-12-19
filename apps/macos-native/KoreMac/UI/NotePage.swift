@@ -199,7 +199,10 @@ struct NoteHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             if appearance.cover != nil {
+                // The band starts below the pane's corner row (split, •••),
+                // so those buttons never sit on the picture.
                 coverBand
+                    .padding(.top, MacTokens.titleBar - MacTokens.space6)
             } else {
                 HStack(alignment: .center, spacing: MacTokens.space2) {
                     breadcrumb

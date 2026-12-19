@@ -7,6 +7,23 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.35 (2026-12-20)
+
+> Replace across the vault, collections you can reshape inside a note, and the canvas toolbar
+
+### New
+- **[Search] Replace in vault:** Edit > Replace in Vault previews every match, leaves code, links and titles alone, and Undo puts the notes back.
+- **[BoardView] Collections in a note:** an embedded view switches between table, board, grid and calendar, groups, hides columns, or leaves the note.
+- **[NotePlus] Canvas toolbar:** add a note, a text card or a group from the bottom left of any canvas.
+- **[GithubMark] Connect GitHub from the Mac:** Settings > Sync signs in and creates or picks the backup repository.
+
+### Fixed
+- Bases lists every Obsidian base in the vault, and Convert bases to type views turns them into tabs of their types.
+- Memory has Import memories and Agent instructions to copy into other AIs, and opens USER.md and SOUL.md.
+- Copy note path and Copy folder path, from the palette and the note menu.
+- One attachments folder everywhere; voice memos land where new notes go.
+- No line under the day's meetings, and a note's cover starts below the pane's corner buttons.
+
 ## 0.2.34 (2026-12-19)
 
 > Tags nest their sub-tags, as on Tauri

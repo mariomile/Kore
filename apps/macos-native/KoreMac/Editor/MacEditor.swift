@@ -44,6 +44,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
         text.onDuplicateBlock = { [weak session] in
             guard let session, let view = session.textView else { return }
+            if session.blockMode { session.duplicateSelectedBlocks(); return }
             let text = view.string as NSString
             guard text.length > 0 else { return }
             session.duplicateBlock(at: text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length - 1), length: 0)))
@@ -241,6 +242,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
     weak var textView: MacNoteTextView?
+    /// Whole blocks are selected (BlockSelect), not text.
+    var blockMode = false
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the footer lays out at: its wrapped
@@ -463,6 +466,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        if handleBlockCommand(commandSelector) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
@@ -480,7 +484,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+        snappedToBlocks(stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new))))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -507,6 +511,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Swaps the caret's block with its sibling (BlockOps), one undo
     /// step, the caret riding along; a numbered list counts on by position.
     func moveBlock(up: Bool) -> Bool {
+        if blockMode { return moveSelectedBlocks(up: up) }
         guard let view = textView, let storage = view.textStorage else { return false }
         let caret = view.selectedRange().location
         guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }

@@ -44,4 +44,25 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(text.components(separatedBy: "- Blockflow beta\n\t- Blockflow child\n").count, 3, "⌘⇧D duplicated beta with its child: \(text)")
         shot(app, "blocks-duplicated")
     }
+
+    /// Esc selects the caret's block, ⇧↓ into the next one takes it whole
+    /// (Notion), ⌥⇧↓ moves both past the third.
+    func testSelectedBlocksMoveTogether() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\r- Groupflow one\rGroupflow two\rGroupflow three")
+        _ = waitForFile("Groupflow three") { $0.contains("Groupflow three") }
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: .shift)
+        shot(app, "blocks-group-selected")
+        app.typeKey(.downArrow, modifierFlags: [.option, .shift])
+        let text = waitForFile("Groupflow three") { $0.contains("- Groupflow three\n- Groupflow one\n- Groupflow two") }
+        XCTAssertTrue(text.contains("- Groupflow three\n- Groupflow one\n- Groupflow two"), "the two selected blocks moved together below three: \(text)")
+        shot(app, "blocks-group-moved")
+    }
 }

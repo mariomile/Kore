@@ -696,15 +696,7 @@ struct PaneLauncher: View {
         results = []
         if q.isEmpty {
             let recent = await Task.detached(priority: .userInitiated) { [notes = store.notes, opens = store.opens, limit = Self.shown] in
-                var top: [(note: NoteSummary, date: Date)] = []
-                for note in notes {
-                    let date = opens[note.path] ?? note.modified
-                    if top.count == limit, let last = top.last, date <= last.date { continue }
-                    let index = top.firstIndex { $0.date < date } ?? top.count
-                    top.insert((note, date), at: index)
-                    if top.count > limit { top.removeLast() }
-                }
-                return top.map(\.note)
+                RecentNotes.top(notes, opens: opens, limit: limit)
             }.value
             if !Task.isCancelled { results = recent }
         } else {

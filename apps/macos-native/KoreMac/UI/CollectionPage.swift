@@ -663,13 +663,13 @@ private struct CollectionTable: View {
                     head("Title", icon: "Note", key: ViewSort.title, lead: true)
                         .frozenColumn(pinned > 0, at: scrollX)
                         .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
-                        .accessibilityElement(children: .combine)
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                         head(property.name, icon: CollectionCell.icon(property.type), key: property.key, base: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
                             .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
-                            .accessibilityElement(children: .combine)
+                            .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("type.column.\(property.key)")
                     }
                 }
@@ -761,6 +761,7 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
+        .accessibilityElement(children: .combine)
         .overlay(alignment: .trailing) { edge(key, width: width, base: base, minimum: lead ? 128 : 56) }
     }
 

@@ -70,12 +70,6 @@ Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
 Diamond | canvas/canvas-selection.tsx
 Parallelogram | canvas/canvas-selection.tsx
-Add group | canvas/canvas-toolbar.tsx
-Add note | canvas/canvas-toolbar.tsx
-Add note… | canvas/canvas-toolbar.tsx
-Add text card | canvas/canvas-toolbar.tsx
-Choose the note to put on the canvas | canvas/canvas-toolbar.tsx
-No notes found | canvas/canvas-toolbar.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
 Find or create a folder… | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
@@ -144,16 +138,9 @@ Couldn’t load insights. | insights/insights-screen.tsx
 Loading insights | insights/insights-screen.tsx
 Couldn’t undo the episode | memory/memory-episodes.tsx
 Episode undone | memory/memory-episodes.tsx
-Claude / Cursor / Grok | memory/memory-prompts-dialog.tsx
-Custom instructions | memory/memory-prompts-dialog.tsx
-Import prompt | memory/memory-prompts-dialog.tsx
-Agent instructions | memory/memory-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
-Import memories | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
-Open SOUL.md | memory/memory-screen.tsx
-Open USER.md | memory/memory-screen.tsx
 Close find | note-find-bar.tsx
 Find in note | note-find-bar.tsx
 Find in note… | note-find-bar.tsx
@@ -220,7 +207,6 @@ Endpoint base URL | settings/add-ai-provider-dialog.tsx
 Keys are stored in your OS keychain, never in your vault. | settings/add-ai-provider-dialog.tsx
 Use as the default provider | settings/add-ai-provider-dialog.tsx
 An agent you let in through Kore Cloud. | settings/agent-connect-steps.tsx
-Copy instructions | settings/agent-connect-steps.tsx
 Not connected yet. | settings/agent-connect-steps.tsx
 Anything that takes an MCP server | settings/agent-list.tsx
 Claude, ChatGPT and Grok connect to it from the Agents page. | settings/agents-kore-cloud-field.tsx

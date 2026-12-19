@@ -27,13 +27,13 @@ extension EditorSession {
         guard NSMaxRange(line) <= text.length else { return }
         let head = text.substring(with: line)
         let branch = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
-            ? BlockLines.branch(at: line, in: text)
-            : styler.gripBlock(at: line, in: text) ?? BlockLines.block(at: line, in: text)
+            ? BlockModel.branch(at: line, in: text)
+            : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         guard editStaysInZoom(branch) else { NSSound.beep(); return }
         let piece = text.substring(with: branch)
         guard (try? vault.appendBlock(piece, to: note.path, seed: nil)) != nil else { NSSound.beep(); return }
         changedOnDisk(note.path)
-        let gone = BlockLines.removal(of: branch, in: text)
+        let gone = BlockOps.removal(of: branch, in: text)
         view.undoManager?.beginUndoGrouping()
         if view.shouldChangeText(in: gone, replacementString: "") {
             storage.replaceCharacters(in: gone, with: "")

@@ -48,24 +48,21 @@ extension EditorSession {
     }
 
     /// Gives the line at `line` an id when it has none (only that line
-    /// changes, one undo step) and copies `[[Note#^id]]`.
+    /// changes, one undo step) and copies `[[Note#^id]]` (BlockOps.linkToLine).
     func copyLinkToLine(_ line: NSRange) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let text = storage.string as NSString
-        var content = text.substring(with: line)
-        if content.hasSuffix("\n") { content.removeLast() }
-        let ensured = BlockIds.ensured(content)
-        if let append = ensured.append {
-            let end = NSRange(location: line.location + (content as NSString).length, length: 0)
-            guard view.shouldChangeText(in: end, replacementString: append) else { return }
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let link = BlockOps.linkToLine(line, note: stem, in: storage.string as NSString, fences: styler.fences) else { NSSound.beep(); return }
+        if let append = link.append {
+            let end = NSRange(location: append.at, length: 0)
+            guard view.shouldChangeText(in: end, replacementString: append.text) else { return }
             idStepOff = true
-            storage.replaceCharacters(in: end, with: append)
+            storage.replaceCharacters(in: end, with: append.text)
             view.didChangeText()
             idStepOff = false
         }
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("[[\(stem)#^\(ensured.id)]]", forType: .string)
+        NSPasteboard.general.setString(link.link, forType: .string)
         flashLine(at: line.location)
     }
 }

@@ -42,6 +42,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
+        text.onDuplicateBlock = { [weak session] in
+            guard let session, let view = session.textView else { return }
+            let text = view.string as NSString
+            guard text.length > 0 else { return }
+            session.duplicateBlock(at: text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length - 1), length: 0)))
+        }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
@@ -498,12 +504,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         editStaysInZoom(range)
     }
 
-    /// Swaps the caret's block with its sibling (BlockLines), one undo
+    /// Swaps the caret's block with its sibling (BlockOps), one undo
     /// step, the caret riding along; a numbered list counts on by position.
     func moveBlock(up: Bool) -> Bool {
         guard let view = textView, let storage = view.textStorage else { return false }
         let caret = view.selectedRange().location
-        guard let move = BlockLines.move(at: caret, up: up, in: storage.string as NSString), editStaysInZoom(move.range) else { return false }
+        guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         guard view.shouldChangeText(in: move.range, replacementString: move.replacement) else { return false }
@@ -511,7 +517,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.didChangeText()
         var at = move.caret
         if move.firstNumber != nil {
-            for edit in BlockLines.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
+            for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
             where view.shouldChangeText(in: edit.range, replacementString: edit.number) {
                 storage.replaceCharacters(in: edit.range, with: edit.number)
                 view.didChangeText()

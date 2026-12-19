@@ -1096,6 +1096,8 @@ final class MacNoteTextView: NSTextView {
             case "h": wrap("=="); return true
             case "j": onAIMenu?(); return onAIMenu != nil
             case "k": insertWikiLink(); return true
+            // ⌘⇧D duplicates the caret's block (⌘D stays Today).
+            case "d": onDuplicateBlock?(); return onDuplicateBlock != nil
             default: break
             }
         }
@@ -1119,8 +1121,10 @@ final class MacNoteTextView: NSTextView {
     var onUnfoldAll: (() -> Void)?
     /// Zooms into the caret's block (true) or out one level (false).
     var onZoom: ((Bool) -> Void)?
-    /// ⌥↑ / ⌥↓: swaps the caret's block with its sibling above (true) or below.
+    /// ⌥⇧↑ / ⌥⇧↓ (and meowdown's ⌥↑ / ⌥↓): swaps the caret's block with its sibling above (true) or below.
     var onMoveBlock: ((Bool) -> Bool)?
+    /// ⌘⇧D: the caret's block again under itself.
+    var onDuplicateBlock: (() -> Void)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
     /// A list level's width (the styler's listStep), for the marker column.
@@ -1139,7 +1143,7 @@ final class MacNoteTextView: NSTextView {
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         // Typing hides the grip until the pointer moves again.
         hideGrip()
-        if flags == .option, event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
+        if flags == .option || flags == [.option, .shift], event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return
         }
@@ -1157,7 +1161,7 @@ final class MacNoteTextView: NSTextView {
         for (title, up) in [("Move Block Down", false), ("Move Block Up", true)] {
             let move = NSMenuItem(title: title, action: up ? #selector(moveUpAction) : #selector(moveDownAction),
                                   keyEquivalent: String(Character(UnicodeScalar(up ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!)))
-            move.keyEquivalentModifierMask = [.option]; move.target = self
+            move.keyEquivalentModifierMask = [.option, .shift]; move.target = self
             menu.insertItem(move, at: 0)
         }
         let zoom = NSMenuItem(title: "Zoom Into Block", action: #selector(zoomInAction), keyEquivalent: ".")

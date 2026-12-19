@@ -87,10 +87,18 @@ final class EventFlowUITests: KoreFlowTestCase {
         shot(app, "add-event")
         app.buttons["Add to daily note"].firstMatch.click()
         XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
-        let written = app.textViews.matching(NSPredicate(format: "value CONTAINS '1:1'")).firstMatch
-        let shown = written.waitForExistence(timeout: 10)
+        // On disk first (the vault the app writes), then in the open editor.
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let file = (try? String(contentsOf: vault.appendingPathComponent("daily/\(day).md"), encoding: .utf8)) ?? ""
+        print("[e2e] daily \(day) on disk: \(file)")
+        XCTAssertTrue(file.contains("## Meetings") && file.contains("1:1"), "the meeting is written under Meetings")
+        XCTAssertFalse(file.contains("[[1:1]]"), "no backlinked note when the switch is off")
+        let editor = app.textViews.firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        while !((editor.value as? String) ?? "").contains("1:1"), Date() < deadline { usleep(250_000) }
         shot(app, "add-event-written")
-        if !shown { print("[e2e] daily text views: \(app.textViews.allElementsBoundByIndex.map { String(describing: $0.value).prefix(200) })") }
-        XCTAssertTrue(shown, "the meeting is in the daily note")
+        if !((editor.value as? String) ?? "").contains("1:1") { print("[e2e] editor: \(String(describing: editor.value))") }
+        XCTAssertTrue(((editor.value as? String) ?? "").contains("1:1"), "the open daily shows the meeting")
     }
 }

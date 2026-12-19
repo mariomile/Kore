@@ -776,7 +776,6 @@ private struct CollectionTable: View {
         }
         }
         }
-        .animation(MacTokens.snappy, value: selection.isEmpty)
         .koreDialog(item: $settingProperty) { target in
             BulkPropertySheet(count: target.notes.count, properties: CollectionBulkBar.settable(properties)) { property, value in
                 settingProperty = nil

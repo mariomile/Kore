@@ -52,7 +52,6 @@ struct CollectionBulkBar: View {
     let setProperty: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -95,7 +94,6 @@ struct CollectionBulkBar: View {
         .padding(MacTokens.space1)
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
-        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -4)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
     }

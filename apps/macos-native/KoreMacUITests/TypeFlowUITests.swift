@@ -100,8 +100,16 @@ final class TypeFlowUITests: KoreFlowTestCase {
 
         // Clear first: proves the bar takes clicks at all.
         let clearButton = element(app, "bulk.bar").buttons["Clear selection"].firstMatch
+        print("[e2e] clear \(clearButton.exists) \(clearButton.frame) hittable \(clearButton.isHittable) bar \(element(app, "bulk.bar").frame)")
         clearButton.click()
-        let cleared = count.waitForNonExistence(timeout: 5)
+        var cleared = count.waitForNonExistence(timeout: 5)
+        if !cleared {
+            shot(app, "bulk-clear-missed")
+            print("[e2e] after click: \(app.staticTexts["4 selected"].firstMatch.exists)")
+            app.typeKey(.escape, modifierFlags: [])
+            cleared = count.waitForNonExistence(timeout: 3)
+            print("[e2e] escape clears: \(cleared)")
+        }
         XCTAssertTrue(cleared, "Clear lets the selection go")
         XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
         XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }

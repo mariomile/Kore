@@ -7,6 +7,16 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.36 (2026-12-20)
+
+### Faster
+- Related notes, graphs and views look notes up without going through the whole vault.
+
+### Fixed
+- Sync tries again when it could not save where it was, and held deletions stay held.
+- A view always shows its newest read when the vault changes quickly.
+- A new note made in a view is saved once, with its type and values already in it.
+
 ## 0.3.35 (2026-12-19)
 
 ### New

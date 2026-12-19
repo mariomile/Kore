@@ -249,17 +249,33 @@ struct Vault: Sendable {
 
     /// A new note, named like Kore names untitled notes unless a name is
     /// given: `# name`, then the body, in `folder` (the root by default). A
-    /// taken name gets " 2", " 3"… Returns the vault path.
-    func createNote(named title: String = "Untitled", body: String = "", in folder: String = "", pinned: Bool = false) throws -> String {
+    /// taken name gets " 2", " 3"… `properties` are set in the frontmatter in
+    /// order, in the same single write. Returns the vault path.
+    func createNote(named title: String = "Untitled", body: String = "", in folder: String = "", pinned: Bool = false,
+                    properties: [(key: String, value: FrontmatterValue)] = []) throws -> String {
+        let text = properties.reduce(Self.newNoteText(title: title, body: body, pinned: pinned)) {
+            NoteText.settingProperty($0, key: $1.key, value: $1.value)
+        }
+        return try writeNewNote(text, named: title, in: folder)
+    }
+
+    /// The text `createNote(named:)` starts a note with.
+    static func newNoteText(title: String, body: String = "", pinned: Bool = false) -> String {
+        var text = pinned ? "---\npinned: true\n---\n" : ""
+        text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
+        if !body.isEmpty { text += "\n" + body + "\n" }
+        return text
+    }
+
+    /// Writes a whole new note once, under the first free name for `title`
+    /// in `folder`, never over a file there. Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String) throws -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let base = stem.isEmpty ? "Untitled" : stem
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ".md"
         var n = 2
-        var text = pinned ? "---\npinned: true\n---\n" : ""
-        text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
-        if !body.isEmpty { text += "\n" + body + "\n" }
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         while true {
             do {

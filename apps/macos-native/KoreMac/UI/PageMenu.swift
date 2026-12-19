@@ -217,7 +217,7 @@ private struct PageMenu: View {
         let body = NoteText.splitFrontmatter(text).1
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
-        if let note = store.note(at: path) { next.linksIn = await store.backlinks(to: note).count }
+        if let note = store.note(at: path) { next.linksIn = await store.linkSources(of: note).count }
         guard !Task.isCancelled else { return }
         foot = next
         if let last = await HistoryItem.lastEdit(path: path, store: store, cloud: session.cloud) {

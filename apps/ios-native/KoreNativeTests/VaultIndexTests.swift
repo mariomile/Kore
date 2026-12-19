@@ -101,6 +101,19 @@ final class VaultIndexParityTests: XCTestCase {
         }
     }
 
+    /// The path-only query that graphs, counts and the "linked to" filter
+    /// use names the same notes as the full backlinks, which also read a
+    /// context line from each file (Astra report 03).
+    func testLinkSourcesMatchBacklinks() throws {
+        try eachVault { vault, expected in
+            for note in expected.notes {
+                let full = vault.backlinks(to: note.path).map(\.note.path)
+                XCTAssertEqual(Set(vault.linkSources(of: note.path)), Set(full), note.path)
+                XCTAssertEqual(vault.linkSources(of: note.path).count, full.count, "one row per source note: \(note.path)")
+            }
+        }
+    }
+
     func testTagsAndTheirMembers() throws {
         try eachVault { vault, expected in
             func counts(_ tags: [Fixture.Expected.Tag]) -> [String: Int] { Dictionary(uniqueKeysWithValues: tags.map { ($0.tag, $0.count) }) }

@@ -82,7 +82,13 @@ struct NotePage: View {
                 }
             }
             .animation(MacTokens.smooth, value: session.historyPath == path)
-            .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
+            .task(id: "\(path)#\(store.revision)") {
+                let found = await store.backlinks(to: summary)
+                // A newer revision or another note took over while this read
+                // ran: its answer is stale.
+                guard !Task.isCancelled else { return }
+                backlinks = found
+            }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.
             .onAppear {

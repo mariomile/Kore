@@ -340,6 +340,31 @@ final class TypeEditorTests: XCTestCase {
         XCTAssertTrue(added(text).contains(NoteTemplates.isoDay(.now)))
     }
 
+    /// A card made in a board lane carries the lane's value from its first
+    /// write (Astra report 08): before, a second write added it, and when
+    /// that one failed the card came back in another lane.
+    func testALaneValueIsInTheNotesOnlyWrite() throws {
+        let text = try vault.read(vault.createNote(of: book(), titled: "Dune", values: ["status": .string("Reading")]))
+        XCTAssertEqual(text, "---\ntags:\n  - book\nstatus: Reading\nnumber: 8\nseen: false\nadded: \(added(text))\n---\n# Dune\n\n## Notes on Dune\n")
+    }
+
+    /// A base's new note gets its view's values and tags in the same write.
+    func testABaseNoteGetsItsValuesInTheSameWrite() throws {
+        let path = try vault.createNote(named: "Plan", in: "Projects", properties: [("status", .string("Active")), ("tags", .list(["project"]))])
+        XCTAssertEqual(path, "Projects/Plan.md")
+        XCTAssertEqual(try vault.read(path), "---\nstatus: Active\ntags:\n  - project\n---\n# Plan\n")
+    }
+
+    /// When the note can't be written, nothing is left behind to look made.
+    func testAFailedCreateLeavesNoNote() throws {
+        let locked = vault.url(for: "Locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        XCTAssertThrowsError(try vault.createNote(of: book(), titled: "Dune", in: "Locked", values: ["status": .string("Reading")]))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: locked.path), [])
+    }
+
     func testAnUntitledNoteKeepsAnEmptyTitleOverItsTemplate() throws {
         let text = try vault.read(vault.createNote(of: book(), titled: "Untitled"))
         XCTAssertTrue(text.hasSuffix("---\n# \n\n## Notes on\n") || text.hasSuffix("---\n# \n\n## Notes on \n"), text)

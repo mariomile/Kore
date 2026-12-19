@@ -96,14 +96,16 @@ struct BaseEmbedView: View {
 
     @ViewBuilder private func rows(_ loaded: Loaded) -> some View {
         let database = loaded.database
-        let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        let notes = database.view.rows.compactMap { row in byPath[row.path].map { (note: $0, computed: row.computed) } }
+        // The first rows only, and a count of the rest that are notes: no
+        // pair is built for a row the embed never shows.
+        let total = database.view.rows.reduce(0) { store.note(at: $1.path) == nil ? $0 : $0 + 1 }
+        let shown = Array(database.view.rows.lazy.compactMap { row in store.note(at: row.path).map { (note: $0, computed: row.computed) } }.prefix(Self.preview))
         let columns = Array((database.view.columns.isEmpty ? database.fields.map(\.key) : database.view.columns).prefix(2))
-        if notes.isEmpty {
+        if total == 0 {
             message("No notes in this view.")
         } else {
             VStack(spacing: 0) {
-                ForEach(notes.prefix(Self.preview), id: \.note.path) { item in
+                ForEach(shown, id: \.note.path) { item in
                     Button { open(item.note) } label: {
                         HStack(spacing: Tokens.space3) {
                             Text(item.note.displayTitle)
@@ -122,9 +124,9 @@ struct BaseEmbedView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if notes.count > Self.preview {
+                if total > Self.preview {
                     Button(action: openBase) {
-                        Text("\(notes.count - Self.preview) more")
+                        Text("\(total - Self.preview) more")
                             .font(.inter(14, .medium))
                             .foregroundStyle(Color(token: Tokens.accent))
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

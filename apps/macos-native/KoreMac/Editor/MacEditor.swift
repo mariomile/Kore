@@ -828,6 +828,8 @@ extension Notification.Name {
 final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
+    /// Writes the last keystrokes now (a vault-wide read is about to start).
+    func flush() { session?.flush() }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 

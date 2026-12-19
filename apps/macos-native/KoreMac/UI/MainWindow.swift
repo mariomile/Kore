@@ -109,6 +109,7 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
+        .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .navigationTitle(session.vaultName)
     }
 }

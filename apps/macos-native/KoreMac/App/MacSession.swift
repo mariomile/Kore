@@ -104,6 +104,8 @@ final class MacSession {
     var editingType: EditingType?
     /// The tag being renamed across the vault, nil when that dialog is closed.
     var renamingTag: RenamingTag?
+    /// Replace in vault, open with its starting text.
+    var replacing: VaultReplaceRequest?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
     /// The front page's floating actions (CollectionBulk.swift), nil when none.

@@ -1,0 +1,58 @@
+import XCTest
+
+/// Pictures, links and the outline on the real app (Mario 2026-12-18: the
+/// picture was no solid block, `![[…]]` showed raw, no outline, links plain).
+/// CI seeds "Pictures flow.md": two pictures on one line, a named link, two
+/// sections (macos-native-proto.yml).
+final class PictureFlowUITests: KoreFlowTestCase {
+    private func openNote(_ app: XCUIApplication) {
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        sleep(2)
+        app.typeKey("o", modifierFlags: .command)
+        sleep(1)
+        app.typeText("Pictures flow")
+        sleep(1)
+        app.typeText("\r")
+    }
+
+    func testBothPicturesDrawAsBlocksAndReturnOpensOne() {
+        let app = launch()
+        openNote(app)
+        let pictures = app.descendants(matching: .any).matching(identifier: "editor.picture")
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 20), "the note's pictures are drawn")
+        shot(app, "pictures-note")
+        XCTAssertEqual(pictures.count, 2, "both pictures of the line draw, none as raw `![[…]]`")
+        let first = pictures.element(boundBy: 0), second = pictures.element(boundBy: 1)
+        print("[e2e] pictures \(first.frame) \(second.frame)")
+        XCTAssertGreaterThan(first.frame.height, 40, "a picture takes its own height")
+        XCTAssertGreaterThanOrEqual(second.frame.minY, first.frame.maxY, "the second sits under the first")
+        let editor = app.textViews.firstMatch
+        XCTAssertFalse((editor.value as? String ?? "").isEmpty, "the note has its text")
+
+        // A click selects the picture whole (the accent ring); Return opens it large.
+        first.click()
+        let selected = expectation(for: NSPredicate(format: "value == 'selected'"), evaluatedWith: pictures.element(boundBy: 0))
+        wait(for: [selected], timeout: 5)
+        shot(app, "pictures-selected")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["attachments/flow-a.png"].firstMatch.waitForExistence(timeout: 10), "Return opens the picture's page")
+        XCTAssertTrue(editor.value as? String == nil || !(editor.value as? String ?? "").contains("\n\n\n"), "Return did not split the line")
+        shot(app, "pictures-opened")
+    }
+
+    func testTheOutlineRailListsTheSections() {
+        let app = launch()
+        openNote(app)
+        let rail = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Note outline'")).firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 20), "the note's outline shows on the pane's edge")
+        print("[e2e] outline \(rail.frame) window \(app.windows.firstMatch.frame)")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(rail.frame.minX, window.maxX - 80, "on the right edge")
+        XCTAssertLessThan(abs(rail.frame.midY - window.midY), window.height * 0.25, "centred on the pane, not at the top")
+        rail.hover()
+        let section = app.buttons["Second section"].firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 5), "pointing at it opens the card with every section, as words")
+        shot(app, "outline-open")
+        section.click()
+    }
+}

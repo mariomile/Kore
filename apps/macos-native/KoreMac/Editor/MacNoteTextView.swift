@@ -367,9 +367,38 @@ final class MacNoteTextView: NSTextView {
     override func accessibilityChildren() -> [Any]? {
         // Kept: AppKit holds no reference to an element it is handed.
         bylineElements = postBylines()
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements
+        pictureElements = drawnPictures()
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements + pictureElements
     }
     private var bylineElements: [MacPostBylineElement] = []
+    private var pictureElements: [NSAccessibilityElement] = []
+
+    /// Each picture laid out on screen, named for VoiceOver and UI tests:
+    /// it is drawn, so the text view alone would read its Markdown.
+    private func drawnPictures() -> [NSAccessibilityElement] {
+        guard let manager = textLayoutManager, let window else { return [] }
+        var found: [NSAccessibilityElement] = []
+        manager.enumerateTextLayoutFragments(from: manager.textViewportLayoutController.viewportRange?.location, options: []) { fragment in
+            guard let viewport = manager.textViewportLayoutController.viewportRange,
+                  fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard let image = fragment as? MacImageFragment, let embed = image.embed, embed.stacked, let start = image.paragraphStart else { return true }
+            for (picture, box) in zip(embed.pictures, image.boxes) {
+                let rect = box.offsetBy(dx: image.layoutFragmentFrame.minX + textContainerOrigin.x, dy: image.layoutFragmentFrame.minY + textContainerOrigin.y)
+                let element = NSAccessibilityElement()
+                element.setAccessibilityRole(.image)
+                element.setAccessibilityLabel("Picture " + ((picture.source.removingPercentEncoding ?? picture.source) as NSString).lastPathComponent)
+                let selected = selectedPicture == NSRange(location: start + picture.offset, length: picture.length)
+                element.setAccessibilityValue(selected ? "selected" : "")
+                element.setAccessibilitySelected(selected)
+                element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
+                element.setAccessibilityParent(self)
+                element.setAccessibilityIdentifier("editor.picture")
+                found.append(element)
+            }
+            return true
+        }
+        return found
+    }
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.

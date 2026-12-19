@@ -84,7 +84,7 @@ struct CollectionBulkBar: View {
         }
         .padding(MacTokens.space1)
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
     }
@@ -268,11 +268,10 @@ private struct BulkLabel: View {
 }
 
 
-/// One of the bar's pills: a tap, not a SwiftUI Button. On CI a click on the
-/// bar reached it (a tap gesture on the bar fired) yet no Button's action
-/// ran, wherever the bar was drawn (in the page, in its own hosting view, over
-/// the window); Esc, through the same closure, did. Read as a button by
-/// VoiceOver and by the flows.
+/// One of the bar's pills, read as a button by VoiceOver and by the flows.
+/// (On CI a click on the bar fired a tap on the bar itself but reached none
+/// of its controls, Button or tap: the hairline over it took the hit, so it
+/// no longer tests for hits.)
 private struct BarButton<Label: View>: View {
     let label: String
     let action: () -> Void

@@ -351,12 +351,16 @@ enum BlockContext {
         return out
     }
 
-    /// The end (exclusive) of the item at `i`: its deeper-indented lines.
+    /// The end (exclusive) of the item at `i`: its deeper-indented lines,
+    /// blank ones between them too (a saved post's quote follows one).
     private static func subtreeEnd(_ lines: [String], _ i: Int) -> Int {
         let base = indent(lines[i])
-        var j = i + 1
-        while j < lines.count, !blank(lines[j]), indent(lines[j]) > base { j += 1 }
-        return j
+        var end = i + 1, j = end
+        while j < lines.count, blank(lines[j]) || indent(lines[j]) > base {
+            j += 1
+            if !blank(lines[j - 1]) { end = j }
+        }
+        return end
     }
 
     static func at(_ i: Int, in lines: [String]) -> String {

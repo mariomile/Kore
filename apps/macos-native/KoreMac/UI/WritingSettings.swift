@@ -237,6 +237,8 @@ private struct DailyNotesSettings: View {
         do {
             try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
             store.reloadDaily()
+            // The phones follow the new daily setup through Kore Cloud.
+            LayoutPublisher.shared.publish(store.vault, to: session.cloud?.client)
             folder = store.daily.folder
             format = store.daily.format
             failure = nil

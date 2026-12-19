@@ -203,7 +203,8 @@ final class HiddenGlyphTests: XCTestCase {
             let letter = ns.range(of: item).location
             let gap = try XCTUnwrap(h.view.textStorage.attribute(.paragraphStyle, at: letter, effectiveRange: nil) as? NSParagraphStyle).paragraphSpacing
             let used = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: letter), effectiveRange: nil).height
-            XCTAssertGreaterThan(gap, 0, item)
+            // "end" right under the last item is its lazy continuation: no gap there.
+            if item != "nested item" { XCTAssertGreaterThan(gap, 0, item) }
             XCTAssertEqual(tops[k + 1] - tops[k], used + gap, accuracy: 0.5, "\(item) keeps its paragraph spacing")
         }
     }

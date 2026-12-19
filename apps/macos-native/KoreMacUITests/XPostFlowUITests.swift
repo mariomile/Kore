@@ -13,6 +13,10 @@ final class XPostFlowUITests: KoreFlowTestCase {
         let byline = app.descendants(matching: .any).matching(identifier: "editor.xpost").firstMatch
         let drawn = byline.waitForExistence(timeout: 10)
         shot(app, "x-post")
+        if !drawn {
+            let tree = editor.debugDescription.split(separator: "\n").prefix(40).joined(separator: " | ")
+            print("[e2e] x post editor tree: \(tree)")
+        }
         XCTAssertTrue(drawn, "the post's byline is drawn as X's, not its Markdown")
         XCTAssertTrue(byline.label.contains("Flow Author"), "the byline names the author: \(byline.label)")
         print("[e2e] x post byline \(byline.frame)")

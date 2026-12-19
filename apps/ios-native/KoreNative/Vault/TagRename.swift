@@ -311,6 +311,30 @@ enum TagRename {
         return String(decoding: Array(source.utf16.prefix(bodyOffset)), as: UTF16.self) + out
     }
 
+    /// `body` without its `#tag` tokens, each with one space beside it, and the
+    /// blank runs they leave closed (core's removeBodyTag). Code and wiki
+    /// targets stay. Nil when the body does not carry the tag.
+    static func removingFromBody(_ body: String, tag: String) -> String? {
+        let ns = body as NSString, excluded = excludedRanges(body), wanted = fold(tag)
+        let isSpace = { (i: Int) in i >= 0 && i < ns.length && (ns.character(at: i) == 32 || ns.character(at: i) == 9) }
+        var out = "", cursor = 0
+        for m in bodyTag.matches(in: body, range: NSRange(location: 0, length: ns.length)) {
+            let name = m.range(at: 1)
+            var start = name.location - 1, end = NSMaxRange(name)
+            guard fold(ns.substring(with: name)) == wanted, !excluded.contains(where: { NSLocationInRange(start, $0) }) else { continue }
+            if isSpace(start - 1) { start -= 1 } else if isSpace(end) { end += 1 }
+            start = max(start, cursor)
+            out += ns.substring(with: NSRange(location: cursor, length: start - cursor))
+            cursor = end
+        }
+        guard cursor > 0 else { return nil }
+        out += ns.substring(from: cursor)
+        for (pattern, with) in [("[ \\t]+\n", "\n"), ("\\A\n+", ""), ("\n{3,}", "\n\n"), ("\\s*\\z", "")] {
+            out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+        }
+        return out.isEmpty ? "" : out + "\n"
+    }
+
     /// Where a `#` is not a tag (tagExcludedRanges): fenced code, inline
     /// code, a link's URL, an autolink, a wiki target.
     static func excludedRanges(_ body: String) -> [NSRange] {
@@ -418,6 +442,30 @@ enum TagRename {
             plan.moves.append(TagDefinitionMove(from: definition.notePath, to: destination))
         }
         return plan
+    }
+}
+
+extension NoteText {
+    /// `text` without `tag`: out of frontmatter `tags:` (the key goes when it
+    /// empties) and every `#tag` in the body, as core's `removeNoteTag`; nil
+    /// when the note did not carry it.
+    static func removingTag(_ text: String, tag raw: String) -> String? {
+        let tag = raw.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        guard !tag.isEmpty else { return nil }
+        var result = text
+        let clean = { (s: String) in s.trimmingCharacters(in: CharacterSet(charactersIn: "# \"'")).lowercased() }
+        let listed = frontmatterValues(result).first { $0.key == "tags" }?.value
+        // `tags: a, b` is one text that names two.
+        let tags = if case let .string(text)? = listed { text.split { $0 == "," || $0.isWhitespace }.map(String.init) } else { listed?.items ?? [] }
+        if tags.contains(where: { clean($0) == tag.lowercased() }) {
+            let rest = tags.filter { clean($0) != tag.lowercased() }
+            result = settingProperty(result, key: "tags", value: rest.isEmpty ? nil : .list(rest))
+        }
+        let body = splitFrontmatter(result).1
+        if let stripped = TagRename.removingFromBody(String(body), tag: tag) {
+            result = String(result[..<body.startIndex]) + stripped
+        }
+        return result == text ? nil : result
     }
 }
 

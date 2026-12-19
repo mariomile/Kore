@@ -1,12 +1,6 @@
 import { isAppError } from '../errors'
 import { writeAssetStreamed } from '../graph/assets'
 import {
-  getVaultLayout,
-  isVaultOwnLayout,
-  onVaultLayoutChange,
-  type VaultLayout,
-} from '../graph/vault-layout'
-import {
   deleteNote,
   listAttachments,
   listFiles,
@@ -21,6 +15,7 @@ import { hasBinaryIpc } from '../ipc/bridge'
 import { base64ToBytes, bytesToBase64 } from '../lib/base64'
 import type { KoreCloudAccess } from './app'
 import { KoreCloud } from './client'
+import { publishVaultLayout } from './layout-publisher'
 import { gitAgentWritesRecord } from '../sync/commands'
 import type { Fetch } from './cloudflare'
 import { isSyncedFilePath } from './file-rules'
@@ -205,28 +200,6 @@ function combinedStatus(notes: CloudSyncStatus, files: CloudSyncStatus): CloudSy
   return notes
 }
 
-/**
- * Publish the vault's layout now and again whenever it changes (Settings →
- * Daily notes, a reopened graph), only when it comes from the vault's own
- * settings ({@link isVaultOwnLayout}). Returns the unsubscribe.
- */
-function publishVaultLayout(cloud: KoreCloud): () => void {
-  let sent: string | null = null
-  const publish = (layout: VaultLayout) => {
-    const json = JSON.stringify(layout)
-    if (!isVaultOwnLayout(layout) || json === sent) {
-      return
-    }
-    sent = json
-    void cloud.publishLayout(layout).catch((cause: unknown) => {
-      sent = null
-      console.warn('Kore Cloud: vault layout not published:', cause)
-    })
-  }
-  publish(getVaultLayout())
-  return onVaultLayoutChange(publish)
-}
-
 /** Start syncing the open vault; resolves once the watcher is subscribed. */
 export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promise<VaultCloudSync> {
   const mtimes = new Map<string, number>()
@@ -252,7 +225,6 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
         gitAgentWritesRecord(writes, options.generation).catch(() => undefined),
     }),
   })
-  const stopPublishing = options.publishLayout ? publishVaultLayout(cloud) : () => {}
   // Its own queue: a large upload never holds a note back.
   const fileEngine: FileSync = createFileSync({
     cloud,
@@ -333,6 +305,8 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       void fileEngine.flush()
     }, PUSH_DELAY_MS)
   })
+  // Only once sync has started: a failed start leaves no listener behind.
+  const stopPublishing = options.publishLayout ? publishVaultLayout(cloud) : () => {}
   // Notes first: attachments start once the notes are in.
   void engine
     .reconcile()

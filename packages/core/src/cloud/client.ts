@@ -426,9 +426,10 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
    * and attachments where this Mac would (Worker 0.9.6). A Worker older than
    * that answers 404, which counts as nothing to do.
    */
-  async publishLayout(layout: VaultLayout): Promise<void> {
+  async publishLayout(layout: VaultLayout, signal?: AbortSignal): Promise<void> {
     const response = await this.#fetch(`${this.#url}/sync/layout`, {
       method: 'PUT',
+      ...(signal === undefined ? {} : { signal }),
       headers: {
         authorization: `Bearer ${this.#key}`,
         'content-type': 'application/json',

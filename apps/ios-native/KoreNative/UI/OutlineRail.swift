@@ -3,7 +3,8 @@ import UIKit
 
 /// Tauri's note outline rail on the iPhone: a quiet stack of dashes at the
 /// page's right edge, one per section heading (shorter for deeper ones, the
-/// section on screen darker). A tap opens the jump list; picking a heading
+/// section on screen in the accent, always in view however many there are).
+/// A tap opens it into the jump list (`OutlinePanel`); picking a heading
 /// scrolls to it. Only for notes with three or more sections, and it steps
 /// aside while the keyboard is up.
 final class OutlineRail: UIButton {
@@ -16,6 +17,8 @@ final class OutlineRail: UIButton {
 
     private(set) var entries: [Entry] = []
     private var dashes: [UIView] = []
+    /// Holds the dashes; slides when they are taller than the rail.
+    private let strip = UIView()
     private var lit: Int?
 
     static let width: CGFloat = 28
@@ -23,12 +26,15 @@ final class OutlineRail: UIButton {
 
     init() {
         super.init(frame: .zero)
-        showsMenuAsPrimaryAction = true
         accessibilityLabel = "Show note outline"
-        menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+        clipsToBounds = true
+        strip.isUserInteractionEnabled = false
+        addSubview(strip)
+        addAction(UIAction { [weak self] _ in
+            guard let self, let window = self.window else { return }
             Haptics.selection()
-            done(self?.items() ?? [])
-        }])
+            OutlinePanel(entries: self.entries, now: self.current?()) { [weak self] in self?.onJump?($0) }.open(from: self, in: window)
+        }, for: .touchUpInside)
     }
 
     @available(*, unavailable)
@@ -48,7 +54,7 @@ final class OutlineRail: UIButton {
             // A phone's margin is narrow: short dashes, a step shorter per level.
             let depth = CGFloat(min(entry.level - shallowest, 3))
             dash.bounds.size = CGSize(width: 16 - depth * 3, height: 3)
-            addSubview(dash)
+            strip.addSubview(dash)
             return dash
         }
         lit = nil
@@ -68,13 +74,22 @@ final class OutlineRail: UIButton {
             if let i, dashes.indices.contains(i) { dashes[i].backgroundColor = color }
         }
         lit = index
+        accessibilityValue = index.flatMap { entries.indices.contains($0) ? entries[$0].text : nil }
+        UIView.animate(withDuration: KoreTokensGen.Motion.fade, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.slide() }
+    }
+
+    /// Keeps the lit dash near the middle when not all of them fit.
+    private func slide() {
+        let all = height(within: .greatestFiniteMagnitude)
+        let y = Tokens.space3 + CGFloat(lit ?? 0) * (3 + Self.gap)
+        strip.frame = CGRect(x: 0, y: -max(0, min(y - bounds.height / 2, all - bounds.height)), width: bounds.width, height: all)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        slide()
         var y = Tokens.space3
         for dash in dashes {
-            dash.isHidden = y + 3 > bounds.height - Tokens.space3
             dash.frame.origin = CGPoint(x: bounds.width - Tokens.space1 - dash.bounds.width, y: y)
             y += 3 + Self.gap
         }
@@ -83,20 +98,6 @@ final class OutlineRail: UIButton {
     /// A 44pt-wide hit area over the narrow rail.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: -(44 - bounds.width) / 2, dy: 0).contains(point)
-    }
-
-    private func items() -> [UIMenuElement] {
-        let now = current?()
-        let shallowest = entries.map(\.level).min() ?? 1
-        return entries.enumerated().map { index, entry in
-            // The menu has no indent: deeper sections step in with spaces.
-            let indent = String(repeating: "    ", count: min(entry.level - shallowest, 3))
-            let action = UIAction(title: indent + (entry.text.isEmpty ? "Untitled heading" : entry.text)) { [weak self] _ in
-                self?.onJump?(entry.location)
-            }
-            if index == now { action.state = .on }
-            return action
-        }
     }
 
     // MARK: Headings
@@ -124,6 +125,114 @@ final class OutlineRail: UIButton {
             entries.append(Entry(level: level, text: String(raw[m.upperBound...]).trimmingCharacters(in: .whitespaces), location: line.location))
         }
         return entries
+    }
+}
+
+/// The rail opened: the jump list in a glass card that grows out of the
+/// dashes, centred on them. A tap outside, or a pick, folds it back.
+final class OutlinePanel: UIControl {
+    private static let width: CGFloat = 272
+    private let glass = UIVisualEffectView(effect: UIGlassEffect())
+    private let scroll = UIScrollView()
+    private let stack = UIStackView()
+    private let now: Int?
+    private weak var rail: OutlineRail?
+
+    init(entries: [OutlineEntry], now: Int?, onPick: @escaping (Int) -> Void) {
+        self.now = now
+        super.init(frame: .zero)
+        accessibilityViewIsModal = true
+        glass.accessibilityIdentifier = "outline-panel"
+        glass.cornerConfiguration = .uniformCorners(radius: .fixed(22))
+        addSubview(glass)
+        scroll.showsVerticalScrollIndicator = false
+        scroll.alwaysBounceVertical = false
+        glass.contentView.addSubview(scroll)
+        stack.axis = .vertical
+        scroll.addSubview(stack)
+        let shallowest = entries.map(\.level).min() ?? 1
+        for (index, entry) in entries.enumerated() {
+            let depth = CGFloat(min(entry.level - shallowest, 3))
+            var row = UIButton.Configuration.plain()
+            row.title = entry.text.isEmpty ? "Untitled heading" : entry.text
+            row.titleAlignment = .leading
+            row.baseForegroundColor = index == now ? Tokens.accent : depth == 0 ? Tokens.text : Tokens.textSecondary
+            row.titleTextAttributesTransformer = .init { var new = $0; new.font = Tokens.inter(15, index == now ? .semibold : .regular); return new }
+            row.contentInsets = .init(top: Tokens.space2, leading: Tokens.space3 + depth * Tokens.space3, bottom: Tokens.space2, trailing: Tokens.space3)
+            row.background.cornerRadius = Tokens.radiusXl
+            let button = UIButton(configuration: row, primaryAction: UIAction { [weak self] _ in
+                Haptics.selection()
+                self?.close()
+                onPick(entry.location)
+            })
+            button.configurationUpdateHandler = { button in
+                button.configuration?.background.backgroundColor = button.isHighlighted ? Tokens.surfaceActive : .clear
+            }
+            button.contentHorizontalAlignment = .leading
+            button.titleLabel?.numberOfLines = 2
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            if index == now { button.accessibilityTraits.insert(.selected) }
+            stack.addArrangedSubview(button)
+        }
+        addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func open(from rail: OutlineRail, in window: UIWindow) {
+        self.rail = rail
+        frame = window.bounds
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(self)
+        let safe = window.safeAreaInsets, inset = Tokens.space1 + 2
+        let width = min(Self.width, window.bounds.width - Tokens.space8)
+        let fit = stack.systemLayoutSizeFitting(CGSize(width: width - 2 * inset, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        let height = min(fit + 2 * inset, (window.bounds.height - safe.top - safe.bottom) * 0.6)
+        let dashes = rail.convert(rail.bounds, to: window)
+        let y = min(max(dashes.midY - height / 2, safe.top + Tokens.space2), window.bounds.height - safe.bottom - Tokens.space2 - height)
+        // Scaled about its right edge, at the dashes' own height.
+        glass.layer.anchorPoint = CGPoint(x: 1, y: 0.5)
+        glass.frame = CGRect(x: dashes.maxX - Tokens.space2 - width, y: y, width: width, height: height)
+        scroll.frame = glass.contentView.bounds
+        stack.frame = CGRect(x: inset, y: inset, width: width - 2 * inset, height: fit)
+        scroll.contentSize = CGSize(width: width, height: fit + 2 * inset)
+        layoutIfNeeded()
+        if let now, stack.arrangedSubviews.indices.contains(now) {
+            let row = stack.arrangedSubviews[now].frame.midY + inset
+            scroll.contentOffset.y = max(0, min(row - height / 2, scroll.contentSize.height - height))
+        }
+        glass.alpha = 0
+        glass.transform = folded(to: dashes)
+        let spring = KoreTokensGen.Motion.arrive
+        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+            self.glass.alpha = 1
+            self.glass.transform = .identity
+            rail.alpha = 0
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: now.flatMap { stack.arrangedSubviews[$0] } ?? stack.arrangedSubviews.first)
+    }
+
+    /// The card as small as the dashes it comes from.
+    private func folded(to dashes: CGRect) -> CGAffineTransform {
+        guard !UIAccessibility.isReduceMotionEnabled, glass.bounds.width > 0, glass.bounds.height > 0 else { return .identity }
+        return CGAffineTransform(scaleX: dashes.width / glass.bounds.width, y: min(1, dashes.height / glass.bounds.height))
+    }
+
+    private func close() {
+        isUserInteractionEnabled = false
+        let to = rail.map { folded(to: $0.bounds) } ?? .identity
+        let spring = KoreTokensGen.Motion.leave
+        UIView.animate(springDuration: spring.duration, bounce: 1 - spring.damping) {
+            self.glass.alpha = 0
+            self.glass.transform = to
+            self.rail?.alpha = 1
+        } completion: { _ in self.removeFromSuperview() }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        close()
+        return true
     }
 }
 

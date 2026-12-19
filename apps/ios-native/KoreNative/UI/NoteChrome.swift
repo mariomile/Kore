@@ -1068,12 +1068,17 @@ final class NoteTextView: UITextView {
         outline.highlight(currentSection())
     }
 
-    /// The section on screen: the last heading above the top third of the page.
+    /// The section on screen: the last heading above the top third of the
+    /// page, a line that goes down to the page's foot over the last screen,
+    /// so the short sections at the end light up too.
     /// Read from the line drawn there, never by placing each heading: that
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
         guard let outline, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
-        let line = contentOffset.y + adjustedContentInset.top + (bounds.height - adjustedContentInset.top) / 3
+        let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)
+        let end = last > 0 ? min(1, max(0, 1 - (last - top) / min(last, page))) : 0
+        let line = top + page * (1 + 2 * end) / 3
         // The lines on screen are laid out; a point lookup can land on
         // TextKit's estimate for the text above them.
         guard let viewport = layout.textViewportLayoutController.viewportRange else { return nil }

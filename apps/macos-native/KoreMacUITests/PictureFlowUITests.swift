@@ -9,10 +9,13 @@ final class PictureFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         sleep(2)
         app.typeKey("o", modifierFlags: .command)
-        sleep(1)
-        app.typeText("Pictures flow")
-        sleep(1)
-        app.typeText("\r")
+        let field = app.textFields["Search notes, or > for commands…"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Open shows")
+        field.click()
+        field.typeText("Pictures flow")
+        sleep(2)
+        field.typeText("\r")
+        sleep(2)
     }
 
     func testBothPicturesDrawAsBlocksAndReturnOpensOne() {

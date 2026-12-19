@@ -51,7 +51,8 @@ struct NoteOutline: View {
 
     private var dashList: some View {
         VStack(alignment: .trailing, spacing: 7) {
-            ForEach(Array(headings.enumerated()), id: \.element.offset) { index, heading in
+            // As many dashes as fit the rail's height; the card lists them all.
+            ForEach(Array(headings.prefix(Self.dashesThatFit).enumerated()), id: \.element.offset) { index, heading in
                 Capsule()
                     .fill(index == current ? MacTokens.textMuted : MacTokens.borderStrong)
                     .frame(width: 20 - CGFloat(depth(heading)) * 4, height: 2)
@@ -59,8 +60,6 @@ struct NoteOutline: View {
         }
         .padding(.vertical, MacTokens.space3)
         .padding(.horizontal, MacTokens.space2)
-        .frame(maxHeight: Self.maxHeight, alignment: .top)
-        .clipped()
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Note outline, \(headings.count) headings")
@@ -69,6 +68,8 @@ struct NoteOutline: View {
 
     /// Tauri's 60vh: the rail and its card never run off a short window.
     private static var maxHeight: CGFloat { max(160, (NSScreen.main?.visibleFrame.height ?? 900) * 0.6) }
+    /// A dash and its gap are 9 points: the rail stays inside that height.
+    private static var dashesThatFit: Int { max(1, Int((maxHeight - 2 * MacTokens.space3) / 9)) }
 
     private var card: some View {
         ScrollViewReader { proxy in

@@ -176,7 +176,7 @@ struct NoteCoverSheet: View {
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HHmmss"
         guard let name = try? vault.saveAttachment(jpeg, named: "Cover \(format.string(from: Date())).jpg") else { failed = true; return }
-        setCover("attachments/" + name)
+        setCover(vault.attachmentFolder + "/" + name)
     }
 
     private func remove() {

@@ -351,7 +351,7 @@ final class AudioMemoTests: XCTestCase {
         let memo = try XCTUnwrap(AudioMemoIdentity.parse(fileName: "audio-memo-2026-06-11-153022-845.m4a"))
         XCTAssertEqual(memo.base, "audio-memo-2026-06-11-153022-845")
         XCTAssertEqual(memo.title, "Audio memo 2026-06-11 15:30:22")
-        XCTAssertEqual(memo.audioPath, "audio-memos/audio-memo-2026-06-11-153022-845.m4a")
+        XCTAssertEqual(memo.audioPath(in: "assets"), "assets/audio-memo-2026-06-11-153022-845.m4a")
         XCTAssertEqual(memo.mime, "audio/mp4")
         XCTAssertNil(AudioMemoIdentity.parse(fileName: "audio-memo-2026-06-11-253022-845.m4a"), "no 25th hour")
         XCTAssertNil(AudioMemoIdentity.parse(fileName: "audio-memo-2026-06-11-153022-845.part-001.m4a"), "Mac session segments are left to the Mac")
@@ -363,8 +363,53 @@ final class AudioMemoTests: XCTestCase {
     private let memo = AudioMemoIdentity.parse(fileName: "audio-memo-2026-06-11-153022-845.m4a")!
 
     func testTranscriptNote() {
-        let note = AudioMemoText.note(memo, title: "Dentist on Friday", body: "Call the dentist.")
-        XCTAssertEqual(note, "---\naliases: [audio-memo-2026-06-11-153022-845]\n---\n\n# Dentist on Friday\n\n[Recording](audio-memos/audio-memo-2026-06-11-153022-845.m4a)\n\nCall the dentist.\n")
+        let note = AudioMemoText.note(memo, audioPath: "assets/\(memo.fileName)", title: "Dentist on Friday", body: "Call the dentist.")
+        XCTAssertEqual(note, "---\naliases: [audio-memo-2026-06-11-153022-845]\n---\n\n# Dentist on Friday\n\n[Recording](assets/audio-memo-2026-06-11-153022-845.m4a)\n\nCall the dentist.\n")
+    }
+
+    // MARK: Where the files go
+
+    private func vault(obsidian: String?) throws -> Vault {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("memo-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+        if let obsidian { try obsidian.write(to: root.appendingPathComponent(".obsidian/app.json"), atomically: true, encoding: .utf8) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return Vault(root: root)
+    }
+
+    /// Mario 2026-12-19: one recording made `audio-memos/`, `notes/` and
+    /// `attachments/` beside the vault's own `assets/`. A recording now goes
+    /// with the other attachments, nothing else.
+    func testARecordingGoesInTheAttachmentFolder() throws {
+        let vault = try vault(obsidian: #"{"attachmentFolderPath": "assets", "newFileLocation": "folder", "newFileFolderPath": "inbox"}"#)
+        let take = FileManager.default.temporaryDirectory.appendingPathComponent("take-\(UUID().uuidString).m4a")
+        try Data("audio".utf8).write(to: take)
+        let memo = try AudioMemos.capture(take, in: vault)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.url(for: "assets/\(memo.fileName)").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.url(for: AudioMemoIdentity.legacyDirectory).path), "no audio-memos folder")
+        XCTAssertEqual(AudioMemos.audioPath(memo, vault: vault), "assets/\(memo.fileName)")
+        XCTAssertEqual(AudioMemos.pending(in: vault).map(\.base), [memo.base])
+    }
+
+    func testAnOlderRecordingIsStillFoundWhereItWas() throws {
+        let vault = try vault(obsidian: #"{"attachmentFolderPath": "assets"}"#)
+        try FileManager.default.createDirectory(at: vault.url(for: "audio-memos"), withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: vault.url(for: "audio-memos/\(memo.fileName)"))
+        XCTAssertEqual(AudioMemos.audioPath(memo, vault: vault), "audio-memos/\(memo.fileName)")
+        XCTAssertEqual(AudioMemos.pending(in: vault).map(\.base), [memo.base])
+        // Its transcript, filed in `notes/` as before, still counts.
+        try FileManager.default.createDirectory(at: vault.url(for: "notes"), withIntermediateDirectories: true)
+        try "# T".write(to: vault.url(for: "notes/\(memo.base).md"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(AudioMemos.pending(in: vault).count, 0)
+    }
+
+    func testAPastedFileGoesInTheAttachmentFolder() throws {
+        let vault = try vault(obsidian: #"{"attachmentFolderPath": "assets"}"#)
+        let name = try vault.saveAttachment(Data("png".utf8), named: "shot.png")
+        XCTAssertEqual(name, "shot.png")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.url(for: "assets/shot.png").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.url(for: "attachments").path), "no attachments folder beside assets")
+        XCTAssertEqual(try vault.saveAttachment(Data("other".utf8), named: "shot.png"), "shot 2.png")
     }
 
     func testBacklinkCreatesTheSection() {

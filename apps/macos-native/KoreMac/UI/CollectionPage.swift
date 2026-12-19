@@ -163,7 +163,7 @@ struct CollectionPage: View {
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
                                 write: write, create: { create(state, values: [:], titled: $0) },
                                 columns: ColumnActions(state: state, tag: type.tag),
-                                frozen: state.frozen)
+                                frozen: state.frozen, widths: state.widths, resize: state.setWidth)
             }
         }
     }
@@ -623,7 +623,13 @@ private struct CollectionTable: View {
     let columns: ColumnActions
     /// TypeViewState.frozen: "" none, `$title` the title, or a field key (everything up to it).
     let frozen: String
+    /// TypeViewState.widths, and how to set one (nil resets it).
+    var widths: [String: Double] = [:]
+    var resize: (String, Double?) -> Void = { _, _ in }
     @Environment(MacSession.self) private var session
+    /// The column being resized and its width under the pointer: only the
+    /// drag's end writes it (Tauri: one settings write per resize).
+    @State private var dragging: ColumnDrag?
     /// How far the table has scrolled sideways: frozen columns move back by as much.
     @State private var scrollX: CGFloat = 0
     /// The last line's title while it is typed; nil shows "New".
@@ -654,13 +660,13 @@ private struct CollectionTable: View {
         ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 line {
-                    head("Title", icon: "Note", width: Self.titleWidth, lead: true)
+                    head("Title", icon: "Note", key: ViewSort.title, lead: true)
                         .frozenColumn(pinned > 0, at: scrollX)
                         .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
-                        head(property.name, icon: CollectionCell.icon(property.type), width: CollectionCell.width(property.type))
+                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, base: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
                             .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
                             .accessibilityElement(children: .combine)
@@ -707,12 +713,12 @@ private struct CollectionTable: View {
                 line {
                     Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
                         .padding(.leading, NotesTable.inset)
-                        .frame(width: Self.titleWidth, alignment: .leading)
+                        .frame(width: layout.title, alignment: .leading)
                     ForEach(properties, id: \.key) { property in
                         let filled = rows.filter { !($0.values[property.key]?.items.filter { !$0.isEmpty }.isEmpty ?? true) }.count
                         Text("\(filled) filled")
                             .padding(.horizontal, 10)
-                            .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                            .frame(width: layout.width(property), alignment: .leading)
                     }
                 }
                 .font(MacTokens.row)
@@ -732,14 +738,22 @@ private struct CollectionTable: View {
         }
     }
 
-    private var totalWidth: CGFloat { Self.titleWidth + properties.reduce(0) { $0 + CollectionCell.width($1.type) } }
+    /// The columns' widths now: a drag's draft, else the stored width, else the type's default.
+    private var layout: ColumnLayout {
+        var set = widths.mapValues { CGFloat($0) }
+        if let dragging { set[dragging.key] = dragging.width }
+        return ColumnLayout(widths: set)
+    }
+
+    private var totalWidth: CGFloat { layout.title + properties.reduce(0) { $0 + layout.width($1) } }
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 0, content: content)
     }
 
-    private func head(_ name: String, icon: String, width: CGFloat, lead: Bool = false) -> some View {
-        HStack(spacing: 6) {
+    private func head(_ name: String, icon: String, key: String, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
+        let width = layout.width(key, base: base)
+        return HStack(spacing: 6) {
             KoreIcon(name: icon, size: 14)
             Text(name).lineLimit(1)
         }
@@ -747,12 +761,58 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
+        .overlay(alignment: .trailing) { edge(key, width: width, base: base, minimum: lead ? 128 : 56) }
+    }
+
+    /// The header's right edge (collection-table.tsx resize handle): drag to
+    /// resize, double-click for the default width; an accent hairline while it moves.
+    private func edge(_ key: String, width: CGFloat, base: CGFloat, minimum: CGFloat) -> some View {
+        let active = dragging?.key == key
+        return Rectangle()
+            .fill(Color.clear)
+            .frame(width: 7)
+            .overlay(Capsule().fill(MacTokens.accent).frame(width: 2).opacity(active ? 1 : 0))
+            .contentShape(Rectangle())
+            .offset(x: 3)
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = dragging?.key == key ? dragging!.start : width
+                    // Tauri snaps to a quarter rem: 4 pt on the Mac.
+                    let next = max(minimum, ((start + drag.translation.width) / 4).rounded() * 4)
+                    dragging = ColumnDrag(key: key, start: start, width: next)
+                }
+                .onEnded { _ in
+                    if let dragging, dragging.key == key { resize(key, Double(dragging.width)) }
+                    dragging = nil
+                })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { resize(key, nil) })
+            .accessibilityElement()
+            .accessibilityLabel("Resize column")
+            .accessibilityIdentifier("type.resize.\(key)")
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write, pinned: pinned, scrollX: scrollX)
+        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX)
             .frame(height: Self.rowHeight)
     }
+}
+
+/// A table's column widths: set ones (by field key or `$title`) over each
+/// column's default.
+struct ColumnLayout {
+    var widths: [String: CGFloat] = [:]
+
+    func width(_ key: String, base: CGFloat) -> CGFloat { widths[key] ?? base }
+    func width(_ property: SchemaProperty) -> CGFloat { width(property.key, base: CollectionCell.width(property.type)) }
+    var title: CGFloat { width(ViewSort.title, base: CollectionTable.titleWidth) }
+}
+
+/// One column resize in progress: the width it started at and the one under the pointer.
+private struct ColumnDrag: Equatable {
+    let key: String
+    let start: CGFloat
+    let width: CGFloat
 }
 
 /// A column header's menu (column-header-menu.tsx): sort by it, add it as a
@@ -807,6 +867,7 @@ private struct CollectionRow: View {
     let row: TypeRow
     let properties: [SchemaProperty]
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
+    var layout = ColumnLayout()
     var pinned = 0
     var scrollX: CGFloat = 0
     @Environment(MacSession.self) private var session
@@ -820,13 +881,13 @@ private struct CollectionRow: View {
                 .lineLimit(1)
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, 10)
-                .frame(width: CollectionTable.titleWidth, alignment: .leading)
+                .frame(width: layout.title, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .frozenColumn(pinned > 0, at: scrollX, hovering: hovering)
             ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                 cell(property)
                     .padding(.horizontal, 10)
-                    .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                    .frame(width: layout.width(property), alignment: .leading)
                     .frame(maxHeight: .infinity)
                     .frozenColumn(index + 1 < pinned, at: scrollX, hovering: hovering)
             }

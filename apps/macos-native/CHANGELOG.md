@@ -7,6 +7,25 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.32 (2026-12-19)
+
+> Checked on the real app before it ships
+
+### New
+- **[Lock] Key for your agents:** Settings > Connect Agents shows your Kore link and the key its sign-in asks for, with Copy for each.
+- **[TableView] Tables like Tauri:** right-click a column to sort, freeze or hide it, and type a title in the last line to add a row.
+- Tasks filters by group, tag and archived tasks, with the same choices as on iPhone.
+- **[Image] Covers you can place:** change a cover by upload, link or drop, and drag Reposition to frame it.
+- Chat answers can be copied or saved to a note, and a short notice says where things went.
+- The vault menu in the sidebar lists recent vaults, Vault color, Reveal in Finder and Open another vault.
+- Writing settings match Tauri's Editor: text size, daily notes, full-width notes and font.
+
+### Fixed
+- **[History] On this day scrolls:** the opened card on a short daily can be scrolled to its end, and it stays after you change day and come back.
+- The Grid view of a type deals the same cards as All notes, all one width.
+- New rows and new tasks take the keyboard as soon as they open.
+- The pointer is the arrow over Settings and dialogs, and the top bar shows no page title when tabs are in the sidebar.
+
 ## 0.2.31 (2026-12-18)
 
 > One look for every X post

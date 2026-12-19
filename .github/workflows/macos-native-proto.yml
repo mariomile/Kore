@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb, claude/project-thread-pd7iwa]
+    branches: [claude/project-thread-95ndvb]
     paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
   workflow_dispatch:
 

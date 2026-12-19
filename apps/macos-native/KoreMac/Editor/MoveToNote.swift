@@ -61,20 +61,19 @@ extension EditorSession {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
     }
 
-    /// `[[This#^id]]` anywhere in the vault becomes `[[Other#^id]]` for each
-    /// id the moved lines carry; the files are read off the main thread.
+    /// `[[This#^id]]` in every note that links here becomes `[[Other#^id]]`
+    /// for each id the moved lines carry (BlockMoveLinks); the files are
+    /// read off the main thread.
     private func followIds(in piece: String, to other: String) {
         let ids = piece.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
         guard !ids.isEmpty else { return }
-        let stem = { (path: String) in ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
-        let from = stem(path), to = stem(other), vault = vault
-        let paths = MainActor.assumeIsolated { MacSession.current?.store?.notes.map(\.path) ?? [] }
+        let source = path, vault = vault
         Task.detached(priority: .utility) {
+            let links = BlockMoveLinks.moved(ids, from: source, to: other, in: vault)
             var changed: [String] = []
-            for note in paths {
-                guard let text = try? vault.read(note), text.contains("[[\(from)#^") else { continue }
-                var next = text
-                for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
+            for note in vault.linkSources(of: source) {
+                guard let text = try? vault.read(note) else { continue }
+                let next = links.rewrite(text)
                 if next != text, (try? vault.save(next, to: note, base: text)) != nil { changed.append(note) }
             }
             await MainActor.run {

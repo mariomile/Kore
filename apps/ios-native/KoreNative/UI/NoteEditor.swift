@@ -289,6 +289,8 @@ struct NoteEditor: UIViewRepresentable {
     /// What scrolls above the text on a page without a folder header (the
     /// day's title and events in Daily, which scroll away as on Tauri).
     var pageHeader: AnyView? = nil
+    /// The empty room `pageHeader` ends with, which belongs to the text.
+    var pageHeaderFoot: CGFloat = 0
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -371,6 +373,7 @@ struct NoteEditor: UIViewRepresentable {
                 header.safeAreaRegions = []
                 c.hosts.append(header)
                 view.header = header.view
+                view.headerFoot = pageHeaderFoot
             }
             if let folder {
                 c.chrome.isPage = true

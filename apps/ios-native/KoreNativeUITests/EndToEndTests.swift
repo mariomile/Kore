@@ -175,7 +175,11 @@ final class EndToEndTests: XCTestCase {
     func test01TodayTakesWhatIsTyped() throws {
         launch()
         let text = try XCTUnwrap(shown(app.textViews), "today's note")
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // In the empty strip under the date, where a thumb aiming at the first
+        // line lands too: it belongs to the text.
+        let date = app.staticTexts.matching(NSPredicate(format: "label == %@", Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().locale(Locale(identifier: "en_US"))))).firstMatch
+        XCTAssertTrue(date.waitForExistence(timeout: 5), "today's date")
+        text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: date.frame.maxY + 18 - text.frame.minY)).tap()
         p(1)
         app.typeText("Bought tomato seeds")
         wait("typed in today, saved in its file") { read(today).contains("Bought tomato seeds") }

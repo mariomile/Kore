@@ -35,7 +35,11 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     // MARK: Hidden syntax
 
     /// No glyph for a hidden character. Line ends keep theirs: they are what
-    /// ends the line.
+    /// ends the line. Syntax that starts a line (`- `, `# `, a nesting tab)
+    /// is a control glyph with no advance instead of `.null`: TextKit 1's
+    /// typesetter hangs null glyphs that follow a line end on the line
+    /// above, so the item's line no longer starts its paragraph and loses
+    /// the paragraph's spacing.
     func layoutManager(
         _ layoutManager: NSLayoutManager,
         shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
@@ -59,20 +63,62 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         // character here), so one pass over the sorted runs: a batch costs
         // its glyphs plus its runs, not their product.
         var run = 0
+        // Whether the hidden characters being walked start their line.
+        var leading = false, leadingRun = -1
         for i in 0..<count {
             let at = charIndexes[i]
-            if i > 0, at < charIndexes[i - 1] { run = 0 }
+            if i > 0, at < charIndexes[i - 1] { run = 0; leadingRun = -1 }
             while run < hidden.count, NSMaxRange(hidden[run]) <= at { run += 1 }
             guard run < hidden.count else { break }
-            if hidden[run].location <= at, !Self.endsLine(text.character(at: at)) {
-                properties[i] = .null
+            guard hidden[run].location <= at else { continue }
+            if Self.endsLine(text.character(at: at)) {
+                leading = true
+                leadingRun = run
+                continue
             }
+            if leadingRun != run {
+                leading = startsLine(at, in: storage)
+                leadingRun = run
+            }
+            properties[i] = leading ? .controlCharacter : .null
         }
         setGlyphs(glyphs, properties: properties, characterIndexes: charIndexes, font: aFont, forGlyphRange: glyphRange)
         return count
     }
 
     private static func endsLine(_ c: unichar) -> Bool { c == 10 || c == 13 || c == 0x2029 }
+
+    /// Whether only hidden characters stand between the start of its line
+    /// and `index`.
+    private func startsLine(_ index: Int, in storage: NSTextStorage) -> Bool {
+        let start = storage.mutableString.lineRange(for: NSRange(location: index, length: 0)).location
+        guard start < index else { return true }
+        var run = NSRange()
+        let scope = NSRange(location: start, length: index - start + 1)
+        return storage.attribute(.koreHidden, at: start, longestEffectiveRange: &run, in: scope) != nil && NSMaxRange(run) > index
+    }
+
+    /// A hidden control glyph (syntax that starts a line) takes no room.
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldUse action: NSLayoutManager.ControlCharacterAction,
+        forControlCharacterAt charIndex: Int
+    ) -> NSLayoutManager.ControlCharacterAction {
+        guard let storage = textStorage, charIndex < storage.length,
+              storage.attribute(.koreHidden, at: charIndex, effectiveRange: nil) != nil,
+              !Self.endsLine(storage.mutableString.character(at: charIndex)) else { return action }
+        return .zeroAdvancement
+    }
+
+    /// Whether the glyph at `glyph` is hidden syntax.
+    func isHidden(glyph: Int) -> Bool {
+        let property = propertyForGlyph(at: glyph)
+        if property.contains(.null) { return true }
+        guard property.contains(.controlCharacter), let storage = textStorage else { return false }
+        let at = characterIndexForGlyph(at: glyph)
+        return at < storage.length && storage.attribute(.koreHidden, at: at, effectiveRange: nil) != nil
+            && !Self.endsLine(storage.mutableString.character(at: at))
+    }
 
     // A change of style that hides or shows characters needs no code here:
     // NSLayoutManager's own processEditing invalidates the glyphs and the
@@ -84,7 +130,7 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     /// The first glyph that shows in `glyphs`.
     private func firstShown(in glyphs: NSRange) -> Int? {
-        (glyphs.location..<NSMaxRange(glyphs)).first { !propertyForGlyph(at: $0).contains(.null) }
+        (glyphs.location..<NSMaxRange(glyphs)).first { !isHidden(glyph: $0) }
     }
 
     /// The height of a line in the style of the character at `index`, with
@@ -111,7 +157,7 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
-        guard glyphRange.length > 0, propertyForGlyph(at: glyphRange.location).contains(.null), firstShown(in: glyphRange) == nil else { return false }
+        guard glyphRange.length > 0, isHidden(glyph: glyphRange.location), firstShown(in: glyphRange) == nil else { return false }
         let line = emptyLine(at: characterIndexForGlyph(at: glyphRange.location))
         lineFragmentRect.pointee.size.height = line.height
         lineFragmentUsedRect.pointee.size.height = line.height
@@ -199,7 +245,7 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     /// The checkbox or dot, centred in its column left of the item's text
     /// and on the height of its small letters.
     private func draw(_ marker: ListMarker, at index: Int, origin: CGPoint, in context: CGContext) {
-        guard let first = markerLine(at: index) else { return }
+        guard let first = line(at: index) else { return }
         let look = theme
         let indent = (textStorage?.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
         let padding = textContainers.first?.lineFragmentPadding ?? 0
@@ -216,24 +262,6 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             context.fillEllipse(in: square(look.box))
             icon("Check", size: look.box * 0.62, ink: look.onTicked)?.draw(in: square(look.box * 0.62))
         }
-    }
-
-    /// The line a list marker at `index` is drawn on: the one its item's
-    /// first shown letter is on. TextKit 1 can leave the glyphless marker on
-    /// the line above.
-    func markerLine(at index: Int) -> (rect: CGRect, baseline: CGFloat, isEmpty: Bool)? {
-        line(at: firstShownCharacter(from: index))
-    }
-
-    /// The first character at or after `index` with a glyph, on the same
-    /// line; `index` itself for an item with nothing after its marker.
-    private func firstShownCharacter(from index: Int) -> Int {
-        guard let storage = textStorage, index < storage.length else { return index }
-        var run = NSRange()
-        guard storage.attribute(.koreHidden, at: index, longestEffectiveRange: &run, in: NSRange(location: 0, length: storage.length)) != nil else { return index }
-        let end = NSMaxRange(run)
-        guard end < storage.length, !Self.endsLine(storage.mutableString.character(at: end)) else { return index }
-        return end
     }
 
     /// The circle and the check, each kept in the ink it was last drawn in.

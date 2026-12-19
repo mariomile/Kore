@@ -354,6 +354,12 @@ final class VaultStore {
         return found
     }
 
+    /// The tags nested on `/`, for the sidebar's Tags shelf.
+    func tagTree() async -> [TagNode] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.tagTree() }.value
+    }
+
     /// Every tag, most used first, for `#query` suggestions: loaded once,
     /// then grown by the tags typed or added in this app.
     @ObservationIgnored private var tagNames: [String]?

@@ -23,6 +23,8 @@ words for the person using the app.
 - Copy note path and Copy folder path, from the palette and the note menu.
 - One attachments folder everywhere; voice memos land where new notes go.
 - No line under the day's meetings, and a note's cover starts below the pane's corner buttons.
+- Undo in Activity never writes over a note made since, and never moves a note to the trash before the restore worked.
+- Local graph, the page menu and Quick Open's recents count links and notes without rereading the vault.
 
 ## 0.2.34 (2026-12-19)
 

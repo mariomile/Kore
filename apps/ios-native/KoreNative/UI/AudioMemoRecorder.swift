@@ -34,6 +34,10 @@ final class AudioMemoRecorder {
 
     /// Goes up with each start and cancel: an older start stops counting.
     @ObservationIgnored private var attempt = 0
+    /// Whether the newest start is still opening the microphone.
+    @ObservationIgnored private var opening = false
+    /// The microphone opens and is let go here, one call after the other.
+    @ObservationIgnored private let queue = DispatchQueue(label: "app.kore.audio-memo", qos: .userInitiated)
     @ObservationIgnored private let allowed: () async -> Bool
     @ObservationIgnored private let openMicrophone: @Sendable (URL) throws -> AVAudioRecorder
     @ObservationIgnored private let patience: Duration
@@ -54,6 +58,8 @@ final class AudioMemoRecorder {
         guard !recording else { return }
         attempt += 1
         let mine = attempt
+        opening = true
+        defer { if mine == attempt { opening = false } }
         failure = nil
         self.vault = vault
         guard await allowed() else {
@@ -85,7 +91,7 @@ final class AudioMemoRecorder {
         let openMicrophone = self.openMicrophone, patience = self.patience
         return await withCheckedContinuation { continuation in
             answer.continuation = continuation
-            DispatchQueue.global(qos: .userInitiated).async {
+            queue.async {
                 let opened = Microphone(recorder: try? openMicrophone(url))
                 Task { @MainActor in
                     if !answer.give(opened.recorder) { self.discard(opened.recorder) }
@@ -102,10 +108,10 @@ final class AudioMemoRecorder {
         guard let late else { return }
         late.stop()
         try? FileManager.default.removeItem(at: late.url)
-        if !recording { Self.releaseSession() }
+        if !recording, !opening { queue.async { Self.releaseSession() } }
     }
 
-    private static func releaseSession() {
+    nonisolated private static func releaseSession() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -114,11 +120,14 @@ final class AudioMemoRecorder {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
+        var running = false
+        defer { if !running { releaseSession() } }
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
                                        AVEncoderBitRateKey: 48_000, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
         let recorder = try AVAudioRecorder(url: url, settings: settings)
         recorder.isMeteringEnabled = true
         guard recorder.record() else { throw CocoaError(.fileWriteUnknown) }
+        running = true
         return recorder
     }
 
@@ -149,6 +158,7 @@ final class AudioMemoRecorder {
 
     func cancel() {
         attempt += 1
+        opening = false
         if let url = stop() { try? FileManager.default.removeItem(at: url) }
     }
 

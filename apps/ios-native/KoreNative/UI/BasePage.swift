@@ -18,6 +18,8 @@ final class BasePage {
     @ObservationIgnored private var loads = 0
     /// The view to show once the next write lands (one just added).
     @ObservationIgnored private var pendingShow: Int?
+    /// The view asked for by name, until a load lands and shows it.
+    @ObservationIgnored private var pendingView: String?
     /// Says that a write failed.
     @ObservationIgnored var onFailure: ((String) -> Void)?
 
@@ -42,6 +44,7 @@ final class BasePage {
     /// names the one to show first.
     func load(view: String?) async {
         let vault = store.vault, path = path, summaries = store.notes
+        if let view { pendingView = view }
         loads &+= 1
         let load = loads
         let loaded: (String, BaseDefinition, [BaseNote])? = await Task.detached(priority: .userInitiated) {
@@ -67,12 +70,13 @@ final class BasePage {
             state.onHidden = { [weak self] keys in self?.writeHidden(keys) }
             self.state = state
         }
-        if let view, let index = definition.views.firstIndex(where: { $0.name == view }) {
+        if let pendingView, let index = definition.views.firstIndex(where: { $0.name == pendingView }) {
             state?.show(String(index))
         } else if let pendingShow {
             state?.show(String(pendingShow))
         }
         pendingShow = nil
+        pendingView = nil
         run()
     }
 

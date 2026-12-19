@@ -74,14 +74,14 @@ struct CollectionBulkBar: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Move (\(notes.count))")
             if !settable.isEmpty {
-                Button(action: setProperty) { BulkLabel(icon: "Layers", text: "Property") }
+                Button { HitLog.note("action property"); setProperty() } label: { BulkLabel(icon: "Layers", text: "Property") }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel("Set property (\(notes.count))")
             }
             Button(action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Trash (\(notes.count))")
-            Button(action: clear) {
+            Button { HitLog.note("action clear"); clear() } label: {
                 KoreIcon(name: "Close", size: 14)
                     .foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28)
@@ -96,6 +96,7 @@ struct CollectionBulkBar: View {
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
+        .simultaneousGesture(TapGesture().onEnded { HitLog.note("bar tap") })
         .onAppear(perform: HitLog.install)
     }
 
@@ -289,15 +290,19 @@ enum HitLog {
             var chain: [String] = []
             var view = hit
             while let v = view, chain.count < 14 { chain.append("\(type(of: v))\(v.frame.integral)"); view = v.superview }
-            let entry = "\(event.type == .leftMouseDown ? "down" : "up") \(window.className) \(window.frame.integral) at \(event.locationInWindow) -> \(chain.joined(separator: " < "))\n"
-            // In the vault: the flow reads it back (its runner can read the vault).
-            if let vault = UserDefaults.standard.string(forKey: "KoreVaultPath") {
-                let url = URL(fileURLWithPath: vault).appendingPathComponent(".kore-hitlog.txt")
-                if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(Data(entry.utf8)); try? handle.close() }
-                else { try? entry.write(to: url, atomically: true, encoding: .utf8) }
-            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue
+            note("\(event.type == .leftMouseDown ? "down" : "up") n\(event.clickCount) flags \(flags) key \(window.isKeyWindow) first \(String(describing: window.firstResponder.map { type(of: $0) })) at \(event.locationInWindow) -> \(chain.prefix(3).joined(separator: " < "))")
             return event
         }
+    }
+
+    /// One line in the vault's hit log: the flow reads it back (its runner can read the vault).
+    static func note(_ line: String) {
+        guard monitor != nil, let vault = UserDefaults.standard.string(forKey: "KoreVaultPath") else { return }
+        let entry = line + "\n"
+        let url = URL(fileURLWithPath: vault).appendingPathComponent(".kore-hitlog.txt")
+        if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(Data(entry.utf8)); try? handle.close() }
+        else { try? entry.write(to: url, atomically: true, encoding: .utf8) }
     }
 }
 

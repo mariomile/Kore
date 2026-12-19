@@ -106,6 +106,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
         if !cleared {
             shot(app, "bulk-clear-missed")
             print("[e2e] after click: \(app.staticTexts["4 selected"].firstMatch.exists)")
+            sleep(1)
+            clearButton.click()
+            print("[e2e] second click clears: \(count.waitForNonExistence(timeout: 3))")
             let tree = element(app, "bulk.bar").debugDescription.split(separator: "\n").prefix(30).joined(separator: " | ")
             print("[e2e] bar tree: \(tree)")
             app.typeKey(.escape, modifierFlags: [])
@@ -113,7 +116,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
             print("[e2e] escape clears: \(cleared)")
             let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
             let log = (try? String(contentsOfFile: vault + "/.kore-hitlog.txt", encoding: .utf8)) ?? "no hit log"
-            for line in log.split(separator: "\n").suffix(8) { print("[e2e] hit \(line)") }
+            for line in log.split(separator: "\n").suffix(14) { print("[e2e] hit \(line)") }
         }
         XCTAssertTrue(cleared, "Clear lets the selection go")
         XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }

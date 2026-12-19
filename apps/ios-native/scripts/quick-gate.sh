@@ -53,11 +53,12 @@ python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl uninstall "$udid" app.kore.native.proto
 xcrun simctl keychain "$udid" reset
+# Debug builds, as in release-gate.sh: only they expose the caret CaretTests reads.
 for scheme in light dark; do
   echo "quick gate: screens ($scheme)"
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
     "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -configuration Release -only-testing:KoreNativeUITests/DailyScreenTests \
+    -derivedDataPath build-ui -only-testing:KoreNativeUITests/DailyScreenTests \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "quick gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }

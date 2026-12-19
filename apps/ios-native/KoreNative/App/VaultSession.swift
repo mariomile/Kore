@@ -1,9 +1,5 @@
 import Foundation
 import Observation
-#if os(iOS)
-import UIKit
-#endif
-import WidgetKit
 
 /// Which vault is open, and what is on screen while none is: the first-run
 /// choice, a wait for iCloud, or the open vault with its store. Switching,
@@ -34,6 +30,9 @@ final class VaultSession {
         /// True until the iCloud container answered once: "no iCloud" is only
         /// honest after that.
         var resolving = true
+        /// iCloud Drive is shown only where it works: not on an iPhone signed
+        /// out of it, nor in a build Apple has not granted the container.
+        var offersICloud: Bool { documents != nil || resolving }
     }
 
     private(set) var phase: Phase = .resolving
@@ -50,10 +49,6 @@ final class VaultSession {
     /// A vault opened from Files that Kore could not reach at launch: the
     /// first-run screen asks for the folder again.
     var lostFolder: VaultEntry?
-    /// The vaults are on their way to the shared storage (`VaultMove`).
-    private(set) var movingVaults = false
-    private static let failedMoves = "vaults.failedMoves"
-    private static let movingFrom = "vaults.movingFrom"
 
     init() {
         let blank = Self.blankStore()
@@ -66,61 +61,7 @@ final class VaultSession {
         VaultLibrary.adoptOldSettings()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(Self.demoKoreCloud(launch), root: root)
-        } else if case let folders = VaultMove.pending(), !folders.isEmpty, UserDefaults.standard.integer(forKey: Self.failedMoves) < 3 {
-            movingVaults = true
-            // Kept until the move is over: cut short, the next launch would
-            // read the path written just below.
-            let defaults = UserDefaults.standard, last = defaults.string(forKey: Self.movingFrom) ?? Vault.shared?.string(forKey: VaultLibrary.pathKey)
-            defaults.set(last, forKey: Self.movingFrom)
-            // For Siri, should the move have to wait: an update changes the path.
-            if let saved = VaultLibrary.active, saved.storage == .device, let root = VaultLibrary.root(of: saved, documents: nil) {
-                VaultLibrary.remember(root)
-            }
-            Task { await move(folders, last: last) }
-        } else {
-            openLast()
-        }
-    }
-
-    /// Moves the vaults out of Documents, then opens the last one. One that
-    /// cannot move opens from where it is; the next launches try again, three
-    /// failed ones in all.
-    private func move(_ folders: [String], last: String?) async {
-        #if os(iOS)
-        // A launch in the background can find the iPhone locked, and the Kore
-        // Cloud pairing out of reach with it.
-        while !UIApplication.shared.isProtectedDataAvailable { try? await Task.sleep(for: .seconds(1)) }
-        #endif
-        VaultLibrary.moving = true
-        let records = VaultMove.Records(cloud: CloudAccess.saved, github: GitHubLink.saved, last: last)
-        let moved = await Task.detached(priority: .userInitiated) {
-            folders.filter { folder in
-                do {
-                    try VaultMove.run(folder, records: records.places)
-                    VaultIndex.forget(VaultLibrary.documents.appendingPathComponent(folder, isDirectory: true))
-                    print("[kore-native] vault_moved \(folder)")
-                    return true
-                } catch {
-                    print("[kore-native] vault not moved, opened where it is: \(error.localizedDescription)")
-                    return false
-                }
-            }
-        }.value
-        movingVaults = false
-        openLast()
-        VaultLibrary.moving = false
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: Self.movingFrom)
-        if moved.count == folders.count {
-            IntentInbox.shared.notice = "The share sheet and widgets can now use your notes. A backup is in Files."
-        } else {
-            defaults.set(defaults.integer(forKey: Self.failedMoves) + 1, forKey: Self.failedMoves)
-            IntentInbox.shared.notice = "Your notes are safe where they were, but the share sheet and widgets can\u{2019}t use them yet."
-        }
-    }
-
-    private func openLast() {
-        if let saved = VaultLibrary.active {
+        } else if let saved = VaultLibrary.active {
             if saved.storage == .icloud {
                 Task { await openSaved(saved) }
             } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {
@@ -141,9 +82,17 @@ final class VaultSession {
     /// Harness only, `-KoreDemoKoreCloud icloud|device`: a Kore Cloud that
     /// never answers (cloud.invalid) paired with the harness's folder; with
     /// `icloud` the folder stands in for an iCloud vault, to show the move.
+    /// A debug build also takes `-KoreDemoKoreCloudURL <wrangler dev URL>`
+    /// and `-KoreDemoKoreCloudKey <its key>`: a test Cloud that answers
+    /// (the silent-push run in CI).
     private static func demoKoreCloud(_ launch: VaultEntry) -> VaultEntry {
         guard let demo = UserDefaults.standard.string(forKey: "KoreDemoKoreCloud") else { return launch }
-        CloudAccess.saved = CloudAccess(url: "https://cloud.invalid", key: "demo", deviceId: "demo", deviceName: "iPhone")
+        var url = "https://cloud.invalid", key = "demo"
+        #if DEBUG
+        if let test = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudURL") { url = test }
+        if let test = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudKey") { key = test }
+        #endif
+        CloudAccess.saved = CloudAccess(url: url, key: key, deviceId: "demo", deviceName: "iPhone")
         let entry = demo == "icloud" ? VaultEntry(storage: .icloud, folder: launch.name) : launch
         KoreCloudSync.pair(vaultID: entry.id)
         return entry
@@ -173,7 +122,7 @@ final class VaultSession {
         icloud = entry.storage == .icloud ? ICloudRefresh(store: next, root: root) : nil
         generation += 1
         phase = .ready
-        WidgetCenter.shared.reloadAllTimelines()
+        TodayWidgetSync.refresh(next.vault)
         print("[kore-native] vault_open \(entry.id)")
         #if os(iOS)
         PerfBench.stamp("vault_ready")
@@ -329,7 +278,7 @@ final class VaultSession {
         github = GitHubSync(store: store)
         icloud = nil
         generation += 1
-        WidgetCenter.shared.reloadAllTimelines()
+        TodayWidgetSync.clear()
         chooseVault()
     }
 

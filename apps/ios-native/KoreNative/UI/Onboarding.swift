@@ -11,15 +11,7 @@ struct VaultGate: View {
             case .ready:
                 EmptyView()
             case .resolving:
-                VStack(spacing: Tokens.space4) {
-                    ProgressView().controlSize(.large)
-                    if session.movingVaults {
-                        Text("Making your notes available to the share sheet and widgets")
-                            .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
-                            .multilineTextAlignment(.center)
-                    }
-                }
-                    .padding(.horizontal, Tokens.space6)
+                ProgressView().controlSize(.large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
             case .onboarding:
@@ -61,14 +53,14 @@ struct OnboardingScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 header
-                if cloudOn { cloudOnCard } else if storage.documents != nil || storage.resolving { icloudCard } else { unavailableCard }
+                if storage.offersICloud { if cloudOn { cloudOnCard } else { icloudCard } }
                 if !storage.device.isEmpty { deviceCard }
                 VStack(spacing: Tokens.space1) {
-                    VaultQuietButton(title: cloudOn ? "Make a vault on this iPhone" : "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device") {
-                        run("device") {
-                            let name = VaultLibrary.freeName("Vault", in: storage.device)
-                            try await session.create(name: name, storage: .device)
-                        }
+                    if cloudOn || !storage.offersICloud {
+                        primary(pending == "device" ? "Setting up…" : "Make a vault on this iPhone", icon: "Plus", action: createOnDevice)
+                            .padding(.bottom, Tokens.space2)
+                    } else {
+                        VaultQuietButton(title: "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device", action: createOnDevice)
                     }
                     VaultQuietButton(title: "Open a folder as a vault", icon: "FolderOpen", disabled: busy) { picking = true }
                         .accessibilityIdentifier("onboarding-open-folder")
@@ -100,12 +92,12 @@ struct OnboardingScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Tokens.space4) {
-            KoreIcon(name: "Cloud", size: 28).foregroundStyle(Color(token: Tokens.accent))
+            KoreIcon(name: cloudOn || storage.offersICloud ? "Cloud" : "HardDrive", size: 28).foregroundStyle(Color(token: Tokens.accent))
             VStack(alignment: .leading, spacing: Tokens.space2) {
-                Text(cloudOn ? "Start with Kore Cloud" : "Start with iCloud sync")
+                Text(cloudOn ? "Start with Kore Cloud" : storage.offersICloud ? "Start with iCloud sync" : "Start with a vault")
                     .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
-                Text(cloudOn ? "This iPhone is connected to Kore Cloud. Make a vault here and your notes arrive from your Mac." : "Keep your notes up to date across iPhone, iPad, and Mac with iCloud Drive.")
+                Text(cloudOn ? "This iPhone is connected to Kore Cloud. Make a vault here and your notes arrive from your Mac." : storage.offersICloud ? "Keep your notes up to date across iPhone, iPad, and Mac with iCloud Drive." : "Your notes are Markdown files on this iPhone. Connect Kore Cloud in Settings to have them on your Mac too.")
                     .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -153,6 +145,13 @@ struct OnboardingScreen: View {
         }
     }
 
+    private func createOnDevice() {
+        run("device") {
+            let name = VaultLibrary.freeName("Vault", in: storage.device)
+            try await session.create(name: name, storage: .device)
+        }
+    }
+
     private func createICloud() {
         guard let cleanName, !nameTaken, !busy else { return }
         run("icloud-create") { try await session.create(name: cleanName, storage: .icloud) }
@@ -164,13 +163,6 @@ struct OnboardingScreen: View {
             VaultNotice(tone: .info, "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud.")
         }
         .accessibilityIdentifier("onboarding-icloud-off")
-    }
-
-    private var unavailableCard: some View {
-        card {
-            cardHeader(title: "iCloud sync", badge: "Recommended", description: "Turn on iCloud Drive to keep your notes synced between devices.")
-            VaultNotice(tone: .info, "Sign in to iCloud on this device, then reopen Kore.")
-        }
     }
 
     // MARK: This device

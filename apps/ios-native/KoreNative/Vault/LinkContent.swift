@@ -389,6 +389,21 @@ enum XPostCard {
         return note.block(with: content)
     }
 
+    private static let emptyBullet = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+] ?$"#)
+
+    /// The indent of `line` when it is an empty bullet: a post pasted there
+    /// takes the bullet's place, its card being a list item itself.
+    static func indent(ofEmptyBullet line: String) -> String? {
+        let ns = line as NSString
+        return emptyBullet.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+    }
+
+    /// `card` as an item `indent` in, under a parent item.
+    static func indented(_ card: String, by indent: String) -> String {
+        guard !indent.isEmpty else { return card }
+        return card.components(separatedBy: "\n").map { $0.isEmpty ? $0 : indent + $0 }.joined(separator: "\n")
+    }
+
     /// Where `head` stands as a whole line of `text`, the last one before
     /// `near` first (the one just pasted), so the read card goes there.
     static func place(of head: String, in text: NSString, near: Int) -> NSRange? {

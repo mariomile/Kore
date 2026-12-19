@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @UIApplicationDelegateAdaptor(QuickActions.self) private var quickActions
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     /// Which vault is open (switching, first run, iCloud). Its store and
     /// Kore Cloud sync are replaced when another vault opens.
@@ -95,6 +95,7 @@ struct KoreNativeApp: App {
         for path in VaultChangeSignal.drain() {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }
+        TodayWidgetSync.refresh(Vault.resolve())
     }
 
     var body: some Scene {
@@ -211,8 +212,7 @@ struct KoreNativeApp: App {
                 .animation(.koreSnappy, value: announcement)
                 // A link that can't open yet says why (Tauri #968).
                 .overlay(alignment: .bottom) {
-                    // After the update toast, which has the same place.
-                    if let notice = inbox.notice, announcement == nil {
+                    if let notice = inbox.notice {
                         GlassToast(text: notice, icon: "Info")
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .id(notice)
@@ -391,11 +391,12 @@ struct KoreNativeApp: App {
                     indexMeanings()
                     ConnectorSync.shared.pass()
                     // Memos recorded offline, or by the Mac, finish on the next foreground.
-                    Task { await AudioMemos.shared.reconcile(vault: store.vault) }
+                    Task { await AudioMemos.shared.reconcile(vault: store.vault, asked: false) }
                     fillSourceNotes()
                     if store.loaded { publishShareTargets() }
                 } else if phase == .background {
                     publishShareTargets()
+                    TodayWidgetSync.refresh(store.vault)
                     cloud.suspend()
                     github.suspend()
                     session.sceneBackground()
@@ -606,17 +607,15 @@ struct KoreNativeApp: App {
                 inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
             }
         case .capture(let line):
-            Task {
-                do {
-                    let vault = try await Vault.resolveToWrite(), path = vault.todayPath()
-                    try vault.append(line, to: path)
-                    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-                    noteChanged(path)
-                    Haptics.notify(.success)
-                    inbox.notice = "Added to today\u{2019}s daily"
-                } catch {
-                    inbox.notice = error.localizedDescription
-                }
+            let path = store.daily.path(for: .now)
+            do {
+                try store.vault.append(line, to: path)
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+                noteChanged(path)
+                Haptics.notify(.success)
+                inbox.notice = "Added to today\u{2019}s daily"
+            } catch {
+                inbox.notice = error.localizedDescription
             }
         case nil:
             break

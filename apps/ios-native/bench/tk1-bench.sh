@@ -39,6 +39,18 @@ shot() {
 # simulator asks before it opens a `simctl openurl` link.
 links="$work/links"
 link() { printf '%s\n' "$1" > "$links.new" && mv "$links.new" "$links"; }
+# Where the main thread spends a bench step, once per engine and step:
+# the head of the sampled call graph and the heaviest Kore and TextKit
+# frames, into the log.
+sample_main() { # engine, step
+  pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
+  echo "tk1-bench: $1 $2 sample pid ${pid:-none}"
+  [ -n "$pid" ] || return
+  (sleep 0.5; f="$out/sample-$1-$2.txt"; sample "$pid" 3 -mayDie -file "$f" > "$f.err" 2>&1
+    echo "tk1-bench: $1 $2 sample ($(wc -l < "$f" 2>/dev/null) lines):"
+    awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f{print "  graph: " $0}' "$f" | cut -c1-170 | head -70
+    grep -E "NSLayoutManager|_NSGlyph|NSTypesetter|KoreLayout|MarkdownStyler|PageFill|PageHeights|NoteTextView|NoteEditor|CaretRules|NSTextStorage" "$f" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-160 | sed "s/^/  tree $1 $2: /") &
+}
 open_note() { link "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
 
 python3 "$here/bench/make-tk1-vault.py" "$work/source" || exit 1
@@ -74,18 +86,7 @@ for round in $(seq 1 "$rounds"); do
     fi
     b=$(size)
     link "korenative://bench?do=scroll&secs=4"
-    # Where the main thread spends the scroll, once per engine: the top of
-    # the heaviest stacks, into the log.
-    if [ "$round" = 1 ]; then
-      pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
-      echo "tk1-bench: $engine sample pid ${pid:-none}"
-      [ -n "$pid" ] && (sleep 0.5; sample "$pid" 3 -mayDie -file "$out/sample-$engine.txt" > "$out/sample-$engine.err" 2>&1;
-        echo "tk1-bench: $engine sample, heaviest frames ($(wc -l < "$out/sample-$engine.txt" 2>/dev/null) lines):"
-        sed 's/^/  sample-err: /' "$out/sample-$engine.err" | head -5
-        awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f{print "  graph: " $0}' "$out/sample-$engine.txt" | cut -c1-170 | head -70
-        awk '/^Sort by top of stack/{f=1;next} /^Binary Images/{exit} f&&NF{print "  top: " $0}' "$out/sample-$engine.txt" | head -25
-        grep -E "NSLayoutManager|_NSGlyph|NSTypesetter|KoreLayout|MarkdownStyler|PageFill|PageHeights|NoteTextView|NSTextLayout|NSTextContainer" "$out/sample-$engine.txt" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-160 | sed 's/^/  tree: /') &
-    fi
+    [ "$round" = 1 ] && sample_main "$engine" scroll
     wait_for "bench_done scroll" 30 "$b" || say "$engine scroll: no result"
     for m in scroll_fps scroll_frame_p95 scroll_frame_max scroll_dropped scroll_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"
@@ -94,6 +95,7 @@ for round in $(seq 1 "$rounds"); do
     sleep 1
     b=$(size)
     link "korenative://bench?do=type&n=120"
+    [ "$round" = 1 ] && sample_main "$engine" type
     wait_for "bench_done type" 60 "$b" || say "$engine type: no result"
     for m in type_frame_p95 type_frame_max type_dropped type_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"

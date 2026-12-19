@@ -1,81 +1,14 @@
 import Foundation
 
-/// A note's blocks as lines of Markdown, for moving them (meowdown's
-/// `Alt-ArrowUp` / `Alt-ArrowDown`, "Move the block or list item up/down")
-/// and keeping numbered lists counted after a move. A block is a line and
-/// the deeper lines under it; it swaps only with a sibling: the closest line
-/// above or below at the same depth and of the same kind (list item or not),
-/// so an item never leaves its list. Text in, edits out: the editor applies
-/// them as one typed change.
-enum BlockLines {
-    static let listPattern = #"^\s*([-*+]( \[[ xX]\])?|\d+\.) "#
-
-    /// An indent's width: a tab is four spaces.
-    static func width(_ indent: Substring) -> Int {
-        indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-    }
-
-    private static func width(of line: String) -> Int { width(line.prefix { $0 == " " || $0 == "\t" }) }
-    private static func isItem(_ line: String) -> Bool { line.range(of: listPattern, options: .regularExpression) != nil }
-    private static func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    /// The line holding `caret`; an empty range at the end on the empty
-    /// last line after a final newline (lineRange would give the line above).
-    static func line(at caret: Int, in text: NSString) -> NSRange {
-        if caret >= text.length, text.length == 0 || text.hasSuffix("\n") { return NSRange(location: text.length, length: 0) }
-        return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
-    }
-
-    /// The block starting on `line`: it and the deeper lines under it.
-    static func block(at line: NSRange, in text: NSString) -> NSRange {
-        let width = width(of: text.substring(with: line))
-        var end = NSMaxRange(line)
-        while end < text.length {
-            let next = text.lineRange(for: NSRange(location: end, length: 0))
-            let t = text.substring(with: next)
-            guard !isBlank(t), self.width(of: t) > width else { break }
-            end = NSMaxRange(next)
-        }
-        return NSRange(location: line.location, length: end - line.location)
-    }
-
-    /// The sibling block above or below the one on `line`, if any. A blank
-    /// line, a shallower line or a different kind ends the run.
-    static func sibling(of line: NSRange, up: Bool, in text: NSString) -> NSRange? {
-        let mine = text.substring(with: line)
-        let width = width(of: mine)
-        let list = isItem(mine)
-        // nil: keep walking (a child of the sibling); true/false: found or stop.
-        let matches = { (t: String) -> Bool? in
-            if isBlank(t) { return false }
-            let w = self.width(of: t)
-            if w > width { return nil }
-            return w == width && isItem(t) == list
-        }
-        if up {
-            var cursor = line.location
-            while cursor > 0 {
-                let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
-                cursor = prev.location
-                guard let found = matches(text.substring(with: prev)) else { continue }
-                return found ? NSRange(location: prev.location, length: line.location - prev.location) : nil
-            }
-            return nil
-        }
-        let start = NSMaxRange(block(at: line, in: text))
-        guard start < text.length else { return nil }
-        let next = text.lineRange(for: NSRange(location: start, length: 0))
-        return matches(text.substring(with: next)) == true ? block(at: next, in: text) : nil
-    }
-
-    /// Whether the block at `caret` has a sibling to swap with that way.
-    static func canMove(at caret: Int, up: Bool, in text: NSString) -> Bool {
-        let line = line(at: caret, in: text)
-        return line.length > 0 && sibling(of: line, up: up, in: text) != nil
-    }
-
-    struct Move {
-        /// The two blocks' span, and what replaces it.
+/// The edits on blocks, the same on iPhone and Mac: move, drag, indent,
+/// duplicate, delete, retype, copy and a table row's move. Each one is a
+/// pure function from the note's text (and the block or caret) to the span
+/// it replaces, the replacement and where the caret goes; the host applies
+/// it as one typed change, so it is one undo step. What a block is lives in
+/// `BlockModel`.
+enum BlockOps {
+    struct Move: Equatable {
+        /// The span the edit replaces, and what replaces it.
         let range: NSRange
         let replacement: String
         /// Where the caret goes: the same spot in the moved block.
@@ -84,23 +17,38 @@ enum BlockLines {
         let firstNumber: Int?
     }
 
-    /// The block at `caret` swapped with its sibling above or below.
-    static func move(at caret: Int, up: Bool, in text: NSString) -> Move? {
-        let line = line(at: caret, in: text)
-        guard line.length > 0, let sibling = sibling(of: line, up: up, in: text) else { return nil }
-        let mine = block(at: line, in: text)
-        let whole = NSUnionRange(sibling, mine)
+    // MARK: Move up and down
+
+    /// Whether the block at `caret` has a sibling to swap with that way.
+    static func canMove(at caret: Int, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> Bool {
+        let line = BlockModel.line(at: caret, in: text)
+        return line.length > 0 && BlockModel.sibling(of: line, up: up, in: text, fences: fences) != nil
+    }
+
+    /// The block at `caret` swapped with its sibling above or below. Blank
+    /// lines between the two (a loose list) stay where they are.
+    static func move(at caret: Int, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> Move? {
+        let fences = fences ?? BlockModel.fences(in: text)
+        let line = BlockModel.head(of: BlockModel.line(at: caret, in: text), in: text, fences: fences)
+        guard line.length > 0, let sibling = BlockModel.sibling(of: line, up: up, in: text, fences: fences) else { return nil }
+        let mine = BlockModel.block(at: line, in: text, fences: fences)
+        let first = up ? sibling : mine, second = up ? mine : sibling
+        let whole = NSUnionRange(first, second)
+        let gap = NSRange(location: NSMaxRange(first), length: second.location - NSMaxRange(first))
         // A numbered list keeps its first number; the items count on by position.
         let span = text.substring(with: whole)
-        let first = span.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression)
+        let number = span.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression)
             .flatMap { Int(span[$0].trimmingCharacters(in: .whitespaces)) }
-        var a = text.substring(with: up ? sibling : mine)
-        var b = text.substring(with: up ? mine : sibling)
+        var a = text.substring(with: first)
+        var b = text.substring(with: second)
         // The last line of the note may have no newline.
         if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
-        let start = up ? sibling.location : whole.location + (b as NSString).length
-        return Move(range: whole, replacement: b + a, caret: start + caret - mine.location, firstNumber: first)
+        let between = text.substring(with: gap)
+        let newStart = up ? first.location : whole.location + (b as NSString).length + (between as NSString).length
+        return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
     }
+
+    // MARK: Drag
 
     /// The block at `block` taken out and put back at the line starting at
     /// `target` (a block drag): nil when `target` is inside the block or
@@ -122,21 +70,45 @@ enum BlockLines {
         return Move(range: whole, replacement: out, caret: whole.location + at, firstNumber: nil)
     }
 
-    /// What Move to note carries from `line` (move-branch.ts): a heading
-    /// with its whole section (up to the next heading as high or higher),
-    /// else the block.
-    static func branch(at line: NSRange, in text: NSString) -> NSRange {
-        let head = text.substring(with: line)
-        guard let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) else { return block(at: line, in: text) }
-        let level = head[hashes].count
-        var end = NSMaxRange(line)
-        while end < text.length {
-            let next = text.lineRange(for: NSRange(location: end, length: 0))
-            let t = text.substring(with: next)
-            if let h = t.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), t[h].count <= level { break }
-            end = NSMaxRange(next)
+    // MARK: Indent
+
+    /// The block at `block` one step deeper (`step` > 0) or shallower, its
+    /// children and blank lines included (blank lines stay blank). `unit`
+    /// is the note's indent; `caret` follows its line.
+    static func indent(_ block: NSRange, by step: Int, unit: String, caret: Int, in text: NSString) -> Move {
+        var lines = text.substring(with: block).components(separatedBy: "\n")
+        let trailing = lines.last == ""
+        if trailing { lines.removeLast() }
+        var caretDelta = 0
+        var offset = block.location
+        for (i, l) in lines.enumerated() {
+            let length = (l as NSString).length
+            defer { offset += length + 1 }
+            if BlockModel.isBlank(l) { continue }
+            var new: String
+            if step > 0 { new = unit + l }
+            else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
+            else { new = String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count))) }
+            let delta = (new as NSString).length - length
+            // Lines starting at or before the caret move it with their indent.
+            if offset <= caret { caretDelta += delta }
+            lines[i] = new
         }
-        return NSRange(location: line.location, length: end - line.location)
+        let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
+        return Move(range: block, replacement: joined, caret: max(block.location, caret + caretDelta), firstNumber: nil)
+    }
+
+    // MARK: Duplicate, delete, copy
+
+    /// Where a copy of `block` goes (right after it) and the text to insert.
+    /// A table's copy keeps a blank line between: right under the first, a
+    /// second table would read as more of its rows.
+    static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
+        var copy = text.substring(with: block)
+        let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
+        if !copy.hasSuffix("\n") { copy = "\n" + copy }
+        if isTable { copy = "\n" + copy }
+        return (NSMaxRange(block), copy)
     }
 
     /// The span deleting `block` removes: on the note's last block, which has
@@ -146,11 +118,15 @@ enum BlockLines {
         return NSRange(location: block.location - 1, length: block.length + 1)
     }
 
-    /// Where a copy of `block` goes (right after it) and the text to insert.
-    static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
-        let copy = text.substring(with: block)
-        return copy.hasSuffix("\n") ? (NSMaxRange(block), copy) : (NSMaxRange(block), "\n" + copy)
+    /// The Markdown Copy puts on the clipboard for the selected blocks, in order.
+    static func markdown(of blocks: [NSRange], in text: NSString) -> String {
+        blocks.sorted { $0.location < $1.location }
+            .map { text.substring(with: $0) }
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    // MARK: Turn into
 
     /// A line's marker (`# `, `- [ ] `, `- `, `1. `, `> `) after its indent.
     static let markerPattern = #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#
@@ -182,6 +158,26 @@ enum BlockLines {
         return (block, "```\n" + lines.joined(separator: "\n") + "\n```" + (newline ? "\n" : ""))
     }
 
+    // MARK: Table rows
+
+    /// The table row on `line` swapped with the row above or below, inside
+    /// its table (Mario 2026-12-19: a table is one block, its rows reorder
+    /// within it). The header and the `|---|` row never move.
+    static func moveRow(at line: NSRange, up: Bool, in text: NSString) -> Move? {
+        guard let table = EditorSyntax.table(text, line), table.row >= 2 else { return nil }
+        let other = up ? table.row - 1 : table.row + 1
+        guard other >= 2, other < table.rows.count else { return nil }
+        let first = table.rows[min(table.row, other)], second = table.rows[max(table.row, other)]
+        var a = text.substring(with: first)
+        var b = text.substring(with: second)
+        if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
+        let whole = NSUnionRange(first, second)
+        let caret = up ? first.location : first.location + (b as NSString).length
+        return Move(range: whole, replacement: b + a, caret: caret, firstNumber: nil)
+    }
+
+    // MARK: Numbered lists
+
     /// Numbered items count by position, as Tauri's ordered lists do: each
     /// depth of the list around `location` counts up from its first item's
     /// number (a nested list from 1). `start` keeps a top-level list's first
@@ -189,8 +185,8 @@ enum BlockLines {
     /// last to first.
     static func renumbered(around location: Int, in text: NSString, start: Int? = nil) -> [(range: NSRange, number: String)] {
         guard text.length > 0 else { return [] }
-        let isNested = { (t: String) in !isBlank(t) && (t.first == " " || t.first == "\t") }
-        let inList = { (t: String) in isItem(t) || isNested(t) }
+        let isNested = { (t: String) in !BlockModel.isBlank(t) && (t.first == " " || t.first == "\t") }
+        let inList = { (t: String) in BlockModel.isItem(t) || isNested(t) }
         var first = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
         if !inList(text.substring(with: first)) {
             guard first.location > 0 else { return [] }
@@ -210,15 +206,15 @@ enum BlockLines {
             lines.append(l)
             cursor = NSMaxRange(l)
         }
-        let top = lines.map { width(of: text.substring(with: $0)) }.min() ?? 0
+        let top = lines.map { BlockModel.width(of: text.substring(with: $0)) }.min() ?? 0
         var counters: [Int: Int] = [:]
         var edits: [(range: NSRange, number: String)] = []
         for l in lines {
             let t = text.substring(with: l)
-            let width = width(of: t)
+            let width = BlockModel.width(of: t)
             counters = counters.filter { $0.key <= width }
             guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
-                if isItem(t) { counters[width] = nil }
+                if BlockModel.isItem(t) { counters[width] = nil }
                 continue
             }
             let digits = t[m].drop { $0 == " " || $0 == "\t" }

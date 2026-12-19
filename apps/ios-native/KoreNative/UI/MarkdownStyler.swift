@@ -481,11 +481,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         blocks.widgets.first { NSLocationInRange(offset, $0.range) }?.range
     }
 
-    /// The several lines around `line` that are one block: a code fence, a
-    /// table, an X post's card.
-    func wholeBlock(at line: NSRange, in text: NSString) -> NSRange? {
-        blocks.fences.first { NSLocationInRange(line.location, $0) } ?? EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line)?.item
-    }
+    /// The note's code fences from the last styling pass, for `BlockModel`
+    /// (it skips its own scan with them).
+    var fences: [NSRange] { blocks.fences }
 
     // MARK: Paragraphs
 

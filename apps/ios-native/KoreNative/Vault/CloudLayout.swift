@@ -30,6 +30,12 @@ struct CloudLayout: Codable, Equatable, Sendable {
     /// has published: they say nothing this vault does not know better.
     var isVaultOwn: Bool { obsidian || dailySource == "custom" }
 
+    /// The templates folder, never outside the vault nor the whole of it.
+    var templates: String {
+        guard let folder = DailyLayout.normalize(templatesFolder), !folder.isEmpty else { return "templates" }
+        return folder
+    }
+
     static func file(_ root: URL) -> URL { root.appendingPathComponent(".kore/cloud-layout.json") }
 
     static func load(root: URL) -> CloudLayout? {

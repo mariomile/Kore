@@ -63,10 +63,11 @@ final class GitHubSyncState {
         dirty = true
     }
 
-    func save() {
-        guard dirty, let data = try? JSONEncoder().encode(index) else { return }
-        try? data.write(to: file, options: .atomic)
-        dirty = false
+    /// Writes the record when it changed. False when it could not be
+    /// written: it stays dirty, so the next save tries again.
+    @discardableResult
+    func save() -> Bool {
+        SyncStateFile.save(index, to: file, dirty: &dirty, label: "GitHub")
     }
 
     static func eraseAll() {

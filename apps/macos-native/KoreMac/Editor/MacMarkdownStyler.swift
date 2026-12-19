@@ -161,6 +161,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        // An X post's lines draw as one card: an edit in it restyles it whole.
+        if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
         // A table's columns are as wide as its widest cells: its rows restyle together.
         if touched.contains("|"), let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) {
             range = NSUnionRange(range, table.block)
@@ -445,6 +447,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let whole = text.paragraphRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
+        xWalks = LazyWalks()
         var table = EditorSyntax.TableLayout()
         var i = whole.location
         while i < NSMaxRange(whole) {
@@ -751,6 +754,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
+        // An X post saved as its Markdown (placed-capture.ts): the byline and
+        // the quoted post are one soft card, as Tauri's link-cards.css.
+        if let card = EditorSyntax.xCard(text, line, walks: xWalks) {
+            styleXCardLine(s, text, content, line, raw: raw, card: card, active: active)
+            return
+        }
+
         // A GFM table: one grid, its columns lined up.
         if raw.hasPrefix("|") || raw.trimmingCharacters(in: .whitespaces).hasPrefix("|"),
            table.advance(text, line, active: active, width: columnWidth, pad: MacTokens.space3, measure: cellWidth) {
@@ -1010,6 +1020,77 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    // MARK: X posts
+
+    /// The lines of one pass ask which post they are in once.
+    private var xWalks = LazyWalks()
+    private static let quoteMark = try! NSRegularExpression(pattern: #"^[ \t]*> ?"#)
+
+    /// A line of an X post card (the iPhone's styleCardLine): no bullet, the
+    /// byline drawn as X does away from the caret, the post's words plain
+    /// (not a quote) and its pictures drawn, all inside the card's padding.
+    private func styleXCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
+                                raw: String, card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
+        // Under a parent item the card starts where that item's words do.
+        let head = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
+        let inset = Self.leadingIndent(head) * listStep
+        let pad = MacBlock.padding
+        let block = MacBlock(kind: MacBlock.post, first: card.first, last: card.last, inset: inset)
+        let before = card.first ? MacBlock.outer + MacBlock.postPad : 0
+        let after = card.last ? MacBlock.outer + MacBlock.postPad : 4
+        func style(height: CGFloat? = nil) -> NSParagraphStyle {
+            let p = paragraph(head: inset + pad, before: before, after: after).mutableCopy() as! NSMutableParagraphStyle
+            p.tailIndent = -pad
+            if let height { p.minimumLineHeight = height; p.maximumLineHeight = height; p.lineSpacing = 0 }
+            return p
+        }
+        let quote = Self.quoteMark.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length))
+        let words = quote.map { (raw as NSString).substring(from: $0.range.length) } ?? raw
+        // A blank line or a bare `>`: the gap between the post's paragraphs.
+        if words.trimmingCharacters(in: .whitespaces).isEmpty {
+            var hide = Self.hidden
+            hide[.paragraphStyle] = style(height: 8)
+            hide[.macBlock] = block
+            s.addAttributes(hide, range: line)
+            return
+        }
+        // Away from the caret the byline is X's: the face, the name over the
+        // handle, the day and the X posts pill on the right.
+        if card.first, !active, let parts = EditorSyntax.xBylineParts(raw) {
+            block.byline = MacXByline(parts, avatar: parts.avatar.flatMap { imageURL?($0) })
+            var hide = Self.hidden
+            hide[.paragraphStyle] = style(height: MacXByline.height)
+            hide[.macBlock] = block
+            s.addAttributes(hide, range: line)
+            return
+        }
+        let marker = NSRange(location: content.location, length: quote?.range.length ?? 0)
+        let rest = NSRange(location: NSMaxRange(marker), length: content.length - marker.length)
+        // A picture of the post, as wide as the card lets it be.
+        if !active, quote != nil, let embed = MacImages.embed(words), let url = imageURL?(embed.source),
+           let natural = MacImages.shared.size(url) {
+            let size = MacImages.fitted(natural, width: embed.width, column: max(1, columnWidth - inset - 2 * pad))
+            var attrs = Self.hidden
+            attrs[.paragraphStyle] = style(height: size.height)
+            attrs[.macBlock] = block
+            attrs[.macImage] = MacImageEmbed(url: url, size: size)
+            s.addAttributes(attrs, range: content)
+            return
+        }
+        s.addAttributes([.paragraphStyle: style(), .macBlock: block], range: line)
+        if card.first, let item = ListItem.parse(raw) {
+            // The byline as typed: its bullet muted, its words inline.
+            let bullet = NSRange(location: content.location, length: item.markerLength)
+            s.addAttributes(muted, range: bullet)
+            styleInline(s, text, NSRange(location: NSMaxRange(bullet), length: content.length - bullet.length), active: active, base: body)
+            return
+        }
+        if marker.length > 0 {
+            if active { s.addAttributes(muted, range: marker) } else { collapse(s, marker) }
+        }
+        styleInline(s, text, rest, active: active, base: body)
+    }
+
     // MARK: Callouts
 
     /// The callout a quote line belongs to: its kind, and whether the line
@@ -1226,7 +1307,15 @@ final class MacBlock: NSObject {
     /// A code block's kind and its `padding: 0.75em` at 16 pt.
     static let code = "code"
     static let codeInner: CGFloat = 12
-    init(kind: String, first: Bool, last: Bool) { self.kind = kind; self.first = first; self.last = last }
+    /// An X post saved as Markdown: one surface step up, radius-xl, Tauri's
+    /// `1rem` inside it.
+    static let post = "x-post"
+    static let postPad: CGFloat = 10
+    /// From the text column's left: where the block starts (a post under a bullet).
+    let inset: CGFloat
+    /// An X post's first line, drawn instead of its text.
+    var byline: MacXByline?
+    init(kind: String, first: Bool, last: Bool, inset: CGFloat = 0) { self.kind = kind; self.first = first; self.last = last; self.inset = inset }
 
     var icon: String { Self.icon(for: kind) }
 

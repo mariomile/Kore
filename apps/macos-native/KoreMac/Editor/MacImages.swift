@@ -8,6 +8,11 @@ final class MacImageEmbed: NSObject {
     init(url: URL, size: CGSize) { self.url = url; self.size = size }
 }
 
+/// A fragment that draws a vault image: told when its thumbnail is made.
+protocol MacImageWaiter: AnyObject {
+    @MainActor func thumbnailReady()
+}
+
 /// The vault's images as the editor draws them (Tauri's image node): the
 /// size read from the file's header at once, a screen-sized thumbnail made
 /// off the main thread, and a redraw of the fragments waiting for it.
@@ -19,7 +24,7 @@ final class MacImages: @unchecked Sendable {
     private let lock = NSLock()
     private let sizes = NSCache<NSURL, NSValue>()
     private let thumbs = NSCache<NSURL, NSImage>()
-    private var loading: [URL: NSHashTable<MacImageFragment>] = [:]
+    private var loading: [URL: NSHashTable<AnyObject>] = [:]
     private let queue = DispatchQueue(label: "app.kore.mac.images", qos: .userInitiated)
 
     private init() {
@@ -52,11 +57,11 @@ final class MacImages: @unchecked Sendable {
     }
 
     /// The thumbnail when it is ready; asks for it otherwise.
-    func image(_ url: URL, for fragment: MacImageFragment) -> NSImage? {
+    func image(_ url: URL, for fragment: MacImageWaiter) -> NSImage? {
         lock.lock(); defer { lock.unlock() }
         if let thumb = thumbs.object(forKey: url as NSURL) { return thumb }
         if let waiting = loading[url] { waiting.add(fragment); return nil }
-        let waiting = NSHashTable<MacImageFragment>.weakObjects()
+        let waiting = NSHashTable<AnyObject>.weakObjects()
         waiting.add(fragment)
         loading[url] = waiting
         queue.async { [weak self] in
@@ -74,7 +79,7 @@ final class MacImages: @unchecked Sendable {
             let waiting = self.loading.removeValue(forKey: url)
             self.lock.unlock()
             if made != nil {
-                DispatchQueue.main.async { waiting?.allObjects.forEach { $0.thumbnailReady() } }
+                DispatchQueue.main.async { waiting?.allObjects.forEach { ($0 as? MacImageWaiter)?.thumbnailReady() } }
             }
         }
         return nil
@@ -110,7 +115,7 @@ final class MacImages: @unchecked Sendable {
 }
 
 /// An image embed's line, drawn as the picture on a rounded edge.
-final class MacImageFragment: NSTextLayoutFragment {
+final class MacImageFragment: NSTextLayoutFragment, MacImageWaiter {
     var embed: MacImageEmbed?
     weak var host: NSTextView?
 
@@ -122,17 +127,31 @@ final class MacImageFragment: NSTextLayoutFragment {
         host.setNeedsDisplay(rect)
     }
 
+    /// The card the picture sits in (an X post's), from the paragraph.
+    private var block: MacBlock? {
+        (textElement as? NSTextParagraph)?.attributedString.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock
+    }
+
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame
-        return CGRect(x: 0, y: 0, width: max(frame.width, textLayoutManager?.textContainer?.size.width ?? frame.width), height: frame.height)
+        let column = textLayoutManager?.textContainer?.size.width ?? frame.width
+        return CGRect(x: block == nil ? 0 : -frame.minX, y: 0, width: max(frame.width, column), height: frame.height)
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
         guard let embed else { return }
         let column = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
+        var origin = point
+        if let block {
+            let appearance = host?.effectiveAppearance ?? NSAppearance.currentDrawing()
+            block.fill(fragment: self, at: point, column: column, in: context, appearance: appearance)
+            // Inside the card: where its words start, under its top padding.
+            origin.x += textLineFragments.first?.typographicBounds.minX ?? 0
+            origin.y += block.first ? MacBlock.outer + MacBlock.postPad : 0
+        }
         let scale = column > 0 ? min(1, column / embed.size.width) : 1
         let size = CGSize(width: embed.size.width * scale, height: embed.size.height * scale)
-        let box = CGRect(x: point.x, y: point.y, width: size.width, height: size.height)
+        let box = CGRect(x: origin.x, y: origin.y, width: size.width, height: size.height)
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }

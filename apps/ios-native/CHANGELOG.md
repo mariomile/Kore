@@ -9,12 +9,10 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.30 (2026-12-18)
 
-### New
-- The share sheet and the widgets work with the notes you already have. The first time you open this version your vaults move to the storage they share with Kore, in a few seconds, and Kore Cloud and GitHub go on from where they were. A full copy of each vault stays in Files, under Backups (not in use).
-
 ### Fixed
 - An X link pasted in a note becomes the same card the share sheet saves, with the post's words and photos, and what you type next goes on its own line.
-- With Kore Cloud, a new vault named like one you deleted no longer starts from the old one's sync record.
+- A new vault named like one you deleted no longer starts from the old one's sync record, with Kore Cloud or GitHub.
+- A recording started with Siri while your vault is still opening waits for it, so it is always saved.
 
 ## 0.3.29 (2026-12-18)
 

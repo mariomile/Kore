@@ -57,13 +57,6 @@ struct Vault: Sendable {
         return Vault(root: VaultLibrary.deviceRoot(VaultLibrary.firstDeviceFolder))
     }
 
-    /// The same vault, for an intent about to write: after a move in progress,
-    /// so nothing lands in the folder being left.
-    static func resolveToWrite() async throws -> Vault {
-        while await VaultLibrary.moving { try await Task.sleep(for: .milliseconds(100)) }
-        return resolve()
-    }
-
     // MARK: List
 
     /// Every note, newest first, checked against the files as they are now.

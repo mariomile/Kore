@@ -14,6 +14,28 @@ final class TagMembershipTests: XCTestCase {
         XCTAssertEqual(members("# Sarah\n\n- Type: #person\n- Met at the conference"), [])
     }
 
+    /// The page hides a tag-only line, so the header must show its tags.
+    @MainActor func testTheNotesHeaderShowsEveryTagItIsAMemberOf() {
+        let model = NoteChromeModel()
+        model.head = "---\ntags: company, Client\n---\n"
+        model.lineTags = TagMembership.lineTagNames("# Dusk Bot\n#Voice #client\n\nWords with #mention.\n")
+        XCTAssertEqual(model.tags, ["company", "Client", "Voice"])
+    }
+
+    func testRemovingATagFromATextOfTags() {
+        XCTAssertEqual(NoteText.removingTag("---\ntags: company, client\n---\nBody\n", tag: "client"), "---\ntags:\n  - company\n---\nBody\n")
+        // Core's removeBodyTag cases (body-tag.test.ts).
+        for (body, tag, left) in [
+            ("# Dusk\n#voice #ai\n\nBody\n", "voice", "# Dusk\n#ai\n\nBody\n"),
+            ("Some prose.\n\n#book\n", "book", "Some prose.\n"),
+            ("#book\n\nSee also #Book later.\n", "book", "See also later.\n"),
+            ("Para one.\n#book\nPara two.\n", "book", "Para one.\n\nPara two.\n"),
+            ("real #book\n\n```\n#book\n```\n", "book", "real\n\n```\n#book\n```\n"),
+            ("use `see #book` here\n\n#book\n", "book", "use `see #book` here\n"),
+            ("See [[Page #book]].\n\n#book\n", "book", "See [[Page #book]].\n"),
+        ] { XCTAssertEqual(NoteText.removingTag(body, tag: tag), left) }
+    }
+
     func testTagListCountsMembersOnlyAndSkipsDailyNotes() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tags-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }

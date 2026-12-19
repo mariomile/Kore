@@ -48,4 +48,18 @@ final class PropertiesWidthTests: XCTestCase {
             }
         }
     }
+
+    /// With every field empty and folded, only the footer shows: no empty card.
+    func testNoCardWhenEveryFieldIsEmpty() {
+        let type = NoteType(tag: "company", key: "company", icon: nil, folder: nil, summary: nil,
+                            properties: [SchemaProperty(name: "Site", key: "site", type: "text", options: [], target: nil)], path: "tags/company.md")
+        func height(_ head: String) -> CGFloat {
+            let model = NoteChromeModel()
+            model.fileTypes = [type]
+            model.head = head
+            return UIHostingController(rootView: TypedFieldsCard(model: model, types: [type])).sizeThatFits(in: CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        XCTAssertEqual(height("---\ntags: [company]\n---\n"), 44, accuracy: 1)
+        XCTAssertGreaterThan(height("---\ntags: [company]\nsite: dusk.example\n---\n"), 88)
+    }
 }

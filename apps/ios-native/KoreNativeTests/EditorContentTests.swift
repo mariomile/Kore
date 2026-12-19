@@ -1348,6 +1348,16 @@ final class EditorUndoRegressionTests: XCTestCase {
         XCTAssertEqual(h.text, ticked.replacingOccurrences(of: "[x]", with: "[ ]"), "clearing the box adds nothing")
     }
 
+    /// `@repeat` typed by hand is the same rule as one read from disk.
+    func testARepeatTypedByHandRecurs() {
+        let h = EditorHarness("+ [ ] |")
+        defer { h.tearDown() }
+        h.type("Water @repeat(2w)")
+        h.command(.toggleDone)
+        let next = TaskRepeats.nextDate(from: TaskDates.iso.string(from: .now), rule: TaskRepeat(every: 2, unit: .week), today: TaskDates.iso.string(from: .now))
+        XCTAssertTrue(h.text.hasSuffix("[x] Water @repeat(2w)\n\n+ [ ] Water @repeat(2w) [[\(next)]]\n"), h.text.debugDescription)
+    }
+
     /// An empty page's length and its footer's room each counted the other:
     /// the two flipped between two values and the app never stopped laying
     /// out (a day with "Start with a bullet" off).

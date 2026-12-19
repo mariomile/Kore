@@ -428,3 +428,21 @@ final class VaultIndexTests: XCTestCase {
         print("[index-perf] notes \(notes.count), first build \(Int(build)) ms, listing again \(Int(again)) ms, one note \(updates[10]) ms, search (ms): \(searches.joined(separator: ", "))")
     }
 }
+
+final class UnitPatternTests: XCTestCase {
+    /// Only a match right at the index counts, and none reads as nil.
+    func testALengthIsOfAMatchAtTheIndex() {
+        let tag = UnitPattern("<[a-z]+>")
+        XCTAssertEqual(tag.length(in: "<b> <i>", at: 0), 3)
+        XCTAssertEqual(tag.length(in: "<b> <i>", at: 4), 3)
+        XCTAssertNil(tag.length(in: "<b> <i>", at: 1))
+        XCTAssertNil(tag.length(in: "y< 6\"", at: 0))
+        XCTAssertNil(tag.length(in: "y< 6\"", at: 1))
+        XCTAssertFalse(tag.matches("y< 6\""))
+        XCTAssertTrue(tag.matches("a <b>"))
+    }
+
+    func testALoneAngleBracketIsWords() {
+        XCTAssertEqual(IndexedNote(path: "a.md", source: "# y< 6\"\n\ny< 6\"\n", layout: .standard).title, "y< 6\"")
+    }
+}

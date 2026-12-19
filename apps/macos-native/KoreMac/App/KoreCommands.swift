@@ -62,6 +62,11 @@ struct KoreCommands: Commands {
             }
             Divider()
         }
+        CommandGroup(after: .textEditing) {
+            // No shortcut, as Tauri: the one command that rewrites prose in
+            // every note stays out of reach of a mistyped chord.
+            Button("Replace in Vault…") { session.replacing = VaultReplaceRequest(seed: "") }
+        }
         CommandGroup(replacing: .help) {
             Button("What’s New in Kore") { session.showsWhatsNew = true }
             Button("Keyboard Shortcuts") { session.showsShortcuts = true }.keyboardShortcut("/", modifiers: .command)

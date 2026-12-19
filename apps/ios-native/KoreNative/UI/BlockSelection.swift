@@ -57,6 +57,9 @@ enum BlockKind: Hashable {
     func askAI(blocks starts: [Int])
     /// No line is the caret's while blocks are selected: its Markdown hides.
     func hideCaretLine()
+    /// Copies a `[[note#^id]]` link to the block at `location`, giving it an
+    /// id first when it has none; false for blocks a link can't name.
+    func copyLink(at location: Int) -> Bool
 }
 
 /// "The editor with selected blocks", for the action bar (block-selection-store.ts).
@@ -723,17 +726,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     func remove() {
         guard let view, let editor else { return }
-        let length = view.textStorage.length
-        let ranges = starts.map { start -> NSRange in
-            let range = editor.blockRange(at: start)
-            // The note's last block has no newline of its own: the one
-            // before it goes too, so no empty line is left behind.
-            let text = view.textStorage.string as NSString
-            if NSMaxRange(range) == length, range.location > 0, !text.substring(with: range).hasSuffix("\n") {
-                return NSRange(location: range.location - 1, length: range.length + 1)
-            }
-            return range
-        }
+        let text = view.textStorage.string as NSString
+        // The note's last block takes the newline before it, so no empty line is left behind.
+        let ranges = starts.map { BlockOps.removal(of: editor.blockRange(at: $0), in: text) }
         // Blocks next to each other go as one span.
         var spans: [NSRange] = []
         for range in ranges.sorted(by: { $0.location < $1.location }) {
@@ -746,27 +741,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         Haptics.impact(.medium)
     }
 
+    /// Copy link, for the one selected block.
+    func copyLink() {
+        guard let editor, starts.count == 1, let start = starts.first else { return }
+        if editor.copyLink(at: start) { Haptics.notify(.success) } else { IntentInbox.shared.notice = "Code blocks and tables can't be linked to." }
+    }
+
     /// Moves the selected blocks, each with its children (a heading with its
     /// section), to the end of `note`, in their order here.
     func moveToNote(_ note: NoteSummary) {
         guard let view, let editor, !starts.isEmpty else { return }
         let text = view.textStorage.string as NSString
-        let ranges = starts.map { start -> NSRange in
-            var range = editor.blockRange(at: start)
-            let head = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
-            if let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) {
-                let level = head[hashes].count
-                var end = NSMaxRange(range)
-                while end < text.length {
-                    let next = text.lineRange(for: NSRange(location: end, length: 0))
-                    let line = text.substring(with: next)
-                    if let h = line.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), line[h].count <= level { break }
-                    end = NSMaxRange(next)
-                }
-                range = NSRange(location: range.location, length: end - range.location)
-            }
-            return range
-        }
+        // A heading takes its section along.
+        let ranges = starts.map { BlockModel.branch(at: text.lineRange(for: NSRange(location: $0, length: 0)), in: text) }
         // A section that already holds a later selected block takes it along once.
         var spans: [NSRange] = []
         for range in ranges.sorted(by: { $0.location < $1.location }) {
@@ -935,7 +922,7 @@ struct BlockActionBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
-        case turn, date, move
+        case turn, move, date, more
         var id: Self { self }
     }
 
@@ -968,9 +955,11 @@ struct BlockActionBar: View {
                     .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
                 }
                 HStack(spacing: 0) {
+                    // The same verbs in the same order as the Mac's block menu;
+                    // More holds the rest of that list.
                     button("Turn into", icon: "Replace") { sheet = .turn }
-                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
                     button("Move", icon: "FolderMove") { sheet = .move }
+                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
                     // Zoom opens one block as its page: with more selected it
                     // says so instead of doing nothing.
                     button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", dimmed: state.count != 1,
@@ -978,7 +967,7 @@ struct BlockActionBar: View {
                         if state.count == 1 { model.owner?.zoom() } else { IntentInbox.shared.notice = "Zoom opens one block. Select only one to zoom into it." }
                     }
                     button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
-                    button("Delete", icon: "Trash", danger: true) { model.owner?.remove() }
+                    button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -995,12 +984,13 @@ struct BlockActionBar: View {
             case .turn: TurnIntoSheet(model: model)
             case .date: BlockDateSheet(model: model)
             case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
+            case .more: BlockMoreSheet(model: model)
             }
         }
     }
 
     /// `dimmed` reads as unavailable and still answers a tap (with why).
-    private func button(_ title: String, icon: String, disabled: Bool = false, dimmed: Bool = false, hint: String? = nil, danger: Bool = false, action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, icon: String, disabled: Bool = false, dimmed: Bool = false, hint: String? = nil, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.selection()
             action()
@@ -1018,6 +1008,7 @@ struct BlockActionBar: View {
         .opacity(disabled || dimmed ? 0.3 : 1)
         .accessibilityLabel(title)
         .accessibilityHint(dimmed ? hint ?? "" : "")
+        .accessibilityIdentifier(id ?? "")
     }
 }
 
@@ -1037,7 +1028,7 @@ private struct BlockSheetHeader: View {
     }
 }
 
-/// Turn into: the style row, the list kinds, position steps, duplicate and copy.
+/// Turn into: the style row and the list kinds.
 private struct TurnIntoSheet: View {
     let model: BlockSelectionModel
     @Environment(\.dismiss) private var dismiss
@@ -1055,24 +1046,13 @@ private struct TurnIntoSheet: View {
             .padding(Tokens.space1)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
             HStack(spacing: Tokens.space2) {
-                wide("To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
-                wide("Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
-            }
-            // Position steps keep the sheet open: a block often moves more than one place.
-            HStack(spacing: Tokens.space2) {
-                tile("Move up", icon: "ArrowUp", disabled: !state.canMoveUp) { model.owner?.move(up: true) }
-                tile("Move down", icon: "ArrowDown", disabled: !state.canMoveDown) { model.owner?.move(up: false) }
-                tile("Outdent", icon: "IndentDecrease", disabled: !state.canOutdent) { model.owner?.indent(-1) }
-                tile("Indent", icon: "IndentIncrease", disabled: !state.canIndent) { model.owner?.indent(1) }
-            }
-            HStack(spacing: Tokens.space2) {
-                wide("Duplicate", icon: "Layers") { model.owner?.duplicate(); dismiss() }
-                wide("Copy", icon: "Copy") { model.owner?.copy(); dismiss() }
+                BlockSheetWide(title: "To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
+                BlockSheetWide(title: "Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
             }
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(380)])
+        .presentationDetents([.height(244)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .onChange(of: model.active) { _, active in if !active { dismiss() } }
@@ -1121,23 +1101,78 @@ private struct TurnIntoSheet: View {
         .buttonStyle(PressScaleStyle())
         .accessibilityAddTraits(pressed ? .isSelected : [])
     }
+}
 
-    private func wide(_ title: String, icon: String, pressed: Bool = false, action: @escaping () -> Void) -> some View {
+/// More: the rest of the block menu, in the Mac's order: position steps,
+/// Duplicate, Copy, Copy link, Delete.
+private struct BlockMoreSheet: View {
+    let model: BlockSelectionModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let state = model.state
+        VStack(spacing: Tokens.space2) {
+            BlockSheetHeader(title: "More", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
+            // Position steps keep the sheet open: a block often moves more than one place.
+            HStack(spacing: Tokens.space2) {
+                BlockSheetTile(title: "Move up", icon: "ArrowUp", disabled: !state.canMoveUp) { model.owner?.move(up: true) }
+                BlockSheetTile(title: "Move down", icon: "ArrowDown", disabled: !state.canMoveDown) { model.owner?.move(up: false) }
+                BlockSheetTile(title: "Outdent", icon: "IndentDecrease", disabled: !state.canOutdent) { model.owner?.indent(-1) }
+                BlockSheetTile(title: "Indent", icon: "IndentIncrease", disabled: !state.canIndent) { model.owner?.indent(1) }
+            }
+            HStack(spacing: Tokens.space2) {
+                BlockSheetWide(title: "Duplicate", icon: "Layers") { model.owner?.duplicate(); dismiss() }
+                BlockSheetWide(title: "Copy", icon: "Copy") { model.owner?.copy(); dismiss() }
+            }
+            HStack(spacing: Tokens.space2) {
+                BlockSheetWide(title: "Copy link", icon: "Link", disabled: state.count != 1) { model.owner?.copyLink(); dismiss() }
+                BlockSheetWide(title: "Delete", icon: "Trash", danger: true) { dismiss(); model.owner?.remove() }
+            }
+        }
+        .padding(.horizontal, Tokens.space4)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(300)])
+        .presentationBackground(Color(token: Tokens.surfaceApp))
+        .presentationCornerRadius(28)
+        .onChange(of: model.active) { _, active in if !active { dismiss() } }
+    }
+}
+
+/// A wide sheet button: icon and title on the surface tone.
+private struct BlockSheetWide: View {
+    let title: String
+    let icon: String
+    var pressed = false
+    var disabled = false
+    var danger = false
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: icon, size: 20)
                 Text(title).font(.inter(15, .medium))
             }
-            .foregroundStyle(Color(token: pressed ? Tokens.accentSoftText : Tokens.text))
+            .foregroundStyle(Color(token: danger ? Tokens.destructive : pressed ? Tokens.accentSoftText : Tokens.text))
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(token: pressed ? Tokens.accentSoft : Tokens.surfaceHover)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
+        .disabled(disabled)
+        .opacity(disabled ? 0.3 : 1)
         .accessibilityAddTraits(pressed ? .isSelected : [])
     }
+}
 
-    private func tile(_ title: String, icon: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+/// A square sheet step (move, indent): icon only, labelled for VoiceOver.
+private struct BlockSheetTile: View {
+    let title: String
+    let icon: String
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
         Button {
             Haptics.selection()
             action()

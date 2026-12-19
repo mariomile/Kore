@@ -87,7 +87,39 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Block flows on the real app (E2E), light and dark
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          python3 ci/make-vault.py "$PWD/ci-vault"
+          mkdir -p "$GITHUB_WORKSPACE/shots"
+          for scheme in light dark; do
+            xcrun simctl ui "$DEVICE" appearance $scheme
+            TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+            xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative \
+              -destination "id=$DEVICE" -derivedDataPath build \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              -only-testing:KoreNativeUITests/BlockTests \
+              | tee "ui-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
+          done
+          grep -q "TEST SUCCEEDED" ui-light.log && grep -q "TEST SUCCEEDED" ui-dark.log
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .png | tr ' ' '_')
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: blocks-shots
+          path: shots
+          if-no-files-found: ignore
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:" build.log unit.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:|XCTAssert|failed" build.log unit.log ui-*.log 2>/dev/null | sort -u | head -100

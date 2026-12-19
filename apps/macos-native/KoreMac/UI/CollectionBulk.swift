@@ -76,7 +76,7 @@ struct CollectionBulkBar: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Move (\(notes.count))")
             if !settable.isEmpty {
-                Button(action: setProperty) label: { BulkLabel(icon: "Layers", text: "Property") }
+                Button(action: setProperty) { BulkLabel(icon: "Layers", text: "Property") }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel("Set property (\(notes.count))")
             }

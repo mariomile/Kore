@@ -9,6 +9,9 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.31 (2026-12-19)
 
+### New
+- Kore Cloud can wake the app in the background to sync (needs the Kore Cloud push key).
+
 ### Fixed
 - The Today widget shows today's tasks and notes again, and a task ticked there is ticked in its note.
 - When speech recognition is off, Kore says why a memo waits once, after the recording, and no longer at every launch.

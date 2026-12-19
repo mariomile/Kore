@@ -6,6 +6,14 @@ extension Vault {
     static func wrote(_ url: URL) {
         NotificationCenter.default.post(name: .koreVaultWrote, object: url)
     }
+
+    /// Says sync wrote or removed attachments at `paths`: the pages showing
+    /// them look again.
+    static func filesChanged(_ paths: [String]) {
+        guard !paths.isEmpty else { return }
+        AttachmentNames.shared.forget()
+        NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: paths)
+    }
 }
 
 extension Notification.Name {
@@ -14,7 +22,7 @@ extension Notification.Name {
     /// can reload instead of writing a conflict copy over it. `listed` in
     /// userInfo: the list already holds the change.
     static let koreNoteChangedOnDisk = Notification.Name("koreNoteChangedOnDisk")
-    /// Attachments Kore Cloud wrote or removed; the object is their paths.
+    /// Attachments sync wrote or removed; the object is their paths.
     static let koreFilesChangedOnDisk = Notification.Name("koreFilesChangedOnDisk")
     /// Posted with the file's URL after this app wrote it in a vault
     /// (`Vault.wrote`): iOS has no watcher to tell sync what changed.

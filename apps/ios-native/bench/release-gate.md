@@ -8,6 +8,18 @@ apps/ios-native/scripts/release-gate.sh
 
 Commit first, then run the gate, then upload. The gate uses the agreed simulator, one test at a time, and shuts it down at the end.
 
+## End to end, on every build
+
+From 0.3.30 (Mario, 2026-12-18: "devi fare i test end-to-end sull'app vera [...] altrimenti non devi più rilasciare nulla") no build uploads without it, beside the quick or the full gate:
+
+```bash
+apps/ios-native/scripts/e2e-gate.sh
+```
+
+It builds Release with the rights a TestFlight build holds (`scripts/app-group.entitlements`) and uses it as a person does, on a made-up vault in the app's own Documents, in light and dark (`KoreNativeUITests/EndToEndTests.swift`): typing in today, changing day, search, a long note to its end, a recording from a link, a pasted X link, and the real share sheet from Safari (a link, an X post with its photo into a picked note, the same post twice, a new note in a folder). In the simulator the share sheet can reach the app's files, on an iPhone it cannot: the tests close the vault while it saves, so the share has to come through the shared inbox. It reads example.com and one X post from the web. A pass prints a table and writes `build-e2e.stamp`.
+
+`testflight.sh` also reads the exported app itself: the app, the share sheet and the widgets must each hold the App Group and their app identifier (the keychain), or nothing is sent.
+
 ## Quick gate between full passes
 
 From 0.3.27 (Mario, 2026-12-17, card "Carico le build Native con il controllo rapido, e quello completo una volta al giorno?": "Sì, controllo rapido"), a batch of fixes ships after the quick gate instead of the full one:

@@ -95,7 +95,7 @@ enum LinkContent {
     // MARK: Post
 
     private static func post(_ id: String, vault: Vault) async throws -> SourceNote.Content? {
-        guard let url = LinkPreviews.postURL(id), let answer = try await json(URLRequest(url: url)), var post = XPostAnswer(answer) else { return nil }
+        guard let answer = try await XPostAnswer.json(id), var post = XPostAnswer(answer) else { return nil }
         // X's endpoint cuts a long post at its first 280 characters; this one
         // answers the whole text.
         if post.isCut, let text = await XPostAnswer.fullText(id) { post.words = text }
@@ -218,13 +218,61 @@ struct XPostAnswer {
     /// A long post, answered with its first 280 characters.
     var isCut: Bool
 
+    /// A post by its id: X's own endpoint, else FxEmbed's public one in the
+    /// same words, since X refuses everybody for days at a time. Nil for a
+    /// post that is gone; throws when neither could say.
+    static func json(_ id: String) async throws -> [String: Any]? {
+        if let url = LinkPreviews.postURL(id), let answer = try? await read(url), answer["user"] != nil { return answer }
+        guard let tweet = try await fxPost(id) else { return nil }
+        guard let answer = asXAnswers(tweet) else { throw URLError(.cannotParseResponse) }
+        return answer
+    }
+
     /// A long post's whole text: X's endpoint cuts it at 280 characters, this one doesn't.
     static func fullText(_ id: String) async -> String? {
-        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"),
-              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
-              let tweet = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tweet"] as? [String: Any],
-              tweet["id"] as? String == id, let text = tweet["text"] as? String, !text.isEmpty else { return nil }
+        guard let text = (try? await fxPost(id))?["text"] as? String, !text.isEmpty else { return nil }
         return text
+    }
+
+    private static func fxPost(_ id: String) async throws -> [String: Any]? {
+        guard let url = URL(string: "https://api.fxtwitter.com/status/\(id)"), let answer = try await read(url) else { return nil }
+        guard let tweet = answer["tweet"] as? [String: Any], tweet["id"] as? String == id else { throw URLError(.cannotParseResponse) }
+        return tweet
+    }
+
+    private static func read(_ url: URL) async throws -> [String: Any]? {
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }
+        guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+        return try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// FxEmbed's post as X's endpoint words one. Its whole text is there, its
+    /// own photos' links are not.
+    static func asXAnswers(_ tweet: [String: Any]) -> [String: Any]? {
+        guard let author = tweet["author"] as? [String: Any], let raw = tweet["raw_text"] as? [String: Any], var text = raw["text"] as? String else { return nil }
+        // A reply's leading mentions stay out, as X's own range has it.
+        if let from = (raw["display_text_range"] as? [Int])?.first, from > 0 { text = String(String.UnicodeScalarView(text.unicodeScalars.dropFirst(from))) }
+        var links: [[String: Any]] = []
+        for facet in raw["facets"] as? [[String: Any]] ?? [] {
+            guard let short = facet["original"] as? String else { continue }
+            switch facet["type"] as? String {
+            case "media": text = text.replacingOccurrences(of: short, with: "")
+            case "url": links.append(["url": short, "display_url": facet["display"] ?? short, "expanded_url": facet["replacement"] ?? short])
+            default: break
+            }
+        }
+        let media = ((tweet["media"] as? [String: Any])?["all"] as? [[String: Any]] ?? []).compactMap { item -> [String: Any]? in
+            // As X's endpoint has it: the address without the asked size.
+            (item["thumbnail_url"] as? String ?? item["url"] as? String)?.split(separator: "?").first.map { ["media_url_https": String($0)] }
+        }
+        var answer: [String: Any] = [
+            "text": text, "entities": ["urls": links], "mediaDetails": media,
+            "user": ["name": author["name"] ?? "", "screen_name": author["screen_name"] ?? "", "profile_image_url_https": author["avatar_url"] ?? ""],
+        ]
+        if let seconds = (tweet["created_timestamp"] as? NSNumber)?.doubleValue { answer["created_at"] = Date(timeIntervalSince1970: seconds).formatted(.iso8601) }
+        return answer
     }
 
     init?(_ json: [String: Any]) {
@@ -316,5 +364,61 @@ extension PendingSourceNotes {
             from = at.upperBound
         }
         return nil
+    }
+}
+
+/// An X post pasted into a note, or turned into a Preview, written as the
+/// share sheet writes it (`SourceNote.block` with the Text look): a Markdown
+/// list item that says who wrote it and when, links [[X posts]] and quotes
+/// the words and the photos, kept in the vault. Never `![](url)` with the
+/// post hidden in a snapshot comment: Mario 2026-12-14, one format for every
+/// X post, readable in Obsidian and by agents.
+enum XPostCard {
+    /// What goes in at once: the post's link under its handle and [[X posts]].
+    /// `read` brings the whole card that takes its place. Nil for any link
+    /// that is not a post.
+    static func head(_ url: String) -> String? {
+        note(url)?.block()
+    }
+
+    /// The whole card, its pictures kept in `vault`; nil while the post
+    /// cannot be read (offline, a post that is gone): the head stays.
+    static func read(_ url: String, keepingImagesIn vault: Vault) async -> String? {
+        guard let note = note(url), let content = try? await LinkContent.read(note, keepingImagesIn: vault),
+              case .post = content.body else { return nil }
+        return note.block(with: content)
+    }
+
+    /// Where `head` stands as a whole line of `text`, the last one before
+    /// `near` first (the one just pasted), so the read card goes there.
+    static func place(of head: String, in text: NSString, near: Int) -> NSRange? {
+        var found: NSRange?
+        var from = 0
+        while from < text.length {
+            let at = text.range(of: head, range: NSRange(location: from, length: text.length - from))
+            guard at.location != NSNotFound else { break }
+            let starts = at.location == 0 || text.character(at: at.location - 1) == 10
+            let ends = NSMaxRange(at) == text.length || text.character(at: NSMaxRange(at)) == 10
+            if starts, ends, found == nil || at.location <= near { found = at }
+            from = NSMaxRange(at)
+        }
+        return found
+    }
+
+    /// What to write over the head at `at`, and where the caret goes. Still on
+    /// the head's line, it goes to a line of its own under the card: at the
+    /// card's end, the next words typed would join the post's quote.
+    static func landing(_ card: String, over at: NSRange, caret: NSRange) -> (text: String, caret: NSRange) {
+        if caret.location > at.location, caret.location <= NSMaxRange(at) {
+            let text = card + "\n\n"
+            return (text, NSRange(location: at.location + (text as NSString).length, length: 0))
+        }
+        let grown = caret.location > at.location ? (card as NSString).length - at.length : 0
+        return (card, NSRange(location: caret.location + grown, length: caret.length))
+    }
+
+    private static func note(_ url: String) -> SourceNote? {
+        guard let link = URL(string: url), LinkIDs.xPost(link) != nil else { return nil }
+        return SourceNote(url: link, title: "", look: .text)
     }
 }

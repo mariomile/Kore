@@ -94,4 +94,30 @@ import XCTest
         XCTAssertTrue(text.pasteAsKore(board))
         XCTAssertEqual(offered, "https://kore.app/x")
     }
+
+    /// An X post pastes as the share sheet saves it, never `![](url)`: its
+    /// first line at once, the whole card in that line's place once read.
+    func testAPastedXPostIsItsMarkdownCard() {
+        UserDefaults.standard.removeObject(forKey: "links.x")
+        board.setString("https://x.com/jack/status/20", forType: .string)
+        let text = view("", selected: NSRange(location: 0, length: 0))
+        var asked: (url: String, head: String, near: Int)?
+        text.onPostCardHead = { asked = ($0, $1, $2) }
+        XCTAssertTrue(text.pasteAsKore(board))
+        let head = "- [@jack](https://x.com/jack/status/20) [[X posts]]"
+        XCTAssertEqual(text.string, head)
+        XCTAssertEqual(asked?.url, "https://x.com/jack/status/20")
+        XCTAssertEqual(asked?.head, head)
+        let card = "- **Jack** [@jack](https://x.com/jack) [21 Mar 2006](https://x.com/jack/status/20) [[X posts]]\n\n  > just setting up my twttr"
+        text.placePostCard(card, for: head, near: 0)
+        XCTAssertEqual(text.string, card)
+    }
+
+    func testAPostCardGoesInTheLinePastedNotAnEditedOne() {
+        let head = "- [@jack](https://x.com/jack/status/20) [[X posts]]"
+        let text = "\(head) later\n\(head)\nmore\n\(head)" as NSString
+        XCTAssertEqual(XPostCard.place(of: head, in: text, near: 60)?.location, (head as NSString).length + 7)
+        XCTAssertNil(XPostCard.place(of: head, in: "\(head) later" as NSString, near: 0))
+        XCTAssertNil(XPostCard.head("https://stripe.com"))
+    }
 }

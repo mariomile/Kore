@@ -56,7 +56,7 @@ final class VaultSession {
         #if os(iOS)
         BackgroundSync.session = self
         #endif
-        VaultLibrary.adoptOldDocumentsVault()
+        VaultLibrary.adoptOldSettings()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(Self.demoKoreCloud(launch), root: root)
         } else if let saved = VaultLibrary.active {
@@ -261,7 +261,14 @@ final class VaultSession {
         icloud?.stop()
         cloud.suspend()
         github.suspend()
-        try await Task.detached(priority: .userInitiated) { try VaultLibrary.trash(root) }.value
+        // Its sync records go too: a new vault of the same name would open
+        // empty with them, and every note would read as deleted.
+        let records = [CloudAccess.saved.map { CloudSyncState.folder(for: $0, vault: root) },
+                       GitHubLink.saved.map { GitHubSyncState.folder(for: $0, vault: root) }].compactMap { $0 }
+        try await Task.detached(priority: .userInitiated) {
+            try VaultLibrary.trash(root)
+            for record in records { try? FileManager.default.removeItem(at: record) }
+        }.value
         if entry.storage != .folder { VaultLibrary.active = nil }
         self.entry = nil
         store = Self.blankStore()

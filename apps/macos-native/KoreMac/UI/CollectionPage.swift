@@ -112,7 +112,18 @@ struct CollectionPage: View {
     }
 
     private func tools(_ state: TypeViewState) -> some View {
-        CollectionTools(state: state, type: type, query: $query, searching: $searching) { create(state, values: [:]) }.fixedSize()
+        CollectionTools(state: state, type: type, query: $query, searching: $searching,
+                        csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil) {
+            create(state, values: [:])
+        }.fixedSize()
+    }
+
+    /// Export CSV: the view's rows as the table shows them, filters and sorts applied.
+    private func exportCSV(_ state: TypeViewState) {
+        let view = state.current
+        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        let rows = TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+        CollectionCSV.export(rows, type: type, session: session)
     }
 
     // MARK: The view
@@ -324,6 +335,8 @@ private struct CollectionTools: View {
     let type: NoteType
     @Binding var query: String
     @Binding var searching: Bool
+    /// Import and Export CSV (a type's page; a base has none).
+    var csv: CSVActions? = nil
     let create: () -> Void
     @Environment(MacSession.self) private var session
 
@@ -444,6 +457,11 @@ private struct CollectionTools: View {
                     }))
                 }
             }
+            if let csv {
+                Divider()
+                Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox") }
+                Button { csv.export() } label: { Label("Export CSV", image: "Share") }
+            }
             if view.id != SavedView.liveID && state.views.count > 1 {
                 Divider()
                 Button("Delete view", role: .destructive) { try? state.delete(view.id) }
@@ -454,6 +472,12 @@ private struct CollectionTools: View {
         .toolMenu()
         .iconHelp("More")
     }
+}
+
+/// The ••• menu's CSV gestures (collection-options-menu.tsx).
+struct CSVActions {
+    let export: () -> Void
+    let importFile: () -> Void
 }
 
 /// A tool's round icon, or a pill with its value when the tool is set.

@@ -67,6 +67,8 @@ export const LAYOUT_TTL_MS = 60_000
 
 const SETTING = 'vault_layout'
 const read = new WeakMap<D1Database, { json: string | null; at: number }>()
+/** Bumped by every publish, so a read that started before one never undoes it. */
+const published = new WeakMap<D1Database, number>()
 
 /**
  * The layout the Mac last published (`PUT /sync/layout`), as JSON, or null
@@ -78,11 +80,16 @@ async function publishedLayout(db: D1Database, now: number): Promise<string | nu
   if (seen !== undefined && now - seen.at < LAYOUT_TTL_MS) {
     return seen.json
   }
+  const before = published.get(db) ?? 0
   const row = await db
     .prepare('SELECT value FROM settings WHERE name = ?1')
     .bind(SETTING)
     .first<{ value: string }>()
   const json = row?.value ?? null
+  if ((published.get(db) ?? 0) !== before) {
+    // Published while this read ran: the publish's own entry stands.
+    return read.get(db)?.json ?? json
+  }
   read.set(db, { json, at: now })
   return json
 }
@@ -133,7 +140,8 @@ export async function handleLayout(
     )
     .bind(SETTING, json, new Date().toISOString())
     .run()
-  read.delete(db)
+  published.set(db, (published.get(db) ?? 0) + 1)
+  read.set(db, { json, at: Date.now() })
   installVaultLayout(json)
   return new Response(null, { status: 204 })
 }

@@ -1,6 +1,11 @@
 import { isAppError } from '../errors'
 import { writeAssetStreamed } from '../graph/assets'
-import { getVaultLayout } from '../graph/vault-layout'
+import {
+  getVaultLayout,
+  isVaultOwnLayout,
+  onVaultLayoutChange,
+  type VaultLayout,
+} from '../graph/vault-layout'
 import {
   deleteNote,
   listAttachments,
@@ -69,8 +74,8 @@ export interface VaultCloudSyncOptions {
   journalAgentWrites: boolean
   /**
    * Publish the vault's layout (`.obsidian/`, `.kore.json`) for the phones,
-   * which never receive hidden files (the Mac; a phone's own layout is only
-   * Kore's defaults). Needs the layout loaded first, as a graph open does.
+   * which never receive hidden files: the Mac, and only a layout from the
+   * vault's own settings. Needs the layout loaded first, as a graph open does.
    */
   publishLayout: boolean
 }
@@ -200,6 +205,28 @@ function combinedStatus(notes: CloudSyncStatus, files: CloudSyncStatus): CloudSy
   return notes
 }
 
+/**
+ * Publish the vault's layout now and again whenever it changes (Settings →
+ * Daily notes, a reopened graph), only when it comes from the vault's own
+ * settings ({@link isVaultOwnLayout}). Returns the unsubscribe.
+ */
+function publishVaultLayout(cloud: KoreCloud): () => void {
+  let sent: string | null = null
+  const publish = (layout: VaultLayout) => {
+    const json = JSON.stringify(layout)
+    if (!isVaultOwnLayout(layout) || json === sent) {
+      return
+    }
+    sent = json
+    void cloud.publishLayout(layout).catch((cause: unknown) => {
+      sent = null
+      console.warn('Kore Cloud: vault layout not published:', cause)
+    })
+  }
+  publish(getVaultLayout())
+  return onVaultLayoutChange(publish)
+}
+
 /** Start syncing the open vault; resolves once the watcher is subscribed. */
 export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promise<VaultCloudSync> {
   const mtimes = new Map<string, number>()
@@ -225,11 +252,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
         gitAgentWritesRecord(writes, options.generation).catch(() => undefined),
     }),
   })
-  if (options.publishLayout) {
-    void cloud
-      .publishLayout(getVaultLayout())
-      .catch((cause: unknown) => console.warn('Kore Cloud: vault layout not published:', cause))
-  }
+  const stopPublishing = options.publishLayout ? publishVaultLayout(cloud) : () => {}
   // Its own queue: a large upload never holds a note back.
   const fileEngine: FileSync = createFileSync({
     cloud,
@@ -338,6 +361,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     },
     stop() {
       stopped = true
+      stopPublishing()
       clearTimeout(pushTimer)
       clearTimeout(pollTimer)
       closeLive()

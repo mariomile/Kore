@@ -206,6 +206,7 @@ private struct NavRow: View {
         .buttonStyle(.korePlain)
         .iconHelp(help)
         .routeMenu(route)
+        .accessibilityIdentifier("sidebar.nav.\(icon)")
     }
 }
 

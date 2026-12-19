@@ -16,6 +16,7 @@ words for the person using the app: what they can now do, what works better.
 - A note's header shows all its tags, also those written on a line of their own, next to its type.
 - A tap just under the date in Daily opens the keyboard.
 - Attachments, covers and voice memos follow the vault's folders.
+- No more black bands beside the keyboard in All notes and the other pages.
 - The back button is the same round button as ⋯.
 - A typed note with no filled property no longer shows an empty grey pill.
 - Removing a tag leaves code and links that hold the same word alone.

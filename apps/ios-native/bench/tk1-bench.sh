@@ -100,7 +100,7 @@ for round in $(seq 1 "$rounds"); do
     for m in type_frame_p95 type_frame_max type_dropped type_stall_max; do
       echo "$engine $m $(values $m "$b" | head -1)" >> "$work/rows.txt"
     done
-    values keystroke_work "$b" | sed "s/^/$engine keystroke_work /" >> "$work/rows.txt"
+    for m in keystroke_work key_style view_layout; do values $m "$b" | sed "s/^/$engine $m /" >> "$work/rows.txt"; done
     grep -E "Fatal error|EXC_|crash" "$console" | head -5 | sed "s/^/$engine console: /"
     cp "$console" "$out/console-$engine-$round.log"
     pkill -f "simctl launch --console-pty $D $ID" 2>/dev/null
@@ -121,6 +121,7 @@ def p95(v):
     s = sorted(v); return s[min(len(s) - 1, int(len(s) * 0.95))] if s else None
 med = lambda v: statistics.median(v) if v else None
 names = [("open", "Note open, 5,000 lines (ms)", med), ("keystroke_work", "Keystroke work p95 (ms)", p95),
+         ("key_style", "  of it, styling p95 (ms)", p95), ("view_layout", "Text view layout pass p95 (ms)", p95),
          ("type_frame_p95", "Typing frame p95 (ms)", med), ("type_stall_max", "Typing longest stall (ms)", med),
          ("scroll_frame_p95", "Scroll frame p95 (ms)", med), ("scroll_dropped", "Scroll dropped frames", med),
          ("scroll_stall_max", "Scroll longest stall (ms)", med), ("scroll_fps", "Scroll fps", med)]

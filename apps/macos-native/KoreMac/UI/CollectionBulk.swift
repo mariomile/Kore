@@ -61,23 +61,20 @@ struct CollectionBulkBar: View {
                 .padding(.leading, MacTokens.space3)
                 .padding(.trailing, MacTokens.space1)
                 .accessibilityIdentifier("bulk.count")
-            Menu {
-                MenuItems(items: MenuAction.addTag(carried: [], store: store) { tag($0) })
-            } label: { BulkLabel(icon: "Hash", text: "Tag") }
-                .bulkMenu()
+            // AppKit menus at the pointer (as PageMenu's Add tag): the bar's
+            // pills stay plain buttons, and the menus are real NSMenus.
+            Button { pop(MenuAction.addTag(carried: [], store: store) { tag($0) }) } label: { BulkLabel(icon: "Hash", text: "Tag") }
+                .buttonStyle(.korePlain)
                 .accessibilityLabel("Add tag (\(notes.count))")
-            Menu {
-                MenuItems(items: [MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store) { move(to: $0) }])
+            Button {
+                guard case let .submenu(folders) = MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store, pick: { move(to: $0) }).kind else { return }
+                pop(folders)
             } label: { BulkLabel(icon: "FolderMove", text: "Move") }
-                .bulkMenu()
+                .buttonStyle(.korePlain)
                 .accessibilityLabel("Move (\(notes.count))")
             if !settable.isEmpty {
-                Menu {
-                    ForEach(settable, id: \.key) { property in
-                        Menu(property.name) { values(property) }
-                    }
-                } label: { BulkLabel(icon: "Layers", text: "Property") }
-                    .bulkMenu()
+                Button { pop(settable.map { MenuAction(title: $0.name, kind: .submenu(values($0))) }) } label: { BulkLabel(icon: "Layers", text: "Property") }
+                    .buttonStyle(.korePlain)
                     .accessibilityLabel("Set property (\(notes.count))")
             }
             Button(action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
@@ -113,25 +110,27 @@ struct CollectionBulkBar: View {
         return folders.count == 1 ? folders.first : nil
     }
 
-    @ViewBuilder private func values(_ property: SchemaProperty) -> some View {
+    /// A field's choices: its options, Checked or Unchecked, or a typed value; then Clear.
+    private func values(_ property: SchemaProperty) -> [MenuAction] {
+        var items: [MenuAction]
         switch property.type {
         case "checkbox":
-            Button("Checked") { set(property, .bool(true)) }
-            Button("Unchecked") { set(property, .bool(false)) }
+            items = [.button("Checked") { set(property, .bool(true)) }, .button("Unchecked") { set(property, .bool(false)) }]
         case "select", "status":
-            ForEach(property.options, id: \.self) { option in
-                Button(option) { set(property, .string(option)) }
-            }
+            items = property.options.map { option in .button(option) { set(property, .string(option)) } }
         default:
-            Button("Set value…") {
-                guard let raw = FileActions.ask("Set \(property.name) on \(notes.count) \(notes.count == 1 ? "note" : "notes")",
+            items = [.button("Set value…") {
+                guard let raw = FileActions.ask("Set \(property.name) on \(count)",
                                                 message: "Writes the value into each note’s frontmatter.", ok: "Set property"),
                       let value = CollectionCSV.value(raw, as: property) else { return }
                 set(property, value)
-            }
+            }]
         }
-        Divider()
-        Button("Clear property") { set(property, nil) }
+        return items + [.divider, .button("Clear property") { set(property, nil) }]
+    }
+
+    private func pop(_ items: [MenuAction]) {
+        _ = NSMenu(items).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     private func set(_ property: SchemaProperty, _ value: FrontmatterValue?) {
@@ -194,8 +193,3 @@ private struct BulkLabel: View {
     }
 }
 
-private extension View {
-    func bulkMenu() -> some View {
-        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-    }
-}

@@ -49,6 +49,9 @@ final class EndToEndTests: XCTestCase {
         try write("# Posting ideas\n\n- Should I post more?\n  - ", to: "Notes/Posting ideas.md")
         for (kind, block) in Self.blocks { try write("# \(kind) block\n\n\(block)\n\nThe words after it.\n", to: "Notes/\(kind) block.md") }
         try write("# Nested list\n\n- Parent point\n\n  - Child after a gap\n- Last point\n", to: "Notes/Nested list.md")
+        try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n  - name: Owner\n    key: owner\n    type: text\n---\n# Company\n", to: "tags/company.md")
+        try write("---\ntags:\n  - company\n  - client\n---\n# Dusk Bot\n\nA typed note.\n\n#voice\n", to: "Notes/Dusk Bot.md")
+        try write("# Plain tags\n#recipe #summer\n\nA note with no type.\n", to: "Notes/Plain tags.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -506,5 +509,30 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(words().contains("Last point"), "the swipe back shows the whole note: \(words())")
         pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(app.textFields["Search anything…"].firstMatch.waitForExistence(timeout: 5), "the next one closes it")
+    }
+
+    func test17ATypedNoteShowsItsTagsAndNoEmptyCard() throws {
+        try open(note: "Dusk Bot")
+        let summary = app.buttons["properties-summary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "the folded properties")
+        XCTAssertEqual(summary.value as? String, "Company, client, voice", "its type, then its tags")
+        // Back and the note's actions are the same round button, same inset.
+        let back = app.buttons["back-history"].firstMatch.frame, more = app.buttons["Note actions"].firstMatch.frame
+        XCTAssertEqual(back.width, more.width, accuracy: 1, "\(back) \(more)")
+        XCTAssertEqual(back.height, more.height, accuracy: 1, "\(back) \(more)")
+        XCTAssertEqual(back.minX, app.frame.maxX - more.maxX, accuracy: 1, "\(back) \(more)")
+        shot("typed-tags")
+        summary.tap()
+        XCTAssertTrue(app.buttons["2 empty"].firstMatch.waitForExistence(timeout: 5), "its two empty fields, folded")
+        for tag in ["client", "voice"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.exists, tag) }
+        p(1)
+        shot("typed-tags-open")
+        XCTAssertLessThan(app.buttons["add-property"].firstMatch.frame.minY - app.buttons["Tag client"].firstMatch.frame.maxY, 20, "nothing between the tags and the footer")
+    }
+
+    func test18APlainNoteShowsItsTags() throws {
+        try open(note: "Plain tags")
+        for tag in ["recipe", "summer"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.waitForExistence(timeout: 5), tag) }
+        shot("plain-tags")
     }
 }

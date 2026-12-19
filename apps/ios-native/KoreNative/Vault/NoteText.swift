@@ -124,7 +124,10 @@ enum NoteText {
         guard !tag.isEmpty else { return nil }
         var result = text
         let clean = { (s: String) in s.trimmingCharacters(in: CharacterSet(charactersIn: "# \"'")).lowercased() }
-        if let tags = frontmatterValues(result).first(where: { $0.key == "tags" })?.value.items, tags.contains(where: { clean($0) == tag.lowercased() }) {
+        let listed = frontmatterValues(result).first { $0.key == "tags" }?.value
+        // `tags: a, b` is one text that names two.
+        let tags = if case let .string(text)? = listed { text.split { $0 == "," || $0.isWhitespace }.map(String.init) } else { listed?.items ?? [] }
+        if tags.contains(where: { clean($0) == tag.lowercased() }) {
             let rest = tags.filter { clean($0) != tag.lowercased() }
             result = settingProperty(result, key: "tags", value: rest.isEmpty ? nil : .list(rest))
         }

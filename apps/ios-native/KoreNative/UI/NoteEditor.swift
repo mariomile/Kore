@@ -1557,6 +1557,11 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         /// The card stays by its slash while the page scrolls.
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            (scrollView as? NoteTextView)?.picked = nil
+            return true
+        }
+
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             if ScrollProbe.on, let tlm = (scrollView as? UITextView)?.textLayoutManager {
                 let vp = tlm.textViewportLayoutController.viewportBounds

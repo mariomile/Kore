@@ -775,7 +775,7 @@ private struct CollectionTable: View {
             .frame(width: 7)
             .overlay(Capsule().fill(MacTokens.accent).frame(width: 2).opacity(active ? 1 : 0))
             .contentShape(Rectangle())
-            .offset(x: 3)
+            // Inside the column's own end, so the next header's words never take its clicks.
             .pointerStyle(.columnResize)
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .onChanged { drag in

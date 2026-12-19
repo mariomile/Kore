@@ -708,12 +708,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func duplicate() {
         guard let view, let editor else { return }
         eachBlock { start in
-            let range = editor.blockRange(at: start)
-            var copy = (view.textStorage.string as NSString).substring(with: range)
-            if !copy.hasSuffix("\n") { copy = "\n" + copy }
-            // Right under the first, a second table would be more of its rows.
-            if EditorSyntax.table(view.textStorage.string as NSString, (view.textStorage.string as NSString).lineRange(for: NSRange(location: start, length: 0))) != nil { copy = "\n" + copy }
-            view.edit(NSRange(location: NSMaxRange(range), length: 0), copy)
+            let copy = BlockOps.duplicate(editor.blockRange(at: start), in: view.textStorage.string as NSString)
+            view.edit(NSRange(location: copy.at, length: 0), copy.text)
         }
         Haptics.impact(.light)
     }
@@ -721,9 +717,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func copy() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        RichText.copy(starts.map { text.substring(with: editor.blockRange(at: $0)) }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines))
+        RichText.copy(BlockOps.markdown(of: starts.map { editor.blockRange(at: $0) }, in: text))
         Haptics.notify(.success)
     }
 

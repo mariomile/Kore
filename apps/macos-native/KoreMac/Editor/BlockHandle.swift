@@ -13,6 +13,11 @@ final class BlockGrip: NSView {
     var onClick: ((BlockGrip) -> Void)?
     /// A drag moved to a point, in the text view; nil: it ended there.
     var onDrag: ((NSPoint?, NSEvent) -> Void)?
+    /// The drag left the note: it goes on as a system drag (BlockDragOut),
+    /// to another note or split; `onDragOutEnded` hears how it landed.
+    var onDragOut: ((NSEvent) -> Void)?
+    var onDragOutEnded: ((NSDragOperation) -> Void)?
+    private var handedOff = false
 
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
     private var pressed: NSPoint?
@@ -53,6 +58,7 @@ final class BlockGrip: NSView {
     override func mouseDown(with event: NSEvent) {
         pressed = event.locationInWindow
         dragging = false
+        handedOff = false
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -63,8 +69,14 @@ final class BlockGrip: NSView {
             NSCursor.closedHand.set()
             needsDisplay = true
         }
-        guard dragging, let host = superview else { return }
-        onDrag?(host.convert(event.locationInWindow, from: nil), event)
+        guard dragging, !handedOff, let host = superview else { return }
+        let point = host.convert(event.locationInWindow, from: nil)
+        if let out = onDragOut, !host.visibleRect.insetBy(dx: -MacTokens.space6, dy: -MacTokens.space6).contains(point) {
+            handedOff = true
+            out(event)
+            return
+        }
+        onDrag?(point, event)
     }
 
     override func mouseUp(with event: NSEvent) {

@@ -707,7 +707,9 @@ final class MacNoteTextView: NSTextView {
     func placePostCard(_ card: String, for head: String, near: Int) {
         guard let storage = textStorage, isEditable,
               let at = XPostCard.place(of: head, in: storage.string as NSString, near: near) else { return }
-        let landing = XPostCard.landing(card, over: at, caret: selectedRange())
+        // A head written in a nested bullet carries its indent: the card goes as deep.
+        let indent = String(head.prefix { $0 == " " || $0 == "\t" })
+        let landing = XPostCard.landing(XPostCard.indented(card, by: indent), over: at, caret: selectedRange())
         guard shouldChangeText(in: at, replacementString: landing.text) else { return }
         undoableTyping = nil
         storage.replaceCharacters(in: at, with: landing.text)
@@ -779,6 +781,16 @@ final class MacNoteTextView: NSTextView {
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
                     type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
                     if XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
+                    return true
+                }
+                // In an empty bullet a post's card takes the bullet's place, as deep (iPhone's rule).
+                var item = line
+                while item.length > 0, text.character(at: NSMaxRange(item) - 1) == 10 { item.length -= 1 }
+                if LinkLooks.defaultLook(for: address) == .preview, let head = XPostCard.head(address),
+                   let indent = XPostCard.indent(ofEmptyBullet: text.substring(with: item)), inFence?(selection.location) != true {
+                    let written = indent + head
+                    type(written, in: item, caret: item.location + (written as NSString).length)
+                    onPostCardHead?(address, written, item.location)
                     return true
                 }
             } else {

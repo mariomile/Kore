@@ -147,6 +147,26 @@ extension MacNoteTextView {
         }
     }
 
+    /// The selected-block wash over `block` (the iPhone's selection veil),
+    /// for the caller to remove.
+    func veil(over block: NSRange) -> NSView? {
+        let text = string as NSString
+        guard block.length > 0, NSMaxRange(block) <= text.length,
+              let top = firstRectForLine(text.lineRange(for: NSRange(location: block.location, length: 0))),
+              let bottom = firstRectForLine(text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0))) else { return nil }
+        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let width = (textContainer?.size.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 0)
+        let rect = NSRect(x: left, y: top.minY, width: width, height: bottom.maxY - top.minY).insetBy(dx: -MacTokens.space2, dy: -2)
+        let veil = NSView(frame: rect)
+        veil.wantsLayer = true
+        veil.layer?.cornerRadius = MacTokens.radiusMd
+        veil.layer?.backgroundColor = MacTokens.ns(.accentSoft).cgColor
+        // Over the text (a subview draws above it), so a light wash.
+        veil.alphaValue = 0.55
+        addSubview(veil)
+        return veil
+    }
+
     func hideGrip() {
         guard !gripDragging, !grip.isHidden else { return }
         grip.isHidden = true
@@ -357,7 +377,10 @@ extension EditorSession {
                 if length > 0 { self?.renumber(around: min(gone.location, length - 1)) }
             }
         })
+        // The block reads as selected while its menu is open; the caret stays where it was.
+        let veil = view.veil(over: block)
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
+        veil?.removeFromSuperview()
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

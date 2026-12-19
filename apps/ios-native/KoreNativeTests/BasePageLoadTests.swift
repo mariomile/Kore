@@ -33,4 +33,24 @@ final class BasePageLoadTests: XCTestCase {
             XCTAssertEqual(folders, ["B"], "the newest load's base wins")
         }
     }
+
+    func testTheViewAskedForSurvivesANewerLoad() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("base-view-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            VaultIndex.forget(root)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "# One\n".write(to: root.appendingPathComponent("One.md"), atomically: true, encoding: .utf8)
+        try "views:\n  - type: table\n    name: All\n  - type: table\n    name: Mine\n"
+            .write(to: root.appendingPathComponent("Pick.base"), atomically: true, encoding: .utf8)
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.load()
+
+        let page = BasePage(path: "Pick.base", store: store)
+        async let opened: Void = page.load(view: "Mine")
+        async let changed: Void = page.load(view: nil)
+        _ = await (opened, changed)
+        XCTAssertEqual(page.database?.view.name, "Mine")
+    }
 }

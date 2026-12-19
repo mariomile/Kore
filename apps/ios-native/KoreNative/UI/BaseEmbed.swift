@@ -168,6 +168,8 @@ struct BaseEmbedView: View {
             let database = baseDatabase(definition, view: index, notes: notes, now: Date(), thisPath: path)
             return Loaded(database: database, values: Dictionary(notes.map { ($0.path, $0.frontmatter) }, uniquingKeysWith: { a, _ in a }))
         }.value
+        // The vault changed meanwhile: a newer read is on its way.
+        guard !Task.isCancelled else { return }
         loaded = result
         failed = result == nil
     }

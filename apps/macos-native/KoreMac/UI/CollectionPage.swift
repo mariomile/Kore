@@ -698,7 +698,9 @@ private struct CollectionTable: View {
                         .onChange(of: draftFocused) { _, focused in if !focused { commitDraft() } }
                         .padding(.leading, NotesTable.inset)
                         .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
-                        .onAppear { draftFocused = true }
+                        // The field takes focus once it is in the window: set in the same
+                        // pass that inserts it, macOS drops the request (the flow test caught it).
+                        .task { draftFocused = true }
                 } else {
                     Button { draftTitle = "" } label: {
                         HStack(spacing: MacTokens.space2) {

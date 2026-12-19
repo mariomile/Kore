@@ -130,7 +130,10 @@ struct CollectionBulkBar: View {
     }
 
     private func pop(_ items: [MenuAction]) {
-        _ = NSMenu(items).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        // After the click has finished, so the menu's tracking never runs
+        // inside the button's own event.
+        let at = NSEvent.mouseLocation
+        DispatchQueue.main.async { _ = NSMenu(items).popUp(positioning: nil, at: at, in: nil) }
     }
 
     private func set(_ property: SchemaProperty, _ value: FrontmatterValue?) {
@@ -182,8 +185,9 @@ private struct BulkLabel: View {
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             KoreIcon(name: icon, size: 14)
-            Text(text).font(MacTokens.font(MacTokens.textXs))
+            Text(text).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
         }
+        .fixedSize()
         .foregroundStyle(destructive && hovering ? MacTokens.destructive : MacTokens.textSecondary)
         .padding(.horizontal, MacTokens.space2)
         .frame(height: 28)

@@ -10,6 +10,9 @@ struct QuickOpen: View {
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
+    /// The search for the last query: cancelled by the next keystroke, so
+    /// the semantic index skips queries nobody waits for any more.
+    @State private var searching: Task<Void, Never>?
     @FocusState private var focused: Bool
     /// The panel settles into place as it opens; typing works from the first frame.
     @State private var lifted = false
@@ -177,19 +180,20 @@ struct QuickOpen: View {
 
     private func refresh() {
         let q = query.trimmingCharacters(in: .whitespaces)
+        searching?.cancel()
         if commandMode { results = []; return }
         if q.isEmpty {
             results = RecentNotes.top(store.notes, opens: store.opens, limit: 30)
             return
         }
-        Task {
+        searching = Task {
             let found = await store.lookup(q)
-            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             results = Array(found.prefix(50))
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)
-            guard query.trimmingCharacters(in: .whitespaces) == q else { return }
+            guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             let shown = Set(results.map(\.path))
             results += paths.filter { !shown.contains($0) }.compactMap { store.note(at: $0) }
         }

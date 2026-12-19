@@ -158,6 +158,7 @@ struct ChatComposer: View {
                         .foregroundStyle(MacTokens.text)
                         .lineLimit(1...10)
                         .focused($focused)
+                        .accessibilityIdentifier("chat.composer")
                         .padding(.vertical, 6)
                         .onSubmit(send)
                         .onChange(of: draft) { _, new in

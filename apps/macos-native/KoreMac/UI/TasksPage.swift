@@ -70,6 +70,7 @@ struct TasksPage: View {
                         LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
                             .padding(.horizontal, MacTokens.space1)
                         StripButton(icon: "Plus", help: "New task") { adding = true }
+                            .accessibilityIdentifier("tasks.new")
                     }
                 }
                 .frame(height: 56)
@@ -444,19 +445,14 @@ private struct NewTaskField: View {
     @Binding var text: String
     let commit: () -> Void
     let cancel: () -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
             Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1.25).frame(width: 16, height: 16)
-            TextField("New task", text: $text)
-                .textFieldStyle(.plain)
-                .font(MacTokens.row)
-                .focused($focused)
-                .onSubmit(commit)
-                .onExitCommand(perform: cancel)
+            // KeyField: SwiftUI focus on appear is dropped inside a kept page.
+            KeyField(text: $text, placeholder: "New task", size: MacTokens.textXs, weight: .regular,
+                     accessibilityLabel: "New task", submit: commit, cancel: cancel)
         }
         .frame(height: MacTokens.rowSingle)
-        .onAppear { focused = true }
     }
 }

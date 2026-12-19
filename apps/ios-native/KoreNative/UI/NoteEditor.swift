@@ -3347,7 +3347,27 @@ struct NoteEditor: UIViewRepresentable {
                     self.edit(table: table.block, command, row: table.row, column: column, in: view)
                 }
             }
-            return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: actions)
+            // Rows move inside their table (the table itself moves as one block).
+            let moves = [(true, "Move row up", "ArrowUp"), (false, "Move row down", "ArrowDown")].compactMap { up, title, icon -> UIAction? in
+                guard BlockOps.moveRow(at: line, up: up, in: text) != nil else { return nil }
+                return UIAction(title: title, image: UIImage.kore(icon, size: 20)) { [weak self, weak view] _ in
+                    guard let self, let view else { return }
+                    self.moveRow(at: line.location, up: up, in: view)
+                }
+            }
+            return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: moves + actions)
+        }
+
+        /// Swaps the table row at `location` with the one above or below, the caret riding along.
+        private func moveRow(at location: Int, up: Bool, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            guard location < text.length,
+                  let move = BlockOps.moveRow(at: text.lineRange(for: NSRange(location: location, length: 0)), up: up, in: text) else { return }
+            view.edit(move.range, move.replacement)
+            view.selectedRange = NSRange(location: move.caret, length: 0)
+            styler.needsFullRestyle = true
+            Haptics.selection()
+            textViewDidChange(view)
         }
 
         /// One table command as one undoable edit, the caret in its cell.

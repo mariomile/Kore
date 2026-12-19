@@ -40,8 +40,7 @@ struct RowSelection: Equatable {
 }
 
 /// What a selection can do (all-notes-bulk-bar.tsx): tag, move, set a
-/// field, trash. It floats over the table, out of its flow, so the rows never
-/// move under the pointer when the first one is selected.
+/// field, trash. It sits above the table, as Notion's.
 struct CollectionBulkBar: View {
     let notes: [NoteSummary]
     let properties: [SchemaProperty]
@@ -96,8 +95,7 @@ struct CollectionBulkBar: View {
         .padding(MacTokens.space1)
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -4)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
     }

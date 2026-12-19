@@ -3,7 +3,8 @@ import Foundation
 /// Where new files go, as Kore's `vault-layout.ts` decides it: Kore's own
 /// layout keeps attachments in `assets/` and new notes as `notes/<slug>.md`;
 /// an Obsidian vault (`.obsidian/app.json`) names notes after their title and
-/// may name its own attachment and new-note folders.
+/// may name its own attachment and new-note folders. On a vault that came
+/// through Kore Cloud the Mac's answer decides (`CloudLayout`).
 extension Vault {
     private var obsidianApp: [String: Any]? {
         guard let data = try? Data(contentsOf: root.appendingPathComponent(".obsidian/app.json")) else { return nil }
@@ -13,6 +14,7 @@ extension Vault {
     /// `assets`, or the Obsidian `attachmentFolderPath` when it names a fixed
     /// folder ("next to the note" and the vault root keep `assets`).
     var attachmentFolder: String {
+        if let cloud = CloudLayout.load(root: root) { return cloud.attachmentFolder.flatMap(DailyLayout.normalize) ?? "assets" }
         let setting = ((obsidianApp?["attachmentFolderPath"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
         guard !setting.isEmpty, setting != ".", !setting.hasPrefix("./") else { return "assets" }
         let folder = setting.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -57,7 +59,8 @@ extension Vault {
     /// Where this vault keeps new notes: `notes`, or the Obsidian
     /// `newFileLocation` ("" is the vault's top).
     var newNoteFolder: String {
-        switch obsidianApp?["newFileLocation"] as? String {
+        if let cloud = CloudLayout.load(root: root) { return DailyLayout.normalize(cloud.newNoteFolder) ?? "notes" }
+        return switch obsidianApp?["newFileLocation"] as? String {
         case "root": ""
         case "folder": ((obsidianApp?["newFileFolderPath"] as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         default: "notes"
@@ -68,7 +71,7 @@ extension Vault {
     /// title's slug (or by the title in an Obsidian vault), `-2` / ` 2` when
     /// taken. Returns its vault path.
     func createNote(titled title: String, in folder: String, text: String) throws -> String {
-        let slugged = obsidianApp == nil
+        let slugged = !NoteNaming.namesFilesByTitle(root: root)
         let stem = slugged ? Self.slug(title) : Self.titleStem(title)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + stem + ".md", n = 2

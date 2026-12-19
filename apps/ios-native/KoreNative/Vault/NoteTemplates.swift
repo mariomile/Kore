@@ -38,6 +38,10 @@ enum NoteTemplates {
                 let text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 return text.isEmpty ? nil : text
             }
+            if let cloud = CloudLayout.load(root: root) {
+                return Layout(folder: cloud.templatesFolder, dailyTemplate: cloud.dailyTemplate,
+                              dateFormat: clean(cloud.templateDateFormat), timeFormat: clean(cloud.templateTimeFormat))
+            }
             var layout = Layout()
             layout.folder = obsidian.templates ?? layout.folder
             layout.dateFormat = clean(obsidian.dateFormat)

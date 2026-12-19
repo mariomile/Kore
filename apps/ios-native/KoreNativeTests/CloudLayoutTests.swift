@@ -1,0 +1,83 @@
+import XCTest
+@testable import Kore_Native
+
+/// The Mac's layout, read from Kore Cloud, decides names and folders in a
+/// vault that arrived without its `.obsidian/`.
+final class CloudLayoutTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    private func layout(daily: String = "Journal", source: String = "obsidian", attachments: String? = "Files", notes: String = "Inbox", names: String = "title") -> CloudLayout {
+        CloudLayout(dailyFolder: daily, dailyFormat: "DD-MM-YYYY", dailyTemplate: "Templates/Day.md", attachmentFolder: attachments, newNoteFolder: notes,
+                    noteFileNames: names, templatesFolder: "Templates", templateDateFormat: "DD/MM", templateTimeFormat: nil, dailySource: source)
+    }
+
+    private func write(_ text: String, to path: String) throws {
+        let file = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    func testItDecidesFoldersAndNames() throws {
+        XCTAssertTrue(try layout().save(root: root))
+        let vault = Vault(root: root)
+        XCTAssertEqual(vault.attachmentFolder, "Files")
+        XCTAssertEqual(vault.newNoteFolder, "Inbox")
+        XCTAssertEqual(try vault.createNote(titled: "My Idea", in: vault.newNoteFolder, text: "# My Idea\n"), "Inbox/My Idea.md")
+        XCTAssertEqual(DailyLayout.load(root: root).folder, "Journal")
+        XCTAssertEqual(DailyLayout.load(root: root).format, "DD-MM-YYYY")
+        XCTAssertEqual(NoteTemplates.Layout.load(root: root).dailyTemplate, "Templates/Day.md")
+        XCTAssertTrue(NoteLayout.load(root: root).isTemplate("Templates/Day.md"))
+        let text = "# Web/Desktop app references\n"
+        XCTAssertEqual(NoteText.summarize(text, path: "Design/Desktop UI references.md", naming: .load(root: root)).title, "Desktop UI references")
+    }
+
+    func testWithoutItNothingChanges() {
+        let vault = Vault(root: root)
+        XCTAssertEqual(vault.attachmentFolder, "assets")
+        XCTAssertEqual(vault.newNoteFolder, "notes")
+        XCTAssertFalse(NoteNaming.load(root: root).byFileName)
+    }
+
+    func testTheVaultsOwnObsidianSettingsWin() throws {
+        try write(#"{"attachmentFolderPath":"Own"}"#, to: ".obsidian/app.json")
+        _ = try layout().save(root: root)
+        XCTAssertEqual(Vault(root: root).attachmentFolder, "Own")
+    }
+
+    func testDailyNotesSetHereWinAndAGuessDoesNot() throws {
+        _ = try layout().save(root: root)
+        try write(#"{"daily":{"folder":"Guess","format":"YYYY-MM-DD","detected":true}}"#, to: ".kore.json")
+        XCTAssertEqual(DailyLayout.load(root: root).folder, "Journal")
+        try write(#"{"daily":{"folder":"Mine","format":"YYYY-MM-DD"}}"#, to: ".kore.json")
+        XCTAssertEqual(DailyLayout.load(root: root).folder, "Mine")
+    }
+
+    func testAFolderOutsideTheVaultIsNeverUsed() throws {
+        _ = try layout(attachments: "../Out", notes: "../../Out").save(root: root)
+        XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
+        XCTAssertEqual(Vault(root: root).newNoteFolder, "notes")
+    }
+
+    func testKoresOwnLayoutStaysKores() throws {
+        _ = try layout(daily: "daily", source: "kore", attachments: nil, notes: "notes", names: "slug").save(root: root)
+        XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
+        XCTAssertEqual(try Vault(root: root).createNote(titled: "My Idea", in: "notes", text: "# My Idea\n"), "notes/my-idea.md")
+    }
+
+    /// The index answers by the new names without the app starting again.
+    func testANewLayoutIsReadAgain() throws {
+        try write("# Web/Desktop app references\n", to: "Design/Desktop UI references.md")
+        let vault = Vault(root: root)
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Web/Desktop app references"])
+        _ = try layout().save(root: root)
+        Vault.wrote(CloudLayout.file(root))
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Desktop UI references"])
+    }
+}

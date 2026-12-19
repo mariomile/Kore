@@ -14,8 +14,13 @@ struct NoteNaming: Sendable {
 
     static let standard = NoteNaming(byFileName: false, daily: .standard)
 
+    /// What the Mac says through Kore Cloud, else the vault's own `.obsidian/app.json`.
+    static func namesFilesByTitle(root: URL) -> Bool {
+        CloudLayout.load(root: root).map { $0.noteFileNames == "title" } ?? ObsidianSettings(root: root).namesFilesByTitle
+    }
+
     static func load(root: URL) -> NoteNaming {
-        NoteNaming(byFileName: ObsidianSettings(root: root).namesFilesByTitle, daily: DailyLayout.load(root: root))
+        NoteNaming(byFileName: namesFilesByTitle(root: root), daily: DailyLayout.load(root: root))
     }
 
     /// Is the file name this note's name, rather than the heading it opens with?

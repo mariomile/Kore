@@ -171,6 +171,26 @@ final class BlockModelTests: XCTestCase {
         XCTAssertNil(BlockOps.moveRow(at: line(t, "| 2"), up: false, in: t))
     }
 
+    // MARK: Copy link
+
+    func testCopyLinkAddsAnIdOnce() {
+        let t = "- a\n- b\n" as NSString
+        let first = BlockOps.linkToLine(line(t, "- b"), note: "Plan", in: t)!
+        XCTAssertEqual(first.append?.at, 7)
+        XCTAssertTrue(first.append!.text.hasPrefix(" ^"))
+        XCTAssertTrue(first.link.hasPrefix("[[Plan#^"))
+        let with = "- a\n- b ^abcd12\n" as NSString
+        let again = BlockOps.linkToLine(line(with, "- b"), note: "Plan", in: with)!
+        XCTAssertNil(again.append)
+        XCTAssertEqual(again.link, "[[Plan#^abcd12]]")
+    }
+
+    func testCopyLinkSkipsCodeAndTables() {
+        let t = "```\nx\n```\n| A |\n|---|\n" as NSString
+        XCTAssertNil(BlockOps.linkToLine(line(t, "x"), note: "N", in: t))
+        XCTAssertNil(BlockOps.linkToLine(line(t, "| A"), note: "N", in: t))
+    }
+
     // MARK: Zoom and Move to note
 
     func testZoomShowsSectionOrBlock() {

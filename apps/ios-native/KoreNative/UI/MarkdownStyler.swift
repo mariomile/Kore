@@ -582,7 +582,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
             } else {
                 styleLine(storage, text, content, active: active)
-                hidePageId(storage, text, content, active: active)
+                hideBlockId(storage, text, content, active: active)
                 if !inkRoom.isEmpty, let room = inkRoom[text.substring(with: content).trimmingCharacters(in: .whitespaces)],
                    let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
                     p.paragraphSpacing += room
@@ -1596,13 +1596,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return true
     }
 
-    /// A page item's `^page-xxxxxx` stays out of sight, as every block id in Kore.
-    private func hidePageId(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, active: Bool) {
+    /// A line's block id (`^abc123`, a page's `^page-xxxxxx`) stays out of
+    /// sight, as every block id in Kore; on the caret's line it reads muted.
+    private func hideBlockId(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, active: Bool) {
         guard content.length > 0 else { return }
         let lineText = text.substring(with: content)
-        guard lineText.contains("^page-"), EmbedSyntax.pageId(lineText) != nil, let r = lineText.range(of: #"\s\^page-[A-Za-z0-9-]+\s*$"#, options: .regularExpression) else { return }
-        let tail = NSRange(r, in: lineText)
-        let range = NSRange(location: content.location + tail.location, length: tail.length)
+        guard lineText.contains("^"), let tail = BlockIds.hiddenTail(lineText) else { return }
+        let range = NSRange(location: content.location + tail.start, length: content.length - tail.start)
         if active {
             s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: range)
         } else {

@@ -96,6 +96,7 @@ struct CollectionBulkBar: View {
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
+        .onAppear(perform: HitLog.install)
     }
 
     private var settable: [SchemaProperty] { Self.settable(properties) }
@@ -276,3 +277,20 @@ private struct BulkLabel: View {
     }
 }
 
+
+/// `-KoreHitLog` (CI flows): logs which view each click lands on.
+enum HitLog {
+    private static var monitor: Any?
+    static func install() {
+        guard monitor == nil, ProcessInfo.processInfo.arguments.contains("-KoreHitLog") else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
+            guard let window = event.window, let content = window.contentView else { return event }
+            let hit = content.superview?.hitTest(event.locationInWindow) ?? content.hitTest(event.locationInWindow)
+            var chain: [String] = []
+            var view = hit
+            while let v = view, chain.count < 14 { chain.append("\(type(of: v))\(v.frame.integral)"); view = v.superview }
+            NSLog("[hitlog] %@ %@ at %@ -> %@", event.type == .leftMouseDown ? "down" : "up", window.className, NSStringFromPoint(event.locationInWindow), chain.joined(separator: " < "))
+            return event
+        }
+    }
+}

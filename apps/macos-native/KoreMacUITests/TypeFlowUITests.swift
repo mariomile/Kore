@@ -80,7 +80,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
     /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
     /// a field on all of them at once (all-notes-bulk-bar.tsx).
     func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
-        let app = launch()
+        let app = launch(["-KoreHitLog"])
         openProjects(app)
         let table = element(app, "type.view.all")
         XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")

@@ -7,6 +7,12 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.35 (2026-12-19)
+
+### New
+- Tags show their sub tags, nested as on the Mac.
+- Note names and folders follow the vault settings of your Mac, through Kore Cloud 0.9.6.
+
 ## 0.3.34 (2026-12-19)
 
 ### New

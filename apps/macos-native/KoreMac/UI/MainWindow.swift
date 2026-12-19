@@ -38,6 +38,12 @@ private struct Columns: View {
                         ReopenPill(closed: closed)
                             .padding(.bottom, MacTokens.space5)
                             .id(closed.id)
+                    } else if let bar = session.actionBar {
+                        bar.view
+                            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                            .padding(.bottom, MacTokens.space5)
+                            .id(bar.id)
+                            .transition(.opacity.combined(with: .offset(y: 8)))
                     } else if let notice = session.notice {
                         NoticePill(notice: notice)
                             .padding(.bottom, MacTokens.space5)
@@ -46,6 +52,7 @@ private struct Columns: View {
                 }
                 .animation(MacTokens.snappy, value: session.justClosed)
                 .animation(MacTokens.snappy, value: session.notice)
+                .animation(MacTokens.snappy, value: session.actionBar?.id)
                 .modifier(CardLift())
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)

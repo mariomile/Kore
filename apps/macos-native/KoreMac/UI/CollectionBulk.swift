@@ -301,21 +301,40 @@ enum HitLog {
     }
 }
 
-/// SwiftUI content in an AppKit hosting view of its own, sized to fit: a
-/// control that must take clicks inside a page's hosting view.
-struct OwnHost<Content: View>: NSViewRepresentable {
-    let content: Content
-    init(_ content: Content) { self.content = content }
+/// A page's floating actions (a table selection's bar), drawn by the window
+/// over the foot of the pages, where Reopen and the notices are.
+struct KoreActionBarItem: Identifiable {
+    let id: UUID
+    let view: AnyView
+}
 
-    func makeNSView(context: Context) -> NSHostingView<Content> {
-        let view = NSHostingView(rootView: content)
-        view.sizingOptions = [.intrinsicContentSize]
-        return view
+extension View {
+    /// Shows `content` as the window's action bar while `key` is set and the
+    /// page is in front; a new key draws it again with what it now holds.
+    func koreActionBar<Key: Hashable, B: View>(key: Key?, @ViewBuilder content: @escaping () -> B) -> some View {
+        modifier(ActionBarPresenter(key: key.map { AnyHashable($0) }, content: { AnyView(content()) }))
+    }
+}
+
+private struct ActionBarPresenter: ViewModifier {
+    let key: AnyHashable?
+    let content: () -> AnyView
+    @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+    @State private var id = UUID()
+
+    func body(content view: Content) -> some View {
+        view
+            .onChange(of: key, initial: true) { _, _ in sync() }
+            .onChange(of: visibility.front) { _, _ in sync() }
+            .onDisappear { if session.actionBar?.id == id { session.actionBar = nil } }
     }
 
-    func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? {
-        nsView.fittingSize
+    private func sync() {
+        if key != nil, visibility.front {
+            session.actionBar = KoreActionBarItem(id: id, view: content())
+        } else if session.actionBar?.id == id {
+            session.actionBar = nil
+        }
     }
 }

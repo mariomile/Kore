@@ -316,8 +316,11 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + postBylines()
+        // Kept: AppKit holds no reference to an element it is handed.
+        bylineElements = postBylines()
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements
     }
+    private var bylineElements: [MacPostBylineElement] = []
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.

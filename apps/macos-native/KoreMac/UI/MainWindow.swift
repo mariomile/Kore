@@ -83,8 +83,6 @@ private struct Columns: View {
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
-                let tab = session.tabs[session.active]
-                if !tab.isSplit { PaneCorner(pane: tab.focus, route: session.route, split: false) }
             }
             .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)

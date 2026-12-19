@@ -8,6 +8,7 @@ import SwiftUI
 struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
     @Environment(VaultStore.self) private var store
     @State private var handle = EditorHandle()
 
@@ -27,7 +28,7 @@ struct DailyPage: View {
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 DatePill(day: day) { session.showsMonth = true }
                     .frame(height: MacTokens.titleBar)
-                    .padding(.trailing, MacTokens.space5)
+                    .padding(.trailing, visibility.split ? MacTokens.space5 : PaneCorner.room)
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })

@@ -359,7 +359,9 @@ extension EditorSession {
         menu.addItem(BlockMenuItem("Duplicate", icon: "Layers") { [weak self] in self?.duplicateBlock(at: line) })
         menu.addItem(BlockMenuItem("Copy", icon: "Copy") { [weak self] in
             guard let text = self?.textView?.string as NSString? else { return }
-            RichText.copy(BlockOps.markdown(of: [block], in: text))
+            let markdown = BlockOps.markdown(of: [block], in: text)
+            // Menu actions run on the main thread.
+            MainActor.assumeIsolated { RichText.copy(markdown) }
         })
         if !atom {
             menu.addItem(BlockMenuItem("Copy link", icon: "Link") { [weak self] in

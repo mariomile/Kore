@@ -264,7 +264,11 @@ final class MacSession {
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
-        if koreAppRunning { cloud.suspend() } else { cloud.resume() }
+        if koreAppRunning { cloud.suspend() } else {
+            cloud.resume()
+            // While the Kore app runs it publishes the layout itself.
+            if let store { LayoutPublisher.shared.publish(store.vault, to: cloud.client) }
+        }
     }
 
     private var watchers: [NSObjectProtocol] = []

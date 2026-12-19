@@ -51,6 +51,7 @@ struct CollectionBulkBar: View {
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settingProperty = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -73,7 +74,7 @@ struct CollectionBulkBar: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Move (\(notes.count))")
             if !settable.isEmpty {
-                Button { pop(settable.map { MenuAction(title: $0.name, kind: .submenu(values($0))) }) } label: { BulkLabel(icon: "Layers", text: "Property") }
+                Button { settingProperty = true } label: { BulkLabel(icon: "Layers", text: "Property") }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel("Set property (\(notes.count))")
             }
@@ -97,6 +98,12 @@ struct CollectionBulkBar: View {
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
+        .koreDialog(isPresented: $settingProperty) {
+            BulkPropertySheet(count: notes.count, properties: settable) { property, value in
+                settingProperty = false
+                set(property, value)
+            } cancel: { settingProperty = false }
+        }
     }
 
     /// A formula, rollup or reverse field is computed: never written.
@@ -108,25 +115,6 @@ struct CollectionBulkBar: View {
     private var commonFolder: String? {
         let folders = Set(notes.map(\.folder))
         return folders.count == 1 ? folders.first : nil
-    }
-
-    /// A field's choices: its options, Checked or Unchecked, or a typed value; then Clear.
-    private func values(_ property: SchemaProperty) -> [MenuAction] {
-        var items: [MenuAction]
-        switch property.type {
-        case "checkbox":
-            items = [.button("Checked") { set(property, .bool(true)) }, .button("Unchecked") { set(property, .bool(false)) }]
-        case "select", "status":
-            items = property.options.map { option in .button(option) { set(property, .string(option)) } }
-        default:
-            items = [.button("Set value…") {
-                guard let raw = FileActions.ask("Set \(property.name) on \(count)",
-                                                message: "Writes the value into each note’s frontmatter.", ok: "Set property"),
-                      let value = CollectionCSV.value(raw, as: property) else { return }
-                set(property, value)
-            }]
-        }
-        return items + [.divider, .button("Clear property") { set(property, nil) }]
     }
 
     private func pop(_ items: [MenuAction]) {
@@ -174,6 +162,101 @@ struct CollectionBulkBar: View {
     }
 
     private var count: String { "\(notes.count) \(notes.count == 1 ? "note" : "notes")" }
+}
+
+/// Set a property on the selection (all-notes-bulk-bar.tsx's dialog): the
+/// field, then its value (a field's options as pills, else typed). An
+/// empty value clears it.
+private struct BulkPropertySheet: View {
+    let count: Int
+    let properties: [SchemaProperty]
+    let apply: (SchemaProperty, FrontmatterValue?) -> Void
+    let cancel: () -> Void
+    @State private var key: String
+    @State private var raw = ""
+
+    init(count: Int, properties: [SchemaProperty], apply: @escaping (SchemaProperty, FrontmatterValue?) -> Void, cancel: @escaping () -> Void) {
+        self.count = count
+        self.properties = properties
+        self.apply = apply
+        self.cancel = cancel
+        _key = State(initialValue: properties.first?.key ?? "")
+    }
+
+    private var property: SchemaProperty? { properties.first { $0.key == key } }
+    private var choices: [String]? {
+        guard let property else { return nil }
+        switch property.type {
+        case "checkbox": return ["true", "false"]
+        case "select", "status": return property.options
+        default: return nil
+        }
+    }
+    private var value: FrontmatterValue?? {
+        guard let property else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return .some(nil) }
+        return CollectionCSV.value(text, as: property).map { .some($0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Text("Set a property on \(count) \(count == 1 ? "note" : "notes")")
+                    .font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
+                Text("Writes the value into each note’s frontmatter. An empty value clears the property instead.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            pills(properties.map { ($0.key, $0.name) }, selected: key) { key = $0; raw = "" }
+            if let choices {
+                pills(choices.map { ($0, $0 == "true" ? "Checked" : $0 == "false" ? "Unchecked" : $0) }, selected: raw) { raw = raw == $0 ? "" : $0 }
+            } else {
+                KeyField(text: $raw, placeholder: "Empty clears the property", size: MacTokens.textSm, weight: .regular,
+                         accessibilityLabel: "Value", submit: commit, cancel: cancel)
+                    .padding(.horizontal, MacTokens.space3)
+                    .frame(height: 32)
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button(raw.trimmingCharacters(in: .whitespaces).isEmpty ? "Clear property" : "Set property", action: commit)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(value == nil)
+            }
+        }
+        .padding(MacTokens.space5)
+        .frame(width: 440)
+        .background(MacTokens.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bulk.property")
+    }
+
+    private func commit() {
+        guard let property, let value else { return }
+        apply(property, value)
+    }
+
+    private func pills(_ items: [(String, String)], selected: String, pick: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: MacTokens.space1) {
+                ForEach(items, id: \.0) { id, label in
+                    Button { pick(id) } label: {
+                        Text(label).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
+                            .foregroundStyle(id == selected ? MacTokens.text : MacTokens.textSecondary)
+                            .padding(.horizontal, MacTokens.space3)
+                            .frame(height: 28)
+                            .background(Capsule().fill(id == selected ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.korePlain)
+                    .accessibilityAddTraits(id == selected ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.never)
+    }
 }
 
 private struct BulkLabel: View {

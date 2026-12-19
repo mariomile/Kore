@@ -105,14 +105,12 @@ final class TypeFlowUITests: KoreFlowTestCase {
         if !offered { print("[e2e] bulk bar: \(bar.debugDescription)") }
         XCTAssertTrue(offered, "the bar offers Property")
         property.click()
-        let status = app.menuItems["Status"].firstMatch
-        let listed = status.waitForExistence(timeout: 5)
-        if !listed { shot(app, "bulk-property-menu-missing"); print("[e2e] menus: \(app.menuItems.allElementsBoundByIndex.map(\.title))") }
-        XCTAssertTrue(listed, "the Property menu lists the type's fields")
-        status.hover()
-        let done = app.menuItems["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "a status field offers its options")
-        done.click()
+        XCTAssertTrue(app.staticTexts["Set a property on 4 notes"].firstMatch.waitForExistence(timeout: 5), "Property opens its dialog")
+        let sheet = element(app, "bulk.property")
+        sheet.buttons["Status"].firstMatch.click()
+        sheet.buttons["Done"].firstMatch.click()
+        shot(app, "bulk-property")
+        sheet.buttons["Set property"].firstMatch.click()
         XCTAssertTrue(count.waitForNonExistence(timeout: 5), "the bar goes once the field is set")
         XCTAssertTrue(app.staticTexts["Set Status on 4 notes"].firstMatch.waitForExistence(timeout: 5), "the change is confirmed")
         shot(app, "bulk-set")

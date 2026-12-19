@@ -109,6 +109,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
             app.typeKey(.escape, modifierFlags: [])
             cleared = count.waitForNonExistence(timeout: 3)
             print("[e2e] escape clears: \(cleared)")
+            let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
+            let log = (try? String(contentsOfFile: vault + "/.kore-hitlog.txt", encoding: .utf8)) ?? "no hit log"
+            for line in log.split(separator: "\n").suffix(8) { print("[e2e] hit \(line)") }
         }
         XCTAssertTrue(cleared, "Clear lets the selection go")
         XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }

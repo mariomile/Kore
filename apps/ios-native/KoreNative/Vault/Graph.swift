@@ -160,17 +160,38 @@ extension Vault {
         let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE \(wanted)", [], {
             (path: $0.text(0), tag: $0.text(1), key: $0.text(2))
         }) ?? []
+        let walk = Self.tagWalk(rows, nested: members)
+        return walk.used.map { TagCount(tag: walk.names[$0] ?? $0, count: walk.notes[$0]?.count ?? 0) }.sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+    }
+
+    /// Every tag and every prefix it is nested under, each with the notes
+    /// that are it or a tag below it: the sidebar's tag tree (TagTree.swift).
+    func tagTree(excludingPrivate: Bool = false) -> [TagNode] {
+        let visible = excludingPrivate ? " AND n.is_private = 0 AND n.size >= 0" : ""
+        let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE n.kind = 'note' AND t.member = 1\(visible)", [], {
+            (path: $0.text(0), tag: $0.text(1), key: $0.text(2))
+        }) ?? []
+        let walk = Self.tagWalk(rows, nested: true)
+        return TagNode.tree(walk.notes.map { key, notes in
+            TagNode.Row(key: key, tag: walk.names[key] ?? key, count: notes.count, direct: walk.used.contains(key))
+        })
+    }
+
+    /// The tags used, each tag's (and with `nested` each prefix's) display
+    /// name and the notes under it.
+    private static func tagWalk(_ rows: [(path: String, tag: String, key: String)], nested: Bool)
+        -> (used: Set<String>, names: [String: String], notes: [String: Set<String>]) {
         var used: Set<String> = []
         var names: [String: String] = [:]
         var notes: [String: Set<String>] = [:]
         for row in rows {
             used.insert(row.key)
-            for (key, tag) in members ? Array(zip(TagCount.prefixes(row.key), TagCount.prefixes(row.tag))) : [(row.key, row.tag)] {
+            for (key, tag) in nested ? Array(zip(TagCount.prefixes(row.key), TagCount.prefixes(row.tag))) : [(row.key, row.tag)] {
                 names[key] = min(names[key] ?? tag, tag)
                 notes[key, default: []].insert(row.path)
             }
         }
-        return used.map { TagCount(tag: names[$0] ?? $0, count: notes[$0]?.count ?? 0) }.sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+        return (used, names, notes)
     }
 
     /// The tags each note carries or mentions, as it writes them.

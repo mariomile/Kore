@@ -8,9 +8,11 @@ struct Sidebar: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     /// Starts from the last read, so a column toggled back in shows its tags at once.
-    @State private var tags: [TagCount] = SidebarLists.tags
+    @State private var tags: [TagNode] = SidebarLists.tags
     /// The Folders shelf's filter (sidebar-folders.tsx "Filter folders").
     @State private var folderQuery = ""
+    /// The Tags shelf's filter (sidebar-tag-shelf.tsx "Filter tags").
+    @State private var tagQuery = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -62,7 +64,7 @@ struct Sidebar: View {
                 .padding(.bottom, MacTokens.space2)
         }
         .task(id: store.revision) {
-            tags = await store.tags()
+            tags = await store.tagTree()
             SidebarLists.tags = tags
         }
     }
@@ -134,16 +136,61 @@ struct Sidebar: View {
         }
     }
 
+    /// Every tag that is not a type, nested on `/` as Tauri's Tags shelf: a
+    /// type's sub-tags come up to the top by their full path.
     @ViewBuilder private var tagShelf: some View {
-        let typeTags = Set(store.types.map(\.tag))
-        let shown = tags.lazy.filter { !typeTags.contains($0.tag.lowercased()) }.prefix(30)
+        let shown = TagNode.shelf(tags, types: Set(store.types.map { TagMembership.fold($0.tag) }))
         if !shown.isEmpty {
-            Shelf(title: "Tags") {
-                ForEach(Array(shown)) { tag in
-                    SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.open(.tag(tag.tag)) }
-                        .routeMenu(.tag(tag.tag))
+            Shelf(title: "Tags", search: $tagQuery, searchLabel: "Filter tags") {
+                if let found = TagNode.filter(shown, tagQuery) {
+                    ForEach(found.nodes) { TagBranch(node: $0, depth: 0, expand: found.expand) }
+                } else {
+                    Text("No tag matches")
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textMuted)
+                        .padding(.leading, MacTokens.space2 + MacTokens.sidebarIcon + MacTokens.space2)
+                        .padding(.top, MacTokens.space2)
                 }
             }
+        }
+    }
+}
+
+/// One tag of the Tags shelf and, while open, the tags under it: as a
+/// folder, a click opens its page and its branch.
+private struct TagBranch: View {
+    let node: TagNode
+    let depth: Int
+    var expand: Set<String> = []
+    @Environment(MacSession.self) private var session
+    @AppStorage private var stored: Bool
+
+    init(node: TagNode, depth: Int, expand: Set<String> = []) {
+        self.node = node
+        self.depth = depth
+        self.expand = expand
+        _stored = AppStorage(wrappedValue: false, "kore.mac.tagOpen.\(node.key)")
+    }
+
+    private var open: Bool {
+        get { stored || expand.contains(node.key) }
+        nonmutating set { stored = newValue }
+    }
+
+    var body: some View {
+        let hasChildren = !node.children.isEmpty
+        SidebarRow(icon: "Hash", label: node.name, count: node.count, depth: depth, active: session.route == .tag(node.tag)) {
+            session.open(.tag(node.tag))
+            if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
+        }
+        .contextMenu {
+            Button("Open in New Tab") { session.newTab(.tag(node.tag)) }
+            Button("Open to the Right") { session.openToTheRight(.tag(node.tag)) }
+            if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+        }
+        .accessibilityIdentifier("sidebar.tag.\(node.key)")
+        if open && hasChildren {
+            ForEach(node.children) { TagBranch(node: $0, depth: depth + 1, expand: expand) }
         }
     }
 }
@@ -159,7 +206,7 @@ struct SidebarLists {
     var rootNotes: [NoteSummary] = []
 
     @MainActor private static var cached: (store: ObjectIdentifier, lists: SidebarLists)?
-    @MainActor static var tags: [TagCount] = []
+    @MainActor static var tags: [TagNode] = []
 
     @MainActor static func of(_ store: VaultStore) -> SidebarLists {
         let id = ObjectIdentifier(store)

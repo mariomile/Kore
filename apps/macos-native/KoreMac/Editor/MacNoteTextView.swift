@@ -655,6 +655,12 @@ final class MacNoteTextView: NSTextView {
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
+        // A click selects a picture whole; a double click opens it large.
+        if let hit = picture(at: point) {
+            window?.makeFirstResponder(self)
+            if event.clickCount >= 2 { onOpenPicture?(hit.source) } else { setSelectedRange(hit.range) }
+            return
+        }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
         if let u = postByline(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
@@ -906,9 +912,25 @@ final class MacNoteTextView: NSTextView {
     /// `[] ` tasks); Backspace right after a substitution undoes it.
     override func insertText(_ string: Any, replacementRange: NSRange) {
         undoableTyping = nil
+        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
+        // Typing at the end of a picture line (or over a selected picture)
+        // starts a new line under the pictures: they stay a line of their own.
+        if let typed, !typed.hasPrefix("\n"), !hasMarkedText(), picturesAreBlocks, let storage = textStorage {
+            let text = storage.string as NSString
+            let sel = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+            if ImageAtoms.selected(sel, in: text) != nil {
+                let end = NSMaxRange(ImageAtoms.content(of: text.paragraphRange(for: sel), in: text))
+                setSelectedRange(NSRange(location: end, length: 0))
+                return insertText(string, replacementRange: NSRange(location: end, length: 0))
+            }
+            if sel.length == 0, let prefix = ImageAtoms.typingPrefix(at: sel.location, in: text) {
+                super.insertText(prefix + typed, replacementRange: sel)
+                flushComposition()
+                return
+            }
+        }
         super.insertText(string, replacementRange: replacementRange)
         flushComposition()
-        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
     }
@@ -933,8 +955,76 @@ final class MacNoteTextView: NSTextView {
     private var undoableTyping: (range: NSRange, original: String)?
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        var ranges = ranges
+        // A picture is one solid block (ImageAtoms): the caret steps over it,
+        // a selection takes it whole, never a part of its syntax.
+        if ranges.count == 1, let storage = textStorage, picturesAreBlocks {
+            let proposed = ranges[0].rangeValue
+            let snapped = ImageAtoms.snap(proposed, previous: selectedRange(), in: storage.string as NSString)
+            if snapped != proposed { ranges = [NSValue(range: snapped)] }
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+        updateSelectedPicture()
+    }
+
+    // MARK: Pictures
+
+    /// The embed of the picture selected whole: it wears the accent ring.
+    private(set) var selectedPicture: NSRange?
+    /// Opens a picture large, on its own page (the name as written).
+    var onOpenPicture: ((String) -> Void)?
+
+    /// Pictures are drawn (Settings > Writing > Markdown syntax is not Show).
+    private var picturesAreBlocks: Bool { MacAppearance.marks != .show && !hasMarkedText() }
+
+    private func updateSelectedPicture() {
+        guard let storage = textStorage else { return }
+        let now = picturesAreBlocks ? ImageAtoms.selected(selectedRange(), in: storage.string as NSString)?.range : nil
+        guard now != selectedPicture else { return }
+        let old = selectedPicture
+        selectedPicture = now
+        for range in [old, now].compactMap({ $0 }) where NSMaxRange(range) <= storage.length { redrawLine(of: range) }
+    }
+
+    /// Lays out and draws again the line holding `range`.
+    private func redrawLine(of range: NSRange) {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return }
+        manager.invalidateLayout(for: textRange)
+        needsDisplay = true
+    }
+
+    /// The picture drawn under `point`: its embed and its name as written.
+    private func picture(at point: NSPoint) -> (range: NSRange, source: String)? {
+        guard picturesAreBlocks, let manager = textLayoutManager else { return nil }
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let under = manager.textLayoutFragment(for: local) else { return nil }
+        var hit: (range: NSRange, source: String)?
+        // The stack sits in its line's room above the text; a picture taller
+        // than its spacing could reach the line before: look at the next too.
+        var looked = 0
+        manager.enumerateTextLayoutFragments(from: under.rangeInElement.location, options: []) { fragment in
+            looked += 1
+            if let image = fragment as? MacImageFragment, let embed = image.embed, embed.stacked, let start = image.paragraphStart {
+                let origin = image.layoutFragmentFrame.origin
+                for (picture, box) in zip(embed.pictures, image.boxes) where box.offsetBy(dx: origin.x, dy: origin.y).contains(local) {
+                    hit = (NSRange(location: start + picture.offset, length: picture.length), picture.source)
+                }
+            }
+            return hit == nil && looked < 2
+        }
+        return hit
+    }
+
+    /// Return on a selected picture opens it large.
+    private func openSelectedPicture() -> Bool {
+        guard let storage = textStorage, picturesAreBlocks,
+              let atom = ImageAtoms.selected(selectedRange(), in: storage.string as NSString) else { return false }
+        onOpenPicture?(atom.source)
+        return true
     }
 
     /// Applies `rule` to the caret's line up to the caret; true when it changed it.
@@ -955,6 +1045,7 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
+        if openSelectedPicture() { return }
         // In code, Return is a new line and nothing else.
         if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
         undoableTyping = nil
@@ -1030,6 +1121,11 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
         let text = storage.string as NSString
         let caret = selectedRange().location
+        // Backspace after a picture selects it first; a second one deletes it.
+        if picturesAreBlocks, undoableTyping == nil, let atom = ImageAtoms.backspace(at: caret, in: text) {
+            setSelectedRange(atom)
+            return
+        }
         if let undo = undoableTyping {
             undoableTyping = nil
             if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {

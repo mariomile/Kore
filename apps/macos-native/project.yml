@@ -66,6 +66,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
+      # Pictures as solid blocks: the caret rules both editors share.
+      - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift

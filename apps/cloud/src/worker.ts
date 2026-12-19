@@ -1,7 +1,7 @@
 import { MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
-import { installVaultLayout } from './layout'
+import { handleLayout, installStoredLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
 import { FileStore, handleFiles } from './files'
@@ -90,15 +90,15 @@ function notifyLive(
   }
 }
 
-/** The store, with the schema ensured once per isolate. */
+/** The store, with the schema ensured once per isolate and the vault's layout installed. */
 async function storeFor(env: Env, onWrite?: (seq: number) => void): Promise<NoteStore> {
-  installVaultLayout(env.KORE_VAULT_LAYOUT)
   const store = new NoteStore(env.DB, undefined, onWrite)
   schemaReady ??= store.ensureSchema().catch((cause: unknown) => {
     schemaReady = null
     throw cause
   })
   await schemaReady
+  await installStoredLayout(env.DB, env.KORE_VAULT_LAYOUT)
   return store
 }
 
@@ -326,6 +326,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
     return await channel.fetch(request)
+  }
+  if (url.pathname === '/sync/layout') {
+    await storeFor(env)
+    const key = bearer(request)
+    const owner = await isOwner(key, env)
+    const device = owner ? null : await new DeviceRegistry(env.DB).authenticate(key)
+    if (!owner && device === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleLayout(
+      request,
+      env.DB,
+      env.KORE_VAULT_LAYOUT,
+      owner || device?.kind === 'mac',
+    )
   }
   if (url.pathname.startsWith('/sync/files/')) {
     await storeFor(env)

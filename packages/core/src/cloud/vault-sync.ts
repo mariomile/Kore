@@ -1,5 +1,6 @@
 import { isAppError } from '../errors'
 import { writeAssetStreamed } from '../graph/assets'
+import { getVaultLayout } from '../graph/vault-layout'
 import {
   deleteNote,
   listAttachments,
@@ -66,6 +67,12 @@ export interface VaultCloudSyncOptions {
    * (the Mac, whose backup commits every cycle and clears the journal).
    */
   journalAgentWrites: boolean
+  /**
+   * Publish the vault's layout (`.obsidian/`, `.kore.json`) for the phones,
+   * which never receive hidden files (the Mac; a phone's own layout is only
+   * Kore's defaults). Needs the layout loaded first, as a graph open does.
+   */
+  publishLayout: boolean
 }
 
 export interface VaultCloudSync {
@@ -218,6 +225,11 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
         gitAgentWritesRecord(writes, options.generation).catch(() => undefined),
     }),
   })
+  if (options.publishLayout) {
+    void cloud
+      .publishLayout(getVaultLayout())
+      .catch((cause: unknown) => console.warn('Kore Cloud: vault layout not published:', cause))
+  }
   // Its own queue: a large upload never holds a note back.
   const fileEngine: FileSync = createFileSync({
     cloud,

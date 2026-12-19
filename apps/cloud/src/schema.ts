@@ -120,6 +120,8 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS files_updated ON files(deleted, updated_at)`,
   // Answers too costly to compute on every request (see `cache.ts`).
   `CREATE TABLE IF NOT EXISTS cache (name TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)`,
+  // Vault settings a Mac publishes for the phones (see `layout.ts`).
+  `CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS blobs (
     hash TEXT PRIMARY KEY,
     size INTEGER NOT NULL,

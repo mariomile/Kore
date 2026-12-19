@@ -1,5 +1,6 @@
 import {
   DEFAULT_VAULT_LAYOUT,
+  getVaultLayout,
   setVaultLayout,
   type DailySource,
   type VaultLayout,
@@ -59,4 +60,80 @@ export function installVaultLayout(json: string | undefined): void {
   }
   setVaultLayout(parseVaultLayout(json))
   installed = json
+}
+
+/** How long an isolate trusts the layout it read before it reads it again. */
+export const LAYOUT_TTL_MS = 60_000
+
+const SETTING = 'vault_layout'
+const read = new WeakMap<D1Database, { json: string | null; at: number }>()
+
+/**
+ * The layout the Mac last published (`PUT /sync/layout`), as JSON, or null
+ * when none was: the setup's `KORE_VAULT_LAYOUT` then stands. Read at most
+ * once a minute per isolate, so a sync request costs no extra D1 read.
+ */
+async function publishedLayout(db: D1Database, now: number): Promise<string | null> {
+  const seen = read.get(db)
+  if (seen !== undefined && now - seen.at < LAYOUT_TTL_MS) {
+    return seen.json
+  }
+  const row = await db
+    .prepare('SELECT value FROM settings WHERE name = ?1')
+    .bind(SETTING)
+    .first<{ value: string }>()
+  const json = row?.value ?? null
+  read.set(db, { json, at: now })
+  return json
+}
+
+/** Install the vault's layout: the one the Mac published, else the setup's. */
+export async function installStoredLayout(
+  db: D1Database,
+  fallback: string | undefined,
+  now: number = Date.now(),
+): Promise<void> {
+  installVaultLayout((await publishedLayout(db, now)) ?? fallback)
+}
+
+/**
+ * `GET /sync/layout` gives every syncing device the vault's layout (daily
+ * folder and format, new-note folder, file naming, attachment folder: what
+ * the Mac reads from `.obsidian/` and `.kore.json`, which never sync because
+ * hidden files stay on the device). `PUT /sync/layout` `{ layout }` stores
+ * it, only from a Mac (the owner key or a Mac device): a phone has no
+ * `.obsidian/` of its own and must never overwrite the vault's settings with
+ * defaults. Unknown fields fall back as {@link parseVaultLayout} says.
+ */
+export async function handleLayout(
+  request: Request,
+  db: D1Database,
+  fallback: string | undefined,
+  mayPublish: boolean,
+): Promise<Response> {
+  if (request.method === 'GET') {
+    await installStoredLayout(db, fallback)
+    return Response.json({ layout: getVaultLayout() })
+  }
+  if (request.method !== 'PUT') {
+    return Response.json({ error: 'method not allowed' }, { status: 405 })
+  }
+  if (!mayPublish) {
+    return Response.json({ error: 'only a Mac publishes the vault layout' }, { status: 403 })
+  }
+  const body = await request.json<{ layout?: unknown }>().catch(() => null)
+  if (typeof body?.layout !== 'object' || body.layout === null) {
+    return Response.json({ error: 'expected { layout }' }, { status: 400 })
+  }
+  const json = JSON.stringify(parseVaultLayout(JSON.stringify(body.layout)))
+  await db
+    .prepare(
+      `INSERT INTO settings(name, value, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(SETTING, json, new Date().toISOString())
+    .run()
+  read.delete(db)
+  installVaultLayout(json)
+  return new Response(null, { status: 204 })
 }

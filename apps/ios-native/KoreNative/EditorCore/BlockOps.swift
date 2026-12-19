@@ -126,6 +126,24 @@ enum BlockOps {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: Copy link
+
+    /// "Copy link to line" (copy-block-link.ts): the `^id` to append to the
+    /// block's first line when it has none (nil when it has one: only that
+    /// line changes, one undo step) and the `[[note#^id]]` to copy. nil for a
+    /// code fence or a table, which have no line of their own to name.
+    static func linkToLine(_ line: NSRange, note stem: String, in text: NSString, fences: [NSRange]? = nil) -> (append: (at: Int, text: String)?, link: String)? {
+        let head = BlockModel.head(of: line, in: text, fences: fences)
+        let fences = fences ?? BlockModel.fences(in: text)
+        guard head.length > 0, !fences.contains(where: { NSLocationInRange(head.location, $0) }),
+              EditorSyntax.table(text, head) == nil else { return nil }
+        var content = text.substring(with: head)
+        if content.hasSuffix("\n") { content.removeLast() }
+        let ensured = BlockIds.ensured(content)
+        let append = ensured.append.map { (at: head.location + (content as NSString).length, text: $0) }
+        return (append, "[[\(stem)#^\(ensured.id)]]")
+    }
+
     // MARK: Turn into
 
     /// A line's marker (`# `, `- [ ] `, `- `, `1. `, `> `) after its indent.

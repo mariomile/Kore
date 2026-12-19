@@ -315,6 +315,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let url = note.object as? String else { return }
             MainActor.assumeIsolated {
                 self?.relayout(.macCard) { ($0 as? String) == url }
+                // A mention's site icon is known now.
+                self?.relayout(.macMention) { ($0 as? MacMention)?.href == url }
                 // A Preview with no saved snapshot draws once its post or video is known.
                 if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
             }
@@ -322,7 +324,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A Preview's face, photo or poster arrived: its lines draw again.
         pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
             guard let source = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
+            MainActor.assumeIsolated {
+                self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true }
+                self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
+            }
         }
         // A vault picture's thumbnail is made: the lines showing it draw it,
         // whichever fragment asked first (it may have been laid out again since).
@@ -395,6 +400,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
+        // A private note's links never ask the web for their site icons.
+        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.

@@ -1,0 +1,47 @@
+import AppKit
+import XCTest
+@testable import Kore_Native
+
+/// A named web link reads as Tauri's Mention: a round pill with the site's
+/// icon before the words, in the text's ink. Words that are the address, a
+/// heading's link and a private note's icons stay as they were.
+@MainActor final class LinkMentionTests: XCTestCase {
+    private func styled(_ note: String, previews: Bool = true) -> NSTextStorage {
+        let styler = MacMarkdownStyler()
+        styler.previewsAllowed = previews
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        return storage
+    }
+
+    private func at(_ note: String, _ needle: String) -> Int { (note as NSString).range(of: needle).location }
+
+    func testANamedWebLinkIsAMentionPill() throws {
+        let note = "first line\n\nSee [Linear](https://linear.app) today"
+        let storage = styled(note)
+        let label = at(note, "Linear")
+        let mention = try XCTUnwrap(storage.attribute(.macMention, at: label, effectiveRange: nil) as? MacMention)
+        XCTAssertEqual(mention.href, "https://linear.app")
+        XCTAssertEqual(mention.letter, "L")
+        XCTAssertEqual(storage.attribute(.macChip, at: label, effectiveRange: nil) as? Int, MacChip.mention.rawValue)
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: label, effectiveRange: nil) as? NSColor, MacTokens.ns(.text), "the text's ink, not the accent")
+        XCTAssertEqual(storage.attribute(.kern, at: label - 1, effectiveRange: nil) as? CGFloat, MacMention.lead, "room for the icon tile")
+        XCTAssertEqual(storage.attribute(.macURL, at: label, effectiveRange: nil) as? String, "https://linear.app", "a click still opens it")
+    }
+
+    func testAddressWordsAndHeadingsStayPlainLinks() {
+        let note = "first line\n\n[linear.app](https://linear.app)\n\n## About [Linear](https://linear.app)\n\nend"
+        let storage = styled(note)
+        XCTAssertNil(storage.attribute(.macMention, at: at(note, "linear.app]"), effectiveRange: nil))
+        XCTAssertNil(storage.attribute(.macMention, at: at(note, "Linear]"), effectiveRange: nil))
+    }
+
+    func testAPrivateNoteNeverAsksForSiteIcons() throws {
+        let note = "first line\n\nSee [Linear](https://linear.app) today"
+        let storage = styled(note, previews: false)
+        let mention = try XCTUnwrap(storage.attribute(.macMention, at: at(note, "Linear"), effectiveRange: nil) as? MacMention)
+        XCTAssertNil(mention.favicon)
+    }
+}

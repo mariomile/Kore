@@ -46,14 +46,7 @@ Open externally | asset-viewer-dialog.tsx
 Couldn’t load more backlinks. | backlink-load-more.tsx
 Couldn’t load backlinks. | backlinks-panel.tsx
 Visible properties | bases/base-database-page.tsx
-Loading base | bases/base-screen.tsx
-Convert bases to type views | bases/bases-index.tsx
 Couldn’t list the bases. | bases/bases-index.tsx
-Loading bases | bases/bases-index.tsx
-No bases yet | bases/bases-index.tsx
-Obsidian bases in this vault, shown live over your notes. | bases/bases-index.tsx
-Conversion summary | bases/convert-to-types.tsx
-What didn’t carry over | bases/convert-to-types.tsx
 Clip failed | browser/browser-pane.tsx
 Clip to note — saves this page to today’s daily note | browser/browser-pane.tsx
 Fit canvas | canvas/canvas-board.tsx

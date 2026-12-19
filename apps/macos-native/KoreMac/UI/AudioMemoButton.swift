@@ -76,7 +76,7 @@ final class MacMemoRecorder {
             try? FileManager.default.removeItem(at: file)
             return
         }
-        Task { await AudioMemos.shared.reconcile(vault: vault) }
+        Task { await AudioMemos.shared.reconcile(vault: vault, asked: true) }
     }
 }
 
@@ -107,7 +107,7 @@ struct AudioMemoButton: View {
         }
         .task {
             // Memos left from an earlier session (offline, no provider yet).
-            await AudioMemos.shared.reconcile(vault: store.vault)
+            await AudioMemos.shared.reconcile(vault: store.vault, asked: false)
         }
     }
 

@@ -81,7 +81,7 @@ extension EditorSession {
             }
         }
         view.undoManager?.beginUndoGrouping()
-        let edits = filled.map { BlockLines.retyped($0, prefix: prefix, keepIndent: keepIndent, in: text) }
+        let edits = filled.map { BlockOps.retyped($0, prefix: prefix, keepIndent: keepIndent, in: text) }
         var delta = 0
         for edit in edits.reversed() where replace(edit.range, with: edit.replacement) {
             delta += (edit.replacement as NSString).length - edit.range.length

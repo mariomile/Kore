@@ -18,6 +18,9 @@ final class TypeViewState {
     /// The columns that stay put: "" none, `$title` the title, or a field
     /// key (everything up to it).
     private(set) var frozen: String
+    /// Column widths a header-edge drag set on this device, in points, by
+    /// field key or `$title` (Tauri's collection columns `widths`).
+    private(set) var widths: [String: Double]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var write: ([SavedView]) throws -> Void
 
@@ -45,6 +48,7 @@ final class TypeViewState {
         activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
         hidden = defaults.stringArray(forKey: k("hidden")) ?? []
         frozen = defaults.string(forKey: k("freeze")) ?? ""
+        widths = (defaults.dictionary(forKey: k("widths")) as? [String: Double]) ?? [:]
     }
 
     private func key(_ name: String) -> String { "kore.type.\(name).\(typeKey)" }
@@ -99,6 +103,12 @@ final class TypeViewState {
         state.hidden = hidden
         state.onHidden = writeHidden
         return state
+    }
+
+    /// Sets one column's width (nil: back to its default, a double-click on the edge).
+    func setWidth(_ column: String, _ points: Double?) {
+        if let points { widths[column] = points } else { widths.removeValue(forKey: column) }
+        defaults.set(widths, forKey: key("widths"))
     }
 
     func setFrozen(_ value: String) {

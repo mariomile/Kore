@@ -110,7 +110,28 @@ import XCTest
         XCTAssertEqual(asked?.head, head)
         let card = "- **Jack** [@jack](https://x.com/jack) [21 Mar 2006](https://x.com/jack/status/20) [[X posts]]\n\n  > just setting up my twttr"
         text.placePostCard(card, for: head, near: 0)
-        XCTAssertEqual(text.string, card)
+        // The caret sat at the head's end, so the card lands with a blank line
+        // after it and the caret below: typed words stay out of the quote.
+        XCTAssertEqual(text.string, card + "\n\n")
+        XCTAssertEqual(text.selectedRange().location, (text.string as NSString).length)
+    }
+
+    /// In an empty nested bullet the post's card takes the bullet's place,
+    /// as deep (Mario's 2026-12-17 daily: a 2-space item, quote 4 spaces in).
+    func testAPostPastedInAnEmptyNestedBulletIsItsCardAsDeep() {
+        UserDefaults.standard.removeObject(forKey: "links.x")
+        board.setString("https://x.com/jack/status/20", forType: .string)
+        let start = "- Reading\n  - "
+        let text = view(start, selected: NSRange(location: (start as NSString).length, length: 0))
+        var asked: (url: String, head: String, near: Int)?
+        text.onPostCardHead = { asked = ($0, $1, $2) }
+        XCTAssertTrue(text.pasteAsKore(board))
+        let head = "  - [@jack](https://x.com/jack/status/20) [[X posts]]"
+        XCTAssertEqual(text.string, "- Reading\n" + head)
+        XCTAssertEqual(asked?.head, head)
+        let card = "- **Jack** [@jack](https://x.com/jack) [21 Mar 2006](https://x.com/jack/status/20) [[X posts]]\n\n  > just setting up my twttr"
+        text.placePostCard(card, for: head, near: asked?.near ?? 0)
+        XCTAssertEqual(text.string, "- Reading\n  - **Jack** [@jack](https://x.com/jack) [21 Mar 2006](https://x.com/jack/status/20) [[X posts]]\n\n    > just setting up my twttr\n\n")
     }
 
     func testAPostCardGoesInTheLinePastedNotAnEditedOne() {

@@ -42,6 +42,13 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
+        text.onDuplicateBlock = { [weak session] in
+            guard let session, let view = session.textView else { return }
+            if session.blockMode { session.duplicateSelectedBlocks(); return }
+            let text = view.string as NSString
+            guard text.length > 0 else { return }
+            session.duplicateBlock(at: text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length - 1), length: 0)))
+        }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
         text.onGripStep = { [weak session] in session?.styler.listStep ?? 0 }
@@ -62,6 +69,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             }
         }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
+        text.grip.onDragOut = { [weak session, weak text] event in
+            guard let text else { return }
+            session?.dragBlockOut(from: text.grip, event: event)
+        }
+        text.registerForDraggedTypes(text.registeredDraggedTypes + [.koreBlock])
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }
             session?.dragBlock(from: text.grip.line, to: point, event: event)
@@ -151,8 +163,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
 
         let scroll = embedded ? EmbeddedScrollView() : PageScrollView()
+        if !embedded { scroll.setAccessibilityIdentifier("page.scroll") }
+        scroll.contentView = embedded ? PassthroughClipView() : PageClipView()
         if embedded {
-            scroll.contentView = PassthroughClipView()
             text.minSize = .zero
             text.embedded = true
             session.embedded = true
@@ -234,6 +247,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
     weak var textView: MacNoteTextView?
+    /// Whole blocks are selected (BlockSelect), not text.
+    var blockMode = false
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the footer lays out at: its wrapped
@@ -277,7 +292,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
-        // The rail's outline: a click brings that heading to the top.
+        // The note's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -439,6 +454,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
         view.updateFocusVeil()
+        view.showBlockSelection(blockMode ? view.selectedRange() : nil)
         slash.update()
         links.update()
         selectionBar.update()
@@ -456,6 +472,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        if handleBlockCommand(commandSelector) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
@@ -473,7 +490,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+        snappedToBlocks(stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new))))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -497,12 +514,32 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         editStaysInZoom(range)
     }
 
-    /// Swaps the caret's block with its sibling (BlockLines), one undo
+    /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
+    /// caret keeping its column. Nil when `caret` is not in a body row.
+    private func moveTableRow(at caret: Int, up: Bool) -> Bool? {
+        guard let view = textView else { return nil }
+        let text = view.string as NSString
+        guard caret < text.length else { return nil }
+        let line = text.lineRange(for: NSRange(location: caret, length: 0))
+        guard let row = BlockOps.moveRow(at: line, up: up, in: text) else { return nil }
+        guard editStaysInZoom(row.range) else { return false }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard replace(row.range, with: row.replacement) else { return false }
+        let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
+        view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
+        return true
+    }
+
+    /// Swaps the caret's block with its sibling (BlockOps), one undo
     /// step, the caret riding along; a numbered list counts on by position.
     func moveBlock(up: Bool) -> Bool {
+        if blockMode { return moveSelectedBlocks(up: up) }
         guard let view = textView, let storage = view.textStorage else { return false }
         let caret = view.selectedRange().location
-        guard let move = BlockLines.move(at: caret, up: up, in: storage.string as NSString), editStaysInZoom(move.range) else { return false }
+        // In a table's body row the row moves inside its table; the grip moves the table.
+        if let moved = moveTableRow(at: caret, up: up) { return moved }
+        guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         guard view.shouldChangeText(in: move.range, replacementString: move.replacement) else { return false }
@@ -510,7 +547,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.didChangeText()
         var at = move.caret
         if move.firstNumber != nil {
-            for edit in BlockLines.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
+            for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
             where view.shouldChangeText(in: edit.range, replacementString: edit.number) {
                 storage.replaceCharacters(in: edit.range, with: edit.number)
                 view.didChangeText()
@@ -817,8 +854,20 @@ final class EmbeddedScrollView: PageScrollView {
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
+/// The clip view of a page. A text view sets its clip view's document
+/// cursor to the I-beam, and AppKit then shows that cursor over the whole
+/// visible area by cursor rect, whatever is drawn on top: Settings, a dialog,
+/// a pane header. So it has none: the text view sets its own cursor only
+/// where the pointer lands on the text (`MacNoteTextView.updatePointer`).
+class PageClipView: NSClipView {
+    override var documentCursor: NSCursor? {
+        get { nil }
+        set {}
+    }
+}
+
 /// Never scrolls itself: a rect to show goes to the page's scroll view.
-final class PassthroughClipView: NSClipView {
+final class PassthroughClipView: PageClipView {
     override func scrollToVisible(_ rect: NSRect) -> Bool {
         guard let outer = enclosingScrollView?.superview else { return false }
         return outer.scrollToVisible(convert(rect, to: outer))
@@ -847,6 +896,18 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
+        resizeSoon()
+    }
+
+    /// SwiftUI can change what it draws without a new intrinsic size reaching
+    /// AppKit (content filled in by a task while the page was off screen):
+    /// a frame that no longer fits the content asks for a new layout too.
+    override func layout() {
+        super.layout()
+        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+    }
+
+    private func resizeSoon() {
         guard !pending, onResize != nil else { return }
         pending = true
         DispatchQueue.main.async { [weak self] in

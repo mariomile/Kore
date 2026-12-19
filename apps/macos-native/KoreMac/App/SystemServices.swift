@@ -79,7 +79,7 @@ enum SwipeNavigation {
 
     private static func swipes(on route: MacRoute) -> Bool {
         switch route {
-        case .canvas, .graph, .type, .base, .folder, .allNotes, .tag: false
+        case .canvas, .graph, .localGraph, .type, .base, .folder, .allNotes, .tag: false
         default: true
         }
     }

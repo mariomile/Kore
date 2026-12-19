@@ -2,8 +2,8 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// Kore Native for Mac. One window per vault, a sidebar, the page in tabs,
-/// and the context rail, as the Tauri Mac app lays them out; the menu bar carries
+/// Kore Native for Mac. One window per vault, a sidebar, the page in tabs
+/// and split panes, as the Tauri Mac app lays them out; the menu bar carries
 /// every command with the Tauri shortcuts.
 @main
 struct KoreMacApp: App {

@@ -519,6 +519,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if blockMode { return moveSelectedBlocks(up: up) }
         guard let view = textView, let storage = view.textStorage else { return false }
         let caret = view.selectedRange().location
+        // In a table's body row the row moves inside its table; the grip moves the table.
+        let text = storage.string as NSString
+        if caret < text.length, let row = BlockOps.moveRow(at: text.lineRange(for: NSRange(location: caret, length: 0)), up: up, in: text) {
+            guard editStaysInZoom(row.range) else { return false }
+            let column = caret - text.lineRange(for: NSRange(location: caret, length: 0)).location
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            guard replace(row.range, with: row.replacement) else { return false }
+            let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
+            view.setSelectedRange(NSRange(location: row.caret + min(column, max(0, moved.length - 1)), length: 0))
+            return true
+        }
         guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }

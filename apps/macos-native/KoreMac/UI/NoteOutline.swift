@@ -37,8 +37,9 @@ struct NoteOutline: View {
             }.value
             if found != headings { headings = found }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset, object: path)) { note in
-            guard let offset = note.userInfo?["offset"] as? Int else { return }
+        .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset)) { note in
+            // By value: a bridged path is a new object each time it is posted.
+            guard note.object as? String == path, let offset = note.userInfo?["offset"] as? Int else { return }
             let now = Self.current(in: headings, reading: offset)
             if now != current { current = now }
         }

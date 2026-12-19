@@ -25,3 +25,28 @@ enum EditorEngine {
         return (storage, layout, container)
     }
 }
+
+/// What an engine draws beyond text and list markers. TextKit 2 draws it
+/// all; TextKit 1 gains each kind in its slice (tk1-plan.md). A kind it does
+/// not draw reads as its text, never hidden.
+struct EditorDrawing: OptionSet {
+    let rawValue: Int
+    /// Folded sections' bodies taken out of the page.
+    static let folds = EditorDrawing(rawValue: 1 << 0)
+    /// Blocks drawn by a widget (collections, bases).
+    static let widgets = EditorDrawing(rawValue: 1 << 1)
+    /// X posts and web pages as cards.
+    static let cards = EditorDrawing(rawValue: 1 << 2)
+    static let callouts = EditorDrawing(rawValue: 1 << 3)
+    static let tables = EditorDrawing(rawValue: 1 << 4)
+    /// The title's own glyph before a note's H1.
+    static let titleGlyph = EditorDrawing(rawValue: 1 << 5)
+    /// Dates, properties and web links as pills.
+    static let chips = EditorDrawing(rawValue: 1 << 6)
+    /// Pictures, videos and embeds.
+    static let media = EditorDrawing(rawValue: 1 << 7)
+
+    static let all: EditorDrawing = [.folds, .widgets, .cards, .callouts, .tables, .titleGlyph, .chips, .media]
+    /// Slice 1: text, headings, bullets, tasks.
+    static let textKit1: EditorDrawing = []
+}

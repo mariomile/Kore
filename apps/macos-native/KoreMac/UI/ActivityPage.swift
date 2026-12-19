@@ -214,7 +214,6 @@ struct ActivityPage: View {
     @State private var loadingMore = false
     @State private var filter: String?
     @State private var undoing: ActivitySitting?
-    @State private var historyOf: SittingNote?
 
     private static let pageSize = 100
     private static let notesShown = 8
@@ -248,9 +247,6 @@ struct ActivityPage: View {
         .koreDialog(item: $undoing) { sitting in
             UndoSittingDialog(sitting: sitting) { await load(reset: true) }
         }
-        .koreDialog(item: $historyOf) { note in
-            ActivityNoteHistory(note: note)
-        }
     }
 
     @ViewBuilder
@@ -277,7 +273,7 @@ struct ActivityPage: View {
                     Text(DateDisplay.full(day).uppercased())
                         .font(MacTokens.font(MacTokens.text2xs, .medium)).tracking(0.4).foregroundStyle(MacTokens.textMuted)
                     ForEach(days[day] ?? []) { sitting in
-                        SittingCard(sitting: sitting, shown: Self.notesShown, open: { historyOf = $0 }, undo: { undoing = sitting })
+                        SittingCard(sitting: sitting, shown: Self.notesShown, open: { session.showHistory(of: $0.path, at: $0.commit) }, undo: { undoing = sitting })
                     }
                 }
                 .padding(.top, MacTokens.space8)
@@ -452,26 +448,5 @@ private struct UndoSittingDialog: View {
             dismiss()
         }
         busy = false
-    }
-}
-
-/// A note's history opened at the change a sitting made.
-private struct ActivityNoteHistory: View {
-    let note: SittingNote
-    @Environment(VaultStore.self) private var store
-    @State private var versions: [NoteVersion]?
-
-    var body: some View {
-        Group {
-            if let versions, let picked = versions.first(where: { $0.commit == note.commit }) ?? versions.first {
-                NoteHistorySheet(path: note.path, versions: versions, picked: picked)
-            } else {
-                ProgressView().controlSize(.small).frame(width: 760, height: 520)
-            }
-        }
-        .task {
-            let root = store.vault.root, path = note.path
-            versions = await Task.detached(priority: .userInitiated) { NoteGit.history(of: path, in: root, limit: 50) }.value
-        }
     }
 }

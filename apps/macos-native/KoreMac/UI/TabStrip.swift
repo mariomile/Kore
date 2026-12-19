@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The strip on the title bar's line above the page (workspace-tabs-strip):
-/// sidebar toggle, back and forward, the tabs, a new tab, and the context
-/// rail's toggle at the far end.
+/// sidebar toggle, back and forward, the tabs and a new tab.
 struct TabStrip: View {
     @Environment(MacSession.self) private var session
     /// The front tab's pill glides to the tab brought forward.
@@ -10,33 +9,36 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            // The same three, drawn the same, as the sidebar's top line shows
-            // while the tabs live in it.
-            SidebarStripControls()
-            ScrollView(.horizontal) {
-                // One container for the strip's glass: the front tab's pill
-                // is the same glass from tab to tab, so it glides as the
-                // solid pill does.
-                GlassEffectContainer(spacing: MacTokens.space1) {
-                    HStack(spacing: MacTokens.space1) {
-                        ForEach(session.tabs) { tab in
-                            TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+                .disabled(!session.canGoBack)
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+                .disabled(!session.canGoForward)
+            // Tabs in the sidebar: the line keeps only the toggle and the
+            // arrows, as Tauri's (note-tabs-strip.tsx); the tab names the
+            // page in the sidebar, the page its own title.
+            if !session.tabsInSidebar {
+                ScrollView(.horizontal) {
+                    // One container for the strip's glass: the front tab's pill
+                    // is the same glass from tab to tab, so it glides as the
+                    // solid pill does.
+                    GlassEffectContainer(spacing: MacTokens.space1) {
+                        HStack(spacing: MacTokens.space1) {
+                            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
+                                TabPill(tab: tab, index: index, active: tab.id == session.tabs[session.active].id, front: front)
+                                    .transition(.opacity)
+                            }
+                            StripButton(icon: "Plus", help: "New tab  ⌥⌘T") { session.newTab() }
                         }
-                        StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                     }
+                    .padding(.horizontal, MacTokens.space1)
+                    .animation(MacTokens.snappy, value: session.active)
+                    .animation(MacTokens.snappy, value: session.tabs.map(\.id))
                 }
-                .padding(.horizontal, MacTokens.space1)
-                .animation(MacTokens.snappy, value: session.active)
-                .animation(MacTokens.snappy, value: session.tabs.map(\.id))
+                .scrollIndicators(.never)
             }
-            .scrollIndicators(.never)
             Spacer(minLength: 0)
         }
-        // The rail's toggle sits in the window's top-right corner (MainWindow);
-        // with the rail closed the strip leaves it room.
-        .padding(.trailing, session.railShown ? 0 : 36)
-        .padding(.leading, ColumnEdges.stripInset(sidebarOpen: session.showsSidebar))
     }
 }
 
@@ -63,7 +65,7 @@ struct StripButton: View {
                 .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .iconHelp(help)
     }
@@ -89,6 +91,7 @@ extension View {
 /// One tab: the page's title, its close button while it is in front or hovered.
 private struct TabPill: View {
     let tab: MacTab
+    let index: Int
     let active: Bool
     let front: Namespace.ID
     @Environment(MacSession.self) private var session
@@ -100,13 +103,11 @@ private struct TabPill: View {
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            // A split is one tab: its mark, then every pane's page in reading order.
-            if tab.isSplit {
-                KoreIcon(name: "SplitRight", size: 12)
-                    .foregroundStyle(active ? MacTokens.accent : MacTokens.textMuted)
-            }
+            // The page's mark (a split's own), or its number while ⌥⌘ is held; then
+            // every pane's page in reading order.
+            TabMark(tab: tab, index: index, active: active)
             Text(title)
-                .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
+                .font(MacTokens.row)
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)

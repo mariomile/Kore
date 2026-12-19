@@ -38,11 +38,12 @@ enum MotionDemo {
         let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
         await pause(1)
 
-        // The side columns glide with the page; a second toggle mid-flight
-        // turns the spring around. Then Settings out of its button and back.
+        // The sidebar glides with the page; a second toggle mid-flight
+        // turns the spring around. Then Settings fades in and out.
         if let note { session.go(.note(note)); await pause(1) }
         for _ in 0..<2 { session.showsSidebar.toggle(); await pause(0.9) }
-        for _ in 0..<2 { session.toggleRail(); await pause(0.9) }
+        // Version history over the note, and back.
+        for _ in 0..<2 { session.toggleHistory(); await pause(0.9) }
         session.showsSidebar = false; await pause(0.15); session.showsSidebar = true; await pause(0.9)
         // Many toggles at full speed: a card drawn out of place for a frame shows in one of them.
         for _ in 0..<10 { session.showsSidebar.toggle(); await pause(0.5) }
@@ -50,7 +51,6 @@ enum MotionDemo {
         // with the tab strip, then with the tabs in the sidebar.
         UserDefaults.standard.set(4, forKey: MacTokens.glidePaceKey)
         for _ in 0..<2 { session.showsSidebar.toggle(); await pause(1.6) }
-        for _ in 0..<2 { session.toggleRail(); await pause(1.6) }
         let tabsInSidebar = session.sidebarTabs
         session.sidebarTabs = true; await pause(0.6)
         for _ in 0..<2 { session.showsSidebar.toggle(); await pause(1.6) }
@@ -61,6 +61,8 @@ enum MotionDemo {
         session.showsSettings = false; await pause(0.8)
         session.go(.today)
         await pause(0.6)
+
+        if ProcessInfo.processInfo.arguments.contains("-KorePaneCheck") { return }
 
         // The sidebar's nav row: the selected disc glides button to button.
         for route in [MacRoute.allNotes, .tasks, .chat, .graph, .today] {

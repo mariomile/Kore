@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The open note's neighbourhood as a small map (local-graph-section.tsx):
-/// the note, the notes it links to and the notes linking to it, one or two
-/// steps out, tags off by default. A click opens a note or a tag's list;
-/// "Open in Graph" hands off to the full map.
-struct LocalGraphSection: View {
+/// ••• > Local graph (local-graph-section.tsx as a page, Mario 2026-12-18:
+/// it opens in a split beside the note): the note, the notes it links to and
+/// the notes linking to it, one or two steps out, tags off by default. A
+/// click opens a note or a tag's list; "Whole vault" hands off to the map.
+struct LocalGraphPage: View {
     let path: String
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
@@ -14,12 +14,13 @@ struct LocalGraphSection: View {
     @State private var hovered: Int?
 
     var body: some View {
-        RailSection(title: "Local graph") {
-            VStack(alignment: .leading, spacing: MacTokens.space1) {
-                map.frame(height: 208)
-                controls
-            }
-            .padding(.vertical, MacTokens.space1)
+        VStack(spacing: 0) {
+            header
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .padding(.top, MacTokens.space3)
+            map
+                .padding(MacTokens.space4)
         }
         .task(id: "\(path)-\(depth)-\(tags)-\(store.revision)") {
             let next = await LocalGraph.build(around: path, depth: depth, tags: tags, store: store)
@@ -27,14 +28,29 @@ struct LocalGraphSection: View {
         }
     }
 
+    /// The title on the corner's row, the controls under it: a split pane
+    /// is narrow, and one row cut every label short.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            PageTitle(store.note(at: path)?.displayTitle ?? "Local graph",
+                      count: graph.map { "\($0.map.nodes.count) note\($0.map.nodes.count == 1 ? "" : "s")" + ($0.hidden > 0 ? " · +\($0.hidden) more" : "") })
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach([1, 2], id: \.self) { level in
+                    GraphControl(label: level == 1 ? "1 step" : "2 steps", on: depth == level) { depth = level }
+                }
+                GraphControl(label: "Tags", on: tags) { tags.toggle() }
+                Spacer(minLength: MacTokens.space2)
+                GraphControl(label: "Whole vault", on: false) { session.go(.graph) }
+            }
+        }
+    }
+
     @ViewBuilder private var map: some View {
         if let graph {
             if graph.map.nodes.count <= 1 {
-                Text("No links yet.")
-                    .font(MacTokens.font(MacTokens.text2xs))
-                    .foregroundStyle(MacTokens.textMuted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.vertical, MacTokens.space2)
+                EmptyState(icon: "Graph", title: "No links yet", detail: "Notes this one links to, and notes linking here, show up on this map.")
+                    .frame(maxHeight: .infinity)
             } else {
                 GeometryReader { geo in
                     let place = { (p: CGPoint) -> CGPoint in Self.place(p, in: geo.size) }
@@ -48,7 +64,7 @@ struct LocalGraphSection: View {
                     .onTapGesture { at in
                         guard let i = GraphDrawing.nearest(graph.map, to: at, place: place) else { return }
                         let id = graph.map.nodes[i].path
-                        if id.hasPrefix("#") { session.go(.tag(String(id.dropFirst()))) } else if id != path { session.go(.note(id)) }
+                        if id.hasPrefix("#") { session.go(.tag(String(id.dropFirst()))) } else { session.open(.note(id)) }
                     }
                 }
             }
@@ -57,23 +73,7 @@ struct LocalGraphSection: View {
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: 2) {
-            ForEach([1, 2], id: \.self) { level in
-                GraphControl(label: "\(level)", on: depth == level) { depth = level }
-                    .accessibilityLabel("Depth \(level)")
-            }
-            GraphControl(label: "Tags", on: tags) { tags.toggle() }
-            if let hidden = graph?.hidden, hidden > 0 {
-                Text("+\(hidden) more").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-                    .padding(.horizontal, MacTokens.space1)
-            }
-            Spacer(minLength: 0)
-            GraphControl(label: "Open in Graph", on: false) { session.go(.graph) }
-        }
-    }
-
-    /// The layout's unit square onto the section, room left for names.
+    /// The layout's unit square onto the page, room left for names.
     private static func place(_ p: CGPoint, in size: CGSize) -> CGPoint {
         // Names are drawn centred under their dots: keep ~80 pt each side.
         let side = max(1, min(size.width - 160, size.height - 36))
@@ -90,11 +90,13 @@ private struct GraphControl: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(MacTokens.font(MacTokens.text2xs, .medium))
+                .font(MacTokens.font(MacTokens.textXs, .medium))
                 .foregroundStyle(on || hovering ? MacTokens.text : MacTokens.textSecondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(on || hovering ? MacTokens.surfaceActive : .clear))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, MacTokens.space3)
+                .frame(height: 28)
+                .background(Capsule().fill(on ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

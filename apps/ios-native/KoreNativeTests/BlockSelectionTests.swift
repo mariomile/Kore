@@ -277,6 +277,9 @@ final class BlockSelectionTests: XCTestCase {
             let right = h.view.bounds.width - h.view.textContainerInset.right - h.view.textContainer.lineFragmentPadding
             let needles = name == "daily" ? ["- ", "## Audio"] : ["- [x] Every", "- Links"]
             let probe = name == "daily" ? "Audio mem" : "This is a"
+            // Cards and embeds above the probe lay out after the open; measure
+            // the settled page, not the first pass.
+            EditorHarness.spin(0.6)
             let before = h.view.convert(caret(h, at(h, probe)), to: h.window)
             for needle in needles { selector.select(at(h, needle)) }
             EditorHarness.spin(0.6)

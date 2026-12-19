@@ -42,10 +42,18 @@ struct ChatPage: View {
             Spacer(minLength: MacTokens.space2)
             Menu {
                 Button("New chat") { chat.newChat() }
-                Button("Save chat as note") {
+                Button("Copy chat") {
+                    NSPasteboard.general.clearContents()
+                    let copied = NSPasteboard.general.setString(chat.current.markdown, forType: .string)
+                    session.notify(copied ? "Chat copied" : "Could not copy the chat", failed: !copied)
+                }
+                .disabled(chat.isEmpty || chat.streaming)
+                Button("Save as note") {
                     if let path = chat.saveAsNote(vault: store.vault) {
                         store.noteChangedOnDisk(path)
                         session.go(.note(path))
+                    } else {
+                        session.notify("Could not save the chat as a note", failed: true)
                     }
                 }
                 .disabled(chat.isEmpty)
@@ -62,11 +70,7 @@ struct ChatPage: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space4)
-        .clearsPaneCorner()
-        // On the pane corner's line, so its buttons and the corner's read as one row.
-        .frame(height: 28)
-        .padding(.top, MacTokens.paneCornerTop)
-        .padding(.bottom, 2)
+        .frame(height: 44)
     }
 }
 
@@ -85,7 +89,12 @@ struct ChatMessages: View {
                         ChatMessageView(
                             message: message,
                             streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } }
+                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } },
+                            saveReply: {
+                                guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
+                                store.noteChangedOnDisk(path)
+                                session.go(.note(path))
+                            }
                         )
                         .id(message.id)
                     }
@@ -115,7 +124,6 @@ struct ChatMessages: View {
 /// the round accent button sends or stops; the model sits under it.
 struct ChatComposer: View {
     let chat: ChatController
-    var placeholder = "Ask Kore anything, @ for context"
     @Environment(VaultStore.self) private var store
     @State private var draft = ""
     @State private var picking = false
@@ -150,6 +158,7 @@ struct ChatComposer: View {
                         .foregroundStyle(MacTokens.text)
                         .lineLimit(1...10)
                         .focused($focused)
+                        .accessibilityIdentifier("chat.composer")
                         .padding(.vertical, 6)
                         .onSubmit(send)
                         .onChange(of: draft) { _, new in
@@ -170,6 +179,11 @@ struct ChatComposer: View {
                 .padding(.trailing, MacTokens.space3)
         }
         .onAppear { focused = true }
+    }
+
+    /// A chat about one note (••• > Ask about this note) asks about it by name.
+    private var placeholder: String {
+        chat.attached.count == 1 ? "Ask about \(chat.attached[0].displayTitle)…" : "Ask Kore anything, @ for context"
     }
 
     private var attachedChips: some View {
@@ -225,7 +239,9 @@ private struct ChatMessageView: View {
     let message: ChatMessage
     let streaming: Bool
     let retry: () -> Void
+    let saveReply: () -> Void
     @Environment(MacSession.self) private var session
+    @State private var copied = false
 
     var body: some View {
         if message.role == .user {
@@ -273,9 +289,40 @@ private struct ChatMessageView: View {
                     .padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
                 }
+                if !streaming, !message.text.isEmpty { replyActions }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Under a finished answer (chat-copy-button.tsx, chat-save-note-button.tsx):
+    /// copy its text, or keep it as a note of its own.
+    private var replyActions: some View {
+        HStack(spacing: 2) {
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(message.text, forType: .string)
+                withAnimation(MacTokens.snappy) { copied = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    withAnimation(MacTokens.snappy) { copied = false }
+                }
+            } label: { replyGlyph(copied ? "Check" : "Copy") }
+            .buttonStyle(.korePlain)
+            .iconHelp(copied ? "Copied" : "Copy reply")
+            Button(action: saveReply) { replyGlyph("NotePlus") }
+                .buttonStyle(.korePlain)
+                .iconHelp("Save reply as note")
+        }
+        .padding(.leading, -6)
+        .padding(.top, -MacTokens.space1)
+    }
+
+    private func replyGlyph(_ name: String) -> some View {
+        KoreIcon(name: name, size: 14)
+            .foregroundStyle(MacTokens.textMuted)
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
     }
 
     private func row(_ line: ToolActivity) -> some View {
@@ -529,11 +576,6 @@ struct MacMarkdownText: View {
         }
         return out
     }
-
-    /// The `[[targets]]` an answer names, for the rail's "Notes in this chat".
-    static func links(_ text: String) -> [String] {
-        text.matches(of: #/\[\[([^\]|#]+)/#).map { String($0.1) }
-    }
 }
 
 // MARK: Model, chats, notes
@@ -625,9 +667,9 @@ private struct ChatList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     section("Pinned", filter(chat.history.pinned))
-                    section("Recents", filter(chat.history.recents))
+                    section("Recent chats", filter(chat.history.recents))
                     if chat.history.conversations.isEmpty {
-                        Text("Your chats show up here.")
+                        Text("No past chats")
                             .font(MacTokens.font(MacTokens.textXs))
                             .foregroundStyle(MacTokens.textMuted)
                             .padding(MacTokens.space3)
@@ -708,7 +750,7 @@ private struct ChatNotePicker: View {
             FilterField(text: $query, placeholder: "Add a note", width: 248)
                 .padding(.bottom, MacTokens.space1)
             ForEach(notes) { note in
-                RailRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
+                PickRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { pick(note) }
                     .padding(.horizontal, MacTokens.space1)
             }
             if notes.isEmpty {

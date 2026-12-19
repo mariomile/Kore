@@ -12,29 +12,12 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The title bar's line: the traffic lights, then search. With the
-            // tabs in the sidebar the strip's controls take this line and the
-            // search a row of its own. The setting decides, not the column
-            // being open: the sidebar keeps its shape while it leaves.
             HStack(spacing: MacTokens.space2) {
-                if session.sidebarTabs {
-                    SidebarStripControls().modifier(HeldInWindow())
-                    Spacer(minLength: 0)
-                } else {
-                    SearchPill { session.showsQuickOpen = true }
-                }
+                SearchPill { session.showsQuickOpen = true }
                 AudioMemoButton()
             }
-            // Tauri's band: past the lights (pl-21), or 12 pt in full screen
-            // where they hide (10 with search on this line); 12 / 8 at the end.
-            .padding(.leading, session.sidebarTabs ? ColumnEdges.sidebarControls : WindowChrome.shared.fullScreen ? 10 : MacTokens.trafficLightClearance)
-            .padding(.trailing, session.sidebarTabs ? MacTokens.space3 : MacTokens.space2)
-            .frame(height: MacTokens.titleBar)
-            if session.sidebarTabs {
-                SearchPill { session.showsQuickOpen = true }
-                    .padding(.horizontal, 10)
-                    .padding(.top, MacTokens.space1)
-            }
+            .padding(.horizontal, MacTokens.space2)
+            .padding(.top, MacTokens.space1)
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
@@ -121,6 +104,7 @@ struct Sidebar: View {
                 SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
                            active: session.route == .type(type.key)) { session.open(.type(type.key)) }
                     .routeMenu(.type(type.key))
+                    .accessibilityIdentifier("sidebar.type.\(type.key)")
             }
         }
     }
@@ -219,9 +203,10 @@ private struct NavRow: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(KorePress())
+        .buttonStyle(.korePlain)
         .iconHelp(help)
         .routeMenu(route)
+        .accessibilityIdentifier("sidebar.nav.\(icon)")
     }
 }
 
@@ -329,7 +314,7 @@ struct SidebarRow: View {
                 .toneFade(hovering).animation(MacTokens.snappy, value: active))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
-        .buttonStyle(KorePress(scale: 0.98))
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -456,20 +441,57 @@ struct SearchPill: View {
     }
 }
 
-/// The vault at the sidebar's foot: its colour square and name (a click
-/// switches vault), the update button while a new version is on its way,
-/// and Settings.
+/// The vault at the sidebar's foot: the update card while a new version
+/// waits or was just installed, then the vault's colour square and name (a
+/// click switches vault) and Settings.
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
     @State private var hovering = false
+    /// Bumped when the colour changes, so the square redraws.
+    @State private var colorTick = 0
 
     var body: some View {
+        VStack(spacing: MacTokens.space2) {
+            UpdateCard()
+            row
+        }
+        .animation(MacTokens.snappy, value: Updates.shared.phase)
+    }
+
+    private var row: some View {
         HStack(spacing: MacTokens.space2) {
-            Button { session.chooseVault() } label: {
+            // graph-footer.tsx: the vault opens the switch menu.
+            Menu {
+                let current = session.store?.vault.root.standardizedFileURL.path
+                ForEach(RecentVaults.all, id: \.path) { url in
+                    Toggle(isOn: Binding(get: { url.path == current }, set: { _ in if url.path != current { session.open(url) } })) {
+                        Label { Text(url.lastPathComponent) } icon: { Image(nsImage: VaultColor.of(url.path).menuImage) }
+                    }
+                }
+                Divider()
+                Button("Insights") { session.go(.insights) }
+                Button("Activity") { session.go(.activity) }
+                if let current {
+                    Menu("Vault color") {
+                        ForEach(VaultColor.allCases) { option in
+                            Toggle(isOn: Binding(get: { VaultColor.of(current) == option }, set: { _ in
+                                VaultColor.set(option, for: current)
+                                colorTick += 1
+                            })) {
+                                Label { Text(option.label) } icon: { Image(nsImage: option.menuImage) }
+                            }
+                        }
+                    }
+                    Button("Reveal vault in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: current)])
+                    }
+                }
+                Button("Open another vault…") { session.chooseVault() }
+                Button("User settings") { session.showsSettings = true }
+            } label: {
                 HStack(spacing: MacTokens.space2) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(MacTokens.accentFill)
-                        .frame(width: 14, height: 14)
+                    VaultSwatch(color: VaultColor.of(session.store?.vault.root.standardizedFileURL.path ?? ""))
+                        .id(colorTick)
                     Text(session.vaultName)
                         .font(MacTokens.row)
                         .foregroundStyle(MacTokens.text)
@@ -481,12 +503,12 @@ private struct VaultFooter: View {
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }
+            .menuStyle(.button)
             .buttonStyle(.korePlain)
+            .menuIndicator(.hidden)
             .onHover { hovering = $0 }
-            .help("Open another vault")
-            UpdateButton()
+            .help(session.store?.vault.root.path ?? "Switch vault")
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
-                .settingsOrigin(sidebarOpen: true)
         }
     }
 }

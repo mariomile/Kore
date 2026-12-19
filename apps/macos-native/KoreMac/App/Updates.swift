@@ -4,9 +4,9 @@ import Sparkle
 /// Updates arrive on their own, as Tauri's updater does (Settings > About >
 /// "Install updates automatically", on by default): Sparkle checks the
 /// appcast the DMG workflow publishes and downloads in the background. No
-/// window ever opens for it: the sidebar's update button shows the version
-/// that is ready, its news and Restart now; untouched, it installs when the
-/// app quits, so the next launch opens the new version.
+/// window ever opens for it: the sidebar's update card shows the version that
+/// is ready, What's new tells its story and restarts into it; untouched, it
+/// installs when the app quits, so the next launch opens the new version.
 ///
 /// Only a signed DMG build carries the EdDSA public key (the workflow writes
 /// `SUPublicEDKey` into Info.plist), so CI and local builds never start the
@@ -30,9 +30,10 @@ final class Updates {
     }
 
     private(set) var phase: Phase = .idle
-    /// The coming version's notes: the appcast item carries its CHANGELOG.md
-    /// section (the DMG workflow writes it), read like the bundled one.
-    private(set) var notes: Changelog.Release?
+    /// The coming version's story: the appcast item carries its CHANGELOG.md
+    /// section and release picture (the DMG workflow writes them), read like
+    /// the bundled one.
+    private(set) var story: ReleaseStory?
 
     private let updater: SPUUpdater?
     private let driver = Driver()
@@ -59,7 +60,7 @@ final class Updates {
         }
     }
 
-    /// The version the sidebar button speaks for, once one is on its way.
+    /// The version on its way, while it downloads or waits.
     var pendingVersion: String? {
         switch phase {
         case .downloading(let version, _), .ready(let version): version
@@ -94,12 +95,11 @@ final class Updates {
     fileprivate func set(_ next: Phase) { phase = next }
 
     fileprivate func found(_ item: SUAppcastItem) {
-        notes = item.itemDescription.flatMap { Changelog.parse($0).first }
+        story = item.itemDescription.flatMap { ReleaseStory.parse($0).first }
     }
 
-    /// Up to three lines for the button's popover: new first, then faster,
-    /// then fixed, as What's new orders them.
-    var highlights: [String] { Array((notes?.groups.flatMap(\.items) ?? []).prefix(3)) }
+    /// Whether `version` is downloaded and waiting for a restart.
+    func isReady(_ version: String) -> Bool { phase == .ready(version: version) }
 
     /// Sparkle's user driver with no window of its own: every step lands in
     /// `phase`, and the one choice (install now) waits for Restart now.

@@ -232,6 +232,10 @@ struct OtherAIsSettings: View {
     @State private var busy: MCPClients.Client?
     @State private var problem: (MCPClients.Client, String)?
     @State private var copied: String?
+    /// This Mac keeps the owner key of a Kore Cloud (attributes only: macOS asks nothing until Copy key).
+    @State private var ownerKeyHere = KoreAppCloud.available
+    /// This Mac's own device key, which the sign-in page takes from Worker 0.8.8.
+    @State private var deviceKey: String?
 
     var body: some View {
         DirectionHero(from: ["Kore"], to: ["Logo-claude", "Logo-openai", "Logo-gemini"])
@@ -239,13 +243,18 @@ struct OtherAIsSettings: View {
             .padding(.bottom, MacTokens.space8)
         SettingsSection("Add Kore to") {
             if let url = session.cloud?.connectorURL {
-                SettingsField("Your Kore link", "Paste it in any app that supports MCP. It works even when this Mac is off.") {
-                    HStack(spacing: MacTokens.space2) {
-                        Text(url).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
-                            .lineLimit(1).truncationMode(.middle)
-                            .padding(.horizontal, 10).frame(height: 32).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-                        copyButton(url, label: "Copy link")
+                SettingsField("Your Kore link", "Any app that takes an MCP server by link needs these two: the link, and the key its sign-in asks for. Always on, even when this Mac is off.") {
+                    VStack(spacing: MacTokens.space2) {
+                        linkField("Link", url, mono: true) { copyButton(url, label: "Copy link") }
+                        if ownerKeyHere || deviceKey != nil {
+                            linkField("Key", String(repeating: "•", count: 16), mono: false) {
+                                SettingsCopyButton(text: agentKey(for: url), label: "Copy key")
+                            }
+                        } else {
+                            Text("Its sign-in asks for your key: approve it from Kore on the Mac that set up Kore Cloud.")
+                                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             } else {
@@ -289,7 +298,10 @@ struct OtherAIsSettings: View {
         }
         .task {
             refreshLocal()
-            if let cloud = session.cloud, cloud.connected { cloudAgents = try? await cloud.agents() }
+            if let cloud = session.cloud, cloud.connected {
+                cloudAgents = try? await cloud.agents()
+                deviceKey = await cloud.keyForAgents()
+            }
         }
         AgentsAdvancedSettings()
     }
@@ -306,6 +318,32 @@ struct OtherAIsSettings: View {
         }
         .padding(.horizontal, MacTokens.space4)
         .padding(.vertical, 10)
+    }
+
+    /// The key an agent's sign-in takes (`AgentsKoreLink`): the owner key
+    /// where this Mac set up this Kore Cloud, else this Mac's device key.
+    /// Read at the click, so the keychain is asked only on Copy key.
+    private func agentKey(for url: String) -> String {
+        if let owner = KoreAppCloud.owner(), KoreAppCloud.connectorURL(owner) == url { return owner.ownerKey }
+        return deviceKey ?? ""
+    }
+
+    private func linkField<Copy: View>(_ label: String, _ value: String, mono: Bool, @ViewBuilder copy: () -> Copy) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            Text(label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                .frame(width: 28, alignment: .leading)
+            Text(value)
+                .font(mono ? .system(size: 12, design: .monospaced) : MacTokens.font(MacTokens.textXs))
+                .tracking(mono ? 0 : 2)
+                .foregroundStyle(MacTokens.textSecondary)
+                .lineLimit(1).truncationMode(.middle)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            copy()
+        }
+        .padding(.leading, MacTokens.space3).padding(.trailing, 4)
+        .frame(minHeight: 36)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
     }
 
     private func knowledge(_ icon: String, _ title: String, _ detail: String) -> some View {

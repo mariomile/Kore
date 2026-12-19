@@ -64,8 +64,6 @@ struct SettingsSheet: View {
     @AppStorage(SettingsSheet.pageKey) private var stored = Page.sync.rawValue
 
     private var page: Page { Page(rawValue: stored) ?? .sync }
-    /// The card grows out of the Settings button and goes back into it: a
-    /// panel has a place it lives while it is closed.
     @State private var shown = false
     /// The lit row's tone glides to the page chosen.
     @Namespace private var selection
@@ -85,15 +83,14 @@ struct SettingsSheet: View {
                 let size = CGSize(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
                 card
                     .frame(width: size.width, height: size.height)
-                    .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.86, anchor: origin(of: size, in: proxy))
                     .opacity(shown ? 1 : 0)
             }
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(MacTokens.arrive) { shown = true } }
+        .onAppear { withAnimation(MacTokens.fade) { shown = true } }
         .onChange(of: session.showsSettings) { _, open in
             // Opened again on its way out, it turns around from where it is.
-            withAnimation(open ? MacTokens.arrive : MacTokens.leave) { shown = open } completion: {
+            withAnimation(MacTokens.fade) { shown = open } completion: {
                 if !session.showsSettings { session.settingsBuilt = false }
             }
         }
@@ -102,15 +99,6 @@ struct SettingsSheet: View {
             // Escape puts Settings away wherever the focus is.
             Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
         }
-    }
-
-    /// The Settings button's place, as an anchor of the card. Without one
-    /// (the button never drawn) the card grows from its own centre.
-    private func origin(of card: CGSize, in proxy: GeometryProxy) -> UnitPoint {
-        guard let button = session.settingsOrigins[session.showsSidebar], card.width > 0, card.height > 0 else { return .center }
-        let frame = proxy.frame(in: .global)
-        let corner = CGPoint(x: frame.minX + (frame.width - card.width) / 2, y: frame.minY + (frame.height - card.height) / 2)
-        return UnitPoint(x: (button.x - corner.x) / card.width, y: (button.y - corner.y) / card.height)
     }
 
     private var card: some View {
@@ -243,23 +231,6 @@ struct SettingsSheet: View {
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }
-}
-
-/// Where the Settings button is, for the card that grows out of it.
-private struct SettingsOrigin: ViewModifier {
-    let sidebarOpen: Bool
-    @Environment(MacSession.self) private var session
-
-    func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGPoint.self) { proxy in
-            let frame = proxy.frame(in: .global)
-            return CGPoint(x: frame.midX, y: frame.midY)
-        } action: { session.settingsOrigins[sidebarOpen] = $0 }
-    }
-}
-
-extension View {
-    func settingsOrigin(sidebarOpen: Bool) -> some View { modifier(SettingsOrigin(sidebarOpen: sidebarOpen)) }
 }
 
 // MARK: Building blocks (Tauri's settings/section.tsx, field.tsx, switch-field.tsx)

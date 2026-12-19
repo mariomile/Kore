@@ -4,7 +4,7 @@ import SwiftUI
 /// Liquid Glass, Kore's way (a mock for Mario's look, off by default): the
 /// window's ground is the desktop seen through Kore's own sunken tone, the
 /// floating controls (tabs, round buttons, the search pill, the palette)
-/// are glass tinted with Kore's surface, and the page and rail stay solid
+/// are glass tinted with Kore's surface, and the pages stay solid
 /// cards, so reading never sits on glass. Tokens, radii and Inter as ever.
 enum MacGlass {
     static let key = "kore.mac.glass"

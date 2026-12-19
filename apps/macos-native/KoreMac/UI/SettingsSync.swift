@@ -49,8 +49,13 @@ private struct GitBackupSection: View {
                     }
                 if on {
                     LabeledRow("Last backup", detail) {
-                        SettingsButton(title: backup.state == .saving ? "Backing up…" : "Back up now", icon: "Refresh",
-                                       disabled: backup.state == .saving) { Task { await backup.cycle() } }
+                        HStack(spacing: MacTokens.space2) {
+                            if let url = Self.webURL(remote) {
+                                SettingsButton(title: "Open GitHub repo", icon: "ExternalLink") { NSWorkspace.shared.open(url) }
+                            }
+                            SettingsButton(title: backup.state == .saving ? "Backing up…" : "Back up now", icon: "Refresh",
+                                           disabled: backup.state == .saving) { Task { await backup.cycle() } }
+                        }
                     }
                     if case .paused = backup.state {
                         LabeledRow("Deletions held back", "Back up anyway sends the deletions to GitHub. Its history still keeps every note.") {
@@ -69,6 +74,12 @@ private struct GitBackupSection: View {
         case .offline(let why), .paused(let why), .failed(let why): why
         case .idle: backup.lastBackup.map { "Up to date, " + $0.formatted(.relative(presentation: .named)) } ?? "Up to date"
         }
+    }
+
+    /// The repository's page, for a GitHub remote.
+    static func webURL(_ remote: String) -> URL? {
+        let path = short(remote)
+        return path.hasPrefix("github.com/") ? URL(string: "https://" + path) : nil
     }
 
     /// `github.com/owner/repo` from any remote spelling.

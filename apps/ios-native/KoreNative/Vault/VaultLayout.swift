@@ -14,7 +14,10 @@ extension Vault {
     /// `assets`, or the Obsidian `attachmentFolderPath` when it names a fixed
     /// folder ("next to the note" and the vault root keep `assets`).
     var attachmentFolder: String {
-        if let cloud = CloudLayout.load(root: root) { return cloud.attachmentFolder.flatMap(DailyLayout.normalize) ?? "assets" }
+        if let cloud = CloudLayout.load(root: root) {
+            let folder = cloud.attachmentFolder.flatMap(DailyLayout.normalize) ?? ""
+            return folder.isEmpty ? "assets" : folder
+        }
         let setting = ((obsidianApp?["attachmentFolderPath"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
         guard !setting.isEmpty, setting != ".", !setting.hasPrefix("./") else { return "assets" }
         let folder = setting.trimmingCharacters(in: CharacterSet(charactersIn: "/"))

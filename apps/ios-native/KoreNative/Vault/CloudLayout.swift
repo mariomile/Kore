@@ -42,4 +42,12 @@ struct CloudLayout: Codable, Equatable, Sendable {
         try JSONEncoder().encode(self).write(to: file, options: .atomic)
         return true
     }
+
+    /// For a Kore Cloud that gives none (an older Worker): what another one
+    /// said no longer stands. True when there was something to forget.
+    static func forget(root: URL) throws -> Bool {
+        guard FileManager.default.fileExists(atPath: file(root).path) else { return false }
+        try FileManager.default.removeItem(at: file(root))
+        return true
+    }
 }

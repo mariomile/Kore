@@ -33,7 +33,6 @@ enum NoteTemplates {
         static let weekly = "templates/weekly.md"
 
         static func load(root: URL) -> Layout {
-            let obsidian = ObsidianSettings(root: root)
             func clean(_ value: String?) -> String? {
                 let text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 return text.isEmpty ? nil : text
@@ -42,6 +41,7 @@ enum NoteTemplates {
                 return Layout(folder: cloud.templatesFolder, dailyTemplate: cloud.dailyTemplate,
                               dateFormat: clean(cloud.templateDateFormat), timeFormat: clean(cloud.templateTimeFormat))
             }
+            let obsidian = ObsidianSettings(root: root)
             var layout = Layout()
             layout.folder = obsidian.templates ?? layout.folder
             layout.dateFormat = clean(obsidian.dateFormat)

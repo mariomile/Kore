@@ -1075,7 +1075,7 @@ struct NoteEditor: UIViewRepresentable {
             if replaced.contains("```") || replaced.contains("---") || storage.substring(with: touchedLines).contains("```") { styler.needsFullRestyle = true }
             // A select-all over the collapsed properties replaces the body,
             // never the properties above it.
-            if range.location == 0, let fm = BlockDrag.protectedRanges(storage).frontmatter, NSMaxRange(range) > NSMaxRange(fm) {
+            if range.location == 0, let fm = BlockModel.protectedRanges(storage).frontmatter, NSMaxRange(range) > NSMaxRange(fm) {
                 let body = NSRange(location: NSMaxRange(fm), length: NSMaxRange(range) - NSMaxRange(fm))
                 textView.edit(body, text)
                 textView.selectedRange = NSRange(location: body.location + (text as NSString).length, length: 0)
@@ -1142,7 +1142,7 @@ struct NoteEditor: UIViewRepresentable {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: caret, length: 0)).location
             guard let edit = rule(text.substring(with: NSRange(location: line, length: caret - line)) + typing) else { return false }
-            let protected = BlockDrag.protectedRanges(text)
+            let protected = BlockModel.protectedRanges(text)
             guard !protected.fences.contains(where: { NSLocationInRange(line, $0) }),
                   protected.frontmatter.map({ NSLocationInRange(line, $0) }) != true else { return false }
             let start = line + edit.range.location
@@ -1158,7 +1158,7 @@ struct NoteEditor: UIViewRepresentable {
         private func leaveCode(in view: UITextView, at caret: Int) -> Bool {
             let text = view.textStorage.string as NSString
             guard caret >= 2, caret < text.length, text.substring(with: NSRange(location: caret - 2, length: 3)) == "\n\n\n",
-                  let fence = BlockDrag.protectedRanges(text).fences.first(where: { NSLocationInRange(caret, $0) }) else { return false }
+                  let fence = BlockModel.protectedRanges(text).fences.first(where: { NSLocationInRange(caret, $0) }) else { return false }
             let closing = text.lineRange(for: NSRange(location: caret + 1, length: 0))
             guard NSMaxRange(closing) == NSMaxRange(fence), text.substring(with: closing).hasPrefix("```") else { return false }
             let close = text.substring(with: closing).trimmingCharacters(in: .newlines)
@@ -1201,7 +1201,7 @@ struct NoteEditor: UIViewRepresentable {
                 revealCaret(in: view)
                 return true
             }
-            let protected = BlockDrag.protectedRanges(text)
+            let protected = BlockModel.protectedRanges(text)
             if removed == "\n" {
                 let above = text.lineRange(for: NSRange(location: range.location, length: 0))
                 let aboveText = text.substring(with: above).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2149,7 +2149,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             let text = view.textStorage.string as NSString
             // In a code block everything pastes as plain text.
-            if BlockDrag.protectedRanges(text).fences.contains(where: { NSLocationInRange(selection.location, $0) && $0.location != text.lineRange(for: NSRange(location: selection.location, length: 0)).location }),
+            if BlockModel.protectedRanges(text).fences.contains(where: { NSLocationInRange(selection.location, $0) && $0.location != text.lineRange(for: NSRange(location: selection.location, length: 0)).location }),
                let plain = board.string {
                 view.edit(selection, plain)
                 view.selectedRange = NSRange(location: selection.location + (plain as NSString).length, length: 0)
@@ -2280,7 +2280,7 @@ struct NoteEditor: UIViewRepresentable {
             let current = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
             let rest = text.substring(with: NSRange(location: range.location, length: NSMaxRange(line) - range.location))
             let atEnd = rest.trimmingCharacters(in: .newlines).isEmpty
-            let protected = BlockDrag.protectedRanges(text)
+            let protected = BlockModel.protectedRanges(text)
             // Code and the properties take a plain newline: no list goes on there.
             if protected.fences.contains(where: { NSLocationInRange(line.location, $0) && $0.location != line.location })
                 || protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) == true {
@@ -2359,53 +2359,7 @@ struct NoteEditor: UIViewRepresentable {
         /// removes, moves or re-nests an item. `starts` keeps a top-level
         /// list's first number from before a move.
         func renumber(around location: Int, in view: UITextView, start: Int? = nil) {
-            let text = view.textStorage.string as NSString
-            guard text.length > 0 else { return }
-            let isItem = { (t: String) in t.range(of: Self.listPattern, options: .regularExpression) != nil }
-            let isNested = { (t: String) in !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (t.first == " " || t.first == "\t") }
-            var first = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-            guard isItem(text.substring(with: first)) || isNested(text.substring(with: first)) || first.location > 0 else { return }
-            // The run of list lines (items and their nested lines) around the caret.
-            if !isItem(text.substring(with: first)), !isNested(text.substring(with: first)), first.location > 0 {
-                first = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
-                guard isItem(text.substring(with: first)) || isNested(text.substring(with: first)) else { return }
-            }
-            while first.location > 0 {
-                let prev = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
-                let t = text.substring(with: prev)
-                guard isItem(t) || isNested(t) else { break }
-                first = prev
-            }
-            var lines: [NSRange] = []
-            var cursor = first.location
-            while cursor < text.length {
-                let l = text.lineRange(for: NSRange(location: cursor, length: 0))
-                let t = text.substring(with: l)
-                guard isItem(t) || isNested(t) else { break }
-                lines.append(l)
-                cursor = NSMaxRange(l)
-            }
-            guard !lines.isEmpty else { return }
-            let top = lines.map { Self.width(text.substring(with: $0).prefix { $0 == " " || $0 == "\t" }) }.min() ?? 0
-            var counters: [Int: Int] = [:]
-            var edits: [(NSRange, String)] = []
-            for l in lines {
-                let t = text.substring(with: l)
-                let width = Self.width(t.prefix { $0 == " " || $0 == "\t" })
-                counters = counters.filter { $0.key <= width }
-                guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
-                    if isItem(t) { counters[width] = nil }
-                    continue
-                }
-                let digits = t[m].drop { $0 == " " || $0 == "\t" }
-                let own = Int(digits) ?? 1
-                let n = counters[width] ?? (width == top ? (start ?? own) : 1)
-                counters[width] = n + 1
-                if n != own {
-                    let indentLength = (String(t[m].prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                    edits.append((NSRange(location: l.location + indentLength, length: (String(digits) as NSString).length), "\(n)"))
-                }
-            }
+            let edits = BlockOps.renumbered(around: location, in: view.textStorage.string as NSString, start: start)
             guard !edits.isEmpty else { return }
             var caret = view.selectedRange.location
             for (range, number) in edits.reversed() {
@@ -2425,7 +2379,7 @@ struct NoteEditor: UIViewRepresentable {
             let selection = view.selectedRange
             let line = caretLine(text, selection.location)
             let lineText = line.length > 0 ? text.substring(with: line) : ""
-            let protected = BlockDrag.protectedRanges(text)
+            let protected = BlockModel.protectedRanges(text)
             if protected.fences.contains(where: { NSLocationInRange(line.location, $0) && $0.location != line.location }) {
                 if shift {
                     let lead = lineText.hasPrefix("\t") ? 1 : min(4, lineText.prefix { $0 == " " }.count)
@@ -2460,7 +2414,7 @@ struct NoteEditor: UIViewRepresentable {
                 var out: [String] = []
                 let unit = indentUnit(text)
                 for l in text.substring(with: lines).components(separatedBy: "\n") {
-                    guard l.range(of: Self.listPattern, options: .regularExpression) != nil else { out.append(l); continue }
+                    guard l.range(of: BlockModel.listPattern, options: .regularExpression) != nil else { out.append(l); continue }
                     if !shift { out.append(unit + l) }
                     else if l.hasPrefix("\t") { out.append(String(l.dropFirst())) }
                     else { out.append(String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count)))) }
@@ -2474,12 +2428,12 @@ struct NoteEditor: UIViewRepresentable {
                 textViewDidChange(view)
                 return
             }
-            guard lineText.range(of: Self.listPattern, options: .regularExpression) != nil else { return }
+            guard lineText.range(of: BlockModel.listPattern, options: .regularExpression) != nil else { return }
             if shift {
                 guard lineText.first == " " || lineText.first == "\t" else { return }
                 shiftIndent(by: -1, in: view)
             } else {
-                guard canIndent(line, lineText, in: text) else { return }
+                guard BlockModel.canIndent(line, in: text) else { return }
                 shiftIndent(by: 1, in: view)
             }
             renumber(around: view.selectedRange.location, in: view)
@@ -2704,7 +2658,7 @@ struct NoteEditor: UIViewRepresentable {
 
         /// In code or in the properties, where Markdown's own rules do not run.
         private func isProtected(_ location: Int, in view: UITextView) -> Bool {
-            let protected = BlockDrag.protectedRanges(view.textStorage.string as NSString)
+            let protected = BlockModel.protectedRanges(view.textStorage.string as NSString)
             return protected.fences.contains { NSLocationInRange(location, $0) }
                 || protected.frontmatter.map { NSLocationInRange(location, $0) } == true
         }
@@ -2763,7 +2717,7 @@ struct NoteEditor: UIViewRepresentable {
         func linkable(_ range: NSRange, in view: UITextView) -> Bool {
             let text = view.textStorage.string as NSString
             guard NSMaxRange(range) <= text.length else { return false }
-            let protected = BlockDrag.protectedRanges(text)
+            let protected = BlockModel.protectedRanges(text)
             if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
             if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
             for key in [NSAttributedString.Key.koreLink, .koreURL, .koreTag] {
@@ -2891,28 +2845,7 @@ struct NoteEditor: UIViewRepresentable {
             return "  "
         }
 
-        private static func width(_ indent: Substring) -> Int {
-            indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-        }
-
-        /// The caret's block: its line and the deeper lines under it, or the
-        /// table or code block that starts there.
-        private func block(at line: NSRange, in text: NSString) -> NSRange {
-            if let whole = styler.wholeBlock(at: line, in: text), whole.location == line.location { return whole }
-            let first = text.substring(with: line)
-            let width = Self.width(first.prefix { $0 == " " || $0 == "\t" })
-            var end = NSMaxRange(line)
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                let t = text.substring(with: next)
-                let blank = t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                guard !blank, Self.width(t.prefix { $0 == " " || $0 == "\t" }) > width else { break }
-                end = NSMaxRange(next)
-            }
-            return NSRange(location: line.location, length: end - line.location)
-        }
-
-        /// Indents or outdents the caret's block, children included.
+        /// Indents or outdents the caret's block, children included (BlockOps.indent).
         private func shiftIndent(by step: Int, in view: UITextView) {
             let text = view.textStorage.string as NSString
             let caret = view.selectedRange.location
@@ -2921,85 +2854,21 @@ struct NoteEditor: UIViewRepresentable {
                 if step > 0 { insert(indentUnit(text), caretAfter: nil, in: view) }
                 return
             }
-            let range = block(at: line, in: text)
-            let unit = indentUnit(text)
-            var lines = text.substring(with: range).components(separatedBy: "\n")
-            let trailing = lines.last == ""
-            if trailing { lines.removeLast() }
-            var caretDelta = 0
-            for (i, l) in lines.enumerated() {
-                var new = l
-                // A card's blank lines stay blank.
-                if i > 0, l.isEmpty { continue }
-                if step > 0 { new = unit + l }
-                else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
-                else { new = String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count))) }
-                if i == 0 { caretDelta = (new as NSString).length - (l as NSString).length }
-                lines[i] = new
-            }
-            let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
-            view.edit(range, joined)
-            view.selectedRange = NSRange(location: max(line.location, caret + caretDelta), length: 0)
+            let block = BlockModel.block(at: line, in: text, fences: styler.fences(in: text))
+            let edit = BlockOps.indent(block, by: step, unit: indentUnit(text), caret: caret, in: text)
+            view.edit(edit.range, edit.replacement)
+            view.selectedRange = NSRange(location: edit.caret, length: 0)
         }
 
-        /// Swaps the caret's block with the sibling block above or below.
+        /// Swaps the caret's block with the sibling block above or below (BlockOps.move).
         private func moveBlock(up: Bool, in view: UITextView) {
             let text = view.textStorage.string as NSString
-            let caret = view.selectedRange.location
-            let line = caretLine(text, caret)
-            guard line.length > 0, let sibling = siblingBlock(of: line, up: up, in: text) else { return }
-            let mine = block(at: line, in: text)
-            // A numbered list keeps its first number; the items count on by position.
-            let firstOfRun = text.substring(with: NSUnionRange(sibling, mine)).range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression)
-            let start = firstOfRun.flatMap { Int(text.substring(with: NSUnionRange(sibling, mine))[$0].trimmingCharacters(in: .whitespaces)) }
-            var a = text.substring(with: up ? sibling : mine)
-            var b = text.substring(with: up ? mine : sibling)
-            // The last line of the note may have no newline.
-            if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
-            let whole = NSUnionRange(sibling, mine)
-            view.edit(whole, b + a)
-            let offsetInBlock = caret - mine.location
-            let newStart = up ? sibling.location : whole.location + (b as NSString).length
-            view.selectedRange = NSRange(location: newStart + offsetInBlock, length: 0)
-            if start != nil { renumber(around: whole.location, in: view, start: start) }
+            guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences(in: text)) else { return }
+            view.edit(move.range, move.replacement)
+            view.selectedRange = NSRange(location: move.caret, length: 0)
+            if move.firstNumber != nil { renumber(around: move.range.location, in: view, start: move.firstNumber) }
             view.scrollRangeToVisible(view.selectedRange)
             styler.needsFullRestyle = true
-        }
-
-        private static let listPattern = #"^\s*([-*+]( \[[ xX]\])?|\d+\.) "#
-
-        /// The block next to the caret's one that it swaps with: the closest
-        /// line above or below at the same depth and of the same kind (list
-        /// item or not), with its children. A blank line, a shallower line or
-        /// a different kind ends the run, so an item never leaves its list.
-        private func siblingBlock(of line: NSRange, up: Bool, in text: NSString) -> NSRange? {
-            let mineText = text.substring(with: line)
-            let width = Self.width(mineText.prefix { $0 == " " || $0 == "\t" })
-            let isList = mineText.range(of: Self.listPattern, options: .regularExpression) != nil
-            let matches = { (t: String) -> Bool? in
-                // nil: keep walking (a child of the sibling); true/false: found or stop.
-                if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-                let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
-                if w > width { return nil }
-                return w == width && (t.range(of: Self.listPattern, options: .regularExpression) != nil) == isList
-            }
-            if up {
-                var cursor = line.location
-                while cursor > 0 {
-                    let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
-                    cursor = prev.location
-                    // A table or code block above is passed whole, never split.
-                    if let whole = styler.wholeBlock(at: prev, in: text), NSMaxRange(whole) <= line.location { cursor = whole.location }
-                    let head = text.lineRange(for: NSRange(location: cursor, length: 0))
-                    guard let found = matches(text.substring(with: head)) else { continue }
-                    return found ? NSRange(location: cursor, length: line.location - cursor) : nil
-                }
-                return nil
-            }
-            let start = NSMaxRange(block(at: line, in: text))
-            guard start < text.length else { return nil }
-            let next = text.lineRange(for: NSRange(location: start, length: 0))
-            return matches(text.substring(with: next)) == true ? block(at: next, in: text) : nil
         }
 
         func updateCapabilities(in view: UITextView) {
@@ -3009,26 +2878,9 @@ struct NoteEditor: UIViewRepresentable {
             guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
             let lineText = text.substring(with: line)
             let lead = lineText.prefix { $0 == " " || $0 == "\t" }
-            bar.update(.init(outdent: !lead.isEmpty, indent: canIndent(line, lineText, in: text),
-                             moveUp: siblingBlock(of: line, up: true, in: text) != nil,
-                             moveDown: siblingBlock(of: line, up: false, in: text) != nil))
-        }
-
-        /// A list item nests under the item above it: indent needs one at
-        /// the same depth or deeper, as Tauri's sink-list-item.
-        private func canIndent(_ line: NSRange, _ lineText: String, in text: NSString) -> Bool {
-            let list = Self.listPattern
-            guard lineText.range(of: list, options: .regularExpression) != nil, line.location > 0 else { return false }
-            let width = Self.width(lineText.prefix { $0 == " " || $0 == "\t" })
-            var cursor = line.location
-            while cursor > 0 {
-                let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
-                let t = text.substring(with: prev)
-                cursor = prev.location
-                if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-                return t.range(of: list, options: .regularExpression) != nil && Self.width(t.prefix { $0 == " " || $0 == "\t" }) >= width
-            }
-            return false
+            bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text),
+                             moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
+                             moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
         }
 
         // MARK: Caret line
@@ -3495,7 +3347,27 @@ struct NoteEditor: UIViewRepresentable {
                     self.edit(table: table.block, command, row: table.row, column: column, in: view)
                 }
             }
-            return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: actions)
+            // Rows move inside their table (the table itself moves as one block).
+            let moves = [(true, "Move row up", "ArrowUp"), (false, "Move row down", "ArrowDown")].compactMap { up, title, icon -> UIAction? in
+                guard BlockOps.moveRow(at: line, up: up, in: text) != nil else { return nil }
+                return UIAction(title: title, image: UIImage.kore(icon, size: 20)) { [weak self, weak view] _ in
+                    guard let self, let view else { return }
+                    self.moveRow(at: line.location, up: up, in: view)
+                }
+            }
+            return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: moves + actions)
+        }
+
+        /// Swaps the table row at `location` with the one above or below, the caret riding along.
+        private func moveRow(at location: Int, up: Bool, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            guard location < text.length,
+                  let move = BlockOps.moveRow(at: text.lineRange(for: NSRange(location: location, length: 0)), up: up, in: text) else { return }
+            view.edit(move.range, move.replacement)
+            view.selectedRange = NSRange(location: move.caret, length: 0)
+            styler.needsFullRestyle = true
+            Haptics.selection()
+            textViewDidChange(view)
         }
 
         /// One table command as one undoable edit, the caret in its cell.
@@ -3687,20 +3559,19 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView else { return NSRange(location: location, length: 0) }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return NSRange(location: 0, length: 0) }
-        return wholeBlock(at: location) ?? block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+        return BlockModel.block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
     func wholeBlock(at location: Int) -> NSRange? {
         guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
-        return styler.wholeBlock(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+        return BlockModel.atom(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
     func canMoveBlock(at location: Int, up: Bool) -> Bool {
         guard let view = textView else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
-        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        return siblingBlock(of: line, up: up, in: text) != nil
+        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences(in: text))
     }
 
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
@@ -3733,6 +3604,21 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView, let old = styler.caret else { return }
         styler.caret = nil
         styler.restyleLines(view.textStorage, at: [old])
+    }
+
+    func copyLink(at location: Int) -> Bool {
+        guard let view = textView else { return false }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return false }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let link = BlockOps.linkToLine(line, note: stem, in: text, fences: styler.fences(in: text)) else { return false }
+        if let append = link.append {
+            view.edit(NSRange(location: append.at, length: 0), append.text)
+            blocksEdited()
+        }
+        UIPasteboard.general.string = link.link
+        return true
     }
 
     func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }

@@ -7,6 +7,18 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.34 (2026-12-19)
+
+> Tags nest their sub-tags, as on Tauri
+
+### New
+- **[Hash] Tags as a tree:** sub-tags like #domain/product sit inside their parent in the sidebar; a click opens the tag and shows what is inside, and the filter finds any of them.
+- **[Cloud] Your layout reaches the phones:** Kore Cloud gets this vault's daily folder, note names and folders, so a note made on iPhone lands where the Mac would put it.
+
+### Fixed
+- A page's buttons no longer slip under the split button in the top right.
+- Tagging, renaming and removing tags follow the iPhone's rules: removing a tag leaves code and links alone.
+
 ## 0.2.33 (2026-12-19)
 
 > Saved X posts read as cards, and tables act on many rows

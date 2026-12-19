@@ -37,6 +37,9 @@ export function contextSidebarTarget(route: Route, today: string): ContextSideba
     case 'canvas':
     case 'file':
     case 'library':
+    // A split's panes each describe their own page; the rail follows the focused one.
+    case 'split':
+    case 'launcher':
       return null
   }
 }

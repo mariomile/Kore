@@ -79,6 +79,12 @@ export type Route =
   // A markdown file from the Library (a coding agent's home folder such as
   // `~/.claude`), read-only. `root` is the folder's id.
   | { kind: 'library'; root: string; path: string }
+  // A split tab on screen: its panes, each with a router of its own. Only the
+  // main router goes here.
+  | { kind: 'split'; id: string }
+  // A pane just opened: it asks what to show (Mario, 2026-12-17). Only a
+  // split's pane goes here.
+  | { kind: 'launcher' }
 
 /** A route that addresses one concrete note, including a dated daily note. */
 export type NoteRoute = Extract<Route, { kind: 'daily' | 'note' }>
@@ -144,7 +150,10 @@ export function routesEqual(a: Route, b: Route): boolean {
     case 'trash':
     case 'graphs':
     case 'browser':
+    case 'launcher':
       return true
+    case 'split':
+      return a.id === (b as Extract<Route, { kind: 'split' }>).id
     case 'graphMap':
       return a.focus === (b as Extract<Route, { kind: 'graphMap' }>).focus
     case 'settings':

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { DEFAULT_VAULT_LAYOUT, type VaultLayout } from '@kore/core/graph/vault-layout'
 import { fakeKV } from './kv-fake'
 import { MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
 import worker, { type Env } from './worker'
@@ -351,6 +352,77 @@ describe('devices', () => {
     const revoke = await fetchWorker(`/devices/${device.id}`, { method: 'DELETE', headers: owner })
     expect(revoke.status).toBe(204)
     expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
+  })
+
+  it('takes a paired phone’s push token, checks it, and gives it back', async () => {
+    const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+    const { code } = (await pair.json()) as { code: string }
+    const { key } = (await (
+      await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name: 'Push phone', kind: 'iphone' }),
+      })
+    ).json()) as { key: string }
+    const asPhone = { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+    const give = (headers: Record<string, string>, body: unknown) =>
+      fetchWorker('/devices/push-token', { method: 'POST', headers, body: JSON.stringify(body) })
+    const target = { token: 'c'.repeat(64), env: 'production', topic: 'app.kore.native.proto' }
+    expect((await give(asPhone, target)).status).toBe(204)
+    expect((await give(asPhone, { ...target, env: 'beta' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, token: 'nope' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, topic: undefined })).status).toBe(400)
+    // The owner key is no phone, and no key is nobody.
+    expect((await give(owner, target)).status).toBe(401)
+    expect((await give({ 'content-type': 'application/json' }, target)).status).toBe(401)
+    const back = await fetchWorker('/devices/push-token', { method: 'DELETE', headers: asPhone })
+    expect(back.status).toBe(204)
+    const info = (await (await fetchWorker('/info')).json()) as { push: boolean }
+    expect(info.push).toBe(false)
+  })
+
+  it('gives every device the layout a Mac published, and lets no phone change it', async () => {
+    const join = async (kind: string) => {
+      const { code } = (await (
+        await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+      ).json()) as { code: string }
+      const { key } = (await (
+        await fetchWorker('/devices/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code, name: kind, kind }),
+        })
+      ).json()) as { key: string }
+      return { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+    }
+    const phone = await join('iphone')
+    const mac = await join('mac')
+    const layout = async () =>
+      (
+        (await (await fetchWorker('/sync/layout', { headers: phone })).json()) as {
+          layout: VaultLayout
+        }
+      ).layout
+    const publish = (headers: Record<string, string>, body: unknown) =>
+      fetchWorker('/sync/layout', { method: 'PUT', headers, body: JSON.stringify(body) })
+    expect(await layout()).toEqual(DEFAULT_VAULT_LAYOUT)
+    const obsidian = {
+      ...DEFAULT_VAULT_LAYOUT,
+      attachmentFolder: 'Assets',
+      newNoteFolder: 'Inbox',
+      noteFileNames: 'title',
+      obsidian: true,
+    }
+    expect((await publish(owner, { layout: obsidian })).status).toBe(204)
+    expect(await layout()).toEqual(obsidian)
+    // A phone has no `.obsidian/`: it never overwrites the vault's settings.
+    expect((await publish(phone, { layout: DEFAULT_VAULT_LAYOUT })).status).toBe(403)
+    expect((await publish(owner, { nope: true })).status).toBe(400)
+    expect((await fetchWorker('/sync/layout')).status).toBe(401)
+    // A Mac paired as a device publishes too; unknown fields fall back.
+    expect((await publish(mac, { layout: { ...obsidian, noteFileNames: 'odd' } })).status).toBe(204)
+    expect((await layout()).noteFileNames).toBe('slug')
+    expect((await publish(owner, { layout: DEFAULT_VAULT_LAYOUT })).status).toBe(204)
   })
 
   it('lets a paired device disconnect itself, and only itself', async () => {

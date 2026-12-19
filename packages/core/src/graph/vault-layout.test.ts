@@ -16,6 +16,8 @@ import {
 } from './paths'
 import {
   DEFAULT_VAULT_LAYOUT,
+  isVaultOwnLayout,
+  onVaultLayoutChange,
   parseDailyFormat,
   setVaultLayout,
   vaultLayoutFromObsidian,
@@ -305,5 +307,28 @@ describe('titleFileStem', () => {
     expect(titleFileStem('.hidden')).toBe('hidden')
     expect(titleFileStem('???')).toBe('Untitled')
     expect(titleFileStem('CON')).toBe('CON note')
+  })
+})
+
+describe('publishing a vault layout', () => {
+  afterEach(() => setVaultLayout(DEFAULT_VAULT_LAYOUT))
+
+  it('counts only a layout from the vault’s own settings', () => {
+    expect(isVaultOwnLayout(DEFAULT_VAULT_LAYOUT)).toBe(false)
+    // Guessed from synced note files: not the vault's settings.
+    expect(isVaultOwnLayout({ ...DEFAULT_VAULT_LAYOUT, dailySource: 'files' })).toBe(false)
+    expect(isVaultOwnLayout({ ...DEFAULT_VAULT_LAYOUT, obsidian: true })).toBe(true)
+    expect(isVaultOwnLayout({ ...DEFAULT_VAULT_LAYOUT, dailySource: 'custom' })).toBe(true)
+  })
+
+  it('tells listeners about every layout installed until they stop listening', () => {
+    const heard: string[] = []
+    const stop = onVaultLayoutChange((layout) => {
+      heard.push(layout.newNoteFolder)
+    })
+    setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, newNoteFolder: 'Inbox' })
+    stop()
+    setVaultLayout(DEFAULT_VAULT_LAYOUT)
+    expect(heard).toEqual(['Inbox'])
   })
 })

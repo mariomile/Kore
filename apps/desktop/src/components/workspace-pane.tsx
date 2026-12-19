@@ -1,72 +1,55 @@
-import { memo, useCallback, type ReactElement } from 'react'
-import { AppShell } from '@/components/app-shell'
-import { NoteFindBar } from '@/components/note-find-bar'
+import { memo, type ReactElement } from 'react'
 import { WorkspaceTabsStrip } from '@/components/note-tabs-strip'
-import { PaneCornerControls, usePaneCorner } from '@/components/pane-corner-controls'
-import { PaneDropZones } from '@/components/pane-drop-zones'
-import { RouteContent } from '@/components/route-content'
+import { PaneCard } from '@/components/pane-card'
 import { BeneathSettings } from '@/components/settings-modal'
+import { SplitTabView } from '@/components/split-tab-view'
 import type { CommandContext } from '@/lib/commands/types'
 import { cn } from '@/lib/utils'
 import { FocusedDailyArrivalReset, FocusedDailyProvider } from '@/providers/focused-daily-provider'
 import { NoteFindProvider } from '@/providers/note-find-provider'
 import { OpenTabsProvider } from '@/providers/open-tabs-provider'
-import { PaneScope, usePanes, type WorkspacePaneHandle } from '@/providers/panes-provider'
-import { RouterProvider } from '@/routing/router'
+import { MAIN_PANE_ID, PaneScope, usePanes } from '@/providers/panes-provider'
 import { useTabsInSidebar } from '@/providers/sidebar-provider'
+import { RouterProvider } from '@/routing/router'
 
 interface WorkspacePaneProps {
-  pane: WorkspacePaneHandle
   commandContext: CommandContext
-  /** The rail toggles belong to one strip only, not to every pane. */
+  /** The rail toggles belong to one strip only. */
   showSidebarToggle: boolean
   showContextToggle: boolean
 }
 
 /**
- * One pane of the workspace: its own router history, tab strip, focused
- * daily day, and Find session, bound to the pane's stores so everything
- * inside addresses this pane. Pointer or keyboard focus anywhere inside
- * makes it the active pane, which is what the chrome (sidebar, palette,
- * context rail) follows.
+ * The workspace's content column: the tab strip (unless the tabs live in the
+ * sidebar) over the active tab. A page tab shows in the main pane's card; a
+ * split tab draws its panes there instead, while the main pane's card stays
+ * mounted out of sight so its warm notes are there when a page tab comes
+ * back. The main pane owns the window's tab list: it records every page it
+ * arrives at as a tab.
  */
 export const WorkspacePane = memo(function WorkspacePane({
-  pane,
   commandContext,
   showSidebarToggle,
   showContextToggle,
 }: WorkspacePaneProps): ReactElement {
-  const { activePane, setActivePane } = usePanes()
-  const active = activePane.id === pane.id
+  const { main, split, zoomed } = usePanes()
   // With the tabs in the sidebar there is no strip: the card rises to the
   // window's top, leaving the overlaid title-bar strip only its 8px gutter.
   const stripless = useTabsInSidebar()
-  const corner = usePaneCorner(showContextToggle)
-  const activate = useCallback(() => {
-    if (!active) {
-      setActivePane(pane.id)
-    }
-  }, [active, pane.id, setActivePane])
 
   return (
-    <PaneScope id={pane.id}>
-      <RouterProvider store={pane.router}>
+    <PaneScope id={MAIN_PANE_ID}>
+      <RouterProvider store={main.router}>
         <BeneathSettings>
-          <FocusedDailyProvider store={pane.focusedDaily}>
+          <FocusedDailyProvider store={main.focusedDaily}>
             {/* The focused day is this pane's: only the pane that owns the
             router and the store may reset it on arrival. */}
             <FocusedDailyArrivalReset />
-            <OpenTabsProvider paneId={pane.id}>
+            <OpenTabsProvider>
               <NoteFindProvider>
-                {/* The row handle clamps only the pane it drags, so the floor
-                lives on the pane itself: without it, dragging a divider to
-                the bottom crushes the pane below to nothing. */}
                 <div
                   data-testid="workspace-pane"
-                  data-active={active ? 'true' : undefined}
-                  onPointerDownCapture={activate}
-                  onFocusCapture={activate}
-                  className="workspace-main flex min-h-[200px] min-w-0 flex-1 flex-col"
+                  className="workspace-main flex min-h-[200px] min-w-[360px] flex-1 flex-col"
                 >
                   <WorkspaceTabsStrip
                     commandContext={commandContext}
@@ -80,32 +63,17 @@ export const WorkspacePane = memo(function WorkspacePane({
                       stripless && 'pt-2',
                     )}
                   >
-                    <div
-                      className={cn(
-                        'app-glass-card relative h-full overflow-hidden rounded-xl bg-surface',
-                        !active && 'opacity-95',
-                        // The card now reaches into the overlaid title-bar strip:
-                        // it lifts above it so its top stays clickable.
-                        stripless && 'window-drag-control',
-                        corner.clearClass,
-                      )}
-                    >
-                      {/* No strip, so the pane's own controls (close the
-                      split, open the rail) take the card's corner. */}
-                      <PaneCornerControls paneId={pane.id} corner={corner} />
-                      <AppShell className="bg-transparent">
-                        <div className="relative flex h-full flex-col">
-                          <div className="min-h-0 flex-1">
-                            <RouteContent />
-                          </div>
-
-                          <NoteFindBar />
-                          {/* Only mounted while a tab is in flight, so nothing
-                          sits between the pointer and the editor otherwise. */}
-                          <PaneDropZones paneId={pane.id} />
-                        </div>
-                      </AppShell>
+                    <div className={split === null ? 'h-full' : 'hidden'}>
+                      <PaneCard
+                        paneId={MAIN_PANE_ID}
+                        active={split === null}
+                        nearestRail={showContextToggle}
+                        offscreen={split !== null}
+                      />
                     </div>
+                    {split === null ? null : (
+                      <SplitTabView split={split} zoomed={zoomed} railBeside={showContextToggle} />
+                    )}
                   </div>
                 </div>
               </NoteFindProvider>

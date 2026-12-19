@@ -100,9 +100,31 @@ export function getVaultLayout(): VaultLayout {
   return activeLayout
 }
 
+const layoutListeners = new Set<(layout: VaultLayout) => void>()
+
 /** Install the open graph's layout. Call before anything indexes or routes. */
 export function setVaultLayout(layout: VaultLayout): void {
   activeLayout = layout
+  for (const listener of layoutListeners) {
+    listener(layout)
+  }
+}
+
+/** Hear every layout installed from now on; returns the unsubscribe. */
+export function onVaultLayoutChange(listener: (layout: VaultLayout) => void): () => void {
+  layoutListeners.add(listener)
+  return () => layoutListeners.delete(listener)
+}
+
+/**
+ * Whether the layout comes from the vault's own settings (`.obsidian/`, or
+ * a daily setup the user chose in `.kore.json`), so it may be published for
+ * other devices. A vault filled by Kore Cloud has neither (hidden files never
+ * sync): its layout is defaults, or guessed from note files, and must never
+ * replace the real one.
+ */
+export function isVaultOwnLayout(layout: VaultLayout): boolean {
+  return layout.obsidian || layout.dailySource === 'custom'
 }
 
 /**

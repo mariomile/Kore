@@ -1,13 +1,12 @@
 import { z } from 'zod'
-import type { OpenTab } from '@kore/core'
+import type { OpenPageTab, OpenTab } from '@kore/core'
 import { tabsEqual } from '@/providers/open-tab'
-import type { DropZone } from '@/providers/panes-provider'
+import type { PaneDropZone, PanesValue } from '@/providers/panes-provider'
 
 /**
- * What a tab drag means (split panes design, 2026-09-14, part 2). One
- * `DndContext` at the workspace frame sees every strip and every pane, so the
- * same drag-end event can mean "reorder this strip" or "move this tab into
- * that pane". Both payloads come off dnd-kit as `unknown`, and both are
+ * What a tab drag means. One `DndContext` at the workspace frame sees the
+ * strip and every pane, so the same drag-end event can mean "reorder the
+ * strip" or "show this page in that pane, or beside it". Both payloads come off dnd-kit as `unknown`, and both are
  * validated here rather than trusted: the frame also sees drags the sidebar
  * never meant for it.
  */
@@ -19,11 +18,12 @@ export interface TabDragData {
   readonly tab: OpenTab
 }
 
-/** One of a pane's three drop regions. */
+/** One of a pane's drop regions: its middle, or an edge that opens a pane there. */
 export interface ZoneDropData {
   readonly kind: 'zone'
-  readonly paneId: string
-  readonly zone: DropZone
+  /** The pane, the main pane, or a split's root (its whole edge). */
+  readonly nodeId: string
+  readonly zone: PaneDropZone
 }
 
 export type TabDrop =
@@ -35,20 +35,31 @@ export type TabDrop =
     }
   | {
       readonly kind: 'move'
-      readonly tab: OpenTab
-      readonly from: string
-      readonly to: { paneId: string; zone: DropZone }
+      readonly tab: OpenPageTab
+      readonly to: { readonly nodeId: string; readonly zone: PaneDropZone }
     }
 
-/** The droppable id of one pane zone. Unique per pane, and parseable by prefix. */
-export function zoneDropId(paneId: string, zone: DropZone): string {
-  return `zone:${paneId}:${zone}`
+/** The droppable id of one zone. Unique per node, and parseable by prefix. */
+export function zoneDropId(nodeId: string, zone: PaneDropZone): string {
+  return `zone:${nodeId}:${zone}`
 }
 
 // `@kore/core` keeps its tab schema internal, so the payload is checked for
 // the one thing that makes it a tab, its `kind` discriminant, and typed from
 // the sortable's own declaration.
-const tabShapeSchema = z.object({ kind: z.enum(['note', 'chat', 'surface']) })
+const tabShapeSchema = z.object({
+  kind: z.enum([
+    'note',
+    'chat',
+    'surface',
+    'base',
+    'canvas',
+    'localGraph',
+    'file',
+    'library',
+    'split',
+  ]),
+})
 const openTabValueSchema = z.custom<OpenTab>((value) => tabShapeSchema.safeParse(value).success)
 
 const tabDragSchema = z.object({
@@ -59,8 +70,8 @@ const tabDragSchema = z.object({
 
 const zoneDropSchema = z.object({
   kind: z.literal('zone'),
-  paneId: z.string().min(1),
-  zone: z.enum(['center', 'right', 'below']),
+  nodeId: z.string().min(1),
+  zone: z.enum(['center', 'left', 'right', 'top', 'bottom']),
 })
 
 const dataRefSchema = z.object({ current: z.unknown() })
@@ -71,11 +82,17 @@ function payloadOf(holder: { data: unknown }): unknown {
   return ref.success ? ref.data.current : undefined
 }
 
+/** The tab a drag carries, or null for a drag that is not a tab's. */
+export function draggedTab(active: { data: unknown }): OpenTab | null {
+  const drag = tabDragSchema.safeParse(payloadOf(active))
+  return drag.success ? drag.data.tab : null
+}
+
 /**
  * Map a drag-end event to the one thing it asks for, or null when it asks for
  * nothing: a tab dropped on itself, a drag that ended over empty space, a
- * pane's own centre (where the tab already is), or a payload from somewhere
- * else entirely.
+ * split tab dropped on a pane (a split cannot sit inside a pane), or a
+ * payload from somewhere else entirely.
  */
 export function resolveTabDrop(
   active: { data: unknown },
@@ -89,29 +106,16 @@ export function resolveTabDrop(
 
   const zone = zoneDropSchema.safeParse(payload)
   if (zone.success) {
-    if (zone.data.zone === 'center' && zone.data.paneId === drag.data.paneId) {
+    const { tab } = drag.data
+    if (tab.kind === 'split') {
       return null
     }
-    return {
-      kind: 'move',
-      tab: drag.data.tab,
-      from: drag.data.paneId,
-      to: { paneId: zone.data.paneId, zone: zone.data.zone },
-    }
+    return { kind: 'move', tab, to: { nodeId: zone.data.nodeId, zone: zone.data.zone } }
   }
 
   const target = tabDragSchema.safeParse(payload)
-  if (!target.success) {
+  if (!target.success || target.data.paneId !== drag.data.paneId) {
     return null
-  }
-  if (target.data.paneId !== drag.data.paneId) {
-    // A pill of another strip stands for that pane's centre.
-    return {
-      kind: 'move',
-      tab: drag.data.tab,
-      from: drag.data.paneId,
-      to: { paneId: target.data.paneId, zone: 'center' },
-    }
   }
   if (tabsEqual(drag.data.tab, target.data.tab)) {
     return null
@@ -126,9 +130,7 @@ export interface TabDropChat {
 }
 
 /** What `dropTab` needs of the pane model. */
-export interface TabDropPanes {
-  moveTab(tab: OpenTab, options: { from: string; to: { paneId: string; zone: DropZone } }): void
-}
+export type TabDropPanes = Pick<PanesValue, 'dropPage'>
 
 /**
  * Carry out a resolved drop. A reorder is the strip's own business (it
@@ -149,9 +151,9 @@ export function dropTab(drop: TabDrop | null, chat: TabDropChat, panes: TabDropP
   ) {
     const open = chat.openConversation
     void open(tab.conversationId).then(() => {
-      panes.moveTab(tab, { from: drop.from, to: drop.to })
+      panes.dropPage(tab, drop.to)
     })
     return
   }
-  panes.moveTab(tab, { from: drop.from, to: drop.to })
+  panes.dropPage(tab, drop.to)
 }

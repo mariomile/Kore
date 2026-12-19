@@ -1,12 +1,5 @@
-import { memo, useCallback, type ReactElement } from 'react'
-import {
-  closestCenter,
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core'
+import { memo, useMemo, type ReactElement } from 'react'
+import { useDndMonitor, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { OpenTab } from '@kore/core'
 import { Close, Plus } from '@/components/icons'
@@ -20,10 +13,13 @@ import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { cn } from '@/lib/utils'
 import { tabKey } from '@/providers/open-tab'
 import { useOpenTabs } from '@/providers/open-tabs-provider'
+import { resolveTabDrop } from '@/lib/tab-drop'
 import { SidebarDisclosure } from './sidebar-disclosure'
 import { SidebarIconSlot } from './sidebar-icon-slot'
 import { SIDEBAR_TREE_ITEM_CLASS, sidebarRowState, sidebarTreePadding } from './sidebar-row-style'
-import { DragHaptics } from '@/components/drag-haptics'
+
+/** Where a dragged row comes from, so a drop on another row reorders this shelf. */
+const SIDEBAR_DRAG_SOURCE = 'sidebar'
 
 interface SidebarTabsProps {
   /** Runs "New tab" (a new note), the same command as the strip's "+". */
@@ -42,41 +38,43 @@ export function SidebarTabs({ context }: SidebarTabsProps): ReactElement {
   const { activeTab, activateTab, closeTab, moveTab } = useOpenTabs()
   const items = useOpenTabItems()
   const activeKey = activeTab === null ? null : tabKey(activeTab)
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent): void => {
-      const from = items.find((item) => tabKey(item.tab) === event.active.id)
-      const to = items.find((item) => tabKey(item.tab) === event.over?.id)
-      if (from !== undefined && to !== undefined && from !== to) {
-        moveTab(from.tab, to.tab)
-      }
-    },
-    [items, moveTab],
+  // The rows drag in the workspace frame's context, so a row dropped on a
+  // pane's edge opens there; one dropped on another row comes back here as a
+  // reorder.
+  useDndMonitor(
+    useMemo(
+      () => ({
+        onDragEnd(event: DragEndEvent): void {
+          const drop = resolveTabDrop(event.active, event.over)
+          if (drop?.kind === 'reorder' && drop.paneId === SIDEBAR_DRAG_SOURCE) {
+            moveTab(drop.tab, drop.target)
+          }
+        },
+      }),
+      [moveTab],
+    ),
   )
 
   return (
     <SidebarDisclosure storageKey="tabs" title="Tabs" label="Tabs">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <DragHaptics />
-        <SortableContext
-          items={items.map((item) => tabKey(item.tab))}
-          strategy={verticalListSortingStrategy}
-        >
-          <TabContextMenu>
-            <ul className="mt-2 flex flex-col space-y-px">
-              {items.map((item) => (
-                <SidebarTabRow
-                  key={tabKey(item.tab)}
-                  item={item}
-                  active={tabKey(item.tab) === activeKey}
-                  onActivate={activateTab}
-                  onClose={closeTab}
-                />
-              ))}
-            </ul>
-          </TabContextMenu>
-        </SortableContext>
-      </DndContext>
+      <SortableContext
+        items={items.map((item) => tabKey(item.tab))}
+        strategy={verticalListSortingStrategy}
+      >
+        <TabContextMenu>
+          <ul className="mt-2 flex flex-col space-y-px">
+            {items.map((item) => (
+              <SidebarTabRow
+                key={tabKey(item.tab)}
+                item={item}
+                active={tabKey(item.tab) === activeKey}
+                onActivate={activateTab}
+                onClose={closeTab}
+              />
+            ))}
+          </ul>
+        </TabContextMenu>
+      </SortableContext>
       <button
         type="button"
         onClick={() => {
@@ -107,9 +105,10 @@ const SidebarTabRow = memo(function SidebarTabRow({
   onActivate,
   onClose,
 }: SidebarTabRowProps): ReactElement {
-  const { tab, title } = item
+  const { tab, title, subtitle } = item
   const { isDragging, listeners, setNodeRef, transform, transition } = useSortable({
     id: tabKey(tab),
+    data: { kind: 'tab', paneId: SIDEBAR_DRAG_SOURCE, tab },
   })
   return (
     <li
@@ -135,7 +134,15 @@ const SidebarTabRow = memo(function SidebarTabRow({
         <SidebarIconSlot>
           <OpenTabIcon tab={tab} className={cn('size-3.5', active && 'text-accent')} />
         </SidebarIconSlot>
-        <span className="min-w-0 flex-1 truncate text-xs font-medium">{title}</span>
+        {subtitle === undefined ? (
+          <span className="min-w-0 flex-1 truncate text-xs font-medium">{title}</span>
+        ) : (
+          // A split names its focused page, and the pages beside it under it.
+          <span className="flex min-w-0 flex-1 flex-col py-1">
+            <span className="truncate text-xs font-medium">{title}</span>
+            <span className="truncate text-[11px] leading-4 text-text-muted">{subtitle}</span>
+          </span>
+        )}
       </button>
       {tab.pinned ? null : (
         <button

@@ -1,6 +1,14 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { subscribeBrowserNavigated, type GraphInfo } from '@kore/core'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { subscribeBrowserNavigated, type GraphInfo, type OpenTab } from '@kore/core'
 import { CommandPalette } from '@/components/command-palette/command-palette'
 import { ContextSidebar } from '@/components/context-sidebar/context-sidebar'
 import { AgentActivityFeed } from '@/components/agent-presence/agent-activity-feed'
@@ -20,10 +28,10 @@ import { SidebarResizeHandle } from '@/components/sidebar-resize-handle'
 import { TemplateCreateDialog } from '@/components/templates/template-create-dialog'
 import { TemplatePicker } from '@/components/templates/template-picker'
 import { PaneDragContext } from '@/components/pane-drop-zones'
-import { PaneResizeHandle } from '@/components/pane-resize-handle'
+import { DraggedTabGhost } from '@/components/dragged-tab-ghost'
 import { WorkspacePane } from '@/components/workspace-pane'
 import { registerInAppBrowserOpener, setBrowserSessionUrl } from '@/lib/browser-session'
-import { dropTab, resolveTabDrop } from '@/lib/tab-drop'
+import { draggedTab, dropTab, resolveTabDrop } from '@/lib/tab-drop'
 import { tabDropCollision } from '@/lib/tab-drop-collision'
 import type { CommandContext } from '@/lib/commands/types'
 import { useMacosTrafficLightInset } from '@/lib/use-macos-traffic-light-inset'
@@ -127,7 +135,11 @@ interface WorkspaceFrameProps {
  * days in the daily stream or switching routes never re-renders the left
  * sidebar (Folders/Tags trees), `DndContext`, or workspace panes.
  */
-function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement | null {
+const ContextRailSlot = memo(function ContextRailSlot({
+  collapsed,
+}: {
+  collapsed: boolean
+}): ReactElement | null {
   const { route } = useRouter()
   const contextTarget = useDailyContextTarget()
   // Closed, the rail takes no room at all: its toggle stays at the right end
@@ -146,7 +158,7 @@ function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement | 
       <ContextSidebar target={contextTarget} route={route} />
     </aside>
   )
-}
+})
 
 /**
  * The two-rail workspace around the note pane. Settings is a modal over this
@@ -170,104 +182,92 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
     // A graph switch unmounts the frame, rail and all.
     return () => setContextRailAvailable(false)
   }, [setContextRailAvailable])
-  const panes = usePanes()
-  const { columns } = panes
+  const { dropPage } = usePanes()
   // A chat tab names its conversation, its route does not: dropping one into
   // another pane has to switch the session first, or the target shows
   // whichever conversation was already open.
   const chatSession = useOptionalChatSession()
   const activeConversationId = chatSession?.activeConversationId ?? null
   const openConversation = chatSession?.openConversation
-  // One drag context for every pane: a tab pill dragged out of one strip has
-  // to reach the other panes' cards, which only a context above them all
-  // sees. The rails keep their own (the sidebar's shelves reorder among
-  // themselves), so this one wraps the columns row alone.
-  const [dragging, setDragging] = useState(false)
+  // One drag context for the whole row: a tab dragged out of the strip or the
+  // sidebar's Tabs shelf has to reach every pane's card and edge, which only
+  // a context above them all sees. The sidebar's other shelves keep their
+  // own nested contexts (they reorder among themselves).
+  const [dragged, setDragged] = useState<OpenTab | null>(null)
+  const dragging = dragged !== null
   // The 4px activation distance keeps plain clicks (activate), double clicks
   // (pin) and middle clicks (close) on the pills intact.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const handleDragStart = useCallback(() => {
-    setDragging(true)
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setDragged(draggedTab(event.active))
   }, [])
   const handleDragCancel = useCallback(() => {
-    setDragging(false)
+    setDragged(null)
   }, [])
   const handleDragEnd = useCallback(
     (event: DragEndEvent): void => {
-      setDragging(false)
-      // A reorder is the strip's own business (it monitors the same event).
+      setDragged(null)
+      // A reorder is the strip's or the shelf's own business (each monitors
+      // the same event).
       dropTab(
         resolveTabDrop(event.active, event.over),
         { activeConversationId, openConversation },
-        panes,
+        { dropPage },
       )
     },
-    [activeConversationId, openConversation, panes],
+    [activeConversationId, openConversation, dropPage],
   )
   const dragState = useMemo(() => ({ dragging }), [dragging])
 
   return (
     // Every gap in this row is one pane's own left gutter, and the row
-    // itself holds the window's right edge open. Nothing here has to know
-    // whether its neighbour is mounted, so no gutter is conditional and
-    // the `lg` breakpoint the context rail appears at stays the rail's
-    // business alone. The workspace rail keeps no gutter: it is flat
-    // sunken ground, not a card.
-    <div className="workspace-frame flex min-h-0 flex-1 pr-2">
-      {collapsed ? (
-        // Mirrors the context rail: `pl-2` centres the icons on rail + the
-        // card's 8px gutter, the column the eye actually sees.
-        <nav
-          aria-label="Workspace rail"
-          data-testid="workspace-collapsed-rail"
-          className="app-window-chrome kore-rail-in-start flex w-11 shrink-0 flex-col bg-surface-sunken pl-2"
-        >
-          <SidebarCollapsedRail graph={graph} context={commandContext} />
-        </nav>
-      ) : (
-        <aside
-          id="workspace-sidebar"
-          aria-label="Workspace"
-          className="app-window-chrome kore-rail-in-start relative flex w-[var(--sidebar-width)] shrink-0 flex-col overflow-hidden bg-surface-sunken"
-        >
-          <Sidebar graph={graph} context={commandContext} />
-          <SidebarResizeHandle panel="workspace" />
-        </aside>
-      )}
+    // itself holds the window's right edge open. The workspace rail keeps no
+    // gutter: it is flat sunken ground, not a card.
+    <DndContext
+      sensors={sensors}
+      collisionDetection={tabDropCollision}
+      onDragStart={handleDragStart}
+      onDragCancel={handleDragCancel}
+      onDragEnd={handleDragEnd}
+    >
+      <DragHaptics />
+      <PaneDragContext value={dragState}>
+        <div className="workspace-frame flex min-h-0 flex-1 pr-2">
+          {collapsed ? (
+            // Mirrors the context rail: `pl-2` centres the icons on rail + the
+            // card's 8px gutter, the column the eye actually sees.
+            <nav
+              aria-label="Workspace rail"
+              data-testid="workspace-collapsed-rail"
+              className="app-window-chrome kore-rail-in-start flex w-11 shrink-0 flex-col bg-surface-sunken pl-2"
+            >
+              <SidebarCollapsedRail graph={graph} context={commandContext} />
+            </nav>
+          ) : (
+            <aside
+              id="workspace-sidebar"
+              aria-label="Workspace"
+              className="app-window-chrome kore-rail-in-start relative flex w-[var(--sidebar-width)] shrink-0 flex-col overflow-hidden bg-surface-sunken"
+            >
+              <Sidebar graph={graph} context={commandContext} />
+              <SidebarResizeHandle panel="workspace" />
+            </aside>
+          )}
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={tabDropCollision}
-        onDragStart={handleDragStart}
-        onDragCancel={handleDragCancel}
-        onDragEnd={handleDragEnd}
-      >
-        <DragHaptics />
-        <PaneDragContext value={dragState}>
-          {columns.map((column, columnIndex) => (
-            <Fragment key={column.id}>
-              {columnIndex > 0 ? <PaneResizeHandle axis="columns" /> : null}
-              <div data-testid="workspace-column" className="flex min-w-[360px] flex-1 flex-col">
-                {column.panes.map((pane, rowIndex) => (
-                  <Fragment key={pane.id}>
-                    {rowIndex > 0 ? <PaneResizeHandle axis="rows" /> : null}
-                    <WorkspacePane
-                      pane={pane}
-                      commandContext={commandContext}
-                      showSidebarToggle={
-                        (!collapsed || trafficLights) && columnIndex === 0 && rowIndex === 0
-                      }
-                      showContextToggle={columnIndex === columns.length - 1 && rowIndex === 0}
-                    />
-                  </Fragment>
-                ))}
-              </div>
-            </Fragment>
-          ))}
-        </PaneDragContext>
-      </DndContext>
+          <WorkspacePane
+            commandContext={commandContext}
+            showSidebarToggle={!collapsed || trafficLights}
+            showContextToggle
+          />
 
-      <ContextRailSlot collapsed={contextCollapsed} />
-    </div>
+          <ContextRailSlot collapsed={contextCollapsed} />
+        </div>
+        {/* The page in flight follows the pointer above every card and rail:
+        the row it came from stays put, so the sidebar never clips it. */}
+        <DragOverlay dropAnimation={null}>
+          {dragged === null ? null : <DraggedTabGhost tab={dragged} />}
+        </DragOverlay>
+      </PaneDragContext>
+    </DndContext>
   )
 })

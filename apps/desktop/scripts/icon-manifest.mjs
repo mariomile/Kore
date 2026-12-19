@@ -106,6 +106,9 @@ export const SOLAR_ICONS = {
 
   // Appearance
   LayoutGrid: 'widget-linear',
+  Maximize: 'maximize-linear',
+  SwapHorizontal: 'transfer-horizontal-linear',
+  PopOut: 'square-top-up-linear',
   LayoutTemplate: 'widget-5-linear',
   Monitor: 'monitor-linear',
   Laptop: 'laptop-minimalistic-linear',

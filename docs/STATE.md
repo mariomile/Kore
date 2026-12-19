@@ -120,6 +120,18 @@
 - Verified: DayDropTests, HoldLinkTests (4), AgentInkTests (2) green in light and dark; FormatTests.testFindAndReplaceSaves fails identically on 0.3.3 (simulator keyboard focus).
 - TestFlight upload blocked: Xcode needs Mario's App Store Connect sign-in again.
 
+## 2026-12-18 — 0.230.0
+
+- Shipped #1046 silent push to paired iPhones + #1047 push retries, Worker 0.9.5. Off in production until APNS_KEY and APNS_KEY_ID secrets are set.
+
+## 2026-12-17 — 0.229.1
+
+- Shipped #1037 corner tab drops pick the nearer outer edge (split panes follow-up).
+
+## 2026-12-17 — 0.229.0
+
+- Shipped #1035 split panes as tabs with free tiling (Mac).
+
 ## 2026-12-16 — 0.228.0
 
 - Shipped #1030 iPhone share sheet saves full article/transcript to any folder; #1029 privacy keys case-insensitive, Worker 0.9.3.

@@ -1,14 +1,14 @@
-import type { OpenColumn, WorkspaceLayout } from '@kore/core'
+import type { WorkspaceLayout, WorkspaceTabs } from '@kore/core'
 
-/** A graph's columns, rewritten whole: return `columns` itself for "no change". */
-export type LayoutMutation = (columns: readonly OpenColumn[]) => readonly OpenColumn[]
+/** A graph's tabs, rewritten whole: return `workspace` itself for "no change". */
+export type LayoutMutation = (workspace: WorkspaceTabs) => WorkspaceTabs
 
 export interface WorkspaceLayoutStore {
-  /** The graph's stored columns, or a shared empty list when it has none. */
-  columnsOf(root: string): readonly OpenColumn[]
+  /** The graph's stored tabs, or a shared empty list when it has none. */
+  tabsOf(root: string): WorkspaceTabs
   subscribe(listener: () => void): () => void
   /**
-   * Apply `mutate` to one graph's columns. Before the stored document has been
+   * Apply `mutate` to one graph's tabs. Before the stored document has been
    * read, mutations queue and replay over it, so a tab recorded at launch
    * cannot erase the layout the disk is about to restore.
    */
@@ -24,11 +24,11 @@ interface WorkspaceLayoutIo {
   onSaveError(error: unknown): void
 }
 
-const NO_COLUMNS: readonly OpenColumn[] = []
+export const NO_TABS: WorkspaceTabs = { tabs: [], activeKey: null }
 
 /**
  * The main window's per-graph layout as an external store, so a navigation
- * re-renders only the subscribers of that graph's columns. Every change is
+ * re-renders only the subscribers of that graph's tabs. Every change is
  * persisted once per tick, in apply order. After a failed load nothing is
  * written: saving over an unread document would wipe it.
  */
@@ -60,17 +60,17 @@ export function createWorkspaceLayoutStore(io: WorkspaceLayoutIo): WorkspaceLayo
   }
 
   function apply(root: string, mutate: LayoutMutation): boolean {
-    const current = layout[root] ?? NO_COLUMNS
+    const current = layout[root] ?? NO_TABS
     const next = mutate(current)
     if (next === current) {
       return false
     }
-    layout = { ...layout, [root]: [...next] }
+    layout = { ...layout, [root]: next }
     return true
   }
 
   return {
-    columnsOf: (root) => layout[root] ?? NO_COLUMNS,
+    tabsOf: (root) => layout[root] ?? NO_TABS,
     subscribe(listener) {
       listeners.add(listener)
       return () => {

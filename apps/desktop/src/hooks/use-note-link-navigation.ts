@@ -28,13 +28,11 @@ export function useNoteLinkNavigation(): NoteLinkNavigation {
 
   return useCallback(
     ({ target, openInSplit }) => {
-      if (panes !== null) {
-        const holder = panes.holderOf(target)
-        if (openInSplit || (holder !== null && holder !== paneId)) {
-          panes.openInPane(target, { from: paneId })
-          return
-        }
+      if (panes !== null && openInSplit) {
+        panes.openInPane(target, { from: paneId })
+        return
       }
+      // A page another pane already shows: the router hands it to that pane.
       navigate(target)
     },
     [navigate, panes, paneId],

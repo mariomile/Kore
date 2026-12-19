@@ -148,6 +148,7 @@ export function CloudSyncProvider({
         fileState: state.files,
         isActive: windowInUse,
         journalAgentWrites: !isMobileSurface(),
+        publishLayout: !isMobileSurface(),
         onStatus: (next) => {
           if (!cancelled) {
             setStatus(next)

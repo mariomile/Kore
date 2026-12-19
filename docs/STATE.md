@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-19 — 0.231.0
+
+- Shipped #1051 vault layout via Kore Cloud (GET/PUT /sync/layout), Worker 0.9.6.
+
 ## 2026-12-18 — 0.230.0
 
 - Shipped #1046 silent push to paired iPhones + #1047 push retries, Worker 0.9.5. Off in production until APNS_KEY and APNS_KEY_ID secrets are set.

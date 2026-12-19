@@ -74,10 +74,12 @@ done
 
 # The archive is unsigned, and the export signs with the entitlements it finds
 # in it: without these the share sheet and the widgets reach no shared storage
-# (every build up to 0.3.28). Extensions first, the app around them last.
-for bundle in "$app"/PlugIns/*.appex "$app"; do
+# (every build up to 0.3.28). Extensions first, the app around them last; the
+# app alone also takes the push environment, so Kore Cloud can wake it.
+for bundle in "$app"/PlugIns/*.appex; do
   codesign -f -s - --entitlements apps/ios-native/scripts/app-group.entitlements "$bundle"
 done
+codesign -f -s - --entitlements apps/ios-native/scripts/app.entitlements "$app"
 
 export_archive() {
   scripts/heavy xcodebuild -exportArchive -archivePath "$out/KoreNative.xcarchive" \
@@ -97,7 +99,11 @@ for bundle in "Kore Native.app" "Kore Native.app/PlugIns/KoreShare.appex" "Kore 
   printf '%s' "$signed" | plutil -extract application-identifier raw - 2>/dev/null | grep -q '^ZQG9377GFQ\.app\.kore\.native\.proto' \
     || { echo "error: $bundle is signed without its app identifier, so it has no keychain: not uploaded" >&2; exit 1; }
 done
-echo "signed with the App Group and their keychain: app, KoreShare, KoreWidgets"
+# Without it iOS gives the app no push token and only BGAppRefresh syncs it.
+codesign -d --entitlements - --xml "$out/check/Payload/Kore Native.app" 2>/dev/null \
+  | plutil -extract aps-environment raw - 2>/dev/null | grep -qx production \
+  || { echo "error: Kore Native.app is signed without aps-environment production: not uploaded" >&2; exit 1; }
+echo "signed with the App Group and their keychain: app, KoreShare, KoreWidgets; app with push"
 rm -rf "$out/check"
 
 export_archive apps/ios-native/scripts/export-upload.plist "$out/export"

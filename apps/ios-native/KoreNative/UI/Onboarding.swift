@@ -56,11 +56,11 @@ struct OnboardingScreen: View {
                 if storage.offersICloud { if cloudOn { cloudOnCard } else { icloudCard } }
                 if !storage.device.isEmpty { deviceCard }
                 VStack(spacing: Tokens.space1) {
-                    VaultQuietButton(title: cloudOn || !storage.offersICloud ? "Make a vault on this iPhone" : "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device") {
-                        run("device") {
-                            let name = VaultLibrary.freeName("Vault", in: storage.device)
-                            try await session.create(name: name, storage: .device)
-                        }
+                    if cloudOn || !storage.offersICloud {
+                        primary(pending == "device" ? "Setting up…" : "Make a vault on this iPhone", icon: "Plus", action: createOnDevice)
+                            .padding(.bottom, Tokens.space2)
+                    } else {
+                        VaultQuietButton(title: "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device", action: createOnDevice)
                     }
                     VaultQuietButton(title: "Open a folder as a vault", icon: "FolderOpen", disabled: busy) { picking = true }
                         .accessibilityIdentifier("onboarding-open-folder")
@@ -142,6 +142,13 @@ struct OnboardingScreen: View {
                             disabled: busy || cleanName == nil || nameTaken, action: createICloud)
                 }
             }
+        }
+    }
+
+    private func createOnDevice() {
+        run("device") {
+            let name = VaultLibrary.freeName("Vault", in: storage.device)
+            try await session.create(name: name, storage: .device)
         }
     }
 

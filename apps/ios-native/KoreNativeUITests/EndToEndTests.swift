@@ -52,6 +52,7 @@ final class EndToEndTests: XCTestCase {
         try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n  - name: Owner\n    key: owner\n    type: text\n---\n# Company\n", to: "tags/company.md")
         try write("---\ntags:\n  - company\n  - client\n---\n# Dusk Bot\n\nA typed note.\n\n#voice\n", to: "Notes/Dusk Bot.md")
         try write("# Plain tags\n#recipe #summer\n\nA note with no type.\n", to: "Notes/Plain tags.md")
+        try write("# Web/Desktop app references\n\nLinks to look at.\n", to: "Notes/Desktop UI references.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -534,5 +535,40 @@ final class EndToEndTests: XCTestCase {
         try open(note: "Plain tags")
         for tag in ["recipe", "summer"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.waitForExistence(timeout: 5), tag) }
         shot("plain-tags")
+    }
+
+    func test19TheOutlineFollowsTheScrollAndOpensInPlace() throws {
+        try open(note: "Reading log")
+        let rail = app.buttons["Show note outline"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "the outline")
+        let first = rail.value as? String
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        p(1.5)
+        let now = rail.value as? String ?? ""
+        XCTAssertTrue(now.hasPrefix("Chapter") && now != first, "the section on screen, not \(first ?? "none"): \(now)")
+        shot("outline-follows")
+        let dashes = rail.frame
+        rail.tap()
+        let row = app.buttons[now].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isSelected, "the list opens on \(now)")
+        p(1)
+        shot("outline-open")
+        XCTAssertEqual(app.otherElements["outline-panel"].firstMatch.frame.midY, dashes.midY, accuracy: 2, "centred on the dashes")
+        let chapter = now.split(separator: " ").last.flatMap { Int($0) } ?? 0
+        app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
+        wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
+        XCTAssertFalse(row.exists, "the list folds back")
+    }
+
+    func test20AFileNamesItsNoteEverywhere() throws {
+        // A vault that names files after titles, only for this flow.
+        launch()
+        try write("{}", to: ".obsidian/app.json")
+        defer { try? FileManager.default.removeItem(at: vault.appendingPathComponent(".obsidian")) }
+        try open(note: "Desktop UI references")
+        XCTAssertEqual(app.staticTexts["note-inline-title"].firstMatch.label, "Desktop UI references", "the title is the file's name")
+        let text = shown(app.textViews)?.value as? String ?? ""
+        XCTAssertTrue(text.contains("Web/Desktop app references"), "its heading stays in the text: \(text)")
+        shot("file-name")
     }
 }

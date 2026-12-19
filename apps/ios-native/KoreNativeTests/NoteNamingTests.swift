@@ -69,6 +69,34 @@ final class NoteNamingTests: XCTestCase {
         XCTAssertFalse(NoteNaming(byFileName: false, daily: DailyLayout.load(root: root)).titleLineDiffers(heading: "Mario Miletta", name: "CV Cohere"))
     }
 
+    /// The cases of packages/core's indexed-note.test.ts, word for word.
+    func testTitlesAsTauri() throws {
+        XCTAssertEqual(title("# Meeting Notes", "notes/meeting-notes.md"), "Meeting Notes")
+        try obsidian()
+        XCTAssertEqual(title("# Mario Miletta\n\nHead of Product", "Jobs/CV Cohere.md"), "CV Cohere")
+        XCTAssertEqual(title("# mario miletta", "CRM/People/Mario Miletta.md"), "mario miletta")
+        XCTAssertEqual(title("---\ntitle: Cohere CV\n---\n# Mario Miletta", "Jobs/CV Cohere.md"), "Cohere CV")
+        XCTAssertEqual(title("---\ntitle: \"  \"\n---\n# Big idea", "Inbox/Idea.md"), "Idea")
+        XCTAssertEqual(title("# Monday", "daily/2026-12-07.md"), "Monday")
+        XCTAssertEqual(title("# Fresh idea", "01jf3z5w6k8m9n0p1q2r3s4t5v.md"), "Fresh idea")
+        // The note of 19 Dec: one name in the list, on the page and in Rename.
+        let path = "Knowledge/Product/Design/Desktop UI references.md", text = "# Web/Desktop app references\n\nLinks.\n"
+        XCTAssertEqual(title(text, path), "Desktop UI references")
+        XCTAssertEqual(NoteNaming.load(root: root).inlineTitle(text: text, name: "Desktop UI references", path: path), "Desktop UI references")
+    }
+
+    func testClaimsAsTauri() throws {
+        func claims(_ path: String, _ source: String) -> [String] {
+            IndexedNote(path: path, source: source, layout: NoteLayout.load(root: root)).claims.map { "\($0.key) \($0.tier)" }
+        }
+        // Tiers: 2 the title, 3 an alias, 4 the file name.
+        XCTAssertEqual(claims("notes/meeting-notes.md", "# Meeting Notes"), ["meeting notes 2", "meeting-notes 4"])
+        try obsidian()
+        XCTAssertEqual(claims("Jobs/CV Cohere.md", "# Mario Miletta\n\nHead of Product"), ["mario miletta 3", "cv cohere 4"])
+        XCTAssertEqual(claims("CRM/People/Mario Miletta.md", "# Mario Miletta"), ["mario miletta 2"])
+        XCTAssertEqual(claims("Projects/Plan.md", "---\ntitle: Weekly Planning\n---\n# Plan"), ["weekly planning 2", "plan 4"])
+    }
+
     func testFolderHintsOnlyForSharedNames() {
         let hints = NoteNaming.folderHints([
             ("Captoo/Meetings.md", "Meetings"),

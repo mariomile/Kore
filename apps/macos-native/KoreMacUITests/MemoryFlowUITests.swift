@@ -8,11 +8,7 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         // CI seeds AGENTS.md with `cyber_brain:` and System/identity/USER.md (macos-native-proto.yml).
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        app.typeKey("o", modifierFlags: .command)
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10), "Quick Open shows")
-        app.typeText(">Memory")
-        sleep(1)
-        app.typeKey(.return, modifierFlags: [])
+        menu(app, "Memory")
 
         let importButton = app.buttons["Import memories"]
         XCTAssertTrue(importButton.waitForExistence(timeout: 15), "the vault's memory shows its header actions")

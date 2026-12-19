@@ -39,9 +39,11 @@ final class ReplaceFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(again.waitForExistence(timeout: 10) || none.exists, "the second preview shows")
         if again.exists { XCTAssertTrue((again.label + " " + (again.value as? String ?? "")).contains("0 matches"), "nothing rewritable left") }
 
-        app.buttons["Undo last replace"].click()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Put back 1 note'")).firstMatch.waitForExistence(timeout: 10)
-                      || element(app, "replace.outcome").label.contains("Put back 1"), "Undo puts the note back")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Undo last replace'")).firstMatch.click()
+        let undone = element(app, "replace.outcome")
+        let back = NSPredicate(format: "label BEGINSWITH 'Put back 1 note' OR value BEGINSWITH 'Put back 1 note'")
+        let shown = XCTWaiter.wait(for: [expectation(for: back, evaluatedWith: undone)], timeout: 10) == .completed
+        XCTAssertTrue(shown, "Undo puts the note back: \(undone.exists ? undone.label + " " + (undone.value as? String ?? "") : "no outcome")")
         shot(app, "replace-undone")
     }
 }

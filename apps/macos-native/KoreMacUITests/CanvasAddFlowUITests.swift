@@ -7,11 +7,7 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
     func testANewCanvasTakesAGroupATextCardAndANote() {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        app.typeKey("o", modifierFlags: .command)
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10), "Quick Open shows")
-        app.typeText(">New canvas")
-        sleep(1)
-        app.typeKey(.return, modifierFlags: [])
+        quickOpen(app, ">New canvas")
 
         let group = app.buttons["Add group"]
         XCTAssertTrue(group.waitForExistence(timeout: 15), "the canvas shows its add tools")

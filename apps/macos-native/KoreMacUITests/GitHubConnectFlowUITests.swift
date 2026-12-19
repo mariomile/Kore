@@ -13,7 +13,7 @@ final class GitHubConnectFlowUITests: KoreFlowTestCase {
     func testConnectGitHubWalksToTheSignInStep() {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        app.typeKey(",", modifierFlags: .command)
+        menu(app, "Settings…")
         let sync = app.staticTexts["Sync"].firstMatch
         XCTAssertTrue(sync.waitForExistence(timeout: 10), "Settings opens")
         sync.click()

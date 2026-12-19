@@ -8,12 +8,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         // Project Atlas holds ```collection tag: project``` (macos-native-proto.yml).
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        app.typeKey("o", modifierFlags: .command)
-        let search = app.textFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 10), "Quick Open shows")
-        app.typeText("Project Atlas")
-        sleep(1)
-        app.typeKey(.return, modifierFlags: [])
+        quickOpen(app, "Project Atlas")
 
         let editor = app.textViews.firstMatch
         let layout = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Layout'")).firstMatch

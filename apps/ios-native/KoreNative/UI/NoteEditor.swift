@@ -57,7 +57,7 @@ struct NoteEditorScreen: View {
                 }
             }
             .sheet(isPresented: $addingTag) {
-                AddTagSheet(carried: carriedTags) { tag in
+                AddTagSheet(carried: chrome.tags) { tag in
                     NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
                 }
             }
@@ -208,15 +208,10 @@ struct NoteEditorScreen: View {
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
                 } label: {
                     KoreIcon(name: "MoreHorizontal")
+                        .foregroundStyle(Color(token: Tokens.text))
                 }
                 .accessibilityLabel("Note actions")
             }
-    }
-
-    /// The tags in the note's frontmatter now, so Add tag never offers them.
-    private var carriedTags: [String] {
-        let text = (try? store.vault.read(note.path)) ?? ""
-        return NoteProperty.parse(text).first { $0.key == "tags" }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
     }
 
     /// What the page's header, footer and sheets need to reach the vault and the stack.
@@ -2504,8 +2499,10 @@ struct NoteEditor: UIViewRepresentable {
             guard !hosts.isEmpty else { return }
             let body = NoteText.splitFrontmatter(text).1
             let head = String(text[..<body.startIndex])
-            guard head != chrome.head else { return }
+            let lineTags = TagMembership.lineTagNames(String(body))
+            guard head != chrome.head || lineTags != chrome.lineTags else { return }
             chrome.head = head
+            chrome.lineTags = lineTags
             placeTitleIcon()
             styler.previewsAllowed = !NoteText.isPrivate(text)
             DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }

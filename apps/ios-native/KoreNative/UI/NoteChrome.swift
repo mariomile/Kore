@@ -605,6 +605,8 @@ final class NoteTextView: UITextView {
     }
 
     override func layoutSubviews() {
+        let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
+        defer { if PerfBench.on { Perf.shared.record("view_layout", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
         noteShown()
         if !going { fill?.styleNear() }
         super.layoutSubviews()

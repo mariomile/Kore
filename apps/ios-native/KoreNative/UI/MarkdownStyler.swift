@@ -297,6 +297,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
+        // The bench splits a key's work: this styling, then the layout.
+        let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
+        defer { if PerfBench.on { Perf.shared.record("key_style", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
         onEdited?(editedRange, delta)
         if !pending.isEmpty {
             let replaced = editedRange.length - delta

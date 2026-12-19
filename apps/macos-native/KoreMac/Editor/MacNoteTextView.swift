@@ -372,7 +372,8 @@ final class MacNoteTextView: NSTextView {
         defer { pointerOwned = owned }
         if owned {
             let point = convert(event.locationInWindow, from: nil)
-            ((attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
+            // A drawn byline opens its post: the pointing hand, as on a link.
+            (postByline(at: point) != nil ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
         }
@@ -648,12 +649,26 @@ final class MacNoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
-        if let url = attribute(.macURL, at: point) as? String, let u = URL(string: url) {
+        if let u = postByline(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
             if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
             return
         }
         super.mouseDown(with: event)
+    }
+
+    /// The X post whose drawn byline is under `point` (its text is hidden,
+    /// so no glyph is there to click): the byline opens the post on X.
+    private func postByline(at point: NSPoint) -> URL? {
+        guard let manager = textLayoutManager else { return nil }
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let fragment = manager.textLayoutFragment(for: local),
+              let string = (fragment.textElement as? NSTextParagraph)?.attributedString, string.length > 0,
+              let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock,
+              let byline = block.byline else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let top = frame.minY + (block.first ? MacBlock.outer + MacBlock.postPad : 0)
+        return local.y >= top && local.y <= top + MacXByline.height ? byline.post : nil
     }
 
     /// The attribute under a point, only when the point is on its glyphs.

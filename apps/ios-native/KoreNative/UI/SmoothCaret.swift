@@ -7,22 +7,23 @@ import UIKit
 /// steady while it moves, then blinks at the system's rhythm.
 final class SmoothCaretView: UIView {
     private var placed = false
-    #if DEBUG
+    /// Under the UI tests' own vault, in the Release app they check too: a
+    /// person's VoiceOver must never land on the bar.
+    private static let isTested = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
     /// The places it stood since it last showed, which UI tests read: more
     /// than one after a tap, and the caret jumped.
     private var places: [String] = [] { didSet { accessibilityValue = places.joined(separator: " > ") } }
-    #endif
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         layer.cornerCurve = .continuous
         isHidden = true
-        #if DEBUG
-        // UI tests read where the caret is and how tall it draws.
-        isAccessibilityElement = true
-        accessibilityIdentifier = "editor-caret"
-        #endif
+        if Self.isTested {
+            // UI tests read where the caret is and how tall it draws.
+            isAccessibilityElement = true
+            accessibilityIdentifier = "editor-caret"
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -44,9 +45,7 @@ final class SmoothCaretView: UIView {
         let first = !placed || isHidden
         placed = true
         isHidden = false
-        #if DEBUG
-        places = (first ? [] : places) + [String(format: "%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.height)]
-        #endif
+        if Self.isTested { places = (first ? [] : places) + [String(format: "%.1f,%.1f,%.1f", rect.minX, rect.minY, rect.height)] }
         layer.cornerRadius = rect.width / 2
         layer.removeAnimation(forKey: "blink")
         layer.opacity = 1

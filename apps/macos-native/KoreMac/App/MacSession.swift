@@ -10,6 +10,8 @@ enum MacRoute: Hashable {
     case allNotes
     case tasks
     case graph
+    /// One note's neighbourhood on the map (••• > Local graph).
+    case localGraph(String)
     case chat
     case note(String)
     case folder(String)
@@ -41,6 +43,7 @@ enum MacRoute: Hashable {
         case .allNotes: "open.allNotes"
         case .tasks: "open.tasks"
         case .graph: "open.graph"
+        case .localGraph: "open.localGraph"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -67,15 +70,6 @@ enum MacRoute: Hashable {
         default: false
         }
     }
-
-    /// Pages with nothing for the right rail to describe until something is
-    /// picked: the rail steps aside there by itself (design system 9).
-    var railIsEmpty: Bool {
-        switch self {
-        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .activity, .trash, .file, .library, .base, .launcher: true
-        default: false
-        }
-    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -97,26 +91,12 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
-    var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
-    }
-    /// A page whose empty rail the user opened anyway with the toggle.
-    private var railOpenedOn: MacRoute?
-    /// The rail on screen: the user's choice, minus pages with nothing in it.
-    var railShown: Bool { showsInspector && (!route.railIsEmpty || railOpenedOn == route) }
-    /// ⇧⌘\ and the corner button: open or close the rail as it looks now.
-    /// On an empty page it opens for that page only and leaves the choice
-    /// everywhere else as it was.
-    func toggleRail() {
-        guard route.railIsEmpty else { showsInspector.toggle(); return }
-        if railShown { railOpenedOn = nil } else { railOpenedOn = route; showsInspector = true }
-    }
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
-    /// This launch is a new version's first: What's new marks it "Just installed".
+    /// This launch is a new version's first: the sidebar shows its update card.
     var justUpdated = false
     /// Help > Keyboard Shortcuts, and the palette's command.
     var showsShortcuts = false
@@ -136,9 +116,6 @@ final class MacSession {
     /// Settings stays built while its card travels back to its button
     /// (SettingsSheet says when it has arrived).
     var settingsBuilt = false
-    /// Where the Settings button is in the window, with the sidebar open
-    /// and closed: the card grows out of it and goes back into it.
-    @ObservationIgnored var settingsOrigins: [Bool: CGPoint] = [:]
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
@@ -149,31 +126,31 @@ final class MacSession {
     var showsMonth = false {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
-    /// The row picked on a notes table, read in the rail's preview.
-    var previewPath: String?
-    /// The page whose rail is a conversation about it (AskSubject.key).
-    var askingOn: String?
-    /// The open page's text as typed, for the inspector (outline, words).
+    /// The open page's text as typed (outline, words, the ••• menu).
     var liveText = ""
     var livePath = ""
-    /// The open note's editor, so the rail's property edits go through it.
+    /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
     /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
     @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
-    /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
-    var versionPreview: VersionPreview?
+    /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).
+    var historyPath: String?
+    /// The Git commit the history opens on (a sitting picked on Activity), taken once.
+    var historyCommit: String?
+    /// ••• > Add a property on this note: its properties open the form.
+    var addingPropertyOn: String?
+    /// Notes publishing or unpublishing a private link now: one at a time
+    /// per note, however often its menu closes and opens meanwhile.
+    var sharingNotes: Set<String> = []
     /// Incoming backlinks and On this day start folded each session; opened
     /// once, they stay open across notes and days until Kore quits (Tauri #1007).
     var backlinksOpen = false
     var onThisDayOpen = false
 
-    /// The sidebar's and the rail's widths, dragged at their edges (Tauri's
-    /// sidebar-resize-handle: 200 to 800, the rail from 240; double-click resets).
+    /// The sidebar's width, dragged at its edge (Tauri's sidebar-resize-handle:
+    /// 200 to 800; double-click resets).
     var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
         didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
-    }
-    var railWidth = UserDefaults.standard.object(forKey: "kore.mac.railWidth") as? CGFloat ?? MacTokens.railWidth {
-        didSet { UserDefaults.standard.set(railWidth, forKey: "kore.mac.railWidth") }
     }
 
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
@@ -184,8 +161,7 @@ final class MacSession {
     }
 
     /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
-    /// open tabs list in the sidebar and the tab bar goes, so pages use the
-    /// full height. With the sidebar collapsed the bar comes back.
+    /// open tabs move into the sidebar, leaving the current title in the strip.
     static let sidebarTabsKey = "kore.mac.sidebarTabs"
     var sidebarTabs = UserDefaults.standard.bool(forKey: MacSession.sidebarTabsKey) {
         didSet { UserDefaults.standard.set(sidebarTabs, forKey: Self.sidebarTabsKey) }
@@ -202,9 +178,9 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
-        // A new version's first launch opens What's new on it, once.
+        // A new version's first launch shows its card at the sidebar's foot
+        // (UpdateCard) until What's new is opened on it.
         justUpdated = WhatsNew.announce() != nil
-        showsWhatsNew = justUpdated
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
@@ -229,11 +205,15 @@ final class MacSession {
         let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
         self.store = store
         tabs = [MacTab(route: .today)]
+        // Another vault's tabs never come back here.
+        closedTabs = []
+        justClosed = nil
         active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey)
+        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
-        let cloud = KoreCloudSync(store: store)
+        let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
         self.cloud = cloud
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
@@ -257,7 +237,7 @@ final class MacSession {
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
-            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false {
+            if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
@@ -270,13 +250,18 @@ final class MacSession {
 
     // MARK: Kore Cloud
 
+    /// Synthetic runs must not connect the test vault to personal accounts.
+    static let isPreviewRun = ProcessInfo.processInfo.arguments.contains {
+        $0 == "-KoreSnapshot" || $0 == "-KoreBench"
+    }
+
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
-        guard let cloud, cloud.connected, ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false else { return }
+        guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
     }
 
@@ -349,10 +334,33 @@ final class MacSession {
     func goBack() { tabs[active].goBack() }
     func goForward() { tabs[active].goForward() }
 
+    /// ••• > Version history (⌥⌘H): the note's versions over its page, in
+    /// the pane showing it; again closes them.
+    func toggleHistory() {
+        historyPath = historyPath == nil ? notePath(of: route) : nil
+    }
+
+    /// The note a page is: the note itself, or the day's note (written or not).
+    func notePath(of route: MacRoute) -> String? {
+        switch route {
+        case .note(let path): path
+        case .today: store?.daily.path(for: Date())
+        case .day(let day): store?.daily.path(for: day)
+        default: nil
+        }
+    }
+
+    /// A note's versions, opened on one Git commit.
+    func showHistory(of path: String, at commit: String?) {
+        go(.note(path))
+        historyCommit = commit
+        historyPath = path
+    }
+
     // MARK: Panes
 
-    /// A pane takes the focus (a click or a key in it): the sidebar, the
-    /// rail, back and forward and ⌘W follow it.
+    /// A pane takes the focus (a click or a key in it): the sidebar, back
+    /// and forward and ⌘W follow it.
     func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
 
     /// `next` in one pane of the tab in front, which takes the focus.
@@ -364,8 +372,14 @@ final class MacSession {
     /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
+        let target = pane ?? tabs[active].focus
+        if let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView),
+           !PaneArea.fits(tabs[active].tree, splitting: target, side: side, in: area.bounds) {
+            if route == .launcher { NSSound.beep() } else { newTab(route) }
+            return
+        }
         ActionSignpost.begin("paneSplit")
-        tabs[active].split(pane ?? tabs[active].focus, side: side, route: route)
+        tabs[active].split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
     }
 
@@ -441,7 +455,7 @@ final class MacSession {
 
     // MARK: Tabs
 
-    /// ⇧⌘T: a new tab on Today, after the one in front.
+    /// ⌥⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
         ActionSignpost.begin("tabNew")
         tabs.insert(MacTab(route: route), at: active + 1)
@@ -458,9 +472,88 @@ final class MacSession {
         if let i = tabs.firstIndex(where: { $0.id == tab }), i != active { ActionSignpost.begin("tabSwitch"); active = i }
     }
 
+    /// ⌥⌘1–⌥⌘8: the tab in that place; ⌥⌘9: the last one, as in Safari.
+    func selectTab(number: Int) {
+        guard !tabs.isEmpty else { return }
+        let i = number == 9 ? tabs.count - 1 : number - 1
+        if tabs.indices.contains(i) { select(tabs[i].id) }
+    }
+
+    /// The number ⌥⌘ jumps to the tab at `index` with, nil past the eighth
+    /// unless it is the last (⌘9).
+    func tabNumber(at index: Int) -> Int? {
+        if index < 8 { return index + 1 }
+        return index == tabs.count - 1 ? 9 : nil
+    }
+
+    // MARK: Reopening closed tabs
+
+    /// A tab that was closed, where it stood: ⇧⌘T puts it back.
+    struct ClosedTab: Identifiable, Equatable {
+        let tab: MacTab
+        let index: Int
+        var id: MacTab.ID { tab.id }
+    }
+
+    /// The last tabs closed, newest last; ten are kept (Rex: a close can be undone).
+    private(set) var closedTabs: [ClosedTab] = []
+    /// The one just closed, named in the "Reopen" pill for a few seconds.
+    private(set) var justClosed: ClosedTab?
+
+    private func remember(_ tab: MacTab, at index: Int) {
+        let closed = ClosedTab(tab: tab, index: index)
+        closedTabs.append(closed)
+        if closedTabs.count > 10 { closedTabs.removeFirst(closedTabs.count - 10) }
+        justClosed = closed
+    }
+
+    /// A short notice at the foot of the page (Tauri's toast): "Chat
+    /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    struct Notice: Equatable, Identifiable {
+        let id = UUID()
+        let text: String
+        var failed = false
+    }
+
+    private(set) var notice: Notice?
+
+    func notify(_ text: String, failed: Bool = false) {
+        let notice = Notice(text: text, failed: failed)
+        self.notice = notice
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            if self?.notice?.id == notice.id { self?.notice = nil }
+        }
+    }
+
+    /// The pill's time is up, or it was dismissed.
+    func forgetJustClosed(_ id: MacTab.ID) {
+        if justClosed?.id == id { justClosed = nil }
+    }
+
+    /// ⇧⌘T: the last tab closed comes back to its place, with its pages and
+    /// history; the note keeps where it was read, as every note does.
+    func reopenClosedTab() {
+        guard let closed = closedTabs.popLast() else { return }
+        ActionSignpost.begin("tabReopen")
+        justClosed = nil
+        // The lone Today tab a last close left behind gives way to it.
+        if tabs.count == 1, tabs[0].isUntouchedToday {
+            tabs[0] = closed.tab
+            active = 0
+            return
+        }
+        let at = min(closed.index, tabs.count)
+        tabs.insert(closed.tab, at: at)
+        active = at
+    }
+
     /// ⌘W: the last tab never closes, it goes back to Today.
     func close(_ tab: MacTab.ID) {
         guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
+        // Closing the lone, untouched Today changes nothing: nothing to reopen.
+        if tabs.count == 1, tabs[0].isUntouchedToday { return }
+        remember(tabs[i], at: i)
         guard tabs.count > 1 else { tabs[0] = MacTab(route: .today); return }
         tabs.remove(at: i)
         if active >= tabs.count || i < active { active = max(0, active - 1) }
@@ -484,6 +577,8 @@ final class MacSession {
     /// Keeps one tab and closes the rest.
     func closeOthers(_ tab: MacTab.ID) {
         guard let kept = tabs.first(where: { $0.id == tab }) else { return }
+        // Each comes back with ⇧⌘T, in its old place, left to right.
+        for (i, closed) in tabs.enumerated().reversed() where closed.id != tab { remember(closed, at: i) }
         tabs = [kept]
         active = 0
     }
@@ -497,6 +592,8 @@ final class MacSession {
         case .allNotes: "All notes"
         case .tasks: "Tasks"
         case .graph: "Graph"
+        case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -716,20 +813,12 @@ struct MacTab: Identifiable, Equatable {
     var back: [MacRoute] { panes[focused].back }
     var forward: [MacRoute] { panes[focused].forward }
     var isSplit: Bool { panes.count > 1 }
+    /// A tab of one pane on Today with no history: what a last close leaves.
+    var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
     /// The panes on screen: all of them, or the zoomed one.
     var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
 
     func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
-    /// The pane in the top-right corner, beside the rail, where its opener sits.
-    var cornerPane: MacPane.ID {
-        if let zoomed { return zoomed }
-        // Laid out at a real size: rects round to whole points, and in a unit
-        // square that rounding gave the left pane the right edge too.
-        let side: CGFloat = 10_000
-        let boxes = tree.rects(in: CGRect(x: 0, y: 0, width: side, height: side), gap: 0)
-        return boxes.filter { $0.value.maxX >= side - 0.5 && $0.value.width > 0 }
-            .min { $0.value.minY < $1.value.minY }?.key ?? focus
-    }
     /// The pane already showing `route`, if one does.
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 

@@ -95,8 +95,7 @@ extension MacMarkdownStyler {
     func gripBlock(at line: NSRange, in text: NSString) -> NSRange? {
         guard line.length > 0, !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
-        let start = frontmatter.map(NSMaxRange) ?? 0
-        if titleFromFirstHeading, line.location == start, text.substring(with: line).hasPrefix("# ") { return nil }
+        if titleFromFirstHeading, line.location == Self.titleLine(text, after: frontmatter)?.location { return nil }
         if let fence = fences.first(where: { NSLocationInRange(line.location, $0) }) { return fence }
         let isQuote = { (range: NSRange) in text.substring(with: range).hasPrefix(">") }
         guard isQuote(line) else { return BlockLines.block(at: line, in: text) }

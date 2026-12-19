@@ -2222,6 +2222,28 @@ struct NoteEditor: UIViewRepresentable {
 
         /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
         /// and puts `![](path)` on a line of its own at the caret.
+        /// An X post's first line just written (`XPostCard.head`): once the
+        /// post is read, its whole card takes that line's place, as the
+        /// share sheet's card does. Offline the line stays, the post's link.
+        func readPostCard(_ url: String, head: String, near: Int, in view: UITextView) {
+            guard XPostCard.head(url) == head else { return }
+            let vault = vault
+            Task { @MainActor [weak self, weak view] in
+                guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
+                      let at = XPostCard.place(of: head, in: view.textStorage.string as NSString, near: near) else { return }
+                let selection = view.selectedRange
+                view.edit(at, card)
+                let grown = (card as NSString).length - at.length
+                if selection.location >= NSMaxRange(at) {
+                    view.selectedRange = NSRange(location: selection.location + grown, length: selection.length)
+                } else if selection.location > at.location {
+                    view.selectedRange = NSRange(location: at.location + (card as NSString).length, length: 0)
+                }
+                self.styler.needsFullRestyle = true
+                self.textViewDidChange(view)
+            }
+        }
+
         func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
             guard let path = try? vault.saveAsset(data, extension: ext) else {
                 Haptics.notify(.error)

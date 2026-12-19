@@ -25,7 +25,7 @@ enum NoteFont: String, CaseIterable, Identifiable {
         switch self {
         case .sans: "Inter, the app default"
         case .serif: "A book-style serif"
-        case .system: "Your Mac’s interface font"
+        case .system: "Your OS interface font"
         case .mono: "Fixed-width type"
         }
     }

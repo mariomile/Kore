@@ -115,7 +115,7 @@ struct TaskMenu: View {
         }
         Divider()
         Button("Open note") { session.go(.note(task.notePath)) }
-        Button("Make a bullet") { Task { _ = await store.convertTaskToBullet(task); await store.loadTasks() } }
+        Button("Convert to bullet") { Task { _ = await store.convertTaskToBullet(task); await store.loadTasks() } }
         Divider()
         Button("Delete task", role: .destructive) { Task { _ = await store.removeTask(task); await store.loadTasks() } }
     }

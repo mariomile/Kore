@@ -8,7 +8,12 @@ name: macOS native bench
 on:
   push:
     branches: [claude/project-thread-95ndvb]
-    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-bench.yml']
+    paths:
+      [
+        'apps/macos-native/**',
+        'apps/ios-native/KoreNative/**',
+        '.github/workflows/macos-native-bench.yml',
+      ]
   workflow_dispatch:
 
 # Every push runs Kore Native's frame budgets (the native job); a push whose
@@ -80,6 +85,9 @@ jobs:
         working-directory: apps/macos-native
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
+          # Expose the seed's existing type/project notes as a collection.
+          mkdir -p bench-vault/tags/type
+          printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" -KoreFullMotion YES \
               -ApplePersistenceIgnoreState YES & echo $! > app.pid )

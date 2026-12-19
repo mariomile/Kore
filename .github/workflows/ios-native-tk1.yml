@@ -1,0 +1,174 @@
+# The TextKit 1 editor engine for Kore Native (apps/ios-native/KoreNative/
+# EditorCore, bench/design/tk1-plan.md): builds the app and its unit tests on
+# a GitHub macOS runner and runs the editor suites on both engines, so the
+# engine is compiled and tested without a Mac of our own. Lives on the
+# engine's branch only; never merged to master.
+name: iOS native TextKit 1 engine
+
+on:
+  push:
+    branches: [claude/project-thread-sxwqdu]
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native-tk1.yml']
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Test classes for -only-testing (space separated), empty for the default set'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    # A new push replaces the tests of the last one.
+    concurrency:
+      group: ios-native-tk1-test-${{ github.ref }}
+      cancel-in-progress: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+      - name: Generate the project (iOS 26 SDK stand-ins, no widget)
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' 's/iOS: "27.0"/iOS: "26.0"/; s/iOS: '"'"'27.0'"'"'/iOS: '"'"'26.0'"'"'/' project.yml
+          python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
+          open(p, 'w').write(s)
+          PY
+          xcodegen
+      - name: Pick a simulator
+        id: sim
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for r,l in d.items() if 'iOS' in r for x in l if 'iPhone 17 Pro' == x['name']] or [x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          echo "udid=$device" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Build the app and its unit tests
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|BUILD|TEST BUILD" || true
+          grep -qE "(TEST )?BUILD SUCCEEDED" build.log
+      - name: Errors
+        if: failure()
+        working-directory: apps/ios-native
+        run: grep -E "error:" build.log | sort -u | head -150
+      - name: Editor suites on TextKit 1
+        working-directory: apps/ios-native
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          set -o pipefail
+          classes=${TESTS:-"HiddenGlyphTests CaretRectTests EditorKeysTests EditorIMETests NoteSaveTests SaveShapeTests"}
+          only=""; for c in $classes; do only="$only -only-testing:KoreNativeTests/$c"; done
+          TEST_RUNNER_KoreTK1=1 xcodebuild test-without-building \
+            -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            -resultBundlePath tk1.xcresult $only 2>&1 | tee tk1.log \
+            | grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)|tk1-diag" | grep -v "^Test Case.*passed" | head -400 || true
+          grep -qE "TEST (EXECUTE )?SUCCEEDED" tk1.log || {
+            echo "::group::tk1: first failures in full"
+            grep -n -m 3 -B 3 -A 40 -E "NSInternalInconsistencyException|Fatal error|XCTAssert|crashed|Restarting after" tk1.log | head -200 || true
+            echo "::endgroup::"; echo "::group::tk1: tail"; tail -60 tk1.log; echo "::endgroup::"; exit 1; }
+      - name: Editor suites on TextKit 2 (the engine of today stays green)
+        if: always()
+        working-directory: apps/ios-native
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          set -o pipefail
+          classes=${TESTS:-"HiddenGlyphTests CaretRectTests EditorKeysTests EditorIMETests NoteSaveTests SaveShapeTests EditorContentTests"}
+          only=""; for c in $classes; do only="$only -only-testing:KoreNativeTests/$c"; done
+          xcodebuild test-without-building \
+            -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            -resultBundlePath tk2.xcresult $only 2>&1 | tee tk2.log \
+            | grep -E "error:|failed|Executed|TEST (SUCCEEDED|FAILED)" | head -400 || true
+          grep -qE "TEST (EXECUTE )?SUCCEEDED" tk2.log || {
+            echo "::group::tk2: first failures in full"
+            grep -n -m 3 -B 3 -A 40 -E "NSInternalInconsistencyException|Fatal error|XCTAssert|crashed|Restarting after" tk2.log | head -200 || true
+            echo "::endgroup::"; echo "::group::tk2: tail"; tail -60 tk2.log; echo "::endgroup::"; exit 1; }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: logs
+          path: |
+            apps/ios-native/build.log
+            apps/ios-native/tk1.log
+            apps/ios-native/tk2.log
+          if-no-files-found: ignore
+
+  bench:
+    runs-on: macos-26
+    # A bench run takes most of an hour: a push queues behind it instead of
+    # throwing the numbers away.
+    concurrency:
+      group: ios-native-tk1-bench-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+      - name: Generate the project (iOS 26 SDK stand-ins, no widget)
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' 's/iOS: "27.0"/iOS: "26.0"/; s/iOS: '"'"'27.0'"'"'/iOS: '"'"'26.0'"'"'/' project.yml
+          python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
+          open(p, 'w').write(s)
+          PY
+          xcodegen
+      - name: Pick a simulator
+        id: sim
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for r,l in d.items() if 'iOS' in r for x in l if 'iPhone 17 Pro' == x['name']] or [x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          echo "udid=$device" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Build Release for the simulator
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Both engines on the 5,000-line note
+        working-directory: apps/ios-native
+        run: |
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          bench/tk1-bench.sh "$app" "${{ steps.sim.outputs.udid }}" bench-out 6
+          cat bench-out/tk1-bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: bench
+          path: apps/ios-native/bench-out
+          if-no-files-found: ignore

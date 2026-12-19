@@ -323,8 +323,8 @@ struct NoteEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> NoteTextView {
         PerfBench.lap("make_view")
         PerfBench.stamp("editor_make")
-        let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
+        let view = NoteTextView.make(textKit1: c.styler.usesTextKit1)
         ScrollProbe.log("make_view \(path)")
         // The tag list loads off the main thread: start it now so the `#` picker has it by the first keystroke.
         _ = suggestTags("")
@@ -618,7 +618,7 @@ struct NoteEditor: UIViewRepresentable {
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
-        let styler = MarkdownStyler()
+        let styler = MarkdownStyler(usesTextKit1: EditorEngine.usesTextKit1)
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.
         private var keyTyped: UInt64?
@@ -3081,6 +3081,15 @@ struct NoteEditor: UIViewRepresentable {
                 }
             }
             moveCaret(to: textView.selectedRange.location, in: textView)
+            // Nor between two characters that do not show, once the caret's
+            // own line shows its syntax.
+            if styler.usesTextKit1, selection.length == 0, textView.markedTextRange == nil {
+                let clear = CaretRules.outOfHidden(selection.location, from: lastSelection?.location, in: textView.textStorage)
+                if clear != selection.location {
+                    textView.selectedRange = NSRange(location: clear, length: 0)
+                    return
+                }
+            }
             updateSuggestions(in: textView)
             updateCapabilities(in: textView)
         }

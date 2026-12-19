@@ -282,6 +282,8 @@ struct KoreNativeApp: App {
                     }
                 }
                 .onOpenURL(perform: open)
+                // The bench's links, where a simulator asks before opening one.
+                .onAppear { PerfBench.watchLinks(open) }
                 // Handoff from the Mac: the note it had open, by vault path.
                 .onContinueUserActivity(NoteHandoff.type) { activity in
                     guard let path = activity.userInfo?["path"] as? String else { return }

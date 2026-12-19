@@ -133,7 +133,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
-        let protected = Self.protectedRanges(text)
+        let protected = BlockModel.protectedRanges(text)
         let visible = CGRect(origin: view.contentOffset, size: view.bounds.size)
         let inset = view.textContainerInset
         let start = content.documentRange.location
@@ -155,7 +155,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         // Frontmatter stays put; a fence, a table or a post's card moves as one piece.
         var pieces = protected.fences
         for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
-            if let piece = EditorSyntax.table(text, line.range)?.block ?? EditorSyntax.xCard(text, line.range)?.item { pieces.append(piece) }
+            if let piece = BlockModel.atom(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
         }
         var units: [Unit] = []
         for line in lines {
@@ -180,28 +180,18 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let heldText = text.substring(with: units[index].range)
         guard !heldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
 
-        // A list item takes the indented lines under it along.
-        if let itemIndent = Self.listIndent(heldText) {
-            var end = index + 1
-            while end < units.count {
-                let child = text.substring(with: units[end].range)
-                guard !child.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      Self.indent(child) > itemIndent else { break }
-                end += 1
-            }
-            // Children running on below the screen: it can't move as a whole.
-            if end == units.count {
-                let after = NSMaxRange(units[end - 1].range)
-                if after < text.length {
-                    let next = text.substring(with: text.lineRange(for: NSRange(location: after, length: 0)))
-                    if !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, Self.indent(next) > itemIndent { return false }
-                }
-            }
-            if end > index + 1 {
-                let merged = Unit(range: NSUnionRange(units[index].range, units[end - 1].range),
-                                  rect: units[index].rect.union(units[end - 1].rect))
-                units.replaceSubrange(index..<end, with: [merged])
-            }
+        // The block takes the lines under it along (BlockModel): an item its
+        // children, blank lines between them too.
+        let block = BlockModel.block(at: text.lineRange(for: NSRange(location: units[index].range.location, length: 0)),
+                                     in: text, fences: protected.fences)
+        var end = index + 1
+        while end < units.count, units[end].range.location < NSMaxRange(block) { end += 1 }
+        // A block running on below the screen can't move as a whole.
+        if NSMaxRange(units[end - 1].range) < NSMaxRange(block) { return false }
+        if end > index + 1 {
+            let merged = Unit(range: NSUnionRange(units[index].range, units[end - 1].range),
+                              rect: units[index].rect.union(units[end - 1].rect))
+            units.replaceSubrange(index..<end, with: [merged])
         }
         self.units = units
         held = index
@@ -232,56 +222,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }.joined(separator: "\n")
     }
 
-    private static func indent(_ line: String) -> Int {
-        line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-    }
-
     private static func listIndent(_ line: String) -> Int? {
-        line.range(of: #"^\s*([-*+]|\d+\.) "#, options: .regularExpression) == nil ? nil : indent(line)
-    }
-
-    /// The frontmatter and the code fences, as the styler finds them.
-    private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
-
-    static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
-        var frontmatter: NSRange?
-        var fences: [NSRange] = []
-        var fenceStart: Int?
-        var location = 0
-        var first = true
-        while location < text.length {
-            let line = text.lineRange(for: NSRange(location: location, length: 0))
-            // Only a line that can be a fence is copied: most are prose, and
-            // copying every line of a long note cost a frame per key.
-            let lead = text.rangeOfCharacter(from: Self.notBlank, options: [], range: line)
-            let mark = lead.location == NSNotFound ? unichar(0) : text.character(at: lead.location)
-            let trimmed = mark == 0x60 || mark == 0x2D ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            if first, trimmed == "---" {
-                // Up to the closing `---`.
-                var next = NSMaxRange(line)
-                while next < text.length {
-                    let inner = text.lineRange(for: NSRange(location: next, length: 0))
-                    next = NSMaxRange(inner)
-                    if text.substring(with: inner).trimmingCharacters(in: .whitespacesAndNewlines) == "---" { break }
-                }
-                frontmatter = NSRange(location: 0, length: next)
-                location = next
-                first = false
-                continue
-            }
-            first = false
-            if trimmed.hasPrefix("```") {
-                if let start = fenceStart {
-                    fences.append(NSRange(location: start, length: NSMaxRange(line) - start))
-                    fenceStart = nil
-                } else {
-                    fenceStart = line.location
-                }
-            }
-            location = NSMaxRange(line)
-        }
-        if let start = fenceStart { fences.append(NSRange(location: start, length: text.length - start)) }
-        return (frontmatter, fences)
+        BlockModel.isItem(line) ? BlockModel.width(of: line) : nil
     }
 
     // MARK: Lift, follow, drop
@@ -437,7 +379,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private func extendUnits(in view: UITextView) {
         guard let layout = view.textLayoutManager, let content = layout.textContentManager, let cover, !units.isEmpty else { return }
         let text = view.textStorage.string as NSString
-        let protected = Self.protectedRanges(text)
+        let protected = BlockModel.protectedRanges(text)
         let visible = CGRect(origin: view.contentOffset, size: view.bounds.size)
         let inset = view.textContainerInset
         let start = content.documentRange.location

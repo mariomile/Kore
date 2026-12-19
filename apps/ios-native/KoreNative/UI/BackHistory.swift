@@ -15,10 +15,10 @@ struct BackHistoryButton: View {
                 Button(entry.title) { probe.pop(to: entry.id) }
             }
         } label: {
-            KoreIcon(name: "ChevronLeft", size: 20)
+            // The bar draws the round glass around a bare icon, as on ⋯; a
+            // label with a width of its own comes out a wide capsule.
+            KoreIcon(name: "ChevronLeft")
                 .foregroundStyle(Color(token: Tokens.text))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
         } primaryAction: {
             dismiss()
         }

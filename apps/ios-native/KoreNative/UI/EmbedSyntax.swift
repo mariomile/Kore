@@ -125,13 +125,10 @@ enum EmbedSyntax {
         lines.map { $0.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression) }
     }
 
-    /// The line `at`, with the deeper lines under it when it is a list item.
+    /// The line `at`, with the deeper lines under it when it is a list item
+    /// (BlockModel.subtreeEnd: blank lines inside the item come along).
     private static func blockLines(_ lines: [String], at: Int) -> [String] {
-        let indent = { (s: String) in s.prefix { $0 == " " || $0 == "\t" }.count }
-        var end = at + 1
-        if lines[at].range(of: #"^\s*([-*+]|\d+\.) "#, options: .regularExpression) != nil {
-            while end < lines.count, !lines[end].trimmingCharacters(in: .whitespaces).isEmpty, indent(lines[end]) > indent(lines[at]) { end += 1 }
-        }
+        let end = BlockModel.isItem(lines[at]) ? BlockModel.subtreeEnd(lines, at) : at + 1
         return Array(lines[at..<end])
     }
 

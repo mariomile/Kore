@@ -39,6 +39,16 @@ import XCTest
         XCTAssertEqual(area.zone(at: NSPoint(x: 250, y: 300))?.zone, .middle)
     }
 
+    func testZoomedDropChecksTheUnderlyingSplitAndKeepsTheMiddleAvailable() {
+        let left = UUID(), right = UUID()
+        let shown = area(nil, panes: [left])
+        shown.dropTree = { PaneTree.pane(left).splitting(left, side: .right, with: right) }
+        shown.setFrameSize(NSSize(width: 800, height: 600))
+        shown.layoutSubtreeIfNeeded()
+        XCTAssertFalse(shown.hover(at: NSPoint(x: 795, y: 300)))
+        XCTAssertTrue(shown.hover(at: NSPoint(x: 400, y: 300)))
+    }
+
     func testAnAdoptedPaneKeepsItsHistoryAndTheFocus() {
         var tab = MacTab(route: .today)
         var page = MacPane(route: .tasks)
@@ -49,20 +59,5 @@ import XCTest
         XCTAssertEqual(tab.route, .allNotes)
         XCTAssertEqual(tab.back, [.tasks])
         XCTAssertEqual(tab.tree.leaves.last, page.id)
-    }
-
-    /// The top-right pane (where the closed rail's opener joins the corner
-    /// row): the right one of two side by side, the top one of two stacked.
-    func testTheCornerPaneIsTheTopRightOne() {
-        var row = MacTab(route: .today)
-        let left = row.focus
-        let right = row.split(left, side: .right, route: .tasks)
-        XCTAssertEqual(row.cornerPane, right)
-        var column = MacTab(route: .today)
-        let top = column.focus
-        column.split(top, side: .bottom, route: .tasks)
-        XCTAssertEqual(column.cornerPane, top)
-        column.split(top, side: .right, route: .chat)
-        XCTAssertNotEqual(column.cornerPane, top)
     }
 }

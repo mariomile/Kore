@@ -264,6 +264,7 @@ final class NoteTextView: UITextView {
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
+    private static let zoomBarHeight: CGFloat = 40
 
     // MARK: Find
 
@@ -634,7 +635,7 @@ final class NoteTextView: UITextView {
         placeOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
-            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: 40)
+            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: Self.zoomBarHeight)
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
@@ -684,6 +685,8 @@ final class NoteTextView: UITextView {
             header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
             insets.top += headerHeight
         }
+        // The zoomed block starts under the bar, not behind it.
+        if zoomBar != nil { insets.top += Self.zoomBarHeight + 2 * Tokens.space2 }
         if let footer {
             let laidOut = textEnd().map { $0 + insets.top }
             let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)

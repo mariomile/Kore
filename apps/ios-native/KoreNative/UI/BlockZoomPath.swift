@@ -20,28 +20,9 @@ enum BlockZoomPath {
     private static func indent(_ line: String) -> Int { line.prefix { $0 == " " || $0 == "\t" }.count }
 
     /// The lines a zoom into the block at `location` shows: a heading's
-    /// section, a list item with what is nested under it, else the line.
+    /// section, else its block (BlockModel.zoomRange).
     static func zoomRange(in text: NSString, at location: Int) -> NSRange? {
-        guard text.length > 0 else { return nil }
-        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        let head = text.substring(with: line)
-        var end = NSMaxRange(line)
-        if let hashes = head.range(of: heading, options: .regularExpression) {
-            let depth = head[hashes].count
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                if let l = level(text.substring(with: next)), l <= depth { break }
-                end = NSMaxRange(next)
-            }
-        } else if head.range(of: listItem, options: .regularExpression) != nil {
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                let nextText = text.substring(with: next)
-                guard !nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, indent(nextText) > indent(head) else { break }
-                end = NSMaxRange(next)
-            }
-        }
-        return NSRange(location: line.location, length: end - line.location)
+        BlockModel.zoomRange(in: text, at: location)
     }
 
     /// A crumb's words: the line without its markers, ids, links and tags.

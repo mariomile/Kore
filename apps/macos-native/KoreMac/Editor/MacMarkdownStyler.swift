@@ -194,12 +194,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Styles the title line again (its gap changed).
     func restyleTitle(_ storage: NSTextStorage) {
         let text = storage.string as NSString
-        let start = frontmatter.map(NSMaxRange) ?? 0
-        guard start < text.length else { return }
-        style(storage, in: text.paragraphRange(for: NSRange(location: start, length: 0)))
+        guard let title = Self.titleLine(text, after: frontmatter) else { return }
+        style(storage, in: title)
     }
 
-    /// The column changed width (the window, the rail, Full width): the
+    /// The column changed width (the window, a split, Full width): the
     /// lines sized to it, tables and images, style again; the rest reflows.
     func setColumnWidth(_ width: CGFloat, in storage: NSTextStorage) {
         guard abs(width - columnWidth) >= 0.5, width > 0 else { return }
@@ -348,8 +347,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if let level = Self.headingLevel(raw) {
                 // The note's title heads the whole body: folding it would hide
                 // the note. Only the headings under it fold (Mario 2026-12-15).
-                let start = Self.frontmatterRange(text).map(NSMaxRange) ?? 0
-                if titleFromFirstHeading, level == 1, line.location == start { return }
+                if titleFromFirstHeading, level == 1, line.location == Self.titleLine(text)?.location { return }
                 let shut = foldedHeadings.contains(raw)
                 if open == true || (open == nil && shut) { foldedHeadings.remove(raw) } else { foldedHeadings.insert(raw) }
                 break
@@ -390,6 +388,22 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         embeds[body] = block
         return block
     }
+
+    /// The note's title: its first line after the frontmatter and any blank
+    /// lines under it, when that line is a `# ` heading (Tauri reads a note
+    /// written `---…---`, a blank line, `# Title` the same way).
+    static func titleLine(_ text: NSString, after frontmatter: NSRange?) -> NSRange? {
+        var at = frontmatter.map(NSMaxRange) ?? 0
+        while at < text.length {
+            let line = text.paragraphRange(for: NSRange(location: at, length: 0))
+            let raw = text.substring(with: line)
+            if !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return raw.hasPrefix("# ") ? line : nil }
+            at = NSMaxRange(line)
+        }
+        return nil
+    }
+
+    static func titleLine(_ text: NSString) -> NSRange? { titleLine(text, after: frontmatterRange(text)) }
 
     static func frontmatterRange(_ text: NSString) -> NSRange? {
         guard text.hasPrefix("---\n") || text.hasPrefix("---\r\n") else { return nil }
@@ -803,7 +817,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // Headings.
         if let level = Self.headingLevel(raw) {
             let markerLength = level + 1
-            let isTitle = titleFromFirstHeading && line.location == (frontmatter.map(NSMaxRange) ?? 0) && level == 1
+            let isTitle = titleFromFirstHeading && level == 1 && line.location == Self.titleLine(text, after: frontmatter)?.location
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
             let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
@@ -815,9 +829,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Thematic break.
+        // Thematic break: Tauri's divider, a hairline across the column;
+        // the caret on it shows the `---` as typed.
         if Self.isRule(raw) {
-            s.addAttributes(muted, range: content)
+            if active {
+                s.addAttributes(muted, range: content)
+            } else {
+                let p = NSMutableParagraphStyle()
+                p.minimumLineHeight = Self.ruleHeight; p.maximumLineHeight = Self.ruleHeight
+                s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macRule: true], range: content)
+            }
             return
         }
 
@@ -1087,6 +1108,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
     /// Called on every line, so a prose line is turned down at its first
     /// character without copying it.
+    /// A divider line's height: the hairline sits in its middle.
+    static let ruleHeight: CGFloat = 24
+
     static func isRule(_ raw: String) -> Bool {
         var mark: UInt8 = 0
         var count = 0
@@ -1159,6 +1183,8 @@ extension NSAttributedString.Key {
     static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
     /// On a folded heading: the fragment draws the "…" pill after it.
     static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
+    /// A `---` line drawn as Tauri's divider (MacRuleFragment).
+    static let macRule = NSAttributedString.Key("app.kore.mac.rule")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

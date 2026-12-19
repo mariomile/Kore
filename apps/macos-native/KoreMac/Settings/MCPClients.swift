@@ -40,9 +40,22 @@ enum MCPClients {
     }
 
     /// `codex mcp add kore -- <cli> mcp`, shell-quoted.
-    static func codexCommand(_ cli: String) -> String {
-        ["codex", "mcp", "add", "kore", "--", cli, "mcp"].map(quote).joined(separator: " ")
+    static func codexCommand(_ cli: String) -> String { addCommand("codex", cli, readOnly: false) }
+
+    /// `<client> mcp add kore -- <cli> mcp [--read-only]` (agent-skill.ts mcpClientSetup).
+    static func addCommand(_ client: String, _ cli: String, readOnly: Bool) -> String {
+        ([client, "mcp", "add", "kore", "--", cli] + args(readOnly)).map(quote).joined(separator: " ")
     }
+
+    /// The `mcpServers` config any MCP client pastes; it names no vault, so it
+    /// serves the vault Kore opened last and survives moving it.
+    static func configJSON(_ cli: String, readOnly: Bool) -> String {
+        let config = ["mcpServers": ["kore": ["command": cli, "args": args(readOnly)] as [String: Any]]]
+        guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func args(_ readOnly: Bool) -> [String] { ["mcp"] + (readOnly ? ["--read-only"] : []) }
 
     private static func quote(_ s: String) -> String {
         s.range(of: #"^[A-Za-z0-9_./:=@%+-]+$"#, options: .regularExpression) != nil ? s : "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"

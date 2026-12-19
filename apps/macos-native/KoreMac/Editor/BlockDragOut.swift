@@ -1,0 +1,105 @@
+import AppKit
+
+// A block dragged out of its note (Mario 2026-12-19: "Sposta; con ⌥
+// copia"): past the note's edge the grip's drag becomes a system drag that
+// another note's editor (a split, another tab's page) takes at a line
+// start. It moves the block; with ⌥ held at the drop it copies it.
+
+extension NSPasteboard.PasteboardType {
+    /// A Kore block's Markdown, dragged by its grip.
+    static let koreBlock = NSPasteboard.PasteboardType("app.kore.block")
+}
+
+extension BlockGrip: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? [.move, .copy] : .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        onDragOutEnded?(operation)
+    }
+}
+
+extension EditorSession {
+    /// The grip's drag left the note: the block goes on as a system drag.
+    func dragBlockOut(from grip: BlockGrip, event: NSEvent) {
+        guard let view = textView else { return }
+        view.gripDragging = false
+        view.showDrop(at: nil)
+        dropTarget = nil
+        let text = view.string as NSString
+        let line = text.lineRange(for: NSRange(location: min(grip.line.location, max(0, text.length - 1)), length: 0))
+        guard let block = styler.gripBlock(at: line, in: text) else { return }
+        let markdown = text.substring(with: block)
+        let item = NSPasteboardItem()
+        item.setString(markdown, forType: .koreBlock)
+        item.setString(markdown, forType: .string)
+        let dragged = NSDraggingItem(pasteboardWriter: item)
+        let frame = view.blockFrame(block) ?? NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
+        dragged.setDraggingFrame(frame, contents: NSImage(data: view.dataWithPDF(inside: frame)))
+        grip.onDragOutEnded = { [weak self] operation in
+            // Moved: the block leaves this note, unless ⌥ asked for a copy.
+            guard let self, !operation.isEmpty, !NSEvent.modifierFlags.contains(.option),
+                  let view = self.textView else { return }
+            let now = view.string as NSString
+            guard NSMaxRange(block) <= now.length, now.substring(with: block) == markdown else { return }
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            let gone = BlockOps.removal(of: block, in: now)
+            if self.replace(gone, with: ""), (view.string as NSString).length > 0 {
+                self.renumber(around: min(gone.location, (view.string as NSString).length - 1))
+            }
+        }
+        view.beginDraggingSession(with: [dragged], event: event, source: grip)
+    }
+}
+
+extension MacNoteTextView {
+    /// The rectangle `block`'s lines cover, in this view.
+    func blockFrame(_ block: NSRange) -> NSRect? {
+        let text = string as NSString
+        guard block.length > 0, NSMaxRange(block) <= text.length,
+              let top = firstRectForLine(text.lineRange(for: NSRange(location: block.location, length: 0))),
+              let bottom = firstRectForLine(text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0))) else { return nil }
+        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let width = (textContainer?.size.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 0)
+        return NSRect(x: left, y: top.minY, width: width, height: bottom.maxY - top.minY)
+    }
+
+    /// A block dragged from another note: the line start it lands on, nil
+    /// for none (its own note's drags stay the grip's).
+    func blockDrop(for sender: any NSDraggingInfo) -> Int? {
+        guard isEditable, sender.draggingPasteboard.availableType(from: [.koreBlock]) != nil,
+              (sender.draggingSource as? BlockGrip) !== grip else { return nil }
+        let text = string as NSString
+        let point = convert(sender.draggingLocation, from: nil)
+        guard text.length > 0 else { return 0 }
+        let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
+        let line = lineLevel(with: point) ?? last
+        guard let rect = firstRectForLine(line) else { return NSMaxRange(line) }
+        return point.y < rect.midY ? line.location : NSMaxRange(line)
+    }
+
+    func blockDragOperation(_ sender: any NSDraggingInfo) -> NSDragOperation? {
+        guard let target = blockDrop(for: sender) else { return nil }
+        showDrop(at: target)
+        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
+    }
+
+    /// Puts a dropped block's Markdown at its line start, one undo step.
+    func performBlockDrop(_ sender: any NSDraggingInfo) -> Bool? {
+        guard let target = blockDrop(for: sender),
+              var piece = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
+        showDrop(at: nil)
+        let text = string as NSString
+        if !piece.hasSuffix("\n") { piece += "\n" }
+        if target == text.length, text.length > 0, !text.hasSuffix("\n") { piece = "\n" + piece }
+        let at = NSRange(location: target, length: 0)
+        guard shouldChangeText(in: at, replacementString: piece) else { return false }
+        textStorage?.replaceCharacters(in: at, with: piece)
+        didChangeText()
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: target + (piece.hasPrefix("\n") ? 1 : 0), length: 0))
+        return true
+    }
+}

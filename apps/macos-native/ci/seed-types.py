@@ -39,6 +39,9 @@ views:
     name: Timeline
     view: timeline
     zoom: month
+  - id: grid
+    name: Grid
+    view: grid
 ---
 # Project
 """

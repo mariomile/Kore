@@ -184,7 +184,7 @@ final class MacSlashController {
     /// marker it had, keeping its indent and its text.
     private func setBlockPrefix(_ prefix: String) {
         let caret = caret
-        let edit = BlockLines.retyped(caretLine(), prefix: prefix, in: text)
+        let edit = BlockOps.retyped(caretLine(), prefix: prefix, in: text)
         self.edit(edit.range, edit.replacement)
         let delta = (edit.replacement as NSString).length - edit.range.length
         select(max(NSMaxRange(edit.range) + delta, caret + delta))

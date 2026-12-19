@@ -9,7 +9,10 @@ enum TagMembership {
     static func fold(_ tag: String) -> String { TextRules.lowercase(tag) }
 
     /// The folded tags of the body's membership lines.
-    static func lineTags(_ body: String) -> [String] {
+    static func lineTags(_ body: String) -> [String] { lineTagNames(body).map(fold) }
+
+    /// The tags of the body's membership lines as written, each once.
+    static func lineTagNames(_ body: String) -> [String] {
         let blocks = paragraphs(Array(body.utf16))
         var candidates: [ArraySlice<UInt16>] = []
         if let first = blocks.first {
@@ -21,7 +24,8 @@ enum TagMembership {
             }
         }
         if blocks.count > 1, let last = blocks.last { candidates.append(last) }
-        var keys: [String] = []
+        var names: [String] = []
+        var keys: Set<String> = []
         for candidate in candidates where candidate.contains(35) {
             let tags = TextRules.tags(in: candidate)
             var pos = candidate.startIndex
@@ -30,9 +34,9 @@ enum TagMembership {
                 return candidate[pos..<tag.from]
             } + [candidate[pos...]]
             guard gaps.allSatisfy({ $0.allSatisfy { Unit.isWhite(Int($0)) } }) else { continue }
-            for tag in tags where !keys.contains(fold(tag.name)) { keys.append(fold(tag.name)) }
+            for tag in tags where keys.insert(fold(tag.name)).inserted { names.append(tag.name) }
         }
-        return keys
+        return names
     }
 
     /// The blocks between blank lines, trimmed, none empty.

@@ -43,11 +43,8 @@ struct MemoryScreen: View {
     }
 
     private func load() async {
-        let root = store.vault.root
-        let result = await Task.detached(priority: .userInitiated) { () -> (CyberBrainConfig, MemoryOverview)? in
-            guard let config = MemoryStore.config(root: root) else { return nil }
-            return (config, MemoryStore.overview(root: root, config: config))
-        }.value
+        let result = await MemoryStore.load(root: store.vault.root)
+        guard !Task.isCancelled else { return }
         phase = result.map { .ready($0.0, $0.1) } ?? .unset
     }
 

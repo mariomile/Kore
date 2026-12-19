@@ -71,7 +71,7 @@ struct CreateNoteIntent {
     var isPinned: Bool
 
     func perform() async throws -> some IntentResult & ReturnsValue<NoteEntity> {
-        let vault = try await Vault.resolveToWrite()
+        let vault = Vault.resolve()
         let files = try attachments.map { try vault.saveAttachment($0.data, named: $0.filename) }
         let body = ([content ?? ""] + files.map { "![[\($0)]]" }).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let path = try vault.createNote(named: name, body: body, in: folder?.id ?? "", pinned: isPinned)
@@ -90,7 +90,7 @@ struct AppendToNoteIntent {
     var content: String
 
     func perform() async throws -> some IntentResult & ReturnsValue<NoteEntity> {
-        let vault = try await Vault.resolveToWrite()
+        let vault = Vault.resolve()
         try vault.append(content, to: target.id)
         noteChanged(target.id)
         guard let note = vault.summary(of: target.id) else { throw IntentError.missing }
@@ -98,7 +98,7 @@ struct AppendToNoteIntent {
     }
 }
 
-/// Ticks a task in its note: from Siri, a Shortcut, or the Today widget.
+/// Ticks a task in its note: from Siri or a Shortcut.
 struct CompleteTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Complete Task"
     static let description = IntentDescription("Marks a task in your Kore vault as done.")
@@ -112,7 +112,7 @@ struct CompleteTaskIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Complete \(\.$task)") }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try await Vault.resolveToWrite().toggleTask(task.item, onlyComplete: true)
+        _ = try Vault.resolve().toggleTask(task.item, onlyComplete: true)
         noteChanged(task.notePath)
         return .result(dialog: "Done: \(task.text)")
     }

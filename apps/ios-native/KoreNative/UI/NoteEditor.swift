@@ -2115,7 +2115,7 @@ struct NoteEditor: UIViewRepresentable {
             if selection.length == 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
                 let text = view.textStorage.string as NSString
-                let line = text.lineRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
+                let line = caretLine(text, selection.location)
                 if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
                     let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
@@ -2123,6 +2123,17 @@ struct NoteEditor: UIViewRepresentable {
                     view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
                     textViewDidChange(view)
                     readPostCard(address, head: markdown, near: selection.location, in: view)
+                    return true
+                }
+                var item = line
+                while item.length > 0, text.character(at: NSMaxRange(item) - 1) == 10 { item.length -= 1 }
+                // In an empty bullet a post's card takes the bullet's place, as deep.
+                if LinkLooks.defaultLook(for: address) == .preview, let head = XPostCard.head(address),
+                   let indent = XPostCard.indent(ofEmptyBullet: text.substring(with: item)), !isProtected(selection.location, in: view) {
+                    view.edit(item, indent + head)
+                    view.selectedRange = NSRange(location: item.location + ((indent + head) as NSString).length, length: 0)
+                    textViewDidChange(view)
+                    readPostCard(address, head: head, indent: indent, near: item.location, in: view)
                     return true
                 }
             }
@@ -2182,18 +2193,18 @@ struct NoteEditor: UIViewRepresentable {
         /// An X post's first line just written (`XPostCard.head`): once the
         /// post is read, its whole card takes that line's place, as the
         /// share sheet's card does. Offline the line stays, the post's link.
-        func readPostCard(_ url: String, head: String, near: Int, in view: UITextView) {
+        func readPostCard(_ url: String, head: String, indent: String = "", near: Int, in view: UITextView) {
             guard XPostCard.head(url) == head else { return }
             let vault = vault
             Task { @MainActor [weak self, weak view] in
                 guard let card = await XPostCard.read(url, keepingImagesIn: vault), let self, !self.closed, let view,
-                      let at = XPostCard.place(of: head, in: view.textStorage.string as NSString, near: near) else { return }
+                      let at = XPostCard.place(of: indent + head, in: view.textStorage.string as NSString, near: near) else { return }
                 // The page goes with a caret left on the line, as after any
                 // paste; a reader who moved on stays where they are.
                 let follows = view.isFirstResponder && view.selectedRange.location > at.location && view.selectedRange.location <= NSMaxRange(at)
                 let page = view as? NoteTextView
                 var shown = page?.place()
-                let landed = XPostCard.landing(card, over: at, caret: view.selectedRange)
+                let landed = XPostCard.landing(XPostCard.indented(card, by: indent), over: at, caret: view.selectedRange)
                 self.styler.needsFullRestyle = true
                 view.edit(at, landed.text)
                 view.selectedRange = landed.caret
@@ -2918,6 +2929,8 @@ struct NoteEditor: UIViewRepresentable {
             var caretDelta = 0
             for (i, l) in lines.enumerated() {
                 var new = l
+                // A card's blank lines stay blank.
+                if i > 0, l.isEmpty { continue }
                 if step > 0 { new = unit + l }
                 else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
                 else { new = String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count))) }

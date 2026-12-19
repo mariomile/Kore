@@ -1,0 +1,48 @@
+import XCTest
+import UIKit
+@testable import Kore_Native
+
+/// Kore Cloud's silent push on this side: the token as Kore Cloud keeps it,
+/// what a push says, and what iOS is told.
+final class PushSyncTests: XCTestCase {
+    // MARK: Token
+
+    func testTheTokenIsLowercaseHexWithItsEnvironmentAndTopic() throws {
+        let registration = PushRegistration(deviceToken: Data([0x00, 0x0a, 0xff, 0x7b]), env: .production, topic: "app.kore.native.proto")
+        XCTAssertEqual(registration.token, "000aff7b")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(registration)) as? [String: String])
+        XCTAssertEqual(json, ["token": "000aff7b", "env": "production", "topic": "app.kore.native.proto"])
+    }
+
+    func testATestBuildTalksToTheSandbox() {
+        // The tests run the debug build; TestFlight builds are release builds.
+        XCTAssertEqual(PushRegistration.buildEnvironment, .sandbox)
+    }
+
+    // MARK: Wake
+
+    func testAPushNamesTheFeedPositionItAnnounces() {
+        let payload: [AnyHashable: Any] = ["aps": ["content-available": 1], "kore": ["seq": NSNumber(value: 412)]]
+        XCTAssertEqual(PushWake(userInfo: payload), PushWake(seq: 412))
+        XCTAssertEqual(PushWake(userInfo: ["aps": ["content-available": 1]]), PushWake(seq: nil))
+    }
+
+    func testAPushIsNewsOnlyPastTheCursor() {
+        XCTAssertTrue(PushWake(seq: 13).isNews(after: 12))
+        XCTAssertFalse(PushWake(seq: 12).isNews(after: 12), "the live channel brought it already")
+        XCTAssertFalse(PushWake(seq: 3).isNews(after: 12))
+        XCTAssertTrue(PushWake(seq: nil).isNews(after: 12), "a push without a seq always pulls")
+    }
+
+    func testIOSIsToldWhatAWakeCameTo() {
+        XCTAssertEqual(BackgroundSync.fetchResult(.nothingNew), .noData)
+        XCTAssertEqual(BackgroundSync.fetchResult(.synced), .newData)
+        XCTAssertEqual(BackgroundSync.fetchResult(.failed), .failed)
+    }
+
+    func testTheAppMayBeWokenByAPush() {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
+        XCTAssertTrue(modes?.contains("remote-notification") == true)
+        XCTAssertTrue(modes?.contains("fetch") == true, "BGAppRefresh stays as the fallback")
+    }
+}

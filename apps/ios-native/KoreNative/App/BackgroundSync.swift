@@ -1,13 +1,14 @@
 #if os(iOS)
 import BackgroundTasks
-import Foundation
+import UIKit
 
-/// Kore Cloud while the app is closed (Mario, 2026-12-13): iOS wakes the
-/// app now and then, at times it picks, and one sync cycle runs with what
-/// changed on the Mac and what is still to send. It is the same engine with
-/// the same guards, and it deletes nothing: deletions wait for the app.
-/// No push from Kore Cloud wakes it; iOS decides when, at most every
-/// `interval`.
+/// Kore Cloud while the app is closed (Mario, 2026-12-13): one sync cycle
+/// runs with what changed on the Mac and what is still to send. It is the
+/// same engine with the same guards, and it deletes nothing: deletions wait
+/// for the app. Two things wake the app: Kore Cloud's silent push, right
+/// after another device or an agent writes, and iOS's own BGAppRefresh, at
+/// times it picks and at most every `interval`, for a Worker that sends no
+/// push or a push iOS held back.
 enum BackgroundSync {
     static let identifier = "app.kore.native.sync"
     /// The soonest iOS may wake the app again.
@@ -36,11 +37,42 @@ enum BackgroundSync {
 
     /// Asks for the next wake, or takes the asked one back once Kore Cloud is off.
     @MainActor static func schedule() {
+        listenForPushes()
         guard let request = request(cloudOn: KoreCloudSync.isOn) else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
             return
         }
         do { try BGTaskScheduler.shared.submit(request) } catch { print("[kore-native] background sync not scheduled: \(error.localizedDescription)") }
+    }
+
+    /// Asks iOS for the APNs token while Kore Cloud is on. A silent push
+    /// needs no permission from the user: it shows nothing. iOS answers in
+    /// AppDelegate, with the same token most launches (sent only once).
+    @MainActor static func listenForPushes() {
+        guard KoreCloudSync.isOn else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    /// A silent push from Kore Cloud: one pull and flush in the time iOS
+    /// gives a push (about 30 s), the same cycle as a BGAppRefresh wake.
+    @MainActor static func wake(_ push: PushWake) async -> UIBackgroundFetchResult {
+        var result = KoreCloudSync.WakeResult.failed
+        let finished = await run(limit: timeLimit) {
+            result = await session?.cloud.wake(push) ?? .failed
+            return true
+        }
+        if !finished { result = .failed }
+        print("[kore-native] silent push: \(result)")
+        return fetchResult(result)
+    }
+
+    /// What iOS is told a wake came to: it weighs future pushes by it.
+    static func fetchResult(_ result: KoreCloudSync.WakeResult) -> UIBackgroundFetchResult {
+        switch result {
+        case .nothingNew: .noData
+        case .synced: .newData
+        case .failed: .failed
+        }
     }
 
     private static func handle(_ task: BGAppRefreshTask) {

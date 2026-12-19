@@ -5,7 +5,7 @@ import Foundation
 /// marker's UTF-16 offset in the file plus the marker line from `[` to the
 /// end of the line (`raw`), so an edit above the task cannot toggle the
 /// wrong line.
-struct TaskItem: Identifiable, Hashable, Sendable {
+struct TaskItem: Identifiable, Hashable, Codable, Sendable {
     let notePath: String
     let offset: Int
     let raw: String

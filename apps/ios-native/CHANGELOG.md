@@ -7,14 +7,23 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.30 (2026-12-18)
+## 0.3.31 (2026-12-19)
 
 ### New
-- The share sheet and the widgets work with the notes you already have. The first time you open this version your vaults move to the storage they share with Kore, in a few seconds, and Kore Cloud and GitHub go on from where they were. A full copy of each vault stays in Files, under Backups (not in use).
+- Kore Cloud can wake the app in the background to sync (needs the Kore Cloud push key).
+
+### Fixed
+- A post saved from X under a bullet is drawn as its card, not in loose pieces, and an X link pasted in an empty bullet becomes the card there.
+- The Today widget shows today's tasks and notes again, and a task ticked there is ticked in its note.
+- When speech recognition is off, Kore says why a memo waits once, after the recording, and no longer at every launch.
+- iCloud Drive is offered only on an iPhone where it works.
+
+## 0.3.30 (2026-12-18)
 
 ### Fixed
 - An X link pasted in a note becomes the same card the share sheet saves, with the post's words and photos, and what you type next goes on its own line.
-- With Kore Cloud, a new vault named like one you deleted no longer starts from the old one's sync record.
+- A new vault named like one you deleted no longer starts from the old one's sync record, with Kore Cloud or GitHub.
+- A recording started with Siri while your vault is still opening waits for it, so it is always saved.
 
 ## 0.3.29 (2026-12-18)
 

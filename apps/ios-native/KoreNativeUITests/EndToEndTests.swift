@@ -177,7 +177,11 @@ final class EndToEndTests: XCTestCase {
     func test01TodayTakesWhatIsTyped() throws {
         launch()
         let text = try XCTUnwrap(shown(app.textViews), "today's note")
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // In the empty strip under the date, where a thumb aiming at the first
+        // line lands too: it belongs to the text.
+        let date = app.staticTexts.matching(NSPredicate(format: "label == %@", Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().locale(Locale(identifier: "en_US"))))).firstMatch
+        XCTAssertTrue(date.waitForExistence(timeout: 5), "today's date")
+        text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: date.frame.maxY + 18 - text.frame.minY)).tap()
         p(1)
         app.typeText("Bought tomato seeds")
         wait("typed in today, saved in its file") { read(today).contains("Bought tomato seeds") }
@@ -559,6 +563,40 @@ final class EndToEndTests: XCTestCase {
         app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
         wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
         XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
+    }
+
+    /// The strips beside the keyboard's round corners are the page's own
+    /// colour, not the system's black or white.
+    func test22ThePageGoesOnBehindTheKeyboard() throws {
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
+        let field = app.textFields["Search anything…"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "the search field")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard")
+        p(1)
+        let image = shot("keyboard-corners")
+        // The suggestions row sits above what the keyboard's frame says.
+        let top = app.keyboards.firstMatch.frame.minY
+        let column = try (Int(top) - 60...Int(top) + 10).map { try colour(image, x: 0.7, y: CGFloat($0)) }
+        let page = try colour(image, x: 0.7, y: top - 120)
+        for (i, dot) in column.enumerated() where dot == [0, 0, 0] || dot == [255, 255, 255] {
+            XCTFail("\(dot) at \(Int(top) - 60 + i), beside a page of \(page)")
+            break
+        }
+    }
+
+    private func colour(_ image: UIImage, x: CGFloat, y: CGFloat) throws -> [UInt8] {
+        let whole = try XCTUnwrap(image.cgImage), scale = CGFloat(whole.width) / app.frame.width
+        let dot = try XCTUnwrap(whole.cropping(to: CGRect(x: (x * scale).rounded(), y: (y * scale).rounded(), width: 1, height: 1)))
+        var rgba = [UInt8](repeating: 0, count: 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        rgba.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return Array(rgba.prefix(3))
     }
 
     func test20AFileNamesItsNoteEverywhere() throws {

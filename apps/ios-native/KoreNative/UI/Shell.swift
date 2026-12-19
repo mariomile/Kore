@@ -461,6 +461,16 @@ struct WindowBackground: UIViewRepresentable {
     }
 }
 
+extension View {
+    /// The app's surface behind a page of a stack, edge to edge. UIKit paints
+    /// every page in the system background (pure black in dark mode), which
+    /// shows wherever the SwiftUI page does not reach: beside the keyboard's
+    /// round corners, and while it slides away.
+    func pageSurface() -> some View {
+        containerBackground(Color(token: Tokens.surfaceApp), for: .navigation)
+    }
+}
+
 /// Gives a NavigationStack back the native swipe back: from the edge and,
 /// on iOS 26 and later, from anywhere on the page. Our roots hide the
 /// navigation bar, and with a hidden bar anywhere in the stack UIKit's own
@@ -475,11 +485,8 @@ struct SwipeBack: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             guard let nav = navigationController else { return }
-            // UIKit paints the stack's own views in the system background
-            // (pure black in dark mode); it shows wherever the SwiftUI page
-            // does not reach yet, such as while the keyboard slides away.
+            // As each page does (`pageSurface`), behind them all.
             nav.view.backgroundColor = Tokens.surfaceApp
-            for page in nav.viewControllers { page.view.backgroundColor = Tokens.surfaceApp }
             for gesture in [nav.interactivePopGestureRecognizer, nav.interactiveContentPopGestureRecognizer].compactMap({ $0 }) {
                 gesture.isEnabled = true
                 gesture.delegate = self

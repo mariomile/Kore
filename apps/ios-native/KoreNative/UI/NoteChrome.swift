@@ -194,7 +194,7 @@ final class NoteTextView: UITextView {
             cardMenuButton.menu = found.menu
             return cardMenuButton
         }
-        let hit = super.hitTest(point, with: event)
+        let hit = isHeaderFoot(point) ? self : super.hitTest(point, with: event)
         // Asked without a touch (another gesture looking for its scroller).
         // Nor does a pointer passing over the note count as one.
         guard let event, event.type == .touches else { return hit }
@@ -208,6 +208,15 @@ final class NoteTextView: UITextView {
 
     /// After the header and footer were measured and placed.
     var onChromeLaidOut: (() -> Void)?
+    /// The empty strip the header ends with: a tap there is meant for the
+    /// first line under it.
+    var headerFoot: CGFloat = 0
+
+    private func isHeaderFoot(_ point: CGPoint) -> Bool {
+        guard let header, headerFoot > 0, header.frame.contains(point) else { return false }
+        return point.y > header.frame.maxY - headerFoot
+    }
+
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }
     /// The type, tags and fields, laid under the note's `#` title line
     /// (`titleLine`) with the text after it flowing below them.
@@ -1068,6 +1077,15 @@ final class NoteTextView: UITextView {
         outline.highlight(currentSection())
     }
 
+    /// Where the last jump went: its section stays lit until the person
+    /// scrolls, also when it is so short that the next one is in the top third.
+    var picked: Int?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        picked = nil
+        return super.accessibilityScroll(direction)
+    }
+
     /// The section on screen: the last heading above the top third of the
     /// page, a line that goes down to the page's foot over the last screen,
     /// so the short sections at the end light up too.
@@ -1075,6 +1093,8 @@ final class NoteTextView: UITextView {
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
         guard let outline, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        if isTracking { picked = nil }
+        if let picked { return outline.entries.lastIndex { $0.location <= picked } }
         let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)
         let end = last > 0 ? min(1, max(0, 1 - (last - top) / min(last, page))) : 0
@@ -1094,6 +1114,7 @@ final class NoteTextView: UITextView {
 
     /// Scrolls so the heading at `location` sits near the top of the page.
     func reveal(_ location: Int) {
+        picked = location
         let there = goNear(location, y: Tokens.space4)
         // Past the marker: hidden, it stands at the foot of its line.
         let text = textStorage.mutableString
@@ -1165,7 +1186,7 @@ final class NoteTextView: UITextView {
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
-            if header?.frame.contains(point) == true || footer?.frame.contains(point) == true { return false }
+            if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
             if webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)

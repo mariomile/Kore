@@ -159,8 +159,6 @@ Find in note | note-find-bar.tsx
 Find in note… | note-find-bar.tsx
 Next match | note-find-bar.tsx
 Previous match | note-find-bar.tsx
-Replace in vault | note-find-bar.tsx
-Replace in vault… | note-find-bar.tsx
 Opening note | note-pane.tsx
 Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx
@@ -191,7 +189,6 @@ Link appearance | notes/embedded-link-card.tsx
 Remote embeds are disabled for private notes. | notes/embedded-media.tsx
 Add icon | notes/note-appearance.tsx
 Change icon | notes/note-appearance.tsx
-Copy note path | notes/note-context-menu.tsx
 Move to folder… | notes/note-context-menu.tsx
 Cover image file | notes/note-cover-picker.tsx
 Note icon | notes/note-icon-glyph.tsx
@@ -341,7 +338,6 @@ You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
-Copy folder path | sidebar/sidebar-folders.tsx
 Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
@@ -392,10 +388,6 @@ Search for a command to run... | ui/command.tsx
 Close toast | ui/toast.tsx
 Unlinked mentions | unlinked-mentions-panel.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
-Match case | vault-replace/vault-replace-dialog.tsx
-Replace with | vault-replace/vault-replace-dialog.tsx
-Undo last replace | vault-replace/vault-replace-dialog.tsx
-Whole word | vault-replace/vault-replace-dialog.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx

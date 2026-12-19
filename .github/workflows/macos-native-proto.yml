@@ -119,6 +119,8 @@ jobs:
           # Nested tags for the sidebar's tag tree (SidebarFlowUITests).
           (root / "Tag tree flow.md").write_text("---\ntags: [domain/product/framework]\n---\n# Tag tree flow\n")
           (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
+          # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
+          (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
           PY
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \

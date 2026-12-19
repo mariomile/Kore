@@ -271,7 +271,7 @@ private struct QuickRow: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, bases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case replaceInVault
@@ -287,6 +287,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases: "Canvases"
+        case .bases: "Bases"
         case .memory: "Memory"
         case .insights: "Insights"
         case .activity: "Activity"
@@ -356,6 +357,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: ["map", "links", "network", "connections", "visual"]
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
+        case .bases: ["base", "obsidian", "views", "dashboard", "database", "table", "kanban"]
         case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .insights: ["stats", "heatmap", "most linked", "dashboard"]
         case .activity: ["changes", "history", "agents", "undo", "log"]
@@ -394,6 +396,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases, .newCanvas: "BoardView"
+        case .bases: "TableView"
         case .newNote: "NotePlus"
         case .memory: "Bot"
         case .insights: "Sym-chart"
@@ -437,6 +440,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: session.go(.graph)
         case .chat: session.go(.chat)
         case .canvases: session.go(.canvases)
+        case .bases: session.go(.base("", nil))
         case .memory: session.go(.memory)
         case .insights: session.go(.insights)
         case .activity: session.go(.activity)

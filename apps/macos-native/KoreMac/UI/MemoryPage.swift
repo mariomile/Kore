@@ -16,6 +16,7 @@ struct MemoryPage: View {
     @State private var phase = Phase.loading
     @State private var view: Shown?
     @State private var selected: String?
+    @State private var prompts: MemoryPromptsRequest?
 
     var body: some View {
         Group {
@@ -34,6 +35,9 @@ struct MemoryPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .koreDialog(item: $prompts) { request in
+            MemoryPromptsSheet(vaultName: store.vault.root.lastPathComponent, systemPath: systemPath, tab: request.tab)
+        }
         .task(id: visibility.front ? store.revision : nil) {
             guard visibility.front, loadedRevision != store.revision else { return }
             let revision = store.revision
@@ -59,11 +63,28 @@ struct MemoryPage: View {
                 }
                 Spacer(minLength: MacTokens.space3)
                 if let overview { tabs(overview) }
+                if config != nil {
+                    SettingsButton(title: "Import memories") { prompts = MemoryPromptsRequest(tab: .importPrompt) }
+                        .fixedSize()
+                    SettingsButton(title: "Agent instructions") { prompts = MemoryPromptsRequest(tab: .instructions) }
+                        .fixedSize()
+                }
             }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
         .frame(height: 56)
+    }
+
+    private func identity(_ config: CyberBrainConfig) -> [MemoryIdentityLink] {
+        [MemoryIdentityLink(label: "Open USER.md", path: "\(config.systemPath)/identity/USER.md"),
+         MemoryIdentityLink(label: "Open SOUL.md", path: "\(config.systemPath)/identity/SOUL.md")]
+            .filter { FileManager.default.fileExists(atPath: store.vault.url(for: $0.path).path) }
+    }
+
+    private var systemPath: String {
+        if case let .ready(config, _) = phase { return config.systemPath }
+        return "System"
     }
 
     private func shown(_ overview: MemoryOverview) -> Shown { view ?? (overview.episodes.isEmpty ? .overview : .episodes) }
@@ -150,7 +171,7 @@ struct MemoryPage: View {
                 }
             } else {
                 ScrollView {
-                    MemoryOverviewSections(data: overview)
+                    MemoryOverviewSections(data: overview, identity: identity(config))
                         .frame(maxWidth: 720, alignment: .leading)
                         .padding(.leading, NotesTable.inset - 10)
                         .padding(.trailing, MacTokens.space6)
@@ -415,11 +436,32 @@ private struct FileChangeCard: View {
 }
 
 /// The Overview's sections (memory-overview.tsx, the Mac's compact sizes).
+/// USER.md or SOUL.md, linked at the top of the overview.
+struct MemoryIdentityLink: Hashable {
+    let label: String
+    let path: String
+}
+
 private struct MemoryOverviewSections: View {
     let data: MemoryOverview
+    /// USER.md and SOUL.md, where the vault has them (memory-view.ts userPath, soulPath).
+    var identity: [MemoryIdentityLink] = []
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !identity.isEmpty {
+                HStack(spacing: MacTokens.space3) {
+                    ForEach(identity, id: \.path) { entry in
+                        Button { session.go(.note(entry.path)) } label: {
+                            Text(entry.label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                        }
+                        .buttonStyle(.korePlain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, MacTokens.space2)
+            }
             section("Now") {
                 if let now = data.now {
                     MemoryRow(path: now.path) {

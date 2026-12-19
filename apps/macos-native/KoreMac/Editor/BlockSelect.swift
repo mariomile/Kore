@@ -106,13 +106,11 @@ extension EditorSession {
 }
 
 extension MacNoteTextView {
-    /// Whole selected blocks wear the iPhone's rounded veil instead of the
+    /// Whole selected blocks wear the iPhone's rounded wash instead of the
     /// text highlight; nil (or an empty range) puts the highlight back.
     func showBlockSelection(_ range: NSRange?) {
-        blockVeil?.removeFromSuperview()
-        blockVeil = nil
-        if let range, range.length > 0 { blockVeil = veil(over: range) }
-        let wash = blockVeil == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
-        selectedTextAttributes = [.backgroundColor: wash]
+        blockWash = range.flatMap { $0.length > 0 ? blockWashFrame($0) : nil }
+        let highlight = blockWash == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
+        selectedTextAttributes = [.backgroundColor: highlight]
     }
 }

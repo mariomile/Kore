@@ -772,6 +772,10 @@ struct NoteMenu: View {
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             },
             .button("Copy deep link") { FileActions.copyDeepLink(note) },
+            .button("Copy note path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
+            },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
             .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },

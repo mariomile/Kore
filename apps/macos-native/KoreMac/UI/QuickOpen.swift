@@ -275,7 +275,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
     case today, allNotes, tasks, graph, chat, canvases, memory, insights, activity, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
     case toggleSidebar, versionHistory, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
-    case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
+    case replaceInVault
+    case copyLink, copyDeepLink, copyPath, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
 
@@ -311,6 +312,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .shortcuts: "Keyboard shortcuts"
         case .copyLink: "Copy link to this note"
         case .copyDeepLink: "Copy deep link to this note"
+        case .copyPath: "Copy note path"
+        case .replaceInVault: "Replace in vault…"
         case .makePrivate: "Make this note private or not"
         case .attachFile: "Attach a file to this note"
         case .exportHTML: "Export this note as HTML"
@@ -321,7 +324,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 
     /// Commands about the note in front: only offered on a note.
     var needsNote: Bool {
-        [.copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+        [.copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
     }
 
     /// The shortcut, as the menus bind it.
@@ -374,6 +377,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: ["changelog", "release", "version"]
         case .shortcuts: ["keyboard", "keys", "hotkeys"]
         case .copyLink, .copyDeepLink: ["link", "copy", "share"]
+        case .copyPath: ["path", "file", "copy", "folder"]
+        case .replaceInVault: ["find", "replace", "rename", "substitute", "all notes", "everywhere", "bulk"]
         case .makePrivate: ["private", "lock", "local"]
         case .attachFile: ["attach", "file", "image", "upload"]
         case .exportHTML: ["export", "html", "share"]
@@ -411,6 +416,8 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .whatsNew: "Info"
         case .shortcuts: "Sym-keyboard"
         case .copyLink, .copyDeepLink: "Link"
+        case .copyPath: "Copy"
+        case .replaceInVault: "Search"
         case .makePrivate: "Lock"
         case .attachFile: "Paperclip"
         case .exportHTML: "Share"
@@ -455,13 +462,17 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .appearance: session.openSettings(.appearance)
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true
-        case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+        case .replaceInVault: session.replacing = VaultReplaceRequest(seed: "")
+        case .copyLink, .copyDeepLink, .copyPath, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
             guard case .note(let path) = session.route, let note = store.note(at: path) else { return }
             switch self {
             case .copyLink:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             case .copyDeepLink: FileActions.copyDeepLink(note)
+            case .copyPath:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
             case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
             case .attachFile: FileActions.attach(to: note, store: store, session: session)
             case .exportHTML: FileActions.exportHTML(note, store: store)

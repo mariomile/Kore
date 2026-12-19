@@ -51,6 +51,10 @@ else
   echo "error: no gate passed on this code. Run apps/ios-native/scripts/quick-gate.sh (a full release-gate.sh pass in the last 24 h needed) or release-gate.sh." >&2; exit 1
 fi
 
+[ -f "$here/build-e2e.stamp" ] && [ "$(cat "$here/build-e2e.stamp")" = "$code" ] \
+  || { echo "error: the app was not tried end to end on this code. Run apps/ios-native/scripts/e2e-gate.sh." >&2; exit 1; }
+echo "gate: end to end pass on this code"
+
 cd "$here"
 sed -i '' "s/^    MARKETING_VERSION: '.*'/    MARKETING_VERSION: '$version'/; s/^    CURRENT_PROJECT_VERSION: '.*'/    CURRENT_PROJECT_VERSION: '$build'/" project.yml
 xcodegen -q
@@ -86,10 +90,14 @@ plutil -replace destination -string export -o "$out/export-check.plist" apps/ios
 export_archive "$out/export-check.plist" "$out/check"
 unzip -qo "$out"/check/*.ipa -d "$out/check"
 for bundle in "Kore Native.app" "Kore Native.app/PlugIns/KoreShare.appex" "Kore Native.app/PlugIns/KoreWidgets.appex"; do
-  codesign -d --entitlements - --xml "$out/check/Payload/$bundle" 2>/dev/null | grep -q '<string>group.app.kore.native.proto</string>' \
+  signed="$(codesign -d --entitlements - --xml "$out/check/Payload/$bundle" 2>/dev/null)"
+  printf '%s' "$signed" | grep -q '<string>group.app.kore.native.proto</string>' \
     || { echo "error: $bundle is signed without the App Group: not uploaded" >&2; exit 1; }
+  # Its own keychain group, where the app keeps every key.
+  printf '%s' "$signed" | plutil -extract application-identifier raw - 2>/dev/null | grep -q '^ZQG9377GFQ\.app\.kore\.native\.proto' \
+    || { echo "error: $bundle is signed without its app identifier, so it has no keychain: not uploaded" >&2; exit 1; }
 done
-echo "signed with the App Group: app, KoreShare, KoreWidgets"
+echo "signed with the App Group and their keychain: app, KoreShare, KoreWidgets"
 rm -rf "$out/check"
 
 export_archive apps/ios-native/scripts/export-upload.plist "$out/export"

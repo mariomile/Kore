@@ -300,3 +300,22 @@ enum HitLog {
         }
     }
 }
+
+/// SwiftUI content in an AppKit hosting view of its own, sized to fit: a
+/// control that must take clicks inside a page's hosting view.
+struct OwnHost<Content: View>: NSViewRepresentable {
+    let content: Content
+    init(_ content: Content) { self.content = content }
+
+    func makeNSView(context: Context) -> NSHostingView<Content> {
+        let view = NSHostingView(rootView: content)
+        view.sizingOptions = [.intrinsicContentSize]
+        return view
+    }
+
+    func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? {
+        nsView.fittingSize
+    }
+}

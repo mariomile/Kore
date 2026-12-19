@@ -658,6 +658,7 @@ private struct CollectionTable: View {
     @State private var scrollX: CGFloat = 0
     /// The last line's title while it is typed; nil shows "New".
     @State private var draftTitle: String?
+    @Environment(VaultStore.self) private var store
     /// ⌘- and ⇧-clicked rows: the bulk bar acts on them.
     @State private var selection = RowSelection()
     /// The notes the Set property dialog writes to, snapshotted when it opens.
@@ -691,9 +692,14 @@ private struct CollectionTable: View {
         if !chosen.isEmpty {
             let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
             let notes = chosen.compactMap { byPath[$0] }
-            CollectionBulkBar(notes: notes, properties: properties, write: write,
-                              clear: { selection.clear() },
-                              setProperty: { settingProperty = BulkTarget(notes: notes) })
+            // In its own hosting view, as the table's rows are in the scroll
+            // view's: drawn by the page's own, its buttons took no clicks
+            // (the hit log on CI: the click reached the page, no button fired).
+            OwnHost(CollectionBulkBar(notes: notes, properties: properties, write: write,
+                                      clear: { selection.clear() },
+                                      setProperty: { settingProperty = BulkTarget(notes: notes) })
+                        .environment(store).environment(session))
+                .fixedSize()
                 .padding(.leading, NotesTable.inset - MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
         }

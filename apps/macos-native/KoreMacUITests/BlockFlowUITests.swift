@@ -58,13 +58,14 @@ final class BlockFlowUITests: KoreFlowTestCase {
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.escape, modifierFlags: [])
-        print("[e2e] after Esc: \(String(describing: editor.value).suffix(80))")
         app.typeKey(.downArrow, modifierFlags: .shift)
         shot(app, "blocks-group-selected")
         app.typeKey(.downArrow, modifierFlags: [.option, .shift])
-        let text = waitForFile("Groupflow three") { $0.contains("- Groupflow three\n- Groupflow one\n- Groupflow two") }
+        // The list typed after the other flow's list may start `- - `: the order is what counts.
+        let moved = { (text: String) in text.range(of: #"- Groupflow three\n(- )+Groupflow one\n- Groupflow two"#, options: .regularExpression) != nil }
+        let text = waitForFile("Groupflow three", moved)
         print("[e2e] group move: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(300))
-        XCTAssertTrue(text.contains("- Groupflow three\n- Groupflow one\n- Groupflow two"), "the two selected blocks moved together below three: \(text)")
+        XCTAssertTrue(moved(text), "the two selected blocks moved together below three")
         shot(app, "blocks-group-moved")
     }
 }

@@ -62,42 +62,31 @@ struct CollectionBulkBar: View {
                 .padding(.leading, MacTokens.space3)
                 .padding(.trailing, MacTokens.space1)
                 .accessibilityIdentifier("bulk.count")
-            // AppKit menus at the pointer (as PageMenu's Add tag): the bar's
-            // pills stay plain buttons, and the menus are real NSMenus.
-            Button { pop(MenuAction.addTag(carried: [], store: store) { tag($0) }) } label: { BulkLabel(icon: "Hash", text: "Tag") }
-                .buttonStyle(.korePlain)
-                .accessibilityLabel("Add tag (\(notes.count))")
-            Button {
+            // AppKit menus at the pointer (as PageMenu's Add tag), real NSMenus.
+            BarButton("Add tag (\(notes.count))", action: { pop(MenuAction.addTag(carried: [], store: store) { tag($0) }) }) {
+                BulkLabel(icon: "Hash", text: "Tag")
+            }
+            BarButton("Move (\(notes.count))", action: {
                 guard case let .submenu(folders) = MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store, pick: { move(to: $0) }).kind else { return }
                 pop(folders)
-            } label: { BulkLabel(icon: "FolderMove", text: "Move") }
-                .buttonStyle(.korePlain)
-                .accessibilityLabel("Move (\(notes.count))")
+            }) { BulkLabel(icon: "FolderMove", text: "Move") }
             if !settable.isEmpty {
-                Button { HitLog.note("action property"); setProperty() } label: { BulkLabel(icon: "Layers", text: "Property") }
-                    .buttonStyle(.korePlain)
-                    .accessibilityLabel("Set property (\(notes.count))")
+                BarButton("Set property (\(notes.count))", action: setProperty) { BulkLabel(icon: "Layers", text: "Property") }
             }
-            Button(action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
-                .buttonStyle(.korePlain)
-                .accessibilityLabel("Trash (\(notes.count))")
-            Button { HitLog.note("action clear"); clear() } label: {
+            BarButton("Trash (\(notes.count))", action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
+            BarButton("Clear selection", action: clear) {
                 KoreIcon(name: "Close", size: 14)
                     .foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28)
-                    .contentShape(Circle())
             }
-            .buttonStyle(.korePlain)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Clear selection")
+            // Esc lets the selection go.
+            .background(Button("", action: clear).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
         }
         .padding(MacTokens.space1)
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
         .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
-        .simultaneousGesture(TapGesture().onEnded { HitLog.note("bar tap") })
-        .onAppear(perform: HitLog.install)
     }
 
     private var settable: [SchemaProperty] { Self.settable(properties) }
@@ -279,30 +268,30 @@ private struct BulkLabel: View {
 }
 
 
-/// `-KoreHitLog` (CI flows): logs which view each click lands on.
-enum HitLog {
-    private static var monitor: Any?
-    static func install() {
-        guard monitor == nil, ProcessInfo.processInfo.arguments.contains("-KoreHitLog") else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
-            guard let window = event.window, let content = window.contentView else { return event }
-            let hit = content.superview?.hitTest(event.locationInWindow) ?? content.hitTest(event.locationInWindow)
-            var chain: [String] = []
-            var view = hit
-            while let v = view, chain.count < 14 { chain.append("\(type(of: v))\(v.frame.integral)"); view = v.superview }
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue
-            note("\(event.type == .leftMouseDown ? "down" : "up") n\(event.clickCount) flags \(flags) key \(window.isKeyWindow) first \(String(describing: window.firstResponder.map { type(of: $0) })) at \(event.locationInWindow) -> \(chain.prefix(3).joined(separator: " < "))")
-            return event
-        }
+/// One of the bar's pills: a tap, not a SwiftUI Button. On CI a click on the
+/// bar reached it (a tap gesture on the bar fired) yet no Button's action
+/// ran, wherever the bar was drawn (in the page, in its own hosting view, over
+/// the window); Esc, through the same closure, did. Read as a button by
+/// VoiceOver and by the flows.
+private struct BarButton<Label: View>: View {
+    let label: String
+    let action: () -> Void
+    @ViewBuilder let content: () -> Label
+
+    init(_ label: String, action: @escaping () -> Void, @ViewBuilder content: @escaping () -> Label) {
+        self.label = label
+        self.action = action
+        self.content = content
     }
 
-    /// One line in the vault's hit log: the flow reads it back (its runner can read the vault).
-    static func note(_ line: String) {
-        guard monitor != nil, let vault = UserDefaults.standard.string(forKey: "KoreVaultPath") else { return }
-        let entry = line + "\n"
-        let url = URL(fileURLWithPath: vault).appendingPathComponent(".kore-hitlog.txt")
-        if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(Data(entry.utf8)); try? handle.close() }
-        else { try? entry.write(to: url, atomically: true, encoding: .utf8) }
+    var body: some View {
+        content()
+            .contentShape(Capsule())
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(label)
+            .accessibilityAction(action)
     }
 }
 

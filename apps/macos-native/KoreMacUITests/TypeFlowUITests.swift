@@ -17,6 +17,10 @@ final class TypeFlowUITests: KoreFlowTestCase {
     func testTableColumnMenuFreezesAndTheLastLineMakesANote() {
         let app = launch()
         openProjects(app)
+        // The type remembers its last view (the Grid flow may have left it there).
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
         let title = element(app, "type.column.title")
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the table shows its Title column")
 

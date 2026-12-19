@@ -488,7 +488,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// `BlockModel` scans `text` itself.
     func fences(in text: NSString) -> [NSRange]? {
         let fresh = blocks.fences.allSatisfy { fence in
-            guard fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
+            guard fence.location >= 0, fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
             let opener = text.substring(with: text.lineRange(for: NSRange(location: fence.location, length: 0)))
                 .trimmingCharacters(in: .whitespaces)
             return opener.hasPrefix("```") || opener.hasPrefix("~~~")

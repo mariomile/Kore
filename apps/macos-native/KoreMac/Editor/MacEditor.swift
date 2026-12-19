@@ -69,6 +69,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             }
         }
         text.grip.onClick = { [weak session] grip in session?.showBlockMenu(from: grip) }
+        text.grip.onDragOut = { [weak session, weak text] event in
+            guard let text else { return }
+            session?.dragBlockOut(from: text.grip, event: event)
+        }
+        text.registerForDraggedTypes(text.registeredDraggedTypes + [.koreBlock])
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }
             session?.dragBlock(from: text.grip.line, to: point, event: event)

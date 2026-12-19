@@ -845,7 +845,21 @@ final class MacNoteTextView: NSTextView {
 
     /// Files dropped from Finder land where they are dropped, saved and
     /// linked as a paste of them is; text drags stay AppKit's.
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        blockDragOperation(sender) ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        blockDragOperation(sender) ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        showDrop(at: nil)
+        super.draggingExited(sender)
+    }
+
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let dropped = performBlockDrop(sender) { return dropped }
         let board = sender.draggingPasteboard
         guard sender.draggingSource as? NSTextView !== self, isEditable,
               board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {

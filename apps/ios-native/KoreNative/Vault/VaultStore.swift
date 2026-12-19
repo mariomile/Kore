@@ -354,6 +354,12 @@ final class VaultStore {
         return found
     }
 
+    /// The vault's tags that are not types, nested on `/`.
+    func tagTree() async -> [TagNode] {
+        let vault = self.vault, types = Set(self.types.map(\.key))
+        return await Task.detached(priority: .userInitiated) { vault.tagTree(types: types) }.value
+    }
+
     /// Every tag, most used first, for `#query` suggestions: loaded once,
     /// then grown by the tags typed or added in this app.
     @ObservationIgnored private var tagNames: [String]?

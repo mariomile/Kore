@@ -88,7 +88,9 @@ final class EventFlowUITests: KoreFlowTestCase {
         app.buttons["Add to daily note"].firstMatch.click()
         XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
         let written = app.textViews.matching(NSPredicate(format: "value CONTAINS '1:1'")).firstMatch
-        XCTAssertTrue(written.waitForExistence(timeout: 10), "the meeting is in the daily note")
+        let shown = written.waitForExistence(timeout: 10)
         shot(app, "add-event-written")
+        if !shown { print("[e2e] daily text views: \(app.textViews.allElementsBoundByIndex.map { String(describing: $0.value).prefix(200) })") }
+        XCTAssertTrue(shown, "the meeting is in the daily note")
     }
 }

@@ -99,8 +99,11 @@ final class TypeFlowUITests: KoreFlowTestCase {
         shot(app, "bulk-bar")
 
         // The pill's own words, where a person clicks.
-        let property = app.staticTexts["Property"].firstMatch
-        XCTAssertTrue(property.waitForExistence(timeout: 5), "the bar offers Property")
+        let bar = element(app, "bulk.bar")
+        let property = bar.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'property' OR title CONTAINS 'Property'")).firstMatch
+        let offered = property.waitForExistence(timeout: 5)
+        if !offered { print("[e2e] bulk bar: \(bar.debugDescription)") }
+        XCTAssertTrue(offered, "the bar offers Property")
         property.click()
         let status = app.menuItems["Status"].firstMatch
         let listed = status.waitForExistence(timeout: 5)

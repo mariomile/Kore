@@ -253,7 +253,7 @@ final class EndToEndTests: XCTestCase {
 
     /// Opened by a link while Kore is closed: the recording waits for the vault.
     func test05ARecordingStartedFromALinkIsSaved() throws {
-        func memos() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/audio-memos")) ?? []).filter { $0.hasSuffix(".m4a") }.count }
+        func memos() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/assets")) ?? []).filter { $0.hasSuffix(".m4a") }.count }
         let before = memos()
         app.terminate()
         app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]

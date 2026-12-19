@@ -17,6 +17,7 @@ struct AgentsAdvancedSettings: View {
         SettingsSection("Advanced", collapsed: true) {
             AccessGroup(title: "On this Mac", agents: "Claude Code, Codex, Cursor, Claude Desktop", availability: "While this Mac is on")
             skillsField
+            mcpField
             AccessGroup(title: "Without Kore Cloud", agents: "Claude, ChatGPT and Grok through this Mac", availability: "While Kore is open")
             RemoteAccessField(vaultName: vaultName)
             AccessGroup(title: "With their own computer", agents: "Claude Code on the web, Codex cloud", availability: "Always")
@@ -26,6 +27,35 @@ struct AgentsAdvancedSettings: View {
     }
 
     private var vaultName: String { session.store?.vault.root.lastPathComponent ?? "your vault" }
+
+    // MARK: MCP server (agents-mcp-field.tsx)
+
+    @State private var mcpReadOnly = false
+
+    @ViewBuilder private var mcpField: some View {
+        if let cli = MCPClients.cliPath {
+            SettingsField("MCP server", "Give Claude Desktop, Claude Code, Cursor or any MCP client tools to search, read and write your notes. It serves the vault you opened last in Kore, now “\(vaultName)”, so it keeps working if you move or rename it. Private notes stay hidden.") {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    HStack(spacing: MacTokens.space3) {
+                        Toggle("Read-only", isOn: $mcpReadOnly).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                        Text("Read-only (no tools that write)").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    }
+                    let config = MCPClients.configJSON(cli, readOnly: mcpReadOnly)
+                    Text(config)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .textSelection(.enabled)
+                        .padding(MacTokens.space2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surfaceHover))
+                    HStack(spacing: MacTokens.space2) {
+                        SettingsCopyButton(text: config, label: "Copy config")
+                        SettingsCopyButton(text: MCPClients.addCommand("claude", cli, readOnly: mcpReadOnly), label: "Copy Claude Code command")
+                    }
+                }
+            }
+        }
+    }
 
     // MARK: Agent skills
 

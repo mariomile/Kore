@@ -6,7 +6,7 @@ enum DailyLayoutPref: String, CaseIterable, Identifiable {
     case page, stream
     var id: String { rawValue }
     var label: String { self == .page ? "One day per page" : "Continuous" }
-    var detail: String { self == .page ? "Each day opens on its own page." : "Scroll through every day on one page." }
+    var detail: String { self == .page ? "Move between days with ‹ ›" : "Every day in one scroll" }
 
     static let key = "kore.mac.dailyLayout"
     static var current: DailyLayoutPref { DailyLayoutPref(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .page }
@@ -51,11 +51,10 @@ struct DailyStream: View {
                 withAnimation(MacTokens.smooth) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
             DatePill(day: day) { session.showsMonth = true }
-                .padding(.top, MacTokens.space3)
+                .frame(height: MacTokens.titleBar)
                 .padding(.trailing, MacTokens.space5)
-                .clearsPaneCorner()
         }
         .overlay { MonthOverlay(day: day) }
     }

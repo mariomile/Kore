@@ -13,6 +13,8 @@ struct CollectionPage: View {
     var base: BasePage? = nil
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
+    @Environment(\.pageVisibility) private var visibility
+    @State private var loaded: [String]?
     @State private var state: TypeViewState?
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var query = ""
@@ -25,26 +27,46 @@ struct CollectionPage: View {
     private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
 
     var body: some View {
+        // Use the same membership snapshot for rendering and reading.
+        // Each store lookup walks the whole vault.
+        let notes = members
+        let paths = notes.map(\.path)
+        let key = paths + [String(store.revision), String(source?.revision ?? 0)]
         VStack(alignment: .leading, spacing: 0) {
             if let state = viewState {
                 header(state)
-                content(state)
+                content(state, notes: notes, loading: loaded != key)
             }
             Spacer(minLength: 0)
         }
         // The page never widens the window's columns: wide views scroll inside it.
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
+        // The grid's cards sit one step above a sunken ground, the header on
+        // it too, so the page reads as one surface (Tauri's grid, as All notes).
+        .background(viewState?.current.view == .grid ? MacTokens.surfaceApp : .clear)
         .onAppear {
             guard base == nil, state == nil else { return }
             let vault = store.vault, type = type
             state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
         }
         .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
-        .task(id: members.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
-            let vault = store.vault, paths = members.map(\.path)
-            let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+        .task(id: visibility.front ? key : nil) {
+            guard visibility.front, key != loaded else { return }
+            let vault = store.vault
+            let read = await cancellableDetached {
+                var result: [String: [String: FrontmatterValue]] = [:]
+                for start in stride(from: 0, to: paths.count, by: 128) {
+                    if Task.isCancelled { break }
+                    let batch = Array(paths[start..<min(start + 128, paths.count)])
+                    result.merge(vault.frontmatter(of: batch)) { _, new in new }
+                }
+                return result
+            }
+            guard !Task.isCancelled, visibility.front else { return }
             values = TypeSource.merged(read, source)
+            loaded = key
+            Perf.shared.end("collectionMetadata")
         }
     }
 
@@ -59,6 +81,7 @@ struct CollectionPage: View {
                     TypeGlyph(type: type, size: 18)
                 }
                 Text(title)
+                    .lineLimit(1)
                     .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
             }
@@ -73,9 +96,10 @@ struct CollectionPage: View {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
                     ViewTabs(state: state, type: type)
-                    tools(state)
+                    AdaptiveToolbar(title: "View options", dismissOnSearch: searching) { tools(state) }
                 }
             }
+            if searching { FilterField(text: $query) }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
@@ -93,10 +117,10 @@ struct CollectionPage: View {
 
     // MARK: The view
 
-    @ViewBuilder private func content(_ state: TypeViewState) -> some View {
+    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], loading: Bool) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
-        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         // A base's engine already filtered and sorted its rows.
         let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
         let rows = TypeLens.search(kept, query, properties: type.properties)
@@ -104,6 +128,8 @@ struct CollectionPage: View {
             EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
         } else if typed.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
+        } else if rows.isEmpty && loading {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
             EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
         } else {
@@ -135,7 +161,9 @@ struct CollectionPage: View {
             default:
                 CollectionTable(rows: rows, properties: properties,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
-                                write: write, create: { create(state, values: [:]) })
+                                write: write, create: { create(state, values: [:], titled: $0) },
+                                columns: ColumnActions(state: state, tag: type.tag),
+                                frozen: state.frozen, widths: state.widths, resize: state.setWidth)
             }
         }
     }
@@ -176,12 +204,19 @@ struct CollectionPage: View {
         }
     }
 
-    private func create(_ state: TypeViewState, values: [String: FrontmatterValue]) {
+    /// A new note of the type. With a title (the table's last row, "Title,
+    /// then Enter") it stays a row in the table; without one it opens.
+    private func create(_ state: TypeViewState, values: [String: FrontmatterValue], titled title: String? = nil) {
+        let note: NoteSummary?
         if let source {
-            if let note = source.create(nil, values) { session.go(.note(note.path)) }
-            return
+            note = source.create(title, values)
+        } else if let title {
+            note = store.newNote(of: type, titled: title, values: values)
+        } else {
+            note = store.newNote(of: type, values: values)
         }
-        if let note = store.newNote(of: type, values: values) { session.go(.note(note.path)) }
+        guard let note else { session.notify("Could not create the note", failed: true); return }
+        if title == nil { session.go(.note(note.path)) }
     }
 }
 
@@ -242,6 +277,7 @@ private struct ViewTabs: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .iconHelp("Add a view")
+            .accessibilityIdentifier("type.addView")
         }
     }
 }
@@ -274,6 +310,8 @@ private struct ViewTab: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("type.view.\(view.id)")
     }
 }
 
@@ -292,10 +330,9 @@ private struct CollectionTools: View {
     var body: some View {
         let view = state.current
         HStack(spacing: 2) {
-            if searching {
-                FilterField(text: $query).frame(width: 180)
-            } else {
-                StripButton(icon: "Search", help: "Search this view") { searching = true }
+            StripButton(icon: "Search", help: "Search this view") {
+                searching.toggle()
+                if !searching { query = "" }
             }
             groupMenu(view)
             filterMenu(view)
@@ -553,6 +590,9 @@ struct CollectionCell: View {
 struct OptionBadge: View {
     let option: String
     var colors: [String: String] = [:]
+    /// Truncates to the width it is offered (a card's chip) instead of
+    /// keeping its whole text.
+    var fits = false
 
     var body: some View {
         let color = OptionColor.of(option, colors: colors)
@@ -563,7 +603,7 @@ struct OptionBadge: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.optionWash(color)))
-            .fixedSize()
+            .fixedSize(horizontal: !fits, vertical: true)
     }
 }
 
@@ -578,20 +618,60 @@ private struct CollectionTable: View {
     let properties: [SchemaProperty]
     let group: SchemaProperty?
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
-    let create: () -> Void
+    /// Makes a row titled so, from the table's last line.
+    let create: (String) -> Void
+    let columns: ColumnActions
+    /// TypeViewState.frozen: "" none, `$title` the title, or a field key (everything up to it).
+    let frozen: String
+    /// TypeViewState.widths, and how to set one (nil resets it).
+    var widths: [String: Double] = [:]
+    var resize: (String, Double?) -> Void = { _, _ in }
     @Environment(MacSession.self) private var session
+    /// The column being resized and its width under the pointer: only the
+    /// drag's end writes it (Tauri: one settings write per resize).
+    @State private var dragging: ColumnDrag?
+    /// How far the table has scrolled sideways: frozen columns move back by as much.
+    @State private var scrollX: CGFloat = 0
+    /// The last line's title while it is typed; nil shows "New".
+    @State private var draftTitle: String?
 
     static let titleWidth: CGFloat = 272
+
+    /// How many columns stay put, Title included (0: none).
+    private var pinned: Int {
+        if frozen.isEmpty { return 0 }
+        if frozen == TypeViewState.frozenTitle { return 1 }
+        return (properties.firstIndex { $0.key == frozen }).map { $0 + 2 } ?? 1
+    }
     /// A table row: the single row plus a little air (§3).
     static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
+
+    /// Enter or leaving the field makes the row (an empty title makes none);
+    /// Escape drops it.
+    private func commitDraft() {
+        guard let draft = draftTitle else { return }
+        draftTitle = nil
+        let title = draft.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty { create(title) }
+    }
 
     var body: some View {
         GeometryReader { frame in
         ScrollView([.horizontal, .vertical]) {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 line {
-                    head("Title", icon: "Note", width: Self.titleWidth, lead: true)
-                    ForEach(properties, id: \.key) { head($0.name, icon: CollectionCell.icon($0.type), width: CollectionCell.width($0.type)) }
+                    head("Title", icon: "Note", key: ViewSort.title, lead: true)
+                        .frozenColumn(pinned > 0, at: scrollX)
+                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("type.column.title")
+                    ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
+                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, base: CollectionCell.width(property.type))
+                            .frozenColumn(index + 1 < pinned, at: scrollX)
+                            .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("type.column.\(property.key)")
+                    }
                 }
                 if let group {
                     ForEach(TypeLens.groups(rows, by: group)) { lane in
@@ -609,26 +689,36 @@ private struct CollectionTable: View {
                 } else {
                     ForEach(rows) { row($0) }
                 }
-                Button(action: create) {
-                    HStack(spacing: MacTokens.space2) {
-                        KoreIcon(name: "Plus", size: 14)
-                        Text("New").font(MacTokens.row)
+                // collection-table.tsx: the last line is always the next row.
+                if let draft = draftTitle {
+                    KeyField(text: Binding(get: { draft }, set: { draftTitle = $0 }), placeholder: "Title, then Enter",
+                             accessibilityLabel: "New row title",
+                             submit: commitDraft, cancel: { draftTitle = nil }, leave: commitDraft)
+                        .padding(.leading, NotesTable.inset)
+                        .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
+                } else {
+                    Button { draftTitle = "" } label: {
+                        HStack(spacing: MacTokens.space2) {
+                            KoreIcon(name: "Plus", size: 14)
+                            Text("New").font(MacTokens.row)
+                        }
+                        .foregroundStyle(MacTokens.textMuted)
+                        .padding(.leading, NotesTable.inset)
+                        .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(MacTokens.textMuted)
-                    .padding(.leading, NotesTable.inset)
-                    .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.korePlain)
+                    .accessibilityLabel("New row")
                 }
-                .buttonStyle(.korePlain)
                 line {
                     Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
                         .padding(.leading, NotesTable.inset)
-                        .frame(width: Self.titleWidth, alignment: .leading)
+                        .frame(width: layout.title, alignment: .leading)
                     ForEach(properties, id: \.key) { property in
                         let filled = rows.filter { !($0.values[property.key]?.items.filter { !$0.isEmpty }.isEmpty ?? true) }.count
                         Text("\(filled) filled")
                             .padding(.horizontal, 10)
-                            .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                            .frame(width: layout.width(property), alignment: .leading)
                     }
                 }
                 .font(MacTokens.row)
@@ -636,20 +726,34 @@ private struct CollectionTable: View {
                 .frame(height: Self.rowHeight)
             }
             .padding(.bottom, MacTokens.space6)
+            // The scroll view proposes no width. Give the lazy stack its full
+            // column width even when only a group heading is visible.
+            .frame(width: totalWidth, alignment: .leading)
             // A 2-D scroll view centres what is smaller than it: pin the table top-left.
             .frame(minWidth: frame.size.width, minHeight: frame.size.height, alignment: .topLeading)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentOffset.x) } action: { _, x in
+            if pinned > 0 { scrollX = x }
         }
         }
     }
 
-    private var totalWidth: CGFloat { Self.titleWidth + properties.reduce(0) { $0 + CollectionCell.width($1.type) } }
+    /// The columns' widths now: a drag's draft, else the stored width, else the type's default.
+    private var layout: ColumnLayout {
+        var set = widths.mapValues { CGFloat($0) }
+        if let dragging { set[dragging.key] = dragging.width }
+        return ColumnLayout(widths: set)
+    }
+
+    private var totalWidth: CGFloat { layout.title + properties.reduce(0) { $0 + layout.width($1) } }
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 0, content: content)
     }
 
-    private func head(_ name: String, icon: String, width: CGFloat, lead: Bool = false) -> some View {
-        HStack(spacing: 6) {
+    private func head(_ name: String, icon: String, key: String, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
+        let width = layout.width(key, base: base)
+        return HStack(spacing: 6) {
             KoreIcon(name: icon, size: 14)
             Text(name).lineLimit(1)
         }
@@ -657,11 +761,106 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .overlay(alignment: .trailing) { edge(key, width: width, base: base, minimum: lead ? 128 : 56) }
+    }
+
+    /// The header's right edge (collection-table.tsx resize handle): drag to
+    /// resize, double-click for the default width; an accent hairline while it moves.
+    private func edge(_ key: String, width: CGFloat, base: CGFloat, minimum: CGFloat) -> some View {
+        let active = dragging?.key == key
+        return Rectangle()
+            .fill(Color.clear)
+            .frame(width: 7)
+            .overlay(Capsule().fill(MacTokens.accent).frame(width: 2).opacity(active ? 1 : 0))
+            .contentShape(Rectangle())
+            .offset(x: 3)
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = dragging?.key == key ? dragging!.start : width
+                    // Tauri snaps to a quarter rem: 4 pt on the Mac.
+                    let next = max(minimum, ((start + drag.translation.width) / 4).rounded() * 4)
+                    dragging = ColumnDrag(key: key, start: start, width: next)
+                }
+                .onEnded { _ in
+                    if let dragging, dragging.key == key { resize(key, Double(dragging.width)) }
+                    dragging = nil
+                })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { resize(key, nil) })
+            .accessibilityElement()
+            .accessibilityLabel("Resize column")
+            .accessibilityIdentifier("type.resize.\(key)")
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write, selected: session.previewPath == row.note.path)
+        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX)
             .frame(height: Self.rowHeight)
+    }
+}
+
+/// A table's column widths: set ones (by field key or `$title`) over each
+/// column's default.
+struct ColumnLayout {
+    var widths: [String: CGFloat] = [:]
+
+    func width(_ key: String, base: CGFloat) -> CGFloat { widths[key] ?? base }
+    func width(_ property: SchemaProperty) -> CGFloat { width(property.key, base: CollectionCell.width(property.type)) }
+    var title: CGFloat { width(ViewSort.title, base: CollectionTable.titleWidth) }
+}
+
+/// One column resize in progress: the width it started at and the one under the pointer.
+private struct ColumnDrag: Equatable {
+    let key: String
+    let start: CGFloat
+    let width: CGFloat
+}
+
+/// A column header's menu (column-header-menu.tsx): sort by it, add it as a
+/// further sort, hide it, or edit the type it belongs to.
+@MainActor
+struct ColumnActions {
+    let state: TypeViewState
+    let tag: String
+
+    @ViewBuilder func menu(key: String, property: SchemaProperty?, frozen: Bool, session: MacSession) -> some View {
+        let sorts = state.current.sorts
+        Button("Sort ascending") { sort([ViewSort(key: key, ascending: true)]) }
+        Button("Sort descending") { sort([ViewSort(key: key, ascending: false)]) }
+        if !sorts.isEmpty, !sorts.contains(where: { $0.key == key }) {
+            Button("Then by, ascending") { sort(sorts + [ViewSort(key: key, ascending: true)]) }
+            Button("Then by, descending") { sort(sorts + [ViewSort(key: key, ascending: false)]) }
+        }
+        if sorts.contains(where: { $0.key == key }) {
+            Button("Remove sort") { sort(sorts.filter { $0.key != key }) }
+        }
+        Divider()
+        Button("Freeze up to column") { state.setFrozen(property?.key ?? TypeViewState.frozenTitle) }
+        if frozen { Button("Unfreeze columns") { state.setFrozen("") } }
+        if let property {
+            Divider()
+            Button("Hide column") { state.setHidden(state.hidden + [property.key]) }
+            Button("Edit property…") { session.editingType = EditingType(tag: tag) }
+        }
+    }
+
+    private func sort(_ sorts: [ViewSort]) {
+        try? state.change { $0.sorts = sorts }
+    }
+}
+
+extension View {
+    /// A frozen table column (collection-table.tsx sticky columns): it moves
+    /// back by the sideways scroll so it stays put, over the columns passing
+    /// under it, on the page's own surface.
+    @ViewBuilder func frozenColumn(_ on: Bool, at scrollX: CGFloat, hovering: Bool = false) -> some View {
+        if on {
+            self.background(hovering ? MacTokens.surfaceHover : MacTokens.surface)
+                .offset(x: scrollX)
+                .zIndex(1)
+        } else {
+            self
+        }
     }
 }
 
@@ -669,7 +868,9 @@ private struct CollectionRow: View {
     let row: TypeRow
     let properties: [SchemaProperty]
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
-    let selected: Bool
+    var layout = ColumnLayout()
+    var pinned = 0
+    var scrollX: CGFloat = 0
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -681,23 +882,23 @@ private struct CollectionRow: View {
                 .lineLimit(1)
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, 10)
-                .frame(width: CollectionTable.titleWidth, alignment: .leading)
+                .frame(width: layout.title, alignment: .leading)
                 .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { session.open(.note(row.note.path)) }
-            ForEach(properties, id: \.key) { property in
+                .frozenColumn(pinned > 0, at: scrollX, hovering: hovering)
+            ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
                 cell(property)
                     .padding(.horizontal, 10)
-                    .frame(width: CollectionCell.width(property.type), alignment: .leading)
+                    .frame(width: layout.width(property), alignment: .leading)
                     .frame(maxHeight: .infinity)
+                    .frozenColumn(index + 1 < pinned, at: scrollX, hovering: hovering)
             }
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .fill(hovering ? MacTokens.surfaceHover : .clear)
             .padding(.leading, NotesTable.inset - MacTokens.space2))
         .contentShape(Rectangle())
-        .onTapGesture { session.previewPath = selected ? nil : row.note.path }
+        .onTapGesture { session.open(.note(row.note.path)) }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
@@ -879,16 +1080,18 @@ private struct CollectionCard: View {
                 .lineLimit(2)
             ForEach(shown.prefix(3), id: \.key) { property in
                 CollectionCell(value: row.values[property.key], property: property)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, MacTokens.space2)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
+        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
         .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { session.go(.note(row.note.path)) }
-        .onTapGesture { session.previewPath = row.note.path }
+        .onTapGesture { session.open(.note(row.note.path)) }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }
@@ -896,18 +1099,88 @@ private struct CollectionCard: View {
 
 // MARK: Grid
 
-/// Cards with the fields under the title (the Grid layout).
+/// The Grid layout (all-notes-grid.tsx with a type): the note cards of
+/// All notes, dealt into columns on the sunken ground, each with up to four
+/// property chips under its title that wrap inside the card.
 private struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
-                ForEach(rows) { CollectionCard(row: $0, properties: properties) }
+            CardColumns(items: rows) { row in
+                NoteCard(note: row.note) { CardPropertyChips(row: row, properties: properties) }
             }
-            .padding(.horizontal, NotesTable.inset)
-            .padding(.vertical, MacTokens.space2)
+            .padding(.leading, NotesTable.inset)
+            .padding(.trailing, MacTokens.space6)
+            .padding(.top, MacTokens.space2)
+            .padding(.bottom, MacTokens.space10)
+        }
+        .accessibilityIdentifier("type.grid")
+    }
+}
+
+/// A typed note's values on its card (card-property-chips.tsx): schema
+/// order, empty values skipped, at most four fields; a select's options in
+/// their badge hue, a checked checkbox as its field's name, the rest as a
+/// neutral chip.
+struct CardPropertyChips: View {
+    static let maxFields = 4
+    let row: TypeRow
+    let properties: [SchemaProperty]
+
+    private struct Chip: Identifiable {
+        let id: String
+        let text: String
+        let colors: [String: String]?
+    }
+
+    static func shown(_ row: TypeRow, _ properties: [SchemaProperty]) -> [(SchemaProperty, [String])] {
+        var out: [(SchemaProperty, [String])] = []
+        for property in properties where out.count < maxFields {
+            let value = row.values[property.key]
+            if property.type == "checkbox" {
+                let on: Bool = { if case let .bool(b) = value { return b }; return value?.text.lowercased() == "true" }()
+                if on { out.append((property, [property.name])) }
+                continue
+            }
+            let items: [String]
+            switch property.type {
+            case "select", "status", "multiselect": items = value?.items.filter { !$0.isEmpty } ?? []
+            case "relation", "relations", "reverse", "person": items = (value?.items ?? []).filter { !$0.isEmpty }.map(TypeLens.linkLabel)
+            default:
+                let text = CollectionCell.text(value, property.type)
+                items = text.isEmpty ? [] : [text]
+            }
+            if !items.isEmpty { out.append((property, items)) }
+        }
+        return out
+    }
+
+    var body: some View {
+        let chips = Self.shown(row, properties).flatMap { property, items in
+            items.enumerated().map { i, item in
+                Chip(id: "\(property.key)#\(i)", text: item,
+                     colors: ["select", "status", "multiselect"].contains(property.type) ? property.colors : nil)
+            }
+        }
+        if !chips.isEmpty {
+            ChipFlow(spacing: 6) {
+                ForEach(chips) { chip in
+                    if let colors = chip.colors {
+                        OptionBadge(option: chip.text, colors: colors, fits: true)
+                    } else {
+                        Text(chip.text)
+                            .font(MacTokens.secondary)
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.surfaceHover))
+                    }
+                }
+            }
+            .padding(.top, 10)
         }
     }
 }

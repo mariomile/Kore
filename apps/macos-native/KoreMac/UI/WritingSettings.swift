@@ -4,6 +4,7 @@ import SwiftUI
 /// notes and Note templates. Every change shows at once in open notes.
 struct WritingSettings: View {
     @AppStorage(MacAppearance.marksKey) private var marks = MarkdownMarks.hide.rawValue
+    @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
     @AppStorage(MacAppearance.noteFontKey) private var font = NoteFont.sans.rawValue
     @AppStorage(MacAppearance.lineSpacingKey) private var spacing = LineSpacing.normal.rawValue
     @AppStorage(MacAppearance.fullWidthKey) private var fullWidth = false
@@ -22,16 +23,19 @@ struct WritingSettings: View {
             SettingsField("Markdown syntax", "How literal markdown characters (**, `, etc.) are displayed while editing.") {
                 OptionCards(MarkdownMarks.allCases, selected: $marks, label: \.label, detail: \.detail)
             }
+            SettingsField("Text size", "The reading size of the note editor.") {
+                OptionCards(NoteTextSize.allCases, selected: $textSize, label: \.label, detail: \.detail)
+            }
             SettingsField("Font", "The typeface notes are written in.") {
                 OptionCards(NoteFont.allCases, selected: $font, label: \.label, detail: \.detail)
             }
             SettingsField("Line spacing", "The vertical rhythm of note text.") {
                 OptionCards(LineSpacing.allCases, selected: $spacing, label: \.label, detail: \.detail)
             }
-            SettingsField("Daily layout", "How your daily notes read.") {
+            SettingsField("Daily notes", "How the daily notes are laid out on the Mac.") {
                 OptionCards(DailyLayoutPref.allCases, selected: $dailyLayout, label: \.label, detail: \.detail)
             }
-            SettingsSwitch("Full width", "Stretch note text across the window with a small edge margin.", isOn: $fullWidth)
+            SettingsSwitch("Full-width notes", "Stretch note text across the window with a small edge margin.", isOn: $fullWidth)
             SettingsSwitch("Show who wrote each line", "Tint what each agent last wrote in its own color. Without it, an agent’s lines stay tinted for a day after it writes.", isOn: $lineAuthors)
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
@@ -41,6 +45,7 @@ struct WritingSettings: View {
         .onChange(of: marks) { _, _ in MacAppearance.changed() }
         .onChange(of: lineAuthors) { _, _ in MacAppearance.changed() }
         .onChange(of: font) { _, _ in MacAppearance.changed() }
+        .onChange(of: textSize) { _, _ in MacAppearance.changed() }
         .onChange(of: spacing) { _, _ in MacAppearance.changed() }
         .onChange(of: fullWidth) { _, _ in MacAppearance.changed() }
         .onChange(of: quickEntry) { _, on in QuickEntry.shared.setEnabled(on) }

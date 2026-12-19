@@ -86,3 +86,68 @@ import XCTest
         XCTAssertGreaterThan(headingSize(storage), MacMarkdownStyler.bodySize)
     }
 }
+
+/// A note written `---…---`, a blank line, `# Title` (Mario's Priorità P0):
+/// its heading is still the title, as in Tauri, so the properties sit under
+/// it and the title has no grip.
+@MainActor final class TitleLineTests: XCTestCase {
+    private let note = "---\nstatus: active\ntags:\n  - type/goal\n---\n\n# Priorità P0\n\n#type/reference\n\nSonno // Dieta\n" as NSString
+
+    func testTheTitleIsFoundPastBlankLines() throws {
+        let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
+        XCTAssertEqual(note.substring(with: title), "# Priorità P0\n")
+        XCTAssertNil(MacMarkdownStyler.titleLine("---\na: 1\n---\n\nPlain first line\n# Later\n" as NSString))
+        XCTAssertNotNil(MacMarkdownStyler.titleLine("# Bare title\nBody\n" as NSString))
+    }
+
+    func testTheTitleAfterABlankLineIsStyledAsTheTitleAndHasNoGrip() throws {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note as String)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
+        let size = (storage.attribute(.font, at: title.location + 3, effectiveRange: nil) as? NSFont)?.pointSize ?? 0
+        XCTAssertGreaterThan(size, MacTokens.text2xl, "the H1 is drawn at the title's size")
+        XCTAssertNil(styler.gripBlock(at: title, in: note))
+    }
+}
+
+/// `---` reads as Tauri's divider: hidden dashes on a line its fragment draws.
+@MainActor final class RuleLineTests: XCTestCase {
+    func testADividerLineIsMarkedForTheRuleFragment() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        let text = "# Title\n\nAbove\n\n---\n\nBelow\n"
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: text)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let at = (text as NSString).range(of: "---").location
+        XCTAssertEqual(storage.attribute(.macRule, at: at, effectiveRange: nil) as? Bool, true)
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor, .clear)
+    }
+}
+
+/// Mario 2026-12-18 ("il cursore sbagliato"): the I-beam showed over
+/// Settings and other pieces drawn above a note, because the text view gives
+/// its clip view an area-wide document cursor.
+@MainActor final class PagePointerTests: XCTestCase {
+    private func scroll(_ clip: NSClipView) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.contentView = clip
+        let text = NSTextView(frame: scroll.bounds)
+        scroll.documentView = text
+        text.isSelectable = false
+        text.isSelectable = true
+        text.isEditable = true
+        return scroll
+    }
+
+    func testAPageHasNoAreaWideTextCursor() {
+        let plain = scroll(NSClipView())
+        print("[kore-mac] plain clip document cursor: \(plain.contentView.documentCursor == .iBeam ? "I-beam" : String(describing: plain.contentView.documentCursor))")
+        XCTAssertNil(scroll(PageClipView()).contentView.documentCursor)
+        XCTAssertNil(scroll(PageClipView()).documentCursor)
+        XCTAssertNil(scroll(PassthroughClipView()).contentView.documentCursor)
+    }
+}

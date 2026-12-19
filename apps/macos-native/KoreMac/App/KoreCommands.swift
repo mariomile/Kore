@@ -16,7 +16,12 @@ struct KoreCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Note") { session.newNote() }.keyboardShortcut("n")
             Button("New Chat") { session.chat.newChat(); session.go(.chat) }.keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Tab") { session.newTab() }.keyboardShortcut("t", modifiers: [.command, .shift])
+            // ⌘T is Tasks (Tauri), so a new tab takes ⌥⌘T and ⇧⌘T reopens,
+            // as in every browser.
+            Button("New Tab") { session.newTab() }.keyboardShortcut("t", modifiers: [.command, .option])
+            Button("Reopen Closed Tab") { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(session.closedTabs.isEmpty)
             Divider()
             Button("Open Vault…") { session.chooseVault() }
         }
@@ -49,6 +54,12 @@ struct KoreCommands: Commands {
         CommandGroup(before: .windowList) {
             Button("Show Next Tab") { session.stepTab(1) }.keyboardShortcut(.tab, modifiers: [.control])
             Button("Show Previous Tab") { session.stepTab(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
+            // ⌥⌘1–⌥⌘8 the tab in that place, ⌥⌘9 the last (Safari's order;
+            // ⌘0–⌘6 are the editor's headings and body text).
+            ForEach(1...9, id: \.self) { n in
+                Button(n == 9 ? "Show Last Tab" : "Show Tab \(n)") { session.selectTab(number: n) }
+                    .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: [.command, .option])
+            }
             Divider()
         }
         CommandGroup(replacing: .help) {
@@ -57,7 +68,8 @@ struct KoreCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
-            Button("Toggle Context Panel") { session.toggleRail() }.keyboardShortcut("\\", modifiers: [.command, .shift])
+            Button(session.historyPath == nil ? "Version History" : "Close Version History") { session.toggleHistory() }
+                .keyboardShortcut("h", modifiers: [.command, .option])
             Divider()
             // Tauri's split bindings (pane-corner-controls.tsx).
             Button("Split Right") { session.split(.right) }.keyboardShortcut("\\", modifiers: [.command, .option])

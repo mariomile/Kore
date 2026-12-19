@@ -151,8 +151,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
 
         let scroll = embedded ? EmbeddedScrollView() : PageScrollView()
+        if !embedded { scroll.setAccessibilityIdentifier("page.scroll") }
+        scroll.contentView = embedded ? PassthroughClipView() : PageClipView()
         if embedded {
-            scroll.contentView = PassthroughClipView()
             text.minSize = .zero
             text.embedded = true
             session.embedded = true
@@ -277,7 +278,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
-        // The rail's outline: a click brings that heading to the top.
+        // The note's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -817,8 +818,20 @@ final class EmbeddedScrollView: PageScrollView {
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
+/// The clip view of a page. A text view sets its clip view's document
+/// cursor to the I-beam, and AppKit then shows that cursor over the whole
+/// visible area by cursor rect, whatever is drawn on top: Settings, a dialog,
+/// a pane header. So it has none: the text view sets its own cursor only
+/// where the pointer lands on the text (`MacNoteTextView.updatePointer`).
+class PageClipView: NSClipView {
+    override var documentCursor: NSCursor? {
+        get { nil }
+        set {}
+    }
+}
+
 /// Never scrolls itself: a rect to show goes to the page's scroll view.
-final class PassthroughClipView: NSClipView {
+final class PassthroughClipView: PageClipView {
     override func scrollToVisible(_ rect: NSRect) -> Bool {
         guard let outer = enclosingScrollView?.superview else { return false }
         return outer.scrollToVisible(convert(rect, to: outer))
@@ -847,6 +860,18 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
+        resizeSoon()
+    }
+
+    /// SwiftUI can change what it draws without a new intrinsic size reaching
+    /// AppKit (content filled in by a task while the page was off screen):
+    /// a frame that no longer fits the content asks for a new layout too.
+    override func layout() {
+        super.layout()
+        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+    }
+
+    private func resizeSoon() {
         guard !pending, onResize != nil else { return }
         pending = true
         DispatchQueue.main.async { [weak self] in

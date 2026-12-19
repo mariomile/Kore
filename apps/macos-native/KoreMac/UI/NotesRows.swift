@@ -20,10 +20,8 @@ struct NotesRowTable: NSViewRepresentable {
 
     let entries: [Entry]
     let grid: NotesGrid
-    let selected: String?
     let bottomInset: CGFloat
     let open: (String) -> Void
-    let preview: (String) -> Void
     let openFolder: (String) -> Void
     let menu: (NoteSummary) -> NSMenu
 
@@ -74,17 +72,17 @@ struct NotesRowTable: NSViewRepresentable {
         func update(_ new: NotesRowTable) {
             let old = model
             model = new
-            if entries.map(\.id) != new.entries.map(\.id) {
+            let changed = entries != new.entries
+            if changed && !entries.elementsEqual(new.entries, by: { $0.id == $1.id }) {
                 entries = new.entries
                 hovered = nil
                 table?.reloadData()
                 return
             }
-            // Same rows: redraw only what changed (a title, the selection, the column widths).
+            // Same rows: redraw only what changed (a title, the column widths).
             let gridChanged = old.map { $0.grid != new.grid } ?? true
-            let changed = entries != new.entries
             entries = new.entries
-            guard let table, gridChanged || changed || old?.selected != new.selected else { return }
+            guard let table, gridChanged || changed else { return }
             let rows = table.rows(in: table.visibleRect)
             guard rows.length > 0 else { return }
             for index in rows.location..<NSMaxRange(rows) where index < entries.count {
@@ -105,9 +103,7 @@ struct NotesRowTable: NSViewRepresentable {
 
         private func configure(_ view: NotesRowView, _ row: Int) {
             guard let model else { return }
-            let entry = entries[row]
-            let selected: Bool = if case let .note(note, _) = entry { note.path == model.selected } else { false }
-            view.show(entry, grid: model.grid, selected: selected, hovered: hovered == row)
+            view.show(entries[row], grid: model.grid, hovered: hovered == row)
         }
 
         func hover(_ row: Int?) {
@@ -119,14 +115,13 @@ struct NotesRowTable: NSViewRepresentable {
             }
         }
 
-        func click(_ row: Int, at x: CGFloat, count: Int) {
+        /// A click anywhere on a row opens it: with no side panel there is
+        /// nothing to preview a note in.
+        func click(_ row: Int) {
             guard let model, row >= 0, row < entries.count else { return }
             switch entries[row] {
             case let .folder(folder, _): model.openFolder(folder)
-            case let .note(note, _):
-                // The title opens the note, as does a double click; elsewhere a click previews it.
-                let onTitle = x >= NotesTable.inset && x <= NotesTable.inset + NotesRowView.titleWidth(note, grid: model.grid)
-                if count >= 2 || onTitle { model.open(note.path) } else { model.preview(note.path) }
+            case let .note(note, _): model.open(note.path)
             }
         }
 
@@ -162,8 +157,9 @@ final class NotesTableView: NSTableView {
     override func mouseExited(with event: NSEvent) { coordinator?.hover(nil) }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        coordinator?.click(row(at: point), at: point.x, count: event.clickCount)
+        // The first click opens; a double click's second adds nothing.
+        guard event.clickCount == 1 else { return }
+        coordinator?.click(rowAt(event))
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -171,14 +167,13 @@ final class NotesTableView: NSTableView {
     }
 }
 
-/// One row, drawn: the selected or hovered pill, then the four columns of
+/// One row, drawn: the hovered pill, then the four columns of
 /// `NotesGrid` (subject, snippet, type chips, date).
 final class NotesRowView: NSView {
     static let id = NSUserInterfaceItemIdentifier("notesRow")
 
     private var entry: NotesRowTable.Entry?
     private var grid = NotesGrid()
-    private var selected = false
     private var hovered = false
 
     override var isFlipped: Bool { true }
@@ -198,11 +193,10 @@ final class NotesRowView: NSView {
         }
     }
 
-    func show(_ entry: NotesRowTable.Entry, grid: NotesGrid, selected: Bool, hovered: Bool) {
-        guard entry != self.entry || grid != self.grid || selected != self.selected || hovered != self.hovered else { return }
+    func show(_ entry: NotesRowTable.Entry, grid: NotesGrid, hovered: Bool) {
+        guard entry != self.entry || grid != self.grid || hovered != self.hovered else { return }
         self.entry = entry
         self.grid = grid
-        self.selected = selected
         self.hovered = hovered
         needsDisplay = true
     }
@@ -217,16 +211,11 @@ final class NotesRowView: NSView {
         return [.font: font(size), .foregroundColor: MacTokens.ns(ink), .paragraphStyle: p]
     }
 
-    /// How wide the title draws: a click inside it opens the note.
-    static func titleWidth(_ note: NoteSummary, grid: NotesGrid) -> CGFloat {
-        min(grid.subject, ceil((note.displayTitle as NSString).size(withAttributes: [.font: font(MacTokens.textXs)]).width))
-    }
-
     override func draw(_ dirtyRect: NSRect) {
         guard let entry else { return }
         let inset = MacTokens.pageGutter - MacTokens.space2
-        if selected || hovered {
-            MacTokens.ns(selected ? .surfaceActive : .surfaceHover).setFill()
+        if hovered {
+            MacTokens.ns(.surfaceHover).setFill()
             let pill = bounds.insetBy(dx: inset, dy: 0)
             NSBezierPath(roundedRect: pill, xRadius: MacTokens.radius, yRadius: MacTokens.radius).fill()
         }
@@ -261,10 +250,12 @@ final class NotesRowView: NSView {
             text(note.displayTitle, Self.attributes(row, .text), x: x, width: grid.subject)
             x += grid.subject + NotesGrid.gap
             text(note.preview, Self.attributes(row, .textSecondary), x: x, width: grid.snippet)
-            x += grid.snippet + NotesGrid.gap
-            drawChips(tags, right: x + grid.types)
-            x += grid.types + NotesGrid.gap
-            text(RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: NotesGrid.updated, right: true)
+            if grid.snippet > 0 { x += grid.snippet + NotesGrid.gap }
+            if grid.types > 0 {
+                drawChips(tags, right: x + grid.types)
+                x += grid.types + NotesGrid.gap
+            }
+            text(RelativeDay.recency(note.modified), Self.attributes(meta, .textSecondary), x: x, width: grid.updated, right: true)
         }
     }
 
@@ -285,7 +276,9 @@ final class NotesRowView: NSView {
         let height = ceil(font.ascender - font.descender) + 4
         for tag in tags.prefix(2).reversed() {
             let label = tag.split(separator: "/").last.map(String.init) ?? tag
-            let w = ceil((label as NSString).size(withAttributes: chip).width) + MacTokens.space2 * 2
+            let remaining = x - (right - grid.types)
+            guard remaining >= MacTokens.space2 * 2 + 16 else { break }
+            let w = min(remaining, ceil((label as NSString).size(withAttributes: chip).width) + MacTokens.space2 * 2)
             let box = CGRect(x: x - w, y: (bounds.height - height) / 2, width: w, height: height)
             MacTokens.ns(.surfaceHover).setFill()
             NSBezierPath(roundedRect: box, xRadius: height / 2, yRadius: height / 2).fill()

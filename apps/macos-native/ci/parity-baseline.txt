@@ -182,7 +182,6 @@ Loading view… | notes/embedded-base.tsx
 Board view needs a compatible editable property for grouping. | notes/embedded-collection.tsx
 Calendar view needs a compatible date property. | notes/embedded-collection.tsx
 Configure view | notes/embedded-collection.tsx
-Remove view from note | notes/embedded-collection.tsx
 HTML embed | notes/embedded-html-frame.tsx
 Runs in a sandboxed frame. Nothing loads until you show it. | notes/embedded-html-frame.tsx
 Link appearance | notes/embedded-link-card.tsx
@@ -240,32 +239,14 @@ New versions install in the background and open on next launch. | settings/auto-
 Checking sync status… | settings/backup-section.tsx
 Delete files anyway | settings/backup-section.tsx
 Sign out on this machine; connected vaults stop syncing. | settings/backup-section.tsx
-Signed in to GitHub. Sign out to connect a different account. | settings/backup-section.tsx
 Stop syncing | settings/backup-section.tsx
 Sync is paused until GitHub is connected on this Mac. | settings/backup-section.tsx
 This vault stops syncing; its history and your GitHub sign-in stay | settings/backup-section.tsx
 Web links in notes open here. Alt-click always does the opposite. | settings/browser-section.tsx
 Choose calendars | settings/calendar-integration-field.tsx
 Choose calendars… | settings/calendar-integration-field.tsx
-Grant access | settings/calendar-integration-field.tsx
 Select the calendars Kore shows beside your daily note. | settings/calendar-integration-field.tsx
-Sign out | settings/cli-sign-in.tsx
 Notes that need review | settings/conflicted-note-links.tsx
-Create a new private repository | settings/connect-github-dialog.tsx
-New repository name | settings/connect-github-dialog.tsx
-Use an existing repository | settings/connect-github-dialog.tsx
-Change repository | settings/connect-github-finish-step.tsx
-Create on GitHub… | settings/connect-github-finish-step.tsx
-Edit token on GitHub… | settings/connect-github-finish-step.tsx
-Grant access on GitHub… | settings/connect-github-finish-step.tsx
-On GitHub, choose | settings/connect-github-finish-step.tsx
-Only select repositories | settings/connect-github-finish-step.tsx
-Signed in as | settings/connect-github-finish-step.tsx
-Sync to a public repo | settings/connect-github-finish-step.tsx
-Use a different token | settings/connect-github-finish-step.tsx
-Use a personal access token instead | settings/connect-github-finish-step.tsx
-Waiting for access… | settings/connect-github-finish-step.tsx
-Waiting for the repository… | settings/connect-github-finish-step.tsx
 A / makes a subfolder | settings/connector-section.tsx
 Added to every new note, comma-separated. | settings/connector-section.tsx
 Created at the end of the note if missing. | settings/connector-section.tsx
@@ -284,14 +265,6 @@ Forget this vault. Files stay on disk. | settings/destructive-section.tsx
 Move the entire selected folder and everything inside it to Trash. | settings/destructive-section.tsx
 Animate the text cursor as it moves while editing. | settings/editor-section.tsx
 Shade the lines an agent or the Kore host last changed, from the vault | settings/editor-section.tsx
-Create a token | settings/github-auth-step.tsx
-Create repository | settings/github-auth-step.tsx
-Personal access token | settings/github-auth-step.tsx
-Sign in with GitHub | settings/github-auth-step.tsx
-Sign in with GitHub instead | settings/github-auth-step.tsx
-GitHub account | settings/github-sign-out-row.tsx
-Removes the GitHub token from this machine | settings/github-sign-out-row.tsx
-Sign out of GitHub… | settings/github-sign-out-row.tsx
 Backup exported | settings/graph-backup-section.tsx
 Backup restored as a new vault | settings/graph-backup-section.tsx
 Choose where to create the restored vault | settings/graph-backup-section.tsx

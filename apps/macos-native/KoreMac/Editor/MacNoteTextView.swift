@@ -389,8 +389,8 @@ final class MacNoteTextView: NSTextView {
 
     // MARK: Collection embeds
 
-    /// Makes the card a collection fence stands for; `edit` shows the fence as typed.
-    var makeEmbed: ((MacEmbedBlock, @escaping () -> Void) -> NSView)?
+    /// Makes the card a collection fence stands for, with what it can do to its fence.
+    var makeEmbed: ((MacEmbedBlock, EmbedActions) -> NSView)?
     private var embedViews: [ObjectIdentifier: NSView] = [:]
     private var placing = false
     private var needsTitlePlacement = false
@@ -466,7 +466,11 @@ final class MacNoteTextView: NSTextView {
             let id = ObjectIdentifier(block)
             let card: NSView
             if let made = embedViews[id] { card = made } else {
-                guard let made = makeEmbed?(block, { [weak self, weak block] in if let block { self?.editEmbed(block) } }) else { return }
+                let actions = EmbedActions(
+                    edit: { [weak self, weak block] in if let block { self?.editEmbed(block) } },
+                    change: { [weak self, weak block] next in if let block { self?.rewriteEmbed(block, with: next) } },
+                    remove: { [weak self, weak block] in if let block { self?.rewriteEmbed(block, with: nil) } })
+                guard let made = makeEmbed?(block, actions) else { return }
                 addSubview(made)
                 embedViews[id] = made
                 card = made
@@ -505,6 +509,37 @@ final class MacNoteTextView: NSTextView {
                            y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + bottom + MacTokens.space4,
                            width: width, height: height)
         if accessory.frame != frame { accessory.frame = frame }
+    }
+
+    /// The whole fence a card stands for: its opener to its closing line.
+    private func fenceRange(of block: MacEmbedBlock) -> NSRange? {
+        guard let storage = textStorage, let viewport = embedRange else { return nil }
+        var start: Int?
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
+            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
+        }
+        guard let start else { return nil }
+        let text = string as NSString
+        var line = text.paragraphRange(for: NSRange(location: start, length: 0))
+        while NSMaxRange(line) < text.length {
+            line = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
+            let raw = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.hasPrefix("```") || raw.hasPrefix("~~~") { return NSRange(location: start, length: NSMaxRange(line) - start) }
+        }
+        return nil
+    }
+
+    /// The card's change written into its fence as one undoable edit (nil
+    /// takes the fence out of the note: "Remove view from note").
+    private func rewriteEmbed(_ block: MacEmbedBlock, with next: String?) {
+        guard let range = fenceRange(of: block), let storage = textStorage else { return }
+        let old = (string as NSString).substring(with: range)
+        let ending = old.hasSuffix("\n") ? "\n" : ""
+        let new = next.map { $0 + ending } ?? ""
+        guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
+        storage.replaceCharacters(in: range, with: new)
+        didChangeText()
+        placeEmbedsSoon()
     }
 
     /// Puts the caret on the fence's first field, which shows it as typed.

@@ -7,9 +7,20 @@ import Observation
 /// connects GitHub. Edits go up ten seconds after the last keystroke (the
 /// Tauri iPhone's quiet period), and the app pulls on return and every two
 /// minutes while it is in the foreground.
+/// What the connect wizard needs from whatever keeps the vault on GitHub:
+/// the iPhone's API sync (GitHubSync), the Mac's git backup.
+@MainActor
+protocol GitHubConnecting: AnyObject {
+    func signedInUser() async throws -> GitHubUser?
+    func didSignIn(_ credential: GitHubCredential)
+    func forgetSignIn()
+    func connectNew(_ name: String) async throws -> GitHubSync.ConnectNew
+    func connectExisting(_ ref: GitHubRepoRef, allowPublic: Bool) async throws -> GitHubSync.ConnectExisting
+}
+
 @MainActor
 @Observable
-final class GitHubSync {
+final class GitHubSync: GitHubConnecting {
     enum Failure: Equatable { case auth, rejected, other }
 
     enum Status: Equatable {
@@ -288,7 +299,7 @@ final class GitHubConnectWizard {
     /// The device flow's code while the user enters it on GitHub.
     struct Code: Equatable { let userCode: String; let verificationURI: String }
 
-    private let github: GitHubSync
+    private let github: any GitHubConnecting
     private let onDone: () -> Void
 
     var step = Step.repo
@@ -309,7 +320,7 @@ final class GitHubConnectWizard {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var authed = false
 
-    init(github: GitHubSync, resume: GitHubRepoRef?, onDone: @escaping () -> Void) {
+    init(github: any GitHubConnecting, resume: GitHubRepoRef?, onDone: @escaping () -> Void) {
         self.github = github
         self.onDone = onDone
         if let resume {

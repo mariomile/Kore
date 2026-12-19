@@ -1058,7 +1058,7 @@ private struct DateCell: View {
 /// The board (collection-board.tsx): a lane per option with its dot and
 /// count, cards with the other fields under the title; drag a card to
 /// another lane to change the field.
-private struct CollectionBoard: View {
+struct CollectionBoard: View {
     let rows: [TypeRow]
     let lane: SchemaProperty
     let properties: [SchemaProperty]
@@ -1176,7 +1176,7 @@ private struct CollectionCard: View {
 /// The Grid layout (all-notes-grid.tsx with a type): the note cards of
 /// All notes, dealt into columns on the sunken ground, each with up to four
 /// property chips under its title that wrap inside the card.
-private struct CollectionGrid: View {
+struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
 

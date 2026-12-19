@@ -83,10 +83,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
-        text.makeEmbed = { block, edit in
+        text.makeEmbed = { block, actions in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(block: block, edit: edit).environment(store).environment(session))
+                return NSHostingView(rootView: CollectionEmbedCard(block: block, actions: actions).environment(store).environment(session))
             }
         }
         session.slash.textView = text
@@ -289,7 +289,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+                return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
             }
         }
         // The note's outline: a click brings that heading to the top.

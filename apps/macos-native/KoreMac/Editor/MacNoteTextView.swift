@@ -321,17 +321,21 @@ final class MacNoteTextView: NSTextView {
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
-    private func postBylines() -> [NSAccessibilityElement] {
+    private func postBylines() -> [MacPostBylineElement] {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager,
               let window else { return [] }
-        var found: [NSAccessibilityElement] = []
+        var found: [MacPostBylineElement] = []
         storage.enumerateAttribute(.macBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             guard let byline = (value as? MacBlock)?.byline,
                   let location = content.location(content.documentRange.location, offsetBy: range.location),
                   let fragment = manager.textLayoutFragment(for: location) else { return }
             let rect = fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-            let element = NSAccessibilityElement.element(withRole: .staticText, frame: window.convertToScreen(convert(rect, to: nil)),
-                                                         label: "X post by \(byline.name) \(byline.handle)", parent: self) as! NSAccessibilityElement
+            let element = MacPostBylineElement()
+            element.post = byline.post
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityLabel("X post by \(byline.name) \(byline.handle)")
+            element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
+            element.setAccessibilityParent(self)
             element.setAccessibilityIdentifier("editor.xpost")
             found.append(element)
         }
@@ -1416,5 +1420,16 @@ final class FocusVeil: NSView {
         path.append(NSBezierPath(rect: hole).reversed)
         color.withAlphaComponent(0.7).setFill()
         path.fill()
+    }
+}
+
+/// A drawn X byline for VoiceOver and UI tests: a button that opens the post.
+final class MacPostBylineElement: NSAccessibilityElement {
+    var post: URL?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool {
+        guard let post else { return false }
+        if let session = MacSession.current { session.openWeb(post) } else { NSWorkspace.shared.open(post) }
+        return true
     }
 }

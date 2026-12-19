@@ -10,11 +10,11 @@ final class XPostFlowUITests: KoreFlowTestCase {
         let app = launch()
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
-        let byline = app.descendants(matching: .any).matching(identifier: "editor.xpost").firstMatch
+        let byline = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'editor.xpost' OR label BEGINSWITH 'X post by'")).firstMatch
         let drawn = byline.waitForExistence(timeout: 10)
         shot(app, "x-post")
         if !drawn {
-            let tree = editor.debugDescription.split(separator: "\n").prefix(40).joined(separator: " | ")
+            let tree = editor.debugDescription.split(separator: "\n").filter { $0.contains("X post") || $0.contains("StaticText") }.prefix(30).joined(separator: " | ")
             print("[e2e] x post editor tree: \(tree)")
         }
         XCTAssertTrue(drawn, "the post's byline is drawn as X's, not its Markdown")

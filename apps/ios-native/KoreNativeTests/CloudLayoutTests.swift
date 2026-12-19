@@ -13,9 +13,9 @@ final class CloudLayoutTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
-    private func layout(daily: String = "Journal", source: String = "obsidian", attachments: String? = "Files", notes: String = "Inbox", names: String = "title") -> CloudLayout {
-        CloudLayout(dailyFolder: daily, dailyFormat: "DD-MM-YYYY", dailyTemplate: "Templates/Day.md", attachmentFolder: attachments, newNoteFolder: notes,
-                    noteFileNames: names, templatesFolder: "Templates", templateDateFormat: "DD/MM", templateTimeFormat: nil, obsidian: source == "obsidian", dailySource: source)
+    private func layout(daily: String = "Journal", source: String = "obsidian", attachments: String? = "Files", notes: String = "Inbox", names: String = "title", templates: String = "Templates", day: String = "Templates/Day.md") -> CloudLayout {
+        CloudLayout(dailyFolder: daily, dailyFormat: "DD-MM-YYYY", dailyTemplate: day, attachmentFolder: attachments, newNoteFolder: notes,
+                    noteFileNames: names, templatesFolder: templates, templateDateFormat: "DD/MM", templateTimeFormat: nil, obsidian: source == "obsidian", dailySource: source)
     }
 
     private func write(_ text: String, to path: String) throws {
@@ -65,6 +65,18 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(Vault(root: root).newNoteFolder, "notes")
         _ = try layout(attachments: "").save(root: root)
         XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
+    }
+
+    func testTemplatesOutsideTheVaultAreNeverUsed() throws {
+        for bad in ["../../Out", "", "/", ".hidden", "a//b"] {
+            _ = try layout(templates: bad, day: bad).save(root: root)
+            XCTAssertEqual(NoteTemplates.Layout.load(root: root).folder, "templates", bad)
+            XCTAssertEqual(NoteTemplates.Layout.load(root: root).dailyTemplate, "templates/daily.md", bad)
+            XCTAssertEqual(NoteLayout.load(root: root).templates, "templates", bad)
+        }
+        _ = try layout(templates: "Templates/", day: "Templates/Day").save(root: root)
+        XCTAssertTrue(NoteLayout.load(root: root).isTemplate("Templates/Day.md"))
+        XCTAssertEqual(NoteTemplates.Layout.load(root: root).dailyTemplate, "Templates/Day.md")
     }
 
     func testAnOlderWorkerForgetsWhatAnotherSaid() throws {

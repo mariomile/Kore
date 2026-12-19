@@ -694,6 +694,8 @@ final class KoreCloudSync {
         // It takes over from another Kore Cloud or another vault: the old
         // engine and sync state go before the new one starts.
         if had { stop() }
+        // So does the layout another Kore Cloud gave: resume reads this one's.
+        if (try? CloudLayout.forget(root: store.vault.root)) == true { Vault.wrote(CloudLayout.file(store.vault.root)) }
         Self.pair(vaultID: store.vaultID)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }

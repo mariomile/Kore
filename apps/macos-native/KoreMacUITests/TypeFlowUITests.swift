@@ -80,7 +80,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
     /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
     /// a field on all of them at once (all-notes-bulk-bar.tsx).
     func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
-        let app = launch(["-KoreHitLog"])
+        let app = launch()
         openProjects(app)
         let table = element(app, "type.view.all")
         XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
@@ -100,24 +100,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
 
         // Clear first: proves the bar takes clicks at all.
         let clearButton = element(app, "bulk.bar").buttons["Clear selection"].firstMatch
-        print("[e2e] clear \(clearButton.exists) \(clearButton.frame) hittable \(clearButton.isHittable) bar \(element(app, "bulk.bar").frame)")
         clearButton.click()
-        var cleared = count.waitForNonExistence(timeout: 5)
-        if !cleared {
-            shot(app, "bulk-clear-missed")
-            print("[e2e] after click: \(app.staticTexts["4 selected"].firstMatch.exists)")
-            sleep(1)
-            clearButton.click()
-            print("[e2e] second click clears: \(count.waitForNonExistence(timeout: 3))")
-            let tree = element(app, "bulk.bar").debugDescription.split(separator: "\n").prefix(30).joined(separator: " | ")
-            print("[e2e] bar tree: \(tree)")
-            app.typeKey(.escape, modifierFlags: [])
-            cleared = count.waitForNonExistence(timeout: 3)
-            print("[e2e] escape clears: \(cleared)")
-            let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
-            let log = (try? String(contentsOfFile: vault + "/.kore-hitlog.txt", encoding: .utf8)) ?? "no hit log"
-            for line in log.split(separator: "\n").suffix(14) { print("[e2e] hit \(line)") }
-        }
+        let cleared = count.waitForNonExistence(timeout: 5)
+        if !cleared { shot(app, "bulk-clear-missed") }
         XCTAssertTrue(cleared, "Clear lets the selection go")
         XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
         XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }

@@ -194,7 +194,7 @@ final class NoteTextView: UITextView {
             cardMenuButton.menu = found.menu
             return cardMenuButton
         }
-        let hit = super.hitTest(point, with: event)
+        let hit = isHeaderFoot(point) ? self : super.hitTest(point, with: event)
         // Asked without a touch (another gesture looking for its scroller).
         // Nor does a pointer passing over the note count as one.
         guard let event, event.type == .touches else { return hit }
@@ -208,6 +208,15 @@ final class NoteTextView: UITextView {
 
     /// After the header and footer were measured and placed.
     var onChromeLaidOut: (() -> Void)?
+    /// The empty strip the header ends with: a tap there is meant for the
+    /// first line under it.
+    var headerFoot: CGFloat = 0
+
+    private func isHeaderFoot(_ point: CGPoint) -> Bool {
+        guard let header, headerFoot > 0, header.frame.contains(point) else { return false }
+        return point.y > header.frame.maxY - headerFoot
+    }
+
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }
     /// The type, tags and fields, laid under the note's `#` title line
     /// (`titleLine`) with the text after it flowing below them.
@@ -1160,7 +1169,7 @@ final class NoteTextView: UITextView {
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
-            if header?.frame.contains(point) == true || footer?.frame.contains(point) == true { return false }
+            if header?.frame.contains(point) == true && !isHeaderFoot(point) || footer?.frame.contains(point) == true { return false }
             if webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)

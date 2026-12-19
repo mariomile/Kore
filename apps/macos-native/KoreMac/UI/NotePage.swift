@@ -43,7 +43,8 @@ struct NotePage: View {
                       session.livePath = path
                       session.liveText = text
                       session.liveHandle = handle
-                      outlineText = text
+                      // Not during the view update that loads the note (SwiftUI drops it).
+                      if text != outlineText { DispatchQueue.main.async { outlineText = text } }
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
                       let look = NoteAppearance(text)

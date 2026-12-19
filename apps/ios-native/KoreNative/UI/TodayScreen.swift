@@ -315,14 +315,15 @@ private struct DayPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)
-                // Tauri's room under the day before the note's first block.
+                // Tauri's room under the day before the note's first block (the
+                // card below ends with the same): `pageHeaderFoot`.
                 .padding(.bottom, Tokens.space5)
             // What agents did since you last worked, opening today.
             if Calendar.current.isDateInToday(day) { AwayCard() }
         }
         .environment(store)
         VStack(spacing: 0) {
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), pageHeaderFoot: Tokens.space5, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.

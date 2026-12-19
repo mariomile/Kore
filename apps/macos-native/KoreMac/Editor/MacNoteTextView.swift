@@ -65,7 +65,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds
-            .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
+            .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
             .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
     }
 
@@ -101,11 +101,16 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             fills[.accent] = MacTokens.ns(.accentSoft).cgColor
             fills[.neutral] = MacTokens.chipNS.cgColor
+            fills[.mention] = MacTokens.ns(.surfaceActive).cgColor
             ink = MacTokens.ns(.text)
         }
         let font = MacTokens.inter(MacMarkdownStyler.bodySize)
         string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
             guard let raw = value as? Int, let chip = MacChip(rawValue: raw), let fill = fills[chip] else { return }
+            if chip == .mention, let mention = string.attribute(.macMention, at: range.location, effectiveRange: nil) as? MacMention {
+                drawMention(mention, range, fill: fill, at: point, in: context)
+                return
+            }
             for line in textLineFragments {
                 let span = NSIntersectionRange(line.characterRange, range)
                 guard span.length > 0 else { continue }
@@ -127,6 +132,50 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
                     attributed.draw(at: origin)
                     NSGraphicsContext.restoreGraphicsState()
                 }
+            }
+        }
+    }
+
+    /// A mention's round pill on each line its words sit on, the site's
+    /// icon (or its letter, until the icon arrives) on the first.
+    private func drawMention(_ mention: MacMention, _ range: NSRange, fill: CGColor, at point: CGPoint, in context: CGContext) {
+        let font = MacTokens.inter(MacMarkdownStyler.bodySize)
+        let height = font.ascender - font.descender + 6
+        for line in textLineFragments {
+            let span = NSIntersectionRange(line.characterRange, range)
+            guard span.length > 0 else { continue }
+            let first = span.location == range.location
+            let left = line.typographicBounds.minX
+            let x0 = left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad)
+            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
+            let baseline = line.typographicBounds.minY + line.glyphOrigin.y
+            let midY = baseline - font.capHeight / 2
+            let pill = CGRect(x: point.x + x0, y: point.y + midY - height / 2, width: x1 - x0, height: height)
+            context.setFillColor(fill)
+            context.addPath(CGPath(roundedRect: pill, cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
+            context.fillPath()
+            guard first else { continue }
+            let tile = CGRect(x: pill.minX + 4, y: pill.midY - MacMention.icon / 2, width: MacMention.icon, height: MacMention.icon)
+            let shape = CGPath(roundedRect: tile, cornerWidth: 5, cornerHeight: 5, transform: nil)
+            let previous = NSGraphicsContext.current
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            defer { NSGraphicsContext.current = previous }
+            if let source = mention.favicon, let icon = MacWebImages.shared.image(source) {
+                context.saveGState()
+                context.addPath(shape); context.clip()
+                icon.draw(in: tile, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                context.restoreGState()
+            } else {
+                var tileFill = NSColor.white.cgColor, letterInk = NSColor.gray
+                (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    tileFill = MacTokens.ns(.surface).cgColor
+                    letterInk = MacTokens.ns(.textSecondary)
+                }
+                context.setFillColor(tileFill)
+                context.addPath(shape); context.fillPath()
+                let mark = NSAttributedString(string: mention.letter, attributes: [.font: MacTokens.inter(11, .semibold), .foregroundColor: letterInk])
+                let size = mark.size()
+                mark.draw(at: CGPoint(x: tile.midX - size.width / 2, y: tile.midY - size.height / 2))
             }
         }
     }

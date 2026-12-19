@@ -211,7 +211,6 @@ No notes to add. | notes/reusable-collection-actions.tsx
 Remove from collection | notes/reusable-collection-actions.tsx
 Search notes to add | notes/reusable-collection-actions.tsx
 Select rows to edit note properties. | notes/reusable-collection-actions.tsx
-Set property… | notes/reusable-collection-actions.tsx
 Use a non-reserved property key. | notes/reusable-collection-actions.tsx
 Writes a note-owned property to the selected original notes. | notes/reusable-collection-actions.tsx
 Choose where to save the vault | open-from-github-card.tsx

@@ -93,9 +93,9 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
         let count = element(app, "bulk.count")
         XCTAssertTrue(count.waitForExistence(timeout: 5), "a selection shows the bulk bar")
-        XCTAssertEqual(count.label, "2 selected")
+        XCTAssertTrue(app.staticTexts["2 selected"].firstMatch.waitForExistence(timeout: 3), "two rows are selected")
         XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }
-        XCTAssertEqual(count.label, "4 selected", "⇧-click takes the run from the last clicked row")
+        XCTAssertTrue(app.staticTexts["4 selected"].firstMatch.waitForExistence(timeout: 3), "⇧-click takes the run from the last clicked row")
         shot(app, "bulk-bar")
 
         let property = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Set property (4)'")).firstMatch

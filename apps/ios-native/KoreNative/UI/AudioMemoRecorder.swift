@@ -106,7 +106,7 @@ final class AudioMemoRecorder {
             return false
         }
         _ = try AudioMemos.capture(file, in: vault)
-        Task { await AudioMemos.shared.reconcile(vault: vault) }
+        Task { await AudioMemos.shared.reconcile(vault: vault, asked: true) }
         return true
     }
 

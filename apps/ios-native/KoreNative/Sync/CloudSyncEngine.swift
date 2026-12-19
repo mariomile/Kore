@@ -81,6 +81,9 @@ actor CloudSyncEngine {
         self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access, vault: vault.root))
     }
 
+    /// Where this device is in Kore Cloud's change feed.
+    var cursor: Int { state.cursor }
+
     init(cloud: CloudNotesAPI, vault: Vault, state: CloudSyncState) {
         self.cloud = cloud
         self.vault = vault

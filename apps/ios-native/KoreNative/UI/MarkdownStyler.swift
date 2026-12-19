@@ -517,9 +517,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         blocks.widgets.first { NSLocationInRange(offset, $0.range) }?.range
     }
 
-    /// The several lines around `line` that are one block: a code fence, a table.
+    /// The several lines around `line` that are one block: a code fence, a
+    /// table, an X post's card.
     func wholeBlock(at line: NSRange, in text: NSString) -> NSRange? {
-        blocks.fences.first { NSLocationInRange(line.location, $0) } ?? EditorSyntax.table(text, line)?.block
+        blocks.fences.first { NSLocationInRange(line.location, $0) } ?? EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line)?.item
     }
 
     // MARK: Paragraphs
@@ -643,9 +644,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the name, the post's words as plain text (not a quote), all inside
     /// the card's padding.
     private func styleCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
+        // Under a parent item the card starts where that item's words do.
+        let head = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
+        let inset = CGFloat(Self.depth(head, NSRange(location: 0, length: head.prefix { $0 == " " || $0 == "\t" }.count))) * listStep
         let p = NSMutableParagraphStyle()
-        p.firstLineHeadIndent = Tokens.space4
-        p.headIndent = Tokens.space4
+        p.firstLineHeadIndent = inset + Tokens.space4
+        p.headIndent = p.firstLineHeadIndent
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
@@ -655,7 +659,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -681,8 +685,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // A list in the post: a real bullet, its lines hanging under it.
             let length = (String(lineText[m]) as NSString).length
             s.addAttributes(hidden, range: NSRange(location: content.location, length: length))
-            p.firstLineHeadIndent = Tokens.space4 + 22
-            p.headIndent = Tokens.space4 + 22
+            p.firstLineHeadIndent += 22
+            p.headIndent = p.firstLineHeadIndent
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: length), range: line)
         } else if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
             marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
@@ -871,6 +875,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // Indented too: Obsidian clippings nest quotes inside list items.
     private static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
 
+    private static let emptyItem = try! NSRegularExpression(pattern: #"^\s*[-*+]$"#)
+    private static let itemLine = try! NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d+[.)])(?:\s|$)"#)
+
+    /// Is `line` right under a line of plain words? A lone `-` there
+    /// underlines them in Markdown: it starts no list.
+    private static func underWords(_ text: NSString, _ line: NSRange) -> Bool {
+        guard line.location > 0 else { return false }
+        let above = text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0)))
+        guard !endsLazy(above.trimmingCharacters(in: .newlines)),
+              itemLine.firstMatch(in: above, range: NSRange(location: 0, length: (above as NSString).length)) == nil else { return false }
+        // Words further in belong to the item above, which the dash comes after.
+        let inset = { (l: String) in l.prefix { $0 == " " || $0 == "\t" }.count }
+        return inset(above) <= inset(text.substring(with: line))
+    }
+
     /// Anything but blank.
     private static let ink = CharacterSet.whitespacesAndNewlines.inverted
 
@@ -978,7 +997,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        if let m = Self.bullet.firstMatch(in: lineText, range: local) {
+        // An item left empty is saved as its marker alone (`-`): a bullet too,
+        // but for the dash being typed, or one under a line of words.
+        let empty = !active && Self.emptyItem.firstMatch(in: lineText, range: local) != nil && !Self.underWords(text, line)
+        if let m = Self.bullet.firstMatch(in: empty ? lineText + " " : lineText, range: NSRange(location: 0, length: line.length + (empty ? 1 : 0))) {
+            if empty {
+                s.addAttributes(hidden, range: line)
+                s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1))), range: line)
+                s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: line.length), range: line)
+                return
+            }
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(Self.afterIndent(m)))
@@ -1114,6 +1142,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let below = text.paragraphRange(for: NSRange(location: next, length: 0))
         let belowText = text.substring(with: below).trimmingCharacters(in: .newlines)
         if endsLazy(belowText) || listItem(belowText) != nil { return false }
+        if emptyItem.firstMatch(in: belowText, range: NSRange(location: 0, length: (belowText as NSString).length)) != nil, !underWords(text, below) { return false }
         return lazyDepth(text, below, walks: walks) != nil
     }
 
@@ -1864,8 +1893,10 @@ final class CardPart: NSObject {
     let columns: [CGFloat]
     /// A plain quote's line: Tauri's 2pt accent-soft rule down the left.
     let rule: Bool
+    /// How far in from the text column's left edge the card starts.
+    let inset: CGFloat
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -1874,6 +1905,7 @@ final class CardPart: NSObject {
         self.grid = grid
         self.columns = columns
         self.rule = rule
+        self.inset = inset
     }
 }
 
@@ -2120,8 +2152,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let byline, let line = textLineFragments.first {
             UIGraphicsPushContext(context)
             let bounds = line.typographicBounds
-            byline.draw(in: CGRect(x: point.x + columnLeft + Tokens.space4, y: point.y + bounds.maxY - XByline.height,
-                                   width: textWidth - 2 * Tokens.space4, height: XByline.height),
+            byline.draw(in: CGRect(x: point.x + columnLeft + (card?.inset ?? 0) + Tokens.space4, y: point.y + bounds.maxY - XByline.height,
+                                   width: textWidth - (card?.inset ?? 0) - 2 * Tokens.space4, height: XByline.height),
                         images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
@@ -2260,7 +2292,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         // A callout keeps its 0.6em margin above, outside the tint.
         let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
         let overlap = card.last ? 0 : 1
-        let rect = CGRect(x: point.x + columnLeft, y: point.y + top + margin, width: textWidth, height: bottom - top - margin + CGFloat(overlap))
+        let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {
             // Tauri's table grid: the outline, a rule under every row, and
             // the column edges.

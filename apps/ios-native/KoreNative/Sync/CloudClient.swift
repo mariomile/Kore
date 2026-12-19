@@ -263,7 +263,13 @@ struct CloudClient: Sendable {
     /// the status, or nil when nothing answered in time.
     func revokeSelf(timeout: TimeInterval = 4) async -> Int? {
         let id = access.deviceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? access.deviceId
-        guard let url = URL(string: access.url + "/devices/" + id) else { return nil }
+        return await delete("/devices/" + id, timeout: timeout)
+    }
+
+    /// A short best-effort DELETE with the device key: its status, or nil
+    /// when Kore Cloud didn't answer in time.
+    func delete(_ path: String, timeout: TimeInterval) async -> Int? {
+        guard let url = URL(string: access.url + path) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")

@@ -220,6 +220,7 @@ final class KoreCloudSync {
         // pill never turns for a routine pass: only a long one or a problem shows.
         if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
+        sendPushToken()
     }
 
     /// The app went to the background: no sockets or timers while suspended.
@@ -415,6 +416,50 @@ final class KoreCloudSync {
         if running == marker { running = nil }
         runQueued()
         return finished
+    }
+
+    // MARK: Silent push
+
+    /// The APNs token iOS gave this app. It belongs to the device, not to a
+    /// vault: whichever session is paired sends it.
+    static var pushToken: Data?
+    /// What Kore Cloud took since launch, and from which device key: the
+    /// token goes once per launch (Apple's advice), and again after a re-pair.
+    private static var pushSent: (deviceId: String, registration: PushRegistration)?
+
+    /// Gives Kore Cloud this device's APNs token: Kore Cloud then wakes the
+    /// app right after another device writes. A Worker without silent push
+    /// leaves the app on BGAppRefresh.
+    func sendPushToken() {
+        guard let access, status != .needsDeviceVault, let token = Self.pushToken,
+              let topic = Bundle.main.bundleIdentifier else { return }
+        let registration = PushRegistration(deviceToken: token, env: PushRegistration.buildEnvironment, topic: topic)
+        if let sent = Self.pushSent, sent.deviceId == access.deviceId, sent.registration == registration { return }
+        Task {
+            do {
+                switch try await CloudClient(access: access).registerPush(registration) {
+                case .accepted:
+                    Self.pushSent = (access.deviceId, registration)
+                    print("[kore-native] push token given to Kore Cloud (\(registration.env.rawValue))")
+                case .unsupported: print("[kore-native] Kore Cloud sends no silent push yet: background sync stays on iOS's own wakes")
+                }
+            } catch {
+                print("[kore-native] push token not sent: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// What a silent push came to.
+    enum WakeResult: Equatable { case nothingNew, synced, failed }
+
+    /// A silent push while the app is in the background: one pull and flush,
+    /// as a BGAppRefresh wake (same engine, same guards, no deletions),
+    /// unless this device already has what the push announces.
+    func wake(_ push: PushWake) async -> WakeResult {
+        guard let access, status != .needsDeviceVault else { return .failed }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }
+        return await refreshInBackground() ? .synced : .failed
     }
 
     /// The user's yes to a paused mass deletion.
@@ -648,7 +693,12 @@ final class KoreCloudSync {
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         guard let leaving else { return nil }
-        return Task { await leaving.revokeSelf() }
+        Self.pushSent = nil
+        return Task {
+            // Before the revoke, which ends the key this call needs.
+            await leaving.unregisterPush()
+            return await leaving.revokeSelf()
+        }
     }
 
     /// Ends every run and forgets what was synced, so nothing of it (a retry

@@ -14,6 +14,8 @@ struct NotePage: View {
     @State private var embeds: [EmbedSyntax.NoteEmbed] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
+    /// This pane's text, for its outline: a split's other note keeps its own.
+    @State private var outlineText = ""
 
     var body: some View {
         MacEditor(path: path, vault: store.vault, focus: false,
@@ -41,6 +43,7 @@ struct NotePage: View {
                       session.livePath = path
                       session.liveText = text
                       session.liveHandle = handle
+                      outlineText = text
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
                       let look = NoteAppearance(text)
@@ -65,13 +68,10 @@ struct NotePage: View {
                 activity.userInfo = ["path": path]
                 activity.isEligibleForHandoff = true
             }
-            // The headings as dashes in the right margin, under the pane's corner row.
-            .overlay(alignment: .topTrailing) {
-                if session.livePath == path {
-                    NoteOutline(path: path, text: session.liveText, title: summary.title)
-                        .padding(.top, MacTokens.space12 + MacTokens.space8)
-                        .padding(.trailing, MacTokens.space2)
-                }
+            // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
+            .overlay(alignment: .trailing) {
+                NoteOutline(path: path, text: outlineText, title: summary.title)
+                    .padding(.trailing, MacTokens.space1)
             }
             // ••• > Version history covers the editor, which stays mounted
             // under it: nothing typed is lost.

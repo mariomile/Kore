@@ -345,8 +345,9 @@ final class EndToEndTests: XCTestCase {
         p(3)
         app.terminate()
         try reach(false)
-        try addTodayWidget()
         let task = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Buy stamps'")).firstMatch
+        // The Home Screen keeps the widget of an earlier run.
+        if !task.waitForExistence(timeout: 8) { try addTodayWidget() }
         XCTAssertTrue(task.waitForExistence(timeout: 20), "today's task in the widget")
         shot("widget")
         task.tap()

@@ -29,6 +29,25 @@ class KoreFlowTestCase: XCTestCase {
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }
+
+    /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
+    /// reliably reach the menus on the runner, clicks do.
+    func menu(_ app: XCUIApplication, _ title: String) {
+        let item = app.menuBars.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu has \(title)")
+        item.click()
+    }
+
+    /// Go > Quick Open…, then types `query` into the palette's field and picks the first hit.
+    func quickOpen(_ app: XCUIApplication, _ query: String) {
+        menu(app, "Quick Open…")
+        let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Open shows")
+        field.click()
+        field.typeText(query)
+        sleep(1)
+        field.typeText("\r")
+    }
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {

@@ -7,11 +7,7 @@ final class BasesFlowUITests: KoreFlowTestCase {
         // CI seeds "Project base.base" (macos-native-proto.yml).
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        app.typeKey("o", modifierFlags: .command)
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10), "Quick Open shows")
-        app.typeText(">Bases")
-        sleep(1)
-        app.typeKey(.return, modifierFlags: [])
+        menu(app, "Bases")
 
         XCTAssertTrue(app.staticTexts["Obsidian bases in this vault, shown live over your notes."].waitForExistence(timeout: 15), "the Bases page opens")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project base'")).firstMatch

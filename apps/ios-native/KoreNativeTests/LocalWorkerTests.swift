@@ -38,4 +38,26 @@ final class LocalWorkerTests: XCTestCase {
             XCTAssertTrue(page?.changes.contains { $0.path == "assets/picture.png" } == true)
         }
     }
+
+    /// The Mac's layout (published by the runner with the owner key) names
+    /// the note by its file here, where `.obsidian/` never arrives; an older
+    /// Worker (KORE_WORKER_LAYOUT "absent") leaves everything as it was.
+    func testTheMacsLayoutNamesNotesHere() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["KORE_WORKER"], let key = env["KORE_WORKER_KEY"], let expected = env["KORE_WORKER_LAYOUT"] else { throw XCTSkip("no local Worker") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Design"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "# Web/Desktop app references\n\nLinks.\n".write(to: root.appendingPathComponent("Design/Desktop UI references.md"), atomically: true, encoding: .utf8)
+        let access = CloudAccess(url: url, key: key, deviceId: "test-\(UUID().uuidString.prefix(8))", deviceName: "Native test")
+        let vault = Vault(root: root)
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Web/Desktop app references"])
+
+        let layout = try await CloudClient(access: access).layout()
+        guard expected == "title" else { return XCTAssertNil(layout) }
+        XCTAssertEqual(try layout?.save(root: root), true)
+        XCTAssertEqual(try layout?.save(root: root), false, "the same answer again changes nothing")
+        Vault.wrote(CloudLayout.file(root))
+        XCTAssertEqual(vault.listNotes().map(\.title), ["Desktop UI references"])
+    }
 }

@@ -221,6 +221,25 @@ final class KoreCloudSync {
         if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
         sendPushToken()
+        #if os(iOS)
+        Task { await adoptLayout(access) }
+        #endif
+    }
+
+    /// The Mac's folders and note names, read again each time the app comes
+    /// up. New ones change how every note reads: the index and the lists
+    /// start from them. Never sent from here.
+    func adoptLayout(_ access: CloudAccess) async {
+        let root = store.vault.root
+        do {
+            guard let layout = try await CloudClient(access: access).layout(),
+                  root == store.vault.root, try layout.save(root: root) else { return }
+            Vault.wrote(CloudLayout.file(root))
+            store.reloadDaily()
+            await store.load()
+        } catch {
+            print("[kore-native] vault layout: \(error.localizedDescription)")
+        }
     }
 
     /// The app went to the background: no sockets or timers while suspended.

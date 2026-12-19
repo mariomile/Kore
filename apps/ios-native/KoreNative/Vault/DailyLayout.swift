@@ -2,14 +2,14 @@ import Foundation
 
 /// Where daily notes live and how they are named, in the order Kore decides
 /// (`withVaultDailySetup`, packages/core/src/graph/daily-setup.ts): what the
-/// user set in Settings (`.kore.json`, `daily`), then the vault's
-/// Obsidian settings, then the dated notes found in it, then Kore's own
+/// user set in Settings (`.kore.json`, `daily`), then what the Mac says
+/// through Kore Cloud (`CloudLayout`), then the vault's Obsidian settings, then the dated notes found in it, then Kore's own
 /// `daily/YYYY-MM-DD.md`.
 /// Formats are moment's (`YYYY`, `MM`, `MMMM`, `Do`, `dddd`, `[text]`, `/`),
 /// as `parseDailyFormat`.
 struct DailyLayout: Sendable {
     /// Where the folder and format came from, as Settings says it.
-    enum Source: Sendable {
+    enum Source: String, Sendable {
         case kore, obsidian, files, custom
 
         var label: String {
@@ -40,11 +40,14 @@ struct DailyLayout: Sendable {
     private static let vaultKey = "daily"
 
     static func load(root: URL) -> DailyLayout {
-        if let kore = (try? vaultFile(root))?[vaultKey] as? [String: Any],
-           let folder = kore["folder"] as? String, let format = kore["format"] as? String,
-           problem(folder: folder, format: format) == nil {
-            return make(folder: folder, format: format, source: kore["detected"] as? Bool == true ? .files : .custom)
+        let kept = kept(root)
+        if let kept, kept.source == .custom { return kept }
+        // The Mac knows the vault's settings: over what was guessed here.
+        if let cloud = CloudLayout.load(root: root), let source = Source(rawValue: cloud.dailySource), source != .kore,
+           problem(folder: cloud.dailyFolder, format: cloud.dailyFormat) == nil {
+            return make(folder: cloud.dailyFolder, format: cloud.dailyFormat, source: source)
         }
+        if let kept { return kept }
         if let daily = ObsidianSettings(root: root).daily {
             let trimmed = trim(daily.format ?? "")
             let format = trimmed.isEmpty ? standardFormat : trimmed
@@ -53,6 +56,14 @@ struct DailyLayout: Sendable {
             }
         }
         return standard
+    }
+
+    /// The setup `.kore.json` holds: the user's own, or one found among the notes.
+    private static func kept(_ root: URL) -> DailyLayout? {
+        guard let kore = (try? vaultFile(root))?[vaultKey] as? [String: Any],
+              let folder = kore["folder"] as? String, let format = kore["format"] as? String,
+              problem(folder: folder, format: format) == nil else { return nil }
+        return make(folder: folder, format: format, source: kore["detected"] as? Bool == true ? .files : .custom)
     }
 
     static let standard = make(folder: "daily", format: standardFormat, source: .kore)

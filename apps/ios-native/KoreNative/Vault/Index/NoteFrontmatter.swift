@@ -183,8 +183,9 @@ struct NoteLayout: Sendable {
     static let standard = NoteLayout(daily: .standard, templates: "templates", byFileName: false)
 
     static func load(root: URL) -> NoteLayout {
-        let obsidian = ObsidianSettings(root: root)
-        return NoteLayout(daily: DailyLayout.load(root: root), templates: obsidian.templates ?? "templates", byFileName: obsidian.namesFilesByTitle)
+        NoteLayout(daily: DailyLayout.load(root: root),
+                   templates: CloudLayout.load(root: root)?.templatesFolder ?? ObsidianSettings(root: root).templates ?? "templates",
+                   byFileName: NoteNaming.namesFilesByTitle(root: root))
     }
 
     var naming: NoteNaming { NoteNaming(byFileName: byFileName, daily: daily) }

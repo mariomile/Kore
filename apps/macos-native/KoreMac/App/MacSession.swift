@@ -106,6 +106,8 @@ final class MacSession {
     var renamingTag: RenamingTag?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
+    /// The front page's floating actions (CollectionBulk.swift), nil when none.
+    var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false {
         didSet {

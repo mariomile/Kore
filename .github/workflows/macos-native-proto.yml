@@ -116,6 +116,9 @@ jobs:
           daily = root / "daily" / (datetime.date.today().isoformat() + ".md"); daily.parent.mkdir(exist_ok=True)
           text = daily.read_text() if daily.exists() else "# Today\n"
           daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are in the hottest B2B ad sales market I've ever seen.\n  >\n  > If you're a B2B creator, now is the time to get rich.\n")
+          # Nested tags for the sidebar's tag tree (SidebarFlowUITests).
+          (root / "Tag tree flow.md").write_text("---\ntags: [domain/product/framework]\n---\n# Tag tree flow\n")
+          (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
           PY
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \

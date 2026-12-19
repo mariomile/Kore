@@ -446,7 +446,7 @@ private struct CanvasCardView: View {
         case .group(let label):
             RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .fill((tint ?? MacTokens.surface).opacity(tint == nil ? 0.4 : 0.06))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
                 .overlay(alignment: .topLeading) {
                     if let label {
                         Text(label)
@@ -463,7 +463,7 @@ private struct CanvasCardView: View {
                     .fill(MacTokens.surface)
                     .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill((tint ?? .clear).opacity(0.08))))
                 .clipShape(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).strokeBorder(tint ?? MacTokens.border, lineWidth: 2).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
         }
     }

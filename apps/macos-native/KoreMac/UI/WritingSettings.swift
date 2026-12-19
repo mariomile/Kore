@@ -351,7 +351,7 @@ struct SettingsMenu: View {
             .padding(.horizontal, 10)
             .frame(width: width, height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -383,6 +383,6 @@ struct SettingsTextField: View {
             .padding(.horizontal, 10)
             .frame(width: width, height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
     }
 }

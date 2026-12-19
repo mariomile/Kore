@@ -162,7 +162,7 @@ private struct QuickEntryView: View {
         .frame(width: 548)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
         // Floating over any app, the card needs its edge (Tauri's border-border).
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)).allowsHitTesting(false))
         .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), tint: MacTokens.surface.opacity(0.6), interactive: false)
         .padding(6)
         .animation(MacTokens.snappy, value: asTask)

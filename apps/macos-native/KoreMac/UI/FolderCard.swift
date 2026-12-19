@@ -96,7 +96,7 @@ struct FolderCard: View {
             shape.fill(MacTokens.folderFront)
                 .shadow(color: .black.opacity(0.18), radius: 9, y: -6)
                 // The pocket's lit top edge.
-                .overlay(shape.strokeBorder(LinearGradient(colors: [MacTokens.surface.opacity(0.9), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [MacTokens.surface.opacity(0.9), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1).allowsHitTesting(false))
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
     }

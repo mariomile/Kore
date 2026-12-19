@@ -73,7 +73,7 @@ struct NoteOutline: View {
         .frame(maxHeight: 360)
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 }

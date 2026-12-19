@@ -258,7 +258,7 @@ extension Vault {
     func replacePreview(_ options: ReplaceScan.Options) -> ReplacePreview {
         guard !options.needle.isEmpty else { return ReplacePreview() }
         var notes: [ReplaceHits] = []
-        for path in notePaths().sorted() {
+        for path in replaceablePaths().sorted() {
             guard let text = try? read(path) else { continue }
             let matches = ReplaceScan.matches(in: text, options)
             guard !matches.isEmpty else { continue }
@@ -290,8 +290,25 @@ extension Vault {
         return (restored, failures)
     }
 
+    /// Every note's vault path, by Kore's one path rule, hidden folders left out.
+    private func replaceablePaths() -> [String] {
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        let rootPath = root.standardizedFileURL.path
+        var paths: [String] = []
+        for case let url as URL in walker {
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            if VaultPath.isNote(path) { paths.append(path) }
+        }
+        return paths
+    }
+
     private func rewriteReplaced(_ path: String, expected: String, next: String) throws {
-        guard (try? read(path)) == expected else { throw TagRenameError.editedMeanwhile }
+        guard (try? read(path)) == expected else { throw ReplaceError.editedMeanwhile }
         _ = try save(next, to: path, base: expected)
     }
+}
+
+/// A replace write refused: the note moved since its preview.
+enum ReplaceError: Error {
+    case editedMeanwhile
 }

@@ -614,7 +614,7 @@ final class MacSession {
         case .insights: "Insights"
         case .activity: "Activity"
         case .trash: "Recently deleted"
-        case .base(let path, _): BaseFile.displayName(path)
+        case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
@@ -735,6 +735,7 @@ final class MacSession {
         case "graph": go(.graph)
         case "chat": go(.chat)
         case "canvases": go(.canvases)
+        case "bases": go(.base("", nil))
         case "memory": go(.memory)
         case "insights": go(.insights)
         case "activity": go(.activity)

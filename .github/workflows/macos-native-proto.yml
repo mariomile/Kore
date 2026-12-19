@@ -127,6 +127,12 @@ jobs:
               body = b"".join(b"\x00" + bytes(tone * pw) for y in range(ph))
               (root / "attachments" / name).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", pw, ph, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(body)) + chunk(b"IEND", b""))
           (root / "Pictures flow.md").write_text("# Pictures flow\n\n## [[First section]]\n\nSee [Linear](https://linear.app) for the look.\n\n![[flow-a.png]]![[flow-b.png]]\n\n## Second section\n\nThe end.\n")
+          # Bases (BasesFlowUITests): one base over the project notes.
+          (root / "Project base.base").write_text("filters:\n  and:\n    - file.hasTag(\"project\")\nviews:\n  - type: table\n    name: Every project\n")
+          # Memory (MemoryFlowUITests): a cyber-brain contract and its USER.md.
+          (root / "AGENTS.md").write_text("---\ncyber_brain: 0.4.0\n---\n# Agents\n\nThe vault contract.\n")
+          (root / "System" / "identity").mkdir(parents=True, exist_ok=True)
+          (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
           PY
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \

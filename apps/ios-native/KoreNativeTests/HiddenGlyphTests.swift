@@ -42,12 +42,12 @@ final class HiddenGlyphTests: XCTestCase {
             let start = 6
             layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: h.view.textStorage.length))
             for i in 0..<(line as NSString).length {
-                let hidden = layout.propertyForGlyph(at: layout.glyphIndexForCharacter(at: start + i)).contains(.null)
+                let hidden = layout.isHidden(glyph: layout.glyphIndexForCharacter(at: start + i))
                 XCTAssertEqual(hidden, i < marker, "\(line.debugDescription) character \(i)")
             }
             // The line end keeps its glyph: without it two lines are one.
             let end = start + (line as NSString).length
-            XCTAssertFalse(layout.propertyForGlyph(at: layout.glyphIndexForCharacter(at: end)).contains(.null), line)
+            XCTAssertFalse(layout.isHidden(glyph: layout.glyphIndexForCharacter(at: end)), line)
             XCTAssertEqual(h.text, text)
         }
     }
@@ -56,7 +56,7 @@ final class HiddenGlyphTests: XCTestCase {
     func testGlyphsFollowTheCaret() throws {
         let (h, layout) = try open("# Title\nwords", caret: 10)
         defer { h.tearDown() }
-        let shows = { !layout.propertyForGlyph(at: layout.glyphIndexForCharacter(at: 0)).contains(.null) }
+        let shows = { !layout.isHidden(glyph: layout.glyphIndexForCharacter(at: 0)) }
         XCTAssertFalse(shows())
         h.caret(4)
         XCTAssertTrue(shows(), "the caret's line shows its syntax")
@@ -182,20 +182,41 @@ final class HiddenGlyphTests: XCTestCase {
         }
     }
 
-    /// Each dot is drawn on its item's first line, not on the line above,
-    /// with the caret on another line so every marker is hidden.
-    func testAListMarkerIsDrawnOnItsItemsFirstLine() throws {
+    /// Each item's hidden marker is laid out on the item's own line, so the
+    /// dot is drawn there and every paragraph keeps its spacing: TextKit 1
+    /// hung glyphless markers on the line above, which drew each dot a line
+    /// too high and dropped the gap between items.
+    func testListItemsKeepTheirLineAndSpacing() throws {
         let text = "Some words that run long enough to wrap onto a second line here\n- first item\n- second item\n\t- nested item\nend"
         let (h, layout) = try open(text, caret: (text as NSString).length)
         defer { h.tearDown() }
         let ns = text as NSString
-        for item in ["first item", "second item", "nested item"] {
+        var tops: [CGFloat] = []
+        for item in ["first item", "second item", "nested item", "end"] {
             let letter = ns.range(of: item).location
             let marker = ns.lineRange(for: NSRange(location: letter, length: 0)).location
-            let drawn = try XCTUnwrap(layout.markerLine(at: marker)), words = try XCTUnwrap(layout.line(at: letter))
-            print("[tk1-diag] \(item): marker glyph line y \(layout.line(at: marker)?.rect.minY ?? -1), letter line y \(words.rect.minY), height \(words.rect.height)")
-            XCTAssertEqual(drawn.rect.minY, words.rect.minY, accuracy: 0.5, "\(item)")
+            let words = try XCTUnwrap(layout.line(at: letter))
+            XCTAssertEqual(try XCTUnwrap(layout.line(at: marker)).rect.minY, words.rect.minY, accuracy: 0.5, "\(item): marker on its own line")
+            tops.append(words.rect.minY)
         }
+        for (k, item) in ["first item", "second item", "nested item"].enumerated() {
+            let letter = ns.range(of: item).location
+            let gap = try XCTUnwrap(h.view.textStorage.attribute(.paragraphStyle, at: letter, effectiveRange: nil) as? NSParagraphStyle).paragraphSpacing
+            let used = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: letter), effectiveRange: nil).height
+            XCTAssertGreaterThan(gap, 0, item)
+            XCTAssertEqual(tops[k + 1] - tops[k], used + gap, accuracy: 0.5, "\(item) keeps its paragraph spacing")
+        }
+    }
+
+    /// A hidden marker takes no room: the letter stands where an item's text starts.
+    func testAHiddenMarkerTakesNoRoom() throws {
+        let text = "words\n- item\nend"
+        let (h, layout) = try open(text, caret: 0)
+        defer { h.tearDown() }
+        let ns = text as NSString
+        let marker = ns.range(of: "- ").location, letter = ns.range(of: "item").location
+        let x = { layout.location(forGlyphAt: layout.glyphIndexForCharacter(at: $0)).x }
+        XCTAssertEqual(x(letter), x(marker), accuracy: 0.5, "the marker has no advance")
     }
 
     /// A hidden backtick takes no code chip with it.
@@ -211,47 +232,3 @@ final class HiddenGlyphTests: XCTestCase {
     }
 }
 
-/// Probe (temporary): where TextKit 1 puts the null glyphs that start a
-/// paragraph, and whether the paragraph above keeps its spacing, for three
-/// ways of hiding "- ": none, `.null`, and a zero-advance control glyph.
-extension HiddenGlyphTests {
-    private final class Probe: NSLayoutManager, NSLayoutManagerDelegate {
-        var mode = 0
-        override init() { super.init(); delegate = self }
-        required init?(coder: NSCoder) { fatalError() }
-        func layoutManager(_ lm: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties props: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes idx: UnsafePointer<Int>, font: UIFont, forGlyphRange range: NSRange) -> Int {
-            guard mode > 0, let s = textStorage else { return 0 }
-            var p = Array(UnsafeBufferPointer(start: props, count: range.length))
-            for i in 0..<range.length where s.attribute(.init("probeHidden"), at: idx[i], effectiveRange: nil) != nil {
-                p[i] = mode == 1 ? .null : .controlCharacter
-            }
-            setGlyphs(glyphs, properties: p, characterIndexes: idx, font: font, forGlyphRange: range)
-            return range.length
-        }
-        func layoutManager(_ lm: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction, forControlCharacterAt i: Int) -> NSLayoutManager.ControlCharacterAction {
-            textStorage?.attribute(.init("probeHidden"), at: i, effectiveRange: nil) != nil ? .zeroAdvancement : action
-        }
-    }
-
-    func testProbeWhereHiddenParagraphStartsLand() {
-        let text = "para one here\n- item one\n- item two\nend" as NSString
-        for mode in 0...2 {
-            let p = NSMutableParagraphStyle(); p.paragraphSpacing = 7
-            let s = NSTextStorage(string: text as String, attributes: [.font: UIFont.systemFont(ofSize: 17), .paragraphStyle: p])
-            for item in ["- item one", "- item two"] {
-                s.addAttribute(.init("probeHidden"), value: true, range: NSRange(location: text.range(of: item).location, length: 2))
-            }
-            let lm = Probe(); lm.mode = mode
-            let c = NSTextContainer(size: CGSize(width: 300, height: 10_000))
-            lm.addTextContainer(c); s.addLayoutManager(lm)
-            lm.ensureLayout(for: c)
-            var out: [String] = []
-            lm.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: lm.numberOfGlyphs)) { rect, used, _, glyphs, _ in
-                let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-                out.append("y\(rect.minY) h\(rect.height) usedH\(used.height) \"\(text.substring(with: chars).replacingOccurrences(of: "\n", with: "⏎"))\"")
-            }
-            let caretX = lm.location(forGlyphAt: lm.glyphIndexForCharacter(at: text.range(of: "item one").location)).x
-            print("[tk1-diag] probe mode \(mode) (0 none, 1 null, 2 control): letter x \(caretX) | " + out.joined(separator: " | "))
-        }
-    }
-}

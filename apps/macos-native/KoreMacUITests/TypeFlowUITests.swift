@@ -48,6 +48,30 @@ final class TypeFlowUITests: KoreFlowTestCase {
         shot(app, "type-table")
     }
 
+    /// Drag a column's right edge: the column widens and stays so; a
+    /// double-click on the edge puts it back (collection-table.tsx).
+    func testAColumnResizesByItsEdgeAndResetsOnDoubleClick() {
+        let app = launch()
+        openProjects(app)
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
+        let column = element(app, "type.column.status")
+        let edge = element(app, "type.resize.status")
+        XCTAssertTrue(column.waitForExistence(timeout: 20) && edge.exists, "the Status column has its edge")
+        let before = column.frame.width
+        let from = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 96, dy: 0)))
+        sleep(1)
+        let wide = column.frame.width
+        print("[e2e] resize status: \(before) -> \(wide)")
+        shot(app, "type-resized")
+        XCTAssertGreaterThan(wide, before + 60, "the drag widens the column")
+        edge.doubleClick()
+        sleep(1)
+        XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
+    }
+
     /// The Grid view: every card sits inside the grid, and the cards share
     /// one width (before: a long option badge widened its card past the page).
     func testGridCardsShareOneWidthInsideThePage() {

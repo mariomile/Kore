@@ -283,9 +283,10 @@ struct TypedFieldsCard: View {
                 // A key two types share shows once, under the first.
                 .filter { field in !types.prefix(index).contains { $0.properties.contains { $0.key == field.key } } })
         }.filter { !$0.rows.isEmpty }
+        let hasCard = !groups.isEmpty || !ownLoose.isEmpty || (showAgents && !agentLoose.isEmpty)
         VStack(alignment: .leading, spacing: Tokens.space1) {
             // Every field empty and folded away: no card, only the footer.
-            if !groups.isEmpty || !ownLoose.isEmpty || (showAgents && !agentLoose.isEmpty) {
+            if hasCard {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(groups.enumerated()), id: \.element.type.id) { index, group in
                         if types.count > 1 {
@@ -331,6 +332,8 @@ struct TypedFieldsCard: View {
                 }
             }
             .scrollClipDisabled()
+            // With no card above it, the footer starts on the text's own edge.
+            .padding(.leading, hasCard ? 0 : -Tokens.space2)
         }
         .renamesProperty($renaming, model: model)
     }

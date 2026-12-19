@@ -15,7 +15,7 @@ final class CloudLayoutTests: XCTestCase {
 
     private func layout(daily: String = "Journal", source: String = "obsidian", attachments: String? = "Files", notes: String = "Inbox", names: String = "title") -> CloudLayout {
         CloudLayout(dailyFolder: daily, dailyFormat: "DD-MM-YYYY", dailyTemplate: "Templates/Day.md", attachmentFolder: attachments, newNoteFolder: notes,
-                    noteFileNames: names, templatesFolder: "Templates", templateDateFormat: "DD/MM", templateTimeFormat: nil, dailySource: source)
+                    noteFileNames: names, templatesFolder: "Templates", templateDateFormat: "DD/MM", templateTimeFormat: nil, obsidian: source == "obsidian", dailySource: source)
     }
 
     private func write(_ text: String, to path: String) throws {
@@ -81,6 +81,13 @@ final class CloudLayoutTests: XCTestCase {
         _ = try layout().save(root: root)
         XCTAssertEqual(AudioMemos.pending(in: Vault(root: root)), [memo])
         XCTAssertEqual(AudioMemos.audioPath(memo, vault: Vault(root: root)), memo.audioPath(in: "assets"))
+    }
+
+    func testOnlyChosenSettingsCount() {
+        XCTAssertTrue(layout().isVaultOwn)
+        XCTAssertTrue(layout(source: "custom").isVaultOwn)
+        XCTAssertFalse(layout(source: "kore").isVaultOwn)
+        XCTAssertFalse(layout(source: "files").isVaultOwn)
     }
 
     func testKoresOwnLayoutStaysKores() throws {

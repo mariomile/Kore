@@ -20,8 +20,15 @@ struct CloudLayout: Codable, Equatable, Sendable {
     let templatesFolder: String
     let templateDateFormat: String?
     let templateTimeFormat: String?
+    /// The Mac's vault has an `.obsidian/`.
+    let obsidian: Bool
     /// `kore`, `obsidian`, `files` or `custom`.
     let dailySource: String
+
+    /// It comes from settings someone chose (core's `isVaultOwnLayout`).
+    /// Otherwise it is Kore's defaults, which a Worker also gives when no Mac
+    /// has published: they say nothing this vault does not know better.
+    var isVaultOwn: Bool { obsidian || dailySource == "custom" }
 
     static func file(_ root: URL) -> URL { root.appendingPathComponent(".kore/cloud-layout.json") }
 

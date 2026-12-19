@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The daily note (Tauri's daily page): the day as its subject over a
-/// hairline, accent when it is today, its meetings as pills under it, the
+/// The daily note (Tauri's daily page): the day as its subject,
+/// accent when it is today, its meetings as pills under it, the
 /// day's note below, written to the vault's daily folder on the first key,
 /// and On this day folded at the bottom. The date pill floats at the card's
 /// top right to step through days.
@@ -44,7 +44,7 @@ struct DailyPage: View {
 }
 
 /// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
-/// the note title's role, accent on today, a hairline under it as Tauri.
+/// the note title's role, accent on today, space (not a line) before the text.
 struct DayHeader: View {
     let day: Date
 
@@ -62,9 +62,9 @@ struct DayHeader: View {
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
                 .padding(.bottom, MacTokens.space3)
             // The day's meetings, under the date and before the text.
+            // No divider under the pills (design system): space separates
+            // the heading from the text.
             DayEventPills(day: day)
-            // The hairline under the date belongs to the content column.
-            Rectangle().fill(MacTokens.border).frame(height: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)

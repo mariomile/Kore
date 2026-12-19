@@ -513,6 +513,23 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         editStaysInZoom(range)
     }
 
+    /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
+    /// caret keeping its column. Nil when `caret` is not in a body row.
+    private func moveTableRow(at caret: Int, up: Bool) -> Bool? {
+        guard let view = textView else { return nil }
+        let text = view.string as NSString
+        guard caret < text.length else { return nil }
+        let line = text.lineRange(for: NSRange(location: caret, length: 0))
+        guard let row = BlockOps.moveRow(at: line, up: up, in: text) else { return nil }
+        guard editStaysInZoom(row.range) else { return false }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        guard replace(row.range, with: row.replacement) else { return false }
+        let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
+        view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
+        return true
+    }
+
     /// Swaps the caret's block with its sibling (BlockOps), one undo
     /// step, the caret riding along; a numbered list counts on by position.
     func moveBlock(up: Bool) -> Bool {
@@ -520,17 +537,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let view = textView, let storage = view.textStorage else { return false }
         let caret = view.selectedRange().location
         // In a table's body row the row moves inside its table; the grip moves the table.
-        let text = storage.string as NSString
-        if caret < text.length, let row = BlockOps.moveRow(at: text.lineRange(for: NSRange(location: caret, length: 0)), up: up, in: text) {
-            guard editStaysInZoom(row.range) else { return false }
-            let column = caret - text.lineRange(for: NSRange(location: caret, length: 0)).location
-            view.undoManager?.beginUndoGrouping()
-            defer { view.undoManager?.endUndoGrouping() }
-            guard replace(row.range, with: row.replacement) else { return false }
-            let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
-            view.setSelectedRange(NSRange(location: row.caret + min(column, max(0, moved.length - 1)), length: 0))
-            return true
-        }
+        if let moved = moveTableRow(at: caret, up: up) { return moved }
         guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }

@@ -162,13 +162,7 @@ extension MacNoteTextView {
     /// The selected-block wash over `block` (the iPhone's selection veil),
     /// for the caller to remove.
     func veil(over block: NSRange) -> NSView? {
-        let text = string as NSString
-        guard block.length > 0, NSMaxRange(block) <= text.length,
-              let top = firstRectForLine(text.lineRange(for: NSRange(location: block.location, length: 0))),
-              let bottom = firstRectForLine(text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0))) else { return nil }
-        let left = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
-        let width = (textContainer?.size.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 0)
-        let rect = NSRect(x: left, y: top.minY, width: width, height: bottom.maxY - top.minY).insetBy(dx: -MacTokens.space2, dy: -2)
+        guard let rect = blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2) else { return nil }
         let veil = NSView(frame: rect)
         veil.wantsLayer = true
         veil.layer?.cornerRadius = MacTokens.radiusMd

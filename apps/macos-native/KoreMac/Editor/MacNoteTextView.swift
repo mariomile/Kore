@@ -1143,8 +1143,18 @@ final class MacNoteTextView: NSTextView {
     var onGripLine: ((NSPoint) -> NSRange?)?
     /// A list level's width (the styler's listStep), for the marker column.
     var onGripStep: (() -> CGFloat)?
-    /// The wash over whole selected blocks (BlockSelect).
-    var blockVeil: NSView?
+    /// The wash under whole selected blocks (BlockSelect), drawn beneath
+    /// the text so it stays crisp.
+    var blockWash: NSRect? {
+        didSet { if oldValue != blockWash { needsDisplay = true } }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let wash = blockWash, wash.intersects(rect) else { return }
+        MacTokens.ns(.accentSoft).setFill()
+        NSBezierPath(roundedRect: wash, xRadius: MacTokens.radiusMd, yRadius: MacTokens.radiusMd).fill()
+    }
     private(set) lazy var grip: BlockGrip = {
         let g = BlockGrip(frame: .zero)
         g.isHidden = true

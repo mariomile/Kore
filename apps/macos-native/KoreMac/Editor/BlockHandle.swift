@@ -159,18 +159,10 @@ extension MacNoteTextView {
         }
     }
 
-    /// The selected-block wash over `block` (the iPhone's selection veil),
-    /// for the caller to remove.
-    func veil(over block: NSRange) -> NSView? {
-        guard let rect = blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2) else { return nil }
-        let veil = NSView(frame: rect)
-        veil.wantsLayer = true
-        veil.layer?.cornerRadius = MacTokens.radiusMd
-        veil.layer?.backgroundColor = MacTokens.ns(.accentSoft).cgColor
-        // Over the text (a subview draws above it), so a light wash.
-        veil.alphaValue = 0.55
-        addSubview(veil)
-        return veil
+    /// The selected-block wash's frame around `block` (the iPhone's
+    /// selection veil), drawn under the text by `blockWash`.
+    func blockWashFrame(_ block: NSRange) -> NSRect? {
+        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2)
     }
 
     func hideGrip() {
@@ -386,9 +378,10 @@ extension EditorSession {
             }
         })
         // The block reads as selected while its menu is open; the caret stays where it was.
-        let veil = view.veil(over: block)
+        view.blockWash = view.blockWashFrame(block)
+        view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        veil?.removeFromSuperview()
+        view.blockWash = nil
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

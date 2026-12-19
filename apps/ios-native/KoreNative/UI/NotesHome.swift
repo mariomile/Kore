@@ -662,7 +662,9 @@ struct TypesListView: View {
                 TagTreeView(tags: tags, expanded: $expandedTags, open: openTag)
             }
         }
-        .task(id: Source(tags: store.noteTags, types: store.types.map(\.key))) { tags = await store.tagTree() }
+        .task(id: Source(tags: store.noteTags, types: store.types.map(\.key))) {
+            tags = TagNode.shelf(await store.tagTree(), types: Set(store.types.map(\.key)))
+        }
     }
 
     @ViewBuilder private var types: some View {

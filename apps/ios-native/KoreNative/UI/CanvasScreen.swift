@@ -264,7 +264,7 @@ private struct CanvasCard: View {
         .frame(width: node.frame.width, height: node.frame.height, alignment: .topLeading)
         .background(shape.fill(Color(token: Tokens.surface)).overlay(shape.fill(tint?.opacity(0.08) ?? .clear)))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2))
+        .overlay(shape.strokeBorder(tint ?? Color(token: Tokens.rule), lineWidth: 2).allowsHitTesting(false))
         .contentShape(shape)
     }
 

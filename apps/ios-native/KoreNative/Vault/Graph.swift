@@ -154,34 +154,39 @@ extension Vault {
     /// that are the tag or one nested under it (Kore's tag list and Types
     /// counts); false counts each tag's mentions too, for `#` suggestions.
     func tags(members: Bool = true, excludingPrivate: Bool = false) -> [TagCount] {
-        let found = tagNotes(members: members, excludingPrivate: excludingPrivate)
-        return found.used.map { TagCount(tag: found.names[$0] ?? $0, count: found.notes[$0]?.count ?? 0) }.sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
-    }
-
-    /// Every tag nested on `/`, types left out (`TagNode.tree`).
-    func tagTree(types: Set<String>) -> [TagNode] {
-        let found = tagNotes(members: true, excludingPrivate: false)
-        return TagNode.tree(found.notes.map { key, notes in
-            TagNode(key: key, tag: found.names[key] ?? key, count: notes.count, isUsed: found.used.contains(key))
-        }, types: types)
-    }
-
-    /// By folded tag: the notes it stands for (with `members`, also those of
-    /// the tags under it), and its name as written; `used` are whole tags,
-    /// the others only lead to one.
-    private func tagNotes(members: Bool, excludingPrivate: Bool) -> (used: Set<String>, names: [String: String], notes: [String: Set<String>]) {
         // A note that could not be read yet may be private too.
         let visible = excludingPrivate ? " AND n.is_private = 0 AND n.size >= 0" : ""
         let wanted = (members ? "n.kind = 'note' AND t.member = 1" : "n.kind != 'template'") + visible
         let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE \(wanted)", [], {
             (path: $0.text(0), tag: $0.text(1), key: $0.text(2))
         }) ?? []
+        let walk = Self.tagWalk(rows, nested: members)
+        return walk.used.map { TagCount(tag: walk.names[$0] ?? $0, count: walk.notes[$0]?.count ?? 0) }.sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+    }
+
+    /// Every tag and every prefix it is nested under, each with the notes
+    /// that are it or a tag below it: the sidebar's tag tree (TagTree.swift).
+    func tagTree(excludingPrivate: Bool = false) -> [TagNode] {
+        let visible = excludingPrivate ? " AND n.is_private = 0 AND n.size >= 0" : ""
+        let rows = index?.rows("SELECT t.note_path, t.tag, t.tag_key FROM tags t JOIN notes n ON n.path = t.note_path WHERE n.kind = 'note' AND t.member = 1\(visible)", [], {
+            (path: $0.text(0), tag: $0.text(1), key: $0.text(2))
+        }) ?? []
+        let walk = Self.tagWalk(rows, nested: true)
+        return TagNode.tree(walk.notes.map { key, notes in
+            TagNode.Row(key: key, tag: walk.names[key] ?? key, count: notes.count, direct: walk.used.contains(key))
+        })
+    }
+
+    /// The tags used, each tag's (and with `nested` each prefix's) display
+    /// name and the notes under it.
+    private static func tagWalk(_ rows: [(path: String, tag: String, key: String)], nested: Bool)
+        -> (used: Set<String>, names: [String: String], notes: [String: Set<String>]) {
         var used: Set<String> = []
         var names: [String: String] = [:]
         var notes: [String: Set<String>] = [:]
         for row in rows {
             used.insert(row.key)
-            for (key, tag) in members ? Array(zip(TagCount.prefixes(row.key), TagCount.prefixes(row.tag))) : [(row.key, row.tag)] {
+            for (key, tag) in nested ? Array(zip(TagCount.prefixes(row.key), TagCount.prefixes(row.tag))) : [(row.key, row.tag)] {
                 names[key] = min(names[key] ?? tag, tag)
                 notes[key, default: []].insert(row.path)
             }

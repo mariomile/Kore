@@ -194,7 +194,8 @@ final class NoteTextView: UITextView {
             cardMenuButton.menu = found.menu
             return cardMenuButton
         }
-        let hit = isHeaderFoot(point) ? self : super.hitTest(point, with: event)
+        var hit = super.hitTest(point, with: event)
+        if isHeaderFoot(point), let header, hit?.isDescendant(of: header) == true { hit = self }
         // Asked without a touch (another gesture looking for its scroller).
         // Nor does a pointer passing over the note count as one.
         guard let event, event.type == .touches else { return hit }
@@ -1069,7 +1070,7 @@ final class NoteTextView: UITextView {
     private func placeOutline() {
         guard let outline else { return }
         outline.isHidden = outline.entries.count < 3 || isFirstResponder
-        guard !outline.isHidden else { return }
+        guard !outline.isHidden else { picked = nil; return }
         let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let height = outline.height(within: visible * 0.6)
         outline.frame = CGRect(x: bounds.width - OutlineRail.width, y: contentOffset.y + adjustedContentInset.top + (visible - height) / 2, width: OutlineRail.width, height: height)

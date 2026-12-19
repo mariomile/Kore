@@ -763,6 +763,7 @@ struct NoteEditor: UIViewRepresentable {
             refreshProperties(text)
             readLink(stored)
             PerfBench.lap("properties")
+            (view as? NoteTextView)?.picked = nil
             refreshOutline()
             inkMarks?.refresh()
             tintLines()
@@ -1556,12 +1557,12 @@ struct NoteEditor: UIViewRepresentable {
             menu.transform = transform
         }
 
-        /// The card stays by its slash while the page scrolls.
         func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
             (scrollView as? NoteTextView)?.picked = nil
             return true
         }
 
+        /// The card stays by its slash while the page scrolls.
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             if ScrollProbe.on, let tlm = (scrollView as? UITextView)?.textLayoutManager {
                 let vp = tlm.textViewportLayoutController.viewportBounds

@@ -112,7 +112,8 @@ enum BlockModel {
             if isBlank(t) { cursor = NSMaxRange(next); continue }
             guard self.width(of: t) > width else { break }
             // A fence nested under the item comes whole, whatever its lines' indent.
-            let whole = fences.first { $0.location == next.location } ?? next
+            // (Never less than the line: a stale fence must not stall the walk.)
+            let whole = fences.first { $0.location == next.location }.map { NSUnionRange($0, next) } ?? next
             end = NSMaxRange(whole)
             cursor = end
         }
@@ -156,7 +157,7 @@ enum BlockModel {
                     continue
                 }
                 // An atom above is passed whole and judged by its first line.
-                if let atom = atom(at: prev, in: text, fences: fences) {
+                if let atom = atom(at: prev, in: text, fences: fences), atom.location <= prev.location {
                     prev = text.lineRange(for: NSRange(location: atom.location, length: 0))
                 }
                 cursor = prev.location
@@ -220,7 +221,7 @@ enum BlockModel {
         while end < text.length {
             let next = text.lineRange(for: NSRange(location: end, length: 0))
             // A `#` line inside a code fence is code, not a heading.
-            if let fence = fences.first(where: { $0.location == next.location }) { end = NSMaxRange(fence); continue }
+            if let fence = fences.first(where: { $0.location == next.location }) { end = max(NSMaxRange(fence), NSMaxRange(next)); continue }
             let t = text.substring(with: next)
             if let h = t.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), t[h].count <= level { break }
             end = NSMaxRange(next)

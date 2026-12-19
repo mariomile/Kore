@@ -9,9 +9,16 @@ on:
     branches: [claude/project-thread-d128e3]
     paths: ['apps/ios-native/**', '.github/workflows/ios-native-blocks.yml']
   workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit to test instead of the branch (a baseline run: unit suites only)'
+        default: ''
+      suites:
+        description: 'Comma-separated KoreNativeTests classes instead of the default list'
+        default: ''
 
 concurrency:
-  group: ios-native-blocks-${{ github.ref }}
+  group: ios-native-blocks-${{ github.ref }}-${{ inputs.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -25,6 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.sha || github.sha }}
       - name: Pick the newest Xcode that has an iPhone simulator runtime
         run: |
           for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
@@ -60,25 +68,19 @@ jobs:
           xcrun simctl bootstatus "$device" -b
       - name: Block model and editor suites
         working-directory: apps/ios-native
+        env:
+          SUITES: ${{ inputs.suites || 'BlockModelTests,BlockSelectionTests,EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,EditorFuzzTests,FuzzShrinkTests,TableEditTests' }}
         run: |
           set -o pipefail
+          ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/BlockModelTests \
-            -only-testing:KoreNativeTests/BlockSelectionTests \
-            -only-testing:KoreNativeTests/EditorContentTests \
-            -only-testing:KoreNativeTests/EditorKeysTests \
-            -only-testing:KoreNativeTests/EditorParityTests \
-            -only-testing:KoreNativeTests/ParityTests \
-            -only-testing:KoreNativeTests/EditorUIRowsATests \
-            -only-testing:KoreNativeTests/EditorUIRowsBTests \
-            -only-testing:KoreNativeTests/EditorFuzzTests \
-            -only-testing:KoreNativeTests/FuzzShrinkTests \
-            -only-testing:KoreNativeTests/TableEditTests \
+            $ONLY \
             | tee unit.log | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" unit.log
       - name: Build Kore Native (Debug)
+        if: inputs.sha == ''
         working-directory: apps/ios-native
         run: |
           set -o pipefail
@@ -88,6 +90,7 @@ jobs:
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
       - name: Block flows on the real app (E2E), light and dark
+        if: inputs.sha == ''
         working-directory: apps/ios-native
         run: |
           set -o pipefail

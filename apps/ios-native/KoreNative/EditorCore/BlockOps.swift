@@ -33,6 +33,8 @@ enum BlockOps {
         guard line.length > 0, let sibling = BlockModel.sibling(of: line, up: up, in: text, fences: fences) else { return nil }
         let mine = BlockModel.block(at: line, in: text, fences: fences)
         let first = up ? sibling : mine, second = up ? mine : sibling
+        // Fences that no longer match the text can make the two overlap: no move.
+        guard NSMaxRange(first) <= second.location else { return nil }
         let whole = NSUnionRange(first, second)
         let gap = NSRange(location: NSMaxRange(first), length: second.location - NSMaxRange(first))
         // A numbered list keeps its first number; the items count on by position.

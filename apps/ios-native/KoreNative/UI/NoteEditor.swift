@@ -2854,7 +2854,7 @@ struct NoteEditor: UIViewRepresentable {
                 if step > 0 { insert(indentUnit(text), caretAfter: nil, in: view) }
                 return
             }
-            let block = BlockModel.block(at: line, in: text, fences: styler.fences)
+            let block = BlockModel.block(at: line, in: text, fences: styler.fences(in: text))
             let edit = BlockOps.indent(block, by: step, unit: indentUnit(text), caret: caret, in: text)
             view.edit(edit.range, edit.replacement)
             view.selectedRange = NSRange(location: edit.caret, length: 0)
@@ -2863,7 +2863,7 @@ struct NoteEditor: UIViewRepresentable {
         /// Swaps the caret's block with the sibling block above or below (BlockOps.move).
         private func moveBlock(up: Bool, in view: UITextView) {
             let text = view.textStorage.string as NSString
-            guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences) else { return }
+            guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences(in: text)) else { return }
             view.edit(move.range, move.replacement)
             view.selectedRange = NSRange(location: move.caret, length: 0)
             if move.firstNumber != nil { renumber(around: move.range.location, in: view, start: move.firstNumber) }
@@ -2879,8 +2879,8 @@ struct NoteEditor: UIViewRepresentable {
             let lineText = text.substring(with: line)
             let lead = lineText.prefix { $0 == " " || $0 == "\t" }
             bar.update(.init(outdent: !lead.isEmpty, indent: BlockModel.canIndent(line, in: text),
-                             moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences) != nil,
-                             moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences) != nil))
+                             moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
+                             moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
         }
 
         // MARK: Caret line
@@ -3559,19 +3559,19 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard let view = textView else { return NSRange(location: location, length: 0) }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return NSRange(location: 0, length: 0) }
-        return BlockModel.block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences)
+        return BlockModel.block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
     func wholeBlock(at location: Int) -> NSRange? {
         guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
-        return BlockModel.atom(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences)
+        return BlockModel.atom(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
     func canMoveBlock(at location: Int, up: Bool) -> Bool {
         guard let view = textView else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
-        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences)
+        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences(in: text))
     }
 
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
@@ -3612,7 +3612,7 @@ extension NoteEditor.Coordinator: BlockEditing {
         guard text.length > 0 else { return false }
         let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        guard let link = BlockOps.linkToLine(line, note: stem, in: text, fences: styler.fences) else { return false }
+        guard let link = BlockOps.linkToLine(line, note: stem, in: text, fences: styler.fences(in: text)) else { return false }
         if let append = link.append {
             view.edit(NSRange(location: append.at, length: 0), append.text)
             blocksEdited()

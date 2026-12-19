@@ -178,6 +178,18 @@ final class LinkContentTests: XCTestCase {
         XCTAssertNil(XPostCard.place(of: head, in: "\(head) more" as NSString, near: 0))
     }
 
+    /// In an empty bullet the card takes the bullet's place, as deep as it was.
+    func testACardGoesInAnEmptyBullet() throws {
+        XCTAssertEqual(XPostCard.indent(ofEmptyBullet: "  - "), "  ")
+        XCTAssertEqual(XPostCard.indent(ofEmptyBullet: "-"), "")
+        XCTAssertEqual(XPostCard.indent(ofEmptyBullet: "\t* "), "\t")
+        for line in ["- words", "- [ ] ", "1. ", "words", ""] { XCTAssertNil(XPostCard.indent(ofEmptyBullet: line), line) }
+        XCTAssertEqual(XPostCard.indented("- A\n\n  > b\n  >\n  > c", by: "  "), "  - A\n\n    > b\n    >\n    > c")
+        let head = try XCTUnwrap(XPostCard.head("https://x.com/karpathy/status/1886192184808149383"))
+        let text = "- Parent\n  \(head)\n" as NSString
+        XCTAssertEqual(XPostCard.place(of: "  " + head, in: text, near: 9)?.location, 9)
+    }
+
     /// Words typed after a pasted post never join its quote.
     func testTheCaretLeavesThePastedCard() {
         let head = NSRange(location: 10, length: 5)

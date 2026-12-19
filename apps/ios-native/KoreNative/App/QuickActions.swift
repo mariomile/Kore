@@ -4,16 +4,9 @@ import UIKit
 /// `UIApplicationShortcutItems`): New note and Record audio memo. They ask the
 /// app through the same flags the intents use, which the app reads once its
 /// vault is open, so a cold launch from the icon works too.
-final class QuickActions: NSObject, UIApplicationDelegate {
+enum QuickActions {
     static let newNote = "app.kore.native.proto.new-note"
     static let record = "app.kore.native.proto.record"
-
-    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        if let item = options.shortcutItem { Self.handle(item) }
-        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
-        configuration.delegateClass = QuickActionsScene.self
-        return configuration
-    }
 
     @discardableResult
     static func handle(_ item: UIApplicationShortcutItem) -> Bool {

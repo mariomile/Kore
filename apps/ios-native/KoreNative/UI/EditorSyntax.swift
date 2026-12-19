@@ -246,9 +246,9 @@ enum EditorSyntax {
 
     // MARK: X post cards
 
-    /// The byline of a post saved from X (`placed-capture.ts`): a top-level
-    /// list item linking the post's status page.
-    static let xByline = try! NSRegularExpression(pattern: #"^[-*+] .*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
+    /// The byline of a post saved from X (`placed-capture.ts`): a bullet, never
+    /// a task, at any depth, linking the post's status page.
+    static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\[[ xX]\] ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
     private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
 
     static func isXByline(_ line: String) -> Bool {
@@ -256,47 +256,73 @@ enum EditorSyntax {
     }
 
     /// The X post item holding `line`, as Tauri's link-cards.css finds it: a
-    /// byline item with a quoted post under it. Its lines (blank ones
-    /// between them too) draw as one soft card.
+    /// byline item, at any depth, with a quoted post right under it. Its lines
+    /// (blank ones between them too) draw as one soft card.
     /// With `walks`, a styling pass looks for each post's ends once.
     static func xCard(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> (item: NSRange, first: Bool, last: Bool)? {
         guard text.length > 0 else { return nil }
-        let part = { (item: NSRange) in (item, line.location == item.location, NSMaxRange(line) >= NSMaxRange(item)) }
-        if let post = walks?.post, NSLocationInRange(line.location, post) { return part(post) }
-        let isBlank = { (r: NSRange) in text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let indented = { (r: NSRange) in r.length > 0 && (text.character(at: r.location) == 32 || text.character(at: r.location) == 9) }
-        // Up to the nearest unindented line: the item's head.
+        if let post = walks?.post, NSLocationInRange(line.location, post) { return cardPart(of: post, line) }
+        // Up from item to item, each less indented than what it holds, to the
+        // top one: the outermost post wins.
         var head = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
-        func none() -> (item: NSRange, first: Bool, last: Bool)? {
-            walks?.noPost = NSRange(location: head.location, length: max(0, NSMaxRange(line) - head.location))
-            return nil
-        }
-        while isBlank(head) || indented(head) {
-            guard head.location > 0 else { return none() }
-            head = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
-            // Up into lines already looked at: a post ends above this line.
-            if let seen = [walks?.post, walks?.noPost].compactMap({ $0 }).first(where: { NSLocationInRange(head.location, $0) }) {
-                head = seen
-                return none()
+        var least = Int.max, bylines: [NSRange] = []
+        while true {
+            if let inset = inset(text, head), inset < least {
+                least = inset
+                if isXByline(text.substring(with: head)) { bylines.append(head) }
             }
+            guard least > 0, head.location > 0 else { break }
+            let above = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
+            // Up into lines already looked at: what holds them is no post, and
+            // a post there ends above this line.
+            if [walks?.post, walks?.noPost].contains(where: { $0.map { NSLocationInRange(above.location, $0) } ?? false }) { break }
+            head = above
         }
-        guard isXByline(text.substring(with: head)) else { return none() }
-        // Down over its children to its last non-blank line.
-        var last = head, cursor = NSMaxRange(head), quoted = false
+        for byline in bylines.reversed() {
+            guard let item = xPost(text, byline), line.location < NSMaxRange(item) else { continue }
+            walks?.post = item
+            return cardPart(of: item, line)
+        }
+        walks?.noPost = NSRange(location: head.location, length: max(0, NSMaxRange(line) - head.location))
+        return nil
+    }
+
+    private static func cardPart(of item: NSRange, _ line: NSRange) -> (item: NSRange, first: Bool, last: Bool) {
+        (item, line.location == item.location, NSMaxRange(line) >= NSMaxRange(item))
+    }
+
+    /// The item under `byline`, down to its last line; nil with no quote right
+    /// under it (one inside an item it holds is that item's).
+    private static func xPost(_ text: NSString, _ byline: NSRange) -> NSRange? {
+        guard let own = inset(text, byline) else { return nil }
+        var end = NSMaxRange(byline), cursor = end, children: Int?, quoted = false
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
-            if !isBlank(next) {
-                guard indented(next) else { break }
-                last = next
-                let t = text.substring(with: next)
-                if xChildQuote.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil { quoted = true }
-            }
             cursor = NSMaxRange(next)
+            guard let inset = inset(text, next) else { continue }
+            guard inset > own else { break }
+            let direct = children ?? inset
+            children = direct
+            end = cursor
+            guard !quoted, inset <= direct else { continue }
+            let words = text.substring(with: next)
+            quoted = xChildQuote.firstMatch(in: words, range: NSRange(location: 0, length: (words as NSString).length)) != nil
         }
-        guard quoted, line.location <= last.location else { return none() }
-        let item = NSRange(location: head.location, length: NSMaxRange(last) - head.location)
-        walks?.post = item
-        return part(item)
+        return quoted ? NSRange(location: byline.location, length: end - byline.location) : nil
+    }
+
+    /// How far in a line starts, a tab as two spaces; nil for a blank line.
+    private static func inset(_ text: NSString, _ line: NSRange) -> Int? {
+        var inset = 0
+        for at in line.location..<NSMaxRange(line) {
+            switch text.character(at: at) {
+            case 32: inset += 1
+            case 9: inset += 2
+            case 10, 13: return nil
+            default: return inset
+            }
+        }
+        return nil
     }
 }
 

@@ -662,13 +662,11 @@ private struct CollectionTable: View {
                 line {
                     head("Title", icon: "Note", key: ViewSort.title, lead: true)
                         .frozenColumn(pinned > 0, at: scrollX)
-                        .contextMenu { columns.menu(key: ViewSort.title, property: nil, frozen: pinned > 0, session: session) }
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
-                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, base: CollectionCell.width(property.type))
+                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, property: property, base: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
-                            .contextMenu { columns.menu(key: property.key, property: property, frozen: pinned > 0, session: session) }
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("type.column.\(property.key)")
                     }
@@ -751,7 +749,7 @@ private struct CollectionTable: View {
         HStack(spacing: 0, content: content)
     }
 
-    private func head(_ name: String, icon: String, key: String, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
+    private func head(_ name: String, icon: String, key: String, property: SchemaProperty? = nil, base: CGFloat = CollectionTable.titleWidth, lead: Bool = false) -> some View {
         let width = layout.width(key, base: base)
         return HStack(spacing: 6) {
             KoreIcon(name: icon, size: 14)
@@ -761,6 +759,9 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
+        .contentShape(Rectangle())
+        // The menu is the header's words; its edge only resizes.
+        .contextMenu { columns.menu(key: key, property: property, frozen: pinned > 0, session: session) }
         .accessibilityElement(children: .combine)
         .overlay(alignment: .trailing) { edge(key, width: width, base: base, minimum: lead ? 128 : 56) }
     }

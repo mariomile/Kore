@@ -24,19 +24,21 @@ struct VaultsScreen: View {
 
     private var icloudFooter: String? {
         guard !storage.resolving else { return nil }
-        return cloudOn ? "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud." : storage.documents == nil ? "iCloud Drive isn’t available on this device." : "Syncs with Kore on your other devices."
+        return cloudOn ? "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud." : "Syncs with Kore on your other devices."
     }
 
     var body: some View {
         KorePage {
-            KoreSection(label: "iCloud Drive", footer: icloudFooter) {
-                if storage.resolving {
-                    KoreRow(leading: AnyView(ProgressView()), title: "Looking for your notes…", tint: Tokens.textMuted)
-                        .padding(.horizontal, Tokens.rowPadding)
-                } else {
-                    ForEach(storage.icloud) { row($0, closed: cloudOn) }
-                    if storage.documents != nil, !cloudOn {
-                        newRow(.icloud)
+            if storage.offersICloud {
+                KoreSection(label: "iCloud Drive", footer: icloudFooter) {
+                    if storage.resolving {
+                        KoreRow(leading: AnyView(ProgressView()), title: "Looking for your notes…", tint: Tokens.textMuted)
+                            .padding(.horizontal, Tokens.rowPadding)
+                    } else {
+                        ForEach(storage.icloud) { row($0, closed: cloudOn) }
+                        if !cloudOn {
+                            newRow(.icloud)
+                        }
                     }
                 }
             }
@@ -136,22 +138,22 @@ struct NewVaultSheet: View {
                 VStack(alignment: .leading, spacing: Tokens.space5) {
                     VaultTextField(label: "Name", text: Binding(get: { name }, set: { typed = $0; error = nil }),
                                    prompt: existing.isEmpty ? "" : "New name", invalid: taken, disabled: pending, submit: create)
-                    VStack(alignment: .leading, spacing: Tokens.space2) {
-                        Text("Storage")
-                            .font(.kore(.secondary, .medium))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                        Picker("Storage", selection: $kind) {
-                            Text("iCloud Drive").tag(VaultEntry.Storage.icloud)
-                            Text("This device").tag(VaultEntry.Storage.device)
+                    if icloudAvailable {
+                        VStack(alignment: .leading, spacing: Tokens.space2) {
+                            Text("Storage")
+                                .font(.kore(.secondary, .medium))
+                                .foregroundStyle(Color(token: Tokens.textSecondary))
+                            Picker("Storage", selection: $kind) {
+                                Text("iCloud Drive").tag(VaultEntry.Storage.icloud)
+                                Text("This device").tag(VaultEntry.Storage.device)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .disabled(pending || cloudOn)
+                            Text(cloudOn ? "Kore Cloud is on, so new vaults stay on this iPhone." : kind == .icloud ? "Syncs with Kore on your other devices." : "Notes stay on this device.")
+                                .font(.kore(.secondary))
+                                .foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .disabled(pending || cloudOn)
-                        Text(cloudOn ? "Kore Cloud is on, so new vaults stay on this iPhone." : kind == .icloud
-                             ? (icloudAvailable ? "Syncs with Kore on your other devices." : "iCloud Drive isn’t available on this device.")
-                             : "Notes stay on this device.")
-                            .font(.kore(.secondary))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
                     }
                     if taken {
                         Text(kind == .icloud ? "That name already exists in iCloud Drive." : "That name already exists on this device.")

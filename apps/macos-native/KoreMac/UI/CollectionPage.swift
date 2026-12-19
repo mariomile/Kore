@@ -660,6 +660,8 @@ private struct CollectionTable: View {
     @State private var draftTitle: String?
     /// ⌘- and ⇧-clicked rows: the bulk bar acts on them.
     @State private var selection = RowSelection()
+    /// The notes the Set property dialog writes to, snapshotted when it opens.
+    @State private var settingProperty: BulkTarget?
 
     static let titleWidth: CGFloat = 272
 
@@ -764,12 +766,21 @@ private struct CollectionTable: View {
             let chosen = selection.kept(in: order)
             if !chosen.isEmpty {
                 let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
-                CollectionBulkBar(notes: chosen.compactMap { byPath[$0] }, properties: properties, write: write,
-                                  clear: { selection.clear() })
+                let notes = chosen.compactMap { byPath[$0] }
+                CollectionBulkBar(notes: notes, properties: properties, write: write,
+                                  clear: { selection.clear() },
+                                  setProperty: { settingProperty = BulkTarget(notes: notes) })
                     .padding(.bottom, MacTokens.space6)
             }
         }
         .animation(MacTokens.snappy, value: selection.isEmpty)
+        .koreDialog(item: $settingProperty) { target in
+            BulkPropertySheet(count: target.notes.count, properties: CollectionBulkBar.settable(properties)) { property, value in
+                settingProperty = nil
+                CollectionBulkBar.set(property, value, on: target.notes, write: write, session: session)
+                selection.clear()
+            } cancel: { settingProperty = nil }
+        }
     }
 
     /// The columns' widths now: a drag's draft, else the stored width, else the type's default.
@@ -1235,4 +1246,10 @@ struct CardPropertyChips: View {
             .padding(.top, 10)
         }
     }
+}
+
+/// The rows a dialog over the table acts on.
+private struct BulkTarget: Identifiable {
+    let id = UUID()
+    let notes: [NoteSummary]
 }

@@ -19,8 +19,10 @@ final class PictureFlowUITests: KoreFlowTestCase {
         let app = launch()
         openNote(app)
         let pictures = app.descendants(matching: .any).matching(identifier: "editor.picture")
-        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 20), "the note's pictures are drawn")
+        let drawn = pictures.firstMatch.waitForExistence(timeout: 20)
         shot(app, "pictures-note")
+        if !drawn { print("[e2e] pictures note editor: \((app.textViews.firstMatch.value as? String ?? "none").prefix(300))") }
+        XCTAssertTrue(drawn, "the note's pictures are drawn")
         XCTAssertEqual(pictures.count, 2, "both pictures of the line draw, none as raw `![[…]]`")
         let first = pictures.element(boundBy: 0), second = pictures.element(boundBy: 1)
         print("[e2e] pictures \(first.frame) \(second.frame)")
@@ -44,7 +46,9 @@ final class PictureFlowUITests: KoreFlowTestCase {
         let app = launch()
         openNote(app)
         let rail = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Note outline'")).firstMatch
-        XCTAssertTrue(rail.waitForExistence(timeout: 20), "the note's outline shows on the pane's edge")
+        let shown = rail.waitForExistence(timeout: 20)
+        shot(app, "outline-rail")
+        XCTAssertTrue(shown, "the note's outline shows on the pane's edge")
         print("[e2e] outline \(rail.frame) window \(app.windows.firstMatch.frame)")
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(rail.frame.minX, window.maxX - 80, "on the right edge")

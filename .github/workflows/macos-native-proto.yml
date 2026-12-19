@@ -121,6 +121,12 @@ jobs:
           (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
           # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
           (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
+          # Pictures, a named link and two sections (PictureFlowUITests).
+          (root / "attachments").mkdir(exist_ok=True)
+          for name, (pw, ph, tone) in {"flow-a.png": (640, 240, (90, 120, 200)), "flow-b.png": (480, 300, (200, 140, 90))}.items():
+              body = b"".join(b"\x00" + bytes(tone * pw) for y in range(ph))
+              (root / "attachments" / name).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", pw, ph, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(body)) + chunk(b"IEND", b""))
+          (root / "Pictures flow.md").write_text("# Pictures flow\n\n## [[First section]]\n\nSee [Linear](https://linear.app) for the look.\n\n![[flow-a.png]]![[flow-b.png]]\n\n## Second section\n\nThe end.\n")
           PY
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \

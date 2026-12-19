@@ -507,6 +507,16 @@ struct PaneRoot: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
         }
+        // One pane: its split and ••• sit in the card's top right corner,
+        // not in the window's band above it (Mario 2026-12-19: "devono stare
+        // dentro... sfruttiamo meglio lo spazio sopra").
+        .overlay(alignment: .topTrailing) {
+            if !visibility.split {
+                PaneCorner(pane: page.pane, route: page.route, split: false)
+                    .frame(height: MacTokens.titleBar)
+                    .padding(.trailing, PaneCorner.inset)
+            }
+        }
     }
 }
 
@@ -535,6 +545,10 @@ struct AdaptiveToolbar<Content: View>: View {
 
 /// The split button and its menu, and the close button of a split's pane.
 struct PaneCorner: View {
+    /// From the card's right edge, and the room a page leaves beside it on
+    /// its top line (the daily's date pill stands to its left).
+    static let inset = MacTokens.space3
+    static let room: CGFloat = 2 * 28 + 2 + inset + MacTokens.space2
     let pane: MacPane.ID
     let route: MacRoute
     let split: Bool

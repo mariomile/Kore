@@ -122,7 +122,7 @@ struct SelectionPill: View {
         }
         .padding(4)
         .background(Capsule().fill(MacTokens.surface))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .padding(12)
         .fixedSize()

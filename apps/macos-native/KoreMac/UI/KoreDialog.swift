@@ -103,7 +103,7 @@ struct KoreDialogLayer: View {
             item.view
                 .background(MacTokens.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
                 .padding(32)
                 .scaleEffect(shown || MacTokens.reduceMotion ? 1 : 0.95)

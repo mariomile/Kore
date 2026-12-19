@@ -7,6 +7,23 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.33 (2026-12-19)
+
+> Saved X posts read as cards, and tables act on many rows
+
+### New
+- **[Hash] X posts as cards:** a post saved as Markdown shows its author, date and pictures in one card, and a click on the author opens the post on X.
+- **[TableView] Many rows at once:** ⌘-click or ⇧-click rows in a table, then tag, move, set a field or trash them all from the bar at the foot of the window.
+- **[Sliders] Tables like Tauri:** drag a column's edge to resize it (double-click puts it back), and export the view as CSV.
+- **[Calendar] Add event:** add a meeting to the daily from its pill, choosing whether it links back.
+- Blocks move, indent and duplicate with their children (⌥⇧↑↓, Tab, ⌘⇧D), and a selection of blocks moves together.
+- Filter the Folders list in the sidebar; Esc clears it.
+
+### Fixed
+- One pane's split and ••• buttons sit in the card's top right, and a split pane's header has no line under it.
+- The daily shows an added event at once.
+- Buttons inside floating pills and outlined cards take every click.
+
 ## 0.2.32 (2026-12-19)
 
 > Checked on the real app before it ships

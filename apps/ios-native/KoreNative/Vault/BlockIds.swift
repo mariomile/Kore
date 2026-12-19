@@ -73,3 +73,68 @@ enum BlockIds {
         return (line.hasSuffix(" ") || line.isEmpty ? "^\(id)" : " ^\(id)", id)
     }
 }
+
+/// Links to blocks that moved to another note (move-branch.ts): every
+/// `[[Source#^id]]` (or `![[…]]`, aliased or not) naming one of `ids` is
+/// pointed at the note they went to. The id is matched whole, so moving
+/// `^abcd` leaves `[[Source#^abcd2]]` alone; the fragment, the alias, the
+/// line endings and everything else in the file stay as written.
+struct BlockMoveLinks: Sendable {
+    /// The vault path the blocks left (`Projects/Plan.md`).
+    let source: String
+    /// How the rewritten links name the note the blocks went to.
+    let targetName: String
+    let ids: Set<String>
+    /// Whether a bare `[[Plan#^id]]` means `source`: false when another
+    /// note of that name is the one it resolves to, so only links that
+    /// spell out the folder are followed.
+    let bareNamesMeanSource: Bool
+
+    init(source: String, targetName: String, ids: [String], bareNamesMeanSource: Bool) {
+        self.source = source
+        self.targetName = targetName
+        self.ids = Set(ids.map { $0.lowercased() })
+        self.bareNamesMeanSource = bareNamesMeanSource
+    }
+
+    /// `[[name#^id` up to the alias bar or the closing brackets.
+    private static let link = try! NSRegularExpression(pattern: #"\[\[([^\[\]|#\r\n]+)#\^([A-Za-z0-9-]+)[ \t]*(?=[|\]])"#)
+
+    func rewrite(_ text: String) -> String {
+        guard !ids.isEmpty, text.contains("#^") else { return text }
+        let ns = NSMutableString(string: text)
+        let matches = Self.link.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        for match in matches.reversed() {
+            let id = ns.substring(with: match.range(at: 2)).lowercased()
+            guard ids.contains(id), names(source: ns.substring(with: match.range(at: 1))) else { continue }
+            ns.replaceCharacters(in: match.range(at: 1), with: targetName)
+        }
+        return ns as String
+    }
+
+    /// Whether a link's note part names `source`: its path, a tail of its
+    /// path (`Projects/Plan`), or its bare name when that means it.
+    private func names(source name: String) -> Bool {
+        func key(_ s: String) -> String {
+            let trimmed = s.trimmingCharacters(in: .whitespaces).lowercased()
+            return trimmed.hasSuffix(".md") ? String(trimmed.dropLast(3)) : trimmed
+        }
+        let wanted = key(name), path = key(source)
+        guard !wanted.isEmpty else { return false }
+        if wanted == path { return true }
+        if wanted.contains("/") { return path.hasSuffix("/" + wanted) }
+        return bareNamesMeanSource && wanted == ((path as NSString).lastPathComponent)
+    }
+
+    /// The links for blocks moved from `source` to `target` in `vault`:
+    /// bare names are followed only when they resolve to `source`, and the
+    /// target is named bare when its name is its own, else by its path.
+    /// Without an index every bare name counts as its own.
+    static func moved(_ ids: [String], from source: String, to target: String, in vault: Vault) -> BlockMoveLinks {
+        let stem = { (path: String) in ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
+        let targetStem = stem(target)
+        let bareTarget = vault.resolve(link: targetStem).map { $0 == target } ?? true
+        return BlockMoveLinks(source: source, targetName: bareTarget ? targetStem : (target as NSString).deletingPathExtension,
+                              ids: ids, bareNamesMeanSource: vault.resolve(link: stem(source)).map { $0 == source } ?? true)
+    }
+}

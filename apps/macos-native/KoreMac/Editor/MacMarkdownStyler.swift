@@ -1171,30 +1171,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         styleInline(s, text, body, active: active, base: self.body)
     }
 
-    /// A named web link away from the caret is a mention (Tauri's Mention
-    /// look, links-storage.md): a pill with the site's icon before the
-    /// words, in the text's own ink. Words that are the address, a link in
-    /// a heading and a picture's link read as a plain link.
-    private func mention(_ s: NSTextStorage, _ text: NSString, link r: NSRange, label: NSRange, href: String, active: Bool, base: NSFont) {
-        guard !active, label.length > 0, base.pointSize <= Self.bodySize + 0.5, href.lowercased().hasPrefix("http"),
-              !(r.location > 0 && text.character(at: r.location - 1) == 33),
-              !LinkLooks.namesItself(text.substring(with: label), href) else { return }
-        s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.mention.rawValue,
-                         .macMention: MacMention(href: href, icons: previewsAllowed)], range: label)
-        // Medium, as a mention reads; bold words in it stay bolder.
-        s.enumerateAttribute(.font, in: label) { value, run, _ in
-            let font = value as? NSFont
-            if let font, font.pointSize <= 1 { return }
-            let heavy = font.map { NSFontManager.shared.weight(of: $0) >= 8 } ?? false
-            s.addAttribute(.font, value: MacAppearance.noteFont(base.pointSize, heavy ? .bold : .medium), range: run)
-        }
-        // The room for the icon tile, on the hidden `[`; the pill's end pad on the last letter.
-        s.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: r.location, length: 1))
-        let last = NSRange(location: NSMaxRange(label) - 1, length: 1)
-        let kern = (s.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat) ?? 0
-        s.addAttribute(.kern, value: kern + MacMention.pad, range: last)
-    }
-
     private func dayChip(_ s: NSTextStorage, _ r: NSRange, label: String, target: String, base: NSFont) {
         s.addAttributes([.foregroundColor: NSColor.clear, .font: MacAppearance.noteFont(base.pointSize * 0.875),
                          .macChip: MacChip.neutral.rawValue, .macChipLabel: label,
@@ -1334,30 +1310,6 @@ enum MacChip: Int {
     case accent, neutral, mention
     static let padding: CGFloat = 5
     static let radius: CGFloat = 6
-}
-
-/// A mention's pill (the iPhone's `.mention` chip): its address, and
-/// whether its site icon may be fetched (never in a `private: true` note).
-final class MacMention: NSObject {
-    let href: String
-    let icons: Bool
-    init(href: String, icons: Bool) { self.href = href; self.icons = icons }
-
-    static let icon: CGFloat = 18
-    static let pad: CGFloat = 6
-    static let gap: CGFloat = 3
-    /// From the pill's left edge to its words: the inset, the tile, the gap.
-    static let lead: CGFloat = 4 + icon + gap
-
-    /// The site's icon address once its preview is known (YouTube's mark for a saved moment).
-    var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }
-    /// The letter the tile shows until the icon arrives.
-    var letter: String { LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased() }
-
-    override func isEqual(_ object: Any?) -> Bool {
-        (object as? MacMention).map { $0.href == href && $0.icons == icons } ?? false
-    }
-    override var hash: Int { href.hashValue }
 }
 
 /// A callout line's share of its tinted block.

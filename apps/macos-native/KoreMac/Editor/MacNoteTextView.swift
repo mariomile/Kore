@@ -136,50 +136,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
     }
 
-    /// A mention's round pill on each line its words sit on, the site's
-    /// icon (or its letter, until the icon arrives) on the first.
-    private func drawMention(_ mention: MacMention, _ range: NSRange, fill: CGColor, at point: CGPoint, in context: CGContext) {
-        let font = MacTokens.inter(MacMarkdownStyler.bodySize)
-        let height = font.ascender - font.descender + 6
-        for line in textLineFragments {
-            let span = NSIntersectionRange(line.characterRange, range)
-            guard span.length > 0 else { continue }
-            let first = span.location == range.location
-            let left = line.typographicBounds.minX
-            let x0 = left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad)
-            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
-            let baseline = line.typographicBounds.minY + line.glyphOrigin.y
-            let midY = baseline - font.capHeight / 2
-            let pill = CGRect(x: point.x + x0, y: point.y + midY - height / 2, width: x1 - x0, height: height)
-            context.setFillColor(fill)
-            context.addPath(CGPath(roundedRect: pill, cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
-            context.fillPath()
-            guard first else { continue }
-            let tile = CGRect(x: pill.minX + 4, y: pill.midY - MacMention.icon / 2, width: MacMention.icon, height: MacMention.icon)
-            let shape = CGPath(roundedRect: tile, cornerWidth: 5, cornerHeight: 5, transform: nil)
-            let previous = NSGraphicsContext.current
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            defer { NSGraphicsContext.current = previous }
-            if let source = mention.favicon, let icon = MacWebImages.shared.image(source) {
-                context.saveGState()
-                context.addPath(shape); context.clip()
-                icon.draw(in: tile, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-                context.restoreGState()
-            } else {
-                var tileFill = NSColor.white.cgColor, letterInk = NSColor.gray
-                (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-                    tileFill = MacTokens.ns(.surface).cgColor
-                    letterInk = MacTokens.ns(.textSecondary)
-                }
-                context.setFillColor(tileFill)
-                context.addPath(shape); context.fillPath()
-                let mark = NSAttributedString(string: mention.letter, attributes: [.font: MacTokens.inter(11, .semibold), .foregroundColor: letterInk])
-                let size = mark.size()
-                mark.draw(at: CGPoint(x: tile.midX - size.width / 2, y: tile.midY - size.height / 2))
-            }
-        }
-    }
-
     /// A table row's slice of Tauri's grid: the outline, a rule under every
     /// row and the column edges, in the border ink, on whole pixels.
     private func drawTable(_ row: MacTableRow, at point: CGPoint, in context: CGContext) {
@@ -372,33 +328,6 @@ final class MacNoteTextView: NSTextView {
     }
     private var bylineElements: [MacPostBylineElement] = []
     private var pictureElements: [NSAccessibilityElement] = []
-
-    /// Each picture laid out on screen, named for VoiceOver and UI tests:
-    /// it is drawn, so the text view alone would read its Markdown.
-    private func drawnPictures() -> [NSAccessibilityElement] {
-        guard let manager = textLayoutManager, let window else { return [] }
-        var found: [NSAccessibilityElement] = []
-        manager.enumerateTextLayoutFragments(from: manager.textViewportLayoutController.viewportRange?.location, options: []) { fragment in
-            guard let viewport = manager.textViewportLayoutController.viewportRange,
-                  fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
-            guard let image = fragment as? MacImageFragment, let embed = image.embed, embed.stacked, let start = image.paragraphStart else { return true }
-            for (picture, box) in zip(embed.pictures, image.boxes) {
-                let rect = box.offsetBy(dx: image.layoutFragmentFrame.minX + textContainerOrigin.x, dy: image.layoutFragmentFrame.minY + textContainerOrigin.y)
-                let element = NSAccessibilityElement()
-                element.setAccessibilityRole(.image)
-                element.setAccessibilityLabel("Picture " + ((picture.source.removingPercentEncoding ?? picture.source) as NSString).lastPathComponent)
-                let selected = selectedPicture == NSRange(location: start + picture.offset, length: picture.length)
-                element.setAccessibilityValue(selected ? "selected" : "")
-                element.setAccessibilitySelected(selected)
-                element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
-                element.setAccessibilityParent(self)
-                element.setAccessibilityIdentifier("editor.picture")
-                found.append(element)
-            }
-            return true
-        }
-        return found
-    }
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
@@ -1016,26 +945,16 @@ final class MacNoteTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         undoableTyping = nil
         let typed = (string as? String) ?? (string as? NSAttributedString)?.string
-        // Typing at the end of a picture line (or over a selected picture)
-        // starts a new line under the pictures: they stay a line of their own.
-        if let typed, !typed.hasPrefix("\n"), !hasMarkedText(), picturesAreBlocks, let storage = textStorage {
-            let text = storage.string as NSString
-            let sel = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
-            if ImageAtoms.selected(sel, in: text) != nil {
-                let end = NSMaxRange(ImageAtoms.content(of: text.paragraphRange(for: sel), in: text))
-                setSelectedRange(NSRange(location: end, length: 0))
-                return insertText(string, replacementRange: NSRange(location: end, length: 0))
-            }
-            if sel.length == 0, let prefix = ImageAtoms.typingPrefix(at: sel.location, in: text) {
-                super.insertText(prefix + typed, replacementRange: sel)
-                flushComposition()
-                return
-            }
-        }
+        if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
         super.insertText(string, replacementRange: replacementRange)
         flushComposition()
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
+    }
+
+    /// The plain insert, for MacPictureBlocks' own typing beside pictures.
+    func insertTextIgnoringPictures(_ string: String, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -1073,62 +992,11 @@ final class MacNoteTextView: NSTextView {
 
     // MARK: Pictures
 
-    /// The embed of the picture selected whole: it wears the accent ring.
-    private(set) var selectedPicture: NSRange?
+    /// The embed of the picture selected whole: it wears the accent ring
+    /// (set only by MacPictureBlocks as the selection moves).
+    var selectedPicture: NSRange?
     /// Opens a picture large, on its own page (the name as written).
     var onOpenPicture: ((String) -> Void)?
-
-    /// Pictures are drawn (Settings > Writing > Markdown syntax is not Show).
-    private var picturesAreBlocks: Bool { MacAppearance.marks != .show && !hasMarkedText() }
-
-    private func updateSelectedPicture() {
-        guard let storage = textStorage else { return }
-        let now = picturesAreBlocks ? ImageAtoms.selected(selectedRange(), in: storage.string as NSString)?.range : nil
-        guard now != selectedPicture else { return }
-        let old = selectedPicture
-        selectedPicture = now
-        for range in [old, now].compactMap({ $0 }) where NSMaxRange(range) <= storage.length { redrawLine(of: range) }
-    }
-
-    /// Lays out and draws again the line holding `range`.
-    private func redrawLine(of range: NSRange) {
-        guard let manager = textLayoutManager, let content = manager.textContentManager,
-              let start = content.location(content.documentRange.location, offsetBy: range.location),
-              let end = content.location(start, offsetBy: range.length),
-              let textRange = NSTextRange(location: start, end: end) else { return }
-        manager.invalidateLayout(for: textRange)
-        needsDisplay = true
-    }
-
-    /// The picture drawn under `point`: its embed and its name as written.
-    private func picture(at point: NSPoint) -> (range: NSRange, source: String)? {
-        guard picturesAreBlocks, let manager = textLayoutManager else { return nil }
-        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let under = manager.textLayoutFragment(for: local) else { return nil }
-        var hit: (range: NSRange, source: String)?
-        // The stack sits in its line's room above the text; a picture taller
-        // than its spacing could reach the line before: look at the next too.
-        var looked = 0
-        manager.enumerateTextLayoutFragments(from: under.rangeInElement.location, options: []) { fragment in
-            looked += 1
-            if let image = fragment as? MacImageFragment, let embed = image.embed, embed.stacked, let start = image.paragraphStart {
-                let origin = image.layoutFragmentFrame.origin
-                for (picture, box) in zip(embed.pictures, image.boxes) where box.offsetBy(dx: origin.x, dy: origin.y).contains(local) {
-                    hit = (NSRange(location: start + picture.offset, length: picture.length), picture.source)
-                }
-            }
-            return hit == nil && looked < 2
-        }
-        return hit
-    }
-
-    /// Return on a selected picture opens it large.
-    private func openSelectedPicture() -> Bool {
-        guard let storage = textStorage, picturesAreBlocks,
-              let atom = ImageAtoms.selected(selectedRange(), in: storage.string as NSString) else { return false }
-        onOpenPicture?(atom.source)
-        return true
-    }
 
     /// Applies `rule` to the caret's line up to the caret; true when it changed it.
     @discardableResult

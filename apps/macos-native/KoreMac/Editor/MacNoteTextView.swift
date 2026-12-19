@@ -1143,6 +1143,8 @@ final class MacNoteTextView: NSTextView {
     var onGripLine: ((NSPoint) -> NSRange?)?
     /// A list level's width (the styler's listStep), for the marker column.
     var onGripStep: (() -> CGFloat)?
+    /// The wash over whole selected blocks (BlockSelect).
+    var blockVeil: NSView?
     private(set) lazy var grip: BlockGrip = {
         let g = BlockGrip(frame: .zero)
         g.isHidden = true

@@ -48,10 +48,12 @@ struct CollectionBulkBar: View {
     /// The table's own optimistic write, once per note.
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let clear: () -> Void
+    /// Opens the Set property dialog, which the table holds: the bar comes
+    /// and goes with the selection, a dialog must outlive it.
+    let setProperty: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var settingProperty = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -74,7 +76,7 @@ struct CollectionBulkBar: View {
                 .buttonStyle(.korePlain)
                 .accessibilityLabel("Move (\(notes.count))")
             if !settable.isEmpty {
-                Button { settingProperty = true } label: { BulkLabel(icon: "Layers", text: "Property") }
+                Button(action: setProperty) label: { BulkLabel(icon: "Layers", text: "Property") }
                     .buttonStyle(.korePlain)
                     .accessibilityLabel("Set property (\(notes.count))")
             }
@@ -98,17 +100,20 @@ struct CollectionBulkBar: View {
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bulk.bar")
-        .koreDialog(isPresented: $settingProperty) {
-            BulkPropertySheet(count: notes.count, properties: settable) { property, value in
-                settingProperty = false
-                set(property, value)
-            } cancel: { settingProperty = false }
-        }
     }
 
+    private var settable: [SchemaProperty] { Self.settable(properties) }
+
     /// A formula, rollup or reverse field is computed: never written.
-    private var settable: [SchemaProperty] {
+    static func settable(_ properties: [SchemaProperty]) -> [SchemaProperty] {
         properties.filter { !["rollup", "reverse", "formula", "updated", "created"].contains($0.type) }
+    }
+
+    /// Writes one value on every note, then lets the selection go.
+    static func set(_ property: SchemaProperty, _ value: FrontmatterValue?, on notes: [NoteSummary],
+                    write: (NoteSummary, String, FrontmatterValue?) -> Void, session: MacSession) {
+        for note in notes { write(note, property.key, value) }
+        session.notify("\(value == nil ? "Cleared" : "Set") \(property.name) on \(notes.count) \(notes.count == 1 ? "note" : "notes")")
     }
 
     /// The folder every selected note is in, when they share one.
@@ -124,11 +129,6 @@ struct CollectionBulkBar: View {
         DispatchQueue.main.async { _ = NSMenu(items).popUp(positioning: nil, at: at, in: nil) }
     }
 
-    private func set(_ property: SchemaProperty, _ value: FrontmatterValue?) {
-        for note in notes { write(note, property.key, value) }
-        session.notify("\(value == nil ? "Cleared" : "Set") \(property.name) on \(count)")
-        clear()
-    }
 
     private func tag(_ tag: String) {
         for note in notes {
@@ -167,7 +167,7 @@ struct CollectionBulkBar: View {
 /// Set a property on the selection (all-notes-bulk-bar.tsx's dialog): the
 /// field, then its value (a field's options as pills, else typed). An
 /// empty value clears it.
-private struct BulkPropertySheet: View {
+struct BulkPropertySheet: View {
     let count: Int
     let properties: [SchemaProperty]
     let apply: (SchemaProperty, FrontmatterValue?) -> Void

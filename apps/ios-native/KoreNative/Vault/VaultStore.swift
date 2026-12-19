@@ -346,6 +346,14 @@ final class VaultStore {
         return found
     }
 
+    /// The notes linking to `note`, by path, in no order: for callers that
+    /// only need who or how many. Unlike `backlinks(to:)` it reads no file
+    /// for a context line, so a graph or a count costs one query.
+    func linkSources(of note: NoteSummary) async -> [String] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.linkSources(of: note.path) }.value
+    }
+
     func tags() async -> [TagCount] {
         Perf.shared.begin("tags_load")
         let vault = self.vault

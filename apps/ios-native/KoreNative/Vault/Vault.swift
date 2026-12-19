@@ -275,8 +275,9 @@ struct Vault: Sendable {
         }
     }
 
-    /// Stores a file in `attachments/`, Obsidian's usual place, under a
-    /// free name. Returns that name, for a `![[name]]` embed.
+    /// Stores a file in the vault's attachment folder (`attachmentFolder`:
+    /// `assets`, or the one Obsidian names), under a free name. Returns that
+    /// name, for a `![[name]]` embed.
     func saveAttachment(_ data: Data, named name: String) throws -> String {
         let target = try freeAttachment(named: name)
         try data.write(to: target, options: .atomic)
@@ -293,7 +294,7 @@ struct Vault: Sendable {
     }
 
     private func freeAttachment(named given: String) throws -> URL {
-        let dir = url(for: "attachments")
+        let dir = url(for: attachmentFolder)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // These would end or split the `![[name]]` that embeds it.
         let name = given.components(separatedBy: CharacterSet(charactersIn: "#^|[]")).joined(separator: "-")

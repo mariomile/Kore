@@ -291,7 +291,7 @@ private struct BarButton<Label: View>: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)
-            .accessibilityAction(action)
+            .accessibilityAction(.default, action)
     }
 }
 

@@ -3564,6 +3564,21 @@ extension NoteEditor.Coordinator: BlockEditing {
         styler.restyleLines(view.textStorage, at: [old])
     }
 
+    func copyLink(at location: Int) -> Bool {
+        guard let view = textView else { return false }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return false }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let link = BlockOps.linkToLine(line, note: stem, in: text, fences: styler.fences) else { return false }
+        if let append = link.append {
+            view.edit(NSRange(location: append.at, length: 0), append.text)
+            blocksEdited()
+        }
+        UIPasteboard.general.string = link.link
+        return true
+    }
+
     func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
 
     /// Cuts the branches here (in text order, not overlapping) and adds them,

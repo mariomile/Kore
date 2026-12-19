@@ -114,6 +114,12 @@ final class BlockModelTests: XCTestCase {
         XCTAssertNil(moved("- a\n- b\n\nOne\n", "- b", false))
         XCTAssertNil(moved("- a\n- b\n\nOne\n", "One", true))
         XCTAssertNil(moved("One\n\nTwo\nTwo more\n", "One", false))
+        // A loose list stays whole: no item leaves it, nothing lands inside it.
+        XCTAssertNil(moved("- a\n\n- b\n\nOne\n", "- b", false))
+        XCTAssertNil(moved("1. a\n\n2. b\n\nOne\n", "One", true))
+        XCTAssertNil(moved("One\n\n- a\n\n- b\n", "One", false))
+        // Windows line ends: no line is added.
+        XCTAssertEqual(moved("One\r\n\r\nTwo\r\n", "One", false), "Two\r\n\r\nOne\r\n")
     }
 
     func testItemNeverLeavesItsList() {

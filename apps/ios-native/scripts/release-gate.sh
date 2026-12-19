@@ -49,7 +49,7 @@ echo "gate: editor fuzz"
 "$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
   -derivedDataPath build-chk -only-testing:KoreNativeTests/EditorFuzzTests > "$work/fuzz.log" 2>&1 \
   || { grep "error:" "$work/fuzz.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz.log)" >&2; exit 1; }
-grep -E "Executed [0-9]+ test" "$work/fuzz.log" | tail -1
+grep -E "Executed [1-9][0-9]* test" "$work/fuzz.log" | tail -1 | grep . || { echo "gate: editor fuzz ran no test ($work/fuzz.log)" >&2; exit 1; }
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 # A fresh app: a demo or a test run can leave a made-up Kore Cloud connection

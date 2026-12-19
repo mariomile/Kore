@@ -189,7 +189,8 @@ enum BlockModel {
     /// Whether two blocks with a blank line between them can trade places:
     /// both at the margin, under the frontmatter and the title, and with a
     /// blank line (or a heading above, or the note's edge) around the pair,
-    /// so neither runs into a neighbour's paragraph, list or table.
+    /// so neither runs into a neighbour's paragraph, list or table. An item
+    /// of a loose list stays in it, and nothing lands between two of them.
     private static func standApart(_ first: NSRange, _ second: NSRange, in text: NSString) -> Bool {
         let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
         let top = line(first.location)
@@ -201,7 +202,17 @@ enum BlockModel {
             let above = line(first.location - 1)
             guard isBlank(above) || isHeading(above) else { return false }
         }
-        return NSMaxRange(second) >= text.length || isBlank(line(NSMaxRange(second)))
+        guard NSMaxRange(second) >= text.length || isBlank(line(NSMaxRange(second))) else { return false }
+        if isItem(top) {
+            let above = text.rangeOfCharacter(from: notBlank, options: .backwards, range: NSRange(location: body, length: first.location - body))
+            if above.location != NSNotFound, isItem(line(above.location)) || width(of: line(above.location)) > 0 { return false }
+        }
+        if isItem(line(second.location)) {
+            let end = NSMaxRange(second)
+            let below = text.rangeOfCharacter(from: notBlank, range: NSRange(location: end, length: text.length - end))
+            if below.location != NSNotFound, isItem(line(below.location)) { return false }
+        }
+        return true
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an

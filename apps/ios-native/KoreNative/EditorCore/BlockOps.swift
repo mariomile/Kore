@@ -44,7 +44,8 @@ enum BlockOps {
         var a = text.substring(with: first)
         var b = text.substring(with: second)
         // The last line of the note may have no newline.
-        if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
+        // (Asked of UTF-16: to a String, `\r\n` does not end in `\n`.)
+        if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
         let between = text.substring(with: gap)
         let newStart = up ? first.location : whole.location + (b as NSString).length + (between as NSString).length
         return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
@@ -217,7 +218,8 @@ enum BlockOps {
         let first = table.rows[min(table.row, other)], second = table.rows[max(table.row, other)]
         var a = text.substring(with: first)
         var b = text.substring(with: second)
-        if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
+        // (Asked of UTF-16: to a String, `\r\n` does not end in `\n`.)
+        if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
         let whole = NSUnionRange(first, second)
         let caret = up ? first.location : first.location + (b as NSString).length
         return Move(range: whole, replacement: b + a, caret: caret, firstNumber: nil)

@@ -289,7 +289,13 @@ enum HitLog {
             var chain: [String] = []
             var view = hit
             while let v = view, chain.count < 14 { chain.append("\(type(of: v))\(v.frame.integral)"); view = v.superview }
-            NSLog("[hitlog] %@ %@ at %@ -> %@", event.type == .leftMouseDown ? "down" : "up", window.className, NSStringFromPoint(event.locationInWindow), chain.joined(separator: " < "))
+            let entry = "\(event.type == .leftMouseDown ? "down" : "up") \(window.className) \(window.frame.integral) at \(event.locationInWindow) -> \(chain.joined(separator: " < "))\n"
+            // In the vault: the flow reads it back (its runner can read the vault).
+            if let vault = UserDefaults.standard.string(forKey: "KoreVaultPath") {
+                let url = URL(fileURLWithPath: vault).appendingPathComponent(".kore-hitlog.txt")
+                if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(Data(entry.utf8)); try? handle.close() }
+                else { try? entry.write(to: url, atomically: true, encoding: .utf8) }
+            }
             return event
         }
     }

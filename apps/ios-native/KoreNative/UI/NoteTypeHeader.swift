@@ -23,7 +23,7 @@ struct TypedNoteHeader: View {
         let typed = Set(types.map(\.key))
         VStack(alignment: .leading, spacing: Tokens.space2) {
             if !types.isEmpty && !open {
-                summary(types)
+                summary(types, tags: model.tags.filter { !typed.contains(NoteType.fold($0)) })
             } else if !types.isEmpty || model.tags.contains(where: { !typed.contains(NoteType.fold($0)) }) {
                 // A note with no type and no tag keeps a clean page, as Tauri's
                 // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
@@ -42,18 +42,20 @@ struct TypedNoteHeader: View {
 
     // MARK: Folded summary
 
-    /// The folded line: each type as a tinted `# name` pill, the first two
-    /// filled fields, and the chevron that opens the panel.
-    private func summary(_ types: [NoteType]) -> some View {
+    /// The folded line: each type and tag as a tinted `# name` pill, the first
+    /// two filled fields, and the chevron that opens the panel.
+    private func summary(_ types: [NoteType], tags: [String]) -> some View {
         let tints = [Tokens.accentSoft, Tokens.optionWash(.green), Tokens.optionWash(.orange), Tokens.optionWash(.pink)]
         let previews = Self.previews(types: types, values: model.values)
+        // A nested tag by its last part, the row being narrow.
+        let names = types.map { $0.name.lowercased() } + tags.map { $0.split(separator: "/").last.map(String.init) ?? $0 }
         return Button {
             model.toggleProperties()
         } label: {
             HStack(spacing: Tokens.space2) {
                 FlowLayout(spacing: 6) {
-                    ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
-                        Text("# \(type.name.lowercased())")
+                    ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                        Text("# \(name)")
                             .font(.kore(.secondary, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
                             .lineLimit(1)
@@ -74,7 +76,7 @@ struct TypedNoteHeader: View {
         .buttonStyle(PressScaleStyle())
         .accessibilityIdentifier("properties-summary")
         .accessibilityLabel("Properties")
-        .accessibilityValue((types.map(\.name) + previews.map(\.text)).joined(separator: ", "))
+        .accessibilityValue((types.map(\.name) + tags + previews.map(\.text)).joined(separator: ", "))
         .accessibilityHint("Shows the note's properties")
     }
 
@@ -142,8 +144,8 @@ struct TypedNoteHeader: View {
                         .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space3)
-                        .frame(minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                        .padding(.vertical, Tokens.space2)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         .frame(minHeight: 44)
                     }
                     .buttonStyle(PressScaleStyle())
@@ -198,9 +200,7 @@ struct TypedNoteHeader: View {
             } label: { Label("Open all \(count) \(Self.plural(type.name.lowercased(), count))", image: type.symbol ?? "Sym-widget") }
             Divider()
             Button(role: .destructive) {
-                Haptics.impact(.light)
-                let rest = model.tags.filter { NoteType.fold($0) != type.key }
-                model.set("tags", rest.isEmpty ? nil : .list(rest))
+                model.removeTag(type.tag)
             } label: { Label("Remove \(type.name)", image: "Close") }
         } label: {
             TypePill(type: type).frame(minHeight: 44)
@@ -277,35 +277,40 @@ struct TypedFieldsCard: View {
         let agentLoose = loose.filter { Self.agentKeys.contains($0.key) }
         let ownLoose = loose.filter { !Self.agentKeys.contains($0.key) }
         let empty = fields.filter { typedKeys.contains($0.key) && $0.isEmpty && $0.kind != .checkbox }
+        let groups = types.indices.map { index in
+            (type: types[index], rows: types[index].properties.compactMap { property in fields.first { $0.key == property.key } }
+                .filter { showEmpty || !$0.isEmpty || $0.kind == .checkbox }
+                // A key two types share shows once, under the first.
+                .filter { field in !types.prefix(index).contains { $0.properties.contains { $0.key == field.key } } })
+        }.filter { !$0.rows.isEmpty }
         VStack(alignment: .leading, spacing: Tokens.space1) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
-                    let own = type.properties.compactMap { property in fields.first { $0.key == property.key } }
-                        .filter { showEmpty || !$0.isEmpty || $0.kind == .checkbox }
-                        // A key two types share shows once, under the first.
-                        .filter { field in !types.prefix(index).contains { $0.properties.contains { $0.key == field.key } } }
-                    if types.count > 1 {
-                        HStack(spacing: Tokens.space1) {
-                            KoreIcon(name: type.symbol ?? "Sym-widget", size: 14)
-                            Text(type.name)
+            // Every field empty and folded away: no card, only the footer.
+            if !groups.isEmpty || !ownLoose.isEmpty || (showAgents && !agentLoose.isEmpty) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.type.id) { index, group in
+                        if types.count > 1 {
+                            HStack(spacing: Tokens.space1) {
+                                KoreIcon(name: group.type.symbol ?? "Sym-widget", size: 14)
+                                Text(group.type.name)
+                            }
+                            .font(.kore(.secondary, .medium))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .padding(.top, index == 0 ? 0 : Tokens.space3)
+                            .padding(.bottom, Tokens.space1)
                         }
-                        .font(.kore(.secondary, .medium))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .padding(.top, index == 0 ? 0 : Tokens.space3)
-                        .padding(.bottom, Tokens.space1)
+                        ForEach(group.rows) { row($0) }
                     }
-                    ForEach(own) { row($0) }
+                    if !ownLoose.isEmpty {
+                        ForEach(ownLoose) { row($0) }
+                    }
+                    if showAgents {
+                        ForEach(agentLoose) { row($0) }
+                    }
                 }
-                if !ownLoose.isEmpty {
-                    ForEach(ownLoose) { row($0) }
-                }
-                if showAgents {
-                    ForEach(agentLoose) { row($0) }
-                }
+                .padding(.horizontal, Tokens.space4)
+                .padding(.vertical, Tokens.space3)
+                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
             }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.vertical, Tokens.space3)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
             // Tauri's footer: Add a property, then the folds. A fold opens in
             // one step, the text below moving with it (an animated card
             // would grow over the text first).

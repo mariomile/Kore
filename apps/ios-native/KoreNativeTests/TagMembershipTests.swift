@@ -14,6 +14,19 @@ final class TagMembershipTests: XCTestCase {
         XCTAssertEqual(members("# Sarah\n\n- Type: #person\n- Met at the conference"), [])
     }
 
+    /// The page hides a tag-only line, so the header must show its tags.
+    @MainActor func testTheNotesHeaderShowsEveryTagItIsAMemberOf() {
+        let model = NoteChromeModel()
+        model.head = "---\ntags: company, Client\n---\n"
+        model.lineTags = TagMembership.lineTagNames("# Dusk Bot\n#Voice #client\n\nWords with #mention.\n")
+        XCTAssertEqual(model.tags, ["company", "Client", "Voice"])
+    }
+
+    func testRemovingATagFromATextOfTags() {
+        XCTAssertEqual(NoteText.removingTag("---\ntags: company, client\n---\nBody\n", tag: "client"), "---\ntags:\n  - company\n---\nBody\n")
+        XCTAssertEqual(NoteText.removingTag("# Dusk\n#voice #ai\n\nBody\n", tag: "voice"), "# Dusk\n #ai\n\nBody\n")
+    }
+
     func testTagListCountsMembersOnlyAndSkipsDailyNotes() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tags-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }

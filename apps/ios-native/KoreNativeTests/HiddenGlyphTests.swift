@@ -210,3 +210,48 @@ final class HiddenGlyphTests: XCTestCase {
         XCTAssertEqual(fill?.cgColor.alpha ?? 0, 0, "no chip under the hidden backtick")
     }
 }
+
+/// Probe (temporary): where TextKit 1 puts the null glyphs that start a
+/// paragraph, and whether the paragraph above keeps its spacing, for three
+/// ways of hiding "- ": none, `.null`, and a zero-advance control glyph.
+extension HiddenGlyphTests {
+    private final class Probe: NSLayoutManager, NSLayoutManagerDelegate {
+        var mode = 0
+        override init() { super.init(); delegate = self }
+        required init?(coder: NSCoder) { fatalError() }
+        func layoutManager(_ lm: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties props: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes idx: UnsafePointer<Int>, font: UIFont, forGlyphRange range: NSRange) -> Int {
+            guard mode > 0, let s = textStorage else { return 0 }
+            var p = Array(UnsafeBufferPointer(start: props, count: range.length))
+            for i in 0..<range.length where s.attribute(.init("probeHidden"), at: idx[i], effectiveRange: nil) != nil {
+                p[i] = mode == 1 ? .null : .controlCharacter
+            }
+            setGlyphs(glyphs, properties: p, characterIndexes: idx, font: font, forGlyphRange: range)
+            return range.length
+        }
+        func layoutManager(_ lm: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction, forControlCharacterAt i: Int) -> NSLayoutManager.ControlCharacterAction {
+            textStorage?.attribute(.init("probeHidden"), at: i, effectiveRange: nil) != nil ? .zeroAdvancement : action
+        }
+    }
+
+    func testProbeWhereHiddenParagraphStartsLand() {
+        let text = "para one here\n- item one\n- item two\nend" as NSString
+        for mode in 0...2 {
+            let p = NSMutableParagraphStyle(); p.paragraphSpacing = 7
+            let s = NSTextStorage(string: text as String, attributes: [.font: UIFont.systemFont(ofSize: 17), .paragraphStyle: p])
+            for item in ["- item one", "- item two"] {
+                s.addAttribute(.init("probeHidden"), value: true, range: NSRange(location: text.range(of: item).location, length: 2))
+            }
+            let lm = Probe(); lm.mode = mode
+            let c = NSTextContainer(size: CGSize(width: 300, height: 10_000))
+            lm.addTextContainer(c); s.addLayoutManager(lm)
+            lm.ensureLayout(for: c)
+            var out: [String] = []
+            lm.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: lm.numberOfGlyphs)) { rect, used, _, glyphs, _ in
+                let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                out.append("y\(rect.minY) h\(rect.height) usedH\(used.height) \"\(text.substring(with: chars).replacingOccurrences(of: "\n", with: "⏎"))\"")
+            }
+            let caretX = lm.location(forGlyphAt: lm.glyphIndexForCharacter(at: text.range(of: "item one").location)).x
+            print("[tk1-diag] probe mode \(mode) (0 none, 1 null, 2 control): letter x \(caretX) | " + out.joined(separator: " | "))
+        }
+    }
+}

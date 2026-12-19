@@ -76,10 +76,10 @@ struct MemoryPage: View {
         .frame(height: 56)
     }
 
-    private func identity(_ config: CyberBrainConfig) -> [(label: String, path: String)] {
-        [("Open USER.md", "\(config.systemPath)/identity/USER.md"), ("Open SOUL.md", "\(config.systemPath)/identity/SOUL.md")]
-            .filter { FileManager.default.fileExists(atPath: store.vault.url(for: $0.1).path) }
-            .map { (label: $0.0, path: $0.1) }
+    private func identity(_ config: CyberBrainConfig) -> [MemoryIdentityLink] {
+        [MemoryIdentityLink(label: "Open USER.md", path: "\(config.systemPath)/identity/USER.md"),
+         MemoryIdentityLink(label: "Open SOUL.md", path: "\(config.systemPath)/identity/SOUL.md")]
+            .filter { FileManager.default.fileExists(atPath: store.vault.url(for: $0.path).path) }
     }
 
     private var systemPath: String {
@@ -436,10 +436,16 @@ private struct FileChangeCard: View {
 }
 
 /// The Overview's sections (memory-overview.tsx, the Mac's compact sizes).
+/// USER.md or SOUL.md, linked at the top of the overview.
+struct MemoryIdentityLink: Hashable {
+    let label: String
+    let path: String
+}
+
 private struct MemoryOverviewSections: View {
     let data: MemoryOverview
     /// USER.md and SOUL.md, where the vault has them (memory-view.ts userPath, soulPath).
-    var identity: [(label: String, path: String)] = []
+    var identity: [MemoryIdentityLink] = []
     @Environment(MacSession.self) private var session
 
     var body: some View {

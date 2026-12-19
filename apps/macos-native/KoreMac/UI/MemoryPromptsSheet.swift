@@ -120,7 +120,7 @@ struct MemoryPromptsSheet: View {
             }
             ScrollView {
                 Text(text)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(Font(MacTokens.mono(11)))
                     .lineSpacing(3)
                     .foregroundStyle(MacTokens.textSecondary)
                     .textSelection(.enabled)

@@ -18,6 +18,7 @@ words for the person using the app.
 - **[GithubMark] Connect GitHub from the Mac:** Settings > Sync signs in and creates or picks the backup repository.
 
 ### Fixed
+- Bases lists every Obsidian base in the vault, and Convert bases to type views turns them into tabs of their types.
 - Memory has Import memories and Agent instructions to copy into other AIs, and opens USER.md and SOUL.md.
 - Copy note path and Copy folder path, from the palette and the note menu.
 - One attachments folder everywhere; voice memos land where new notes go.

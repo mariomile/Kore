@@ -121,6 +121,8 @@ jobs:
           (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")
           # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
           (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
+          # Bases (BasesFlowUITests): one base over the project notes.
+          (root / "Project base.base").write_text("filters:\n  and:\n    - file.hasTag(\"project\")\nviews:\n  - type: table\n    name: Every project\n")
           # Memory (MemoryFlowUITests): a cyber-brain contract and its USER.md.
           (root / "AGENTS.md").write_text("---\ncyber_brain: 0.4.0\n---\n# Agents\n\nThe vault contract.\n")
           (root / "System" / "identity").mkdir(parents=True, exist_ok=True)

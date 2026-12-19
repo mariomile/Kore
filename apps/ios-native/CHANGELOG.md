@@ -7,6 +7,16 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.32 (2026-12-19)
+
+### New
+- Blocks: same actions in the same order as on Mac, tables and code move as one block, table rows reorder, Copy link to a block.
+
+### Fixed
+- A list item after a blank line moves with its parent.
+- Move up and Move down work on paragraphs, tables and code with a blank line around them.
+- Zoomed into a block, its first line is no longer behind the bar, and a swipe back returns to the whole note.
+
 ## 0.3.31 (2026-12-19)
 
 ### New

@@ -15,6 +15,12 @@ final class EndToEndTests: XCTestCase {
     private static let bundle = "app.kore.native.proto"
     private static let post = "https://x.com/BarackObama/status/266031293945503744"
     private static var ready = false
+    /// Blocks of several lines, each first in its own note.
+    private static let blocks = [
+        ("Table", "| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |"),
+        ("Code", "```\nlet first = 1\nlet second = 2\n```"),
+        ("Post", "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  >\n  > More of them."),
+    ]
 
     private let app = XCUIApplication()
     private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -41,6 +47,8 @@ final class EndToEndTests: XCTestCase {
         try write("# Trip to Lisbon\n\nThe tram up to Graça at sunset.\n", to: "Projects/Trip to Lisbon.md")
         try write("# Saved posts\n", to: "Notes/Saved posts.md")
         try write("# Posting ideas\n\n- Should I post more?\n  - ", to: "Notes/Posting ideas.md")
+        for (kind, block) in Self.blocks { try write("# \(kind) block\n\n\(block)\n\nThe words after it.\n", to: "Notes/\(kind) block.md") }
+        try write("# Nested list\n\n- Parent point\n\n  - Child after a gap\n- Last point\n", to: "Notes/Nested list.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -402,5 +410,101 @@ final class EndToEndTests: XCTestCase {
         }
         p(2)
         shot("post-in-a-list")
+    }
+
+    // MARK: Blocks
+
+    /// The first line under a note's title, in points.
+    private static let firstRow = 197.0
+
+    private func pt(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+
+    private func open(note title: String) throws {
+        launch()
+        try search(title, opens: title)
+        p(2)
+    }
+
+    private func selectFirstBlock() {
+        let y = Self.firstRow + 8
+        pt(300, y).press(forDuration: 0.02, thenDragTo: pt(150, y), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 5), "the swipe selects one block")
+    }
+
+    private func more(_ action: String) {
+        app.buttons["block-more"].firstMatch.tap()
+        let tile = app.buttons[action].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), action)
+        p(0.6)
+        tile.tap()
+    }
+
+    /// `block` stands whole, every line of it, under the words it was above.
+    private func isUnderTheWords(_ block: String, in path: String) -> Bool {
+        let note = read(path)
+        guard let words = note.range(of: "The words after it."), let moved = note.range(of: block) else { return false }
+        return words.lowerBound < moved.lowerBound
+    }
+
+    func test13ATableCodeAndAPostMoveWhole() throws {
+        for (kind, block) in Self.blocks {
+            try open(note: "\(kind) block")
+            selectFirstBlock()
+            shot("block-\(kind)")
+            more("Move down")
+            wait("\(kind) goes under the words whole") { isUnderTheWords(block, in: "Notes/\(kind) block.md") }
+        }
+    }
+
+    func test14AHeldTableIsDraggedWhole() throws {
+        let (kind, block) = Self.blocks[0]
+        try write("# \(kind) block\n\n\(block)\n\nThe words after it.\n\nThe last words.\n", to: "Notes/\(kind) block.md")
+        try open(note: "\(kind) block")
+        // Beside the words: a hold on a word links it.
+        pt(130, Self.firstRow + 22).press(forDuration: 0.7, thenDragTo: pt(200, 470), withVelocity: .slow, thenHoldForDuration: 0.6)
+        wait("the table lands lower, whole") { isUnderTheWords(block, in: "Notes/\(kind) block.md") }
+        p(1)
+        shot("block-dragged")
+    }
+
+    func test15ATableRowMovesInItsTable() throws {
+        let (kind, block) = Self.blocks[0]
+        try write("# \(kind) block\n\n\(block)\n\nThe words after it.\n", to: "Notes/\(kind) block.md")
+        try open(note: "\(kind) block")
+        // A word of the first body row selected: its menu has the table's.
+        let cell = pt(44, Self.firstRow + 68)
+        cell.tap()
+        p(1.2)
+        cell.doubleTap()
+        let table = app.menuItems["Table"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 5), "the Table menu")
+        table.tap()
+        let down = app.descendants(matching: .any)["Move row down"].firstMatch
+        XCTAssertTrue(down.waitForExistence(timeout: 5), "Move row down")
+        shot("table-menu")
+        down.tap()
+        wait("Luca is above Anna, the header still first") {
+            read("Notes/\(kind) block.md").contains("| Name | Role |\n| --- | --- |\n| Luca | Build |\n| Anna | Design |")
+        }
+    }
+
+    func test16ABlocksLinkThenZoomAndSwipeBack() throws {
+        try open(note: "Nested list")
+        selectFirstBlock()
+        more("Copy link")
+        wait("the block has an id") { read("Notes/Nested list.md").range(of: #"- Parent point \^[a-z0-9]{6}\n"#, options: .regularExpression) != nil }
+        p(1)
+        if !app.buttons["Zoom"].firstMatch.exists { selectFirstBlock() }
+        app.buttons["Zoom"].firstMatch.tap()
+        p(1.5)
+        shot("block-zoomed")
+        let words = { self.shown(self.app.textViews)?.value as? String ?? "" }
+        XCTAssertTrue(words().contains("Child after a gap"), "the child after a blank line is in its parent: \(words())")
+        pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
+        p(1.5)
+        shot("block-zoom-back")
+        XCTAssertTrue(words().contains("Last point"), "the swipe back shows the whole note: \(words())")
+        pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.textFields["Search anything…"].firstMatch.waitForExistence(timeout: 5), "the next one closes it")
     }
 }

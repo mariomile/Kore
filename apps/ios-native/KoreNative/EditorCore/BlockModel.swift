@@ -129,8 +129,10 @@ enum BlockModel {
     /// The sibling block above or below the one on `line`, if any: the
     /// closest block at the same depth and of the same kind (list item or
     /// not), so an item never leaves its list. Atoms are passed whole. A
-    /// shallower line or a different kind ends the run; so does a blank
-    /// line, except between the items of a loose list.
+    /// shallower line or a different kind ends the run. Across a blank line
+    /// any top-level block steps over the one next to it, as on Tauri
+    /// (block-move.ts), where the swap leaves both apart from what is around
+    /// them (`standApart`).
     static func sibling(of line: NSRange, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
         let fences = fences ?? self.fences(in: text)
         let start = head(of: line, in: text, fences: fences)
@@ -151,7 +153,6 @@ enum BlockModel {
                 var prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
                 let prevText = text.substring(with: prev)
                 if isBlank(prevText) {
-                    guard list else { return nil }
                     crossedBlank = true
                     cursor = prev.location
                     continue
@@ -161,24 +162,46 @@ enum BlockModel {
                     prev = text.lineRange(for: NSRange(location: atom.location, length: 0))
                 }
                 cursor = prev.location
-                guard let found = matches(text.substring(with: prev)) else { continue }
-                guard found, !(crossedBlank && !isItem(text.substring(with: prev))) else { return nil }
-                return trimmed(NSRange(location: prev.location, length: start.location - prev.location), in: text)
+                let head = text.substring(with: prev)
+                guard let found = matches(head) else { continue }
+                let above = trimmed(NSRange(location: prev.location, length: start.location - prev.location), in: text)
+                guard crossedBlank, !(list && isItem(head)) else { return found ? above : nil }
+                return standApart(above, block(at: start, in: text, fences: fences), in: text) ? above : nil
             }
             return nil
         }
-        var cursor = NSMaxRange(block(at: start, in: text, fences: fences))
+        let whole = block(at: start, in: text, fences: fences)
+        var cursor = NSMaxRange(whole)
         while cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
             let t = text.substring(with: next)
             if isBlank(t) {
-                guard list else { return nil }
                 cursor = NSMaxRange(next)
                 continue
             }
-            return matches(t) == true ? block(at: next, in: text, fences: fences) : nil
+            let below = block(at: next, in: text, fences: fences)
+            guard next.location > NSMaxRange(whole), !(list && isItem(t)) else { return matches(t) == true ? below : nil }
+            return standApart(whole, below, in: text) ? below : nil
         }
         return nil
+    }
+
+    /// Whether two blocks with a blank line between them can trade places:
+    /// both at the margin, under the frontmatter and the title, and with a
+    /// blank line (or a heading above, or the note's edge) around the pair,
+    /// so neither runs into a neighbour's paragraph, list or table.
+    private static func standApart(_ first: NSRange, _ second: NSRange, in text: NSString) -> Bool {
+        let line = { (at: Int) in text.substring(with: text.lineRange(for: NSRange(location: at, length: 0))) }
+        let top = line(first.location)
+        guard width(of: top) == 0, width(of: line(second.location)) == 0 else { return false }
+        let body = text.hasPrefix("---") ? protectedRanges(text).frontmatter.map(NSMaxRange) ?? 0 : 0
+        guard first.location >= body else { return false }
+        if isHeading(top), isBlank(text.substring(with: NSRange(location: body, length: first.location - body))) { return false }
+        if first.location > body {
+            let above = line(first.location - 1)
+            guard isBlank(above) || isHeading(above) else { return false }
+        }
+        return NSMaxRange(second) >= text.length || isBlank(line(NSMaxRange(second)))
     }
 
     /// Whether the list item on `line` can nest one step deeper: it needs an

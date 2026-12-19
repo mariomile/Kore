@@ -96,9 +96,24 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(apply(BlockOps.move(at: 0, up: false, in: t), to: text), "- b\n\n- a\n")
     }
 
-    func testParagraphsDoNotCrossABlankLine() {
-        let t = "One\n\nTwo\n" as NSString
-        XCTAssertNil(BlockOps.move(at: t.range(of: "Two").location, up: true, in: t))
+    /// As on Tauri: "steps any block over the block next to it".
+    func testTopLevelBlocksStepOverEachOtherAcrossABlankLine() {
+        let moved = { (text: String, word: String, up: Bool) -> String? in
+            let t = text as NSString
+            return BlockOps.move(at: t.range(of: word).location, up: up, in: t).map { self.apply($0, to: text) }
+        }
+        XCTAssertEqual(moved("One\n\nTwo\n", "Two", true), "Two\n\nOne\n")
+        XCTAssertEqual(moved("One\n\nTwo", "One", false), "Two\n\nOne")
+        XCTAssertEqual(moved("# T\n\nOne\n\n- a\n  - b\n", "- a", true), "# T\n\n- a\n  - b\n\nOne\n")
+        XCTAssertEqual(moved("## H\nOne\n\nTwo\n", "One", false), "## H\nTwo\n\nOne\n")
+        // Never over the title or into the frontmatter.
+        XCTAssertNil(moved("# T\n\nOne\n", "One", true))
+        XCTAssertNil(moved("# T\n\nOne\n", "# T", false))
+        XCTAssertNil(moved("---\nid: 1\n---\n\nOne\n", "One", true))
+        // Never where the swap would run a block into its new neighbour.
+        XCTAssertNil(moved("- a\n- b\n\nOne\n", "- b", false))
+        XCTAssertNil(moved("- a\n- b\n\nOne\n", "One", true))
+        XCTAssertNil(moved("One\n\nTwo\nTwo more\n", "One", false))
     }
 
     func testItemNeverLeavesItsList() {

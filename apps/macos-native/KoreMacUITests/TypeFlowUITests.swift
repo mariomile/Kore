@@ -71,7 +71,8 @@ final class TypeFlowUITests: KoreFlowTestCase {
         print("[e2e] resize status: \(before) -> \(wide)")
         shot(app, "type-resized")
         XCTAssertGreaterThan(wide, before + 60, "the drag widens the column")
-        edge.doubleClick()
+        // Where a person sees the edge now: the widened column's right end.
+        column.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -3, dy: 0)).doubleClick()
         sleep(1)
         XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
     }

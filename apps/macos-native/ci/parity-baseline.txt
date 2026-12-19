@@ -35,8 +35,6 @@ Filter value | all-notes/collection-filter-menu.tsx
 Filter values… | all-notes/collection-filter-menu.tsx
 No values to filter by. | all-notes/collection-filter-menu.tsx
 No grouping | all-notes/collection-group-menu.tsx
-Export CSV | all-notes/collection-options-menu.tsx
-Import CSV | all-notes/collection-options-menu.tsx
 Read-only because notes of this type disagree on this property’s kind | all-notes/collection-table.tsx
 Resize Title | all-notes/collection-table.tsx
 Timeline zoom | all-notes/collection-timeline.tsx

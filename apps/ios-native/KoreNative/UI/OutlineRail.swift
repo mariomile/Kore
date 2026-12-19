@@ -19,6 +19,7 @@ final class OutlineRail: UIButton {
     private var dashes: [UIView] = []
     /// Holds the dashes; slides when they are taller than the rail.
     private let strip = UIView()
+    private weak var panel: OutlinePanel?
     private var lit: Int?
 
     static let width: CGFloat = 28
@@ -33,7 +34,9 @@ final class OutlineRail: UIButton {
         addAction(UIAction { [weak self] _ in
             guard let self, let window = self.window else { return }
             Haptics.selection()
-            OutlinePanel(entries: self.entries, now: self.current?()) { [weak self] in self?.onJump?($0) }.open(from: self, in: window)
+            let panel = OutlinePanel(entries: self.entries, now: self.current?()) { [weak self] in self?.onJump?($0) }
+            panel.open(from: self, in: window)
+            self.panel = panel
         }, for: .touchUpInside)
     }
 
@@ -83,6 +86,12 @@ final class OutlineRail: UIButton {
         let all = height(within: .greatestFiniteMagnitude)
         let y = Tokens.space3 + CGFloat(lit ?? 0) * (3 + Self.gap)
         strip.frame = CGRect(x: 0, y: -max(0, min(y - bounds.height / 2, all - bounds.height)), width: bounds.width, height: all)
+    }
+
+    /// The note went away: its list goes with it.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { panel?.close() }
     }
 
     override func layoutSubviews() {
@@ -137,6 +146,7 @@ final class OutlinePanel: UIControl {
     private let stack = UIStackView()
     private let now: Int?
     private weak var rail: OutlineRail?
+    private var opened = CGSize.zero
 
     init(entries: [OutlineEntry], now: Int?, onPick: @escaping (Int) -> Void) {
         self.now = now
@@ -183,10 +193,11 @@ final class OutlinePanel: UIControl {
     func open(from rail: OutlineRail, in window: UIWindow) {
         self.rail = rail
         frame = window.bounds
+        opened = bounds.size
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(self)
         let safe = window.safeAreaInsets, inset = Tokens.space1 + 2
-        let width = min(Self.width, window.bounds.width - Tokens.space8)
+        let width = min(Self.width, window.bounds.width - 2 * Tokens.space4)
         let fit = stack.systemLayoutSizeFitting(CGSize(width: width - 2 * inset, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
         let height = min(fit + 2 * inset, (window.bounds.height - safe.top - safe.bottom) * 0.6)
         let dashes = rail.convert(rail.bounds, to: window)
@@ -194,7 +205,7 @@ final class OutlinePanel: UIControl {
         // Scaled about its right edge, at the dashes' own height.
         glass.layer.anchorPoint = CGPoint(x: 1, y: 0.5)
         glass.frame = CGRect(x: dashes.maxX - Tokens.space2 - width, y: y, width: width, height: height)
-        scroll.frame = glass.contentView.bounds
+        scroll.frame = CGRect(x: 0, y: 0, width: width, height: height)
         stack.frame = CGRect(x: inset, y: inset, width: width - 2 * inset, height: fit)
         scroll.contentSize = CGSize(width: width, height: fit + 2 * inset)
         layoutIfNeeded()
@@ -219,7 +230,7 @@ final class OutlinePanel: UIControl {
         return CGAffineTransform(scaleX: dashes.width / glass.bounds.width, y: min(1, dashes.height / glass.bounds.height))
     }
 
-    private func close() {
+    fileprivate func close() {
         isUserInteractionEnabled = false
         let to = rail.map { folded(to: $0.bounds) } ?? .identity
         let spring = KoreTokensGen.Motion.leave
@@ -227,7 +238,21 @@ final class OutlinePanel: UIControl {
             self.glass.alpha = 0
             self.glass.transform = to
             self.rail?.alpha = 1
-        } completion: { _ in self.removeFromSuperview() }
+        } completion: { _ in
+            self.removeFromSuperview()
+            if let rail = self.rail, rail.window != nil { UIAccessibility.post(notification: .layoutChanged, argument: rail) }
+        }
+    }
+
+    /// Placed once, for this window: another size folds it back.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if isUserInteractionEnabled, bounds.size != opened { close() }
+    }
+
+    /// The card's own padding is not "outside".
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        !glass.frame.contains(touch.location(in: self))
     }
 
     override func accessibilityPerformEscape() -> Bool {

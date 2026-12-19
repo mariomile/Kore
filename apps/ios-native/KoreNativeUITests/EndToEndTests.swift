@@ -557,7 +557,7 @@ final class EndToEndTests: XCTestCase {
         let chapter = now.split(separator: " ").last.flatMap { Int($0) } ?? 0
         app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
         wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
-        XCTAssertFalse(row.exists, "the list folds back")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
     }
 
     func test20AFileNamesItsNoteEverywhere() throws {

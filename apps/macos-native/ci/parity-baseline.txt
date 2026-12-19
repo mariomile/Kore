@@ -101,8 +101,6 @@ Open the note to read the rest. | command-palette/note-preview.tsx
 This note can’t be previewed. | command-palette/note-preview.tsx
 Active search filters | command-palette/search-filter-chips.tsx
 Empty on this side | conflict-note-view.tsx
-Add event | context-sidebar/add-meeting-dialog.tsx
-Create backlinked note | context-sidebar/add-meeting-dialog.tsx
 Add attendee | context-sidebar/attendee-combobox.tsx
 Toggle context panel | context-sidebar/context-sidebar.tsx
 Similar notes | context-sidebar/daily-context-sidebar.tsx
@@ -344,8 +342,6 @@ Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
 Copy folder path | sidebar/sidebar-folders.tsx
-Filter folders | sidebar/sidebar-folders.tsx
-No folder matches | sidebar/sidebar-folders.tsx
 Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx

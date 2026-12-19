@@ -87,7 +87,8 @@ extension ZoomCrumbBar: UIGestureRecognizerDelegate {
             if !(view is UIScrollView) {
                 around += (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer && $0.isEnabled }
             }
-            host = view.superview
+            // What is around the note's own stack (a sheet, a sidebar) keeps its drags.
+            host = view.next is UINavigationController ? nil : view.superview
         }
         around.forEach { $0.isEnabled = false }
     }

@@ -168,6 +168,23 @@ struct NoteHeader: View {
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
 final class NoteTextView: UITextView {
+    /// The TextKit 1 engine's layout manager, nil on TextKit 2. Ask this,
+    /// never `layoutManager`: reading that turns a TextKit 2 view into a
+    /// TextKit 1 one for good.
+    private(set) var tk1: KoreLayoutManager?
+    /// The engine's storage, which holds the layout manager and container.
+    private var tk1Storage: NSTextStorage?
+
+    /// A note's text view on either engine.
+    static func make(textKit1: Bool) -> NoteTextView {
+        guard textKit1 else { return NoteTextView(usingTextLayoutManager: true) }
+        let stack = EditorEngine.stack()
+        let view = NoteTextView(frame: .zero, textContainer: stack.container)
+        view.tk1 = stack.layout
+        view.tk1Storage = stack.storage
+        return view
+    }
+
     /// The menu a link card's appearance button opens, and where that
     /// button draws (this view's coordinates), for a point; nil elsewhere.
     var cardMenu: ((CGPoint) -> (menu: UIMenu, rect: CGRect)?)?
@@ -286,6 +303,7 @@ final class NoteTextView: UITextView {
         guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return false }
         var hidden = true
         textStorage.enumerateAttributes(in: range) { attributes, _, stop in
+            if attributes[.koreHidden] != nil { return }
             let font = attributes[.font] as? UIFont
             let clear = (attributes[.foregroundColor] as? UIColor) == .clear
             if !((font.map { $0.pointSize < 1 } ?? false) || clear) { hidden = false; stop.pointee = true }
@@ -375,7 +393,7 @@ final class NoteTextView: UITextView {
         // UIKit asks for the caret's line down to the end of the bottom
         // inset; only the text is worth bringing into view.
         // Only a rect reaching past the text laid out so far can reach its end.
-        let laidOut = (textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0) + textContainerInset.top
+        let laidOut = ((tk1 == nil ? textLayoutManager?.usageBoundsForTextContainer.maxY : textEnd()) ?? 0) + textContainerInset.top
         if target.maxY > laidOut - Tokens.space4,
            let end = lastLineBottom().map({ $0 + textContainerInset.top + Tokens.space4 }), target.maxY > end {
             target.size.height = max(0, end - target.minY)
@@ -465,6 +483,15 @@ final class NoteTextView: UITextView {
     /// The characters on screen, and about `margin` more on each side; nil
     /// before the first layout.
     func textOnScreen(around margin: Int) -> NSRange? {
+        if tk1 != nil {
+            guard let shown else { return nil }
+            let length = textStorage.length
+            let start = min(shown.location, length), end = min(NSMaxRange(shown), length)
+            // Whole paragraphs, as the page's heights are counted.
+            let whole = textStorage.mutableString.paragraphRange(for: NSRange(location: start, length: end - start))
+            let from = max(0, whole.location - margin)
+            return NSRange(location: from, length: min(length, NSMaxRange(whole) + margin) - from)
+        }
         guard let layout = textLayoutManager, let content = layout.textContentManager,
               let viewport = layout.textViewportLayoutController.viewportRange else { return nil }
         let length = textStorage.length
@@ -473,6 +500,18 @@ final class NoteTextView: UITextView {
         guard start != NSNotFound, end != NSNotFound else { return nil }
         let from = min(max(0, start - margin), length)
         return NSRange(location: from, length: min(length, max(from, end + margin)) - from)
+    }
+
+    /// On TextKit 1, the characters on screen at the last layout pass. Kept,
+    /// as it is asked for in the middle of an edit and of a layout, when
+    /// nothing can be laid out to find it.
+    private var shown: NSRange?
+
+    private func noteShown() {
+        guard let tk1, bounds.width > 0, bounds.height > 0, textStorage.length > 0 else { return }
+        let page = CGRect(x: 0, y: contentOffset.y - textContainerInset.top, width: bounds.width, height: bounds.height)
+        // Past the text's end (the backlinks on screen) the last one stands.
+        if let found = tk1.characters(in: page) { shown = found }
     }
 
     /// Where the text ends, in the text container. TextKit places a screen
@@ -502,6 +541,7 @@ final class NoteTextView: UITextView {
     /// The bottom of the paragraph that ends at `offset`, nil while it waits
     /// for its layout (its place reads zero until then).
     private func laidOutBottom(before offset: Int) -> CGFloat? {
+        if let tk1 { return tk1.laidOutBottom(at: offset - 1) }
         guard let layout = textLayoutManager, let content = layout.textContentManager,
               let last = content.location(content.documentRange.location, offsetBy: offset - 1),
               let fragment = layout.textLayoutFragment(for: last), fragment.state == .layoutAvailable else { return nil }
@@ -510,6 +550,7 @@ final class NoteTextView: UITextView {
 
     /// The bottom of the last line (an empty last line included), in the text container.
     private func lastLineBottom() -> CGFloat? {
+        if let tk1 { return tk1.laidOutEnd() }
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
         var end: CGFloat?
         layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
@@ -575,6 +616,9 @@ final class NoteTextView: UITextView {
     }
 
     override func layoutSubviews() {
+        let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
+        defer { if PerfBench.on { Perf.shared.record("view_layout", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
+        noteShown()
         if !going { fill?.styleNear() }
         super.layoutSubviews()
         styledAway = false
@@ -702,6 +746,11 @@ final class NoteTextView: UITextView {
 
     /// Where the laid-out line holding `range` ends, in the text container.
     private func lineBottom(_ range: NSRange) -> CGFloat? {
+        if let tk1 {
+            let last = min(NSMaxRange(range), textStorage.length) - 1
+            guard let line = tk1.line(at: last), let font = textStorage.attribute(.font, at: last, effectiveRange: nil) as? UIFont else { return nil }
+            return line.baseline - font.descender
+        }
         guard let manager = textLayoutManager, let content = manager.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
         var bottom: CGFloat?
@@ -776,6 +825,9 @@ final class NoteTextView: UITextView {
     override func caretRect(for position: UITextPosition) -> CGRect {
         var rect = super.caretRect(for: position)
         let offset = self.offset(from: beginningOfDocument, to: position)
+        if let tk1 {
+            return CaretRules.rect(rect, at: offset, origin: CGPoint(x: textContainerInset.left, y: textContainerInset.top), layout: tk1)
+        }
         // The empty line after the final newline: TextKit draws it with the
         // last paragraph's look (a list's indent, or a collapsed blank line's
         // 2 pt), but what is typed there is plain text (the typing attributes
@@ -1140,7 +1192,8 @@ final class NoteTextView: UITextView {
     private var tickLink: CADisplayLink?
 
     func animateTick(at offset: Int) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        // The TextKit 1 engine draws a ticked box at rest for now.
+        guard tk1 == nil, !UIAccessibility.isReduceMotionEnabled else { return }
         ticks = (ticks ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
         guard tickLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(stepTicks))

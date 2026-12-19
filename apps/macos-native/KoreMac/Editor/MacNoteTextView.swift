@@ -1429,7 +1429,10 @@ final class MacPostBylineElement: NSAccessibilityElement {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityPerformPress() -> Bool {
         guard let post else { return false }
-        if let session = MacSession.current { session.openWeb(post) } else { NSWorkspace.shared.open(post) }
+        // Accessibility asks on the main thread.
+        MainActor.assumeIsolated {
+            if let session = MacSession.current { session.openWeb(post) } else { NSWorkspace.shared.open(post) }
+        }
         return true
     }
 }

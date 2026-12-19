@@ -124,6 +124,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             LinkPeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onOpenPicture = { source in _ = MacSession.current?.openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
             AISelection.show(in: text, vault: session.vault)
@@ -269,6 +270,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
     private var pictureWatch: NSObjectProtocol?
+    private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
@@ -322,6 +324,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let source = note.object as? String else { return }
             MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
         }
+        // A vault picture's thumbnail is made: the lines showing it draw it,
+        // whichever fragment asked first (it may have been laid out again since).
+        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated { self?.relayout(.macImage) { ($0 as? MacImageEmbed)?.pictures.contains { $0.url == url } == true } }
+        }
     }
 
     /// Lays out again the lines whose `key` value `matches`.
@@ -342,6 +350,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
+        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 

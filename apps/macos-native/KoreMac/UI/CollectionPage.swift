@@ -628,7 +628,6 @@ private struct CollectionTable: View {
     @State private var scrollX: CGFloat = 0
     /// The last line's title while it is typed; nil shows "New".
     @State private var draftTitle: String?
-    @FocusState private var draftFocused: Bool
 
     static let titleWidth: CGFloat = 272
 
@@ -686,21 +685,11 @@ private struct CollectionTable: View {
                 }
                 // collection-table.tsx: the last line is always the next row.
                 if let draft = draftTitle {
-                    TextField("", text: Binding(get: { draft }, set: { draftTitle = $0 }),
-                              prompt: Text("Title, then Enter").foregroundStyle(MacTokens.textMuted))
-                        .textFieldStyle(.plain)
-                        .font(MacTokens.font(13, .medium))
-                        .foregroundStyle(MacTokens.text)
-                        .focused($draftFocused)
-                        .accessibilityLabel("New row title")
-                        .onSubmit { commitDraft() }
-                        .onExitCommand { draftTitle = nil }
-                        .onChange(of: draftFocused) { _, focused in if !focused { commitDraft() } }
+                    KeyField(text: Binding(get: { draft }, set: { draftTitle = $0 }), placeholder: "Title, then Enter",
+                             accessibilityLabel: "New row title",
+                             submit: commitDraft, cancel: { draftTitle = nil }, leave: commitDraft)
                         .padding(.leading, NotesTable.inset)
                         .frame(width: totalWidth, height: Self.rowHeight, alignment: .leading)
-                        // The field takes focus once it is in the window: set in the same
-                        // pass that inserts it, macOS drops the request (the flow test caught it).
-                        .task { draftFocused = true }
                 } else {
                     Button { draftTitle = "" } label: {
                         HStack(spacing: MacTokens.space2) {

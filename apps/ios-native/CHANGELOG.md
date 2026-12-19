@@ -7,6 +7,24 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.33 (2026-12-19)
+
+### Fixed
+- A note's header shows all its tags, also those written on a line of their own, next to its type.
+- The back button is the same round button as ⋯.
+- A typed note with no filled property no longer shows an empty grey pill.
+- Removing a tag leaves code and links that hold the same word alone.
+
+## 0.3.32 (2026-12-19)
+
+### New
+- Blocks: same actions in the same order as on Mac, tables and code move as one block, table rows reorder, Copy link to a block.
+
+### Fixed
+- A list item after a blank line moves with its parent.
+- Move up and Move down work on paragraphs, tables and code with a blank line around them.
+- Zoomed into a block, its first line is no longer behind the bar, and a swipe back returns to the whole note.
+
 ## 0.3.31 (2026-12-19)
 
 ### New

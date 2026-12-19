@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The daily note (Tauri's daily page): the day as its subject over a
-/// hairline, accent when it is today, the day's note below, written to the
-/// vault's daily folder on the first key. The date pill floats at the card's
+/// hairline, accent when it is today, its meetings as pills under it, the
+/// day's note below, written to the vault's daily folder on the first key,
+/// and On this day folded at the bottom. The date pill floats at the card's
 /// top right to step through days.
 struct DailyPage: View {
     let day: Date
@@ -14,7 +15,8 @@ struct DailyPage: View {
         let path = store.daily.path(for: day)
         MacEditor(path: path, vault: store.vault, focus: Calendar.current.isDateInToday(day),
                   placeholder: "What's on your mind?",
-                  header: DayHeader(day: day),
+                  header: DayHeader(day: day).environment(session).environment(store),
+                  footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in session.livePath = path; session.liveText = text },
@@ -22,20 +24,21 @@ struct DailyPage: View {
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
-            .overlay(alignment: .topTrailing) {
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
                 DatePill(day: day) { session.showsMonth = true }
-                    .padding(.top, MacTokens.space3)
+                    .frame(height: MacTokens.titleBar)
                     .padding(.trailing, MacTokens.space5)
-                    .clearsPaneCorner()
             }
             // Pinch in (or the month button): the month grows out of the day.
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
             .overlay { MonthOverlay(day: day) }
             .overlay {
-                if let preview = session.versionPreview, preview.path == path {
-                    NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }
+                if session.historyPath == path {
+                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
+                        .transition(.opacity)
                 }
             }
+            .animation(MacTokens.smooth, value: session.historyPath == path)
     }
 }
 
@@ -57,6 +60,8 @@ struct DayHeader: View {
                 .kerning(-0.02 * MacTokens.textSubject)
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
                 .padding(.bottom, MacTokens.space3)
+            // The day's meetings, under the date and before the text.
+            DayEventPills(day: day)
             // The hairline under the date belongs to the content column.
             Rectangle().fill(MacTokens.border).frame(height: 1)
         }

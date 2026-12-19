@@ -1,9 +1,82 @@
 # Kore Native for Mac: what's new
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
-the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
-has), one `- ` line each. Settings, About Kore, What's new lists every version
-this way. Plain words for the person using the app.
+a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
+(only the groups it has), one `- ` line each. The update card and What's new
+show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
+a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
+words for the person using the app.
+
+## 0.2.32 (2026-12-19)
+
+> Checked on the real app before it ships
+
+### New
+- **[Lock] Key for your agents:** Settings > Connect Agents shows your Kore link and the key its sign-in asks for, with Copy for each.
+- **[TableView] Tables like Tauri:** right-click a column to sort, freeze or hide it, and type a title in the last line to add a row.
+- Tasks filters by group, tag and archived tasks, with the same choices as on iPhone.
+- **[Image] Covers you can place:** change a cover by upload, link or drop, and drag Reposition to frame it.
+- Chat answers can be copied or saved to a note, and a short notice says where things went.
+- The vault menu in the sidebar lists recent vaults, Vault color, Reveal in Finder and Open another vault.
+- Writing settings match Tauri's Editor: text size, daily notes, full-width notes and font.
+
+### Fixed
+- **[History] On this day scrolls:** the opened card on a short daily can be scrolled to its end, and it stays after you change day and come back.
+- The Grid view of a type deals the same cards as All notes, all one width.
+- New rows and new tasks take the keyboard as soon as they open.
+- The pointer is the arrow over Settings and dialogs, and the top bar shows no page title when tabs are in the sidebar.
+
+## 0.2.31 (2026-12-18)
+
+> One look for every X post
+
+### New
+- **[Link] Pasted X posts are cards:** pasting an X link writes the same card the share sheet saves: the author, the words and the photos, kept in your vault.
+
+## 0.2.30 (2026-12-18)
+
+> Split panes with their own header, and pages that keep up
+
+### New
+- **[SplitRight] A header for every pane:** in a split, each pane shows its title with its own split, ••• and close buttons, so they never sit over the page.
+- **[MoreHorizontal] Narrow panes keep their tools:** when a pane is too narrow for a page's toolbar, its filters and views move into a ••• menu.
+
+### Faster
+- **[Sparkles] Steadier sidebar:** opening and closing the sidebar no longer shifts the title bar or the panes.
+- **[Sym-database] Lighter pages:** collections, the graph, card pictures and Memory do their reading off screen and stop as soon as you leave the page.
+
+### Fixed
+- **[SplitRight] No squeezed panes:** a split or a dropped tab that would leave a pane too small is refused instead.
+- **[Sliders] No false "No matches":** a collection waits for its notes' properties before saying nothing matches.
+
+## 0.2.29 (2026-12-18)
+
+> No right sidebar: the note's details live in the note
+
+### New
+- **[MoreHorizontal] Everything in the ••• menu:** each pane's corner has a ••• menu with Ask about this note, Version history, Local graph, Add tag, Add a property and the note's actions.
+- **[History] Version history over the note:** the note's versions by day, git and Kore Cloud together with who made them, a preview of each and Restore (⌥⌘H).
+- **[Calendar] Events on the daily note:** the day's calendar events as pills under the date, and On this day as one folded card at the bottom.
+
+### Fixed
+- **[Notes] Write right under the title:** the hidden Add tag row under a title no longer takes the clicks meant for the first line.
+- **[Check] Dividers:** a `---` line reads as a thin divider across the page, as in the other Kore apps.
+- **[Link] One private link per note:** sharing a note twice while the first share is still running publishes it once.
+
+## 0.2.28 (2026-12-18)
+
+> Updates you can see, and tabs that drop onto panes
+
+### New
+- **[Sparkles] What's new, in the corner:** each update shows up as a card at the bottom of the sidebar. Click it to see what changed.
+- **[SplitRight] Drop a tab onto a pane:** drag a tab onto a pane: the middle opens it there, an edge opens it beside.
+- **[PanelLeft] Sidebar that moves with the page:** the sidebar and context panel open and close as one piece with the page, in a quarter of a second.
+
+### Fixed
+- **[Notes] Properties under every title:** a note with a blank line between its properties and its `# ` title shows Status, Tags and its type's fields under the title again.
+- **[Lock] No more password prompts:** Kore Native keeps its own keychain items, so it stops asking for your login password.
+- **[LayoutGrid] Pane corners in one line:** grip, split and close sit at the same height in every pane, clear of each page's own buttons.
+- **[Check] No emoji icons:** notes and types no longer offer to pick an emoji as their icon. Icons already in a note still show.
 
 ## 0.2.27 (2026-12-18)
 
@@ -146,12 +219,12 @@ this way. Plain words for the person using the app.
 ## 0.2.15 (2026-12-15)
 
 ### New
-- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in Kore for Mac. With the sidebar closed, a slim rail keeps search, the pages and Settings.
+- Tabs in sidebar (Settings > Appearance > Window): the open tabs list at the top of the sidebar and the tab bar goes, as in the other Kore apps. With the sidebar closed, a slim rail keeps search, the pages and Settings.
 - Appearance redone: theme and colour scheme as small previews of the window, the accent as swatches, sizes as segmented pills.
 - Folders in cards look like Kore for Mac's: folder cards with their newest notes peeking out, then note and file cards in columns.
 - Graph laid out as in Kore for Mac: linked notes pull together, hubs are bigger and named first, labels never pile up. Drag to pan, pinch or ⌘-scroll to zoom, double-click to fit.
 - Notes, folders and pages change as other apps write to the vault (Claude Code, Obsidian, Kore for Mac, git), and notes made while Kore for Mac was closed show at launch.
-- Ticking a repeating task in a note adds its next occurrence, as in Kore for Mac.
+- Ticking a repeating task in a note adds its next occurrence, as in the other Kore apps.
 - Every button shows its press; a done task and a column snapping back knock the trackpad.
 
 ### Faster

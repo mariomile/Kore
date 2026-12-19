@@ -277,6 +277,9 @@ final class BlockSelectionTests: XCTestCase {
             let right = h.view.bounds.width - h.view.textContainerInset.right - h.view.textContainer.lineFragmentPadding
             let needles = name == "daily" ? ["- ", "## Audio"] : ["- [x] Every", "- Links"]
             let probe = name == "daily" ? "Audio mem" : "This is a"
+            // Cards and embeds above the probe lay out after the open; measure
+            // the settled page, not the first pass.
+            EditorHarness.spin(0.6)
             let before = h.view.convert(caret(h, at(h, probe)), to: h.window)
             for needle in needles { selector.select(at(h, needle)) }
             EditorHarness.spin(0.6)
@@ -339,5 +342,38 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.6)
         XCTAssertEqual(selector.starts, [at(h, "b")], "a long press on a block selects it")
         XCTAssertEqual(h.text, "a\nb\nc", "and moves nothing")
+    }
+
+    /// What the More sheet's Move down does, on blocks of several lines.
+    func testTablesCodeAndPostsMoveDownWhole() {
+        for block in ["| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |",
+                      "```\nlet first = 1\nlet second = 2\n```",
+                      "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  >\n  > More of them."] {
+            let h = EditorHarness(raw: "# Title\n\n\(block)\n\nThe words after it.\n", selection: NSRange(location: 0, length: 0))
+            defer { h.tearDown() }
+            let at = (h.text as NSString).range(of: block).location
+            XCTAssertTrue(h.coordinator.canMoveBlock(at: at, up: false), "can move: \(block)")
+            _ = h.coordinator.runOnBlock(.moveDown, at: at)
+            h.save()
+            XCTAssertEqual(h.file, "# Title\n\nThe words after it.\n\n\(block)\n")
+        }
+    }
+
+    /// A closed editor is released: it would otherwise stay for the app's life.
+    func testAClosedEditorIsReleased() {
+        weak var coordinator: AnyObject?
+        weak var view: UIView?
+        autoreleasepool {
+            let h = EditorHarness("Words|")
+            h.type(" more")
+            h.save()
+            coordinator = h.coordinator
+            view = h.view
+            h.tearDown()
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while coordinator != nil || view != nil, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertNil(coordinator, "the coordinator")
+        XCTAssertNil(view, "the text view")
     }
 }

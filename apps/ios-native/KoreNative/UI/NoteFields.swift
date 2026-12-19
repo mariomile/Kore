@@ -69,8 +69,15 @@ final class NoteChromeModel {
         didSet {
             guard head != oldValue else { return }
             values = NoteText.frontmatterValues(head)
+            headTags = NoteFrontmatter(head).tags
             reloadSchemas()
         }
+    }
+    private var headTags: [String] = []
+    /// The tags of the body's tag-only lines: the page hides those lines, so
+    /// the header shows them.
+    var lineTags: [String] = [] {
+        didSet { if lineTags != oldValue { reloadSchemas() } }
     }
     private(set) var values: [(key: String, value: FrontmatterValue)] = []
     private(set) var schemas: [TagSchema] = []
@@ -162,10 +169,10 @@ final class NoteChromeModel {
     @ObservationIgnored var present: (ChromeSheet) -> Void = { _ in }
     @ObservationIgnored private var loadedTags: [String]?
 
+    /// The tags the note is a member of (core's listTagsOnNote), each once.
     var tags: [String] {
-        (values.first { $0.key == "tags" }?.value.items ?? [])
-            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "# \"'")) }
-            .filter { !$0.isEmpty }
+        var seen: Set<String> = []
+        return (headTags + lineTags).filter { seen.insert(NoteType.fold($0)).inserted }
     }
 
     var fields: [NoteField] { NoteField.fields(values: values, schemas: schemas) }

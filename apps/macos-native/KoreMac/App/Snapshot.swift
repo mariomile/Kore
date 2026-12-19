@@ -19,6 +19,15 @@ extension MacSession {
         let visible = window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
         window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
+        if args.contains("-KorePaneCheck"), let window {
+            await MotionDemo.runIfAsked(self, window: window)
+            if let note {
+                await checkPaneCorners(note: note, window: window, dir: dir, mode: "check")
+                await propertyClickCheck(window: window, dir: dir)
+            }
+            await paneCheck(window, dir: dir)
+            exit(0)
+        }
         // The Library shelf open on Claude Code's folder.
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
@@ -27,7 +36,7 @@ extension MacSession {
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
         // A type's collection: its table view, then its board (the CI vault's `project`).
-        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project"))] }
+        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project")), ("calendar", .type("project")), ("timeline", .type("project")), ("grid", .type("project"))] }
         // The boards (the CI vault's Boards/Launch.canvas).
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
@@ -45,7 +54,7 @@ extension MacSession {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {
-                if ["type", "board", "calendar", "timeline"].contains(name) {
+                if ["type", "board", "calendar", "timeline", "grid"].contains(name) {
                     UserDefaults.standard.set(name == "type" ? "all" : name, forKey: "kore.type.activeView.project")
                     // The same page twice keeps its view: leave it so it reads the new one.
                     go(.allNotes)
@@ -110,29 +119,32 @@ extension MacSession {
                 if let window { await checkPaneCorners(note: note, window: window, dir: dir, mode: mode) }
             }
             if let note, let store, let subject = AskSubject.note(note, store: store) {
-                // "Ask about this note" in the rail, one question answered.
-                go(.note(note))
-                subject.start(chat)
-                askingOn = subject.key
+                // "Ask about this note" from the page's ••• menu: Chat in a split on the right.
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                subject.ask(in: self, beside: nil)
                 chat.send("Summarize this note", vault: store.vault) { _ in }
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
-                askingOn = nil
                 chat.newChat()
+                closeActiveTab()
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                // The local graph beside the note, as the ••• menu opens it.
+                openToTheRight(.localGraph(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
+                closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
-                // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
+                // Version history (Kore Cloud and git) over the note; then Recently deleted.
                 go(.note(note))
                 try? await Task.sleep(for: .milliseconds(1200))
-                let current = (try? store.vault.read(note)) ?? ""
-                let entries = NoteVersions.timeline(history: VersionsDemo.history(path: note, current: current), current: current,
-                                                    devices: VersionsDemo.devices, me: VersionsDemo.me)
-                if entries.count > 2 {
-                    versionPreview = VersionPreview(path: note, entry: entries[2], previous: entries[3].source)
-                    try? await Task.sleep(for: .milliseconds(1500))
-                    if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
-                    versionPreview = nil
-                }
+                // Version history over the note, an older version picked.
+                showHistory(of: note, at: nil)
+                try? await Task.sleep(for: .milliseconds(1800))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
+                historyPath = nil
                 go(.trash)
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
@@ -166,10 +178,50 @@ extension MacSession {
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
+            // The Rex study's shots: ⌘K on a word, the strip with a few tabs,
+            // then the moment right after one closes.
+            quickOpenSeed = "atlas"
+            showsQuickOpen = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-search-atlas.png")) }
+            showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(500))
+            if let note {
+                newTab(.note(note))
+                newTab(.tasks)
+                try? await Task.sleep(for: .milliseconds(1000))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs.png")) }
+                // ⌘ held: each tab's key in place of its icon.
+                CommandKeyWatch.shared.hold(true)
+                try? await Task.sleep(for: .milliseconds(600))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs-keys.png")) }
+                CommandKeyWatch.shared.hold(false)
+                closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(900))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-closed.png")) }
+                closeActiveTab()
+                try? await Task.sleep(for: .milliseconds(400))
+                // ⇧⌘T brings the last one back; the shots after it see no pill.
+                reopenClosedTab()
+                try? await Task.sleep(for: .milliseconds(700))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-reopened.png")) }
+                closeActiveTab()
+                if let closed = justClosed { forgetJustClosed(closed.id) }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            // The update card as a new version's first launch shows it, then
+            // What's new opened from it (the card's job is then done).
+            UserDefaults.standard.removeObject(forKey: UpdateCard.dismissedKey)
+            justUpdated = true
+            try? await Task.sleep(for: .milliseconds(900))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-update-card.png")) }
             showsWhatsNew = true
             try? await Task.sleep(for: .milliseconds(1200))
-            if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
             showsWhatsNew = false
+            justUpdated = false
+            try? await Task.sleep(for: .milliseconds(300))
+            print("[kore-mac] update card after What's new: \(UserDefaults.standard.string(forKey: UpdateCard.dismissedKey) == WhatsNew.version ? "hidden" : "STILL SHOWN")")
             try? await Task.sleep(for: .milliseconds(600))
             QuickEntry.shared.show()
             try? await Task.sleep(for: .milliseconds(1000))
@@ -311,11 +363,11 @@ extension MacSession {
                         try? await Task.sleep(for: .milliseconds(300))
                     }
                     // The block grip by a list item, and a drag's landing line two lines down.
-                    if item.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: item.location + 1, in: string)) {
+                    if item.location != NSNotFound, let rect = text.firstLineFrame(BlockModel.line(at: item.location + 1, in: string)) {
                         text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 160)))
                         try? await Task.sleep(for: .milliseconds(300))
                         text.placeGrip(at: NSPoint(x: rect.minX + 4, y: rect.midY))
-                        let below = NSMaxRange(BlockLines.line(at: item.location + 1, in: string))
+                        let below = NSMaxRange(BlockModel.line(at: item.location + 1, in: string))
                         let target = below < string.length ? NSMaxRange(string.lineRange(for: NSRange(location: below, length: 0))) : nil
                         text.showDrop(at: target)
                         try? await Task.sleep(for: .milliseconds(400))
@@ -325,7 +377,7 @@ extension MacSession {
                     }
                     // The table grid and a coloured code block, the caret away from both.
                     let table = string.range(of: "\n| Step")
-                    if table.location != NSNotFound, let rect = text.firstLineFrame(BlockLines.line(at: table.location + 1, in: string)) {
+                    if table.location != NSNotFound, let rect = text.firstLineFrame(BlockModel.line(at: table.location + 1, in: string)) {
                         text.setSelectedRange(NSRange(location: 0, length: 0))
                         text.scroll(NSPoint(x: 0, y: max(0, rect.minY - 120)))
                         try? await Task.sleep(for: .milliseconds(400))
@@ -414,6 +466,42 @@ extension MacSession {
         NSApp.terminate(nil)
     }
 
+    /// Reproduce the sidebar, version history and the narrow split on a test vault.
+    private func paneCheck(_ window: NSWindow, dir: URL) async {
+        func shot(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(650))
+            Self.capture(window, to: dir.appendingPathComponent(name + ".png"))
+        }
+        showsSidebar = false
+        sidebarTabs = true
+        go(.today)
+        await shot("daily")
+        showsSidebar = true
+        await shot("sidebar")
+        toggleHistory()
+        await shot("history")
+        toggleHistory()
+        showsSidebar = false
+        try? await Task.sleep(for: .milliseconds(60))
+        showsSidebar = true
+        sidebarTabs = false
+        await shot("reversed")
+        go(.allNotes)
+        split(.right, route: .graph)
+        await shot("graph")
+        go(.memory)
+        await shot("memory")
+        go(.type("project"))
+        await shot("collection")
+        window.setContentSize(NSSize(width: 780, height: 600))
+        await shot("narrow")
+        toggleZoom()
+        await shot("zoom")
+        toggleZoom()
+        closeActiveTab()
+        await shot("single")
+    }
+
     /// A note shaped like a real vault's (a title heading, loose `tldr`,
     /// `company`, `up`, `pinned`): a real click on its `tldr` value must give
     /// the field the keyboard, and Return must write the typed words to the
@@ -421,7 +509,7 @@ extension MacSession {
     private func propertyClickCheck(window: NSWindow, dir: URL) async {
         guard let store else { return }
         let path = "Inbox/Property click.md"
-        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n# Property click\n\nThe body.\n"
+        let start = "---\ntldr: Short summary\ncompany: \"[[Acme]]\"\nup: \"[[Projects]]\"\npinned: true\nscore: 3\n---\n\n# Property click\n\nThe body.\n"
         try? FileManager.default.createDirectory(at: store.vault.url(for: "Inbox"), withIntermediateDirectories: true)
         try? start.write(to: store.vault.url(for: path), atomically: true, encoding: .utf8)
         store.noteChangedOnDisk(path)
@@ -552,16 +640,15 @@ extension MacSession {
     }
 
     /// The pane corner's buttons, by the names `PaneCorner` gives them.
-    static let cornerLabels: Set<String> = ["Move this pane", "Split", "Close pane", "Toggle context panel"]
+    static let cornerLabels: Set<String> = ["Move this pane", "Split", "More", "Close pane"]
 
     /// Each page kind in the right pane of a split, with the tabs in the
-    /// sidebar and the rail closed (its opener in the corner row too): any
+    /// sidebar (the page's ••• in the corner row too): any
     /// page control under a corner button, and how far the two panes' corner
     /// rows sit from each other and from each page's own top row.
     func checkPaneCorners(note: String, window: NSWindow, dir: URL, mode: String) async {
         let tabs = sidebarTabs
         sidebarTabs = true
-        if railShown { toggleRail() }
         defer { sidebarTabs = tabs }
         for route in [MacRoute.allNotes, .chat, .tasks, .graph, .memory, .today, .note(note)] {
             newTab(.note(note))

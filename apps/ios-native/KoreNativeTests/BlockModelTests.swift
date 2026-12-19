@@ -1,5 +1,5 @@
 import XCTest
-@testable import KoreNative
+@testable import Kore_Native
 
 /// The one block definition iPhone and Mac share (EditorCore/BlockModel,
 /// BlockOps): what a block is, and the edits on it.

@@ -106,6 +106,8 @@ final class TypeFlowUITests: KoreFlowTestCase {
         if !cleared {
             shot(app, "bulk-clear-missed")
             print("[e2e] after click: \(app.staticTexts["4 selected"].firstMatch.exists)")
+            let tree = element(app, "bulk.bar").debugDescription.split(separator: "\n").prefix(30).joined(separator: " | ")
+            print("[e2e] bar tree: \(tree)")
             app.typeKey(.escape, modifierFlags: [])
             cleared = count.waitForNonExistence(timeout: 3)
             print("[e2e] escape clears: \(cleared)")

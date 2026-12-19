@@ -40,6 +40,7 @@ final class EndToEndTests: XCTestCase {
         for n in 1...40 { try write("# Garden plan \(n)\n\nWords about bed \(n).\n", to: "Notes/Garden plan \(n).md") }
         try write("# Trip to Lisbon\n\nThe tram up to Graça at sunset.\n", to: "Projects/Trip to Lisbon.md")
         try write("# Saved posts\n", to: "Notes/Saved posts.md")
+        try write("# Posting ideas\n\n- Should I post more?\n  - ", to: "Notes/Posting ideas.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -380,5 +381,26 @@ final class EndToEndTests: XCTestCase {
         confirm.tap()
         p(1)
         XCUIDevice.shared.press(.home)
+    }
+
+    /// In a list the card goes under its parent, as deep as the empty bullet.
+    func test12AnXLinkPastedInABulletIsACardUnderItsParent() throws {
+        launch()
+        try search("Posting ideas", opens: "Posting ideas")
+        p(2)
+        let editor = try XCTUnwrap(shown(app.textViews), "the note")
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        p(1)
+        UIPasteboard.general.string = Self.post
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.8)
+        let paste = app.menuItems["Paste"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "Paste")
+        paste.tap()
+        wait("the card is under its parent", 30) {
+            let note = read("Notes/Posting ideas.md")
+            return note.contains("- Should I post more?\n  - ![|40](") && note.contains("\n\n    > Four more years") && note.contains("\n    > ![](")
+        }
+        p(2)
+        shot("post-in-a-list")
     }
 }

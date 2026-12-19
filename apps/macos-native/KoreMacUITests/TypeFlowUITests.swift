@@ -77,6 +77,46 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
     }
 
+    /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
+    /// a field on all of them at once (all-notes-bulk-bar.tsx).
+    func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
+        let app = launch()
+        openProjects(app)
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
+        let rows = app.descendants(matching: .any).matching(identifier: "type.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "the table has rows")
+        XCTAssertGreaterThanOrEqual(rows.count, 4, "the seeded type has a few projects")
+        // On the title, clear of the select cells that open their own menu.
+        func title(_ index: Int) -> XCUICoordinate { rows.element(boundBy: index).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)) }
+        XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
+        let count = element(app, "bulk.count")
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "a selection shows the bulk bar")
+        XCTAssertEqual(count.label, "2 selected")
+        XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }
+        XCTAssertEqual(count.label, "4 selected", "⇧-click takes the run from the last clicked row")
+        shot(app, "bulk-bar")
+
+        let property = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Set property (4)'")).firstMatch
+        XCTAssertTrue(property.waitForExistence(timeout: 5), "the bar offers Property")
+        property.click()
+        let status = app.menuItems["Status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5), "the Property menu lists the type's fields")
+        status.hover()
+        let done = app.menuItems["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "a status field offers its options")
+        done.click()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "the bar goes once the field is set")
+        XCTAssertTrue(app.staticTexts["Set Status on 4 notes"].firstMatch.waitForExistence(timeout: 5), "the change is confirmed")
+        shot(app, "bulk-set")
+
+        XCUIElement.perform(withKeyModifiers: .command) { title(2).click() }
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Clear selection'")).firstMatch.click()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Clear lets the selection go")
+    }
+
     /// The Grid view: every card sits inside the grid, and the cards share
     /// one width (before: a long option badge widened its card past the page).
     func testGridCardsShareOneWidthInsideThePage() {

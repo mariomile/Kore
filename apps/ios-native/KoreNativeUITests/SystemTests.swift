@@ -40,7 +40,7 @@ final class SystemTests: XCTestCase {
     }
 
     private func memos() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/audio-memos")) ?? []).filter { $0.hasSuffix(".m4a") }
+        ((try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []).filter { $0.hasSuffix(".m4a") }
     }
 
 
@@ -88,7 +88,7 @@ final class SystemTests: XCTestCase {
         let deadline = Date().addingTimeInterval(6)
         while memos().count == before, Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         dismissSystemAlerts()
-        XCTAssertEqual(memos().count, before + 1, "the memo is filed under audio-memos")
+        XCTAssertEqual(memos().count, before + 1, "the memo is filed with the other attachments")
     }
 
     // MARK: Share sheet

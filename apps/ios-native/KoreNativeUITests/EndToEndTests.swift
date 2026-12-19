@@ -1,0 +1,332 @@
+import UIKit
+import XCTest
+
+/// The end-to-end gate (scripts/e2e-gate.sh): Kore as a person uses it, on a
+/// made-up vault in the app's own Documents, where every TestFlight build has
+/// it. Nothing is passed at launch: the app finds the vault by itself.
+///
+/// On an iPhone the share sheet cannot reach the app's Documents; in the
+/// simulator it can, so each share runs with that folder closed and the app
+/// has to take it from the shared inbox, as on the phone.
+///
+/// The tests run in order (the numbers) and build on one another's notes.
+/// X posts and example.com are read from the real web.
+final class EndToEndTests: XCTestCase {
+    private static let bundle = "app.kore.native.proto"
+    private static let post = "https://x.com/BarackObama/status/266031293945503744"
+    private static var ready = false
+
+    private let app = XCUIApplication()
+    private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    /// Looked up each time: the test's first launch installs the app again,
+    /// and its folder moves.
+    private var vaults: URL { container.appendingPathComponent("Documents/Vaults") }
+    private var vault: URL { vaults.appendingPathComponent("Kore") }
+
+    private var today: String {
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: .now)
+        return String(format: "daily/%04d-%02d-%02d.md", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+    }
+
+    // MARK: Vault
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard !Self.ready else { return }
+        app.terminate()
+        try? FileManager.default.removeItem(at: vaults)
+        for n in 1...40 { try write("# Garden plan \(n)\n\nWords about bed \(n).\n", to: "Notes/Garden plan \(n).md") }
+        try write("# Trip to Lisbon\n\nThe tram up to Graça at sunset.\n", to: "Projects/Trip to Lisbon.md")
+        try write("# Saved posts\n", to: "Notes/Saved posts.md")
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
+            UIColor.magenta.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 300))
+        }
+        try write("", to: "assets/.keep")
+        try last.write(to: vault.appendingPathComponent("assets/last.png"))
+        let chapters = (1...60).map { "## Chapter \($0)\n\nA paragraph long enough to wrap over a few lines on an iPhone, so the note is many screens tall.\n\n- First point\n- Second point\n" }
+        try write("# Reading log\n\n" + chapters.joined(separator: "\n") + "\n![](assets/last.png)\n", to: "Notes/Reading log.md")
+        Self.ready = true
+    }
+
+    override func tearDownWithError() throws { try reach(true) }
+
+    /// The app's data folder, found beside the test runner's own.
+    private var container: URL {
+        let all = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
+        return (try? FileManager.default.contentsOfDirectory(at: all, includingPropertiesForKeys: nil))?.first {
+            NSDictionary(contentsOf: $0.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist"))?["MCMMetadataIdentifier"] as? String == Self.bundle
+        } ?? URL(fileURLWithPath: "/nonexistent")
+    }
+
+    private func write(_ text: String, to path: String) throws {
+        let file = vault.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private func read(_ path: String) -> String { (try? String(contentsOf: vault.appendingPathComponent(path), encoding: .utf8)) ?? "" }
+
+    /// Whether the vault can be read: closed while the share sheet saves.
+    private func reach(_ open: Bool) throws {
+        try FileManager.default.setAttributes([.posixPermissions: open ? 0o755 : 0], ofItemAtPath: vaults.path)
+    }
+
+    // MARK: Steps
+
+    private func launch() {
+        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25), "Kore opens on the vault")
+        p(1.5)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    @discardableResult
+    private func shot(_ tag: String) -> UIImage {
+        let image = XCUIScreen.main.screenshot()
+        if let dir = env["KORE_SHOTS"] { try? image.pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/e2e-\(tag)-\(env["KORE_SCHEME"] ?? "light").png")) }
+        return image.image
+    }
+
+    private func wait(_ what: String, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let end = Date.now.addingTimeInterval(seconds)
+        while !condition(), Date.now < end { p(0.25) }
+        XCTAssertTrue(condition(), what, file: file, line: line)
+    }
+
+    private func button(_ start: String, in host: XCUIApplication) -> XCUIElement {
+        host.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    private func shown(_ query: XCUIElementQuery) -> XCUIElement? {
+        query.allElementsBoundByIndex.first { $0.exists && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+    }
+
+    /// Safari's Share, then Kore Native, on `address`; `choose` picks where.
+    /// Kore is closed, and its vault out of the sheet's reach, until it ends.
+    private func share(_ address: String, as tag: String, choose: () throws -> Void = {}) throws {
+        app.terminate()
+        try reach(false)
+        safari.terminate()
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: address)))
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "Safari opens")
+        p(6)
+        let menu = safari.buttons.matching(NSPredicate(format: "identifier == 'MoreMenuButton' OR label == 'Page Menu'")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
+        menu.tap()
+        let share = safari.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 8), "Share")
+        share.tap()
+        let kore = safari.cells["Kore Native"].firstMatch
+        _ = safari.cells["Copy"].firstMatch.waitForExistence(timeout: 8)
+        // The apps are a row that scrolls sideways. The system's sheet gives its
+        // cells' frames from its own corner, so the row's height is the screen's.
+        let row = safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.76)), width = safari.frame.width
+        for _ in 0..<4 where !(kore.exists && !kore.frame.isEmpty && kore.frame.maxX < width - 20) {
+            row.withOffset(CGVector(dx: width * 0.85, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: width * 0.25, dy: 0)))
+            p(0.8)
+        }
+        XCTAssertTrue(kore.exists, "Kore Native in the share sheet")
+        row.withOffset(CGVector(dx: kore.frame.midX + 9, dy: 0)).tap()
+        XCTAssertTrue(button("Save to", in: safari).waitForExistence(timeout: 15), "Kore's share sheet")
+        try choose()
+        shot("share-\(tag)")
+        let save = button("Save to", in: safari)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        wait("the sheet closes") { !save.exists }
+        p(1)
+        try reach(true)
+    }
+
+    private func pick(note title: String) {
+        // The sheet keeps the last note picked: it may be chosen already.
+        if button("Save to \(title)", in: safari).exists { return }
+        button("A note", in: safari).tap()
+        let search = safari.searchFields.firstMatch.exists ? safari.searchFields.firstMatch : safari.textFields["Search notes"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6), "the sheet's note list")
+        search.tap()
+        search.typeText(title)
+        let row = button(title, in: safari)
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "\(title) is in the sheet's list")
+        row.tap()
+    }
+
+    // MARK: The app
+
+    func test01TodayTakesWhatIsTyped() throws {
+        launch()
+        let text = try XCTUnwrap(shown(app.textViews), "today's note")
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        p(1)
+        app.typeText("Bought tomato seeds")
+        wait("typed in today, saved in its file") { read(today).contains("Bought tomato seeds") }
+        shot("today")
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.textViews.allElementsBoundByIndex.contains { ($0.value as? String ?? "").contains("Bought tomato seeds") }, "still there after a restart")
+    }
+
+    func test02ASwipeChangesTheDay() throws {
+        launch()
+        let calendar = Calendar.current
+        for (offset, left) in [(1, true), (0, false), (-1, false)] {
+            if left { app.swipeLeft(velocity: .fast) } else { app.swipeRight(velocity: .fast) }
+            let label = (calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: .now)) ?? .now).formatted(date: .complete, time: .omitted)
+            let day = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            wait("\(label) is the day shown") { day.exists && day.isSelected }
+        }
+        shot("day-before")
+    }
+
+    func test03SearchFindsANoteByItsWords() throws {
+        launch()
+        try search("tram Graça", opens: "Trip to Lisbon")
+        wait("the note opens") { app.textViews.allElementsBoundByIndex.contains { ($0.value as? String ?? "").contains("The tram up to Graça") } }
+        shot("search-opened")
+    }
+
+    /// The note's last thing is a magenta picture: it must come on screen,
+    /// above the bar.
+    func test04ALongNoteScrollsToItsEnd() throws {
+        launch()
+        try search("Reading log", opens: "Reading log")
+        p(2)
+        var end = false
+        for _ in 0..<60 where !end {
+            app.swipeUp(velocity: .fast)
+            end = showsMagenta(XCUIScreen.main.screenshot().image)
+        }
+        p(1)
+        XCTAssertTrue(end && showsMagenta(shot("long-note-end")), "the note's last picture shows")
+    }
+
+    private func search(_ words: String, opens title: String) throws {
+        app.buttons["Notes"].firstMatch.tap()
+        let field = app.textFields["Search anything…"].firstMatch
+        if !field.waitForExistence(timeout: 4) {
+            app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "the search field")
+        field.tap()
+        field.typeText(words)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "“\(words)” finds \(title)")
+        shot("search-\(title.prefix(4))")
+        row.tap()
+    }
+
+    private func showsMagenta(_ image: UIImage) -> Bool {
+        guard let whole = image.cgImage else { return false }
+        for y in stride(from: 0.2, through: 0.85, by: 0.02) {
+            guard let cut = whole.cropping(to: CGRect(x: whole.width / 2, y: Int(Double(whole.height) * y), width: 1, height: 1)) else { continue }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            if pixel[0] > 200, pixel[1] < 80, pixel[2] > 200 { return true }
+        }
+        return false
+    }
+
+    /// Opened by a link while Kore is closed: the recording waits for the vault.
+    func test05ARecordingStartedFromALinkIsSaved() throws {
+        func memos() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/audio-memos")) ?? []).filter { $0.hasSuffix(".m4a") }.count }
+        let before = memos()
+        app.terminate()
+        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.open(try XCTUnwrap(URL(string: "korenative://record")))
+        let stop = app.buttons["audio-memo-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "the recording view")
+        p(2)
+        shot("recording")
+        stop.tap()
+        wait("the memo is in the vault") { memos() == before + 1 }
+        let deny = springboard.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+        while deny.waitForExistence(timeout: 1.5) { deny.tap() }
+    }
+
+    func test06AnXLinkPastedInANoteBecomesItsCard() throws {
+        launch()
+        try search("Trip to Lisbon", opens: "Trip to Lisbon")
+        p(2)
+        let editor = try XCTUnwrap(shown(app.textViews), "the note")
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        p(1)
+        app.typeText("\n")
+        UIPasteboard.general.string = Self.post
+        // The empty line's own menu, as by hand.
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.8)
+        let paste = app.menuItems["Paste"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "Paste")
+        paste.tap()
+        wait("the link is in the note") { read("Projects/Trip to Lisbon.md").contains("266031293945503744") }
+        wait("the post's words and photo are in the note", 30) {
+            let note = read("Projects/Trip to Lisbon.md")
+            return note.contains("Four more years") && note.contains("![")
+        }
+        p(2)
+        shot("pasted-post")
+    }
+
+    // MARK: The share sheet
+
+    func test07ALinkSharedFromSafariLandsInToday() throws {
+        launch()
+        try share("https://example.com/?e2e=link", as: "link")
+        XCTAssertFalse(read(today).contains("e2e=link"), "the sheet alone cannot reach the vault here, as on the phone")
+        launch()
+        wait("the link is in today") { read(today).contains("https://example.com/?e2e=link") }
+        shot("link-in-today")
+    }
+
+    func test08AnXPostGoesToTheNotePickedWithItsPhoto() throws {
+        launch()
+        try share(Self.post, as: "x-post") { pick(note: "Saved posts") }
+        launch()
+        wait("the post's words and photo are in the note picked", 40) {
+            let note = read("Notes/Saved posts.md")
+            return note.contains("Four more years") && note.contains("![")
+        }
+        XCTAssertFalse(read(today).contains("266031293945503744"), "and only there")
+        try search("Saved posts", opens: "Saved posts")
+        p(3)
+        shot("x-post-in-note")
+    }
+
+    func test09TheSamePostSharedTwiceIsKeptOnce() throws {
+        let before = read("Notes/Saved posts.md")
+        XCTAssertTrue(before.contains("266031293945503744"), "the first share")
+        launch()
+        try share(Self.post, as: "x-post-again") { pick(note: "Saved posts") }
+        launch()
+        p(8)
+        XCTAssertEqual(read("Notes/Saved posts.md"), before)
+        XCTAssertFalse(read(today).contains("266031293945503744"))
+    }
+
+    func test10ALinkBecomesANewNoteInAFolder() throws {
+        func notes() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/Projects")) ?? []).filter { $0.hasSuffix(".md") } }
+        let before = notes()
+        launch()
+        try share("https://example.com/?e2e=folder", as: "new-note") {
+            button("A folder", in: safari).tap()
+            let folder = button("Projects", in: safari)
+            XCTAssertTrue(folder.waitForExistence(timeout: 6), "the vault's folders")
+            folder.tap()
+            let done = safari.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 3) { done.tap() }
+        }
+        launch()
+        wait("a new note in Projects") { notes().count == before.count + 1 }
+        let made = try XCTUnwrap(notes().first { !before.contains($0) })
+        wait("with the link") { read("Projects/\(made)").contains("e2e=folder") }
+        wait("linked from today") { read(today).contains("[[") }
+        shot("new-note-today")
+    }
+}

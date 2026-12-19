@@ -390,7 +390,7 @@ private final class Lens: UIView {
         detail.font = Tokens.inter(13)
         detail.textColor = Tokens.textMuted
         detail.lineBreakMode = .byTruncatingTail
-        detail.text = note.flatMap { NotePickerRows.detail(path: $0.path, typeName: type?.name) }
+        detail.text = note.flatMap { NotePlace.detail(path: $0.path, typeName: type?.name) }
         let both = detail.text != nil
         name.frame = CGRect(x: x, y: both ? 9 : (rowHeight - 22) / 2, width: width - x - Tokens.space3, height: 22)
         detail.frame = CGRect(x: x, y: name.frame.maxY + 1, width: name.frame.width, height: 18)

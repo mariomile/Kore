@@ -161,6 +161,8 @@ final class AttachmentNames: @unchecked Sendable {
     private var byName: [String: URL] = [:]
     private var builtFor: URL?
     private var building = false
+    /// Files arrived while the names were being read: read them again.
+    private var again = false
     /// Posted on the main thread once a build finishes, so embeds that
     /// missed can look again.
     static let built = Notification.Name("koreAttachmentNamesBuilt")
@@ -176,6 +178,14 @@ final class AttachmentNames: @unchecked Sendable {
         return nil
     }
 
+    /// Files arrived or left: the names are read again when next asked for.
+    func forget() {
+        lock.lock()
+        defer { lock.unlock() }
+        builtFor = nil
+        again = building
+    }
+
     private func build(_ root: URL) {
         var found: [String: URL] = [:]
         let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
@@ -185,6 +195,11 @@ final class AttachmentNames: @unchecked Sendable {
             if found[key] == nil { found[key] = url }
         }
         lock.lock()
+        if again {
+            again = false
+            lock.unlock()
+            return build(root)
+        }
         byName = found
         builtFor = root
         building = false

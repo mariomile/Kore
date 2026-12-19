@@ -14,6 +14,8 @@ final class BasePage {
     private(set) var revision = 0
     @ObservationIgnored private var text = ""
     @ObservationIgnored private var notes: [BaseNote] = []
+    /// Counts `load` calls: the one that ended last only lands if it began last.
+    @ObservationIgnored private var loads = 0
     /// The view to show once the next write lands (one just added).
     @ObservationIgnored private var pendingShow: Int?
     /// Says that a write failed.
@@ -40,10 +42,15 @@ final class BasePage {
     /// names the one to show first.
     func load(view: String?) async {
         let vault = store.vault, path = path, summaries = store.notes
+        loads &+= 1
+        let load = loads
         let loaded: (String, BaseDefinition, [BaseNote])? = await Task.detached(priority: .userInitiated) {
             guard let text = try? vault.read(path), let definition = try? BaseFile.parse(text) else { return nil }
             return (text, definition, BasePage.inputs(vault: vault, notes: summaries))
         }.value
+        // Loads overlap (each vault change starts one): only the newest may
+        // land, or a slow older read would put back notes as they were.
+        guard load == loads else { return }
         guard let (text, definition, notes) = loaded else {
             if self.definition == nil { failed = true }
             return
@@ -84,11 +91,10 @@ final class BasePage {
 
     /// The rows the table and cards show, as notes, with formulas computed.
     func source(_ database: BaseDatabase) -> TypeSource {
-        let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let rows = database.view.rows
         let prefill = database.view.newNote
         return TypeSource(
-            notes: rows.compactMap { byPath[$0.path] },
+            notes: rows.compactMap { store.note(at: $0.path) },
             computed: Dictionary(rows.map { ($0.path, $0.computed) }, uniquingKeysWith: { a, _ in a }),
             readOnly: Set(database.fields.map(\.key)).subtracting(database.editableKeys),
             revision: revision

@@ -312,8 +312,7 @@ struct NoteListScreen: View {
             let paths = await SemanticIndex.shared.search(q, limit: 12)
             Perf.shared.record("semantic_query", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
             guard !Task.isCancelled else { return }
-            let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-            withAnimation(.koreSnappy) { related = paths.compactMap { byPath[$0] } }
+            withAnimation(.koreSnappy) { related = paths.compactMap { store.note(at: $0) } }
         }
         // "Search in Kore" from Siri or a Shortcut.
         .task(id: IntentInbox.shared.search) {
@@ -1202,7 +1201,7 @@ struct NoteListScreen: View {
 
     private func loadLinked() async {
         guard let linkedTo else { linked = nil; return }
-        linked = Set(await store.backlinks(to: linkedTo).map(\.note.path))
+        linked = Set(await store.linkSources(of: linkedTo))
     }
 
     private func createFolder() {

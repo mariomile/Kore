@@ -36,6 +36,7 @@ final class CloudSyncState {
     private let folder: URL
     private var index: Index
     private var dirty = false
+    private var hold: SyncFlag
 
     /// State for one Worker and one vault folder: a different Kore Cloud, or
     /// another vault on this device (switched to, or opened from iCloud),
@@ -58,6 +59,7 @@ final class CloudSyncState {
     /// State kept in `folder` (tests use a temporary one).
     init(folder: URL) {
         self.folder = folder
+        hold = SyncFlag(file: folder.appendingPathComponent("holding-deletions"))
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("base"), withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("index.json")
         if let data = try? Data(contentsOf: file) {
@@ -135,11 +137,8 @@ final class CloudSyncState {
     /// Whether outgoing deletions are held until the user's yes (DeletionHold),
     /// kept as its own small file so a relaunch keeps holding.
     var holdingDeletions: Bool {
-        get { FileManager.default.fileExists(atPath: folder.appendingPathComponent("holding-deletions").path) }
-        set {
-            let flag = folder.appendingPathComponent("holding-deletions")
-            if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) }
-        }
+        get { hold.isOn }
+        set { hold.isOn = newValue }
     }
 
     /// The pause the last sync ended on, which the user's yes answers: kept
@@ -152,10 +151,11 @@ final class CloudSyncState {
         }
     }
 
-    func save() {
-        guard dirty, let data = try? JSONEncoder().encode(index) else { return }
-        try? data.write(to: folder.appendingPathComponent("index.json"), options: .atomic)
-        dirty = false
+    /// Writes the record when it changed. False when it could not be
+    /// written: it stays dirty, so the next save tries again.
+    @discardableResult
+    func save() -> Bool {
+        SyncStateFile.save(index, to: folder.appendingPathComponent("index.json"), dirty: &dirty, label: "Kore Cloud")
     }
 
     /// Forgets everything for every Kore Cloud (disconnecting this iPhone).

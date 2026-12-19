@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-pd7iwa]
     paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
   workflow_dispatch:
 
@@ -128,6 +128,13 @@ jobs:
           (root / "System" / "identity").mkdir(parents=True, exist_ok=True)
           (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
           PY
+          # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
+          # new note takes the old name.
+          g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }
+          printf '# Undo flow\n\nWritten before the agent.\n' > "$PWD/ci-vault/Undo flow.md"
+          g add -A && g commit -qm "Kore sync"
+          g mv "Undo flow.md" "Undo flow moved.md" && g commit -qm "Rename" -m "Kore-Agent: Flow agent"
+          printf '# Undo flow\n\nA new note at the old name.\n' > "$PWD/ci-vault/Undo flow.md"
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \

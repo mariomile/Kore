@@ -650,36 +650,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         eachBlock { start in
             if staysAsIs(start) { return }
             let text = view.textStorage.string as NSString
-            var line = text.lineRange(for: NSRange(location: start, length: 0))
-            if BlockKind.of(text.substring(with: line)) != .task {
-                var lineText = text.substring(with: line)
-                if lineText.hasSuffix("\n") { lineText.removeLast() }
-                let indent = lineText.prefix { $0 == " " || $0 == "\t" }
-                let rest = lineText.dropFirst(indent.count)
-                var marker = 0
-                if let m = rest.range(of: #"^([-*+] |\d+\. |> ?|#{1,6} )"#, options: .regularExpression) {
-                    marker = (String(rest[m]) as NSString).length
-                }
-                view.edit(NSRange(location: line.location + (String(indent) as NSString).length, length: marker), "- [ ] ")
-                line = (view.textStorage.string as NSString).lineRange(for: NSRange(location: start, length: 0))
-            }
-            let now = view.textStorage.string as NSString
-            var lineText = now.substring(with: line)
-            let newline = lineText.hasSuffix("\n")
-            if newline { lineText.removeLast() }
-            if let existing = lineText.range(of: #"\[\[\d{4}-\d{2}-\d{2}\]\]"#, options: .regularExpression) {
-                let r = NSRange(existing, in: lineText)
-                view.edit(NSRange(location: line.location + r.location, length: r.length), "[[\(date)]]")
-                return
-            }
-            // Before a trailing `^id`, which stays last on the line.
-            var at = (lineText as NSString).length
-            if let tail = lineText.range(of: #"\s\^[A-Za-z0-9-]+\s*$"#, options: .regularExpression) {
-                at = NSRange(tail, in: lineText).location
-            }
-            let before = (lineText as NSString).substring(to: at)
-            let lead = before.hasSuffix(" ") || before.isEmpty ? "" : " "
-            view.edit(NSRange(location: line.location + at, length: 0), "\(lead)[[\(date)]]")
+            let edit = BlockOps.dated(text.lineRange(for: NSRange(location: start, length: 0)), day: date, in: text)
+            view.edit(edit.range, edit.replacement)
         }
         Haptics.notify(.success)
     }

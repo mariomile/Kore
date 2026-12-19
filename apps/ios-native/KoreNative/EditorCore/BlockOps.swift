@@ -126,6 +126,33 @@ enum BlockOps {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: Date
+
+    /// Date (block-action "Date"): the line becomes a to-do due `day`
+    /// (`YYYY-MM-DD`): its marker turns into `- [ ] `, a date it has is
+    /// replaced, else `[[day]]` goes at its end, before a trailing `^id`.
+    static func dated(_ line: NSRange, day: String, in text: NSString) -> (range: NSRange, replacement: String) {
+        var content = text.substring(with: line)
+        if content.hasSuffix("\n") { content.removeLast() }
+        let range = NSRange(location: line.location, length: (content as NSString).length)
+        let indent = String(content.prefix { $0 == " " || $0 == "\t" })
+        var rest = String(content.dropFirst(indent.count))
+        if rest.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) == nil {
+            if let marker = rest.range(of: #"^([-*+] |\d+\. |> ?|#{1,6} )"#, options: .regularExpression) { rest.removeSubrange(marker) }
+            rest = "- [ ] " + rest
+        }
+        if let existing = rest.range(of: #"\[\[\d{4}-\d{2}-\d{2}\]\]"#, options: .regularExpression) {
+            rest.replaceSubrange(existing, with: "[[\(day)]]")
+            return (range, indent + rest)
+        }
+        // Before a trailing `^id`, which stays last on the line.
+        let at = rest.range(of: #"\s\^[A-Za-z0-9-]+\s*$"#, options: .regularExpression)?.lowerBound ?? rest.endIndex
+        let before = rest[..<at]
+        let lead = before.hasSuffix(" ") || before.isEmpty ? "" : " "
+        rest.insert(contentsOf: "\(lead)[[\(day)]]", at: at)
+        return (range, indent + rest)
+    }
+
     // MARK: Copy link
 
     /// "Copy link to line" (copy-block-link.ts): the `^id` to append to the

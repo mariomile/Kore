@@ -203,4 +203,17 @@ final class BlockModelTests: XCTestCase {
         let text = "## A\n```\n# not a heading\n```\ntail\n## B\n" as NSString
         XCTAssertEqual(text.substring(with: BlockModel.branch(at: line(text, "## A"), in: text)), "## A\n```\n# not a heading\n```\ntail\n")
     }
+
+    func testDateMakesATodoDueThatDay() {
+        func dated(_ text: String) -> String {
+            let ns = text as NSString
+            let edit = BlockOps.dated(ns.lineRange(for: NSRange(location: 0, length: 0)), day: "2026-12-20", in: ns)
+            return ns.replacingCharacters(in: edit.range, with: edit.replacement)
+        }
+        XCTAssertEqual(dated("- Call Anna\n"), "- [ ] Call Anna [[2026-12-20]]\n")
+        XCTAssertEqual(dated("\t1. Call Anna\n"), "\t- [ ] Call Anna [[2026-12-20]]\n")
+        XCTAssertEqual(dated("## Plan"), "- [ ] Plan [[2026-12-20]]")
+        XCTAssertEqual(dated("- [x] Done [[2026-12-01]] later\n"), "- [x] Done [[2026-12-20]] later\n")
+        XCTAssertEqual(dated("Plain line ^ab12cd\n"), "- [ ] Plain line [[2026-12-20]] ^ab12cd\n")
+    }
 }

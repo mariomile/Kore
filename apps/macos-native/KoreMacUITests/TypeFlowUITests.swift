@@ -38,7 +38,12 @@ final class TypeFlowUITests: KoreFlowTestCase {
         newRow.click()
         let field = app.textFields["New row title"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the new row takes a title")
-        field.typeText("Flow test row\r")
+        // Keys go where a person's would: to the window, not to the field by
+        // name, so this fails if the field did not take the keyboard.
+        sleep(1)
+        print("[e2e] new row field focused: \(String(describing: field.value(forKey: "hasKeyboardFocus")))")
+        shot(app, "type-new-row")
+        app.typeText("Flow test row\r")
         XCTAssertTrue(app.staticTexts["Flow test row"].firstMatch.waitForExistence(timeout: 10), "the titled row shows in the table")
         shot(app, "type-table")
     }

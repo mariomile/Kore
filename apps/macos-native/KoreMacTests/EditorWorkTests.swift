@@ -151,3 +151,19 @@ import XCTest
         XCTAssertNil(scroll(PassthroughClipView()).contentView.documentCursor)
     }
 }
+
+/// One block rule on both apps (Mario 2026-12-19): the grip carries a
+/// table or an X card whole, from any of its lines.
+@MainActor final class GripAtomTests: XCTestCase {
+    func testTheGripCarriesATableWhole() throws {
+        let note = "# Title\n\nAbove\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nBelow\n" as NSString
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note as String)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let row = note.lineRange(for: NSRange(location: note.range(of: "| 1 |").location, length: 0))
+        let block = try XCTUnwrap(styler.gripBlock(at: row, in: note))
+        XCTAssertEqual(note.substring(with: block), "| a | b |\n| --- | --- |\n| 1 | 2 |\n")
+    }
+}

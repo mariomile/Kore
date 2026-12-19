@@ -512,7 +512,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let h = EditorHarness("---\ntags: [a]\n---\nbody\nmore|")
         defer { h.tearDown() }
         guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
-        let fm = BlockDrag.protectedRanges(h.text as NSString).frontmatter
+        let fm = BlockModel.protectedRanges(h.text as NSString).frontmatter
         XCTAssertNotNil(fm, "BLK-09: setup, the frontmatter is protected")
         // The properties open under the caret: a hold on their YAML lifts nothing.
         h.caret(at(h, "tags"))

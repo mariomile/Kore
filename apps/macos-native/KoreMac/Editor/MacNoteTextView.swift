@@ -845,7 +845,21 @@ final class MacNoteTextView: NSTextView {
 
     /// Files dropped from Finder land where they are dropped, saved and
     /// linked as a paste of them is; text drags stay AppKit's.
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        blockDragOperation(sender) ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        blockDragOperation(sender) ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        showDrop(at: nil)
+        super.draggingExited(sender)
+    }
+
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let dropped = performBlockDrop(sender) { return dropped }
         let board = sender.draggingPasteboard
         guard sender.draggingSource as? NSTextView !== self, isEditable,
               board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {
@@ -1096,6 +1110,8 @@ final class MacNoteTextView: NSTextView {
             case "h": wrap("=="); return true
             case "j": onAIMenu?(); return onAIMenu != nil
             case "k": insertWikiLink(); return true
+            // ⌘⇧D duplicates the caret's block (⌘D stays Today).
+            case "d": onDuplicateBlock?(); return onDuplicateBlock != nil
             default: break
             }
         }
@@ -1119,12 +1135,26 @@ final class MacNoteTextView: NSTextView {
     var onUnfoldAll: (() -> Void)?
     /// Zooms into the caret's block (true) or out one level (false).
     var onZoom: ((Bool) -> Void)?
-    /// ⌥↑ / ⌥↓: swaps the caret's block with its sibling above (true) or below.
+    /// ⌥⇧↑ / ⌥⇧↓ (and meowdown's ⌥↑ / ⌥↓): swaps the caret's block with its sibling above (true) or below.
     var onMoveBlock: ((Bool) -> Bool)?
+    /// ⌘⇧D: the caret's block again under itself.
+    var onDuplicateBlock: (() -> Void)?
     /// The block line a pointer at a point shows the grip for (BlockHandle).
     var onGripLine: ((NSPoint) -> NSRange?)?
     /// A list level's width (the styler's listStep), for the marker column.
     var onGripStep: (() -> CGFloat)?
+    /// The wash under whole selected blocks (BlockSelect), drawn beneath
+    /// the text so it stays crisp.
+    var blockWash: NSRect? {
+        didSet { if oldValue != blockWash { needsDisplay = true } }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let wash = blockWash, wash.intersects(rect) else { return }
+        MacTokens.ns(.accentSoft).setFill()
+        NSBezierPath(roundedRect: wash, xRadius: MacTokens.radiusMd, yRadius: MacTokens.radiusMd).fill()
+    }
     private(set) lazy var grip: BlockGrip = {
         let g = BlockGrip(frame: .zero)
         g.isHidden = true
@@ -1139,7 +1169,7 @@ final class MacNoteTextView: NSTextView {
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         // Typing hides the grip until the pointer moves again.
         hideGrip()
-        if flags == .option, event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
+        if flags == .option || flags == [.option, .shift], event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return
         }
@@ -1157,7 +1187,7 @@ final class MacNoteTextView: NSTextView {
         for (title, up) in [("Move Block Down", false), ("Move Block Up", true)] {
             let move = NSMenuItem(title: title, action: up ? #selector(moveUpAction) : #selector(moveDownAction),
                                   keyEquivalent: String(Character(UnicodeScalar(up ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!)))
-            move.keyEquivalentModifierMask = [.option]; move.target = self
+            move.keyEquivalentModifierMask = [.option, .shift]; move.target = self
             menu.insertItem(move, at: 0)
         }
         let zoom = NSMenuItem(title: "Zoom Into Block", action: #selector(zoomInAction), keyEquivalent: ".")

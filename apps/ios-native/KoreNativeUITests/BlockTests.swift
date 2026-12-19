@@ -127,9 +127,62 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("- [x] Call Anna") }, "swiping a task right completes it: \(file)")
         shot("v20-blocks-completed")
         swipe(row: 1, left: true)
+        more()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(waitForFile { !$0.contains("First idea") }, "Delete removed the block: \(file)")
         p(0.6)
         shot("v20-blocks-deleted")
+    }
+
+    /// The bar's order matches the Mac's block menu; More holds the rest.
+    private func more() {
+        let button = app.buttons["block-more"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 4), "the bar ends with More")
+        button.tap()
+        p(1.2)
+    }
+
+    func testBarOrderAndMoreSheet() {
+        swipe(row: 2, left: true)
+        XCTAssertTrue(app.buttons["block-more"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
+        let order = ["Turn into", "Move", "Date", "Zoom", "Ask AI"].map { app.buttons[$0].firstMatch.frame.midX }
+        XCTAssertEqual(order, order.sorted(), "Turn into, Move, Date, Zoom, Ask AI, left to right: \(order)")
+        XCTAssertLessThan(order.last ?? 0, app.buttons["block-more"].firstMatch.frame.midX, "More comes last")
+        more()
+        shot("v40-blocks-more")
+        for name in ["Move up", "Move down", "Outdent", "Indent", "Duplicate", "Copy", "Copy link", "Delete"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.exists, "More offers \(name)")
+        }
+        // Move down carries the child along and keeps the sheet open.
+        app.buttons["Move down"].firstMatch.tap()
+        XCTAssertTrue(waitForFile { $0.contains("- [ ] Call Anna\n- Second idea\n  - child of second\n") }, "Move down moved the block with its child: \(file)")
+        app.buttons["Duplicate"].firstMatch.tap()
+        XCTAssertTrue(waitForFile { $0.components(separatedBy: "  - child of second").count == 3 }, "Duplicate copied the block with its child: \(file)")
+    }
+
+    func testCopyLinkGivesTheBlockAnId() {
+        swipe(row: 1, left: true)
+        more()
+        app.buttons["Copy link"].firstMatch.tap()
+        XCTAssertTrue(waitForFile { $0.range(of: #"- First idea \^[a-z0-9]{6}\n"#, options: .regularExpression) != nil }, "Copy link gave the block an id: \(file)")
+        p(0.8)
+        // The id is hidden off the caret line: the row reads as before.
+        shot("v40-blocks-linked")
+    }
+
+    /// A table is one block: a swipe on any row selects all of it, and Delete takes it whole.
+    func testTableIsOneBlock() {
+        try? "# Table\n\n| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |\n\nAfter the table\n"
+            .write(toFile: (env["KORE_VAULT"] ?? "") + "/Table.md", atomically: true, encoding: .utf8)
+        open("Table.md")
+        swipe(row: 1, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the table as one block")
+        shot("v40-blocks-table")
+        more()
+        app.buttons["Delete"].firstMatch.tap()
+        let table = { (try? String(contentsOfFile: (self.env["KORE_VAULT"] ?? "") + "/Table.md", encoding: .utf8)) ?? "" }
+        for _ in 0..<20 where table().contains("Anna") { p(0.3) }
+        XCTAssertFalse(table().contains("|"), "Delete took the whole table: \(table())")
+        XCTAssertTrue(table().contains("After the table"), "the paragraph after it stays: \(table())")
     }
 }

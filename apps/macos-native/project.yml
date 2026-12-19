@@ -59,6 +59,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Memory
         group: Shared
+      # The block model both apps share (Mario 2026-12-19: blocks behave the same).
+      - path: ../ios-native/KoreNative/EditorCore/BlockModel.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift

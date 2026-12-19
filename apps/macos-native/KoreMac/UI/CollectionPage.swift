@@ -658,6 +658,8 @@ private struct CollectionTable: View {
     @State private var scrollX: CGFloat = 0
     /// The last line's title while it is typed; nil shows "New".
     @State private var draftTitle: String?
+    /// ⌘- and ⇧-clicked rows: the bulk bar acts on them.
+    @State private var selection = RowSelection()
 
     static let titleWidth: CGFloat = 272
 
@@ -758,6 +760,16 @@ private struct CollectionTable: View {
             if pinned > 0 { scrollX = x }
         }
         }
+        .overlay(alignment: .bottom) {
+            let chosen = selection.kept(in: order)
+            if !chosen.isEmpty {
+                let byPath = Dictionary(rows.map { ($0.note.path, $0.note) }, uniquingKeysWith: { a, _ in a })
+                CollectionBulkBar(notes: chosen.compactMap { byPath[$0] }, properties: properties, write: write,
+                                  clear: { selection.clear() })
+                    .padding(.bottom, MacTokens.space6)
+            }
+        }
+        .animation(MacTokens.snappy, value: selection.isEmpty)
     }
 
     /// The columns' widths now: a drag's draft, else the stored width, else the type's default.
@@ -819,8 +831,19 @@ private struct CollectionTable: View {
     }
 
     private func row(_ row: TypeRow) -> some View {
-        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX)
-            .frame(height: Self.rowHeight)
+        CollectionRow(row: row, properties: properties, write: write, layout: layout, pinned: pinned, scrollX: scrollX,
+                      selected: selection.contains(row.note.path)) {
+            if !selection.click(row.note.path, order: order, flags: NSEvent.modifierFlags) {
+                session.open(.note(row.note.path))
+            }
+        }
+        .frame(height: Self.rowHeight)
+    }
+
+    /// The rows top to bottom as shown (lanes in order), for ⇧-click runs.
+    private var order: [String] {
+        if let group { return TypeLens.groups(rows, by: group).flatMap { $0.rows.map(\.note.path) } }
+        return rows.map(\.note.path)
     }
 }
 
@@ -896,7 +919,8 @@ private struct CollectionRow: View {
     var layout = ColumnLayout()
     var pinned = 0
     var scrollX: CGFloat = 0
-    @Environment(MacSession.self) private var session
+    var selected = false
+    var tap: () -> Void = {}
     @State private var hovering = false
 
     var body: some View {
@@ -920,10 +944,13 @@ private struct CollectionRow: View {
         }
         // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(hovering ? MacTokens.surfaceHover : .clear)
+            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
             .padding(.leading, NotesTable.inset - MacTokens.space2))
         .contentShape(Rectangle())
-        .onTapGesture { session.open(.note(row.note.path)) }
+        .onTapGesture(perform: tap)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("type.row")
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: row.note) }
     }

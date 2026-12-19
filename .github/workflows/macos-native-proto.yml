@@ -122,6 +122,13 @@ jobs:
           # Replace in vault (ReplaceFlowUITests): two prose matches, one in code, one in a link address.
           (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
           PY
+          # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
+          # new note takes the old name.
+          g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }
+          printf '# Undo flow\n\nWritten before the agent.\n' > "$PWD/ci-vault/Undo flow.md"
+          g add -A && g commit -qm "Kore sync"
+          g mv "Undo flow.md" "Undo flow moved.md" && g commit -qm "Rename" -m "Kore-Agent: Flow agent"
+          printf '# Undo flow\n\nA new note at the old name.\n' > "$PWD/ci-vault/Undo flow.md"
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \

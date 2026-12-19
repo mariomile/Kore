@@ -24,11 +24,15 @@ final class TypeFlowUITests: KoreFlowTestCase {
         let title = element(app, "type.column.title")
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the table shows its Title column")
 
-        title.rightClick()
+        // On the header's words, clear of its resize edge.
+        let words = title.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        words.rightClick()
         let freeze = app.menuItems["Freeze up to column"]
-        XCTAssertTrue(freeze.waitForExistence(timeout: 5), "the column menu offers Freeze")
+        let menuShown = freeze.waitForExistence(timeout: 5)
+        if !menuShown { shot(app, "type-column-menu-missing"); print("[e2e] title column \(title.frame) \(title.debugDescription)") }
+        XCTAssertTrue(menuShown, "the column menu offers Freeze")
         freeze.click()
-        title.rightClick()
+        words.rightClick()
         let unfreeze = app.menuItems["Unfreeze columns"]
         XCTAssertTrue(unfreeze.waitForExistence(timeout: 5), "a frozen table offers Unfreeze")
         unfreeze.click()

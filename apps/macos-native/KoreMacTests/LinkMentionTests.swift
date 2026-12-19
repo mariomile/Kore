@@ -16,6 +16,13 @@ import XCTest
         return storage
     }
 
+    /// A dynamic colour as light mode draws it.
+    private func resolved(_ color: NSColor) -> CGColor? {
+        var out: CGColor?
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { out = color.cgColor }
+        return out
+    }
+
     private func at(_ note: String, _ needle: String) -> Int { (note as NSString).range(of: needle).location }
 
     func testANamedWebLinkIsAMentionPill() throws {
@@ -26,7 +33,8 @@ import XCTest
         XCTAssertEqual(mention.href, "https://linear.app")
         XCTAssertEqual(mention.letter, "L")
         XCTAssertEqual(storage.attribute(.macChip, at: label, effectiveRange: nil) as? Int, MacChip.mention.rawValue)
-        XCTAssertEqual(storage.attribute(.foregroundColor, at: label, effectiveRange: nil) as? NSColor, MacTokens.ns(.text), "the text's ink, not the accent")
+        let ink = try XCTUnwrap(storage.attribute(.foregroundColor, at: label, effectiveRange: nil) as? NSColor)
+        XCTAssertEqual(resolved(ink), resolved(MacTokens.ns(.text)), "the text's ink, not the accent")
         XCTAssertEqual(storage.attribute(.kern, at: label - 1, effectiveRange: nil) as? CGFloat, MacMention.lead, "room for the icon tile")
         XCTAssertEqual(storage.attribute(.macURL, at: label, effectiveRange: nil) as? String, "https://linear.app", "a click still opens it")
     }

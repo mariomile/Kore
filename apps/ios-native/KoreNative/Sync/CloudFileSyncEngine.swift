@@ -20,18 +20,21 @@ final class CloudFileState {
     private let file: URL
     private var index: Index
     private var dirty = false
+    private var hold: SyncFlag
 
     /// Beside the notes' state of the same vault (CloudSyncState.folder).
     init(for access: CloudAccess, vault: URL) {
         let folder = CloudSyncState.folder(for: access, vault: vault)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("files.json")
+        hold = SyncFlag(file: Self.holdFile(beside: file))
         index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
     }
 
     /// A state that lives only in memory, for tests.
     init(file: URL) {
         self.file = file
+        hold = SyncFlag(file: Self.holdFile(beside: file))
         index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
     }
 
@@ -43,17 +46,18 @@ final class CloudFileState {
     func setCursor(_ seq: Int) { index.cursor = seq; dirty = true }
     func remember(_ path: String, _ synced: Synced?) { index.files[path] = synced; dirty = true }
 
-    func save() {
-        guard dirty, let data = try? JSONEncoder().encode(index) else { return }
-        try? data.write(to: file, options: .atomic)
-        dirty = false
+    /// Writes the record when it changed. False when it could not be
+    /// written: it stays dirty, so the next save tries again.
+    @discardableResult
+    func save() -> Bool {
+        SyncStateFile.save(index, to: file, dirty: &dirty, label: "Kore Cloud files")
     }
 
     /// Whether outgoing deletions are held until the user's yes (DeletionHold),
     /// a flag file beside the index so a relaunch keeps holding.
     var holdingDeletions: Bool {
-        get { FileManager.default.fileExists(atPath: flag.path) }
-        set { if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) } }
+        get { hold.isOn }
+        set { hold.isOn = newValue }
     }
 
     /// The pause the last sync ended on, which the user's yes answers (as the notes').
@@ -64,8 +68,11 @@ final class CloudFileState {
         }
     }
 
+    private static func holdFile(beside file: URL) -> URL {
+        file.deletingLastPathComponent().appendingPathComponent(file.deletingPathExtension().lastPathComponent + "-holding-deletions")
+    }
+
     private var pauseFile: URL { file.deletingPathExtension().appendingPathExtension("pause.json") }
-    private var flag: URL { file.deletingLastPathComponent().appendingPathComponent(file.deletingPathExtension().lastPathComponent + "-holding-deletions") }
 }
 
 /// The parts of Kore Cloud file sync needs, so tests can stand in for it.

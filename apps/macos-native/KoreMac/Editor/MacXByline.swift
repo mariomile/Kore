@@ -53,6 +53,8 @@ final class MacXByline: NSObject {
     let pill: String?
     /// The face on disk (`assets/x-avatar-<handle>.jpg`).
     let avatar: URL?
+    /// The post on X: a click on the byline opens it.
+    let post: URL?
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
@@ -63,6 +65,7 @@ final class MacXByline: NSObject {
         date = parts.date
         pill = parts.pill
         self.avatar = avatar
+        post = parts.post.flatMap(URL.init(string:))
     }
 
     /// Draws into a flipped context; `waiting` is drawn again once the face is read.

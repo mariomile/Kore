@@ -37,6 +37,7 @@ import XCTest
         XCTAssertEqual(byline.byline?.name, "Austin Rief")
         XCTAssertEqual(byline.byline?.handle, "@austin_rief")
         XCTAssertEqual(byline.byline?.pill, "X posts")
+        XCTAssertEqual(byline.byline?.post?.absoluteString, "https://x.com/austin_rief/status/2001234567890123456", "the byline opens the post")
         // The quote's words are plain text in the card, its `>` out of sight.
         let words = line("  > We are")
         let quote = try XCTUnwrap(storage.attribute(.macBlock, at: words.location + 4, effectiveRange: nil) as? MacBlock)

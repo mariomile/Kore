@@ -21,5 +21,15 @@ final class XPostFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(byline.label.contains("Flow Author"), "the byline names the author: \(byline.label)")
         print("[e2e] x post byline \(byline.frame)")
         XCTAssertGreaterThanOrEqual(byline.frame.height, 48, "the byline takes the face's height")
+
+        // A click on the byline opens the post on X (Mario 2026-12-19: "ci
+        // deve essere anche il link cliccabile"), in Kore's browser.
+        byline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
+        let address = app.textFields["Search or enter address"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the post opens in the browser")
+        let opened = NSPredicate(format: "value CONTAINS 'flow_author/status/2001234567890123456'")
+        let shown = expectation(for: opened, evaluatedWith: address)
+        wait(for: [shown], timeout: 10)
+        shot(app, "x-post-opened")
     }
 }

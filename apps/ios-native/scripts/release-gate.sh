@@ -40,9 +40,16 @@ node "$here/scripts/gen-tokens.mjs" --check
 
 echo "gate: unit (every suite)"
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
-  -derivedDataPath build-chk > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
+  -derivedDataPath build-chk -skip-testing:KoreNativeTests/EditorFuzzTests > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
+
+# Two thousand hosted editors wear a process out: a process of their own.
+echo "gate: editor fuzz"
+"$heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
+  -derivedDataPath build-chk -only-testing:KoreNativeTests/EditorFuzzTests > "$work/fuzz.log" 2>&1 \
+  || { grep "error:" "$work/fuzz.log" | head -5 | cut -c1-600; echo "gate: editor fuzz FAILED ($work/fuzz.log)" >&2; exit 1; }
+grep -E "Executed [0-9]+ test" "$work/fuzz.log" | tail -1
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 # A fresh app: a demo or a test run can leave a made-up Kore Cloud connection

@@ -7,8 +7,18 @@ final class ZoomCrumbBar: UIView {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
 
+    /// The swipe back, on the zoomed page while its bar is up.
+    private let back = UIPanGestureRecognizer()
+    private let leave: (() -> Void)?
+    /// The swipes of the views around the page, off while it is zoomed.
+    private var around: [UIGestureRecognizer] = []
+
     init(crumbs: [(title: String, go: () -> Void)]) {
+        leave = crumbs.first?.go
         super.init(frame: .zero)
+        back.maximumNumberOfTouches = 1
+        back.delegate = self
+        back.addTarget(self, action: #selector(swipedBack))
         glass.cornerConfiguration = .capsule()
         addSubview(glass)
         scroll.showsHorizontalScrollIndicator = false
@@ -56,5 +66,45 @@ final class ZoomCrumbBar: UIView {
         let width = stack.systemLayoutSizeFitting(CGSize(width: UIView.layoutFittingCompressedSize.width, height: 40)).width
         stack.frame = CGRect(x: Tokens.space3, y: 0, width: width, height: bounds.height)
         scroll.contentSize = CGSize(width: width + 2 * Tokens.space3, height: bounds.height)
+    }
+}
+
+// MARK: Swipe back
+
+/// Zoomed into a block, a swipe back returns to the whole note; the next one
+/// closes it. The swipes around the page are off meanwhile: a note opened from
+/// its row has some of the system's, and no delegate of ours is asked about them.
+extension ZoomCrumbBar: UIGestureRecognizerDelegate {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        around.forEach { $0.isEnabled = true }
+        around = []
+        back.view?.removeGestureRecognizer(back)
+        guard window != nil, let page = superview else { return }
+        page.addGestureRecognizer(back)
+        var host = page.superview
+        while let view = host {
+            if !(view is UIScrollView) {
+                around += (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer && $0.isEnabled }
+            }
+            host = view.superview
+        }
+        around.forEach { $0.isEnabled = false }
+    }
+
+    @objc private func swipedBack() {
+        if back.state == .began { leave?() }
+    }
+
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g === back else { return super.gestureRecognizerShouldBegin(g) }
+        // Rightward and mostly sideways, as the app's other swipes back.
+        let v = back.velocity(in: self)
+        return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+    }
+
+    /// A sideways drag on a block is the block's.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        g === back && other.delegate is BlockSelector
     }
 }

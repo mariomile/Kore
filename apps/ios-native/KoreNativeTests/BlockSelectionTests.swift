@@ -343,4 +343,37 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(selector.starts, [at(h, "b")], "a long press on a block selects it")
         XCTAssertEqual(h.text, "a\nb\nc", "and moves nothing")
     }
+
+    /// What the More sheet's Move down does, on blocks of several lines.
+    func testTablesCodeAndPostsMoveDownWhole() {
+        for block in ["| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |",
+                      "```\nlet first = 1\nlet second = 2\n```",
+                      "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  >\n  > More of them."] {
+            let h = EditorHarness(raw: "# Title\n\n\(block)\n\nThe words after it.\n", selection: NSRange(location: 0, length: 0))
+            defer { h.tearDown() }
+            let at = (h.text as NSString).range(of: block).location
+            XCTAssertTrue(h.coordinator.canMoveBlock(at: at, up: false), "can move: \(block)")
+            _ = h.coordinator.runOnBlock(.moveDown, at: at)
+            h.save()
+            XCTAssertEqual(h.file, "# Title\n\nThe words after it.\n\n\(block)\n")
+        }
+    }
+
+    /// A closed editor is released: it would otherwise stay for the app's life.
+    func testAClosedEditorIsReleased() {
+        weak var coordinator: AnyObject?
+        weak var view: UIView?
+        autoreleasepool {
+            let h = EditorHarness("Words|")
+            h.type(" more")
+            h.save()
+            coordinator = h.coordinator
+            view = h.view
+            h.tearDown()
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while coordinator != nil || view != nil, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertNil(coordinator, "the coordinator")
+        XCTAssertNil(view, "the text view")
+    }
 }

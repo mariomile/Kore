@@ -8,6 +8,8 @@ final class SidebarFlowUITests: KoreFlowTestCase {
         let app = launch()
         let projects = app.buttons["Projects"].firstMatch
         XCTAssertTrue(projects.waitForExistence(timeout: 30), "the sidebar lists the Projects folder")
+        // The magnifier shows on hover, as on Tauri.
+        app.buttons["Folders"].firstMatch.hover()
         let search = element(app, "shelf.search.Folders")
         XCTAssertTrue(search.waitForExistence(timeout: 5), "the Folders shelf has its search")
         search.click()

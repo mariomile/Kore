@@ -252,45 +252,51 @@ struct Shelf<Content: View>: View {
         VStack(alignment: .leading, spacing: 1) {
             // Tauri's shelf title (sidebar-disclosure.tsx): text-2xs medium,
             // tracking-wide, text-secondary, 16 pt above and nothing below.
-            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
-                HStack(spacing: MacTokens.space1) {
-                    Text(title)
-                        .font(MacTokens.font(MacTokens.text2xs, .medium))
-                        .tracking(0.025 * MacTokens.text2xs)
-                        .foregroundStyle(MacTokens.textSecondary)
-                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
-                        .foregroundStyle(MacTokens.textMuted)
-                        .opacity(hovering || !open ? 1 : 0)
-                    Spacer()
-                    if search != nil, !searchShown {
-                        Button {
-                            withAnimation(MacTokens.snappy) { open = true; searching = true }
-                        } label: {
-                            KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-                                .frame(width: 20, height: 20).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.korePlain)
-                        .iconHelp("Search \(title)")
-                        .accessibilityLabel("Search \(title)")
-                        .accessibilityIdentifier("shelf.search.\(title)")
-                        .opacity(hovering ? 1 : 0)
+            // The title folds the shelf; its buttons sit beside it, not
+            // inside it, so each stays its own control (and its own AX element).
+            HStack(spacing: MacTokens.space1) {
+                Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
+                    HStack(spacing: MacTokens.space1) {
+                        Text(title)
+                            .font(MacTokens.font(MacTokens.text2xs, .medium))
+                            .tracking(0.025 * MacTokens.text2xs)
+                            .foregroundStyle(MacTokens.textSecondary)
+                        KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
+                            .foregroundStyle(MacTokens.textMuted)
+                            .opacity(hovering || !open ? 1 : 0)
+                        Spacer()
                     }
-                    if let add {
-                        Button(action: add) {
-                            KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
-                                .frame(width: 20, height: 20).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.korePlain)
-                        .iconHelp(addHelp)
-                        .opacity(hovering ? 1 : 0)
-                    }
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, MacTokens.space2)
-                .frame(height: 20)
-                .padding(.top, MacTokens.space4)
-                .contentShape(Rectangle())
+                .buttonStyle(.korePlain)
+                if search != nil, !searchShown {
+                    Button {
+                        withAnimation(MacTokens.snappy) { open = true; searching = true }
+                    } label: {
+                        KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.korePlain)
+                    .iconHelp("Search \(title)")
+                    .accessibilityLabel("Search \(title)")
+                    .accessibilityIdentifier("shelf.search.\(title)")
+                    // Faded, not removed: still reachable by keyboard and VoiceOver.
+                    .opacity(hovering ? 1 : 0.001)
+                }
+                if let add {
+                    Button(action: add) {
+                        KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.korePlain)
+                    .iconHelp(addHelp)
+                    .opacity(hovering ? 1 : 0.001)
+                }
             }
-            .buttonStyle(.korePlain)
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 20)
+            .padding(.top, MacTokens.space4)
+            .contentShape(Rectangle())
             .onHover { hovering = $0 }
             if open {
                 if let search, searchShown { field(search) }

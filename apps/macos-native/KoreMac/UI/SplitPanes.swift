@@ -500,7 +500,7 @@ struct PaneRoot: View {
                 }
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.titleBar)
-                Divider()
+                // No line under it (Craft: space and tone, never dividers).
             }
             PageView(route: page.route)
                 .environment(\.paneID, page.pane)

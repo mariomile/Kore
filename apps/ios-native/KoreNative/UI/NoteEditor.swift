@@ -3650,17 +3650,15 @@ extension NoteEditor.Coordinator: BlockEditing {
         for range in ranges.reversed() { view.edit(range, "") }
         blocksEdited()
         flush()
-        let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }
-        guard !ids.isEmpty else { Haptics.notify(.success); return }
-        let from = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let to = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let ids = moved.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
         Haptics.notify(.success)
-        let vault = self.vault, path = self.path
+        guard !ids.isEmpty else { return }
+        let vault = self.vault, path = self.path, target = note.path
         Task.detached(priority: .userInitiated) {
+            let links = BlockMoveLinks.moved(ids, from: path, to: target, in: vault)
             for other in vault.linkSources(of: path) {
                 guard let text = try? vault.read(other) else { continue }
-                var next = text
-                for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
+                let next = links.rewrite(text)
                 if next != text { _ = try? vault.save(next, to: other, base: text) }
             }
         }

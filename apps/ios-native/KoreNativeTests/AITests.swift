@@ -380,6 +380,7 @@ final class AudioMemoTests: XCTestCase {
     /// Mario 2026-12-19: one recording made `audio-memos/`, `notes/` and
     /// `attachments/` beside the vault's own `assets/`. A recording now goes
     /// with the other attachments, nothing else.
+    @MainActor
     func testARecordingGoesInTheAttachmentFolder() throws {
         let vault = try vault(obsidian: #"{"attachmentFolderPath": "assets", "newFileLocation": "folder", "newFileFolderPath": "inbox"}"#)
         let take = FileManager.default.temporaryDirectory.appendingPathComponent("take-\(UUID().uuidString).m4a")
@@ -391,6 +392,7 @@ final class AudioMemoTests: XCTestCase {
         XCTAssertEqual(AudioMemos.pending(in: vault).map(\.base), [memo.base])
     }
 
+    @MainActor
     func testAnOlderRecordingIsStillFoundWhereItWas() throws {
         let vault = try vault(obsidian: #"{"attachmentFolderPath": "assets"}"#)
         try FileManager.default.createDirectory(at: vault.url(for: "audio-memos"), withIntermediateDirectories: true)

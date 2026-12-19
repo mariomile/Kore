@@ -467,7 +467,32 @@ final class MacNoteTextView: NSTextView {
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
         scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.placeEmbedsSoon(updateTitle: false) }
+            MainActor.assumeIsolated {
+                self?.placeEmbedsSoon(updateTitle: false)
+                self?.readingSoon()
+            }
+        }
+        readingSoon()
+    }
+
+    /// Told where the note is being read as it scrolls (the outline's section).
+    var onReadingOffset: ((Int) -> Void)?
+    private var readingPending = false
+    private var lastReading: Int?
+
+    /// Once a frame at most: the character at the view's top third.
+    private func readingSoon() {
+        guard onReadingOffset != nil, !embedded, !readingPending else { return }
+        readingPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.readingPending = false
+            let visible = self.visibleRect
+            guard visible.height > 0 else { return }
+            let offset = self.characterIndexForInsertion(at: NSPoint(x: visible.midX, y: visible.minY + visible.height / 3))
+            guard offset != self.lastReading else { return }
+            self.lastReading = offset
+            self.onReadingOffset?(offset)
         }
     }
 

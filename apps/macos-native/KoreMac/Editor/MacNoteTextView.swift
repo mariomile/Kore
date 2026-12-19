@@ -57,7 +57,7 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
 
 /// A list line that draws its bullet dot or round checkbox in the gutter,
 /// centred on the first line's capitals: Kore's markers, not characters.
-final class MacMarkerFragment: NSTextLayoutFragment {
+final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     var marker: MacListMarker?
     var padding: CGFloat = 0
     weak var host: NSView?
@@ -67,6 +67,14 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
             .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+    }
+
+    /// A byline's face arrived: draw again.
+    @MainActor func thumbnailReady() {
+        guard let host, let manager = textLayoutManager,
+              manager.textLayoutFragment(for: rangeInElement.location) === self else { return }
+        let origin = (host as? NSTextView)?.textContainerOrigin ?? .zero
+        host.setNeedsDisplay(layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -layoutFragmentFrame.minX - 1, dy: -1))
     }
 
     /// The text column's width (the container's), for blocks that span it.
@@ -159,37 +167,19 @@ final class MacMarkerFragment: NSTextLayoutFragment {
             return
         }
         guard let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
-        var tint = NSColor.gray, fill = NSColor.gray.cgColor
-        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray
-            // A code block takes the code ink (Meowdown's --meowdown-code-bg); a callout its kind's tint.
-            fill = block.kind == MacBlock.code ? MacTokens.chipNS.cgColor : tint.withAlphaComponent(0.09).cgColor
+        let appearance = host?.effectiveAppearance ?? NSAppearance.currentDrawing()
+        var tint = NSColor.gray
+        appearance.performAsCurrentDrawingAppearance { tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray }
+        block.fill(fragment: self, at: point, column: columnWidth, in: context, appearance: appearance)
+        let left = point.x - layoutFragmentFrame.minX
+        if let byline = block.byline {
+            let top = block.first ? MacBlock.outer + MacBlock.postPad : 0
+            byline.draw(in: CGRect(x: left + block.inset + MacBlock.padding, y: point.y + top,
+                                   width: columnWidth - block.inset - 2 * MacBlock.padding, height: MacXByline.height),
+                        context: context, appearance: appearance, waiting: self)
+            return
         }
-        // A fragment's frame starts at its text's indent: the block spans
-        // the whole text column, from the container's left edge.
-        let frame = layoutFragmentFrame
-        let left = point.x - frame.minX
-        let top = block.first ? MacBlock.outer : 0
-        let bottom = block.last ? MacBlock.outer : 0
-        let rect = CGRect(x: left, y: point.y + top, width: columnWidth, height: frame.height - top - bottom)
-        context.saveGState()
-        context.setFillColor(fill)
-        let r = MacBlock.radius
-        let path = CGMutablePath()
-        let tl = block.first ? r : 0, bl = block.last ? r : 0
-        path.move(to: CGPoint(x: rect.minX + tl, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - tl, y: rect.minY))
-        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + tl), radius: tl) }
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bl))
-        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - bl, y: rect.maxY), radius: bl) }
-        path.addLine(to: CGPoint(x: rect.minX + bl, y: rect.maxY))
-        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - bl), radius: bl) }
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tl))
-        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + tl, y: rect.minY), radius: tl) }
-        path.closeSubpath()
-        context.addPath(path)
-        context.fillPath()
-        context.restoreGState()
+        guard block.kind != MacBlock.post else { return }
         guard block.first, block.kind != MacBlock.code, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
         let size: CGFloat = 16
         let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
@@ -326,7 +316,26 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden }
+        (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + postBylines()
+    }
+
+    /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
+    /// is drawn, not text, so the text view alone would read its Markdown.
+    private func postBylines() -> [NSAccessibilityElement] {
+        guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager,
+              let window else { return [] }
+        var found: [NSAccessibilityElement] = []
+        storage.enumerateAttribute(.macBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let byline = (value as? MacBlock)?.byline,
+                  let location = content.location(content.documentRange.location, offsetBy: range.location),
+                  let fragment = manager.textLayoutFragment(for: location) else { return }
+            let rect = fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            let element = NSAccessibilityElement.element(withRole: .staticText, frame: window.convertToScreen(convert(rect, to: nil)),
+                                                         label: "X post by \(byline.name) \(byline.handle)", parent: self) as! NSAccessibilityElement
+            element.setAccessibilityIdentifier("editor.xpost")
+            found.append(element)
+        }
+        return found
     }
 
     private var overlays: [NSView] {

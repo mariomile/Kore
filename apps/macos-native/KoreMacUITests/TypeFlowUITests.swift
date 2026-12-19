@@ -98,11 +98,14 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["4 selected"].firstMatch.waitForExistence(timeout: 3), "⇧-click takes the run from the last clicked row")
         shot(app, "bulk-bar")
 
-        let property = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Set property (4)'")).firstMatch
+        // The pill's own words, where a person clicks.
+        let property = app.staticTexts["Property"].firstMatch
         XCTAssertTrue(property.waitForExistence(timeout: 5), "the bar offers Property")
         property.click()
         let status = app.menuItems["Status"].firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 5), "the Property menu lists the type's fields")
+        let listed = status.waitForExistence(timeout: 5)
+        if !listed { shot(app, "bulk-property-menu-missing"); print("[e2e] menus: \(app.menuItems.allElementsBoundByIndex.map(\.title))") }
+        XCTAssertTrue(listed, "the Property menu lists the type's fields")
         status.hover()
         let done = app.menuItems["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 5), "a status field offers its options")

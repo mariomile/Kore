@@ -84,11 +84,10 @@ final class BasePage {
 
     /// The rows the table and cards show, as notes, with formulas computed.
     func source(_ database: BaseDatabase) -> TypeSource {
-        let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let rows = database.view.rows
         let prefill = database.view.newNote
         return TypeSource(
-            notes: rows.compactMap { byPath[$0.path] },
+            notes: rows.compactMap { store.note(at: $0.path) },
             computed: Dictionary(rows.map { ($0.path, $0.computed) }, uniquingKeysWith: { a, _ in a }),
             readOnly: Set(database.fields.map(\.key)).subtracting(database.editableKeys),
             revision: revision

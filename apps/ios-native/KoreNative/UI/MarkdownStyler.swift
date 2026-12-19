@@ -482,8 +482,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// The note's code fences from the last styling pass, for `BlockModel`
-    /// (it skips its own scan with them).
-    var fences: [NSRange] { blocks.fences }
+    /// (it skips its own scan with them). Between full passes the ranges only
+    /// shift with edits, so an edit across a fence's edge can leave one that
+    /// no longer opens on a fence line or runs past the text: then nil, and
+    /// `BlockModel` scans `text` itself.
+    func fences(in text: NSString) -> [NSRange]? {
+        let fresh = blocks.fences.allSatisfy { fence in
+            guard fence.length > 0, NSMaxRange(fence) <= text.length else { return false }
+            let opener = text.substring(with: text.lineRange(for: NSRange(location: fence.location, length: 0)))
+                .trimmingCharacters(in: .whitespaces)
+            return opener.hasPrefix("```") || opener.hasPrefix("~~~")
+        }
+        return fresh ? blocks.fences : nil
+    }
 
     // MARK: Paragraphs
 

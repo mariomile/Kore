@@ -216,4 +216,42 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(dated("- [x] Done [[2026-12-01]] later\n"), "- [x] Done [[2026-12-20]] later\n")
         XCTAssertEqual(dated("Plain line ^ab12cd\n"), "- [ ] Plain line [[2026-12-20]] ^ab12cd\n")
     }
+
+    /// Random notes, carets and stale fences (a styler between full passes
+    /// holds shifted ones): every block range stays inside the text and no
+    /// walk stalls. Found the iPhone fuzz crash of 2026-12-19.
+    func testRandomNotesAndStaleFencesKeepRangesInBounds() {
+        let pieces = ["## Meetings\n", "- 10:00 Analisi\n", "\n", "# Plan\n", "Intro **b**\n", "- one\n", "  - nested\n",
+                      "    - deeper\n", "- [ ] task\n", "1. first\n", "2. second\n", "> quote\n", "```\n", "let x = 1\n",
+                      "| a | b |\n", "|---|---|\n", "| 1 | 2 |\n", "---\n", "\t- tab item\n", "Plain ^ab12cd\n", "no newline"]
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        func next(_ n: Int) -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) % UInt64(max(n, 1)))
+        }
+        func inside(_ r: NSRange, _ t: NSString, _ what: String) {
+            XCTAssert(r.location >= 0 && r.length >= 0 && NSMaxRange(r) <= t.length, "\(what) \(r) in \(t.debugDescription)")
+        }
+        for _ in 0..<3000 {
+            let t = (0..<next(9)).map { _ in pieces[next(pieces.count)] }.joined() as NSString
+            guard t.length > 0 else { continue }
+            let caret = next(t.length)
+            let line = t.lineRange(for: NSRange(location: caret, length: 0))
+            var fences = BlockModel.fences(in: t)
+            if next(2) == 0 {
+                let at = t.lineRange(for: NSRange(location: next(t.length), length: 0)).location
+                fences = [NSRange(location: at, length: 1 + next(t.length - at))]
+            }
+            let block = BlockModel.block(at: line, in: t, fences: fences)
+            inside(block, t, "block")
+            inside(BlockModel.branch(at: line, in: t, fences: fences), t, "branch")
+            for up in [true, false] {
+                if let sibling = BlockModel.sibling(of: line, up: up, in: t, fences: fences) { inside(sibling, t, "sibling") }
+                if let move = BlockOps.move(at: caret, up: up, in: t, fences: fences) { inside(move.range, t, "move") }
+            }
+            for step in [1, -1] { inside(BlockOps.indent(block, by: step, unit: "\t", caret: caret, in: t).range, t, "indent") }
+            inside(BlockOps.removal(of: block, in: t), t, "removal")
+            _ = BlockOps.linkToLine(line, note: "N", in: t, fences: fences)
+        }
+    }
 }

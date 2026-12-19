@@ -608,6 +608,7 @@ private struct TreeRow<Actions: View>: View {
             .buttonStyle(.plain)
             .opacity(isOpen == nil ? 0 : 1)
             .disabled(isOpen == nil)
+            .accessibilityHidden(isOpen == nil)
             .accessibilityLabel(isOpen == true ? "Close \(title)" : "Open \(title)")
         }
         .padding(.leading, CGFloat(depth) * Tokens.space6)
@@ -645,14 +646,15 @@ struct TypesListView: View {
     let open: (String) -> Void
     let openTag: (String) -> Void
     @Environment(VaultStore.self) private var store
-    @State private var tags: [TagNode] = []
+    /// Nil until first read, so a vault with tags never says it has nothing.
+    @State private var tags: [TagNode]?
 
     private struct Source: Equatable { let tags: [String: [String]], types: [String] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             types
-            if !tags.isEmpty {
+            if let tags, !tags.isEmpty {
                 SectionLabel(text: "Tags")
                     .padding(.horizontal, Tokens.sectionInset)
                     .padding(.top, store.types.isEmpty ? 0 : Tokens.space5)
@@ -664,7 +666,7 @@ struct TypesListView: View {
     }
 
     @ViewBuilder private var types: some View {
-        if store.types.isEmpty, tags.isEmpty {
+        if store.types.isEmpty, tags?.isEmpty == true {
             EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one in Kore on the Mac, or ask Chat.")
                 .padding(.top, 60)
                 .frame(maxWidth: .infinity)

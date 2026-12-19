@@ -63,6 +63,24 @@ final class CloudLayoutTests: XCTestCase {
         _ = try layout(attachments: "../Out", notes: "../../Out").save(root: root)
         XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
         XCTAssertEqual(Vault(root: root).newNoteFolder, "notes")
+        _ = try layout(attachments: "").save(root: root)
+        XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
+    }
+
+    func testAnOlderWorkerForgetsWhatAnotherSaid() throws {
+        XCTAssertFalse(try CloudLayout.forget(root: root))
+        _ = try layout().save(root: root)
+        XCTAssertTrue(try CloudLayout.forget(root: root))
+        XCTAssertEqual(Vault(root: root).attachmentFolder, "assets")
+    }
+
+    /// Recorded before the Mac's folder was known, and not transcribed yet.
+    @MainActor func testAMemoInTheOldFolderStillWaits() throws {
+        let memo = AudioMemoIdentity.make(at: Date())
+        try write("audio", to: memo.audioPath(in: "assets"))
+        _ = try layout().save(root: root)
+        XCTAssertEqual(AudioMemos.pending(in: Vault(root: root)), [memo])
+        XCTAssertEqual(AudioMemos.audioPath(memo, vault: Vault(root: root)), memo.audioPath(in: "assets"))
     }
 
     func testKoresOwnLayoutStaysKores() throws {

@@ -232,8 +232,9 @@ final class KoreCloudSync {
     func adoptLayout(_ access: CloudAccess) async {
         let root = store.vault.root
         do {
-            guard let layout = try await CloudClient(access: access).layout(),
-                  root == store.vault.root, try layout.save(root: root) else { return }
+            let layout = try await CloudClient(access: access).layout()
+            // Disconnected, or paired to another Kore Cloud, meanwhile.
+            guard self.access?.key == access.key, try layout?.save(root: root) ?? CloudLayout.forget(root: root) else { return }
             Vault.wrote(CloudLayout.file(root))
             store.reloadDaily()
             await store.load()

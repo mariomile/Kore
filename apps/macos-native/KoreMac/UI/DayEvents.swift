@@ -256,7 +256,13 @@ struct AddMeetingSheet: View {
             }.value
             saving = false
             guard let result else { failed = true; return }
-            result.wrote.forEach { store.noteChangedOnDisk($0) }
+            // The daily is usually open behind the sheet: its editor hears
+            // the write as it hears any other change on disk (the watcher
+            // skips Kore's own writes).
+            for path in result.wrote {
+                store.noteChangedOnDisk(path)
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            }
             // Without a meeting note the daily, already open, is the place.
             done(backlink ? result.note : nil)
         }

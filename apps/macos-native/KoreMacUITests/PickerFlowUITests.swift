@@ -92,6 +92,11 @@ final class CalloutFlowUITests: KoreFlowTestCase {
         let text = (app.textViews.firstMatch.value as? String) ?? ""
         XCTAssertTrue(text.contains("> - 401 means who are you"), "the file keeps its Markdown")
         shot(app, "callout-list")
+        // A link that opens its line: its pill on the text column, the grip clear of it (Mario 2026-12-20).
+        XCTAssertTrue(text.contains("[Sahil Bloom on Twitter / X]"), "the mention line is there")
+        app.textViews.firstMatch.typeKey(.downArrow, modifierFlags: .command)
+        sleep(1)
+        shot(app, "mention-line-start")
     }
 }
 

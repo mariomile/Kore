@@ -95,7 +95,7 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -only-testing:KoreNativeUITests/CaretTests -only-testing:KoreNativeUITests/EditorGestureATests \
             > ui-regress.log 2>&1 || true
-          grep -E "Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" ui-regress.log || true
+          grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" ui-regress.log || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: |

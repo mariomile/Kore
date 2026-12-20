@@ -60,6 +60,7 @@ final class SelectionDisplay {
     }
 
     private func redraw() {
+        if ProcessInfo.processInfo.environment["KORE_BASELINE"] == nil { return }
         guard let interaction = interaction ?? find() else { return }
         interaction.setNeedsSelectionUpdate()
         // Its views move in the next layout pass; this one is under way.

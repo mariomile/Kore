@@ -23,18 +23,32 @@ final class SelectionTests: XCTestCase {
     private static let body = "# Spesa\n\n- \n- spesa\n    - [x] sedano\n    - [x] fagioli Hatta\n    - [x] pastina\n    - [x] patate\n\n"
         + (1...120).map { "Paragraph \($0): the day goes on, with a line long enough to wrap on a phone and keep the page tall." }.joined(separator: "\n\n") + "\n"
 
-    private func launch() {
+    /// Today's daily page holds the list (Mario's case: the calendar strip
+    /// and the day's title above it), or a note of its own does.
+    private func launch(daily: Bool) {
         continueAfterFailure = false
-        try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
-        try? Self.body.write(toFile: vault + "/Research/Selection.md", atomically: true, encoding: .utf8)
+        tag = daily ? "daily" : "note"
+        if daily {
+            let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+            try? Self.body.dropFirst("# Spesa\n\n".count).description.write(toFile: "\(vault)/daily/\(day).md", atomically: true, encoding: .utf8)
+        } else {
+            try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
+            try? Self.body.write(toFile: vault + "/Research/Selection.md", atomically: true, encoding: .utf8)
+        }
         app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
-        app.open(URL(string: "korenative://open?path=Research/Selection.md")!)
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        if !daily {
+            app.open(URL(string: "korenative://open?path=Research/Selection.md")!)
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+            if allow.waitForExistence(timeout: 2) { allow.tap() }
+        }
         p(2.5)
     }
+
+    private var tag = "note"
+    /// Where the first line under the title is tapped.
+    private var firstLine: CGFloat { tag == "daily" ? 250 : 196 }
 
     private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
@@ -42,7 +56,7 @@ final class SelectionTests: XCTestCase {
 
     private func shot(_ tag: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/selection-\(tag)-\(scheme).png"))
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/selection-\(self.tag)-\(tag)-\(scheme).png"))
     }
 
     private var caret: XCUIElement { app.descendants(matching: .any)["editor-caret"].firstMatch }
@@ -73,7 +87,7 @@ final class SelectionTests: XCTestCase {
     /// the empty item folds to its own height as the caret leaves it.
     private func selectSpesa() {
         // The empty item's line: the caret tells where the lines are.
-        pt(200, 196).tap()
+        pt(200, firstLine).tap()
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
         p(1)
         let line = caret.frame
@@ -89,19 +103,32 @@ final class SelectionTests: XCTestCase {
     }
 
     func testASelectedWordUnderAnEmptyItemDrawsOnTheWord() {
-        launch()
-        selectSpesa()
-        p(0.8)
-        assertOnItsWords("word")
+        for daily in [true, false] {
+            launch(daily: daily)
+            selectSpesa()
+            p(0.8)
+            assertOnItsWords("word")
+            app.terminate()
+        }
     }
 
     func testASelectionStaysOnItsWordsWhileThePageScrolls() {
-        launch()
-        selectSpesa()
-        p(0.8)
-        assertOnItsWords("before-scroll")
-        // Slow drags with no fling, down the page and back.
-        for (index, (from, to)) in [(700.0, 380.0), (720.0, 260.0), (260.0, 720.0)].enumerated() {
+        for daily in [true, false] {
+            launch(daily: daily)
+            selectSpesa()
+            p(0.8)
+            assertOnItsWords("before-scroll")
+            scroll()
+            app.terminate()
+        }
+    }
+
+    /// Slow drags with no fling in the room above the keyboard, down the
+    /// page and back, the selection checked after each.
+    private func scroll() {
+        let keyboard = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
+        let low = keyboard - 100, high = max(200, keyboard - 280)
+        for (index, (from, to)) in [(low, high), (low, high), (high, low)].enumerated() {
             pt(330, from).press(forDuration: 0.05, thenDragTo: pt(330, to), withVelocity: .slow, thenHoldForDuration: 0.2)
             p(1.2)
             assertOnItsWords("scroll-\(index + 1)")

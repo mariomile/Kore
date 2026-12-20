@@ -12,6 +12,9 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - The outline shows from a note's first section, and lists headings as you read them, without link brackets or marks.
 
+### Fixed
+- A block moved to another note keeps its links: those inside the same note now follow it too.
+
 ## 0.3.36 (2026-12-20)
 
 ### Faster

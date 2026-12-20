@@ -20,4 +20,33 @@ final class BlockMoveLinksTests: XCTestCase {
     func testABareNameThatMeansAnotherNoteStays() {
         XCTAssertEqual(links(bare: false).rewrite("[[Plan#^abcd]] [[Projects/Plan#^abcd]]"), "[[Plan#^abcd]] [[Archive#^abcd]]")
     }
+
+    // MARK: Same-note links (move-branch.ts leaveFrom / landIn)
+
+    /// Applies `leaving`'s edits, as the editor does.
+    private func left(_ text: String) -> String {
+        let ns = NSMutableString(string: text)
+        for edit in links().leaving(text) { ns.replaceCharacters(in: edit.range, with: edit.name) }
+        return ns as String
+    }
+
+    func testTheSourcesOwnLinksToAMovedLineNameTheTarget() {
+        XCTAssertEqual(left("See [[#^abcd]] and ![[#^abcd|quote]], [[Plan#^abcd]], [[#^keep]]\n"),
+                       "See [[Archive#^abcd]] and ![[Archive#^abcd|quote]], [[Archive#^abcd]], [[#^keep]]\n")
+    }
+
+    func testTheSourceKeepsLinksInCodeAndOtherIds() {
+        let text = "```\n[[#^abcd]]\n```\n[[#^abcd2]] [[Other#^abcd]]\r\n"
+        XCTAssertEqual(left(text), text)
+    }
+
+    func testTheMovedTextNamesTheSourceForLinesThatStayed() {
+        XCTAssertEqual(links().landing("- moved ^abcd\n  - see [[#^keep]], [[#^abcd]], [[Plan#^abcd|me]]\n"),
+                       "- moved ^abcd\n  - see [[Plan#^keep]], [[#^abcd]], [[#^abcd|me]]\n")
+        XCTAssertEqual(links(bare: false).landing("[[#^keep]]\n"), "[[Projects/Plan#^keep]]\n")
+    }
+
+    func testAnotherNotesSameNoteLinksAreItsOwn() {
+        XCTAssertEqual(links().rewrite("[[#^abcd]] [[Plan#^abcd]]\n"), "[[#^abcd]] [[Archive#^abcd]]\n")
+    }
 }

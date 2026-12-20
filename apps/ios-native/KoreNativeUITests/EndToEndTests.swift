@@ -629,4 +629,32 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents map'")).firstMatch.waitForExistence(timeout: 8), "its page lists the note")
         shot("nested-tag-page")
     }
+
+    func test23ABlockMovedToAnotherNoteKeepsItsLinks() throws {
+        try write("# Move source\n\n- Moved line, see [[#^stay01]] ^move01\n- Line that stays ^stay01\n- Points at [[#^move01]]\n", to: "Notes/Move source.md")
+        try write("# Move target\n\nAlready here.\n", to: "Notes/Move target.md")
+        try write("# Move witness\n\nFrom outside: [[Move source#^move01]] and [[Move source#^stay01]]\n", to: "Notes/Move witness.md")
+        try open(note: "Move source")
+        selectFirstBlock()
+        app.buttons["Move"].firstMatch.tap()
+        let search = app.searchFields["Move to note…"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "the note picker")
+        search.tap()
+        search.typeText("Move target")
+        let row = button("Move target", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "the target in the list")
+        shot("block-move-pick")
+        row.tap()
+        wait("the line lands, its link to the line that stayed names the note it left") {
+            read("Notes/Move target.md") == "# Move target\n\nAlready here.\n- Moved line, see [[Move source#^stay01]] ^move01\n"
+        }
+        wait("the note it left points at it there") {
+            read("Notes/Move source.md") == "# Move source\n\n- Line that stays ^stay01\n- Points at [[Move target#^move01]]\n"
+        }
+        wait("a third note follows it too, and only it") {
+            read("Notes/Move witness.md").contains("[[Move target#^move01]] and [[Move source#^stay01]]")
+        }
+        p(1)
+        shot("block-moved")
+    }
 }

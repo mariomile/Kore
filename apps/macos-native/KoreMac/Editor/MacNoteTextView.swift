@@ -1121,25 +1121,38 @@ final class MacNoteTextView: NSTextView {
             insertText("\n- ", replacementRange: sel)
             return
         }
+        // At the very end of an X post's card the next item starts under it,
+        // never a new line of the saved post (BlockGaps, as the iPhone).
+        if sel.length == 0, let next = BlockGaps.returnLeavingCard(at: sel.location, in: text) {
+            insertText(next, replacementRange: sel)
+            return
+        }
+        // An emptied line between two blocks takes a second newline, so the
+        // empty line it leaves shows once the caret goes (BlockGaps).
+        let emptied = BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : ""
         // A quote or a callout goes on; an empty quote line ends it.
         if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
             let marker = String(raw[quote])
             if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                type("", in: content, caret: content.location)
+                type(emptied, in: content, caret: content.location + emptied.utf16.count)
             } else {
                 let lead = marker.hasSuffix(" ") ? marker : marker + " "
                 insertText("\n" + lead, replacementRange: sel)
             }
             return
         }
-        guard let item = ListItem.parse(raw) else { return super.insertNewline(sender) }
+        guard let item = ListItem.parse(raw) else {
+            // Between two blocks Return writes the empty line it shows.
+            if sel.length == 0, BlockGaps.returnWritesTwo(at: sel.location, in: text) { return insertText("\n\n", replacementRange: sel) }
+            return super.insertNewline(sender)
+        }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
             // An empty nested item steps out a level; at the top, Return ends the list.
             if item.depth > 0, let unit = Self.indentUnit(raw) {
                 type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
             } else {
-                type("", in: content, caret: content.location)
+                type(emptied, in: content, caret: content.location + emptied.utf16.count)
             }
             return
         }

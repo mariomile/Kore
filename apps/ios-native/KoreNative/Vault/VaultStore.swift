@@ -310,25 +310,32 @@ final class VaultStore {
     }
 
     /// A block of lines moved to `day`'s daily note (born from its template
-    /// when there is none). Returns the note's path, nil when the write failed.
-    func moveBlock(_ block: String, toDay day: Date) async -> String? {
+    /// when there is none). Returns where it landed, nil when the write failed.
+    func moveBlock(_ block: String, toDay day: Date) async -> MovedBlock? {
         let path = daily.path(for: day)
         let vault = self.vault
         let seed = exists(path) ? nil : NoteTemplates.seed(forPath: path, dailyDate: day, vault: vault)
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.appendBlock(block, to: path, seed: seed)) != nil }.value
-        guard ok else { return nil }
+        guard let landing = await Task.detached(priority: .userInitiated, operation: { try? vault.appendBlock(block, to: path, seed: seed) }).value else { return nil }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChangedOnDisk(path)
-        return path
+        return MovedBlock(path: path, landing: landing)
     }
 
-    /// An undone move: the block leaves `path` again.
-    func takeBack(_ block: String, from path: String) async {
+    /// An undone move: the block leaves its new note again. False when its
+    /// lines can't be told from others there any more, or the write failed.
+    func takeBack(_ moved: MovedBlock) async -> Bool {
         let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(block, from: path)) == true }.value
-        guard ok else { return }
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        noteChangedOnDisk(path)
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(moved.landing, from: moved.path)) == true }.value
+        guard ok else { return false }
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: moved.path)
+        noteChangedOnDisk(moved.path)
+        return true
+    }
+
+    /// A block moved to another note, and where its lines landed there.
+    struct MovedBlock: Sendable, Equatable {
+        let path: String
+        let landing: Vault.BlockLanding
     }
 
     /// The row for a task's note, also for daily notes the list leaves out.

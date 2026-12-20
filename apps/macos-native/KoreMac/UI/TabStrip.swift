@@ -52,6 +52,8 @@ struct StripButton: View {
     /// The history arrows rest in the muted ink (Tauri's text-text-muted).
     var muted = false
     let help: String
+    /// The page it opens is the one showing: accent ink on surface-active.
+    var active = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
@@ -60,9 +62,9 @@ struct StripButton: View {
         Button(action: action) {
             KoreIcon(name: icon, size: size)
                 .scaleEffect(x: mirrored ? -1 : 1)
-                .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
+                .foregroundStyle(!enabled ? MacTokens.textMuted.opacity(0.5) : active ? MacTokens.accent : hovering ? MacTokens.text : muted ? MacTokens.textMuted : MacTokens.textSecondary)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .background(Circle().fill(active ? MacTokens.surfaceActive : hovering && enabled ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)

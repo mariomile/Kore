@@ -98,7 +98,7 @@ small="Projects/$(cd "$src/Projects" && ls | sort | head -1)"
 
 # --- one measurement: launches, then a session --------------------------------
 measure() { # measure <out.json>
-  local out=$1 V="$work/vault" t0 b pid c0 c1 peak
+  local out=$1 V="$work/vault" t0 b pid c0 c1 peak taps
   # Same path and file dates every run: the meaning index the app keeps
   # (Application Support, per vault path and note date) stays valid, so a
   # run measures a vault the app already knows, not its first embedding.
@@ -197,13 +197,18 @@ measure() { # measure <out.json>
   cp "$console" "$work/session-console.log"
 
   # A tap into a note until its caret shows: the first keyboard of a launch,
-  # then five more, five launches each for a short and the 300 KB note. A later
-  # keyboard takes about 30 or about 110 ms, and Kore's part of it 0.5 to
-  # 0.7: with two in three launches the same build came out on either side.
+  # then five more in each of five launches, for a short and the 300 KB note.
+  # A later keyboard takes about 30 or about 110 ms, and Kore's part of it 0.5
+  # to 0.7: with two in three launches the same build came out on either side.
+  # The first keyboard takes 200 to 320 ms and there is one a launch: with five
+  # launches 0.3.35 alone gave 292, then 240 (2026-12-20). So 15 launches more,
+  # for the first keyboard only.
+  say "first keyboard: 20 launches a note (with 5, one build went from 292 to 240 ms)"
   : > "$work/focus.txt"
   for kind in Small 300k; do
     case $kind in Small) p=$small ;; 300k) p="Long/Long note 300 KB.md" ;; esac
-    for i in 1 2 3 4 5; do
+    for i in $(seq 1 20); do
+      [ "$i" -le 5 ] && taps="First Warm Warm Warm Warm Warm" || taps=First
       sleep 2
       : > "$console"
       (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
@@ -211,7 +216,7 @@ measure() { # measure <out.json>
       sleep 8
       xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 0 || say "focus $kind: no open"
-      for n in First Warm Warm Warm Warm Warm; do
+      for n in $taps; do
         sleep 1.5
         b=$(size)
         xcrun simctl openurl "$D" "korenative://bench?do=focus"

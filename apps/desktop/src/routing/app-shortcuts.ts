@@ -62,6 +62,8 @@ const NATIVE_MACOS_MENU_COMMAND_IDS = new Set([
 const CODE_TO_BINDING_KEY: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
+  // ⌥ rewrites the backslash on macOS (⌥\ types «), and the split keys are ⌥⌘\.
+  Backslash: '\\',
 }
 
 interface BindingKeyLookup {
@@ -329,8 +331,13 @@ export function useAppShortcuts(): CommandContext {
       focusPane: (target) => {
         panesRef.current?.focusPane(target)
       },
-      moveActiveTab: (direction) => {
-        panesRef.current?.moveActiveTab(direction)
+      splitPane: (side) => {
+        const current = panesRef.current
+        current?.splitPane(current.activePane.id, side)
+      },
+      zoomPane: () => {
+        const current = panesRef.current
+        current?.toggleZoom(current.activePane.id)
       },
     }),
     [

@@ -36,8 +36,10 @@ final class ReachTests: XCTestCase {
     private var page: XCUIElement {
         // The one in front: screens behind (Daily under Settings, a list
         // under a sheet) keep their containers in the tree but take no tap.
+        // Never a sideways strip inside the page (the AI page's choices): a
+        // swipe up from one that sits low starts on the tab bar.
         let front = (app.collectionViews.allElementsBoundByIndex + app.scrollViews.allElementsBoundByIndex)
-            .filter { $0.exists && onScreen.intersects($0.frame) && $0.isHittable }
+            .filter { $0.exists && onScreen.intersects($0.frame) && $0.frame.height > onScreen.height / 4 && $0.isHittable }
         return front.last ?? app.scrollViews.firstMatch
     }
 

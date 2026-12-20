@@ -53,6 +53,7 @@ python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl uninstall "$udid" app.kore.native.proto
 xcrun simctl keychain "$udid" reset
+# The Release app, the one that goes to TestFlight.
 for scheme in light dark; do
   echo "quick gate: screens ($scheme)"
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \

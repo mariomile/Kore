@@ -121,7 +121,7 @@ final class VaultIndex: @unchecked Sendable {
     /// The vault's settings, a folder, or something gone that may have been one.
     private func changesMany(_ path: String) -> Bool {
         if Self.isRead(path) { return false }
-        if path == ".kore.json" || path.hasPrefix(".obsidian/") { return true }
+        if path == ".kore.json" || path == ".kore/cloud-layout.json" || path.hasPrefix(".obsidian/") { return true }
         var isFolder: ObjCBool = false
         return !FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isFolder) || isFolder.boolValue
     }

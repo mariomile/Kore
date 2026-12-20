@@ -33,18 +33,25 @@ enum NoteTemplates {
         static let weekly = "templates/weekly.md"
 
         static func load(root: URL) -> Layout {
-            let obsidian = ObsidianSettings(root: root)
             func clean(_ value: String?) -> String? {
                 let text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 return text.isEmpty ? nil : text
             }
+            /// A note inside the vault, or nil.
+            func note(_ value: String?) -> String? {
+                guard let path = DailyLayout.normalize(value ?? ""), !path.isEmpty else { return nil }
+                return path.hasSuffix(".md") ? path : path + ".md"
+            }
+            if let cloud = CloudLayout.load(root: root) {
+                return Layout(folder: cloud.templates, dailyTemplate: note(cloud.dailyTemplate) ?? Layout().dailyTemplate,
+                              dateFormat: clean(cloud.templateDateFormat), timeFormat: clean(cloud.templateTimeFormat))
+            }
+            let obsidian = ObsidianSettings(root: root)
             var layout = Layout()
             layout.folder = obsidian.templates ?? layout.folder
             layout.dateFormat = clean(obsidian.dateFormat)
             layout.timeFormat = clean(obsidian.timeFormat)
-            if let template = DailyLayout.normalize(obsidian.daily?.template ?? ""), !template.isEmpty {
-                layout.dailyTemplate = template.hasSuffix(".md") ? template : template + ".md"
-            }
+            layout.dailyTemplate = note(obsidian.daily?.template) ?? layout.dailyTemplate
             return layout
         }
     }

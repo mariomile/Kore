@@ -266,7 +266,8 @@ async function renderSidebar(overrides?: Partial<CommandContext>, initialRoute?:
     closeActiveTab: vi.fn(),
     closePane: vi.fn(),
     focusPane: vi.fn(),
-    moveActiveTab: vi.fn(),
+    splitPane: vi.fn(),
+    zoomPane: vi.fn(),
     ...overrides,
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

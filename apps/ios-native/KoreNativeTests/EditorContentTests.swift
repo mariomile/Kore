@@ -738,7 +738,7 @@ final class EditorContentTests: XCTestCase {
         let deadline = Date().addingTimeInterval(2)
         while !h.text.contains("notes.zip"), Date() < deadline { EditorHarness.spin(0.01) }
         XCTAssertEqual(h.text, "intro\n![[plan -2.pdf]]\n![[notes.zip]]\n", "PCK-41: one embed a line, no name that breaks its link")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("attachments/plan -2.pdf").path), "PCK-41: the file is in the vault")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.appendingPathComponent("assets/plan -2.pdf").path), "PCK-41: the file is in the vault")
         h.undo()
         XCTAssertEqual(h.text, "intro\n", "PCK-41: one undo takes them back")
     }
@@ -1346,6 +1346,16 @@ final class EditorUndoRegressionTests: XCTestCase {
         XCTAssertEqual(h.file, ticked)
         h.command(.toggleDone)
         XCTAssertEqual(h.text, ticked.replacingOccurrences(of: "[x]", with: "[ ]"), "clearing the box adds nothing")
+    }
+
+    /// `@repeat` typed by hand is the same rule as one read from disk.
+    func testARepeatTypedByHandRecurs() {
+        let h = EditorHarness("+ [ ] |")
+        defer { h.tearDown() }
+        h.type("Water @repeat(2w)")
+        h.command(.toggleDone)
+        let next = TaskRepeats.nextDate(from: TaskDates.iso.string(from: .now), rule: TaskRepeat(every: 2, unit: .week), today: TaskDates.iso.string(from: .now))
+        XCTAssertTrue(h.text.hasSuffix("[x] Water @repeat(2w)\n\n+ [ ] Water @repeat(2w) [[\(next)]]\n"), h.text.debugDescription)
     }
 
     /// An empty page's length and its footer's room each counted the other:

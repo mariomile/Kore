@@ -257,12 +257,16 @@ final class AudioMemos {
         return memo
     }
 
-    /// The recording's vault path: the attachment folder, or the old
-    /// `audio-memos/` for one recorded before it moved.
+    /// Where recordings may be: the attachment folder, then the ones they went
+    /// to before it changed (`assets`, and the old `audio-memos/`).
+    private static func folders(_ vault: Vault) -> [String] {
+        [vault.attachmentFolder, "assets", AudioMemoIdentity.legacyDirectory]
+    }
+
+    /// The recording's vault path, in whichever of those folders holds it.
     static func audioPath(_ memo: AudioMemoIdentity, vault: Vault) -> String {
-        let legacy = memo.audioPath(in: AudioMemoIdentity.legacyDirectory)
-        let current = memo.audioPath(in: vault.attachmentFolder)
-        return !Vault.present(vault.url(for: current)) && Vault.present(vault.url(for: legacy)) ? legacy : current
+        let paths = folders(vault).map(memo.audioPath(in:))
+        return paths.first { Vault.present(vault.url(for: $0)) } ?? paths[0]
     }
 
     /// Where a new transcript note goes: where the vault keeps new notes.
@@ -280,7 +284,7 @@ final class AudioMemos {
 
     /// The recordings with neither a transcript note nor a daily backlink, oldest first.
     static func pending(in vault: Vault) -> [AudioMemoIdentity] {
-        let names = [vault.attachmentFolder, AudioMemoIdentity.legacyDirectory].flatMap { folder in
+        let names = folders(vault).flatMap { folder in
             (try? FileManager.default.contentsOfDirectory(atPath: vault.url(for: folder).path)) ?? []
         }
         let layout = DailyLayout.load(root: vault.root)

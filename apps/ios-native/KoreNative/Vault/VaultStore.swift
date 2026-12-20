@@ -626,7 +626,7 @@ final class VaultStore {
         if !tags.isEmpty { all["tags"] = .list(tags) }
         // One write with the values in: a failed second write could leave a
         // note outside the view it was made in, reported as made.
-        guard let path = try? vault.createNote(named: title, in: folder, properties: all.keys.sorted().map { ($0, all[$0]!) }) else { return nil }
+        guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }

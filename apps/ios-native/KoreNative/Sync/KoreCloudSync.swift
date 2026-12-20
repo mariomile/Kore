@@ -221,6 +221,26 @@ final class KoreCloudSync {
         if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
         sendPushToken()
+        #if os(iOS)
+        Task { await adoptLayout(access) }
+        #endif
+    }
+
+    /// The Mac's folders and note names, read again each time the app comes
+    /// up. New ones change how every note reads: the index and the lists
+    /// start from them. Never sent from here.
+    func adoptLayout(_ access: CloudAccess) async {
+        let root = store.vault.root
+        do {
+            let layout = try await CloudClient(access: access).layout()
+            // Disconnected, or paired to another Kore Cloud, meanwhile.
+            guard self.access?.key == access.key, try layout?.save(root: root) ?? CloudLayout.forget(root: root) else { return }
+            Vault.wrote(CloudLayout.file(root))
+            store.reloadDaily()
+            await store.load()
+        } catch {
+            print("[kore-native] vault layout: \(error.localizedDescription)")
+        }
     }
 
     /// The app went to the background: no sockets or timers while suspended.
@@ -674,6 +694,8 @@ final class KoreCloudSync {
         // It takes over from another Kore Cloud or another vault: the old
         // engine and sync state go before the new one starts.
         if had { stop() }
+        // So does the layout another Kore Cloud gave: resume reads this one's.
+        if (try? CloudLayout.forget(root: store.vault.root)) == true { Vault.wrote(CloudLayout.file(store.vault.root)) }
         Self.pair(vaultID: store.vaultID)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { foldTag, isHtmlPath, type OpenTab } from '@kore/core'
+import { SplitTabGlyph } from '@/components/split-tab-glyph'
 import { TagIcon } from '@/components/tags/tag-icon'
 import { useTagIcons } from '@/hooks/use-tag-icons'
 import {
@@ -63,6 +64,9 @@ export function OpenTabIcon({ tab, className }: OpenTabIconProps): ReactElement 
   }
   if (tab.kind === 'library') {
     return <Book aria-hidden className={className} />
+  }
+  if (tab.kind === 'split') {
+    return <SplitTabGlyph tab={tab} className={className} />
   }
   switch (tab.surface) {
     case 'daily':

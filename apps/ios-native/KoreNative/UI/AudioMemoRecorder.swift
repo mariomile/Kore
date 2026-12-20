@@ -17,8 +17,10 @@ final class AudioMemoRecorder {
     private(set) var elapsed: TimeInterval = 0
     /// The last few moments of input level, 0 to 1, oldest first.
     private(set) var levels: [Float] = Array(repeating: 0, count: AudioMemoRecorder.barCount)
-    /// Set when the microphone was refused; the panel says so.
-    private(set) var denied = false
+    /// Why it is not recording; the panel says so.
+    private(set) var failure: Failure?
+
+    enum Failure { case notAllowed, notStarted }
 
     static let barCount = 44
 
@@ -30,7 +32,22 @@ final class AudioMemoRecorder {
     @ObservationIgnored private var vault: Vault?
     @ObservationIgnored private var activity: Activity<RecordingActivityAttributes>?
 
-    init() {
+    /// Goes up with each start and cancel: an older start stops counting.
+    @ObservationIgnored private var attempt = 0
+    /// Whether the newest start is still opening the microphone.
+    @ObservationIgnored private var opening = false
+    /// The microphone opens and is let go here, one call after the other.
+    @ObservationIgnored private let queue = DispatchQueue(label: "app.kore.audio-memo", qos: .userInitiated)
+    @ObservationIgnored private let allowed: () async -> Bool
+    @ObservationIgnored private let openMicrophone: @Sendable (URL) throws -> AVAudioRecorder
+    @ObservationIgnored private let patience: Duration
+
+    init(allowed: @escaping () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
+         openMicrophone: @escaping @Sendable (URL) throws -> AVAudioRecorder = { try AudioMemoRecorder.record(to: $0) },
+         patience: Duration = .seconds(5)) {
+        self.allowed = allowed
+        self.openMicrophone = openMicrophone
+        self.patience = patience
         RecordingBridge.shared.stop = { [weak self] in
             guard let self, self.recording else { return false }
             return (try? self.finish()) ?? false
@@ -39,31 +56,79 @@ final class AudioMemoRecorder {
 
     func start(vault: Vault) async {
         guard !recording else { return }
+        attempt += 1
+        let mine = attempt
+        opening = true
+        defer { if mine == attempt { opening = false } }
+        failure = nil
         self.vault = vault
-        guard await AVAudioApplication.requestRecordPermission() else { denied = true; return }
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .default)
-            try session.setActive(true)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("memo-\(UUID().uuidString).m4a")
-            let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
-                                           AVEncoderBitRateKey: 48_000, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
-            let recorder = try AVAudioRecorder(url: url, settings: settings)
-            recorder.isMeteringEnabled = true
-            guard recorder.record() else { denied = true; return }
-            self.recorder = recorder
-            fileURL = url
-            startedAt = Date()
-            elapsed = 0
-            levels = Array(repeating: 0, count: Self.barCount)
-            recording = true
-            startActivity()
-            timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.tick() }
-            }
-        } catch {
-            denied = true
+        guard await allowed() else {
+            if mine == attempt { failure = .notAllowed }
+            return
         }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("memo-\(UUID().uuidString).m4a")
+        let opened = await open(url)
+        // Cancelled, or started again, while it opened.
+        guard mine == attempt else { discard(opened); return }
+        guard let opened else { failure = .notStarted; return }
+        recorder = opened
+        fileURL = url
+        startedAt = Date()
+        elapsed = 0
+        levels = Array(repeating: 0, count: Self.barCount)
+        recording = true
+        startActivity()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+
+    /// The recorder, running; nil when the microphone did not start within
+    /// `patience`. iOS can hold the call for half a minute before it fails, so
+    /// it runs off the main thread and one that starts too late is let go.
+    private func open(_ url: URL) async -> AVAudioRecorder? {
+        let answer = FirstAnswer()
+        let openMicrophone = self.openMicrophone, patience = self.patience
+        return await withCheckedContinuation { continuation in
+            answer.continuation = continuation
+            queue.async {
+                let opened = Microphone(recorder: try? openMicrophone(url))
+                Task { @MainActor in
+                    if !answer.give(opened.recorder) { self.discard(opened.recorder) }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: patience)
+                answer.give(nil)
+            }
+        }
+    }
+
+    private func discard(_ late: AVAudioRecorder?) {
+        guard let late else { return }
+        late.stop()
+        try? FileManager.default.removeItem(at: late.url)
+        if !recording, !opening { queue.async { Self.releaseSession() } }
+    }
+
+    nonisolated private static func releaseSession() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Waits until the microphone runs, or throws.
+    nonisolated private static func record(to url: URL) throws -> AVAudioRecorder {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .default)
+        try session.setActive(true)
+        var running = false
+        defer { if !running { releaseSession() } }
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
+                                       AVEncoderBitRateKey: 48_000, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
+        let recorder = try AVAudioRecorder(url: url, settings: settings)
+        recorder.isMeteringEnabled = true
+        guard recorder.record() else { throw CocoaError(.fileWriteUnknown) }
+        running = true
+        return recorder
     }
 
     private func tick() {
@@ -86,12 +151,14 @@ final class AudioMemoRecorder {
         recorder = nil
         recording = false
         endActivity()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Self.releaseSession()
         defer { fileURL = nil }
         return fileURL
     }
 
     func cancel() {
+        attempt += 1
+        opening = false
         if let url = stop() { try? FileManager.default.removeItem(at: url) }
     }
 
@@ -123,5 +190,23 @@ final class AudioMemoRecorder {
         guard let activity else { return }
         self.activity = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+}
+
+/// Hands the recorder from the queue that opened it to the main thread.
+private struct Microphone: @unchecked Sendable { let recorder: AVAudioRecorder? }
+
+/// One question, answered once: by the microphone or by the clock.
+@MainActor
+private final class FirstAnswer {
+    var continuation: CheckedContinuation<AVAudioRecorder?, Never>?
+
+    /// False when it was answered already.
+    @discardableResult
+    func give(_ recorder: AVAudioRecorder?) -> Bool {
+        guard let continuation else { return false }
+        self.continuation = nil
+        continuation.resume(returning: recorder)
+        return true
     }
 }

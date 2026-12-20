@@ -1,42 +1,16 @@
 import {
   isDaily,
   isTemplatePath,
-  weekFromWeeklyPath,
+  openTabKey,
+  type OpenPageTab,
   type OpenTab,
   type WorkspaceSurface,
 } from '@kore/core'
 import { isSettingsPage, routeForPath, routesEqual, type Route } from '@/routing/route'
 
-/**
- * Identity of a strip tab, stable across pin toggles and mutable route state.
- * Notes key on path (weekly notes share one key), chats on conversation id,
- * and each workspace surface has at most one tab.
- */
+/** Identity of a tab: see {@link openTabKey}. */
 export function tabKey(tab: OpenTab): string {
-  switch (tab.kind) {
-    case 'note':
-      // Weeks share one tab, as days share the Daily surface: stepping a
-      // week page ‹ › replaces it instead of opening a tab per week.
-      return weekFromWeeklyPath(tab.path) !== null ? 'note:weekly' : `note:${tab.path}`
-    case 'chat':
-      return `chat:${tab.conversationId}`
-    case 'base':
-      return `base:${tab.path ?? ''}`
-    case 'canvas':
-      return `canvas:${tab.path ?? ''}`
-    case 'localGraph':
-      return `localGraph:${tab.path}`
-    case 'file':
-      return `file:${tab.path}`
-    case 'library':
-      return `library:${tab.root}:${tab.path}`
-    case 'surface':
-      // A folder page is a page of its own, like a base: each folder keeps
-      // its own tab instead of replacing the All notes one.
-      return tab.surface === 'allNotes' && tab.filter.kind === 'folder'
-        ? `folder:${tab.filter.folder}`
-        : `surface:${tab.surface}`
-  }
+  return openTabKey(tab)
 }
 
 /** True when two tabs address the same note, conversation, or surface. */
@@ -74,7 +48,7 @@ export function isTabbableNotePath(path: string): boolean {
 export function openTabForRoute(
   route: Route,
   conversationId: string | null = null,
-): OpenTab | null {
+): OpenPageTab | null {
   if (isSettingsPage(route)) {
     return null
   }
@@ -117,6 +91,9 @@ export function openTabForRoute(
     case 'graphMap':
     case 'browser':
       return { kind: 'surface', surface: route.kind, pinned: false }
+    case 'split':
+    case 'launcher':
+      return null
   }
 }
 
@@ -142,6 +119,9 @@ export function routeForOpenTab(tab: OpenTab): Route {
   }
   if (tab.kind === 'library') {
     return { kind: 'library', root: tab.root, path: tab.path }
+  }
+  if (tab.kind === 'split') {
+    return { kind: 'split', id: tab.id }
   }
   switch (tab.surface) {
     case 'daily':

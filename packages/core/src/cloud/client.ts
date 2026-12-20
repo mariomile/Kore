@@ -1,3 +1,4 @@
+import type { VaultLayout } from '../graph/vault-layout'
 import type { Fetch } from './cloudflare'
 import type { CloudPlan, SyncFiles, SyncStorage } from './storage-plan'
 
@@ -417,6 +418,28 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
       method: 'PUT',
       body: JSON.stringify({ plan }),
     })
+  }
+
+  /**
+   * Publish this Mac's vault layout (what `.obsidian/` and `.kore.json` say,
+   * which never sync as hidden files), so a phone files new notes, dailies
+   * and attachments where this Mac would (Worker 0.9.6). A Worker older than
+   * that answers 404, which counts as nothing to do.
+   */
+  async publishLayout(layout: VaultLayout, signal?: AbortSignal): Promise<void> {
+    const response = await this.#fetch(`${this.#url}/sync/layout`, {
+      method: 'PUT',
+      ...(signal === undefined ? {} : { signal }),
+      headers: {
+        authorization: `Bearer ${this.#key}`,
+        'content-type': 'application/json',
+        'x-kore-client': CLIENT_NAME,
+      },
+      body: JSON.stringify({ layout }),
+    })
+    if (!response.ok && response.status !== 404) {
+      throw new Error(`Kore Cloud could not store the vault layout (HTTP ${response.status})`)
+    }
   }
 
   /**

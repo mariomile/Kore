@@ -127,6 +127,13 @@ final class GesturesTests: XCTestCase {
         // The row on screen (the search index may hold another "Garden").
         let gardens = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden'"))
         XCTAssertTrue(gardens.firstMatch.waitForExistence(timeout: 5), "the Garden row")
+        // Newest first: Garden sits further down the list.
+        var tries = 0
+        while !gardens.allElementsBoundByIndex.contains(where: { $0.isHittable }), tries < 6 {
+            pt(200, 650).press(forDuration: 0.05, thenDragTo: pt(200, 350))
+            p(0.6)
+            tries += 1
+        }
         guard let garden = gardens.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
             shot("g-row-list")
             return XCTFail("no Garden row on screen: \(gardens.debugDescription)")
@@ -140,8 +147,8 @@ final class GesturesTests: XCTestCase {
         app.buttons["Pin"].firstMatch.tap()
         XCTAssertTrue(waitFor("Projects/Garden.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Garden.md"))")
         p(1)
-        // Put it back for the next run on this vault.
-        garden.swipeLeft()
+        // Put it back for the next run on this vault (pinned, the row moved).
+        gardens.allElementsBoundByIndex.first(where: { $0.isHittable })?.swipeLeft()
         p(0.8)
         if app.buttons["Unpin"].firstMatch.exists { app.buttons["Unpin"].firstMatch.tap() }
         XCTAssertTrue(waitFor("Projects/Garden.md") { !$0.contains("pinned: true") }, "Unpin")
@@ -169,12 +176,10 @@ final class GesturesTests: XCTestCase {
         p(0.6)
         XCTAssertFalse(menu.exists, "a tap elsewhere closes the menu")
 
-        // Hold Notes, slide to Daily and up onto Yesterday, let go: it opens.
+        // From another tab, hold Daily and slide up onto Yesterday, let go: it opens.
         app.buttons["Tasks"].firstMatch.tap()
         p(0.8)
-        let start = notes.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        // While the finger is down the menu rides higher, over the tab's
-        // name pill (TabHoldOverlay.pillGap).
+        let start = daily.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let over = pt(target.midX, target.midY - 40)
         start.press(forDuration: 0.6, thenDragTo: over, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1.2)

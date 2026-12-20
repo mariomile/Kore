@@ -1124,8 +1124,16 @@ final class NoteTextView: UITextView {
     /// Read from the line drawn there, never by placing each heading: that
     /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
-        guard let outline, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        guard let outline else { return nil }
         let line = contentOffset.y + adjustedContentInset.top + (bounds.height - adjustedContentInset.top) / 3
+        if let tk1 {
+            // TextKit 1 lays out the lines it is asked for, so the line at
+            // that height is found without laying out the text above it.
+            let y = line - textContainerInset.top
+            guard let offset = tk1.characters(in: CGRect(x: 0, y: y, width: bounds.width, height: 1))?.location else { return nil }
+            return outline.entries.lastIndex { $0.location <= offset }
+        }
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
         // The lines on screen are laid out; a point lookup can land on
         // TextKit's estimate for the text above them.
         guard let viewport = layout.textViewportLayoutController.viewportRange else { return nil }

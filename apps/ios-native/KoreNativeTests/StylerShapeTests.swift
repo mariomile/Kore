@@ -59,6 +59,26 @@ final class StylerShapeTests: XCTestCase {
         }
     }
 
+    func testTypingAboveAFoldedHeadingKeepsItsSectionFolded() {
+        let styler = MarkdownStyler()
+        styler.folded = ["2:One:0"]
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        func bodyHidden() -> Bool {
+            let at = (storage.string as NSString).range(of: "plain line").location
+            return ((storage.attribute(.font, at: at, effectiveRange: nil) as? UIFont)?.pointSize ?? 99) < 1
+        }
+        XCTAssertTrue(bodyHidden())
+        var at = (storage.string as NSString).range(of: "Intro words").location + 5
+        for key in ["a", "b", "c"] {
+            storage.replaceCharacters(in: NSRange(location: at, length: 0), with: key)
+            at += 1
+            XCTAssertTrue(bodyHidden(), "after \(key)")
+            XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string))
+        }
+    }
+
     func testTypingAtTheNoteEndGrowsTheLastSection() {
         let styler = MarkdownStyler()
         let storage = NSTextStorage(string: note)

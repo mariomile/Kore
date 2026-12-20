@@ -52,6 +52,27 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
     /// line, the lines stayed drawn; opened, the On this day line under the
     /// day did not move down and the lines ran over it; zoomed into a folded
     /// bullet, the page was empty and the breadcrumb said "Note".
+    /// Return at the end of a folded bullet: the new sibling comes after
+    /// its hidden children, which stay under it (Tauri's doSplitList).
+    func testReturnAfterAFoldedBulletKeepsItsChildren() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\r- Splitflow parent\r\tSplitflow child")
+        _ = wait("Splitflow child") { $0.contains("Splitflow child") }
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey("[", modifierFlags: [.command, .option])
+        _ = wait("Splitflow child") { $0.contains("+ ") && $0.contains("Splitflow parent") }
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        app.typeText("\rSplitflow sibling")
+        let ordered = { (t: String) in t.range(of: #"Splitflow parent\n\t- Splitflow child\n- Splitflow sibling"#, options: .regularExpression) != nil }
+        let text = wait("Splitflow sibling", ordered)
+        print("[e2e] split after fold: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(200))
+        XCTAssertTrue(ordered(text), "the new bullet follows the folded children")
+    }
+
     func testAFoldMovesTheFooterAndZoomShowsTheFoldedLines() {
         let app = launch()
         let editor = app.textViews.firstMatch

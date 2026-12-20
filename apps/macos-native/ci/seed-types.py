@@ -134,7 +134,7 @@ FILES = {
   "Inbox/Drag me.md": "# Drag me\n\nOnto a folder.\n",
   "Archive/Old plan.md": "# Old plan\n\nKept for the record.\n",
   # Callouts with paragraphs and a list inside (Mario 2026-12-20).
-  "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n",
+  "Callout sample.md": "# Callout sample\n\n> [!summary] What's in this module\n> A guide for people starting from zero.\n>\n> **Five things to take home:**\n>\n> - 401 means who are you\n> - 403 means not allowed\n> - Keys never in the browser\n>\n> **Level:** beginners.\n\nAfter the callout.\n\n## Success comes down to caring\n[Sahil Bloom on Twitter / X](https://x.com/SahilBloom/status/1736000000000000000)\n**Author**: Sahil Bloom\n",
   # Agent ink for the While you were away flow (-KoreAgentInkSeed): runs a
   # few minutes in the future, so no earlier flow's typing hides them.
   ".ink-seed.json": json.dumps([{"path": "Projects/Garden.md", "agent": "Claude", "why": "Planned the garden", "minutesAgo": -5},

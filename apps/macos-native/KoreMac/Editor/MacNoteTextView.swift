@@ -1156,18 +1156,12 @@ final class MacNoteTextView: NSTextView {
         }
         // Return at the end of a folded bullet: the new sibling goes after
         // its hidden children, not between it and them (Tauri's doSplitList).
-        if item.kind == .bullet, MacMarkdownStyler.isFoldedBullet(marker), sel.length == 0, sel.location == NSMaxRange(content) {
-            let text = string as NSString
-            let line = text.lineRange(for: NSRange(location: content.location, length: 0))
-            let branch = BlockModel.trimmed(BlockModel.block(at: line, in: text), in: text)
-            var end = NSMaxRange(branch)
-            if end > 0, text.character(at: end - 1) == 10 { end -= 1 }
-            if end > NSMaxRange(content) {
-                insertText("\n" + next, replacementRange: NSRange(location: end, length: 0))
-                // insertText leaves the caret where it was: put it on the new line.
-                setSelectedRange(NSRange(location: end + 1 + (next as NSString).length, length: 0))
-                return
-            }
+        if item.kind == .bullet, sel.length == 0,
+           let split = BlockModel.returnAfterFoldedBullet(sel.location, in: string as NSString), split.at > NSMaxRange(content) {
+            insertText(split.insert, replacementRange: NSRange(location: split.at, length: 0))
+            // insertText leaves the caret where it was: put it on the new line.
+            setSelectedRange(NSRange(location: split.caret, length: 0))
+            return
         }
         insertText("\n" + next, replacementRange: sel)
     }

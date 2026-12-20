@@ -74,7 +74,7 @@ struct DailyStream: View {
             let path = store.daily.path(for: day)
             MacEditor(path: path, vault: store.vault, focus: false,
                       placeholder: Calendar.current.isDateInToday(day) ? "What's on your mind?" : "",
-                      header: DayHeader(day: day),
+                      header: DayHeader(day: day).environment(session).environment(store),
                       onLink: { session.openLink($0) },
                       onSaved: { store.didSave(path: path, text: $0) },
                       onText: { text in session.setLive(path, text) },

@@ -54,6 +54,7 @@ final class SignatureFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(target.contains("# Peek target"), "what is typed in the peek lands in the linked note: \(target)")
         shot(app, "peek-typed")
         app.typeKey(.return, modifierFlags: .command)
+        shot(app, "peek-dock-key")
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: card)
         wait(for: [gone], timeout: 10)
         let docked = expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: app.textViews)
@@ -77,9 +78,11 @@ final class SignatureFlowUITests: KoreFlowTestCase {
         // The three words, not a list marker the line may have taken.
         for _ in 0..<3 { app.typeKey(.leftArrow, modifierFlags: [.option, .shift]) }
         app.typeKey("k", modifierFlags: .command)
-        let create = app.staticTexts["New note “Linkflow Fresh Idea”"].firstMatch
-        XCTAssertTrue(create.waitForExistence(timeout: 10), "the picker offers to make the note")
+        let create = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'New note “Linkflow Fresh Idea”'")).firstMatch
+        let offered = create.waitForExistence(timeout: 10)
         shot(app, "link-picker-create")
+        if !offered { print("[e2e] link picker: \(app.popovers.firstMatch.debugDescription.prefix(1500))") }
+        XCTAssertTrue(offered, "the picker offers to make the note")
         create.click()
         let daily = file(holding: "[[Linkflow Fresh Idea]]")
         XCTAssertFalse(daily.isEmpty, "the words became a link to the new note")

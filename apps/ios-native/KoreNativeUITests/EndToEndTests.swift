@@ -659,4 +659,46 @@ final class EndToEndTests: XCTestCase {
         p(1)
         shot("block-moved")
     }
+
+    /// Typed, left at once, moved from the list: the letters go along.
+    func test24ANoteMovedRightAfterTypingTakesItsWords() throws {
+        try write("# Swipe source\n\nFirst words\n", to: "Notes/Swipe source.md")
+        try write("# Elsewhere\n", to: "Projects/Elsewhere.md")
+        try open(note: "Swipe source")
+        let editor = try XCTUnwrap(shown(app.textViews), "the note")
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        p(1)
+        app.typeText(" and the last ones")
+        app.navigationBars.buttons.firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe source'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "back in the list")
+        row.swipeLeft()
+        let move = app.buttons["Move"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move")
+        shot("swipe-move")
+        move.tap()
+        let folder = app.buttons["Projects"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 6), "the folder picker")
+        folder.tap()
+        wait("the note at its new place has the words") { read("Projects/Swipe source.md").contains("and the last ones") }
+        p(2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/Swipe source.md").path), "nothing is left at the old place")
+        shot("swipe-moved")
+    }
+
+    /// Taps as soon as a note is open and as soon as it is left.
+    func test25TappingWhileANoteOpensAndClosesKeepsKoreRunning() throws {
+        launch()
+        for _ in 1...5 {
+            try search("Reading log", opens: "Reading log")
+            for y in [0.3, 0.5, 0.7] { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+            let back = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 8), "the note's bar")
+            back.tap()
+            for y in [0.5, 0.3] { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+            XCTAssertEqual(app.state, .runningForeground)
+            app.terminate()
+            launch()
+        }
+    }
 }

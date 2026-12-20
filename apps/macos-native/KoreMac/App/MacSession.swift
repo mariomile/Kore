@@ -598,6 +598,8 @@ final class MacSession {
     func notify(_ text: String, failed: Bool = false) {
         let notice = Notice(text: text, failed: failed)
         self.notice = notice
+        // It slides in with no input behind it (a save, a sync): hold the pace.
+        FrameMeter.shared.hold(for: FrameMeter.afterInput)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
             if self?.notice?.id == notice.id { self?.notice = nil }

@@ -26,6 +26,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var previewsAllowed = true
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
+    /// The cards of the note's fences, by `MacEmbedBlock.key`.
     private var embeds: [String: MacEmbedBlock] = [:]
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
@@ -458,23 +459,55 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.beginEditing(); restyleAll(storage); storage.endEditing()
     }
 
-    /// The card a ` ```collection ` fence stands for, nil for other code.
+    /// The card a fence stands for: a ` ```collection ` (its notes), a
+    /// closed ` ```mermaid ` (Pele's drawing) or a ` ```math ` with a
+    /// formula in it (KaTeX's, as Tauri: an empty one stays code); nil for
+    /// other code. A web card keeps the height it measured last.
     private func embed(_ fence: NSRange, _ text: NSString) -> MacEmbedBlock? {
         guard NSMaxRange(fence) <= text.length else { return nil }
-        let raw = text.substring(with: fence)
-        var lines = raw.components(separatedBy: "\n")
-        guard let opener = lines.first?.trimmingCharacters(in: .whitespaces),
-              opener == "```collection" || opener == "~~~collection" else { return nil }
+        var lines = text.substring(with: fence).components(separatedBy: "\n")
+        guard let opener = lines.first?.trimmingCharacters(in: .whitespaces) else { return nil }
         lines.removeFirst()
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") || last.hasPrefix("~~~") { lines.removeLast() } else { return nil }
         let body = lines.joined(separator: "\n")
-        guard let parsed = CollectionFence.parse(body) else { return nil }
-        let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
-        if let known = embeds[body], known.height == height { return known }
-        let block = MacEmbedBlock(body: body, fence: parsed, height: height)
-        embeds[body] = block
-        return block
+        if opener == "```collection" || opener == "~~~collection" {
+            guard let parsed = CollectionFence.parse(body) else { return nil }
+            let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
+            // A collection's room follows its rows: a new count is a new card.
+            return card(.collection(parsed), body, keep: { $0.height == height }) { height }
+        }
+        if EmbedSyntax.isMermaidFence(opener) {
+            return card(.diagram, body) { MacWebCard.diagramHeight }
+        }
+        if EmbedSyntax.isMathFence(opener), !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return card(.math, body) { MacWebCard.formulaHeight }
+        }
+        return nil
+    }
+
+    /// The card already made for `kind` and `body` while `keep` holds; else
+    /// a new one, at the height its drawing measured last (`MacWebCard.heights`)
+    /// or `height`.
+    private func card(_ kind: MacEmbedBlock.Kind, _ body: String, keep: (MacEmbedBlock) -> Bool = { _ in true }, height: () -> CGFloat) -> MacEmbedBlock {
+        let key = MacEmbedBlock.key(kind, body)
+        if let known = embeds[key], keep(known) { return known }
+        let made = MacEmbedBlock(body: body, kind: kind, height: MacWebCard.heights[key] ?? height())
+        embeds[key] = made
+        return made
+    }
+
+    /// A web card measured its drawing: its fence's line takes that room.
+    /// The block keeps its identity, so the card on screen only grows.
+    func embedMeasured(_ key: String, height: CGFloat, in storage: NSTextStorage) {
+        guard let block = embeds[key], abs(block.height - height) >= 0.5 else { return }
+        block.height = height
+        let text = storage.string as NSString
+        let held = fences.filter { NSMaxRange($0) <= text.length && embed($0, text) === block }
+        guard !held.isEmpty else { return }
+        storage.beginEditing()
+        held.forEach { style(storage, in: $0) }
+        storage.endEditing()
     }
 
     /// The note's title: its first line after the frontmatter and any blank
@@ -836,8 +869,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // A collection fence reads as its live card (editor/collection-embed);
-        // the caret inside it shows the fence as typed.
+        // A collection, diagram or formula fence reads as its live card
+        // (editor/collection-embed, mermaid-diagram); the caret inside it
+        // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
            !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
            let block = embed(fence, text) {

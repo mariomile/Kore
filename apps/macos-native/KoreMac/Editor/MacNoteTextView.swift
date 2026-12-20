@@ -1276,6 +1276,8 @@ final class MacNoteTextView: NSTextView {
     var onGripLine: ((NSPoint) -> NSRange?)?
     /// A list level's width (the styler's listStep), for the marker column.
     var onGripStep: (() -> CGFloat)?
+    /// A block from another note's grip, as it lands here (BlockDragOut).
+    var onLandBlock: ((String, any NSDraggingInfo) -> String)?
     /// The wash under whole selected blocks (BlockSelect), drawn beneath
     /// the text so it stays crisp.
     var blockWash: NSRect? {

@@ -68,4 +68,34 @@ final class BlockFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(moved(text), "the two selected blocks moved together below three")
         shot(app, "blocks-group-moved")
     }
+
+    /// A block dragged by its handle into a note in a split moves there, and
+    /// the source's `[[#^id]]` to it follows it; a link to a line that stayed
+    /// stays same-note (Tauri's move-branch.ts).
+    func testDraggingABlockToAnotherNoteTakesItsLinks() {
+        let app = launch()
+        quickOpen(app, "Dragflow Source")
+        let source = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Dragflow block'")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), "the source note opens")
+        menu(app, "Split Right")
+        quickOpen(app, "Dragflow Target")
+        let target = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Landing spot'")).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 20), "the target note opens in the split")
+        // Hover down the source's lines until the handle shows on the block's line.
+        let grip = app.buttons.matching(NSPredicate(format: "identifier == 'block.grip' AND value CONTAINS 'Dragflow block'")).firstMatch
+        for step in 0..<40 where !grip.exists {
+            source.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
+            usleep(250_000)
+        }
+        XCTAssertTrue(grip.exists, "the block handle shows on the block's line")
+        shot(app, "blocks-drag-start")
+        grip.press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }
+        XCTAssertTrue(landed.contains("Dragflow block ^dragf1"), "the block landed in the target: \(landed)")
+        let left = waitForFile("Stays here") { $0.contains("[[Dragflow Target#^dragf1]]") }
+        print("[e2e] drag source: " + left.replacingOccurrences(of: "\n", with: "⏎"))
+        XCTAssertFalse(left.contains("Dragflow block"), "the block left the source")
+        XCTAssertTrue(left.contains("See [[Dragflow Target#^dragf1]] and [[#^stays1]]."), "the source's link follows the block, the other stays: \(left)")
+        shot(app, "blocks-drag-moved")
+    }
 }

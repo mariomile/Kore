@@ -806,11 +806,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         switch marks {
         case .hide: return false
         case .show: return true
-        case .hybrid: break
+        case .hybrid: return hasCaret(line)
         }
+    }
+
+    /// Whether the caret is on `line`, whatever the syntax setting.
+    private func hasCaret(_ line: NSRange) -> Bool {
         guard let caret else { return false }
         return caret >= line.location && (caret < NSMaxRange(line) || (caret == NSMaxRange(line) && !(lineEndsWithNewline(line))))
     }
+
+    /// The caret is on the line being styled. Words kept out of sight (a
+    /// `%%comment%%`, a `![[Note]]` line under its card) show there even
+    /// with the syntax always hidden: they are content, and must stay editable.
+    private var editingLine = false
 
     private var currentText: NSString = ""
     private func lineEndsWithNewline(_ line: NSRange) -> Bool {
@@ -839,6 +848,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, table: inout EditorSyntax.TableLayout) {
         currentText = text
         let active = isActive(line)
+        editingLine = hasCaret(line)
         let content = Self.trimmingNewline(line, text)
         let raw = text.substring(with: content)
 
@@ -904,7 +914,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // A line that is only a `%%comment%%` folds away (Obsidian keeps it
         // out of sight); the caret on it shows it, muted.
         if marks != .show, NoteMarks.isCommentLine(raw) {
-            if active {
+            if editingLine {
                 s.addAttributes(muted, range: content)
             } else {
                 var hide = Self.hidden
@@ -939,7 +949,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if marks != .show, let block = noteEmbed(raw) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
-            if active {
+            if editingLine {
                 p.paragraphSpacing = MacTokens.space2 + block.height + blockGap
                 s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted), .paragraphStyle: p, .macEmbed: block], range: line)
             } else {
@@ -1172,7 +1182,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     // Out of sight, as Obsidian keeps it; the caret's line shows it muted.
                     guard free(r), marks != .show else { continue }
                     taken.append(r)
-                    if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+                    if editingLine { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
                 case .footnote:
                     // `[^1]`: a small raised number; its words show on hover.
                     guard free(r), marks != .show else { continue }

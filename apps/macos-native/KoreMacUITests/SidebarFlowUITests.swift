@@ -9,7 +9,7 @@ final class SidebarFlowUITests: KoreFlowTestCase {
         let button = element(app, "sidebar.nav.Layers")
         XCTAssertTrue(button.waitForExistence(timeout: 30), "the top row has Canvases")
         button.click()
-        XCTAssertTrue(app.staticTexts["New canvas"].firstMatch.waitForExistence(timeout: 15), "the Canvases page opens")
+        XCTAssertTrue(element(app, "canvas.new").waitForExistence(timeout: 15), "the Canvases page opens")
         shot(app, "sidebar-canvases")
     }
 
@@ -17,7 +17,7 @@ final class SidebarFlowUITests: KoreFlowTestCase {
         let app = launch(["-KoreDemoVersions"])
         let trash = element(app, "sidebar.trash")
         XCTAssertTrue(trash.waitForExistence(timeout: 30), "the vault footer has the trash button")
-        XCTAssertFalse(app.buttons["Recently deleted"].matching(NSPredicate(format: "identifier != 'sidebar.trash'")).firstMatch.exists, "no Recently deleted row in the sidebar")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Recently deleted' AND identifier != 'sidebar.trash'")).firstMatch.exists, "no Recently deleted row in the sidebar")
         trash.click()
         XCTAssertTrue(app.staticTexts["Recently deleted"].firstMatch.waitForExistence(timeout: 15), "the trash opens Recently deleted")
         shot(app, "sidebar-trash")

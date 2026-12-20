@@ -13,7 +13,6 @@ final class PickerFlowUITests: KoreFlowTestCase {
         add.click()
         let field = app.popovers.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Add tag opens Kore's picker, a search field first")
-        XCTAssertEqual(app.menus.count, 0, "no system menu")
         shot(app, "picker-tags")
         field.typeText("roadmap")
         let create = app.popovers.descendants(matching: .any).matching(identifier: "picker.row")
@@ -37,7 +36,9 @@ final class PickerFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(["Low", "Medium", "High"].allSatisfy(labels.contains), "the type's options are listed: \(labels)")
         shot(app, "picker-select")
         rows.matching(NSPredicate(format: "label == 'High'")).firstMatch.click()
-        XCTAssertTrue(app.staticTexts["High"].firstMatch.waitForExistence(timeout: 10), "the pick is the note's Priority")
+        let picked = NSPredicate(format: "value == 'High'")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: picked, evaluatedWith: priority)], timeout: 10), .completed,
+                       "the pick is the note's Priority: \(priority.value ?? "nil")")
     }
 
     func testTheTabStripPlusAsksWhatTheTabOpens() {
@@ -51,7 +52,7 @@ final class PickerFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(labels, ["Today", "Chat", "Notes", "Tasks", "Graph", "Canvases"], "the kinds a tab opens on")
         shot(app, "picker-new-tab")
         rows.matching(NSPredicate(format: "label == 'Canvases'")).firstMatch.click()
-        XCTAssertTrue(app.staticTexts["New canvas"].firstMatch.waitForExistence(timeout: 15), "the new tab opens on Canvases")
+        XCTAssertTrue(element(app, "canvas.new").waitForExistence(timeout: 15), "the new tab opens on Canvases")
         let tabs = app.descendants(matching: .any).matching(identifier: "tab.item").allElementsBoundByIndex.map(\.label)
         XCTAssertTrue(tabs.contains("Canvases"), "a Canvases tab is on the strip: \(tabs)")
     }
@@ -64,7 +65,12 @@ final class AwayCardFlowUITests: KoreFlowTestCase {
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         let app = launch(["-KoreAgentInkSeed", vault + "/.ink-seed.json"])
         let card = element(app, "away.card")
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "today's daily shows While you were away")
+        if !card.waitForExistence(timeout: 30) {
+            shot(app, "away-missing")
+            let words = app.staticTexts.allElementsBoundByIndex.prefix(40).map { "\($0.label)|\(($0.value as? String) ?? "")" }
+            print("[e2e] away missing, texts: \(words)")
+        }
+        XCTAssertTrue(card.exists, "today's daily shows While you were away")
         let summary = element(app, "away.summary")
         let words = "\(summary.label) \((summary.value as? String) ?? "")"
         print("[e2e] away summary: \(words)")

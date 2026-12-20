@@ -67,7 +67,7 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         _ = wait("Splitflow child") { $0.contains("+ ") && $0.contains("Splitflow parent") }
         app.typeKey(.rightArrow, modifierFlags: .command)
         app.typeText("\rSplitflow sibling")
-        let ordered = { (t: String) in t.range(of: #"Splitflow parent\n\t- Splitflow child\n- Splitflow sibling"#, options: .regularExpression) != nil }
+        let ordered = { (t: String) in t.range(of: #"Splitflow parent\n(\t*)\t- Splitflow child\n\1- Splitflow sibling"#, options: .regularExpression) != nil }
         let text = wait("Splitflow sibling", ordered)
         print("[e2e] split after fold: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(200))
         XCTAssertTrue(ordered(text), "the new bullet follows the folded children")

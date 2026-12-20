@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import KoreNative
+@testable import Kore_Native
 
 /// Typing in a line's words moves the styler's read of the note (its
 /// marked lines, sections, bullets and folds) instead of reading it again.

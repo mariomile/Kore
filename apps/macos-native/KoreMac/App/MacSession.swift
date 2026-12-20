@@ -238,18 +238,19 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
-        let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
+        let vaultID = root.standardizedFileURL.path
+        let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
         // The vault's tabs and splits as the last launch left them (Tauri
         // keeps them: "tabs stay forever"); a first open starts on Today.
         tabsKey = nil
-        let kept = Self.keptTabs(for: store.id)
+        let kept = Self.keptTabs(for: vaultID)
         tabs = kept?.tabs ?? [MacTab(route: .today)]
         // Another vault's tabs never come back here.
         closedTabs = []
         justClosed = nil
         active = kept?.active ?? 0
-        tabsKey = Self.tabsKey(store.id)
+        tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         if !Self.isPreviewRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }

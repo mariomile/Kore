@@ -35,7 +35,8 @@ final class PictureFlowUITests: KoreFlowTestCase {
         XCTAssertFalse((editor.value as? String ?? "").isEmpty, "the note has its text")
 
         // A click selects the picture whole (the accent ring); Return opens it large.
-        first.click()
+        // Drawn, not a view: the click goes to its place in the text view.
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let selected = expectation(for: NSPredicate(format: "value == 'selected'"), evaluatedWith: pictures.element(boundBy: 0))
         wait(for: [selected], timeout: 5)
         shot(app, "pictures-selected")

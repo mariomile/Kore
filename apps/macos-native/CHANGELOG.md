@@ -7,6 +7,28 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.39 (2026-12-20)
+
+> Kore's own pickers, Canvases in the sidebar and While you were away
+
+### New
+- **[Tag] Pickers like Tauri's:** Add tag, select and status values and the tab strip's + open a Kore search with the choices under it, no more system menus.
+- **[Layers] Canvases and the trash in the sidebar:** Canvases has its button in the top row, Recently deleted is a trash button beside Settings.
+- **[History] While you were away:** today's daily says what your agents did since you last wrote, with See changes, Keep and Undo.
+- **[Folder] Drag notes into folders:** from the notes grid onto a folder card or a sidebar folder.
+- The type editor matches Tauri's: icon, rename, Suggest with AI, template and folder, views, builds on, convert.
+- A property can hide in notes, and a note can hide its properties; the drawn title is editable.
+
+### Faster
+- Typing no longer redraws the properties at every key.
+
+### Fixed
+- Callouts draw lists with real bullets and no seams between lines.
+- On this day opens its day or note in a new tab.
+- Return after a folded bullet puts the new bullet after its hidden lines, and never splits a link that ends the line.
+- A link pill at the start of a line sits on the text column, with the site's logo.
+- Hover and the pointer no longer reach the page behind a dialog or Settings.
+
 ## 0.2.38 (2026-12-20)
 
 > Folds, zoom and On this day that behave

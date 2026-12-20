@@ -359,6 +359,7 @@ private struct KeptPages: NSViewRepresentable {
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
         AnyView(PaneRoot(page: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PageUnderCover())
             .environment(\.pageVisibility, visibility)
             .environment(session)
             .environment(store))
@@ -461,5 +462,17 @@ private struct ResizeHandle: View {
         let window = NSApp.keyWindow?.frame.width ?? 1280
         let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
         return min(cap, max(range.lowerBound, value.rounded()))
+    }
+}
+
+/// A page under a dialog or the Settings card takes no pointer: each kept
+/// page is a hosting view of its own, so the card drawn over the window
+/// never stopped its hovers (rows lit up under the type editor, Mario
+/// 2026-12-20). AppKit pieces inside a page ask `pointerLandsHere`.
+private struct PageUnderCover: ViewModifier {
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!session.isCovered)
     }
 }

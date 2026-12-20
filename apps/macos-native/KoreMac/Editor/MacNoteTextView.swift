@@ -377,8 +377,9 @@ final class MacNoteTextView: NSTextView {
     /// I-beam and the block grip leaked through Settings.
     private func ownsPointer(_ event: NSEvent) -> Bool {
         guard let content = window?.contentView else { return true }
+        guard pointerLandsHere(event) else { return false }
         let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point), hit === self || hit.isDescendant(of: self) else { return false }
+        guard let hit = content.hitTest(point) else { return false }
         return !overlays.contains { hit === $0 || hit.isDescendant(of: $0) }
     }
 

@@ -319,11 +319,20 @@ extension NoteEditor.Coordinator {
                 view.selectedRange = NSRange(location: line.location, length: 0)
             } else {
                 let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
+                if range.length == 0, let new = BlockModel.returnAfterFoldedBullet(range.location, in: text) {
+                    view.edit(NSRange(location: new.at, length: 0), new.insert)
+                    view.selectedRange = NSRange(location: new.caret, length: 0)
+                    textViewDidChange(view)
+                    revealCaret(in: view)
+                    return true
+                }
                 let next: String
                 switch kind {
                 // The same bullet: a recurring `+ [ ]` task continues as one.
                 case 0: next = indent + (marker.contains("+") ? "+" : "-") + " [ ] "
-                case 1: next = marker
+                // A folded bullet split in its words: the second half has the
+                // lines under it, and opens. A plain `+ ` list keeps its marker.
+                case 1: next = BlockModel.bulletFoldEdit(line, in: text, open: true) != nil ? indent + "- " : marker
                 case 2:
                     let n = Int(marker.filter(\.isNumber)) ?? 0
                     next = indent + "\(n + 1). "

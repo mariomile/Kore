@@ -225,7 +225,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func sections(_ text: NSString) -> [HeadingFolds.Section] {
         let title = titleLineRange(in: text)
         if let sectioned, sectioned.title == title { return sectioned.sections }
-        let sections = HeadingFolds.sections(text, title: title, scan: scan(text))
+        let sections = HeadingFolds.sections(text, title: title, scan: scan(text), protected: (blocks.frontmatter, blocks.fences))
         sectioned = (title, sections)
         return sections
     }
@@ -269,7 +269,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard editedMask.contains(.editedCharacters) else { return }
         editStarted = DispatchTime.now().uptimeNanoseconds
         scanned = nil
+        listFolds = sectioned.map { Self.listFolds($0.sections) }
         sectioned = nil
+    }
+
+    /// The bullets with lines under them before the edit, and how many are
+    /// folded. One more or less of either (an undone fold, a folded bullet
+    /// split in two) shows or hides lines far from the edit.
+    private var listFolds: (parents: Int, folded: Int)?
+
+    private static func listFolds(_ sections: [HeadingFolds.Section]) -> (parents: Int, folded: Int) {
+        let items = sections.filter { $0.key.hasPrefix(HeadingFolds.listKey) }
+        return (items.count, items.filter(\.startsFolded).count)
     }
 
     func textStorage(
@@ -329,7 +340,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }
-            style(textStorage, in: range)
+            if let before = listFolds, before != Self.listFolds(sections(text)) {
+                restyleAll(textStorage, edited: editedRange)
+            } else {
+                style(textStorage, in: range)
+            }
         }
     }
 
@@ -365,17 +380,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
+    /// The caret at `offset` stands in `body`: at the note's end too, after
+    /// the last line's words, where what is typed would not show.
+    private static func holds(_ body: NSRange, _ offset: Int, in text: NSString) -> Bool {
+        NSLocationInRange(offset, body)
+            || offset == NSMaxRange(body) && offset == text.length && body.length > 0 && text.character(at: offset - 1) != 10
+    }
+
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
     func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
         storage.beginEditing()
         // A folded section opens and closes whole: the caret going in or out
-        // of it restyles every line under its heading, not just the caret's.
-        let foldedSections = folded.isEmpty && !scan(text).hasCallout ? [] : sections(text).filter { $0.isFolded(folded) }
+        // of it restyles every line under its heading or bullet, not just the caret's.
+        let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
-            for section in foldedSections where NSLocationInRange(offset, section.body) {
+            for section in foldedSections where Self.holds(section.body, offset, in: text) {
                 line = NSUnionRange(line, NSUnionRange(section.line, section.body))
             }
             // A fence or a page reads as one piece: all of it again.
@@ -556,7 +578,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let sections = sections(text)
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
-            .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
+            .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }
+        let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var table = EditorSyntax.TableLayout()
         var location = range.location
         let end = NSMaxRange(range)
@@ -609,11 +632,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     p.paragraphSpacing += room
                     storage.addAttribute(.paragraphStyle, value: p, range: line)
                 }
-                // Every heading with something under it has its fold chevron,
-                // as Tauri's iPhone draws it; one with nothing to fold has none.
-                if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }),
+                // Every heading or list item with something under it has its
+                // fold chevron, as Tauri's iPhone draws a heading's; one with
+                // nothing to fold has none. A folded bullet wears Tauri's ring.
+                if !plainHeadings, let section = foldable[line.location],
                    section.body.length > 0 || section.isFolded(folded) {
-                    storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
+                    let shut = hiddenBodies.contains(section.body)
+                    storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
+                    if shut { (storage.attribute(.koreMarker, at: line.location, effectiveRange: nil) as? ListMarker)?.folded = true }
                 } else if let titleFold, titleLineRange(in: text) == line {
                     storage.addAttribute(.koreFold, value: FoldMark(key: HeadingFolds.properties, folded: titleFold), range: line)
                 }
@@ -1894,6 +1920,8 @@ final class ListMarker: NSObject {
     let kind: Kind
     /// Hidden marker characters at the start of the line (`- [ ] `, `- `).
     let hiddenLength: Int
+    /// Its children are folded away: a bullet draws Tauri's collapsed ring.
+    var folded = false
 
     init(kind: Kind, hiddenLength: Int) {
         self.kind = kind
@@ -2219,10 +2247,17 @@ final class MarkerFragment: NSTextLayoutFragment {
                     .draw(in: frame)
             }
         case .bullet:
-            // Tauri's 5px dot, centred in the one-line marker column.
+            // Tauri's 5px dot, centred in the one-line marker column; folded,
+            // the themed accent dot on a soft ring (meowdown's collapsed item).
             let d: CGFloat = 5
-            context.setFillColor(Tokens.textMuted.resolvedColor(with: traits).cgColor)
-            context.fillEllipse(in: CGRect(x: textX - column / 2 - d / 2, y: centerY - d / 2, width: d, height: d))
+            let x = textX - column / 2
+            if marker.folded {
+                let ring: CGFloat = 15
+                context.setFillColor(Tokens.accent.resolvedColor(with: traits).withAlphaComponent(0.16).cgColor)
+                context.fillEllipse(in: CGRect(x: x - ring / 2, y: centerY - ring / 2, width: ring, height: ring))
+            }
+            context.setFillColor((marker.folded ? Tokens.accent : Tokens.textMuted).resolvedColor(with: traits).cgColor)
+            context.fillEllipse(in: CGRect(x: x - d / 2, y: centerY - d / 2, width: d, height: d))
         }
     }
 

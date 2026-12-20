@@ -90,6 +90,11 @@ enum MacTokens {
         return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
     }
     static let border = Color(nsColor: borderNS)
+    /// `--border-strong`: the outline rail's dashes away from the section being read.
+    static let borderStrongNS = NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(0xFFFFFF, 0.14) : c(0x121317, 0.13)
+    }
+    static let borderStrong = Color(nsColor: borderStrongNS)
 
     /// The folder card's inks (colors.css `--folder-*`): the surface mixed
     /// toward the text, the light block darkening toward the back and the

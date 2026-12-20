@@ -72,7 +72,7 @@ struct FilePage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(MacTokens.surface)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)

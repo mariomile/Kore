@@ -147,21 +147,6 @@ struct MenuAction {
     }
 }
 
-extension MenuAction {
-    /// Add tag: the vault's types the note doesn't carry, then a new tag by name.
-    static func addTag(carried: [String], store: VaultStore, add: @escaping (String) -> Void) -> [MenuAction] {
-        let have = Set(carried.map { $0.lowercased() })
-        return store.types.filter { !have.contains($0.key) }.map { type in .button(type.tag) { add(type.tag) } } + [
-            .divider,
-            .button("New tag…") {
-                guard let name = FileActions.ask("Add tag", message: "A tag for this note.", ok: "Add") else { return }
-                let tag = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-                if !tag.isEmpty { add(tag) }
-            },
-        ]
-    }
-}
-
 /// `MenuAction`s as SwiftUI menu content.
 struct MenuItems: View {
     let items: [MenuAction]

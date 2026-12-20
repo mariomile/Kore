@@ -89,7 +89,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         }
         XCTAssertTrue(grip.exists, "the block handle shows on the block's line")
         shot(app, "blocks-drag-start")
-        grip.press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }
         XCTAssertTrue(landed.contains("Dragflow block ^dragf1"), "the block landed in the target: \(landed)")
         let left = waitForFile("Stays here") { $0.contains("[[Dragflow Target#^dragf1]]") }

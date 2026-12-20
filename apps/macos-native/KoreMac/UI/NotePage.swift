@@ -47,7 +47,9 @@ struct NotePage: View {
                       if text != outline.text { DispatchQueue.main.async { outline.text = text } }
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
-                      let look = NoteAppearance(text)
+                      // From the frontmatter alone: reading it out of the
+                      // whole note copied the text on every key.
+                      let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
                       let found = EmbedSyntax.noteEmbeds(in: text)
                       if found != embeds { embeds = found }
@@ -583,11 +585,6 @@ struct IncomingBacklinks: View {
     @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
     @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How many sources show their line: opening a long list adds them a
-    /// batch a frame, so no run-loop turn lays out all of them (150 lines
-    /// took 255 ms in one turn).
-    @State private var withLines = 0
-    private static let batch = 24
 
     private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
 
@@ -663,38 +660,59 @@ struct IncomingBacklinks: View {
                 menu
                 }
                 // Folded: the source titles alone; open: each with its line.
-                ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
-                    VStack(alignment: .leading, spacing: MacTokens.space1) {
-                        Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                            .buttonStyle(.korePlain)
-                            .font(MacTokens.font(MacTokens.textSm))
-                            .foregroundStyle(MacTokens.accent)
-                        if open, index < withLines {
-                            Text(Self.readable(link.context))
-                                .font(MacTokens.font(MacTokens.textSm))
-                                .foregroundStyle(MacTokens.text)
-                                .lineLimit(3)
-                        }
-                    }
+                // One Text for the whole list: as 150 views (a button and a
+                // line each) the footer's hosting view measured every one of
+                // them on open, 165 ms; one Text is laid out in one pass.
+                Text(Self.list(sorted, open: open))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.text)
+                    .tint(MacTokens.accent)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, MacTokens.space5)
-                }
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard url.scheme == Self.scheme else { return .systemAction }
+                        session.go(.note(String(url.path(percentEncoded: false).dropFirst())))
+                        return .handled
+                    })
+                    .accessibilityIdentifier("backlinks.list")
             }
             .padding(.top, MacTokens.space8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .task(id: open ? links.count : -1) { await fillLines() }
+            .onChange(of: session.backlinksOpen, initial: true) { if visibility.front { held = session.backlinksOpen } }
         }
     }
 
-    /// Shows the lines a batch a frame while the list is open.
-    private func fillLines() async {
-        if visibility.front { held = session.backlinksOpen }
-        guard open else { withLines = 0; return }
-        withLines = min(links.count, max(withLines, Self.batch))
-        while withLines < links.count {
-            try? await Task.sleep(for: .milliseconds(16))
-            if Task.isCancelled || !open { return }
-            withLines = min(links.count, withLines + Self.batch)
+    /// The links' own scheme: a title opens its note in this pane.
+    private static let scheme = "kore-backlink"
+
+    /// The list as one attributed text: each source's title in the link
+    /// colour, then (open) its line, at most about three lines of it.
+    @MainActor static func list(_ links: [Backlink], open: Bool) -> AttributedString {
+        var out = AttributedString()
+        var gap = AttributedString("\n\n")
+        gap.font = MacTokens.font(open ? 6 : 3)
+        for (index, link) in links.enumerated() {
+            if index > 0 { out += gap }
+            var title = AttributedString(link.note.displayTitle)
+            var parts = URLComponents()
+            parts.scheme = scheme
+            parts.host = "note"
+            parts.path = "/" + link.note.path
+            title.link = parts.url
+            out += title
+            if open {
+                out += AttributedString("\n")
+                out += readable(Self.clipped(link.context))
+            }
         }
+        return out
+    }
+
+    /// About three lines of a source's line (the old row's lineLimit(3)).
+    private static func clipped(_ context: String) -> String {
+        let flat = context.replacingOccurrences(of: "\n", with: " ")
+        return flat.count > 280 ? String(flat.prefix(279)) + "…" : flat
     }
 }
 

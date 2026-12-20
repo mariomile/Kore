@@ -76,7 +76,7 @@ jobs:
           TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
-          classes=${TESTS:-"HiddenGlyphTests CaretRectTests EditorKeysTests EditorIMETests NoteSaveTests SaveShapeTests"}
+          classes=${TESTS:-"HiddenGlyphTests CaretRectTests EditorKeysTests EditorIMETests NoteSaveTests SaveShapeTests ImageAtomsTests BlockModelTests"}
           only=""; for c in $classes; do only="$only -only-testing:KoreNativeTests/$c"; done
           TEST_RUNNER_KoreTK1=1 xcodebuild test-without-building \
             -project KoreNative.xcodeproj -scheme KoreNativeUnit -configuration Debug \

@@ -516,6 +516,7 @@ struct IncomingBacklinks: View {
     /// backlink-sort.ts: "title" | "date" | "mentions", and its direction.
     @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
     @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
 
@@ -533,8 +534,8 @@ struct IncomingBacklinks: View {
     /// all, then the sorts; choosing the active sort again flips it.
     private var menu: some View {
         Menu {
-            Button("Expand all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = true } }
-            Button("Collapse all") { withAnimation(MacTokens.snappy) { session.backlinksOpen = false } }
+            Button("Expand all") { session.backlinksOpen = true }
+            Button("Collapse all") { session.backlinksOpen = false }
             Divider()
             ForEach(Self.sorts, id: \.0) { field, label in
                 Button {
@@ -559,10 +560,14 @@ struct IncomingBacklinks: View {
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 HStack(spacing: MacTokens.space1) {
-                Button { withAnimation(MacTokens.snappy) { session.backlinksOpen.toggle() } } label: {
+                // The lines come in at once: an animated height over a long
+                // list lays every row out again on each frame (264 ms for 150
+                // sources in the bench). Only the chevron turns.
+                Button { session.backlinksOpen.toggle() } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))
+                            .animation(reduceMotion ? nil : MacTokens.snappy, value: open)
                         Text("Incoming backlinks (\(links.count))")
                             .font(MacTokens.font(MacTokens.textSm))
                     }
@@ -584,7 +589,6 @@ struct IncomingBacklinks: View {
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.text)
                                 .lineLimit(3)
-                                .transition(.opacity)
                         }
                     }
                     .padding(.leading, MacTokens.space5)
@@ -599,7 +603,18 @@ struct IncomingBacklinks: View {
 extension IncomingBacklinks {
     /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
     /// its words in the link colour, never with its brackets.
-    static func readable(_ context: String) -> AttributedString {
+    @MainActor static func readable(_ context: String) -> AttributedString {
+        if let known = readableMade[context] { return known }
+        let made = makeReadable(context)
+        if readableMade.count > 2000 { readableMade.removeAll(keepingCapacity: true) }
+        readableMade[context] = made
+        return made
+    }
+
+    /// Lines already made readable: the list draws again on every page change.
+    @MainActor private static var readableMade: [String: AttributedString] = [:]
+
+    private static func makeReadable(_ context: String) -> AttributedString {
         var out = AttributedString()
         var rest = Substring(context)
         while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {

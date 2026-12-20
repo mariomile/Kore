@@ -33,14 +33,18 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         _ = wait("Foldflow child") { $0.contains("Foldflow child") }
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey("[", modifierFlags: [.command, .option])
-        var text = wait("Foldflow child") { $0.contains("+ Foldflow parent") }
-        XCTAssertTrue(text.contains("+ Foldflow parent\n\t- Foldflow child"), "⌥⌘[ folded the bullet, its child kept in the file: \(text)")
+        // The line typed after another flow's list may start `- - `: the first marker is the one that folds.
+        let folded = { (t: String) in t.range(of: #"\+ (- )*Foldflow parent\n\t- Foldflow child"#, options: .regularExpression) != nil }
+        var text = wait("Foldflow child", folded)
+        print("[e2e] bullet fold: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(200))
+        XCTAssertTrue(folded(text), "⌥⌘[ folded the bullet, its child kept in the file")
         let value = editor.value as? String ?? ""
         XCTAssertTrue(value.contains("Foldflow child"), "the child is hidden, not deleted")
         shot(app, "bullet-folded")
         app.typeKey("]", modifierFlags: [.command, .option])
-        text = wait("Foldflow child") { $0.contains("- Foldflow parent") }
-        XCTAssertTrue(text.contains("- Foldflow parent\n\t- Foldflow child"), "⌥⌘] opened it: \(text)")
+        let opened = { (t: String) in t.range(of: #"- (- )*Foldflow parent\n\t- Foldflow child"#, options: .regularExpression) != nil && !folded(t) }
+        text = wait("Foldflow child", opened)
+        XCTAssertTrue(opened(text), "⌥⌘] opened it: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(200))
         shot(app, "bullet-opened")
     }
 }

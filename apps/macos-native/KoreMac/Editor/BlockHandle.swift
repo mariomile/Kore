@@ -10,6 +10,8 @@ final class BlockGrip: NSView {
     static let size = NSSize(width: 18, height: 24)
     /// The hovered block's first line.
     var line = NSRange(location: 0, length: 0)
+    /// That line's text, for VoiceOver and the UI flows.
+    var lineText = ""
     var onClick: ((BlockGrip) -> Void)?
     /// A drag moved to a point, in the text view; nil: it ended there.
     var onDrag: ((NSPoint?, NSEvent) -> Void)?
@@ -17,6 +19,10 @@ final class BlockGrip: NSView {
     /// to another note or split; `onDragOutEnded` hears how it landed.
     var onDragOut: ((NSEvent) -> Void)?
     var onDragOutEnded: ((NSDragOperation) -> Void)?
+    /// The note the dragged-out block left, and the note whose editor took
+    /// it (set by that editor at the drop), so links to it can follow.
+    var dragSource: String?
+    var landedIn: String?
     private var handedOff = false
 
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
@@ -25,6 +31,12 @@ final class BlockGrip: NSView {
     private var area: NSTrackingArea?
 
     override var isFlipped: Bool { true }
+    // VoiceOver and the UI flows find it as the block's handle.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityIdentifier() -> String { "block.grip" }
+    override func accessibilityLabel() -> String? { "Block handle" }
+    override func accessibilityValue() -> Any? { lineText }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -145,6 +157,7 @@ extension MacNoteTextView {
         let size = BlockGrip.size
         let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
         grip.line = line
+        grip.lineText = (string as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
         if grip.superview == nil { addSubview(grip) }
         if grip.frame.origin != origin {
             grip.frame = NSRect(origin: origin, size: size)

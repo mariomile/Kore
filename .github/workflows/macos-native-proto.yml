@@ -137,6 +137,9 @@ jobs:
           # Memory (MemoryFlowUITests): seed-types.py writes the contract; add its USER.md.
           (root / "System" / "identity").mkdir(parents=True, exist_ok=True)
           (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
+          # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
+          (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
+          (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")
           PY
           # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
           # new note takes the old name.

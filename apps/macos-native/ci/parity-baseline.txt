@@ -176,7 +176,6 @@ No matching tag. | notes/note-type-picker.tsx
 Search or create tag | notes/note-type-picker.tsx
 Search or create tag… | notes/note-type-picker.tsx
 This field isn’t part of a type, so its type is read from the value. | notes/property-field-label.tsx
-Show in notes | notes/property-label-sheet.tsx
 Add notes | notes/reusable-collection-actions.tsx
 No notes to add. | notes/reusable-collection-actions.tsx
 Remove from collection | notes/reusable-collection-actions.tsx

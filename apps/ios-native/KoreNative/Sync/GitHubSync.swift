@@ -18,17 +18,6 @@ protocol GitHubConnecting: AnyObject {
 /// connects GitHub. Edits go up ten seconds after the last keystroke (the
 /// Tauri iPhone's quiet period), and the app pulls on return and every two
 /// minutes while it is in the foreground.
-/// What the connect wizard needs from whatever keeps the vault on GitHub:
-/// the iPhone's API sync (GitHubSync), the Mac's git backup.
-@MainActor
-protocol GitHubConnecting: AnyObject {
-    func signedInUser() async throws -> GitHubUser?
-    func didSignIn(_ credential: GitHubCredential)
-    func forgetSignIn()
-    func connectNew(_ name: String) async throws -> GitHubSync.ConnectNew
-    func connectExisting(_ ref: GitHubRepoRef, allowPublic: Bool) async throws -> GitHubSync.ConnectExisting
-}
-
 @MainActor
 @Observable
 final class GitHubSync: GitHubConnecting {

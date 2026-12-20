@@ -16,14 +16,13 @@ final class MemoryUndoFlowUITests: KoreFlowTestCase {
         let ask = app.staticTexts["Undo this episode?"].firstMatch
         XCTAssertTrue(ask.waitForExistence(timeout: 5), "Undo asks first")
         shot(app, "memory-undo-ask")
-        app.buttons["Cancel"].firstMatch.click()
-        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "Cancel leaves the episode as it is")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "Esc cancels and leaves the episode as it is")
 
         undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertTrue(ask.waitForExistence(timeout: 5))
-        // The alert's own Undo, not the episode's pill of the same name.
-        let confirm = app.sheets.buttons["Undo"].firstMatch
-        if confirm.exists { confirm.click() } else { app.dialogs.buttons["Undo"].firstMatch.click() }
+        // The alert's default button, not the episode's pill of the same name.
+        app.typeKey(.return, modifierFlags: [])
         let answer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Episode undone' OR label BEGINSWITH 'Couldn’t undo the episode'")).firstMatch
         let answered = answer.waitForExistence(timeout: 30)
         shot(app, "memory-undo-done")

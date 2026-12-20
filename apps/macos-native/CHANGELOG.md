@@ -7,6 +7,14 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.36 (2026-12-20)
+
+> Undo an agent's episode, and pick your own Quick Entry shortcut
+
+### New
+- **[Undo] Undo an episode:** Memory's episodes open their note, and Undo runs the vault's memory script to take back what the agent wrote.
+- **[Bolt] Quick Entry shortcut:** Settings > Writing records the key combination that opens Quick Entry from anywhere.
+
 ## 0.2.35 (2026-12-20)
 
 > Replace across the vault, collections you can reshape inside a note, and the canvas toolbar

@@ -235,9 +235,10 @@ enum SearchSnippet {
     private static let mark: Character = "\u{1}"
     private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
 
-    /// A line made only of tags and links, maybe after a `Label:` and a list
-    /// marker: filing, not words (PreviewText's scaffolding).
+    /// A line of filing (PreviewText's scaffolding): tags and links only,
+    /// maybe after a list marker and a `Label:`. The snippet's own cut may
+    /// open it with an ellipsis.
     private static func isFiling(_ line: String) -> Bool {
-        line.range(of: #"^…?(?:[-*+][ \t]+)?(?:\p{L}[\p{L}\p{N}_ -]*:[ \t]*)?(?:(?:#[^\s#]+|<?https?://\S+)[ \t,]*)+$"#, options: .regularExpression) != nil
+        line.range(of: "^…?" + PreviewText.filing + "$", options: .regularExpression) != nil
     }
 }

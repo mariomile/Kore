@@ -1,12 +1,27 @@
 import SwiftUI
 
-/// A ` ```collection ` fence on its own lines, as the styler hands it over:
-/// the body the fence holds, what it asks for, the room it takes.
+/// A fence drawn as a live card, as the styler hands it over: a
+/// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
+/// formula (web cards); the body the fence holds and the room it takes.
 final class MacEmbedBlock: NSObject {
+    enum Kind { case collection(CollectionFence), diagram, math }
+
     let body: String
-    let fence: CollectionFence
-    let height: CGFloat
-    init(body: String, fence: CollectionFence, height: CGFloat) { self.body = body; self.fence = fence; self.height = height }
+    let kind: Kind
+    /// A collection's room is its rows; a web card's is what it measured,
+    /// so it grows in place when the drawing reports its height.
+    var height: CGFloat
+    init(body: String, kind: Kind, height: CGFloat) { self.body = body; self.kind = kind; self.height = height }
+
+    /// The cache key of a card: its kind and its body.
+    static func key(_ kind: Kind, _ body: String) -> String {
+        switch kind {
+        case .collection: "c:" + body
+        case .diagram: "m:" + body
+        case .math: "x:" + body
+        }
+    }
+    var key: String { Self.key(kind, body) }
 
     /// Rows the card shows before "Open".
     static let preview = 8
@@ -84,13 +99,11 @@ struct EmbedActions {
 /// columns shown, open in the type's page, edit as typed, remove from the
 /// note. Every change is a line of the fence, so the note stays the truth.
 struct CollectionEmbedCard: View {
-    let block: MacEmbedBlock
+    let fence: CollectionFence
     let actions: EmbedActions
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var values: [String: [String: FrontmatterValue]] = [:]
-
-    private var fence: CollectionFence { block.fence }
 
     var body: some View {
         let source = CollectionEmbedSource.resolve(fence, in: store, session: session)

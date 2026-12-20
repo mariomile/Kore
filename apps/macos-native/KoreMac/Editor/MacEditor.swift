@@ -100,10 +100,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
-        text.makeEmbed = { block, actions in
+        text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                guard let session = MacSession.current, let store = session.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(block: block, actions: actions).environment(store).environment(session))
+                guard case .collection(let fence) = block.kind else {
+                    // A diagram or formula: the fence's line grows to what it drew.
+                    return MacWebCard(block: block, edit: actions.edit) { key, height in
+                        guard let session, let text, let storage = text.textStorage else { return }
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                }
+                guard let current = MacSession.current, let store = current.store else { return NSView() }
+                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
             }
         }
         session.slash.textView = text

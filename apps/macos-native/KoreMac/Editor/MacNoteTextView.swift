@@ -1118,6 +1118,11 @@ final class MacNoteTextView: NSTextView {
             return
         }
         var next = marker.replacingOccurrences(of: "[x]", with: "[ ]").replacingOccurrences(of: "[X]", with: "[ ]")
+        // After a folded bullet (`+ `) the new sibling starts open (Tauri).
+        if item.kind == .bullet, MacMarkdownStyler.isFoldedBullet(marker) {
+            let lead = marker.prefix { $0 == " " || $0 == "\t" }
+            next = lead + "-" + marker.dropFirst(lead.count + 1)
+        }
         if item.kind == .ordered, let n = Int(marker.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) {
             let lead = marker.prefix { $0 == " " || $0 == "\t" }
             let punct = marker.trimmingCharacters(in: .whitespaces).contains(")") ? ")" : "."

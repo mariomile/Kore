@@ -72,7 +72,6 @@ enum HeadingFolds {
 
     /// The start of a bullet's key: its fold is its marker, not a memory.
     static let listKey = "list:"
-    }
 
     /// Callouts with a fold marker: the head line, the rest of the callout
     /// as the body. Keyed by kind and title, counted like headings.

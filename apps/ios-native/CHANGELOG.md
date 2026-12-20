@@ -7,6 +7,16 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.41 (2026-12-21)
+
+### New
+- Chat: pick the model from a menu with each provider's logo, recent models first and Other models for the rest, with GPT-6.3 Astra, Opus 5.5 and Gemini Carbon in the catalog.
+- Chat: see which notes a reply read or changed, as cards above it.
+
+### Fixed
+- Search results show the note's words, never its property lines.
+- The outline handle no longer touches the edge of the screen.
+
 ## 0.3.40 (2026-12-20)
 
 ### Fixed

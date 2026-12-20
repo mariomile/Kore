@@ -258,6 +258,16 @@ struct CloudClient: Sendable {
         return (info.version, info.files == true)
     }
 
+    /// The vault's layout as the Mac published it, for the folders and the
+    /// note names here. Nil when no Mac has, or on a Worker older than 0.9.6 (404).
+    func layout() async throws -> CloudLayout? {
+        struct Answer: Decodable { let layout: CloudLayout }
+        do {
+            let layout = try await (request("/sync/layout") as Answer).layout
+            return layout.isVaultOwn ? layout : nil
+        } catch CloudError.http(404, _, _) { return nil }
+    }
+
     /// Takes this device off Kore Cloud's list (`DELETE /devices/<its own id>`,
     /// Worker 0.8.8: 204, or 403 for any other id). Best effort and short:
     /// the status, or nil when nothing answered in time.

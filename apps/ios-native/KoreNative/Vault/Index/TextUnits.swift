@@ -70,15 +70,17 @@ struct UnitPattern: @unchecked Sendable {
         regex = try! NSRegularExpression(pattern: pattern, options: options)
     }
 
-    /// Length of the match that starts at `index`, or nil.
+    /// Length of the match that starts at `index`, or nil. No pattern here
+    /// matches nothing, and "not found" is not `NSNotFound` everywhere: Linux
+    /// says {0, 0}, which read as a match sends the inline parser round forever.
     func length(in text: NSString, at index: Int) -> Int? {
         let range = NSRange(location: index, length: text.length - index)
         let found = regex.rangeOfFirstMatch(in: text as String, options: .anchored, range: range)
-        return found.location == NSNotFound ? nil : found.length
+        return found.location == index && found.length > 0 ? found.length : nil
     }
 
     func matches(_ text: NSString) -> Bool {
-        regex.rangeOfFirstMatch(in: text as String, range: NSRange(location: 0, length: text.length)).location != NSNotFound
+        regex.rangeOfFirstMatch(in: text as String, range: NSRange(location: 0, length: text.length)).length > 0
     }
 
     func all(_ text: NSString) -> [NSTextCheckingResult] {

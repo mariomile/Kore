@@ -685,7 +685,10 @@ final class EditorUIRowsATests: XCTestCase {
         var o = 1
         while rect(w, at: o).midY == y0, o < n { o += 1 }
         XCTAssertLessThan(o, n, "TXT-10: the line wraps")
-        XCTAssertGreaterThan(rect(w, at: o - 1).maxX, w.view.bounds.width - 40, "TXT-10: wraps by character, the first line fills the width, ends at \(rect(w, at: o - 1))")
+        // Less room left than one more character takes.
+        let glyph = rect(w, at: 1).minX - rect(w, at: 0).minX, inset = rect(w, at: 0).minX
+        XCTAssertGreaterThan(glyph, 10, "TXT-10: a character's width")
+        XCTAssertLessThan(w.view.bounds.width - inset - (rect(w, at: o - 1).minX + glyph), glyph, "TXT-10: wraps by character, the first line fills the width, its last one at \(rect(w, at: o - 1))")
     }
 
     func testTXT11_cjkCompositionInATask() {

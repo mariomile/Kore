@@ -40,7 +40,8 @@ function fakeContext(overrides?: Partial<CommandContext>): CommandContext {
     closeActiveTab: vi.fn(),
     closePane: vi.fn(),
     focusPane: vi.fn(),
-    moveActiveTab: vi.fn(),
+    splitPane: vi.fn(),
+    zoomPane: vi.fn(),
     ...overrides,
   }
 }

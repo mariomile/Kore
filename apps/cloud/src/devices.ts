@@ -11,6 +11,7 @@
 
 import { digest } from './consent'
 import { FileStore, filesUsage } from './files'
+import { PushRegistry, cleanPushToken, cleanPushTopic, isPushEnv } from './push'
 import { readStorage } from './storage'
 
 /** How long a pairing code works after the Mac shows it. */
@@ -195,7 +196,9 @@ export function isDeviceKind(value: unknown): value is DeviceKind {
  * `/devices`: `POST /devices/pair` (owner) shows a pairing code; `POST
  * /devices/claim` trades one for a device key; `POST /devices` (owner)
  * registers the owner's own Mac; `GET /devices` lists them with the
- * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` revokes one (the owner any, a device itself).
+ * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` revokes one (the owner any, a device itself);
+ * `POST /devices/push-token` (a device) hands over its APNs token and `DELETE`
+ * takes it back (`push.ts`).
  */
 export async function handleDevices(
   request: Request,
@@ -226,6 +229,35 @@ export async function handleDevices(
       return Response.json({ error: 'this code expired or was already used' }, { status: 410 })
     }
     return Response.json(claimed)
+  }
+  if (url.pathname === '/devices/push-token') {
+    const self = await devices.authenticate(key)
+    if (self === null) {
+      return unauthorized()
+    }
+    const registry = new PushRegistry(db)
+    if (request.method === 'DELETE') {
+      await registry.setTarget(self.id, null)
+      return new Response(null, { status: 204 })
+    }
+    if (request.method !== 'POST') {
+      return Response.json({ error: 'not found' }, { status: 404 })
+    }
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const token = cleanPushToken(body?.['token'])
+    const topic = cleanPushTopic(body?.['topic'])
+    const env = body?.['env']
+    if (token === null || topic === null || !isPushEnv(env)) {
+      return Response.json(
+        {
+          error:
+            'expected {token: hex APNs token, env: "sandbox" | "production", topic: bundle id}',
+        },
+        { status: 400 },
+      )
+    }
+    await registry.setTarget(self.id, { token, env, topic })
+    return new Response(null, { status: 204 })
   }
   if (url.pathname === '/devices/pair' && request.method === 'POST') {
     return owner ? Response.json(await devices.startPairing()) : unauthorized()

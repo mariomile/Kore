@@ -14,35 +14,40 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import {
-  Fragment,
   useCallback,
   useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { setBridge, type OpenColumn } from '@kore/core'
+import {
+  paneLeaves,
+  setBridge,
+  type OpenPageTab,
+  type OpenSplitTab,
+  type WorkspaceTabs,
+} from '@kore/core'
 import type { CommandContext } from '@/lib/commands/types'
+import type { Route } from '@/routing/route'
 import { dropTab, resolveTabDrop, zoneDropId } from '@/lib/tab-drop'
 import { tabDropCollision } from '@/lib/tab-drop-collision'
-import { PanesProvider, usePanes } from '@/providers/panes-provider'
+import { MAIN_PANE_ID, PanesProvider, usePanes } from '@/providers/panes-provider'
 import { SidebarProvider } from '@/providers/sidebar-provider'
 import { PaneDragContext } from './pane-drop-zones'
-import { PaneResizeHandle } from './pane-resize-handle'
 import { WorkspacePane } from './workspace-pane'
 
 /**
- * Two panes side by side: a click anywhere inside one makes it the active
- * pane, which is what the chrome follows. The routed content and the Find
- * bar are stubbed: the pane's own wiring (its router, tab, and Find stores)
- * is what this covers, not what a route renders inside it.
+ * The workspace's content column with a split tab on screen: its panes, the
+ * gaps between them, and the drags that build splits. The routed content and
+ * the Find bar are stubbed: the panes' own wiring (their routers, tab and
+ * Find stores) is what this covers, not what a route renders inside them.
  */
 
 const GRAPH_ROOT = '/g'
 
 const settingsStore = vi.hoisted(() => {
   interface Doc {
-    openTabs: Record<string, OpenColumn[]>
+    openTabs: Record<string, WorkspaceTabs>
   }
   let doc: Doc = { openTabs: {} }
   const listeners = new Set<() => void>()
@@ -58,8 +63,8 @@ const settingsStore = vi.hoisted(() => {
       doc = { ...doc, ...updater(doc) }
       for (const listener of listeners) listener()
     },
-    seed(columns: OpenColumn[]): void {
-      doc = { openTabs: { [GRAPH_ROOT]: columns } }
+    seed(tabs: WorkspaceTabs): void {
+      doc = { openTabs: { [GRAPH_ROOT]: tabs } }
       for (const listener of listeners) listener()
     },
   }
@@ -74,22 +79,19 @@ vi.mock('@/providers/settings-provider', () => ({
 }))
 vi.mock('@/providers/workspace-layout-provider', async () => {
   const { useSyncExternalStore } = await import('react')
-  const none: OpenColumn[] = []
-  const columnsOf = (root: string | null): readonly OpenColumn[] =>
+  const none: WorkspaceTabs = { tabs: [], activeKey: null }
+  const tabsOf = (root: string | null): WorkspaceTabs =>
     root === null ? none : (settingsStore.get().openTabs[root] ?? none)
-  const updateLayout = (
-    root: string,
-    mutate: (columns: readonly OpenColumn[]) => readonly OpenColumn[],
-  ) => {
-    const current = columnsOf(root)
+  const updateLayout = (root: string, mutate: (current: WorkspaceTabs) => WorkspaceTabs) => {
+    const current = tabsOf(root)
     const next = mutate(current)
     if (next !== current) {
-      settingsStore.update((doc) => ({ openTabs: { ...doc.openTabs, [root]: [...next] } }))
+      settingsStore.update((doc) => ({ openTabs: { ...doc.openTabs, [root]: next } }))
     }
   }
   return {
     useWorkspaceLayout: (root: string | null) =>
-      useSyncExternalStore(settingsStore.subscribe, () => columnsOf(root)),
+      useSyncExternalStore(settingsStore.subscribe, () => tabsOf(root)),
     useUpdateWorkspaceLayout: () => updateLayout,
   }
 })
@@ -167,38 +169,12 @@ function stubCommandContext(): CommandContext {
     closeActiveTab: () => {},
     closePane: () => {},
     focusPane: () => {},
-    moveActiveTab: () => {},
+    splitPane: () => {},
+    zoomPane: () => {},
   }
 }
 
 const COMMAND_CONTEXT = stubCommandContext()
-
-/** The same arrangement `WorkspaceFrame` builds: columns of stacked panes. */
-function PaneGrid(): ReactElement {
-  const { columns } = usePanes()
-  return (
-    <div className="flex">
-      {columns.map((column, columnIndex) => (
-        <Fragment key={column.id}>
-          {columnIndex > 0 ? <PaneResizeHandle axis="columns" /> : null}
-          <div data-testid="workspace-column" className="flex min-w-[360px] flex-1 flex-col">
-            {column.panes.map((pane, rowIndex) => (
-              <Fragment key={pane.id}>
-                {rowIndex > 0 ? <PaneResizeHandle axis="rows" /> : null}
-                <WorkspacePane
-                  pane={pane}
-                  commandContext={COMMAND_CONTEXT}
-                  showSidebarToggle={columnIndex === 0 && rowIndex === 0}
-                  showContextToggle={columnIndex === columns.length - 1 && rowIndex === 0}
-                />
-              </Fragment>
-            ))}
-          </div>
-        </Fragment>
-      ))}
-    </div>
-  )
-}
 
 function firePointer(element: Element, type: string, init: PointerEventInit): void {
   element.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, ...init }))
@@ -295,21 +271,6 @@ function DragFrame({ children }: { children: ReactNode }): ReactElement {
   )
 }
 
-function renderDragFrame() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <SidebarProvider>
-        <PanesProvider>
-          <DragFrame>
-            <PaneGrid />
-          </DragFrame>
-        </PanesProvider>
-      </SidebarProvider>
-    </QueryClientProvider>,
-  )
-}
-
 /** Press the pill, then let the caller steer the drag from its centre. */
 function startDrag(pill: Element): DragControl {
   dragOverId = null
@@ -340,405 +301,261 @@ async function dragOver(drag: DragControl, target: Element, expected: string): P
   })
 }
 
-/** The same tree, with a drag in flight so every pane shows its zones. */
-function renderPanesDragging() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <DragHarness>
-        <PaneDragContext value={{ dragging: true }}>
-          <SidebarProvider>
-            <PanesProvider>
-              <PaneGrid />
-            </PanesProvider>
-          </SidebarProvider>
-        </PaneDragContext>
-      </DragHarness>
-    </QueryClientProvider>,
-  )
-}
-
 /** A control outside every pane, so pressing it activates no pane by itself. */
-function MoveTabDownButton(): ReactElement {
-  const { moveActiveTab } = usePanes()
+function SplitDownButton(): ReactElement {
+  const { splitPane, activePane } = usePanes()
   return (
     <button
       type="button"
       onClick={() => {
-        moveActiveTab('down')
+        splitPane(activePane.id, 'bottom')
       }}
     >
-      Move tab down
+      Split down
     </button>
   )
 }
 
-/** The same tree, plus the command that moves the active tab into a split. */
-function renderMovableFrame() {
+type Harness = 'plain' | 'drag' | 'dragging'
+
+/** The content column as the window mounts it, on `initialRoute`. */
+function renderColumn(harness: Harness, initialRoute: Route = SPLIT_ROUTE) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const column = (
+    <>
+      <SplitDownButton />
+      <div className="flex h-[560px] w-[900px]">
+        <WorkspacePane commandContext={COMMAND_CONTEXT} showSidebarToggle showContextToggle />
+      </div>
+    </>
+  )
   return render(
     <QueryClientProvider client={client}>
-      <DragHarness>
-        <SidebarProvider>
-          <PanesProvider>
-            <MoveTabDownButton />
-            <PaneGrid />
-          </PanesProvider>
-        </SidebarProvider>
-      </DragHarness>
-    </QueryClientProvider>,
-  )
-}
-
-/** A control outside every pane that closes the named pane, as ⌘⇧W or a tab's last close does. */
-function ClosePaneButton({ id }: { id: string }): ReactElement {
-  const { closePane } = usePanes()
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        closePane(id)
-      }}
-    >
-      Close pane
-    </button>
-  )
-}
-
-/** The same tree, plus a control that closes the second pane. */
-function renderClosableFrame() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <DragHarness>
-        <SidebarProvider>
-          <PanesProvider>
-            <ClosePaneButton id="pane-2" />
-            <PaneGrid />
-          </PanesProvider>
-        </SidebarProvider>
-      </DragHarness>
-    </QueryClientProvider>,
-  )
-}
-
-function renderPanes() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      {/* Every pane's strip monitors the frame's drag context, and the drop
-        zones register in it. */}
-      <DragHarness>
-        <SidebarProvider>
-          <PanesProvider>
-            <PaneGrid />
-          </PanesProvider>
-        </SidebarProvider>
-      </DragHarness>
+      <SidebarProvider>
+        <PanesProvider initialRoute={initialRoute}>
+          {harness === 'drag' ? (
+            <DragFrame>{column}</DragFrame>
+          ) : (
+            // Every strip monitors the frame's drag context, and the drop
+            // zones register in it.
+            <DragHarness>
+              <PaneDragContext value={{ dragging: harness === 'dragging' }}>
+                {column}
+              </PaneDragContext>
+            </DragHarness>
+          )}
+        </PanesProvider>
+      </SidebarProvider>
     </QueryClientProvider>,
   )
 }
 
 afterEach(() => {
-  settingsStore.seed([])
+  settingsStore.seed({ tabs: [], activeKey: null })
 })
 
-const SPLIT_PANES: OpenColumn[] = [
-  {
-    id: 'main',
-    panes: [
-      {
-        id: 'main',
-        tabs: [{ kind: 'surface', surface: 'daily', date: null, pinned: false }],
-        activeKey: 'surface:daily',
-      },
-    ],
-  },
-  {
-    id: 'column-2',
-    panes: [
-      {
-        id: 'pane-2',
-        tabs: [{ kind: 'note', path: 'notes/beta.md', pinned: false }],
-        activeKey: 'note:notes/beta.md',
-      },
-    ],
-  },
-]
+const DAILY: OpenPageTab = { kind: 'surface', surface: 'daily', date: null, pinned: false }
+const TASKS: OpenPageTab = { kind: 'surface', surface: 'tasks', pinned: false }
 
-/** One column holding two stacked panes: the row axis of the same grid. */
-const STACKED_PANES: OpenColumn[] = [
-  {
-    id: 'main',
-    panes: [
-      {
-        id: 'main',
-        tabs: [{ kind: 'surface', surface: 'daily', date: null, pinned: false }],
-        activeKey: 'surface:daily',
-      },
-      {
-        id: 'pane-2',
-        tabs: [{ kind: 'note', path: 'notes/beta.md', pinned: false }],
-        activeKey: 'note:notes/beta.md',
-      },
+/** Daily beside Tasks, as one split tab. */
+const SPLIT: OpenSplitTab = {
+  kind: 'split',
+  id: 'split-1',
+  tree: {
+    kind: 'split',
+    id: 'node-1',
+    axis: 'row',
+    sizes: [0.5, 0.5],
+    children: [
+      { kind: 'pane', id: 'pane-1', page: DAILY },
+      { kind: 'pane', id: 'pane-2', page: TASKS },
     ],
   },
-]
+  activePane: 'pane-1',
+  pinned: false,
+}
+const SPLIT_ROUTE = { kind: 'split', id: SPLIT.id } as const
+const SPLIT_TABS: WorkspaceTabs = { tabs: [SPLIT], activeKey: 'split:split-1' }
 
 /**
- * One pane holding two tabs: the strip a reorder rearranges. Both are
- * surfaces, because a note tab whose file the index cannot resolve is pruned
- * from the strip (`useOpenTabItems`), and this suite's bridge resolves none.
+ * Two page tabs, no split: what a drag builds one from. Both are surfaces,
+ * because a note tab whose file the index cannot resolve is pruned from the
+ * strip (`useOpenTabItems`), and this suite's bridge resolves none.
  */
-const TWO_TAB_PANE: OpenColumn[] = [
-  {
-    id: 'main',
-    panes: [
-      {
-        id: 'main',
-        tabs: [
-          { kind: 'surface', surface: 'daily', date: null, pinned: false },
-          { kind: 'surface', surface: 'tasks', pinned: false },
-        ],
-        activeKey: 'surface:daily',
-      },
-    ],
-  },
-]
+const TWO_PAGE_TABS: WorkspaceTabs = { tabs: [DAILY, TASKS], activeKey: 'surface:daily' }
 
-describe('WorkspacePane', () => {
-  it('clicking inside a pane makes it the active one', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const view = await renderPanes()
-    const panes = view.getByTestId('workspace-pane').all()
+function storedSplit(): OpenSplitTab | undefined {
+  return (settingsStore.get().openTabs[GRAPH_ROOT]?.tabs ?? []).find(
+    (tab): tab is OpenSplitTab => tab.kind === 'split',
+  )
+}
+
+function storedSizes(): readonly number[] | undefined {
+  const tree = storedSplit()?.tree
+  return tree?.kind === 'split' ? tree.sizes : undefined
+}
+
+describe('WorkspacePane with a split tab', () => {
+  it('shows each pane of the split, and a click makes one the active pane', async () => {
+    settingsStore.seed(SPLIT_TABS)
+    const view = await renderColumn('plain')
+    const panes = view.getByTestId('split-pane').all()
     expect(panes).toHaveLength(2)
 
-    // The first pane launches active.
     await expect.element(panes[0]!).toHaveAttribute('data-active', 'true')
     expect(panes[1]!.element().getAttribute('data-active')).toBeNull()
 
     await userEvent.click(panes[1]!)
     await expect.element(panes[1]!).toHaveAttribute('data-active', 'true')
     expect(panes[0]!.element().getAttribute('data-active')).toBeNull()
-
-    await userEvent.click(panes[0]!)
-    await expect.element(panes[0]!).toHaveAttribute('data-active', 'true')
-    expect(panes[1]!.element().getAttribute('data-active')).toBeNull()
+    expect(storedSplit()?.activePane).toBe('pane-2')
 
     await view.unmount()
   })
 
-  it('a cancelled resize drag stops following the pointer', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const view = await renderPanes()
-    const handle = view.getByRole('separator', { name: 'Resize columns' }).element()
-    const left = view.getByTestId('workspace-column').all()[0]!.element()
+  it('drags the gap between panes, commits on release, and a cancel stops following', async () => {
+    settingsStore.seed(SPLIT_TABS)
+    const view = await renderColumn('plain')
+    const gap = view.getByRole('separator', { name: 'Resize panes side by side' }).element()
+    // The share a pane takes sits on the box around it.
+    const left = view
+      .getByTestId('split-pane')
+      .all()[0]!
+      .element()
+      .closest<HTMLElement>('[style*="flex"]')!
+    const rect = gap.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
 
-    firePointer(handle, 'pointerdown', { pointerId: 1, isPrimary: true, clientX: 500 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientX: 560 })
-    const dragged = left.style.flex
-    expect(dragged).not.toBe('')
-
-    // The OS claims the gesture: the column must not keep tracking the
-    // pointer across whatever moves come next.
-    firePointer(handle, 'pointercancel', { pointerId: 1 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientX: 900 })
-    expect(left.style.flex).toBe(dragged)
-
-    await view.unmount()
-  })
-
-  it('a cancelled vertical resize drag stops following the pointer', async () => {
-    settingsStore.seed(STACKED_PANES)
-    const view = await renderPanes()
-    const handle = view.getByRole('separator', { name: 'Resize rows' }).element()
-    expect(handle.getAttribute('aria-orientation')).toBe('horizontal')
-    const above = view.getByTestId('workspace-pane').all()[0]!.element()
-
-    firePointer(handle, 'pointerdown', { pointerId: 1, isPrimary: true, clientY: 400 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientY: 460 })
-    const dragged = above.style.flex
-    expect(dragged).not.toBe('')
-
-    firePointer(handle, 'pointercancel', { pointerId: 1 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientY: 900 })
-    expect(above.style.flex).toBe(dragged)
-
-    // The handle clamps only the pane it drags. The pane below keeps its own
-    // floor, so a divider dragged to the bottom cannot crush it to nothing.
-    for (const pane of view.getByTestId('workspace-pane').all()) {
-      expect(getComputedStyle(pane.element()).minHeight).toBe('200px')
-    }
-
-    await view.unmount()
-  })
-
-  it('closing the pane after a dragged divider hands the full width back to the survivor', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const view = await renderClosableFrame()
-    const handle = view.getByRole('separator', { name: 'Resize columns' }).element()
-    const left = view.getByTestId('workspace-column').all()[0]!.element()
-
-    firePointer(handle, 'pointerdown', { pointerId: 1, isPrimary: true, clientX: 500 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientX: 400 })
-    firePointer(handle, 'pointerup', { pointerId: 1 })
-    expect(left.style.flex).not.toBe('')
-
-    await userEvent.click(view.getByRole('button', { name: 'Close pane' }))
-    await expect.poll(() => view.getByTestId('workspace-column').all()).toHaveLength(1)
-    // The surviving column is the same element, back on the grid's flex-1:
-    // a pinned width would leave the closed pane's share as an empty hole.
-    expect(view.getByTestId('workspace-column').all()[0]!.element()).toBe(left)
-    expect(left.style.flex).toBe('')
-
-    await view.unmount()
-  })
-
-  it('closing the lower pane after a dragged divider hands the full height back', async () => {
-    settingsStore.seed(STACKED_PANES)
-    const view = await renderClosableFrame()
-    const handle = view.getByRole('separator', { name: 'Resize rows' }).element()
-    const above = view.getByTestId('workspace-pane').all()[0]!.element()
-
-    firePointer(handle, 'pointerdown', { pointerId: 1, isPrimary: true, clientY: 400 })
-    firePointer(handle, 'pointermove', { pointerId: 1, clientY: 300 })
-    firePointer(handle, 'pointerup', { pointerId: 1 })
-    expect(above.style.flex).not.toBe('')
-
-    await userEvent.click(view.getByRole('button', { name: 'Close pane' }))
-    await expect.poll(() => view.getByTestId('workspace-pane').all()).toHaveLength(1)
-    expect(view.getByTestId('workspace-pane').all()[0]!.element()).toBe(above)
-    expect(above.style.flex).toBe('')
-
-    await view.unmount()
-  })
-
-  it('gives each rail toggle to the one pane nearest its rail', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const view = await renderPanes()
-    const panes = view.getByTestId('workspace-pane').all()
-    expect(panes).toHaveLength(2)
-
-    // Only the two rail labels: "Toggle " also prefixes buttons that belong
-    // to the routed content, which say nothing about where the rails are.
-    const railLabels = ['Toggle sidebar', 'Toggle context panel']
-    const rails = (index: number): string[] =>
-      Array.from(
-        panes[index]!.element().querySelectorAll('button[aria-label]'),
-        (button) => button.getAttribute('aria-label') ?? '',
-      ).filter((label) => railLabels.includes(label))
-    expect(rails(0)).toEqual(['Toggle sidebar'])
-    expect(rails(1)).toEqual(['Toggle context panel'])
-
-    await view.unmount()
-  })
-
-  it('with the tabs in the sidebar, no pane keeps a strip', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    settingsStore.update(() => ({ sidebarTabs: true }) as never)
-    const view = await renderPanes()
-    const panes = view.getByTestId('workspace-pane').all()
-    expect(panes).toHaveLength(2)
-
-    // The cards take the strip's height: no pills, no toggles, no arrows.
-    for (const pane of panes) {
-      expect(pane.element().querySelector('[role="tablist"]')).toBeNull()
-      expect(pane.element().querySelector('button[aria-label="Go back"]')).toBeNull()
-    }
-
-    // Each card keeps a way to close its split in its corner.
-    for (const pane of panes) {
-      expect(pane.element().querySelector('button[aria-label="Close pane"]')).not.toBeNull()
-    }
-    await view.getByRole('button', { name: 'Close pane' }).nth(1).click()
+    firePointer(gap, 'pointerdown', { pointerId: 1, isPrimary: true, button: 0, clientX: x })
+    firePointer(gap, 'pointermove', { pointerId: 1, clientX: x + 120 })
     await vi.waitFor(() => {
-      expect(view.getByTestId('workspace-pane').all()).toHaveLength(1)
+      expect(Number(left.style.flexGrow)).toBeGreaterThan(0.5)
     })
-    // The last pane has nothing to close.
+    // Live only while dragging: nothing is written until the drag ends.
+    expect(storedSizes()).toEqual([0.5, 0.5])
+
+    // The OS claims the gesture: the shares reached so far stick, and the
+    // gap stops following the pointer.
+    firePointer(gap, 'pointercancel', { pointerId: 1 })
+    await vi.waitFor(() => {
+      expect(storedSizes()?.[0]).toBeGreaterThan(0.5)
+    })
+    const settled = left.style.flexGrow
+    firePointer(gap, 'pointermove', { pointerId: 1, clientX: x + 300 })
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(left.style.flexGrow).toBe(settled)
+
+    await view.unmount()
+  })
+
+  it('a double-click on the gap gives every pane an equal share', async () => {
+    settingsStore.seed({
+      ...SPLIT_TABS,
+      tabs: [{ ...SPLIT, tree: { ...SPLIT.tree, sizes: [0.3, 0.7] } as OpenSplitTab['tree'] }],
+    })
+    const view = await renderColumn('plain')
+    await userEvent.dblClick(view.getByRole('separator', { name: 'Resize panes side by side' }))
+    await vi.waitFor(() => {
+      expect(storedSizes()).toEqual([0.5, 0.5])
+    })
+    await view.unmount()
+  })
+
+  it('splitting the active pane down leaves the new pane active and focused', async () => {
+    settingsStore.seed(SPLIT_TABS)
+    const view = await renderColumn('plain')
+    // Outside every pane, so pressing it changes no pane's activation itself.
+    await userEvent.click(view.getByRole('button', { name: 'Split down' }))
+
+    await vi.waitFor(() => {
+      expect(view.getByTestId('split-pane').all()).toHaveLength(3)
+    })
+    const fresh = paneLeaves(storedSplit()!.tree).find((leaf) => leaf.page === null)
+    expect(fresh).toBeDefined()
+    await vi.waitFor(() => {
+      const active = view
+        .getByTestId('split-pane')
+        .all()
+        .find((pane) => pane.element().getAttribute('data-active') === 'true')
+      expect(active?.element().contains(document.activeElement)).toBe(true)
+      expect(storedSplit()?.activePane).toBe(fresh!.id)
+    })
+
+    await view.unmount()
+  })
+
+  it('closing a pane of two settles back into its page tab', async () => {
+    settingsStore.seed(SPLIT_TABS)
+    settingsStore.update(() => ({ sidebarTabs: true }) as never)
+    const view = await renderColumn('plain')
+
+    // No strip: each pane keeps its own close in its corner.
+    expect(view.container.querySelector('[role="tablist"]')).toBeNull()
+    const closes = view.getByRole('button', { name: 'Close pane' }).all()
+    expect(closes).toHaveLength(2)
+
+    await closes[1]!.click()
+    await vi.waitFor(() => {
+      expect(view.getByTestId('split-pane').all()).toHaveLength(0)
+    })
+    expect(settingsStore.get().openTabs[GRAPH_ROOT]).toEqual({
+      tabs: [DAILY],
+      activeKey: 'surface:daily',
+    })
+    // The main pane has nothing to close.
     expect(view.container.querySelector('button[aria-label="Close pane"]')).toBeNull()
 
     await view.unmount()
   })
 
-  it('shows three drop zones over every pane only while a tab is dragging', async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const idle = await renderPanes()
+  it('shows drop zones over every pane, and the split rim, only while a tab drags', async () => {
+    settingsStore.seed(SPLIT_TABS)
+    const idle = await renderColumn('plain')
     expect(idle.getByTestId('pane-drop-zones').all()).toHaveLength(0)
     await idle.unmount()
 
-    const view = await renderPanesDragging()
+    const view = await renderColumn('dragging')
     expect(view.getByTestId('pane-drop-zones').all()).toHaveLength(2)
-    for (const paneId of ['main', 'pane-2']) {
-      for (const zone of ['center', 'right', 'below'] as const) {
+    for (const paneId of ['pane-1', 'pane-2']) {
+      for (const zone of ['center', 'left', 'right', 'top', 'bottom'] as const) {
         await expect.element(view.getByTestId(zoneDropId(paneId, zone))).toBeInTheDocument()
       }
     }
+    await expect.element(view.getByTestId('split-drop-rim')).toBeInTheDocument()
 
     await view.unmount()
   })
 
-  it("drops a pill on another pane's below zone and the tab moves into a new pane", async () => {
-    settingsStore.seed(SPLIT_PANES)
-    const view = await renderDragFrame()
-    const panes = view.getByTestId('workspace-pane').all()
-    const pill = panes[0]!.element().querySelector('[role="tab"]')!
+  it("drops a page tab on the main pane's right edge and the two become a split", async () => {
+    settingsStore.seed(TWO_PAGE_TABS)
+    const view = await renderColumn('drag', { kind: 'today' })
+    const pills = view.getByTestId('workspace-pane').element().querySelectorAll('[role="tab"]')
+    expect(pills).toHaveLength(2)
 
-    const drag = startDrag(pill)
+    const drag = startDrag(pills[1]!)
     await vi.waitFor(() => {
-      expect(view.getByTestId('pane-drop-zones').all()).toHaveLength(2)
+      expect(view.getByTestId('pane-drop-zones').all()).toHaveLength(1)
     })
-    const zone = view.getByTestId(zoneDropId('pane-2', 'below')).element()
-    await dragOver(drag, zone, zoneDropId('pane-2', 'below'))
-    // The zone under the pointer says so.
-    expect(zone.className).toContain('ring-accent')
+    const zone = view.getByTestId(zoneDropId(MAIN_PANE_ID, 'right')).element()
+    await dragOver(drag, zone, zoneDropId(MAIN_PANE_ID, 'right'))
     drag.end()
 
     await vi.waitFor(() => {
-      const columns = settingsStore.get().openTabs[GRAPH_ROOT] ?? []
-      // The source gave up its only tab, so its column went with it; the
-      // dragged tab opened a new pane under the one it landed on.
-      expect(columns).toHaveLength(1)
-      expect(columns[0]!.panes.map((pane) => pane.tabs.map((tab) => tab.kind))).toEqual([
-        ['note'],
-        ['surface'],
-      ])
+      const split = storedSplit()
+      expect(split).toBeDefined()
+      expect(paneLeaves(split!.tree).map((leaf) => leaf.page)).toEqual([DAILY, TASKS])
+      // The dragged tab went into the split rather than staying beside it.
+      expect(settingsStore.get().openTabs[GRAPH_ROOT]?.tabs).toEqual([split])
     })
-
-    await view.unmount()
-  })
-
-  it('moving the active tab down leaves the new pane active and focused', async () => {
-    settingsStore.seed(TWO_TAB_PANE)
-    const view = await renderMovableFrame()
-    expect(view.getByTestId('workspace-pane').all()).toHaveLength(1)
-
-    // Outside every pane, so pressing it changes no pane's activation itself.
-    await userEvent.click(view.getByRole('button', { name: 'Move tab down' }))
-
-    await vi.waitFor(() => {
-      expect(view.getByTestId('workspace-pane').all()).toHaveLength(2)
-    })
-    const panes = view.getByTestId('workspace-pane').all()
-    // The source survives on its remaining tab and re-navigates to it. Its
-    // arrival must not pull the caret, and with it the activation, back out
-    // of the pane the tab just moved into.
-    await vi.waitFor(() => {
-      expect(panes[1]!.element().getAttribute('data-active')).toBe('true')
-      expect(panes[0]!.element().getAttribute('data-active')).toBeNull()
-      expect(panes[1]!.element().contains(document.activeElement)).toBe(true)
-    })
+    await expect.poll(() => view.getByTestId('split-pane').all()).toHaveLength(2)
 
     await view.unmount()
   })
 
   it('drops a pill on its own strip and the strip reorders', async () => {
-    settingsStore.seed(TWO_TAB_PANE)
-    const view = await renderDragFrame()
-    const pills = view
-      .getByTestId('workspace-pane')
-      .all()[0]!
-      .element()
-      .querySelectorAll('[role="tab"]')
+    settingsStore.seed(TWO_PAGE_TABS)
+    const view = await renderColumn('drag', { kind: 'today' })
+    const pills = view.getByTestId('workspace-pane').element().querySelectorAll('[role="tab"]')
     expect(pills).toHaveLength(2)
 
     const drag = startDrag(pills[1]!)
@@ -746,13 +563,11 @@ describe('WorkspacePane', () => {
     drag.end()
 
     await vi.waitFor(() => {
-      const panes = (settingsStore.get().openTabs[GRAPH_ROOT] ?? []).flatMap(
-        (column) => column.panes,
-      )
-      expect(panes).toHaveLength(1)
-      expect(
-        panes[0]!.tabs.map((tab) => (tab.kind === 'surface' ? tab.surface : tab.kind)),
-      ).toEqual(['tasks', 'daily'])
+      const tabs = settingsStore.get().openTabs[GRAPH_ROOT]?.tabs ?? []
+      expect(tabs.map((tab) => (tab.kind === 'surface' ? tab.surface : tab.kind))).toEqual([
+        'tasks',
+        'daily',
+      ])
     })
 
     await view.unmount()

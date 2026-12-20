@@ -80,8 +80,9 @@ actor SemanticIndex {
         guard let model = await prepare() else { return }
         loadCache(root, kind: model.kind)
         // Removals count as changes: a folder excluded, or notes deleted,
-        // must not come back from the cache on the next cold launch.
-        unsaved += Self.prune(&cache.notes, keeping: Set(notes.map(\.path)))
+        // must not come back from the cache on the next cold launch. No notes
+        // at all is a vault that could not be read: its cache stays.
+        if !notes.isEmpty { unsaved += Self.prune(&cache.notes, keeping: Set(notes.map(\.path))) }
         var fresh = 0
         for note in notes {
             if Task.isCancelled { break }
@@ -91,7 +92,7 @@ actor SemanticIndex {
             cache.notes[note.path] = Entry(modified: stamp, vector: Self.data(vector))
             fresh += 1
             unsaved += 1
-            if unsaved >= 200 {
+            if fresh % 200 == 0 {
                 saveCache()
                 await Task.yield()
             }

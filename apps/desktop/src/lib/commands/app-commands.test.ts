@@ -117,7 +117,8 @@ function fakeContext(overrides?: Partial<CommandContext>) {
     closeActiveTab: vi.fn(),
     closePane: vi.fn(),
     focusPane: vi.fn(),
-    moveActiveTab: vi.fn(),
+    splitPane: vi.fn(),
+    zoomPane: vi.fn(),
     ...overrides,
   }
   return { context, navigated, navigateOptions }
@@ -260,6 +261,21 @@ describe('app commands', () => {
 
     await command('pane.focusRight').run(context)
     expect(context.focusPane).toHaveBeenCalledWith('right')
+
+    await command('pane.splitRight').run(context)
+    expect(context.splitPane).toHaveBeenCalledWith('right')
+
+    await command('pane.splitDown').run(context)
+    expect(context.splitPane).toHaveBeenCalledWith('bottom')
+
+    await command('pane.zoom').run(context)
+    expect(context.zoomPane).toHaveBeenCalledTimes(1)
+  })
+
+  it('split shortcuts stay clear of Today (Mod-d)', () => {
+    expect(keybindingFor('pane.splitRight')).toBe('Alt-Mod-\\')
+    expect(keybindingFor('pane.splitDown')).toBe('Alt-Mod-Shift-\\')
+    expect(keybindingFor('pane.zoom')).toBe('Alt-Mod-enter')
   })
 
   it('note Find commands use the shared window-scoped capabilities', async () => {

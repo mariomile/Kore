@@ -52,6 +52,8 @@ final class EndToEndTests: XCTestCase {
         try write("---\nkore: tag\nproperties:\n  - name: Site\n    key: site\n    type: text\n  - name: Owner\n    key: owner\n    type: text\n---\n# Company\n", to: "tags/company.md")
         try write("---\ntags:\n  - company\n  - client\n---\n# Dusk Bot\n\nA typed note.\n\n#voice\n", to: "Notes/Dusk Bot.md")
         try write("# Plain tags\n#recipe #summer\n\nA note with no type.\n", to: "Notes/Plain tags.md")
+        try write("---\ntags: [domain/ai, domain/design]\n---\n# Agents map\n\nA note with nested tags.\n", to: "Notes/Agents map.md")
+        try write("# Web/Desktop app references\n\nLinks to look at.\n", to: "Notes/Desktop UI references.md")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let last = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300), format: format).pngData { context in
@@ -175,7 +177,11 @@ final class EndToEndTests: XCTestCase {
     func test01TodayTakesWhatIsTyped() throws {
         launch()
         let text = try XCTUnwrap(shown(app.textViews), "today's note")
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // In the empty strip under the date, where a thumb aiming at the first
+        // line lands too: it belongs to the text.
+        let date = app.staticTexts.matching(NSPredicate(format: "label == %@", Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().locale(Locale(identifier: "en_US"))))).firstMatch
+        XCTAssertTrue(date.waitForExistence(timeout: 5), "today's date")
+        text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: date.frame.maxY + 18 - text.frame.minY)).tap()
         p(1)
         app.typeText("Bought tomato seeds")
         wait("typed in today, saved in its file") { read(today).contains("Bought tomato seeds") }
@@ -248,7 +254,7 @@ final class EndToEndTests: XCTestCase {
 
     /// Opened by a link while Kore is closed: the recording waits for the vault.
     func test05ARecordingStartedFromALinkIsSaved() throws {
-        func memos() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/audio-memos")) ?? []).filter { $0.hasSuffix(".m4a") }.count }
+        func memos() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: vault.path + "/assets")) ?? []).filter { $0.hasSuffix(".m4a") }.count }
         let before = memos()
         app.terminate()
         app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
@@ -534,5 +540,93 @@ final class EndToEndTests: XCTestCase {
         try open(note: "Plain tags")
         for tag in ["recipe", "summer"] { XCTAssertTrue(app.buttons["Tag \(tag)"].firstMatch.waitForExistence(timeout: 5), tag) }
         shot("plain-tags")
+    }
+
+    func test19TheOutlineFollowsTheScrollAndOpensInPlace() throws {
+        try open(note: "Reading log")
+        let rail = app.buttons["Show note outline"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "the outline")
+        let first = rail.value as? String
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        p(1.5)
+        let now = rail.value as? String ?? ""
+        XCTAssertTrue(now.hasPrefix("Chapter") && now != first, "the section on screen, not \(first ?? "none"): \(now)")
+        shot("outline-follows")
+        let dashes = rail.frame
+        rail.tap()
+        let row = app.buttons[now].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isSelected, "the list opens on \(now)")
+        p(1)
+        shot("outline-open")
+        XCTAssertEqual(app.otherElements["outline-panel"].firstMatch.frame.midY, dashes.midY, accuracy: 2, "centred on the dashes")
+        let chapter = now.split(separator: " ").last.flatMap { Int($0) } ?? 0
+        app.buttons["Chapter \(chapter + 2)"].firstMatch.tap()
+        wait("the page goes to the heading picked") { (rail.value as? String) == "Chapter \(chapter + 2)" }
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the list folds back")
+    }
+
+    /// The strips beside the keyboard's round corners are the page's own
+    /// colour, not the system's black or white.
+    func test22ThePageGoesOnBehindTheKeyboard() throws {
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
+        let field = app.textFields["Search anything…"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "the search field")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard")
+        p(1)
+        let image = shot("keyboard-corners")
+        // The suggestions row sits above what the keyboard's frame says.
+        let top = app.keyboards.firstMatch.frame.minY
+        let column = try (Int(top) - 60...Int(top) + 10).map { try colour(image, x: 0.7, y: CGFloat($0)) }
+        let page = try colour(image, x: 0.7, y: top - 120)
+        for (i, dot) in column.enumerated() where dot == [0, 0, 0] || dot == [255, 255, 255] {
+            XCTFail("\(dot) at \(Int(top) - 60 + i), beside a page of \(page)")
+            break
+        }
+    }
+
+    private func colour(_ image: UIImage, x: CGFloat, y: CGFloat) throws -> [UInt8] {
+        let whole = try XCTUnwrap(image.cgImage), scale = CGFloat(whole.width) / app.frame.width
+        let dot = try XCTUnwrap(whole.cropping(to: CGRect(x: (x * scale).rounded(), y: (y * scale).rounded(), width: 1, height: 1)))
+        var rgba = [UInt8](repeating: 0, count: 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        rgba.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return Array(rgba.prefix(3))
+    }
+
+    func test20AFileNamesItsNoteEverywhere() throws {
+        // A vault that names files after titles, only for this flow.
+        launch()
+        try write("{}", to: ".obsidian/app.json")
+        defer { try? FileManager.default.removeItem(at: vault.appendingPathComponent(".obsidian")) }
+        try open(note: "Desktop UI references")
+        XCTAssertEqual(app.staticTexts["note-inline-title"].firstMatch.label, "Desktop UI references", "the title is the file's name")
+        let text = shown(app.textViews)?.value as? String ?? ""
+        XCTAssertTrue(text.contains("Web/Desktop app references"), "its heading stays in the text: \(text)")
+        shot("file-name")
+    }
+
+    func test21NestedTagsOpenUnderTheirParent() throws {
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch.tap()
+        app.buttons["Types"].firstMatch.tap()
+        let parent = app.buttons["Open Domain"].firstMatch
+        for _ in 0..<4 where !parent.isHittable { app.swipeUp() }
+        XCTAssertTrue(parent.waitForExistence(timeout: 5), "the tag above")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ai'")).firstMatch.exists, "closed at first")
+        parent.tap()
+        let child = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ai'")).firstMatch
+        XCTAssertTrue(child.waitForExistence(timeout: 5), "the tag under it")
+        p(0.6)
+        shot("nested-tags")
+        child.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents map'")).firstMatch.waitForExistence(timeout: 8), "its page lists the note")
+        shot("nested-tag-page")
     }
 }

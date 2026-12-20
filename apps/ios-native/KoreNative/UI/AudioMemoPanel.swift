@@ -14,16 +14,16 @@ struct AudioMemoPanel: View {
 
     var body: some View {
         VStack(spacing: Tokens.space4) {
-            if recorder.denied {
-                Text("Allow the microphone for Kore Native in Settings to record a memo.")
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .multilineTextAlignment(.center)
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
-                    .font(.inter(15, .semibold))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(minHeight: 44)
-            } else {
+            switch recorder.failure {
+            case .notAllowed:
+                problem("Allow the microphone for Kore Native in Settings to record a memo.", fix: "Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            case .notStarted:
+                problem("The microphone didn’t start. A call or another app may be using it.", fix: "Try again") {
+                    Task { await recorder.start(vault: vault) }
+                }
+            case nil:
                 LevelWaveform(levels: recorder.levels)
                     .frame(height: 64)
                     .accessibilityIdentifier("audio-memo-waveform")
@@ -71,6 +71,18 @@ struct AudioMemoPanel: View {
             if !recording { finished() }
         }
         .onDisappear { recorder.cancel() }
+    }
+
+    @ViewBuilder
+    private func problem(_ text: String, fix: String, action: @escaping () -> Void) -> some View {
+        Text(text)
+            .font(.inter(15))
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .multilineTextAlignment(.center)
+        Button(fix, action: action)
+            .font(.inter(15, .semibold))
+            .foregroundStyle(Color(token: Tokens.accent))
+            .frame(minHeight: 44)
     }
 
     private func stop() {

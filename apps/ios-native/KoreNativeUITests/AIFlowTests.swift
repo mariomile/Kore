@@ -156,7 +156,7 @@ final class AIFlowTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         XCTAssertTrue(text.contains("## [[Audio memos]]"), "the daily note links the memo under Audio memos")
-        let memos = (try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/audio-memos")) ?? []
+        let memos = (try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/assets")) ?? []
         XCTAssertTrue(memos.contains { $0.hasSuffix(".m4a") }, "the recording is in the vault")
         let notes = (try? FileManager.default.contentsOfDirectory(atPath: vaultPath)) ?? []
         let transcript = notes.first { $0.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }

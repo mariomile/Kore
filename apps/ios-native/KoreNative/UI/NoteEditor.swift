@@ -289,6 +289,8 @@ struct NoteEditor: UIViewRepresentable {
     /// What scrolls above the text on a page without a folder header (the
     /// day's title and events in Daily, which scroll away as on Tauri).
     var pageHeader: AnyView? = nil
+    /// The empty room `pageHeader` ends with, which belongs to the text.
+    var pageHeaderFoot: CGFloat = 0
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -371,6 +373,7 @@ struct NoteEditor: UIViewRepresentable {
                 header.safeAreaRegions = []
                 c.hosts.append(header)
                 view.header = header.view
+                view.headerFoot = pageHeaderFoot
             }
             if let folder {
                 c.chrome.isPage = true
@@ -762,6 +765,7 @@ struct NoteEditor: UIViewRepresentable {
             refreshProperties(text)
             readLink(stored)
             PerfBench.lap("properties")
+            (view as? NoteTextView)?.picked = nil
             refreshOutline()
             inkMarks?.refresh()
             tintLines()
@@ -1553,6 +1557,11 @@ struct NoteEditor: UIViewRepresentable {
             menu.transform = .identity
             menu.frame = frame
             menu.transform = transform
+        }
+
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            (scrollView as? NoteTextView)?.picked = nil
+            return true
         }
 
         /// The card stays by its slash while the page scrolls.
@@ -3512,7 +3521,7 @@ struct NoteEditor: UIViewRepresentable {
                         // disk): the file still holds the old text, so the
                         // next save compares against that and retries,
                         // instead of sending the typing to a conflict copy.
-                        if self?.base == text { self?.base = base }
+                        if self?.base == text { self?.base = chain.kept ?? base }
                         // Said, as Tauri's note pane says it, never silent.
                         // Short enough for the toast; the system's reason goes to the log.
                         print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")

@@ -83,6 +83,7 @@ struct NoteListScreen: View {
     @State private var trashing = false
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
+    @State private var expandedTags: Set<String> = []
     /// Folders whose subfolders' notes stay off their page, one per line
     /// (the default lists them, as Kore's folder page does).
     /// Folders whose page also lists their subfolders' notes (Kore's
@@ -567,7 +568,7 @@ struct NoteListScreen: View {
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
-            TypesListView { go(type: $0) }
+            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { path.append(Place(tags: [$0])) }
         }
     }
 
@@ -1568,11 +1569,12 @@ private struct NotesDestinations: ViewModifier {
                     // fresh editor, not the old one's text under a new path.
                     NoteDestination(note: note)
                         .id(note.path)
+                        .pageSurface()
                         // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
                         .navigationTransition(.zoom(sourceID: note.id, in: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
-                    NoteListScreen(path: $path, entry: place, zoom: zoom)
+                    NoteListScreen(path: $path, entry: place, zoom: zoom).pageSurface()
                 }
         } else {
             content

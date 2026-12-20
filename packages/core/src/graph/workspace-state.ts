@@ -1,4 +1,5 @@
-import type { OpenColumn, OpenTab } from '../workspace/layout'
+import { openTabKey, type OpenPageTab, type OpenTab, type WorkspaceTabs } from '../workspace/layout'
+import { paneLeaves } from '../workspace/pane-tree'
 import { dailyPath } from './paths'
 import { writeWorkspaceState } from './commands'
 
@@ -14,53 +15,50 @@ export interface WorkspaceNotes {
 
 const DEBOUNCE_MS = 500
 
-/** The note a tab shows, or null for browser, graph, settings, tag pages… */
-function noteOfTab(tab: OpenTab, today: string): string | null {
-  if (tab.kind === 'note') {
-    return tab.path
+/** The note a page shows, or null for browser, graph, settings, tag pages… */
+function noteOfPage(page: OpenPageTab, today: string): string | null {
+  if (page.kind === 'note') {
+    return page.path
   }
-  if (tab.kind === 'surface' && tab.surface === 'daily') {
-    return dailyPath(tab.date ?? today)
+  if (page.kind === 'surface' && page.surface === 'daily') {
+    return dailyPath(page.date ?? today)
   }
   return null
 }
 
-/** Same identity the tab strip keys on, for the two kinds that are notes. */
-function tabKeyOfNote(tab: OpenTab): string | null {
-  if (tab.kind === 'note') {
-    return `note:${tab.path}`
-  }
-  return tab.kind === 'surface' && tab.surface === 'daily' ? 'surface:daily' : null
+/** The pages a tab shows: itself, or every page of a split. */
+function pagesOf(tab: OpenTab): OpenPageTab[] {
+  return tab.kind === 'split'
+    ? paneLeaves(tab.tree).flatMap((leaf) => (leaf.page === null ? [] : [leaf.page]))
+    : [tab]
 }
 
 /**
- * Note tabs in strip order (pinned first) across panes, deduped, plus the
- * note in the focused pane's active tab.
+ * Note tabs in tab order (pinned first), split pages included, deduped, plus
+ * the note on screen: the active tab's, or the focused pane's in a split.
  */
-export function workspaceNotes(
-  columns: readonly OpenColumn[],
-  activePaneId: string,
-  today: string,
-): WorkspaceNotes {
+export function workspaceNotes(workspace: WorkspaceTabs, today: string): WorkspaceNotes {
   const open = new Set<string>()
-  let activeNote: string | null = null
-  for (const pane of columns.flatMap((column) => column.panes)) {
-    const strip = [
-      ...pane.tabs.filter((tab) => tab.pinned),
-      ...pane.tabs.filter((tab) => !tab.pinned),
-    ]
-    for (const tab of strip) {
-      const path = noteOfTab(tab, today)
-      if (path === null) {
-        continue
-      }
-      open.add(path)
-      if (pane.id === activePaneId && pane.activeKey === tabKeyOfNote(tab)) {
-        activeNote = path
+  const strip = [
+    ...workspace.tabs.filter((tab) => tab.pinned),
+    ...workspace.tabs.filter((tab) => !tab.pinned),
+  ]
+  for (const tab of strip) {
+    for (const page of pagesOf(tab)) {
+      const path = noteOfPage(page, today)
+      if (path !== null) {
+        open.add(path)
       }
     }
   }
-  return { activeNote, openNotes: [...open] }
+  const active = workspace.tabs.find((tab) => openTabKey(tab) === workspace.activeKey)
+  const shown =
+    active === undefined
+      ? null
+      : active.kind === 'split'
+        ? (paneLeaves(active.tree).find((leaf) => leaf.id === active.activePane)?.page ?? null)
+        : active
+  return { activeNote: shown === null ? null : noteOfPage(shown, today), openNotes: [...open] }
 }
 
 export function serializeWorkspaceState(notes: WorkspaceNotes, now: Date): string {

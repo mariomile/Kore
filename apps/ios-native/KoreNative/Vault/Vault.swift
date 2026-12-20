@@ -185,6 +185,11 @@ struct Vault: Sendable {
         try String(contentsOf: url(for: path), encoding: .utf8)
     }
 
+    /// When the file at `path` last changed, nil when it can't be told.
+    func modified(_ path: String) -> Date? {
+        (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
     enum SaveOutcome: Sendable { case saved, merged(String) }
 
     /// Moved lines as they landed in a note: the note's whole text right

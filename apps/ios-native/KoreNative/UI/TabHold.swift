@@ -62,10 +62,10 @@ final class TabHold {
             show(slot)
             Haptics.selection()
         }
-        let row = items.first { !$0.disabled && rowFrames[$0.id]?.contains(point) == true }?.id
-        if row != hovered {
-            hovered = row
-            if row != nil { Haptics.selection() }
+        let under = row(at: point)?.id
+        if under != hovered {
+            hovered = under
+            if under != nil { Haptics.selection() }
         }
     }
 
@@ -75,11 +75,11 @@ final class TabHold {
         }
         guard pressing else { return }
         withAnimation(.koreSnappy) { pressing = false }
-        let row = items.first { !$0.disabled && rowFrames[$0.id]?.contains(point) == true }
+        let picked = row(at: point)
         hovered = nil
-        if let row {
+        if let picked {
             close()
-            row.action()
+            picked.action()
         } else if slot(at: point) == nil {
             // Off the bar and off the menu: nothing picked.
             close()
@@ -116,6 +116,10 @@ final class TabHold {
         }
         rowFrames = [:]
         hovered = nil
+    }
+
+    private func row(at point: CGPoint) -> QuickItem? {
+        items.first { !$0.disabled && rowFrames[$0.id]?.contains(point) == true }
     }
 
     private func slot(at point: CGPoint) -> Slot? {
@@ -238,20 +242,7 @@ struct TabHoldOverlay: View {
                     hold.close()
                     item.action()
                 } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: item.icon, size: 16)
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                        Text(item.title)
-                            .font(.kore(.control))
-                            .foregroundStyle(Color(token: item.disabled ? Tokens.textMuted : Tokens.text))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Tokens.space3)
-                    .frame(minHeight: KoreLayout.target)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(token: hold.hovered == item.id ? Tokens.surfaceHover : .clear)))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    FloatingMenuRow(title: item.title, icon: item.icon, iconSize: 16, dimmed: item.disabled, lit: hold.hovered == item.id)
                 }
                 .buttonStyle(.plain)
                 .disabled(item.disabled)
@@ -259,12 +250,7 @@ struct TabHoldOverlay: View {
                 .accessibilityIdentifier("tab-hold-\(item.title)")
             }
         }
-        .padding(Tokens.space1 + 2)
-        .frame(width: Self.width, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surface)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1))
-        .shadow(color: Color(token: Tokens.scrim).opacity(0.2), radius: 20, y: 12)
-        .accessibilityElement(children: .contain)
+        .floatingMenuCard(width: Self.width)
         .accessibilityIdentifier("tab-hold-menu")
     }
 

@@ -624,6 +624,7 @@ Edge files for load, edit and save. Each: opens, caret works, one edit round tri
 | SHP-12 | 5,000-line note | See MD | ui | `EditorUIRowsATests.testSHP12_fiveThousandLines` | fixed |
 | SHP-13 | 8-level nested lists `- a\n\t- b\n\t\t- c ...` | Marker column per level is stable; Shift-Tab climbs back one at a time; Return on an empty item at level 8 goes up to 7 | unit | `EditorContentTests.testSHP13_eightLevelsNestAndClimbBackOneAtATime` | covered |
 | SHP-14 | Mixed markers `-`, `*`, `+` | Each Return keeps its own marker | unit | `EditorContentTests.testSHP14_eachReturnKeepsItsOwnMarker` | covered |
+| SHP-14b | Return at the end of a folded bullet (`+ `) | The new bullet goes under the lines it hides, which stay its own | unit | `EditorContentTests.testSHP14b_returnAfterAFoldedBulletLeavesItItsChildren` | fixed |
 | SHP-15 | Very long word with no spaces (URL, 500 chars) | Wraps by character; caret movement works | ui | `EditorUIRowsATests.testSHP15_aVeryLongWordWrapsByCharacter` | covered |
 | SHP-16 | Lines of only `---` / `***` / `___` | Rendered as dividers; frontmatter detection only at the very top | unit | `EditorContentTests.testSHP16_dividersAndFrontmatterOnlyAtTheTop` | covered |
 | SHP-17 | Note starting with a blank line then `# Title` | Inline title logic finds the title (IT hasTitleLine 'behind blank paragraphs only') | unit | `EditorContentTests.testSHP17_aTitleBehindBlankLinesIsFound` | covered |

@@ -988,6 +988,71 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertNil(fold("# T"), "KBD-24b: the title has none")
     }
 
+    /// A bullet with children folds as a heading does (Tauri's collapsed
+    /// item, written `+ ` as Tauri and the Mac save it): its chevron at the
+    /// line's end, its children hidden until the caret goes in, its dot on
+    /// Tauri's accent ring; a childless bullet and a leaf have no chevron.
+    func testKBD24c_aFoldedBulletHidesItsChildren() {
+        let open = "# T\n- Parent\n  - child one\n    - grandchild\n- Alone\nAfter\n"
+        let text = open.replacingOccurrences(of: "- Parent", with: "+ Parent")
+        let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
+        defer { h.tearDown() }
+        let ns = text as NSString
+        let at = { (words: String) in ns.range(of: words).location }
+        let fold = { (words: String) in h.view.textStorage.attribute(.koreFold, at: at(words), effectiveRange: nil) as? FoldMark }
+        EditorHarness.spin(0.05)
+        XCTAssertEqual(fold("+ Parent")?.key, "list:Parent:0", "KBD-24c: a parent bullet has its chevron")
+        XCTAssertEqual(fold("+ Parent")?.folded, true, "KBD-24c: `+ ` reads as folded")
+        XCTAssertNil(fold("- Alone"), "KBD-24c: a bullet with nothing under it has none")
+        XCTAssertTrue(isHidden(h, at: at("child one")), "KBD-24c: the children fold away")
+        XCTAssertTrue(isHidden(h, at: at("grandchild")), "KBD-24c: all the way down")
+        XCTAssertFalse(isHidden(h, at: at("Parent")), "KBD-24c: the bullet stays")
+        XCTAssertFalse(isHidden(h, at: at("Alone")), "KBD-24c: its sibling stays")
+        let marker = h.view.textStorage.attribute(.koreMarker, at: at("+ Parent"), effectiveRange: nil) as? ListMarker
+        XCTAssertEqual(marker?.folded, true, "KBD-24c: the bullet wears the folded ring")
+        h.caret(at("grandchild") + 2)
+        EditorHarness.spin(0.05)
+        XCTAssertFalse(isHidden(h, at: at("child one")), "KBD-24c: the caret going in opens it")
+    }
+
+    /// A fold changed by an edit away from the chevron shows or hides every
+    /// line under the bullet, not only the next one.
+    func testKBD24d_aFoldUndoneOrSplitShowsAllItsLines() {
+        let text = "# T\n- Parent\n  - one\n  - two\n  - three\nAfter\n"
+        let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
+        defer { h.tearDown() }
+        let hidden = { ["one", "two", "three"].map { self.isHidden(h, at: (h.text as NSString).range(of: $0).location) } }
+        h.coordinator.toggleFold("list:Parent:0", in: h.view)
+        XCTAssertTrue(h.text.contains("+ Parent"), h.text)
+        XCTAssertEqual(hidden(), [true, true, true], "KBD-24d: folded")
+        EditorHarness.spin(0.05)
+        h.view.undoManager?.undo()
+        XCTAssertTrue(h.text.contains("- Parent"), h.text)
+        XCTAssertEqual(hidden(), [false, false, false], "KBD-24d: undone")
+        h.view.undoManager?.redo()
+        XCTAssertEqual(hidden(), [true, true, true], "KBD-24d: redone")
+        h.caret((h.text as NSString).range(of: "rent").location)
+        h.ret()
+        XCTAssertTrue(h.text.contains("+ Pa\n- rent\n  - one"), h.text)
+        XCTAssertEqual(hidden(), [false, false, false], "KBD-24d: split")
+    }
+
+    /// The note ends inside a fold: the caret there opens it, so typing shows.
+    func testKBD24e_theCaretAtTheNotesEndOpensTheFoldItIsIn() {
+        let text = "# T\n+ Parent\n  - child"
+        let h = EditorHarness(raw: text, selection: NSRange(location: 2, length: 0))
+        defer { h.tearDown() }
+        let child = (text as NSString).range(of: "child").location
+        EditorHarness.spin(0.05)
+        XCTAssertTrue(isHidden(h, at: child), "KBD-24e: folded")
+        h.caret((text as NSString).length)
+        EditorHarness.spin(0.05)
+        XCTAssertFalse(isHidden(h, at: child), "KBD-24e: open with the caret at the end")
+        h.caret(2)
+        EditorHarness.spin(0.05)
+        XCTAssertTrue(isHidden(h, at: child), "KBD-24e: folded again")
+    }
+
     func testKBD25_zoomIntoABlockKeepsTheWholeNote() {
         let prefix = "# T\n" + String(repeating: "Before the block.\n", count: 300)
         let text = prefix + "## A\nbody\n## B\nother\n"

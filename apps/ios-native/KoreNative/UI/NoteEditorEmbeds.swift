@@ -204,7 +204,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
                 if let target = crumb.range { self.zoom(into: target) } else { self.zoomOut() }
             })
         }
-        let bar = ZoomCrumbBar(crumbs: crumbs)
+        let bar = ZoomCrumbBar(crumbs: crumbs, up: { [weak self] in self?.zoomUp() })
         view.zoomBar = bar
         view.webEmbeds?.textChanged()
         view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: false)

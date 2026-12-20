@@ -78,9 +78,48 @@ struct MacWeekHeader: View {
             HStack(spacing: 6) {
                 ForEach(week.days, id: \.self) { day in dayCard(day) }
             }
+            if session.livePath == week.path, Self.isBlank(session.liveText) {
+                empty(isThisWeek: thisWeek == week)
+            }
         }
         .padding(.top, MacTokens.space4)
         .padding(.bottom, MacTokens.space4)
+    }
+
+    /// An empty week's note says so in words, and offers today's page,
+    /// never a lone bullet under the days.
+    private func empty(isThisWeek: Bool) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            Text("Nothing written in this week’s note yet")
+                .font(MacTokens.secondary)
+                .foregroundStyle(MacTokens.textMuted)
+            if isThisWeek {
+                Button { session.go(.today) } label: {
+                    HStack(spacing: 6) {
+                        KoreIcon(name: "Pencil", size: 14).foregroundStyle(MacTokens.textMuted)
+                        Text("Write today").font(MacTokens.secondary)
+                    }
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .padding(.horizontal, MacTokens.space3)
+                    .frame(height: 28)
+                    .background(Capsule().fill(MacTokens.surfaceHover))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.korePlain)
+                .accessibilityIdentifier("week.writeToday")
+            }
+        }
+        .padding(.top, MacTokens.space2)
+        .transition(.opacity)
+    }
+
+    /// No words past frontmatter and a title heading: blank lines and bare
+    /// list or task markers.
+    static func isBlank(_ text: String) -> Bool {
+        String(NoteText.splitFrontmatter(text).1).split(separator: "\n").allSatisfy { line in
+            let words = line.trimmingCharacters(in: .whitespaces)
+            return words.hasPrefix("# ") || ["", "-", "*", "+", "- [ ]", "* [ ]"].contains(words)
+        }
     }
 
     private func dayCard(_ day: Date) -> some View {

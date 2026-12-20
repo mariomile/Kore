@@ -527,14 +527,58 @@ struct NotePreview: View {
         }
     }
 
-    /// The body without frontmatter or its title heading, its first 60 lines.
+    /// The body without frontmatter or its title heading, its first 60
+    /// lines, as a reader sees them: an X post or a video as its words, and
+    /// no comment (`<!-- -->`, `%% %%`), so no snapshot JSON ever shows.
     nonisolated static func previewBody(_ text: String, title: String) -> String {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
-        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(60).map(String.init)
+        var lines: [String] = []
+        var comment: String?
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard lines.count < 60 else { break }
+            var line = String(raw)
+            if let close = comment {
+                guard let end = line.range(of: close) else { continue }
+                line = String(line[end.upperBound...])
+                comment = nil
+            }
+            if let preview = LinkLooks.preview(line) {
+                lines += Self.readable(preview: preview.url, line: line)
+                continue
+            }
+            (line, comment) = Self.uncommented(line)
+            if raw.isEmpty || !line.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(line) }
+        }
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
         return lines.joined(separator: "\n")
+    }
+
+    /// A line without its comments, and the closing mark still owed when
+    /// one runs on past it.
+    nonisolated private static func uncommented(_ line: String) -> (String, String?) {
+        var out = "", rest = Substring(line)
+        while true {
+            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%")
+            guard let open = [html, obsidian].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
+            let close = open == html ? "-->" : "%%"
+            out += rest[..<open.lowerBound]
+            guard let end = rest[open.upperBound...].range(of: close) else { return (out, close) }
+            rest = rest[end.upperBound...]
+        }
+    }
+
+    /// An X post or a video saved as a Preview, read as a quote of its words.
+    nonisolated private static func readable(preview url: String, line: String) -> [String] {
+        if let post = PostSnapshot.of(line: line, url: url) {
+            let byline = "> **\(post.name)**" + (post.handle.map { " @\($0)" } ?? "")
+            return [byline] + post.text.split(separator: "\n").map { "> " + $0 } + [""]
+        }
+        if let video = VideoSnapshot.of(line: line, url: url), !video.title.isEmpty {
+            return ["> ▶ \(video.title)", ""]
+        }
+        return ["[\(URL(string: url)?.host() ?? url)](\(url))", ""]
     }
 
     /// The body's lines without frontmatter, its title heading or Markdown marks.

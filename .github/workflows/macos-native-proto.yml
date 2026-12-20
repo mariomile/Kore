@@ -116,6 +116,12 @@ jobs:
           daily = root / "daily" / (datetime.date.today().isoformat() + ".md"); daily.parent.mkdir(exist_ok=True)
           text = daily.read_text() if daily.exists() else "# Today\n"
           daily.write_text(text.rstrip("\n") + "\n\n## Links\n- ![|40](assets/x-avatar-flow_author.png) **Flow Author** [@flow_author](https://x.com/flow_author) [17 Dec 2026](https://x.com/flow_author/status/2001234567890123456) [[X posts]]\n  > We are in the hottest B2B ad sales market I've ever seen.\n  >\n  > If you're a B2B creator, now is the time to get rich.\n")
+          # The UX audit's flows (AuditFlowUITests): a saved X post for the
+          # palette's preview, and this week's note with nothing in it.
+          post = '![](https://x.com/kore/status/1868000000000000001)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000001","createdAt":"2026-12-17T09:30:00.000Z","author":{"name":"Audit Author","handle":"audit"},"body":[{"type":"text","text":"Auditflow words of the post."}]}}} -->'
+          (root / "Audit post.md").write_text("# Audit post\n\n" + post + "\n\nAfter the post.\n")
+          year, week, _ = datetime.date.today().isocalendar()
+          (root / "weekly").mkdir(exist_ok=True); (root / "weekly" / f"{year}-W{week:02d}.md").write_text("- \n")
           # Nested tags for the sidebar's tag tree (SidebarFlowUITests).
           (root / "Tag tree flow.md").write_text("---\ntags: [domain/product/framework]\n---\n# Tag tree flow\n")
           (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")

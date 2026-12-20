@@ -64,7 +64,6 @@ This canvas is empty | canvas/canvas-screen.tsx
 Diamond | canvas/canvas-selection.tsx
 Parallelogram | canvas/canvas-selection.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
-Find or create a folder… | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
@@ -122,10 +121,7 @@ Couldn’t load the graph. | graph-map/graph-map-screen.tsx
 Highlight notes | graph-map/graph-map-screen.tsx
 This page can’t be displayed here. | html-file/html-file-screen.tsx
 Any emoji | icon-picker-panel.tsx
-No icon matches. | icon-picker-panel.tsx
 Or type any emoji | icon-picker-panel.tsx
-Remove icon | icon-picker-panel.tsx
-Search icons | icon-picker-panel.tsx
 Suggested emoji | icon-picker-panel.tsx
 Couldn’t load insights. | insights/insights-screen.tsx
 Loading insights | insights/insights-screen.tsx
@@ -289,8 +285,6 @@ This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx
 No options. | tags/select-property-editor.tsx
-A note already exists at | tags/tag-config-dialog.tsx
-Keep editing | tags/tag-config-save-bar.tsx
 Save & migrate values | tags/tag-config-save-bar.tsx
 Save without migrating | tags/tag-config-save-bar.tsx
 Or start from a template | tags/tag-config-sheet.tsx
@@ -299,7 +293,6 @@ Field type | tags/tag-field-page.tsx
 More types (formula, rollup, created…) | tags/tag-field-page.tsx
 Tap a name to rename it, the dot for its color. Drag to reorder. | tags/tag-field-page.tsx
 Folder for new notes | tags/tag-folder-field.tsx
-Choose an icon | tags/tag-icon-picker.tsx
 Type icon | tags/tag-icon-picker.tsx
 Edit frontmatter key | tags/tag-property-settings.tsx
 Formula expression | tags/tag-property-settings.tsx
@@ -327,7 +320,6 @@ A markdown file in your vault's | templates/template-create-dialog.tsx
 Choose a template to insert at the cursor | templates/template-picker.tsx
 Insert template | templates/template-picker.tsx
 Insert template… | templates/template-picker.tsx
-No templates | templates/template-picker.tsx
 Turn on Kore Cloud to keep deleted notes | trash/trash-list.tsx
 With Kore Cloud on, a note deleted on any device stays here for 12 months. | trash/trash-list.tsx
 Search for a command to run... | ui/command.tsx

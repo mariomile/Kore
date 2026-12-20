@@ -63,41 +63,42 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
+      - name: Build the app and its tests
+        working-directory: apps/ios-native
+        run: |
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > build.log 2>&1 || true
+          grep -E "error:|\*\* TEST BUILD" build.log | head -40
+          grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Typing profile (timings per step, samples of the main thread)
         working-directory: apps/ios-native
         run: |
           # Samples the app's main thread every few seconds while the
-          # profile types, each labelled with the phase the log shows last.
-          : > profile.log
+          # profile types (the test prints only at its end, so samples are
+          # taken by time: the two sampled phases are most of the run).
           (
             n=0
-            while [ $n -lt 40 ]; do
-              phase=$(grep -o 'phase [a-z-]*' profile.log | tail -1)
-              case "$phase" in *done) break ;; esac
+            for i in $(seq 1 120); do
               pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
-              [ -n "$pid" ] || pid=$(ps -axo pid=,command= | grep -i "kore" | grep -viE "grep|xcodebuild|bash" | awk '{print $1}' | head -1)
-              [ $n -eq 0 ] && ps -axo pid=,command= | grep -i kore | grep -v grep | cut -c1-200 | sed 's/^/  ps: /' | head -8
-              # The log can lag the test: sample whenever the app runs.
-              case "${phase:-none}" in
-                *)
-                  if [ -n "$pid" ]; then
-                    n=$((n+1)); f="$RUNNER_TEMP/sample-$n.txt"
-                    sample "$pid" 3 -mayDie -file "$f" > /dev/null 2>&1
-                    echo "SAMPLE $n ($phase) pid $pid heaviest:"
-                    awk '/^Sort by top of stack/{f=1;next} f' "$f" | head -30 | sed "s/^/  top $n: /"
-                    echo "SAMPLE $n ($phase) graph:"
-                    awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f' "$f" | grep -E "MarkdownStyler|NSTextStorage|NSTextContent|NSTextLayout|PageFill|PageHeights|NoteEditor|NoteTextView|insertText|processEditing|Coordinator" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-170 | sed "s/^/  tree $n: /"
-                  fi ;;
-              esac
-              sleep 4
+              if [ -n "$pid" ] && [ $i -gt 8 ]; then
+                n=$((n+1)); f="$RUNNER_TEMP/sample-$n.txt"
+                sample "$pid" 3 -mayDie -file "$f" > /dev/null 2>&1
+                echo "SAMPLE $n at $i pid $pid heaviest:"
+                awk '/^Sort by top of stack/{f=1;next} f' "$f" | head -30 | sed "s/^/  top $n: /"
+                echo "SAMPLE $n graph:"
+                awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f' "$f" | grep -E "MarkdownStyler|PageFill|PageHeights|NoteEditor|NoteTextView|Coordinator|Kore_Native|NSTextStorage|NSTextContent|NSTextLayout" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -50 | cut -c1-190 | sed "s/^/  tree $n: /"
+                [ $n -ge 12 ] && break
+              fi
+              sleep 2
             done
           ) &
+          sampler=$!
           TEST_RUNNER_KoreTypingProfile=1 \
-          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build-unit \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/TypingProfileTests >> profile.log 2>&1 || true
-          wait
+            -only-testing:KoreNativeTests/TypingProfileTests > profile.log 2>&1 || true
+          kill $sampler 2>/dev/null || true; wait $sampler 2>/dev/null || true
           grep -E "error:|\[typing-profile\]|Test Case|\*\* TEST" profile.log || tail -60 profile.log
       - name: Editor suites
         working-directory: apps/ios-native

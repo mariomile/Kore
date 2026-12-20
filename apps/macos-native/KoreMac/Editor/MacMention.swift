@@ -12,6 +12,8 @@ final class MacMention: NSObject {
     static let gap: CGFloat = 3
     /// From the pill's left edge to its words: the inset, the tile, the gap.
     static let lead: CGFloat = 4 + icon + gap
+    /// Room between the words before the link and its pill.
+    static let outside: CGFloat = 4
 
     /// The site's icon address once its preview is known (YouTube's mark for a saved moment).
     var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }
@@ -43,7 +45,8 @@ extension MacMarkdownStyler {
             s.addAttribute(.font, value: MacAppearance.noteFont(base.pointSize, heavy ? .bold : .medium), range: run)
         }
         // The room for the icon tile, on the hidden `[`; the pill's end pad on the last letter.
-        s.addAttribute(.kern, value: MacMention.lead, range: NSRange(location: r.location, length: 1))
+        // The pill keeps a word space clear of the words before it (`outside`).
+        s.addAttribute(.kern, value: MacMention.lead + MacMention.outside, range: NSRange(location: r.location, length: 1))
         let last = NSRange(location: NSMaxRange(label) - 1, length: 1)
         let kern = (s.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat) ?? 0
         s.addAttribute(.kern, value: kern + MacMention.pad, range: last)

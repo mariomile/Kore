@@ -191,12 +191,7 @@ struct BlockHoldMenuView: View {
             row("Copy link", "Link") { selector in selector.copyLink(); close(false) }
             row("Delete", "Trash", danger: true) { selector in close(true); selector.remove() }
         }
-        .padding(Tokens.space1 + 2)
-        .frame(width: Self.width)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surface)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1))
-        .shadow(color: Color(token: Tokens.scrim).opacity(0.22), radius: 20, y: 12)
-        .accessibilityElement(children: .contain)
+        .floatingMenuCard(width: Self.width)
         .accessibilityIdentifier("block-hold-menu")
     }
 
@@ -233,31 +228,10 @@ struct BlockHoldMenuView: View {
     }
 
     private func row(_ title: String, _ icon: String, enabled: Bool = true, danger: Bool = false, action: @escaping (BlockSelector) -> Void) -> some View {
-        Button { run(action) } label: {
-            HStack(spacing: Tokens.space3) {
-                KoreIcon(name: icon, size: 18)
-                    .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.textSecondary))
-                Text(title)
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: KoreLayout.target)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(BlockHoldRowStyle())
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.3)
-        .accessibilityIdentifier("block-menu-\(title)")
-    }
-}
-
-/// A menu row pressed: one step up the surface ramp, never a colour.
-private struct BlockHoldRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(token: configuration.isPressed ? Tokens.surfaceHover : .clear)))
+        Button(title) { run(action) }
+            .buttonStyle(FloatingMenuRowStyle(title: title, icon: icon, danger: danger))
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.3)
+            .accessibilityIdentifier("block-menu-\(title)")
     }
 }

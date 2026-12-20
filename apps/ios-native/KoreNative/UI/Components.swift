@@ -456,3 +456,27 @@ struct HorizontalPan: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+/// The page's top edge under the bar once it scrolls: the app surface
+/// behind the bar, fading out just below it, so lines leave softly.
+struct TopEdgeFade: View {
+    let shown: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let top = proxy.safeAreaInsets.top
+            let fade = Tokens.space6
+            let page = Color(token: Tokens.surfaceApp)
+            LinearGradient(stops: [.init(color: page, location: 0),
+                                   .init(color: page.opacity(0.92), location: top / (top + fade)),
+                                   .init(color: page.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: top + fade)
+                .offset(y: -top)
+        }
+        .opacity(shown ? 1 : 0)
+        .animation(.easeOut(duration: 0.15), value: shown)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

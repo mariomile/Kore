@@ -1,5 +1,5 @@
 import XCTest
-@testable import KoreNative
+@testable import Kore_Native
 
 /// The composer's model menu (Chat/ModelMenu.swift), the notes a reply
 /// touched, and the split's notes riding a chat's context.

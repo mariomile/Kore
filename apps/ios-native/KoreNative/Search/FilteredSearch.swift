@@ -84,18 +84,11 @@ private struct VaultSearch {
             """, [.text(match)]) { ($0.int(0), $0.text(1)) }
         let byID = Dictionary(uniqueKeysWithValues: snippets)
         return found.map { note, id in
-            guard let snippet = byID[id], snippet.contains("\u{1}") else { return note }
+            guard let snippet = byID[id].flatMap({ SearchSnippet.bodyWords($0, title: note.title) }) else { return note }
             var note = note
-            note.preview = Self.withoutTitle(snippet.replacingOccurrences(of: "\u{1}", with: ""), note.title)
+            note.preview = snippet
             return note
         }
-    }
-
-    /// The body starts with the note's H1, already the row's title: the
-    /// snippet starts with new words.
-    private static func withoutTitle(_ snippet: String, _ title: String) -> String {
-        guard !title.isEmpty, snippet.hasPrefix(title) else { return snippet }
-        return String(snippet.dropFirst(title.count)).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: Filters
@@ -205,5 +198,46 @@ private struct VaultSearch {
              0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true
         default: false
         }
+    }
+}
+
+/// What a search row says under its title.
+enum SearchSnippet {
+    /// The words around a match in the body, as a reader sees them: the
+    /// note's title line (already the row's title) and its property or tag
+    /// lines (`Type: #person`) left out. Nil when no match is left, a hit in
+    /// the title alone: the row then keeps its preview, the note's first
+    /// real sentence. Matches are marked with U+0001.
+    static func bodyWords(_ snippet: String, title: String) -> String? {
+        var kept: [String] = []
+        for line in snippet.components(separatedBy: .newlines) {
+            var line = Substring(line.trimmingCharacters(in: .whitespaces))
+            // The body opens with the title's heading: step over its characters.
+            if kept.isEmpty, !title.isEmpty {
+                for prefix in ["# " + title, title] where plain(line).hasPrefix(prefix) {
+                    var left = prefix.count
+                    while left > 0, let first = line.first {
+                        if first != mark { left -= 1 }
+                        line = line.dropFirst()
+                    }
+                    break
+                }
+            }
+            let words = plain(line).trimmingCharacters(in: .whitespaces)
+            guard !words.isEmpty, !isFiling(words) else { continue }
+            kept.append(line.trimmingCharacters(in: .whitespaces))
+        }
+        let text = kept.joined(separator: " ")
+        guard text.contains(mark) else { return nil }
+        return plain(Substring(text))
+    }
+
+    private static let mark: Character = "\u{1}"
+    private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
+
+    /// A line made only of tags and links, maybe after a `Label:` and a list
+    /// marker: filing, not words (PreviewText's scaffolding).
+    private static func isFiling(_ line: String) -> Bool {
+        line.range(of: #"^…?(?:[-*+][ \t]+)?(?:\p{L}[\p{L}\p{N}_ -]*:[ \t]*)?(?:(?:#[^\s#]+|<?https?://\S+)[ \t,]*)+$"#, options: .regularExpression) != nil
     }
 }

@@ -124,8 +124,13 @@ final class GesturesTests: XCTestCase {
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
         if all.waitForExistence(timeout: 3) { all.tap() }
         p(1.5)
-        let garden = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Garden'")).firstMatch
-        XCTAssertTrue(garden.waitForExistence(timeout: 5), "the Garden row")
+        // The row on screen (the search index may hold another "Garden").
+        let gardens = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden'"))
+        XCTAssertTrue(gardens.firstMatch.waitForExistence(timeout: 5), "the Garden row")
+        guard let garden = gardens.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            shot("g-row-list")
+            return XCTFail("no Garden row on screen: \(gardens.debugDescription)")
+        }
         garden.swipeLeft()
         p(0.8)
         XCTAssertTrue(app.buttons["Pin"].firstMatch.exists, "Pin")
@@ -168,7 +173,9 @@ final class GesturesTests: XCTestCase {
         app.buttons["Tasks"].firstMatch.tap()
         p(0.8)
         let start = notes.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let over = pt(target.midX, target.midY)
+        // While the finger is down the menu rides higher, over the tab's
+        // name pill (TabHoldOverlay.pillGap).
+        let over = pt(target.midX, target.midY - 40)
         start.press(forDuration: 0.6, thenDragTo: over, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1.2)
         XCTAssertFalse(menu.exists, "letting go on a row closes the menu")
@@ -225,8 +232,12 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(latest.waitForExistence(timeout: 3), "away from the end, ↓ shows")
         XCTAssertTrue(previous.exists, "going up, the Previous message pill shows")
         shot("g-chat-jumps")
-        if previous.exists { previous.tap() }
+        // The pill fades a moment after the scroll stops: bring it back.
+        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500), withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(previous.waitForExistence(timeout: 2), "the pill again")
+        previous.tap()
         p(0.8)
+        XCTAssertTrue(latest.exists, "still away from the end")
         latest.tap()
         p(1.2)
         XCTAssertFalse(latest.exists, "at the end, ↓ goes away")

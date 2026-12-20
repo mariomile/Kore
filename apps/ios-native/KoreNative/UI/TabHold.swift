@@ -194,12 +194,19 @@ struct TabHoldOverlay: View {
     @State private var hold = TabHold.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let width: CGFloat = 248
+    /// While the finger is down the menu sits this much higher, over the pill.
+    static let pillGap: CGFloat = 40
 
     var body: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             if let slot = hold.slot, let tab = hold.frames[slot] {
-                ZStack(alignment: .topLeading) {
+                let local = tab.offsetBy(dx: -origin.x, dy: -origin.y)
+                // Each layer fills the screen and pins its card above the
+                // tab by padding, so the dismiss layer always covers it all.
+                let aboveTab = proxy.size.height - local.minY + Tokens.space2
+                let x = min(max(local.midX - Self.width / 2, Tokens.screenMargin), proxy.size.width - Tokens.screenMargin - Self.width)
+                ZStack {
                     if !hold.pressing {
                         // Off the menu, a tap closes it (no dim: the page stays as it is).
                         Color.clear
@@ -208,22 +215,23 @@ struct TabHoldOverlay: View {
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
-                    let local = tab.offsetBy(dx: -origin.x, dy: -origin.y)
-                    let x = min(max(local.midX - Self.width / 2, Tokens.screenMargin), proxy.size.width - Tokens.screenMargin - Self.width)
-                    let pillGap: CGFloat = hold.pressing ? 40 : 0
                     menu(slot)
-                        .alignmentGuide(.top) { $0.height - local.minY + Tokens.space2 + pillGap }
-                        .alignmentGuide(.leading) { _ in -x }
+                        .padding(.leading, x)
+                        .padding(.bottom, aboveTab + (hold.pressing ? Self.pillGap : 0))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .id(slot)
                         .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: .bottom)))
                     if hold.pressing {
+                        // A zero-width frame centres the pill on the tab.
                         pill(slot)
-                            .alignmentGuide(.top) { $0.height - local.minY + Tokens.space2 }
-                            .alignmentGuide(.leading) { $0.width / 2 - local.midX }
+                            .fixedSize()
+                            .frame(width: 0)
+                            .padding(.leading, local.midX)
+                            .padding(.bottom, aboveTab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                             .transition(.opacity)
                     }
                 }
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             }
         }
         .ignoresSafeArea()

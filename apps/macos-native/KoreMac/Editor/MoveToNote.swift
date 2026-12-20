@@ -30,7 +30,9 @@ extension EditorSession {
             ? BlockModel.branch(at: line, in: text)
             : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
         guard editStaysInZoom(branch) else { NSSound.beep(); return }
-        let piece = text.substring(with: branch)
+        let ids = text.substring(with: branch).components(separatedBy: "\n").compactMap(BlockIds.id(of:))
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
+        let piece = links.landing(text.substring(with: branch))
         guard (try? vault.appendBlock(piece, to: note.path, seed: nil)) != nil else { NSSound.beep(); return }
         changedOnDisk(note.path)
         let gone = BlockOps.removal(of: branch, in: text)
@@ -39,11 +41,16 @@ extension EditorSession {
             storage.replaceCharacters(in: gone, with: "")
             view.didChangeText()
         }
+        // This note's own links to the moved lines (`[[#^id]]`) now name the other note.
+        for edit in links.leaving(storage.string) where view.shouldChangeText(in: edit.range, replacementString: edit.name) {
+            storage.replaceCharacters(in: edit.range, with: edit.name)
+            view.didChangeText()
+        }
         registerMoveUndo(piece, in: note.path)
         view.undoManager?.endUndoGrouping()
         view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
         flush()
-        followIds(in: piece, to: note.path)
+        follow(links)
     }
 
     /// Undo takes the piece back out of the other note; redo adds it again.
@@ -61,17 +68,15 @@ extension EditorSession {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
     }
 
-    /// `[[This#^id]]` in every note that links here becomes `[[Other#^id]]`
-    /// for each id the moved lines carry (BlockMoveLinks); the files are
-    /// read off the main thread.
-    private func followIds(in piece: String, to other: String) {
-        let ids = piece.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
-        guard !ids.isEmpty else { return }
+    /// `[[This#^id]]` in every other note that links here becomes
+    /// `[[Other#^id]]` for each id the moved lines carry (BlockMoveLinks);
+    /// the files are read off the main thread.
+    private func follow(_ links: BlockMoveLinks) {
+        guard !links.ids.isEmpty else { return }
         let source = path, vault = vault
         Task.detached(priority: .utility) {
-            let links = BlockMoveLinks.moved(ids, from: source, to: other, in: vault)
             var changed: [String] = []
-            for note in vault.linkSources(of: source) {
+            for note in vault.linkSources(of: source) where note != source {
                 guard let text = try? vault.read(note) else { continue }
                 let next = links.rewrite(text)
                 if next != text, (try? vault.save(next, to: note, base: text)) != nil { changed.append(note) }

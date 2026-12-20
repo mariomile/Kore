@@ -42,8 +42,17 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView = text
         text.onFold = { [weak session, weak text] open in
             guard let session, let text, let storage = text.textStorage else { return }
+            // On a bullet with lines under it, ⌥⌘[ and ⌥⌘] fold the bullet itself.
+            let ns = storage.string as NSString
+            let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
+            if session.foldBullet(line: line, open: open) { return }
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
             text.placeEmbedsSoon()
+        }
+        text.onToggleBullet = { [weak session, weak text] start in
+            guard let session, let storage = text?.textStorage else { return false }
+            let ns = storage.string as NSString
+            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
         }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
@@ -583,6 +592,30 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         view.setSelectedRange(NSRange(location: min(at, storage.length), length: 0))
         view.scrollRangeToVisible(view.selectedRange())
+        return true
+    }
+
+    /// Folds the bullet on `line` (its marker becomes `+`, as Tauri saves a
+    /// collapsed bullet) or opens it; `open` nil toggles. False when the line
+    /// is no bullet with lines under it. One undo step; the caret leaves the
+    /// lines it hides.
+    @discardableResult
+    func foldBullet(line: NSRange, open: Bool?) -> Bool {
+        guard let view = textView, let storage = view.textStorage else { return false }
+        let text = storage.string as NSString
+        guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: open) else { return false }
+        let block = BlockModel.block(at: line, in: text)
+        let selection = view.selectedRange()
+        guard view.shouldChangeText(in: edit.range, replacementString: edit.marker) else { return false }
+        storage.replaceCharacters(in: edit.range, with: edit.marker)
+        view.didChangeText()
+        let lineEnd = MacMarkdownStyler.trimmingNewline(line, text).upperBound
+        if edit.marker == "+", selection.location > lineEnd, selection.location <= NSMaxRange(block) {
+            view.setSelectedRange(NSRange(location: lineEnd, length: 0))
+        } else {
+            view.setSelectedRange(selection)
+        }
+        view.placeEmbedsSoon()
         return true
     }
 

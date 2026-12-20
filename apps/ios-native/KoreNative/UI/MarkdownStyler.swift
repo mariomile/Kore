@@ -1116,7 +1116,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.font: small, .foregroundColor: Tokens.textSecondary], range: line)
             marker(s, at(NSRange(location: 0, length: note.label.location)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(note.label), length: note.words - NSMaxRange(note.label))), active: active)
-            if !active { footnoteNumber(s, at(note.label)) }
+            if !active {
+                footnoteNumber(s, at(note.label))
+                // A breath between the number and its words.
+                s.addAttribute(.kern, value: Tokens.space1, range: at(NSRange(location: NSMaxRange(note.label) - 1, length: 1)))
+            }
             styleInline(s, lineText, line, active: active)
             return
         }

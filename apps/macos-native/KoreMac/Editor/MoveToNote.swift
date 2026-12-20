@@ -33,6 +33,11 @@ extension EditorSession {
         let ids = Self.blockIds(in: text.substring(with: branch))
         let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
         let piece = links.landing(text.substring(with: branch))
+        // The target's own links to the moving lines become same-note ones first.
+        if let target = try? vault.read(note.path) {
+            let kept = links.receiving(target)
+            if kept != target { _ = try? vault.save(kept, to: note.path, base: target) }
+        }
         guard (try? vault.appendBlock(piece, to: note.path, seed: nil)) != nil else { NSSound.beep(); return }
         changedOnDisk(note.path)
         let gone = BlockOps.removal(of: branch, in: text)

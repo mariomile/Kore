@@ -9,6 +9,26 @@ import UIKit
 enum PerfBench {
     static let on = UserDefaults.standard.bool(forKey: "KorePerfBench")
 
+    /// With the bench on and `-KoreBenchLinks <file>`, each `korenative://`
+    /// link the harness writes there, one per line, is opened as if tapped.
+    /// A simulator asks "Open in Kore Native?" before every `simctl openurl`,
+    /// and nothing on a CI runner can answer it. The harness moves a whole
+    /// file into place; it is read and removed here.
+    static func watchLinks(_ handle: @escaping (URL) -> Void) {
+        guard on, linkWatch == nil, let path = UserDefaults.standard.string(forKey: "KoreBenchLinks"), !path.isEmpty else { return }
+        linkWatch = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+                try? FileManager.default.removeItem(atPath: path)
+                for line in text.split(whereSeparator: \.isNewline) {
+                    if let url = URL(string: String(line)) { handle(url) }
+                }
+            }
+        }
+    }
+    private static var linkWatch: Task<Void, Never>?
+
     /// Runs `body` on the first display refresh after now: the frame the
     /// current changes were committed for is on its way to the screen.
     static func afterNextFrame(_ body: @escaping () -> Void) {

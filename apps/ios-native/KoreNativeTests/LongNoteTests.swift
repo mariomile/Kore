@@ -242,6 +242,33 @@ final class LongNoteTests: XCTestCase {
         }
     }
 
+    /// With about a fifth of the note still to style, TextKit places the
+    /// text above a far jump again once it has landed, and UIKit moves the
+    /// page by thousands of points: the line found comes back.
+    func testAFindInANoteStillFillingKeepsItsLine() {
+        func at(_ n: Int) -> NSRange { (Self.long as NSString).range(of: "needle\(n).") }
+        for round in 0..<24 {
+            let h = open()
+            h.view.scrollRangeToVisible(at(140)); EditorHarness.spin(0.05); h.view.layoutIfNeeded()
+            h.view.scrollRangeToVisible(at(3)); EditorHarness.spin(0.02); h.view.layoutIfNeeded()
+            let limit = Date().addingTimeInterval(3)
+            while h.coordinator.styler.pending.count > 22_000 + round * 110, Date() < limit { EditorHarness.spin(0.017) }
+            let match = at(90)
+            h.view.scrollRangeToVisible(match)
+            let landed = top(of: match.location, h)
+            EditorHarness.spin(0.35)
+            h.view.layoutIfNeeded()
+            for _ in 0..<15 where abs(top(of: match.location, h) - landed) > 12 {
+                EditorHarness.spin(0.1)
+                h.view.layoutIfNeeded()
+            }
+            XCTAssertEqual(top(of: match.location, h), landed, accuracy: 12, "round \(round)")
+            // A note gone from the screen fills in no more: the next one has every frame.
+            h.view.fill?.isActive = false
+            h.tearDown()
+        }
+    }
+
     /// Find leaves out matches inside hidden syntax, which only styled text knows.
     func testFindReadsTheWholeNote() {
         let h = open()

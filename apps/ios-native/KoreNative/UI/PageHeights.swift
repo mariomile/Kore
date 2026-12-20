@@ -153,7 +153,11 @@ final class ParagraphRuler {
     private let layout = NSTextLayoutManager()
     private let container = NSTextContainer(size: .zero)
 
-    init() {
+    /// The TextKit 1 engine, when the page draws with it.
+    private let tk1: (storage: NSTextStorage, layout: KoreLayoutManager, container: NSTextContainer)?
+
+    init(textKit1: Bool = false) {
+        tk1 = textKit1 ? EditorEngine.stack() : nil
         content.addTextLayoutManager(layout)
         layout.textContainer = container
     }
@@ -166,6 +170,12 @@ final class ParagraphRuler {
         var around = range
         if range.location > 0 { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < ns.length { around = NSUnionRange(around, ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        if let tk1 {
+            tk1.container.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+            tk1.container.lineFragmentPadding = padding
+            tk1.storage.setAttributedString(text.attributedSubstring(from: around))
+            return tk1.layout.paragraphHeights(in: NSRange(location: range.location - around.location, length: range.length))
+        }
         container.size = CGSize(width: width, height: 0)
         container.lineFragmentPadding = padding
         content.attributedString = text.attributedSubstring(from: around)

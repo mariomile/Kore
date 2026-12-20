@@ -27,7 +27,9 @@ extension Notification.Name {
     /// Posted with the file's URL after this app wrote it in a vault
     /// (`Vault.wrote`): iOS has no watcher to tell sync what changed.
     static let koreVaultWrote = Notification.Name("koreVaultWrote")
-    /// Posted with a path before a rename, move or delete takes its file.
+    /// Posted with a note's or a folder's path before a rename, move or
+    /// delete takes it: an open editor saves now, then stops writing there.
+    /// `revive` in userInfo: the file stayed, so it writes again.
     static let koreRetireEditor = Notification.Name("koreRetireEditor")
     /// object: the note path; userInfo["tag"]: the tag to add to its `tags:`.
     static let koreAddTag = Notification.Name("koreAddTag")

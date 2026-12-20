@@ -293,6 +293,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var pictureWatch: NSObjectProtocol?
     private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
+    private var retireWatch: NSObjectProtocol?
+    /// A rename, move or delete took this note's file (or its folder): what
+    /// was typed is saved, and nothing writes to the old path after. The
+    /// path that took it, so a failed action can give it back.
+    private var retiredBy: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
@@ -313,6 +318,25 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
                 return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+            }
+        }
+        // A rename, move or delete is about to take the file, or a folder it
+        // is in (VaultStore.taking): save what is typed now, never write this
+        // path again. The store waits for that save (NoteWrites).
+        retireWatch = NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let taken = note.object as? String, self.path == taken || self.path.hasPrefix(taken + "/") else { return }
+                if note.userInfo?["revive"] as? Bool == true {
+                    // The action failed and the file stayed: save again, with what was typed meanwhile.
+                    guard self.retiredBy == taken else { return }
+                    self.retiredBy = nil
+                    if self.dirty { self.scheduleSave() }
+                    return
+                }
+                guard self.retiredBy == nil else { return }
+                if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
+                self.flush()
+                self.retiredBy = taken
             }
         }
         // The note's outline: a click brings that heading to the top.
@@ -388,6 +412,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
+        if let retireWatch { NotificationCenter.default.removeObserver(retireWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
         if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
@@ -694,13 +719,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func flush() {
         pending?.cancel()
         pending = nil
-        guard dirty, let text = textView?.string else { return }
+        guard retiredBy == nil, dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
         let (vault, path, was, saved, chain) = (vault, path, base, onSaved, chain)
         base = text
         saving += 1
+        // A rename, move or delete waits for this write before it takes the file.
+        let file = vault.url(for: path)
+        MainActor.assumeIsolated { NoteWrites.shared.began(file) }
         Self.saves.async {
             let started = CACurrentMediaTime()
             // As Kore's note session saves: edits on other lines merge in,
@@ -709,6 +737,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             let ms = (CACurrentMediaTime() - started) * 1000
             DispatchQueue.main.async { [weak self] in
                 Perf.shared.record("save", ms: ms)
+                MainActor.assumeIsolated {
+                    if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
+                }
                 guard let self else { return }
                 self.saving -= 1
                 switch result {
@@ -757,9 +788,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             flush()
             let (vault, path, theirs, saved) = (vault, path, clash.theirs, onSaved)
             saving += 1
+            let file = vault.url(for: path)
+            MainActor.assumeIsolated { NoteWrites.shared.began(file) }
             Self.saves.async {
                 let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
                 DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { NoteWrites.shared.ended(file, landed: written) }
                     guard let self else { return }
                     self.saving -= 1
                     guard written else { return }

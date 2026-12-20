@@ -629,4 +629,76 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents map'")).firstMatch.waitForExistence(timeout: 8), "its page lists the note")
         shot("nested-tag-page")
     }
+
+    func test23ABlockMovedToAnotherNoteKeepsItsLinks() throws {
+        try write("# Move source\n\n- Moved line, see [[#^stay01]] ^move01\n- Line that stays ^stay01\n- Points at [[#^move01]]\n", to: "Notes/Move source.md")
+        try write("# Move target\n\nAlready here, see [[Move source#^move01]].\n", to: "Notes/Move target.md")
+        try write("# Move witness\n\nFrom outside: [[Move source#^move01]] and [[Move source#^stay01]]\n", to: "Notes/Move witness.md")
+        try open(note: "Move source")
+        selectFirstBlock()
+        app.buttons["Move"].firstMatch.tap()
+        let search = app.searchFields["Move to note…"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "the note picker")
+        search.tap()
+        search.typeText("Move target")
+        // The open note names the target too, under the sheet: the list's row also says its folder.
+        let row = button("Move target, Notes", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "the target in the list")
+        XCTAssertTrue(row.isHittable, "the target's row can be tapped")
+        shot("block-move-pick")
+        row.tap()
+        wait("the line lands, its link to the line that stayed names the note it left") {
+            read("Notes/Move target.md") == "# Move target\n\nAlready here, see [[#^move01]].\n- Moved line, see [[Move source#^stay01]] ^move01\n"
+        }
+        wait("the note it left points at it there") {
+            read("Notes/Move source.md") == "# Move source\n\n- Line that stays ^stay01\n- Points at [[Move target#^move01]]\n"
+        }
+        wait("a third note follows it too, and only it") {
+            read("Notes/Move witness.md").contains("[[Move target#^move01]] and [[Move source#^stay01]]")
+        }
+        p(1)
+        shot("block-moved")
+    }
+
+    /// Typed, left at once, moved from the list: the letters go along.
+    func test24ANoteMovedRightAfterTypingTakesItsWords() throws {
+        try write("# Swipe source\n\nFirst words\n", to: "Notes/Swipe source.md")
+        try write("# Elsewhere\n", to: "Projects/Elsewhere.md")
+        try open(note: "Swipe source")
+        let editor = try XCTUnwrap(shown(app.textViews), "the note")
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        p(1)
+        app.typeText(" and the last ones")
+        app.navigationBars.buttons.firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe source'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "back in the list")
+        row.swipeLeft()
+        let move = app.buttons["Move"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "the swipe's Move")
+        shot("swipe-move")
+        move.tap()
+        let folder = app.buttons["Projects"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 6), "the folder picker")
+        folder.tap()
+        wait("the note at its new place has the words") { read("Projects/Swipe source.md").contains("and the last ones") }
+        p(2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/Swipe source.md").path), "nothing is left at the old place")
+        shot("swipe-moved")
+    }
+
+    /// Taps as soon as a note is open and as soon as it is left.
+    func test25TappingWhileANoteOpensAndClosesKeepsKoreRunning() throws {
+        launch()
+        for _ in 1...5 {
+            try search("Reading log", opens: "Reading log")
+            for y in [0.3, 0.5, 0.7] { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+            let back = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 8), "the note's bar")
+            back.tap()
+            for y in [0.5, 0.3] { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+            XCTAssertEqual(app.state, .runningForeground)
+            app.terminate()
+            launch()
+        }
+    }
 }

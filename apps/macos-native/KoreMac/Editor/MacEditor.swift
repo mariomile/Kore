@@ -124,6 +124,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             LinkPeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onReadingOffset = { offset in
+            NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
+        }
+        text.onOpenPicture = { source in _ = MacSession.current?.openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
             AISelection.show(in: text, vault: session.vault)
@@ -269,6 +273,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
     private var pictureWatch: NSObjectProtocol?
+    private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
@@ -313,6 +318,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let url = note.object as? String else { return }
             MainActor.assumeIsolated {
                 self?.relayout(.macCard) { ($0 as? String) == url }
+                // A mention's site icon is known now.
+                self?.relayout(.macMention) { ($0 as? MacMention)?.href == url }
                 // A Preview with no saved snapshot draws once its post or video is known.
                 if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
             }
@@ -320,7 +327,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A Preview's face, photo or poster arrived: its lines draw again.
         pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
             guard let source = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
+            MainActor.assumeIsolated {
+                self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true }
+                self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
+            }
+        }
+        // A vault picture's thumbnail is made: the lines showing it draw it,
+        // whichever fragment asked first (it may have been laid out again since).
+        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated { self?.relayout(.macImage) { ($0 as? MacImageEmbed)?.pictures.contains { $0.url == url } == true } }
         }
     }
 
@@ -342,6 +358,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
+        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
@@ -386,6 +403,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
+        // A private note's links never ask the web for their site icons.
+        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.
@@ -800,6 +819,9 @@ extension Notification.Name {
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
     /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
+    /// Where a note's editor (object: its path) is being read: the character
+    /// at its view's top third, `userInfo["offset"]` (the outline's section).
+    static let koreReadingOffset = Notification.Name("kore.mac.readingOffset")
     /// Focus mode was turned on or off (View > Focus Mode).
     static let koreFocusMode = Notification.Name("kore.mac.focusMode")
 }

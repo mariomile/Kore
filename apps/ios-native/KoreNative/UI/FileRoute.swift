@@ -39,13 +39,43 @@ enum FileRoute: Hashable {
 /// whichever way it was reached (search, a folder, recents, a deep link),
 /// never its file text in the editor.
 struct NoteDestination: View {
-    let note: NoteSummary
+    private let opened: NoteSummary
+    /// The note where it is now, once it was renamed or moved elsewhere
+    /// while this page was open (from a list, with its folder).
+    @State private var followed: NoteSummary?
+    /// How many moves the store had made when the page opened.
+    @State private var since: Int?
+    /// The page's own menu is moving it: it closes and opens again itself.
+    @State private var leaving = false
+    @Environment(VaultStore.self) private var store
+
+    init(note: NoteSummary) { opened = note }
+
+    private var note: NoteSummary { followed ?? opened }
 
     var body: some View {
+        page
+            .id(note.path)
+            .onAppear {
+                if since == nil { since = store.fileMoves.count }
+                follow()
+            }
+            .onChange(of: store.revision) { follow() }
+    }
+
+    private func follow() {
+        guard !leaving, let since else { return }
+        let path = store.place(of: opened.path, since: since)
+        guard path != note.path, !path.hasPrefix(".trash/") else { return }
+        if let caret = CaretMemory.saved(note.path) { CaretMemory.remember(caret, for: path) }
+        followed = store.summary(at: path)
+    }
+
+    @ViewBuilder private var page: some View {
         if FileRoute.opens(note.path) {
             FileRoute.of(note.path).screen
         } else {
-            NoteEditorScreen(note: note)
+            NoteEditorScreen(note: note, leaving: $leaving)
                 // Pull down at the top of the page: search, as on Daily and Tasks.
                 .pullToSearch()
                 // Handoff: the Mac's Kore Native offers to open this note.

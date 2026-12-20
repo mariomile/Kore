@@ -83,11 +83,12 @@ final class NotePeek: NSObject, NSPopoverDelegate {
     private func watchKeys() {
         if let keys { NSEvent.removeMonitor(keys) }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let popover = self.popover, popover.isShown,
-                  event.window === popover.contentViewController?.view.window else { return event }
+            guard let self, self.popover?.isShown == true else { return event }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if flags == .command, event.keyCode == 36 { self.dock(); return nil }
-            return event
+            // Return or the keypad's Enter, wherever the keys are while the peek is up.
+            guard flags == .command, event.keyCode == 36 || event.keyCode == 76 else { return event }
+            self.dock()
+            return nil
         }
     }
 

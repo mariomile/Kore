@@ -41,6 +41,8 @@ struct MacTypeEditor: View {
     @State private var memberFolders: [(folder: String, count: Int)] = []
     /// The typed tags this one may build on (not itself, not one that builds on it).
     @State private var candidates: [String] = []
+    /// A tag ending in the same name that more notes carry (`type/project`), to bind to.
+    @State private var binding: TypeTagSuggestion?
 
     private var isNew: Bool { editing.tag.isEmpty }
     private var folded: String { NoteType.fold(isNew ? name.trimmingCharacters(in: .whitespaces) : editing.tag) }
@@ -52,6 +54,7 @@ struct MacTypeEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MacTokens.space5) {
                     identity
+                    if let binding { bindingBanner(binding) }
                     if draft.needsConversion { conversionNotice }
                     properties
                     if draft.properties.isEmpty { starters }
@@ -167,6 +170,30 @@ struct MacTypeEditor: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// useTypeTagBinding's banner: the vault's notes carry this type under
+    /// another tag; one click moves the type there. Their folders stay.
+    private func bindingBanner(_ suggestion: TypeTagSuggestion) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            KoreIcon(name: "Info", size: 16).foregroundStyle(MacTokens.accent)
+            Text("**\(suggestion.count) notes use #\(suggestion.tag).** Bind this type to that tag so they show up as its rows. Their folders stay as they are.")
+                .font(MacTokens.meta).foregroundStyle(MacTokens.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button { rebind(to: suggestion) } label: {
+                Text("Use #\(suggestion.tag)").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textOnAccent)
+                    .padding(.horizontal, MacTokens.space3).frame(height: 28)
+                    .background(Capsule().fill(MacTokens.accentFill))
+            }
+            .buttonStyle(.korePlain)
+            .disabled(!draft.isValid)
+            .opacity(draft.isValid ? 1 : 0.4)
+            .accessibilityIdentifier("type-rebind")
+        }
+        .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accent.opacity(0.1)))
+        .accessibilityIdentifier("type-binding")
     }
 
     private var conversionNotice: some View {
@@ -430,6 +457,7 @@ struct MacTypeEditor: View {
         guard !isNew else { return }
         memberFolders = await Task.detached(priority: .userInitiated) { vault.memberFolders(ofType: tag, among: paths) }.value
         noteCount = await store.notes(tagged: own).count
+        binding = TypeTagSuggestion.find(for: own, uses: await store.tags(), defined: store.types.map(\.key))
     }
 
     /// Runs `then`, asking first when there are edits to lose.
@@ -463,6 +491,41 @@ struct MacTypeEditor: View {
             session.chat.newChat()
             session.chatDraft = prompt
             session.go(.chat)
+        }
+    }
+
+    /// Moves the type onto the tag its notes carry (Tauri's rebindTo): the
+    /// edits are saved where the definition lives, then the whole note
+    /// (body, views) moves to the new tag's path; the settings reopen there.
+    /// Never over another type's settings or a note already at that path.
+    private func rebind(to suggestion: TypeTagSuggestion) {
+        let vault = store.vault
+        let target = vault.typeDefinition(suggestion.key)
+        guard target.isNew, !target.needsConversion else {
+            failure = "#\(suggestion.key) already has its own settings."
+            return
+        }
+        do {
+            if draft.isNew {
+                var definition = draft
+                definition.tag = suggestion.key
+                try vault.save(definition)
+                store.noteChangedOnDisk(definition.path)
+            } else {
+                try vault.save(draft)
+                let from = draft.path
+                let next = try vault.move(from, toFolder: (target.path as NSString).deletingLastPathComponent)
+                store.noteRemovedOnDisk(from)
+                store.noteChangedOnDisk(next)
+            }
+            Task { await store.reloadTypes() }
+            original = draft
+            dialogGuard.shouldClose = nil
+            dismiss()
+            session.go(.type(suggestion.key))
+            DispatchQueue.main.async { session.editingType = EditingType(tag: suggestion.tag) }
+        } catch {
+            failure = "Couldn't move the type to #\(suggestion.key): \(error.localizedDescription)"
         }
     }
 
@@ -998,5 +1061,33 @@ private struct PropertyRow: View {
         }
         .buttonStyle(.korePlain)
         .iconHelp(help)
+    }
+}
+
+/// The tag a type should rather bind to (core tags/tag-binding.ts,
+/// suggestTypeTag): another tag ending in the same name (`project` and
+/// `type/project`), carried by more notes, and not a type of its own. The
+/// most used wins; ties go to the shorter, then alphabetical, tag.
+struct TypeTagSuggestion: Equatable {
+    /// As the notes write it (`type/project`).
+    let tag: String
+    /// Folded, where the definition would move.
+    let key: String
+    let count: Int
+
+    static func find(for tag: String, uses: [TagCount], defined: [String]) -> TypeTagSuggestion? {
+        let key = NoteType.fold(tag)
+        let name = key.split(separator: "/").last.map(String.init) ?? key
+        let own = uses.first { NoteType.fold($0.tag) == key }?.count ?? 0
+        let types = Set(defined.map(NoteType.fold))
+        var best: TypeTagSuggestion?
+        for use in uses {
+            let candidate = NoteType.fold(use.tag)
+            guard candidate != key, (candidate.split(separator: "/").last.map(String.init) ?? candidate) == name,
+                  !types.contains(candidate), use.count > own else { continue }
+            if let b = best, !(use.count > b.count || (use.count == b.count && (candidate.count < b.key.count || (candidate.count == b.key.count && candidate < b.key)))) { continue }
+            best = TypeTagSuggestion(tag: use.tag, key: candidate, count: use.count)
+        }
+        return best
     }
 }

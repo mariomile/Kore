@@ -96,7 +96,7 @@ final class GitHubConflictNameTests: XCTestCase {
         func closed(_ yes: Bool) throws { try FileManager.default.setAttributes([.posixPermissions: yes ? 0o555 : 0o755], ofItemAtPath: root.path) }
         let a = "one\nthree\n", b = "one\ntwo\nthree\n", c = "one\ntwo\nthree\nfour\n", d = "one\ntwo\nthree\nfour\nfive\n"
         // How many writes fail before one lands, and the base the last starts from.
-        for failed in [[(b, a)], [(b, a), (b, a), (c, b)], [(b, a), (c, b), (c, b)]] {
+        for failed in [[(b, a)], [(b, a), (c, b)], [(b, a), (b, a), (c, b)], [(b, a), (c, b), (c, b)]] {
             try a.write(to: file, atomically: true, encoding: .utf8)
             let chain = NoteSaveChain()
             try closed(true)

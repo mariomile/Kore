@@ -108,6 +108,10 @@ final class MacSession {
     var replacing: VaultReplaceRequest?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
+    /// Words a new chat opens with in its composer, unsent (Suggest with AI); the composer takes them.
+    var chatDraft: String?
+    /// A dialog or Settings lies over the pages: they take no pointer.
+    var isCovered: Bool { dialog != nil || showsSettings }
     /// The front page's floating actions (CollectionBulk.swift), nil when none.
     var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).

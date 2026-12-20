@@ -123,6 +123,9 @@ jobs:
           (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
           # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
           (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+          # Folder pages (FolderFlowUITests): a subfolder holding a note and a folder with one more.
+          for rel in ("Folder flow/Top.md", "Folder flow/Inner/Alpha.md", "Folder flow/Inner/Deep/Beta.md"):
+              (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text("# " + pathlib.Path(rel).stem + "\n")
           # Bases (BasesFlowUITests): one base over the project notes.
           (root / "Project base.base").write_text("filters:\n  and:\n    - file.hasTag(\"project\")\nviews:\n  - type: table\n    name: Every project\n")
           # Memory (MemoryFlowUITests): seed-types.py writes the contract; add its USER.md.

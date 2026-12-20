@@ -224,19 +224,18 @@ struct NotesPage: View {
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
+        if case .folder(let folder) = scope { return SidebarLists.of(store).folders[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = MacFolderTree.index(store.notes)
+            let tree = SidebarLists.of(store).folders, summaries = FolderSummaries.of(store)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
-                    FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
-                               subfolders: tree[child]?.count ?? 0)
+                    FolderCard(folder: child, summary: summaries[child] ?? FolderSummary(), subfolders: tree[child]?.count ?? 0)
                 }
             }
         }
@@ -258,9 +257,8 @@ struct NotesTable: View {
 
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
-        let entries = folders.map { folder in
-            NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-        } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
+        let summaries = FolderSummaries.of(store)
+        let entries = folders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
         return GeometryReader { geo in
             table(NotesGrid(width: geo.size.width), entries: entries)
         }

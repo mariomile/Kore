@@ -80,7 +80,7 @@ struct NoteProperties: View {
     private func row(_ line: PropertyLine) -> some View {
         let clear: () -> Void = { set(line.key, nil) }
         let menu: (String, () -> Void)? = line.typed ? (line.isEmpty ? nil : ("Clear value", clear)) : ("Remove property", clear)
-        return PropertyRowView(icon: PropertyLine.icon(line.type), name: line.name, menu: menu) {
+        return PropertyRowView(icon: PropertyKindIcons.of(line.type), name: line.name, menu: menu) {
             PropertyValue(line: line, path: path, set: set)
         }
     }
@@ -191,9 +191,6 @@ struct PropertyLine: Identifiable, Equatable {
         case .relations: "relations"
         }
     }
-
-    /// Kore's `PROPERTY_TYPE_ICONS`.
-    static func icon(_ type: String) -> String { CollectionCell.icon(type) }
 }
 
 /// A row: the kind's glyph and the field's name (a menu when the field can be
@@ -642,7 +639,7 @@ private struct AddPropertyForm: View {
                 ForEach(Self.kinds, id: \.0) { entry in
                     // Typeless notes keep a value in the file, so only kinds a loose key can hold.
                     if typeName != nil || ["text", "number", "checkbox", "date"].contains(entry.0) {
-                        KindOption(icon: PropertyLine.icon(entry.0), label: entry.1, picked: kind == entry.0) { kind = entry.0 }
+                        KindOption(icon: PropertyKindIcons.of(entry.0), label: entry.1, picked: kind == entry.0) { kind = entry.0 }
                     }
                 }
             }

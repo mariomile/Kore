@@ -606,6 +606,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
     private var saving = 0
+    /// Keeps a write queued behind a failed one from merging its lines away.
+    private let chain = NoteSaveChain()
 
     /// Writes now if anything is unsaved. The text this write puts on disk is
     /// the next write's base straight away, so writes in a row never read as
@@ -617,14 +619,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
-        let (vault, path, was, saved) = (vault, path, base, onSaved)
+        let (vault, path, was, saved, chain) = (vault, path, base, onSaved, chain)
         base = text
         saving += 1
         Self.saves.async {
             let started = CACurrentMediaTime()
             // As Kore's note session saves: edits on other lines merge in,
             // the same lines changed two ways ask (Vault.saveEdit).
-            let result = Result { try vault.saveEdit(text, to: path, base: was) }
+            let result = Result { try chain.save(text, to: path, base: was, in: vault) }
             let ms = (CACurrentMediaTime() - started) * 1000
             DispatchQueue.main.async { [weak self] in
                 Perf.shared.record("save", ms: ms)

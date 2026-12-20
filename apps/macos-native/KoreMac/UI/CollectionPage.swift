@@ -575,29 +575,6 @@ struct CollectionCell: View {
         }
     }
 
-    /// Kore's `PROPERTY_TYPE_ICONS`.
-    static func icon(_ kind: String) -> String {
-        switch kind {
-        case "number": "Hash"
-        case "checkbox": "CheckCircle"
-        case "date": "Calendar"
-        case "created": "CalendarClock"
-        case "updated", "reverse": "History"
-        case "select": "SortVertical"
-        case "multiselect": "List"
-        case "url": "Link"
-        case "relation": "WikiLink"
-        case "relations": "Graph"
-        case "person": "User"
-        case "status": "Flag"
-        case "files": "Paperclip"
-        case "email": "Inbox"
-        case "phone": "Phone"
-        case "rating": "Star"
-        default: "Pencil"
-        }
-    }
-
     /// A column's width (collection-grid.ts).
     static func width(_ kind: String) -> CGFloat {
         switch kind {
@@ -694,7 +671,7 @@ private struct CollectionTable: View {
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("type.column.title")
                     ForEach(Array(properties.enumerated()), id: \.element.key) { index, property in
-                        head(property.name, icon: CollectionCell.icon(property.type), key: property.key, property: property, base: CollectionCell.width(property.type))
+                        head(property.name, icon: PropertyKindIcons.of(property.type), key: property.key, property: property, base: CollectionCell.width(property.type))
                             .frozenColumn(index + 1 < pinned, at: scrollX)
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("type.column.\(property.key)")

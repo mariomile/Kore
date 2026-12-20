@@ -25,6 +25,9 @@ words for the person using the app.
 - No line under the day's meetings, and a note's cover starts below the pane's corner buttons.
 - Undo in Activity never writes over a note made since, and never moves a note to the trash before the restore worked.
 - Local graph, the page menu and Quick Open's recents count links and notes without rereading the vault.
+- Faster folder pages and semantic search; moving blocks keeps every link to them; a failed save can no longer lose the next edit.
+- A canvas keeps its toolbar in view however large the board grows.
+- Pictures sit as solid blocks (several on a line stack, Return or a double click opens them), links show as a pill with the site's icon, and the outline rail lights the current section.
 
 ## 0.2.34 (2026-12-19)
 

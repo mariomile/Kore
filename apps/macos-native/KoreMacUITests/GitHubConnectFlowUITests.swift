@@ -14,8 +14,10 @@ final class GitHubConnectFlowUITests: KoreFlowTestCase {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Settings…")
-        let sync = app.staticTexts["Sync"].firstMatch
-        XCTAssertTrue(sync.waitForExistence(timeout: 10), "Settings opens")
+        let sync = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sync' OR value == 'Sync'")).firstMatch
+        let opened = sync.waitForExistence(timeout: 10)
+        shot(app, "settings-open")
+        XCTAssertTrue(opened, "Settings opens")
         sync.click()
         let connect = element(app, "settings.connectGitHub")
         XCTAssertTrue(connect.waitForExistence(timeout: 10), "a vault without a repository offers Connect GitHub")

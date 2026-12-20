@@ -99,6 +99,8 @@ private struct NewCanvasCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        .accessibilityLabel("New canvas")
+        .accessibilityIdentifier("canvas.new")
         .onHover { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
     }

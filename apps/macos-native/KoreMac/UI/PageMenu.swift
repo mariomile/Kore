@@ -91,6 +91,10 @@ private struct PageMenu: View {
                     MenuRow(icon: "Plus", title: "Add a property") {
                         run { session.focusPane(pane); session.addingPropertyOn = path }
                     }
+                    let folded = PropertyPanelPrefs.shared.isFolded(path)
+                    MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
+                        run { PropertyPanelPrefs.shared.toggleFold(path) }
+                    }
                 }
                 gap
                 actions(path)

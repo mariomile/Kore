@@ -18,7 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 30
+    # The flows alone take ~12 min now (38+ of them): 30 cut runs off mid-suite.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,6 +141,9 @@ jobs:
           # Episode undo (MemoryUndoFlowUITests): the kit's own scripts, which Undo runs with Node.
           import os, shutil
           shutil.copytree(pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "crates/kit-script/kit/scripts", root / "System" / "scripts", dirs_exist_ok=True)
+          # Properties panel + drawn title (NoteFieldsFlowUITests): no `# ` line, three fields, one empty.
+          (root / "Fields flow.md").write_text("---\nowner: Mario\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
+          (root / "Title flow.md").write_text("---\nowner: Mario\n---\nBody of the title flow.\n")
           # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
           (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
           (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")
@@ -160,6 +164,7 @@ jobs:
           printf '# Undo flow\n\nA new note at the old name.\n' > "$PWD/ci-vault/Undo flow.md"
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -resultBundlePath e2e.xcresult \
             | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert" || true

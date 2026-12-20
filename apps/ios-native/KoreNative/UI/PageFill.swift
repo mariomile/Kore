@@ -37,7 +37,7 @@ final class PageFill: NSObject {
     init(view: NoteTextView, styler: MarkdownStyler) {
         self.view = view
         self.styler = styler
-        ruler = ParagraphRuler(textKit1: styler.usesTextKit1)
+        ruler = ParagraphRuler()
         super.init()
         heights.guess = { [styler] count in
             // A blank line between blocks draws as no line at all.

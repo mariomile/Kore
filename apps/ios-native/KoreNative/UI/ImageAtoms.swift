@@ -8,7 +8,7 @@ import Foundation
 /// typing starts a new line below.
 ///
 /// Pure rules over the text and the selection (Foundation only, no view or
-/// layout): the Mac editor calls them today and the TextKit 1 engine will.
+/// layout), which the Mac editor calls.
 enum ImageAtoms {
     struct Atom: Equatable {
         /// The embed's characters, `![[` to `]]`.

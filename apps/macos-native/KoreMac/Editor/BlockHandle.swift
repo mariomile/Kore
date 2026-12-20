@@ -47,9 +47,12 @@ final class BlockGrip: NSView {
         area = next
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseEntered(with event: NSEvent) { hovering = pointerLandsHere(event) }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func cursorUpdate(with event: NSEvent) { (dragging ? NSCursor.closedHand : NSCursor.openHand).set() }
+    override func cursorUpdate(with event: NSEvent) {
+        guard dragging || pointerLandsHere(event) else { return }
+        (dragging ? NSCursor.closedHand : NSCursor.openHand).set()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         if hovering || dragging {

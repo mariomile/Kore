@@ -79,6 +79,7 @@ private struct SidebarTabRow: View {
                 Text(session.title(of: tab.route))
                     .font(MacTokens.row)
                     .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
+                    .accessibilityIdentifier("tabs.row.title")
                 if let beside {
                     Text(beside)
                         .font(MacTokens.font(MacTokens.text2xs))
@@ -99,6 +100,7 @@ private struct SidebarTabRow: View {
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
             .accessibilityLabel("Close tab")
+            .accessibilityIdentifier(active ? "tabs.close.front" : "tabs.close")
         }
         .padding(.leading, MacTokens.space2)
         .padding(.trailing, MacTokens.space1)

@@ -142,6 +142,7 @@ targets:
             BaseExpression.swift,
             BaseRun.swift,
             BaseFileEdit.swift,
+            BlockMoveLinks.swift,
           ]
       - path: KoreNative/Intents
       - KoreNative/Search/SearchQuery.swift
@@ -219,6 +220,7 @@ targets:
             BaseExpression.swift,
             BaseRun.swift,
             BaseFileEdit.swift,
+            BlockMoveLinks.swift,
             # The sheet's own ShareLook, in ShareChoices.swift.
             ShareLook.swift,
             ShareTargetList.swift,

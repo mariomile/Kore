@@ -205,7 +205,7 @@ struct TypeSource {
     /// the base read when it holds every row and nothing changed since, else the notes' frontmatter
     /// read off the main thread in batches. Nil when the caller was
     /// cancelled meanwhile: a load a newer one replaced must not land.
-    static func values(of paths: [String], in store: VaultStore, source: TypeSource?) async -> [String: [String: FrontmatterValue]]? {
+    @MainActor static func values(of paths: [String], in store: VaultStore, source: TypeSource?) async -> [String: [String: FrontmatterValue]]? {
         let vault = store.vault
         if let read = source?.stored, read.revision == store.revision, paths.allSatisfy({ read.fields[$0] != nil }) {
             let stored = read.fields

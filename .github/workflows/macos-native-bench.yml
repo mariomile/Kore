@@ -88,6 +88,8 @@ jobs:
           # Expose the seed's existing type/project notes as a collection.
           mkdir -p bench-vault/tags/type
           printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
+          # Saved X posts with their pictures, and a note 150 of them link to.
+          python3 ci/seed-media.py "$PWD/bench-vault"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/native-perf.json" -KoreFullMotion YES \
               -ApplePersistenceIgnoreState YES & echo $! > app.pid )

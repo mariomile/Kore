@@ -81,13 +81,19 @@ private struct PageMenu: View {
                     MenuRow(icon: "Hash", title: "Add tag") {
                         run {
                             let carried = store.noteTags[path] ?? []
-                            _ = NSMenu(MenuAction.addTag(carried: carried, store: store) { tag in
-                                FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
-                            }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                            ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { query in
+                                PickerChoice.tags(query, carried: carried, store: store) { tag in
+                                    FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
+                                }
+                            }
                         }
                     }
                     MenuRow(icon: "Plus", title: "Add a property") {
                         run { session.focusPane(pane); session.addingPropertyOn = path }
+                    }
+                    let folded = PropertyPanelPrefs.shared.isFolded(path)
+                    MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {
+                        run { PropertyPanelPrefs.shared.toggleFold(path) }
                     }
                 }
                 gap
@@ -217,7 +223,7 @@ private struct PageMenu: View {
         let body = NoteText.splitFrontmatter(text).1
         var next = Foot(words: body.split { $0.isWhitespace || $0.isNewline }.count)
         next.created = try? store.vault.url(for: path).resourceValues(forKeys: [.creationDateKey]).creationDate
-        if let note = store.note(at: path) { next.linksIn = await store.backlinks(to: note).count }
+        if let note = store.note(at: path) { next.linksIn = await store.linkSources(of: note).count }
         guard !Task.isCancelled else { return }
         foot = next
         if let last = await HistoryItem.lastEdit(path: path, store: store, cloud: session.cloud) {

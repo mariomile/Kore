@@ -144,7 +144,7 @@ private struct AccentGrid: View {
                     .frame(width: 20, height: 20)
                     .overlay { if lit { KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent) } }
                     .padding(3)
-                    .overlay(Circle().strokeBorder(lit ? accent.swatch : hovering ? MacTokens.textMuted.opacity(0.4) : .clear, lineWidth: 2))
+                    .overlay(Circle().strokeBorder(lit ? accent.swatch : hovering ? MacTokens.textMuted.opacity(0.4) : .clear, lineWidth: 2).allowsHitTesting(false))
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }

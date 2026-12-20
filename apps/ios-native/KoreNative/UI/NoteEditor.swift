@@ -504,6 +504,7 @@ struct NoteEditor: UIViewRepresentable {
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags
+        c.taskMenu = TaskStateMenu(view: view)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view else { return nil }
@@ -747,6 +748,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var linkDoubleTap: UITapGestureRecognizer?
 
         var tagMenu: TagActionsMenu?
+        var taskMenu: TaskStateMenu?
         /// The line the tag menu was opened on, without its newline.
         var taggedLine: NSRange?
 

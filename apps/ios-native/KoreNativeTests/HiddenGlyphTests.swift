@@ -256,4 +256,24 @@ final class HiddenGlyphTests: XCTestCase {
             XCTAssertEqual(h.view.currentSection(), want, "section \(section) is the one on screen, offset \(h.view.contentOffset.y)")
         }
     }
+
+    /// The page's place (kept across a reload or a resize) is read and
+    /// gone back to on TextKit 1 too.
+    func testThePlaceOnScreenIsKept() throws {
+        let body = (0..<30).map { "Line \($0) of a long note with some words in it." }.joined(separator: "\n") + "\n"
+        let text = (0..<6).map { "## Section \($0)\n" + body }.joined()
+        let (h, _) = try open(text, caret: 0)
+        defer { h.tearDown() }
+        h.view.layoutIfNeeded()
+        h.view.go(to: NoteTextView.Place(offset: (text as NSString).range(of: "Line 7 of", options: [], range: NSRange(location: (text as NSString).range(of: "## Section 3").location, length: 400)).location, y: 40))
+        h.view.layoutIfNeeded()
+        let there = h.view.contentOffset.y
+        XCTAssertGreaterThan(there, 500, "the page went down the note")
+        let place = try XCTUnwrap(h.view.place(), "the place on screen is read")
+        h.view.setContentOffset(CGPoint(x: 0, y: 0), animated: false)
+        h.view.layoutIfNeeded()
+        h.view.go(to: place)
+        h.view.layoutIfNeeded()
+        XCTAssertEqual(h.view.contentOffset.y, there, accuracy: 2, "the page is back where it was")
+    }
 }

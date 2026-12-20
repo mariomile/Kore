@@ -9,7 +9,7 @@ final class SidebarFlowUITests: KoreFlowTestCase {
         let button = element(app, "sidebar.nav.Layers")
         XCTAssertTrue(button.waitForExistence(timeout: 30), "the top row has Canvases")
         button.click()
-        XCTAssertTrue(app.staticTexts["New canvas"].firstMatch.waitForExistence(timeout: 15), "the Canvases page opens")
+        XCTAssertTrue(element(app, "canvas.new").waitForExistence(timeout: 15), "the Canvases page opens")
         shot(app, "sidebar-canvases")
     }
 

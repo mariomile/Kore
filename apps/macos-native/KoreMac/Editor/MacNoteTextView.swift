@@ -1163,6 +1163,8 @@ final class MacNoteTextView: NSTextView {
             if end > 0, text.character(at: end - 1) == 10 { end -= 1 }
             if end > NSMaxRange(content) {
                 insertText("\n" + next, replacementRange: NSRange(location: end, length: 0))
+                // insertText leaves the caret where it was: put it on the new line.
+                setSelectedRange(NSRange(location: end + 1 + (next as NSString).length, length: 0))
                 return
             }
         }

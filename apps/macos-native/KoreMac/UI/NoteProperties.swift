@@ -289,6 +289,7 @@ private struct PropertyValue: View {
                 .buttonStyle(.korePlain)
                 .fixedSize()
                 .accessibilityLabel(line.name)
+                .accessibilityValue(items.joined(separator: ", "))
                 .popover(isPresented: $picking, arrowEdge: .bottom) {
                     ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
                                  rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in

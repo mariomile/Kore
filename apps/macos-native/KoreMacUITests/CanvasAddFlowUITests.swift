@@ -10,20 +10,25 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         quickOpen(app, ">New canvas")
 
         let group = app.buttons["Add group"]
-        XCTAssertTrue(group.waitForExistence(timeout: 15), "the canvas shows its add tools")
-        group.click()
+        let tools = group.waitForExistence(timeout: 15)
+        shot(app, "canvas-new")
+        XCTAssertTrue(tools, "the canvas shows its add tools")
+        group.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertTrue(app.staticTexts["Group"].waitForExistence(timeout: 10), "the group lands on the board")
 
-        app.buttons["Add text card"].click()
-        let card = app.textViews.firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "the text card opens for typing")
+        app.buttons["Add text card"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let card = element(app, "canvas.textEditor")
+        let typing = card.waitForExistence(timeout: 10)
+        shot(app, "canvas-text-card")
+        if !typing { print("[e2e] canvas tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("TextView") || $0.contains("Group") || $0.contains("canvas") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(typing, "the text card opens for typing")
         card.click()
         card.typeText("Hello board")
         app.typeKey(.escape, modifierFlags: [])
         let typed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Hello board' OR value CONTAINS 'Hello board'")).firstMatch
         XCTAssertTrue(typed.waitForExistence(timeout: 10), "the text card keeps what was typed")
 
-        app.buttons["Add note"].click()
+        app.buttons["Add note"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let field = element(app, "canvas.notePicker")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the note picker opens")
         field.click()

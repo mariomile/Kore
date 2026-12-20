@@ -1048,7 +1048,7 @@ final class NoteTextView: UITextView {
 
     // MARK: Outline rail
 
-    /// The headings' jump list at the right edge (three sections or more).
+    /// The headings' jump list at the right edge (from one section, as Tauri).
     var outline: OutlineRail? { didSet { oldValue?.removeFromSuperview(); outline.map(addSubview) } }
 
     func outlineChanged() {
@@ -1059,7 +1059,7 @@ final class NoteTextView: UITextView {
     /// the keyboard is up, so it never sits over the line being typed.
     private func placeOutline() {
         guard let outline else { return }
-        outline.isHidden = outline.entries.count < 3 || isFirstResponder
+        outline.isHidden = outline.entries.isEmpty || isFirstResponder
         guard !outline.isHidden else { return }
         let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let height = outline.height(within: visible * 0.6)

@@ -22,6 +22,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var titleGap: CGFloat = 0
     /// The file an image embed names (the vault's attachment lookup).
     var imageURL: ((String) -> URL?)?
+    /// Site icons and previews may be fetched: false in a `private: true` note.
+    var previewsAllowed = true
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     private var embeds: [String: MacEmbedBlock] = [:]
@@ -686,6 +688,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         line.length > 0 && NSMaxRange(line) <= currentText.length && currentText.character(at: NSMaxRange(line) - 1) == 10
     }
 
+    /// A line that is only pictures, laid out: each fitted to the column
+    /// (and its list indent), stacked above the line's hidden text.
+    private func picturesLine(_ text: NSString, _ content: NSRange, raw: String) -> (embed: MacImageEmbed, paragraph: NSParagraphStyle)? {
+        guard raw.contains("!["), let atoms = ImageAtoms.pictureLine(content, in: text) else { return nil }
+        let indent = Self.leadingIndent(raw) * listStep
+        var pictures: [MacImageEmbed.Picture] = []
+        for atom in atoms {
+            guard let url = imageURL?(atom.source), let natural = MacImages.shared.size(url) else { return nil }
+            let size = MacImages.fitted(natural, width: atom.width, column: max(1, columnWidth - indent))
+            pictures.append(.init(url: url, size: size, offset: atom.range.location - content.location, length: atom.range.length, source: atom.source))
+        }
+        let embed = MacImageEmbed(stacked: pictures, indent: indent)
+        let p = NSMutableParagraphStyle()
+        p.paragraphSpacingBefore = blockGap + embed.height
+        p.paragraphSpacing = blockGap
+        p.firstLineHeadIndent = indent; p.headIndent = indent
+        return (embed, p)
+    }
+
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, table: inout EditorSyntax.TableLayout) {
         currentText = text
         let active = isActive(line)
@@ -778,15 +799,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // An image on a line of its own is drawn as the picture (Tauri's
-        // image node); the caret on it shows the embed as typed.
-        if !active, let embed = MacImages.embed(raw), let url = imageURL?(embed.source),
-           let natural = MacImages.shared.size(url) {
-            let size = MacImages.fitted(natural, width: embed.width, column: columnWidth)
-            let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = size.height; p.maximumLineHeight = size.height
-            p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
-            s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macImage: MacImageEmbed(url: url, size: size)], range: content)
+        // A line of pictures (one or several embeds, nothing else) is drawn
+        // as the pictures, one under the other (Tauri's image nodes). They
+        // are solid blocks (ImageAtoms): the caret never stops inside one,
+        // so the syntax never shows; the line's one caret stop sits under
+        // them, at its end.
+        if marks != .show, let pictures = picturesLine(text, content, raw: raw) {
+            var hide = Self.hidden
+            hide[.paragraphStyle] = pictures.paragraph
+            hide[.macImage] = pictures.embed
+            s.addAttributes(hide, range: content)
+            // The last character keeps the body's size: the caret after the
+            // pictures is a line of text tall, not a hairline.
+            s.addAttributes([.font: body, .foregroundColor: NSColor.clear], range: NSRange(location: NSMaxRange(content) - 1, length: 1))
             return
         }
 
@@ -979,6 +1004,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     if href.hasPrefix("http") { s.addAttribute(.macURL, value: href, range: label) } else { s.addAttribute(.macLink, value: href.removingPercentEncoding ?? href, range: label) }
                     hide(NSRange(location: r.location, length: 1))
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
+                    mention(s, text, link: r, label: label, href: href, active: active, base: base)
                 case .bold, .italic, .boldItalic:
                     guard free(r) else { continue }
                     let font: NSFont = kind == .italic ? MacAppearance.noteItalic(base.pointSize)
@@ -1067,13 +1093,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let marker = NSRange(location: content.location, length: quote?.range.length ?? 0)
         let rest = NSRange(location: NSMaxRange(marker), length: content.length - marker.length)
         // A picture of the post, as wide as the card lets it be.
-        if !active, quote != nil, let embed = MacImages.embed(words), let url = imageURL?(embed.source),
-           let natural = MacImages.shared.size(url) {
-            let size = MacImages.fitted(natural, width: embed.width, column: max(1, columnWidth - inset - 2 * pad))
+        if !active, quote != nil, let atoms = ImageAtoms.pictureLine(at: 0, in: words as NSString)?.atoms, atoms.count == 1, let atom = atoms.first,
+           let url = imageURL?(atom.source), let natural = MacImages.shared.size(url) {
+            let size = MacImages.fitted(natural, width: atom.width, column: max(1, columnWidth - inset - 2 * pad))
             var attrs = Self.hidden
             attrs[.paragraphStyle] = style(height: size.height)
             attrs[.macBlock] = block
-            attrs[.macImage] = MacImageEmbed(url: url, size: size)
+            attrs[.macImage] = MacImageEmbed(inLine: MacImageEmbed.Picture(url: url, size: size, offset: 0, length: 0, source: atom.source))
             s.addAttributes(attrs, range: content)
             return
         }
@@ -1270,6 +1296,8 @@ extension NSAttributedString.Key {
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.
     static let macChipLabel = NSAttributedString.Key("app.kore.mac.chipLabel")
+    /// On a mention's words: its address, for the site icon drawn in its pill.
+    static let macMention = NSAttributedString.Key("app.kore.mac.mention")
     /// On a table row: the grid `MacMarkerFragment` draws around it.
     static let macTable = NSAttributedString.Key("app.kore.mac.table")
     /// On a task's marker: the line's start, for a click on the box.
@@ -1278,7 +1306,8 @@ extension NSAttributedString.Key {
 
 /// The pill drawn behind a tag or a date (Tauri's tag and date chips).
 enum MacChip: Int {
-    case accent, neutral
+    /// A tag, a date, a web link's mention (its own round pill with the site's icon).
+    case accent, neutral, mention
     static let padding: CGFloat = 5
     static let radius: CGFloat = 6
 }

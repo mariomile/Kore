@@ -27,7 +27,7 @@ settings:
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: '0.2.35'
-    CURRENT_PROJECT_VERSION: '202612200040'
+    CURRENT_PROJECT_VERSION: '202612200210'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
 targets:
@@ -65,6 +65,9 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
+        group: Shared
+      # Pictures as solid blocks: the caret rules both editors share.
+      - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared

@@ -64,10 +64,8 @@ struct MemoryPage: View {
                 Spacer(minLength: MacTokens.space3)
                 if let overview { tabs(overview) }
                 if config != nil {
-                    SettingsButton(title: "Import memories") { prompts = MemoryPromptsRequest(tab: .importPrompt) }
-                        .fixedSize()
-                    SettingsButton(title: "Agent instructions") { prompts = MemoryPromptsRequest(tab: .instructions) }
-                        .fixedSize()
+                    headerPill("Import memories") { prompts = MemoryPromptsRequest(tab: .importPrompt) }
+                    headerPill("Agent instructions") { prompts = MemoryPromptsRequest(tab: .instructions) }
                 }
             }
         }
@@ -85,6 +83,18 @@ struct MemoryPage: View {
     private var systemPath: String {
         if case let .ready(config, _) = phase { return config.systemPath }
         return "System"
+    }
+
+    /// A header action, as small as the Episodes | Overview pill beside it.
+    private func headerPill(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, 10).frame(height: 28)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .fixedSize()
     }
 
     private func shown(_ overview: MemoryOverview) -> Shown { view ?? (overview.episodes.isEmpty ? .overview : .episodes) }

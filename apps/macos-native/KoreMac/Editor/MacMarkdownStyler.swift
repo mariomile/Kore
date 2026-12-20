@@ -937,7 +937,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             for r in [head, tail] where r.length > 0 {
                 if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
             }
-            if !active { footnoteNumber(s, label, base: small) }
+            if !active {
+                footnoteNumber(s, label, base: small)
+                // A breath between the number and its words.
+                s.addAttribute(.kern, value: MacTokens.space1, range: NSRange(location: NSMaxRange(label) - 1, length: 1))
+            }
             styleInline(s, text, NSRange(location: content.location + note.words, length: content.length - note.words), active: active, base: small)
             return
         }

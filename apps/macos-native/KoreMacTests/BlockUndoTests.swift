@@ -49,8 +49,9 @@ final class BlockUndoTests: XCTestCase {
     }
 
     func testAPartOfALineIsNeverACopy() throws {
-        try set("start\nx- copy\n- copy\n")
-        XCTAssertTrue(try vault.removeBlock("- copy", from: "Target.md"))
+        try set("start\nx- copy\n")
+        let landing = try vault.appendBlock("- copy", to: "Target.md", seed: nil)
+        XCTAssertTrue(try vault.removeBlock(landing, from: "Target.md"))
         XCTAssertEqual(try vault.read("Target.md"), "start\nx- copy\n")
     }
 }

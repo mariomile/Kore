@@ -102,6 +102,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
+                if case .note(let embed) = block.kind {
+                    guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
+                    // The line keeps the room the card laid itself out in.
+                    let key = block.key
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { [weak session, weak text] height in
+                        guard let session, let text, let storage = text.textStorage, height > 0 else { return }
+                        MacEmbedBlock.measured[key] = height
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                    return NSHostingView(rootView: card.environment(store).environment(current))
+                }
                 guard case .collection(let fence) = block.kind else {
                     // A diagram or formula: the fence's line grows to what it drew.
                     return MacWebCard(block: block, edit: actions.edit) { key, height in

@@ -408,9 +408,9 @@ final class MacNoteTextView: NSTextView {
         return owned
     }
 
-    // MARK: Collection embeds
+    // MARK: Embeds
 
-    /// Makes the card a collection fence stands for, with what it can do to its fence.
+    /// Makes the card a fence or a `![[Note]]` line stands for, with what it can do to its source.
     var makeEmbed: ((MacEmbedBlock, EmbedActions) -> NSView)?
     private var embedViews: [ObjectIdentifier: NSView] = [:]
     private var placing = false
@@ -521,7 +521,11 @@ final class MacNoteTextView: NSTextView {
                 embedViews[id] = made
                 card = made
             }
-            let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + lineTop,
+            // A note embed under the caret shows its line as typed: the card sits under that line.
+            let first = fragment.textLineFragments.first?.typographicBounds
+            let under = block.isNote && (first?.height ?? block.height) < block.height - 1
+            let top = under ? (fragment.textLineFragments.last?.typographicBounds.maxY ?? 0) + MacTokens.space2 : lineTop
+            let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
                                width: width, height: block.height)
             if card.frame != frame { card.frame = frame }
         }
@@ -557,7 +561,8 @@ final class MacNoteTextView: NSTextView {
         if accessory.frame != frame { accessory.frame = frame }
     }
 
-    /// The whole fence a card stands for: its opener to its closing line.
+    /// The whole source a card stands for: a fence's opener to its closing
+    /// line, a note embed's own line.
     private func fenceRange(of block: MacEmbedBlock) -> NSRange? {
         guard let storage = textStorage, let viewport = embedRange else { return nil }
         var start: Int?
@@ -567,6 +572,7 @@ final class MacNoteTextView: NSTextView {
         guard let start else { return nil }
         let text = string as NSString
         var line = text.paragraphRange(for: NSRange(location: start, length: 0))
+        if block.isNote { return line }
         while NSMaxRange(line) < text.length {
             line = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
             let raw = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)

@@ -7,6 +7,105 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.38 (2026-12-20)
+
+> Folds, zoom and On this day that behave
+
+### New
+- **[Locate] Zoom into a folded bullet:** its lines show on the bullet's own page, and the breadcrumb starts with the day.
+- **[Cloud] Kore Cloud keeps up:** an older Kore Cloud service is brought up to date on its own when the Mac starts syncing, as on Tauri.
+
+### Faster
+- The Tasks page draws its first frame sooner on a long note.
+
+### Fixed
+- **[CalendarDays] On this day closed is one line:** the days show only when you open it, without an odd animation, and their words read as text, not Markdown.
+- **[List] Folding a bullet always hides its lines:** also with the caret on the bullet's own line, and what sits under the note moves with them instead of covering them.
+- A rename, move or delete right after typing waits for the last words to be saved.
+- Return after a folded bullet starts an open one.
+- The pointer is a hand over a checkbox and over a bullet that folds.
+
+## 0.2.37 (2026-12-20)
+
+> Bullets that fold, tabs that stay, and notes full of pictures that keep up
+
+### New
+- **[List] Fold a bullet:** click the dot of a bullet with lines under it, or press ⌥⌘[ on its line, and they tuck away; the file keeps them, as on Tauri.
+- **[History] Tabs stay:** the tabs and splits you had open come back when Kore starts again.
+- **[CalendarDays] On this day, lighter:** one line under the note, like the backlinks, with each past year below it.
+
+### Faster
+- Typing no longer rebuilds the page around the note, its properties or its outline.
+- A note with dozens of pictures stops laying itself out again as each one arrives.
+- Opening a long list of incoming backlinks no longer stalls the window.
+
+### Fixed
+- With the tabs in the sidebar, the note starts at the top of the window, with no empty band above it.
+
+## 0.2.36 (2026-12-20)
+
+> Undo an agent's episode, and pick your own Quick Entry shortcut
+
+### New
+- **[Undo] Undo an episode:** Memory's episodes open their note, and Undo runs the vault's memory script to take back what the agent wrote.
+- **[Bolt] Quick Entry shortcut:** Settings > Writing records the key combination that opens Quick Entry from anywhere.
+
+### Fixed
+- Drag a block into another note and the links to it follow, as with Move to note.
+- An unreadable vault no longer empties semantic search, and a full disk no longer rewrites its index for every note.
+- A base opens on the view you asked for, even while it reloads.
+
+## 0.2.35 (2026-12-20)
+
+> Replace across the vault, collections you can reshape inside a note, and the canvas toolbar
+
+### New
+- **[Search] Replace in vault:** Edit > Replace in Vault previews every match, leaves code, links and titles alone, and Undo puts the notes back.
+- **[BoardView] Collections in a note:** an embedded view switches between table, board, grid and calendar, groups, hides columns, or leaves the note.
+- **[NotePlus] Canvas toolbar:** add a note, a text card or a group from the bottom left of any canvas.
+- **[GithubMark] Connect GitHub from the Mac:** Settings > Sync signs in and creates or picks the backup repository.
+
+### Fixed
+- Bases lists every Obsidian base in the vault, and Convert bases to type views turns them into tabs of their types.
+- Memory has Import memories and Agent instructions to copy into other AIs, and opens USER.md and SOUL.md.
+- Copy note path and Copy folder path, from the palette and the note menu.
+- One attachments folder everywhere; voice memos land where new notes go.
+- No line under the day's meetings, and a note's cover starts below the pane's corner buttons.
+- Undo in Activity never writes over a note made since, and never moves a note to the trash before the restore worked.
+- Local graph, the page menu and Quick Open's recents count links and notes without rereading the vault.
+- Faster folder pages and semantic search; moving blocks keeps every link to them; a failed save can no longer lose the next edit.
+- A canvas keeps its toolbar in view however large the board grows.
+- Pictures sit as solid blocks (several on a line stack, Return or a double click opens them), links show as a pill with the site's icon, and the outline rail lights the current section.
+
+## 0.2.34 (2026-12-19)
+
+> Tags nest their sub-tags, as on Tauri
+
+### New
+- **[Hash] Tags as a tree:** sub-tags like #domain/product sit inside their parent in the sidebar; a click opens the tag and shows what is inside, and the filter finds any of them.
+- **[Cloud] Your layout reaches the phones:** Kore Cloud gets this vault's daily folder, note names and folders, so a note made on iPhone lands where the Mac would put it.
+
+### Fixed
+- A page's buttons no longer slip under the split button in the top right.
+- Tagging, renaming and removing tags follow the iPhone's rules: removing a tag leaves code and links alone.
+
+## 0.2.33 (2026-12-19)
+
+> Saved X posts read as cards, and tables act on many rows
+
+### New
+- **[Hash] X posts as cards:** a post saved as Markdown shows its author, date and pictures in one card, and a click on the author opens the post on X.
+- **[TableView] Many rows at once:** ⌘-click or ⇧-click rows in a table, then tag, move, set a field or trash them all from the bar at the foot of the window.
+- **[Sliders] Tables like Tauri:** drag a column's edge to resize it (double-click puts it back), and export the view as CSV.
+- **[Calendar] Add event:** add a meeting to the daily from its pill, choosing whether it links back.
+- Blocks move, indent and duplicate with their children (⌥⇧↑↓, Tab, ⌘⇧D), and a selection of blocks moves together.
+- Filter the Folders list in the sidebar; Esc clears it.
+
+### Fixed
+- One pane's split and ••• buttons sit in the card's top right, and a split pane's header has no line under it.
+- The daily shows an added event at once.
+- Buttons inside floating pills and outlined cards take every click.
+
 ## 0.2.32 (2026-12-19)
 
 > Checked on the real app before it ships

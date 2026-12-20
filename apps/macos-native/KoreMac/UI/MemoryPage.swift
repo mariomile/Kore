@@ -16,6 +16,7 @@ struct MemoryPage: View {
     @State private var phase = Phase.loading
     @State private var view: Shown?
     @State private var selected: String?
+    @State private var prompts: MemoryPromptsRequest?
 
     var body: some View {
         Group {
@@ -34,6 +35,9 @@ struct MemoryPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .koreDialog(item: $prompts) { request in
+            MemoryPromptsSheet(vaultName: store.vault.root.lastPathComponent, systemPath: systemPath, tab: request.tab)
+        }
         .task(id: visibility.front ? store.revision : nil) {
             guard visibility.front, loadedRevision != store.revision else { return }
             let revision = store.revision
@@ -59,11 +63,38 @@ struct MemoryPage: View {
                 }
                 Spacer(minLength: MacTokens.space3)
                 if let overview { tabs(overview) }
+                if config != nil {
+                    headerPill("Import memories") { prompts = MemoryPromptsRequest(tab: .importPrompt) }
+                    headerPill("Agent instructions") { prompts = MemoryPromptsRequest(tab: .instructions) }
+                }
             }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
         .frame(height: 56)
+    }
+
+    private func identity(_ config: CyberBrainConfig) -> [MemoryIdentityLink] {
+        [MemoryIdentityLink(label: "Open USER.md", path: "\(config.systemPath)/identity/USER.md"),
+         MemoryIdentityLink(label: "Open SOUL.md", path: "\(config.systemPath)/identity/SOUL.md")]
+            .filter { FileManager.default.fileExists(atPath: store.vault.url(for: $0.path).path) }
+    }
+
+    private var systemPath: String {
+        if case let .ready(config, _) = phase { return config.systemPath }
+        return "System"
+    }
+
+    /// A header action, as small as the Episodes | Overview pill beside it.
+    private func headerPill(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, 10).frame(height: 28)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .fixedSize()
     }
 
     private func shown(_ overview: MemoryOverview) -> Shown { view ?? (overview.episodes.isEmpty ? .overview : .episodes) }
@@ -133,7 +164,7 @@ struct MemoryPage: View {
                                             }
                                             .buttonStyle(.korePlain)
                                         }
-                                        MemoryEpisodeDetail(entry: entry).id(entry.path)
+                                        MemoryEpisodeDetail(entry: entry, config: config) { loadedRevision = nil; store.noteChangedOnDisk(entry.path) }.id(entry.path)
                                     }
                                     .padding(.leading, narrow ? MacTokens.space3 : MacTokens.space4)
                                     .padding(.top, MacTokens.space2)
@@ -150,7 +181,7 @@ struct MemoryPage: View {
                 }
             } else {
                 ScrollView {
-                    MemoryOverviewSections(data: overview)
+                    MemoryOverviewSections(data: overview, identity: identity(config))
                         .frame(maxWidth: 720, alignment: .leading)
                         .padding(.leading, NotesTable.inset - 10)
                         .padding(.trailing, MacTokens.space6)
@@ -279,6 +310,15 @@ private struct MemoryEpisodeList: View {
 /// One episode: what the agent did, what it learned, every line it changed.
 private struct MemoryEpisodeDetail: View {
     let entry: MemoryEpisodeEntry
+    let config: CyberBrainConfig
+    /// The kit undid it: read the memory again.
+    let undone: () -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @State private var confirming = false
+    @State private var busy = false
+    /// What the kit answered, kept under the actions until another episode opens.
+    @State private var result: (text: String, failed: Bool)?
     private var episode: MemoryEpisode { entry.episode }
     private var changes: [MemoryFileChange] { MemoryParse.fileChanges(entry.writes) }
 
@@ -292,6 +332,27 @@ private struct MemoryEpisodeDetail: View {
             }
             .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             .padding(.top, 6)
+            HStack(spacing: MacTokens.space2) {
+                pill(entry.recorded == .runs ? "Open run log" : "Open note", icon: "ExternalLink") { session.go(.note(source)) }
+                if MemoryUndo.canUndo(entry, config) {
+                    pill(busy ? "Undoing…" : "Undo", icon: "Undo") { confirming = true }
+                        .disabled(busy)
+                        .accessibilityIdentifier("memory.undo")
+                }
+            }
+            .padding(.top, MacTokens.space3)
+            if let result {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    KoreIcon(name: result.failed ? "AlertTriangle" : "Check", size: 13)
+                        .foregroundStyle(result.failed ? MacTokens.destructive : MacTokens.accent)
+                    Text(result.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, MacTokens.space2)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("memory.undo.result")
+                .accessibilityValue(result.text)
+            }
             if entry.recorded == .runs {
                 HStack(spacing: 6) {
                     KoreIcon(name: "History", size: 14)
@@ -333,6 +394,50 @@ private struct MemoryEpisodeDetail: View {
                     }
                 }
             }
+        }
+        .alert("Undo this episode?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Undo") { Task { await undo() } }
+        } message: {
+            Text("Kore runs the vault’s memory script (\(MemoryUndo.scriptPath(config))) to take out the lines this episode wrote and put back the ones it replaced. They stay in the archive.")
+        }
+    }
+
+    /// A session put together from runs has no note: its record is the month's run log.
+    private var source: String {
+        entry.recorded == .runs ? "\(config.systemPath)/runs/\((episode.started ?? "").prefix(7)).md" : entry.path
+    }
+
+    private func pill(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                KoreIcon(name: icon, size: 13)
+                Text(title).font(MacTokens.secondary)
+            }
+            .foregroundStyle(MacTokens.textSecondary)
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .fixedSize()
+    }
+
+    private func undo() async {
+        busy = true
+        result = nil
+        defer { busy = false }
+        print("[kore-mac] memory_undo \(entry.path)")
+        switch await MemoryUndo.run(entry.path, config: config, root: store.vault.root) {
+        case .undone(let kept):
+            let text = kept.map { "Episode undone. \($0) line\($0 == 1 ? "" : "s") changed since were left as they are." }
+                ?? "Episode undone. Its lines are out of your notes and kept in the archive."
+            result = (text, false)
+            session.notify(text)
+            undone()
+        case .failed(let message):
+            result = ("Couldn’t undo the episode: \(message)", true)
+            session.notify(result!.text, failed: true)
         }
     }
 
@@ -415,11 +520,32 @@ private struct FileChangeCard: View {
 }
 
 /// The Overview's sections (memory-overview.tsx, the Mac's compact sizes).
+/// USER.md or SOUL.md, linked at the top of the overview.
+struct MemoryIdentityLink: Hashable {
+    let label: String
+    let path: String
+}
+
 private struct MemoryOverviewSections: View {
     let data: MemoryOverview
+    /// USER.md and SOUL.md, where the vault has them (memory-view.ts userPath, soulPath).
+    var identity: [MemoryIdentityLink] = []
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !identity.isEmpty {
+                HStack(spacing: MacTokens.space3) {
+                    ForEach(identity, id: \.path) { entry in
+                        Button { session.go(.note(entry.path)) } label: {
+                            Text(entry.label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                        }
+                        .buttonStyle(.korePlain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, MacTokens.space2)
+            }
             section("Now") {
                 if let now = data.now {
                     MemoryRow(path: now.path) {

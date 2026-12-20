@@ -47,4 +47,57 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(opened(text), "⌥⌘] opened it: " + text.replacingOccurrences(of: "\n", with: "⏎").suffix(200))
         shot(app, "bullet-opened")
     }
+
+    /// Mario's video (2026-12-20): folded with the caret on the bullet's own
+    /// line, the lines stayed drawn; opened, the On this day line under the
+    /// day did not move down and the lines ran over it; zoomed into a folded
+    /// bullet, the page was empty and the breadcrumb said "Note".
+    func testAFoldMovesTheFooterAndZoomShowsTheFoldedLines() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        let footer = element(app, "onThisDay.toggle")
+        XCTAssertTrue(footer.waitForExistence(timeout: 30), "today's daily has On this day under it")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("\r- Zoomflow parent\r\tZoomflow child one\rZoomflow child two")
+        _ = wait("Zoomflow child two") { $0.contains("Zoomflow child two") }
+        // Up to the parent's line: the caret sits on the bullet that folds.
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        func settle(_ check: (CGFloat) -> Bool) -> CGFloat {
+            var y = footer.frame.minY
+            for _ in 0..<20 where !check(y) { usleep(250_000); y = footer.frame.minY }
+            return y
+        }
+        let open = settle { _ in false }
+        app.typeKey("[", modifierFlags: [.command, .option])
+        let shut = settle { $0 < open - 20 }
+        print("[e2e] zoomflow footer open \(open) shut \(shut)")
+        shot(app, "bullet-fold-footer-shut")
+        XCTAssertLessThan(shut, open - 20, "the folded lines are gone and the footer came up under the bullet")
+
+        // Zoomed into the folded bullet: its lines show, as zoomed into it open.
+        app.typeKey(".", modifierFlags: [.command, .shift])
+        let crumb = element(app, "zoom.crumb")
+        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "the zoom's breadcrumb shows")
+        XCTAssertNotEqual(crumb.label, "Note", "a day's zoom starts its breadcrumb with the day")
+        let zoomShut = settle { _ in false }
+        shot(app, "bullet-fold-zoom-shut")
+        app.typeKey(",", modifierFlags: [.command, .shift])
+        XCTAssertTrue(crumb.waitForNonExistence(timeout: 10), "zoomed out")
+
+        app.typeKey("]", modifierFlags: [.command, .option])
+        let back = settle { $0 > shut + 20 }
+        print("[e2e] zoomflow footer back \(back)")
+        shot(app, "bullet-fold-footer-open")
+        XCTAssertGreaterThan(back, shut + 20, "opened, the footer moved down under the lines")
+        app.typeKey(".", modifierFlags: [.command, .shift])
+        XCTAssertTrue(crumb.waitForExistence(timeout: 10), "zoomed into the open bullet")
+        let zoomOpen = settle { _ in false }
+        print("[e2e] zoomflow zoom shut \(zoomShut) open \(zoomOpen)")
+        XCTAssertEqual(zoomShut, zoomOpen, accuracy: 3, "zoomed into it folded, the same lines show as open")
+        app.typeKey(",", modifierFlags: [.command, .shift])
+    }
 }

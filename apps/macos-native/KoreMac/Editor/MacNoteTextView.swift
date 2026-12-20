@@ -399,7 +399,9 @@ final class MacNoteTextView: NSTextView {
         if owned {
             let point = convert(event.locationInWindow, from: nil)
             // A drawn byline opens its post: the pointing hand, as on a link.
-            (postByline(at: point) != nil ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
+            // So do a drawn checkbox and a bullet that folds: they act on a click.
+            let acts = postByline(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
+            (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
         }
@@ -624,6 +626,27 @@ final class MacNoteTextView: NSTextView {
     /// it for good left the footer where an earlier, empty layout put it.
     private var columnStale = false
 
+    private var columnQueued = false
+
+    /// The text's height may have moved without the view's size moving (a
+    /// short note is held at its page's height: a fold, a new line): the
+    /// footer is placed again once the text is laid out, so it never covers
+    /// the lines that came back.
+    func layoutColumnSoon() {
+        guard !columnQueued else { return }
+        columnQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.columnQueued = false
+            self.layoutColumn()
+        }
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        if bounds.height <= floorHeight + 1 { layoutColumnSoon() }
+    }
+
     func layoutColumn() {
         guard !isHiddenOrHasHiddenAncestor, window != nil else { columnStale = true; return }
         columnStale = false
@@ -790,11 +813,13 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The line start of the bullet whose dot is under `point`.
-    private func bulletDot(at point: NSPoint) -> Int? {
+    /// `foldable`: only a bullet with lines under it.
+    private func bulletDot(at point: NSPoint, foldable: Bool = false) -> Int? {
         guard let layout = textLayoutManager else { return nil }
         let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
-              let frame = fragment.markerFrame, fragment.marker?.kind == .bullet else { return nil }
+              let frame = fragment.markerFrame, fragment.marker?.kind == .bullet,
+              !foldable || fragment.marker?.foldable == true else { return nil }
         let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -8, dy: -8)
         guard hit.contains(container), let content = layout.textContentManager else { return nil }
         return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)

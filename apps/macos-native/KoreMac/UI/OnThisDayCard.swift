@@ -5,14 +5,17 @@ import SwiftUI
 /// backlink... e poi sotto le varie on this day"): one muted header line
 /// "On this day (N)" with the fold chevron, then one link-coloured row per
 /// earlier year (its date, "N years ago" beside it) and per note made that
-/// day. Folded: the rows alone. Open: each year's daily words and the notes
-/// made that year under its row. Nothing when the vault has nothing for the
-/// day. The fold lasts the session (`onThisDayOpen`).
+/// day. Folded: the header line alone (Mario 2026-12-20: "se chiuso il
+/// toggle deve nascondere tutto"). Open: each year with its daily's words
+/// and the notes made that year. Nothing when the vault has nothing for the
+/// day. The fold lasts the session (`onThisDayOpen`). The rows come in at
+/// once, as the backlinks do; only the chevron turns.
 struct OnThisDayCard: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var found = OnThisDay()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var open: Bool { session.onThisDayOpen }
     private var count: Int { found.made.count + found.years.count }
@@ -21,6 +24,7 @@ struct OnThisDayCard: View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             if !found.isEmpty {
                 head
+                if open {
                 VStack(alignment: .leading, spacing: MacTokens.space4) {
                     ForEach(found.years, id: \.year) { year($0) }
                     if !found.made.isEmpty {
@@ -35,6 +39,7 @@ struct OnThisDayCard: View {
                 .padding(.leading, MacTokens.space5)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("onThisDay.content")
+                }
             }
         }
         .padding(.top, found.isEmpty ? 0 : MacTokens.space8)
@@ -43,10 +48,11 @@ struct OnThisDayCard: View {
     }
 
     private var head: some View {
-        Button { withAnimation(MacTokens.snappy) { session.onThisDayOpen.toggle() } } label: {
+        Button { session.onThisDayOpen.toggle() } label: {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "ChevronDown", size: 12)
                     .rotationEffect(.degrees(open ? 0 : -90))
+                    .animation(reduceMotion ? nil : MacTokens.snappy, value: open)
                 Text("On this day (\(count))")
                     .font(MacTokens.font(MacTokens.textSm))
             }
@@ -71,21 +77,20 @@ struct OnThisDayCard: View {
                     .font(MacTokens.font(MacTokens.textSm))
                     .foregroundStyle(MacTokens.textMuted)
             }
-            if open {
-                Group {
-                    if let daily = entry.daily {
-                        let words = entry.excerpt.isEmpty ? daily.preview : entry.excerpt
+            Group {
+                if let daily = entry.daily {
+                        // The words as a reader sees them: `[label](url)` by its label, no marks.
+                        let words = LatestDecision.plainInline(entry.excerpt.isEmpty ? daily.preview : entry.excerpt)
                         if !words.isEmpty {
                             Text(words)
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.text)
                                 .lineLimit(3)
                                 .multilineTextAlignment(.leading)
+                                .accessibilityIdentifier("onThisDay.words")
                         }
                     }
                     ForEach(entry.made) { note in link(note.displayTitle) { session.open(.note(note.path)) } }
-                }
-                .transition(.opacity)
             }
         }
     }

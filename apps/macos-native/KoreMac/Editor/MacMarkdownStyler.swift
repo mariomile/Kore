@@ -167,10 +167,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // lines under it hide or show.
         let first = text.paragraphRange(for: NSRange(location: editedRange.location, length: 0))
         let firstRaw = text.substring(with: Self.trimmingNewline(first, text))
-        if editedRange.length <= 1, ListItem.parse(firstRaw)?.kind == .bullet,
-           editedRange.location == first.location + firstRaw.prefix(while: { $0 == " " || $0 == "\t" }).utf16.count {
-            foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
-            range = NSUnionRange(range, BlockModel.block(at: first, in: text, fences: fences))
+        if ListItem.parse(firstRaw)?.kind == .bullet,
+           editedRange.location <= first.location + firstRaw.prefix(while: { $0 == " " || $0 == "\t" }).utf16.count {
+            range = NSUnionRange(range, refoldedRange(around: first, in: text))
         }
         // An X post's lines draw as one card: an edit in it restyles it whole.
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
@@ -325,6 +324,28 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     // MARK: Blocks
+
+    /// The fold ranges worked out afresh after a bullet's marker changed:
+    /// the block under it and every range that opened or shut, to restyle.
+    private func refoldedRange(around line: NSRange, in text: NSString) -> NSRange {
+        let old = foldRanges
+        foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
+        var range = BlockModel.block(at: line, in: text, fences: fences)
+        for r in old where !foldRanges.contains(r) && NSMaxRange(r) <= text.length { range = NSUnionRange(range, r) }
+        for r in foldRanges where !old.contains(r) { range = NSUnionRange(range, r) }
+        return text.paragraphRange(for: range)
+    }
+
+    /// A bullet on `line` folded or opened: its lines restyle in their own
+    /// edit, so TextKit lays them out again (hidden, or back).
+    func refold(around line: NSRange, in storage: NSTextStorage) {
+        let text = storage.string as NSString
+        guard NSMaxRange(line) <= text.length else { return }
+        let range = refoldedRange(around: text.paragraphRange(for: NSRange(location: line.location, length: 0)), in: text)
+        storage.beginEditing()
+        style(storage, in: range)
+        storage.endEditing()
+    }
 
     /// Each folded heading's section: the lines after it up to the next
     /// heading of its level or higher (code fences do not end it).
@@ -802,8 +823,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Under a folded heading: the section stays in the file, out of sight.
-        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location }) {
+        // Under a folded heading or bullet: the section stays in the file,
+        // out of sight. Zoomed into a folded bullet, what is under it shows:
+        // the zoom is that bullet's page (block-zoom.css).
+        let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
+        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location && $0.location != zoomRoot }) {
             var hide = Self.hidden
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0

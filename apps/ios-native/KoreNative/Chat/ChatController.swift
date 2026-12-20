@@ -17,7 +17,7 @@ final class ChatController {
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
-    /// The notes open beside the chat in a split (the Mac sets it as the
+    /// The notes on screen next to the chat in a split (the Mac sets it as the
     /// split changes): they ride every message, as the attached notes do,
     /// until the user takes one off (`hiddenSplit`).
     var splitNotes: [NoteSummary] = []

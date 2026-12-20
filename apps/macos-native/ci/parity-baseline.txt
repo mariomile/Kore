@@ -129,8 +129,6 @@ Search icons | icon-picker-panel.tsx
 Suggested emoji | icon-picker-panel.tsx
 Couldn’t load insights. | insights/insights-screen.tsx
 Loading insights | insights/insights-screen.tsx
-Couldn’t undo the episode | memory/memory-episodes.tsx
-Episode undone | memory/memory-episodes.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
@@ -277,9 +275,6 @@ Calls the xAI API (api.x.ai) with your key. | settings/provider-brands.tsx
 One key for many models through OpenRouter. | settings/provider-brands.tsx
 Runs through the installed Claude Code CLI and bills your Claude plan. | settings/provider-brands.tsx
 Runs through the installed Codex CLI and bills your ChatGPT plan. | settings/provider-brands.tsx
-Click the shortcut, then press the key combination you want to use anywhere. | settings/quick-entry-shortcut-field.tsx
-Press shortcut… | settings/quick-entry-shortcut-field.tsx
-Quick Entry shortcut | settings/quick-entry-shortcut-field.tsx
 Enable semantic search | settings/search-section.tsx
 Settings pages | settings/settings-navigator.tsx
 Move notes to this iPhone | settings/sync-overview.tsx

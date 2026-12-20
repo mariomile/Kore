@@ -137,6 +137,9 @@ jobs:
           # Memory (MemoryFlowUITests): seed-types.py writes the contract; add its USER.md.
           (root / "System" / "identity").mkdir(parents=True, exist_ok=True)
           (root / "System" / "identity" / "USER.md").write_text("# USER\n\nWho the user is.\n")
+          # Episode undo (MemoryUndoFlowUITests): the kit's own scripts, which Undo runs with Node.
+          import os, shutil
+          shutil.copytree(pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "crates/kit-script/kit/scripts", root / "System" / "scripts", dirs_exist_ok=True)
           PY
           # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
           # new note takes the old name.

@@ -164,7 +164,7 @@ struct MemoryPage: View {
                                             }
                                             .buttonStyle(.korePlain)
                                         }
-                                        MemoryEpisodeDetail(entry: entry).id(entry.path)
+                                        MemoryEpisodeDetail(entry: entry, config: config) { loadedRevision = nil; store.noteChangedOnDisk(entry.path) }.id(entry.path)
                                     }
                                     .padding(.leading, narrow ? MacTokens.space3 : MacTokens.space4)
                                     .padding(.top, MacTokens.space2)
@@ -310,6 +310,13 @@ private struct MemoryEpisodeList: View {
 /// One episode: what the agent did, what it learned, every line it changed.
 private struct MemoryEpisodeDetail: View {
     let entry: MemoryEpisodeEntry
+    let config: CyberBrainConfig
+    /// The kit undid it: read the memory again.
+    let undone: () -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @State private var confirming = false
+    @State private var busy = false
     private var episode: MemoryEpisode { entry.episode }
     private var changes: [MemoryFileChange] { MemoryParse.fileChanges(entry.writes) }
 
@@ -323,6 +330,15 @@ private struct MemoryEpisodeDetail: View {
             }
             .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             .padding(.top, 6)
+            HStack(spacing: MacTokens.space2) {
+                pill(entry.recorded == .runs ? "Open run log" : "Open note", icon: "ExternalLink") { session.go(.note(source)) }
+                if MemoryUndo.canUndo(entry, config) {
+                    pill(busy ? "Undoing…" : "Undo", icon: "Undo") { confirming = true }
+                        .disabled(busy)
+                        .accessibilityIdentifier("memory.undo")
+                }
+            }
+            .padding(.top, MacTokens.space3)
             if entry.recorded == .runs {
                 HStack(spacing: 6) {
                     KoreIcon(name: "History", size: 14)
@@ -364,6 +380,45 @@ private struct MemoryEpisodeDetail: View {
                     }
                 }
             }
+        }
+        .alert("Undo this episode?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Undo") { Task { await undo() } }
+        } message: {
+            Text("Kore runs the vault’s memory script (\(MemoryUndo.scriptPath(config))) to take out the lines this episode wrote and put back the ones it replaced. They stay in the archive.")
+        }
+    }
+
+    /// A session put together from runs has no note: its record is the month's run log.
+    private var source: String {
+        entry.recorded == .runs ? "\(config.systemPath)/runs/\((episode.started ?? "").prefix(7)).md" : entry.path
+    }
+
+    private func pill(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                KoreIcon(name: icon, size: 13)
+                Text(title).font(MacTokens.secondary)
+            }
+            .foregroundStyle(MacTokens.textSecondary)
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .fixedSize()
+    }
+
+    private func undo() async {
+        busy = true
+        defer { busy = false }
+        switch await MemoryUndo.run(entry.path, config: config, root: store.vault.root) {
+        case .undone(let kept):
+            session.notify(kept.map { "Episode undone. \($0) line\($0 == 1 ? "" : "s") changed since were left as they are." }
+                ?? "Episode undone. Its lines are out of your notes and kept in the archive.")
+            undone()
+        case .failed(let message):
+            session.notify("Couldn’t undo the episode: \(message)", failed: true)
         }
     }
 

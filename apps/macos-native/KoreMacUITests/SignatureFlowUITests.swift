@@ -118,7 +118,7 @@ final class SignatureFlowUITests: KoreFlowTestCase {
 
     /// The peek and a half-way swipe in dark, for the before/after page.
     func testThePeekAndTheSwipeInDark() {
-        let app = launch(["-AppleInterfaceStyle", "Dark", "-KoreSwipeKeys"])
+        let app = launch(["-kore.mac.theme", "dark", "-KoreSwipeKeys"])
         quickOpen(app, "Swipe flow alpha")
         sleep(1)
         quickOpen(app, "Peek flow")
@@ -130,7 +130,8 @@ final class SignatureFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "dark-peek-open")
         app.typeKey(.escape, modifierFlags: [])
-        sleep(1)
+        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element(app, "note.peek"))
+        wait(for: [closed], timeout: 10)
         app.typeKey("[", modifierFlags: [.command, .option, .control])
         sleep(1)
         shot(app, "dark-swipe-half")

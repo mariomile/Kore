@@ -735,30 +735,6 @@ struct TypeTable: View {
         default: 144
         }
     }
-
-    /// Tauri's `PROPERTY_TYPE_ICONS`: one glyph per kind.
-    static func icon(_ kind: String) -> String {
-        switch kind {
-        case "text": "Pencil"
-        case "number": "Hash"
-        case "checkbox": "CheckCircle"
-        case "date": "Calendar"
-        case "created": "CalendarClock"
-        case "updated", "reverse": "History"
-        case "select": "SortVertical"
-        case "multiselect": "List"
-        case "url": "Link"
-        case "relation": "WikiLink"
-        case "relations": "Graph"
-        case "person": "User"
-        case "status": "Flag"
-        case "files": "Paperclip"
-        case "email": "Inbox"
-        case "phone": "Phone"
-        case "rating": "Star"
-        default: "Pencil"
-        }
-    }
 }
 
 extension View {

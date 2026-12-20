@@ -1200,6 +1200,7 @@ private struct ChatDrawer: View {
     @State private var renaming: Conversation?
     @State private var newTitle = ""
     @State private var showSettings = false
+    private static let drawerShape = UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1263,8 +1264,10 @@ private struct ChatDrawer: View {
         }
         .frame(maxWidth: 340, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-        .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 24, x: 8)
+        .clipShape(Self.drawerShape)
+        // Cast by the drawer's shape, not by its pixels: the drawer slides,
+        // and a shadow of its content would blur the whole list on every frame.
+        .background(Self.drawerShape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(0.12), radius: 24, x: 8))
         .sheet(isPresented: $showSettings) {
             NavigationStack { AIPage() }
         }

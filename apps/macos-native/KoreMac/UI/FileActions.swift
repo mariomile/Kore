@@ -41,6 +41,11 @@ enum FileActions {
 
     static func rename(_ note: NoteSummary, store: VaultStore, session: MacSession) {
         guard let title = ask("Rename note", initial: note.title, ok: "Rename"), title != note.title else { return }
+        rename(note, to: title, store: store, session: session)
+    }
+
+    /// Renames the file (links follow) and keeps the page on it.
+    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession) {
         Task {
             do {
                 let renamed = try await store.rename(note, to: title)

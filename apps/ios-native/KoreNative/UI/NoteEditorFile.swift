@@ -1,0 +1,528 @@
+import SwiftUI
+import UIKit
+
+/// The note and its file: opening it, saving what is typed, and taking in what changed on disk.
+extension NoteEditor.Coordinator {
+    private func toDisk(_ text: String) -> String { crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text }
+
+    private func fromDisk(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
+
+    /// The page is going away: a title line that changed names the file.
+    func settleTitle() {
+        guard let onTitleSettled, !retired, chrome.inlineName == nil, vault.naming.daily.date(of: path) == nil,
+              let text = textView?.textStorage.string, let title = TitleRename.title(of: text),
+              NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
+        // After the save in flight: the queue is serial.
+        io.async { DispatchQueue.main.async { onTitleSettled(title) } }
+    }
+
+    @discardableResult
+    func load() -> TextChange? {
+        guard let view = textView else { return nil }
+        ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
+        let disk = (try? vault.read(path)) ?? ""
+        PerfBench.lap("read")
+        base = disk
+        // A private note never asks the web about its links (Kore's note pane).
+        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        crlf = disk.contains("\r\n")
+        let stored = fromDisk(disk)
+        seedText = stored.isEmpty ? seedProvider?() : nil
+        let text = seedText ?? Self.seeded(stored)
+        // Decided on load, never per keystroke: typing a new title would
+        // otherwise flash the old name above it until the rename settles.
+        let naming = vault.naming
+        let summary = NoteText.summarize(head: String(stored.prefix(NoteText.headLength)), path: path, naming: naming) { stored }
+        var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
+        // A daily note opened as a page (from its folder, a search) has
+        // no Daily header above it: its date is its title, as on Tauri.
+        if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
+            inlineName = DatePrefs.mobileDayTitle(day)
+        }
+        if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
+        styler.demotesTitleLine = inlineName != nil
+        let storage = view.textStorage
+        // Only the lines that changed are replaced: on a reload the page
+        // keeps its layout, and its place. The styler styles the edit.
+        let change = TextChange(from: storage.string, to: text)
+        // Appending lines below the reader is a local edit. Restyling
+        // the viewport here discards TextKit's anchor during a sync.
+        if storage.length == 0 || change.range.location < storage.length { styler.needsFullRestyle = true }
+        storage.replaceCharacters(in: change.range, with: NSAttributedString(string: change.string, attributes: styler.baseAttributes))
+        PerfBench.lap("styled")
+        // A new text from disk: nothing typed before it can be undone into it.
+        view.undoManager?.removeAllActions()
+        placeTitleLine()
+        placeholder?.isHidden = !text.isEmpty
+        view.setNeedsLayout()
+        PerfBench.lap("placed")
+        refreshProperties(text)
+        readLink(stored)
+        PerfBench.lap("properties")
+        (view as? NoteTextView)?.picked = nil
+        refreshOutline()
+        inkMarks?.refresh()
+        tintLines()
+        guardWritingTools(text, in: view)
+        PerfBench.lap("load_done")
+        PerfBench.stamp("editor_loaded")
+        if text == "# " {
+            view.selectedRange = NSRange(location: 2, length: 0)
+            view.becomeFirstResponder()
+        } else if text != stored, seedText == nil {
+            // The seeded bullet: the caret waits inside it.
+            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        } else if !arrived, seedText == nil, !text.isEmpty {
+            // Back in a note: the caret where it was left, else the end of
+            // its title line (a daily note has none: it starts at the top).
+            let length = (text as NSString).length
+            if let saved = CaretMemory.saved(path) {
+                view.selectedRange = CaretMemory.clamped(saved, to: length)
+            } else if chrome.inlineName == nil, let line = styler.titleLineRange(in: text as NSString) {
+                view.selectedRange = NSRange(location: CaretMemory.titleEnd(of: line, in: text as NSString), length: 0)
+            }
+            // No restyle here: the line shows its markup once editing begins.
+        }
+        if !arrived { titleAtOpen = TitleRename.title(of: text) }
+        arrived = true
+        // First frame on screen: the next runloop turn, after layout and commit.
+        DispatchQueue.main.async { [weak self] in
+            PerfBench.lap("next_turn")
+            view.layoutIfNeeded()
+            PerfBench.lap("laid_out")
+            // The frame itself as well: the display refresh after it was committed.
+            let opened = Perf.shared.elapsed("note_open").map { DispatchTime.now().uptimeNanoseconds - UInt64($0 * 1_000_000) }
+            Perf.shared.end("note_open")
+            if let opened {
+                PerfBench.afterNextFrame { Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000) }
+            }
+            PerfBench.launchMark("launch_first_note")
+            PerfBench.afterNextFrame {
+                (view as? NoteTextView)?.fill?.start()
+                self?.addFooter?()
+                self?.addFooter = nil
+            }
+            self?.revealAnchor(in: view)
+            self?.liveMarks?.appeared()
+        }
+        return change
+    }
+
+    /// A link into this note named a heading or a block: scroll to it, once.
+    private func revealAnchor(in view: UITextView) {
+        guard let anchor = IntentInbox.shared.anchor, anchor.path == path, let page = view as? NoteTextView else { return }
+        IntentInbox.shared.anchor = nil
+        if anchor.find { showMatch(anchor.target, in: page) } else { _ = jumpToHeading("#" + anchor.target, in: page) }
+    }
+
+    /// A search result opened: its words scroll into view under a soft
+    /// accent wash that fades, as the result row marks them (Tauri's
+    /// `searchText`). The whole query first, else its longest word.
+    private func showMatch(_ query: String, in view: NoteTextView) {
+        let text = view.textStorage.string as NSString
+        let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        var range = text.range(of: query, options: options)
+        if range.location == NSNotFound,
+           let word = query.split(separator: " ").map(String.init).filter({ $0.count > 1 && !$0.contains(":") }).max(by: { $0.count < $1.count }) {
+            range = text.range(of: word, options: options)
+        }
+        guard range.location != NSNotFound else { return }
+        view.reveal(range.location)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak view] in
+            guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
+                  let end = view.position(from: start, offset: range.length),
+                  let span = view.textRange(from: start, to: end) else { return }
+            for rect in view.selectionRects(for: span).map(\.rect) where rect.width > 0 {
+                let wash = UIView(frame: rect.insetBy(dx: -2, dy: 0))
+                wash.backgroundColor = Tokens.accentSoft
+                wash.layer.cornerRadius = 4
+                wash.isUserInteractionEnabled = false
+                // Under the text, never over it.
+                view.insertSubview(wash, at: 0)
+                UIView.animate(withDuration: 0.6, delay: 1.8, options: [.curveEaseOut]) { wash.alpha = 0 } completion: { _ in wash.removeFromSuperview() }
+            }
+        }
+    }
+
+    /// Another writer in this app (a Shortcut, Siri) changed the note:
+    /// reload it when nothing typed here is waiting to be saved, keeping
+    /// the caret where it was. With unsaved typing, compare-before-write
+    /// still protects both versions.
+    func observeDiskChanges() {
+        observe(UIResponder.keyboardWillChangeFrameNotification) { [weak self] note in
+            self?.keyboard = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .null
+        }
+        observe(UIResponder.keyboardWillHideNotification) { [weak self] _ in
+            self?.keyboard = .null
+        }
+        // Leaving the app saves what is typed now, not 800 ms later: the
+        // system may suspend or kill it before the timer fires.
+        observe(UIApplication.didEnterBackgroundNotification) { [weak self] _ in
+            CaretMemory.flush()
+            guard let self, self.pendingSave != nil else { return }
+            let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
+            self.flush()
+            self.io.async { DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) } }
+        }
+        // A rename, move or delete is about to take the file, or a folder
+        // it is in: save what is typed now, never write to this path again.
+        // The store waits for that save (NoteWrites) before it moves anything.
+        observe(.koreRetireEditor) { [weak self] note in
+            guard let self, let taken = note.object as? String, self.path == taken || self.path.hasPrefix(taken + "/") else { return }
+            // The action failed and the file stayed: write again, with
+            // whatever was typed meanwhile.
+            if note.userInfo?["revive"] as? Bool == true {
+                guard self.retiredBy == taken else { return }
+                self.retiredBy = nil
+                self.scheduleSave()
+                return
+            }
+            guard !self.retired else { return }
+            // A word still being composed is kept as it stands: there is no later save.
+            if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
+            self.flush()
+            self.retiredBy = taken
+        }
+        observe(.koreWriteAtEnd) { [weak self] note in
+            guard let self, note.object as? String == self.path, let view = self.textView else { return }
+            view.selectedRange = NSRange(location: (view.textStorage.string as NSString).length, length: 0)
+            if !view.isFirstResponder { view.becomeFirstResponder() }
+            view.scrollRangeToVisible(view.selectedRange)
+        }
+        observe(.koreAddTag) { [weak self] note in
+            guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
+            // The fields are read off the main thread: a type that numbers
+            // its notes looks through them all for the next one.
+            let vault = self.vault
+            Task { @MainActor [weak self] in
+                let fields = await Task.detached(priority: .userInitiated) { vault.startingFields(for: tag) }.value
+                self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
+                Haptics.notify(.success)
+            }
+        }
+        // The header, the property sheets and the note menu change the text through here.
+        chrome.edit = { [weak self] change in self?.transformText(change) }
+        chrome.settle = { [weak self] change in
+            guard let self, !self.closed else { return }
+            self.transformText(undoable: false, change)
+        }
+        let io = self.io
+        chrome.written = { await withCheckedContinuation { done in io.async { done.resume() } } }
+        chrome.tintLines = { [weak self] in self?.tintLines() }
+        chrome.headings = { [weak self] in
+            guard let text = self?.textView?.textStorage.string else { return [] }
+            return OutlineRail.headings(in: text)
+        }
+        chrome.currentSection = { [weak self] in
+            guard let view = self?.textView as? NoteTextView else { return nil }
+            view.outline?.show(OutlineRail.headings(in: view.textStorage.string))
+            view.outlineChanged()
+            return view.currentSection()
+        }
+        chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
+        observe(.koreNoteChangedOnDisk) { [weak self] note in
+            guard let self, let changed = note.object as? String, changed == self.path else { return }
+            self.diskChanged()
+        }
+    }
+
+    /// The prompt's answer. Keep mine: the file already holds it. Load
+    /// theirs: their text replaces this page. Keep both: the clashing
+    /// lines twice, this side's first, as sync merges them.
+    func resolveClash(_ choice: ClashChoice) {
+        guard let clash, let view = textView else { chrome.clash = false; return }
+        self.clash = nil
+        chrome.clash = false
+        switch choice {
+        case .mine:
+            Haptics.selection()
+        case .theirs:
+            // After any save still on its way: the queue is serial.
+            pendingSave?.cancel()
+            pendingSave = nil
+            let vault = vault, path = path, theirs = clash.theirs
+            let file = vault.url(for: path)
+            NoteWrites.shared.began(file)
+            io.async { [weak self] in
+                let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
+                DispatchQueue.main.async {
+                    defer { NoteWrites.shared.ended(file, landed: written) }
+                    guard let self else { return }
+                    guard written else {
+                        IntentInbox.shared.notice = "Couldn\u{2019}t load the other version. Yours is still saved."
+                        return
+                    }
+                    self.base = theirs
+                    if let view = self.textView { self.reloadKeepingPlace(caret: view.selectedRange) }
+                    self.onSaved(theirs, .saved)
+                }
+            }
+        case .both:
+            let mine = saved(view.textStorage.string)
+            let both = NoteMerge.merge(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
+                ?? NoteMerge.keepBoth(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
+            guard both != mine else { return }
+            let caret = view.selectedRange.location
+            styler.needsFullRestyle = true
+            view.undoManager?.removeAllActions()
+            let change = TextChange(from: view.textStorage.string, to: both)
+            view.textStorage.replaceCharacters(in: change.range, with: change.string)
+            view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
+            textViewDidChange(view)
+        }
+    }
+
+    func diskChanged() {
+        guard let view = self.textView else { return }
+        // Never under marked text (Japanese, Chinese, dictation):
+        // reloading or merging there broke the composition.
+        if view.markedTextRange != nil { diskChangeWaiting = true; return }
+        diskChangeWaiting = false
+        // Sync and the lists say a note changed when its file was only
+        // touched, or rewritten with what this page already shows (a
+        // pull of our own push, a retried run). Reloading then threw
+        // the whole layout away under the reader's finger: blank
+        // stretches, and the page back at the top.
+        // A file that is gone reads as empty, as load() reads it: a
+        // note deleted elsewhere must leave this page, or the next
+        // keystroke would write it back on every device.
+        let disk = (try? self.vault.read(self.path)) ?? ""
+        guard disk != self.base else {
+            ScrollProbe.log("disk_change_ignored \(self.path)")
+            return
+        }
+        let caret = view.selectedRange
+        if toDisk(saved(view.textStorage.string)) == self.base {
+            self.reloadKeepingPlace(caret: caret)
+        } else {
+            self.mergeFromDisk(caret: caret.location)
+        }
+    }
+
+    /// The file really changed and nothing typed here waits: show the
+    /// new text where the reader was, not back at the top.
+    private func reloadKeepingPlace(caret: NSRange) {
+        guard let view = textView as? NoteTextView else { return }
+        chrome.outsideChanges += 1
+        let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
+        let length = view.textStorage.length
+        guard let change = load() else { return }
+        let selection = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+        if view.selectedRange != selection { view.selectedRange = selection }
+        if length > 0, change.range.location == length { return }
+        view.chromeChanged()
+        view.layoutIfNeeded()
+        if var place {
+            place.offset = change.moved(place.offset)
+            view.go(to: place)
+        }
+    }
+
+    /// The file changed under typing not saved yet (a task added from
+    /// New, a Shortcut): both land, merged line by line as sync merges,
+    /// instead of the next save sending this page to a conflict copy.
+    private func mergeFromDisk(caret: Int) {
+        guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
+        chrome.outsideChanges += 1
+        let mine = view.textStorage.string
+        // The same lines changed two ways: ask, never double them silently.
+        // Saving this side now finds the clash and shows the prompt.
+        if NoteMerge.clashes(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk)) {
+            flush()
+            return
+        }
+        let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
+        base = disk
+        // A private note never asks the web about its links (Kore's note pane).
+        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        guard merged != mine else { return }
+        let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
+        let shift = (merged as NSString).length - (mine as NSString).length
+        styler.needsFullRestyle = true
+        // Another writer's lines are not this page's typing: Undo starts over.
+        view.undoManager?.removeAllActions()
+        let change = TextChange(from: mine, to: merged)
+        view.textStorage.replaceCharacters(in: change.range, with: change.string)
+        view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
+        textViewDidChange(view)
+    }
+
+    /// The note menu's private link, read when the text is loaded or
+    /// saved; the body is compared with the published one off the main thread.
+    private func readLink(_ text: String) {
+        linkReads += 1
+        var link = NoteChromeModel.Link(gist: NoteGist.record(in: text), isPrivate: NoteText.isPrivate(text))
+        if link.gist == chrome.link.gist { link.stale = chrome.link.stale }
+        if chrome.link != link { chrome.link = link }
+        guard let gist = link.gist else { return }
+        let turn = linkReads
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let stale = gist.hash != NoteGist.bodyHash(String(NoteText.splitFrontmatter(text).1))
+            DispatchQueue.main.async {
+                guard let self, self.linkReads == turn, self.chrome.link.stale != stale else { return }
+                self.chrome.link.stale = stale
+            }
+        }
+    }
+
+    private func refreshProperties(_ text: String) {
+        guard !hosts.isEmpty else { return }
+        let body = NoteText.splitFrontmatter(text).1
+        let head = String(text[..<body.startIndex])
+        let lineTags = TagMembership.lineTagNames(String(body))
+        guard head != chrome.head || lineTags != chrome.lineTags else { return }
+        chrome.head = head
+        chrome.lineTags = lineTags
+        placeTitleIcon()
+        styler.previewsAllowed = !NoteText.isPrivate(text)
+        DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
+    }
+
+    /// The agents' lines in their own washes (Tauri's line authors), in
+    /// the text as it is now: what changed since has no agent.
+    private func tintLines() {
+        guard let view = textView else { return }
+        tints += 1
+        guard let known = chrome.lineAgents else { return styler.setLineWash([:], in: view.textStorage) }
+        // Compared line by line off the main thread; only the latest counts.
+        let turn = tints, text = view.textStorage.string
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = known.carried(to: text).byWords
+            DispatchQueue.main.async {
+                guard let self, self.tints == turn, let view = self.textView else { return }
+                self.styler.setLineWash(found.mapValues { UIColor(hue: LineAgents.hue($0), saturation: 0.65, brightness: 0.82, alpha: 0.1) }, in: view.textStorage)
+            }
+        }
+    }
+
+    /// Replaces the text with what `change` makes of it (nil keeps it), the
+    /// caret where it was, and saves like typing. Not `undoable`: Undo
+    /// never takes it back, and it is saved at once.
+    func transformText(undoable: Bool = true, _ change: (String) -> String?) {
+        // A file renamed, moved or deleted takes no more text from here.
+        guard !retired, let view = textView else { return }
+        // It comes when it comes, also mid-composition: the word so far is kept.
+        if !undoable, view.markedTextRange != nil { view.unmarkText() }
+        guard let next = change(view.textStorage.string), next != view.textStorage.string else { return }
+        let caret = view.selectedRange.location
+        let grown = (next as NSString).length - view.textStorage.length
+        styler.needsFullRestyle = true
+        if undoable { view.editWhole(next) } else { view.settleWhole(next) }
+        view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
+        textViewDidChange(view)
+        if !undoable, !rewriting { flush() }
+        // Changed from outside the keyboard (a restore, a property
+        // sheet): no line is the caret's, so no marker opens up.
+        if !view.isFirstResponder, let old = styler.caret {
+            styler.caret = nil
+            styler.restyleLines(view.textStorage, at: [old])
+        }
+    }
+
+    /// An empty body opens on one empty bullet when Start with a bullet
+    /// is on (`default-bullet.ts`). A new titled note (`# `) keeps its heading.
+    static func seeded(_ stored: String) -> String {
+        guard EditorPrefs.startWithBullet, stored != "# " else { return stored }
+        let (yaml, body) = NoteText.splitFrontmatter(stored)
+        guard body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return stored }
+        let head = yaml == nil ? "" : String(stored[..<body.startIndex])
+        return head + "- "
+    }
+
+    /// What is saved: a body that is only an empty bullet reads as empty,
+    /// so an untouched note (or a day not yet written) stays empty.
+    /// What is saved of `shown`: an untouched template seed is not.
+    func saved(_ shown: String) -> String {
+        shown == seedText ? "" : Self.unseeded(shown)
+    }
+
+    static func unseeded(_ shown: String) -> String {
+        let (yaml, body) = NoteText.splitFrontmatter(shown)
+        if body.range(of: #"^\s*[-*+]\s*$"#, options: .regularExpression) != nil {
+            return yaml == nil ? "" : String(shown[..<body.startIndex])
+        }
+        // An item Return just started and nothing was typed in: not written
+        // (Tauri saves no empty last item).
+        if let empty = shown.range(of: #"\n[ \t]*([-*+]( \[[ xX]\])?|\d+\.) $"#, options: .regularExpression) {
+            return String(shown[..<empty.lowerBound]) + "\n"
+        }
+        return shown
+    }
+
+    /// After the last keystroke (editor-autosave.ts).
+    private static let saveDelay = 0.8
+
+    func scheduleSave() {
+        guard !rewriting else { return }
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: work)
+    }
+
+    func flush() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard !retired, let shown = textView?.textStorage.string else { return }
+        // A word still being composed is not text yet: save once it is.
+        if textView?.markedTextRange != nil { scheduleSave(); return }
+        // What load showed for the file, untouched: nothing to write (a
+        // whitespace-only file shown as an empty bullet stays as it is).
+        guard shown != Self.seeded(fromDisk(base)) || seedText != nil else { return }
+        let lf = saved(shown)
+        let text = toDisk(lf)
+        guard text != base else { return }
+        // The note has a file from here on: the seed is its text, not a stand-in.
+        seedText = nil
+        refreshProperties(lf)
+        readLink(lf)
+        if let view = textView { guardWritingTools(lf, in: view) }
+        let base = self.base
+        self.base = text
+        let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
+        let file = vault.url(for: path)
+        NoteWrites.shared.began(file)
+        io.async { [weak self] in
+            let start = DispatchTime.now().uptimeNanoseconds
+            var failure: Error?
+            let outcome: Vault.EditOutcome?
+            // Once more at once when it fails: most failures pass.
+            do { outcome = try (try? chain.save(text, to: path, base: base, in: vault)) ?? chain.save(text, to: path, base: base, in: vault) } catch { failure = error; outcome = nil }
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            DispatchQueue.main.async {
+                defer { NoteWrites.shared.ended(file, landed: outcome != nil) }
+                Perf.shared.record("save", ms: ms)
+                guard let outcome else {
+                    // The write failed (the folder went away, a full
+                    // disk): the file still holds the old text, so the
+                    // next save compares against that and retries,
+                    // instead of sending the typing to a conflict copy.
+                    if self?.base == text { self?.base = chain.kept ?? base }
+                    // Said, as Tauri's note pane says it, never silent.
+                    // Short enough for the toast; the system's reason goes to the log.
+                    print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
+                    let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+                    IntentInbox.shared.notice = "Couldn\u{2019}t save \u{201C}\(name)\u{201D}. Your edits stay here and save on the next try."
+                    return
+                }
+                MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
+                switch outcome {
+                case .saved:
+                    onSaved(text, .saved)
+                case .merged(let merged):
+                    // Their lines landed beside ours: the page takes them
+                    // in, merged with anything typed since this save.
+                    onSaved(merged, .saved)
+                    guard let self, let view = self.textView else { return }
+                    self.mergeFromDisk(caret: view.selectedRange.location)
+                case .clash(let theirs):
+                    onSaved(text, .saved)
+                    guard let self else { return }
+                    self.clash = (base: self.clash?.base ?? base, theirs: theirs)
+                    if !self.chrome.clash { withAnimation(.snappy) { self.chrome.clash = true } }
+                    Haptics.notify(.warning)
+                }
+            }
+        }
+    }
+}

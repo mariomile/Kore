@@ -21,10 +21,10 @@ final class NoteSaveChainTests: XCTestCase {
     }
 
     /// The folder refuses writes while `body` runs.
-    private func readOnly(_ body: () throws -> Void) rethrows {
+    private func readOnly(_ body: () -> Void) {
         try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path) }
-        try body()
+        body()
     }
 
     func testASaveAfterAFailedOneKeepsItsLines() throws {

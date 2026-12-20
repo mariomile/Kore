@@ -34,6 +34,32 @@ enum ActivityRuns {
         return out
     }
 
+    /// A note a reply read or changed, shown as a card under its steps.
+    struct TouchedNote: Hashable, Identifiable {
+        let path: String
+        var edited: Bool
+        var id: String { path }
+    }
+
+    /// The notes a reply read or changed, in the order it met them, a
+    /// note it changed marked so (an undone change no longer counts); at most
+    /// `limit`, so a broad search doesn't fill the answer with cards.
+    static func touched(_ lines: [ToolActivity], limit: Int = 4) -> [TouchedNote] {
+        var out: [TouchedNote] = []
+        // Search and list hits are candidates, not notes the reply used.
+        for line in lines where !line.failed && (line.tool == "read_notes" || writes.contains(line.tool)) {
+            let edited = writes.contains(line.tool) && line.undone != true
+            for path in line.paths {
+                if let i = out.firstIndex(where: { $0.path == path }) {
+                    if edited { out[i].edited = true }
+                } else if out.count < limit {
+                    out.append(TouchedNote(path: path, edited: edited))
+                }
+            }
+        }
+        return out
+    }
+
     /// The folded line's title: "Worked · 3 steps".
     static func title(_ count: Int) -> String {
         "Worked \u{00B7} \(count) \(count == 1 ? "step" : "steps")"

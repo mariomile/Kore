@@ -255,7 +255,7 @@ final class AIStoreTests: XCTestCase {
 
     func testCatalogMatchesTheMac() {
         XCTAssertEqual(AICatalog.providers.map(\.id), [.openai, .anthropic, .google, .openrouter, .openAICompatible, .chatgpt])
-        XCTAssertEqual(AICatalog.info(.anthropic).models.first?.id, "claude-fable-5-2")
+        XCTAssertEqual(AICatalog.info(.anthropic).models.first?.id, "claude-opus-5-5")
         XCTAssertFalse(AICatalog.requiresKey(.chatgpt))
         XCTAssertFalse(AICatalog.requiresKey(.openAICompatible))
         XCTAssertEqual(AICatalog.defaultTranscriptionModel(.google), "gemini-3.5-flash")

@@ -1,0 +1,119 @@
+import XCTest
+@testable import KoreNative
+
+/// The composer's model menu (Chat/ModelMenu.swift), the notes a reply
+/// touched, and the split's notes riding a chat's context.
+final class ChatModelMenuTests: XCTestCase {
+    private func day(_ s: String) -> Date {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withFullDate]
+        return f.date(from: s)!
+    }
+
+    private func config(_ provider: AIProviderID, model: String, id: String = "p1", hint: String = "9f2a") -> AIProviderConfig {
+        AIProviderConfig(id: id, provider: provider, model: model, baseURL: nil, keyHint: hint)
+    }
+
+    func testCatalogKeepsTheCurrentModels() {
+        let openai = AICatalog.info(.openai).models
+        XCTAssertEqual(openai.first?.id, "gpt-6.3-astra")
+        XCTAssertEqual(openai.filter(\.featured).map(\.id), ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"])
+        // Retired by Google on 2026-12-15.
+        XCTAssertFalse(AICatalog.info(.google).models.contains { $0.id == "gemini-4-argon" })
+        for provider in AICatalog.providers {
+            XCTAssertFalse(provider.models.filter(\.featured).isEmpty, "\(provider.id) lists nothing in the menu")
+        }
+    }
+
+    func testFeaturedFirstTheRestBehindOtherModels() {
+        let anthropic = config(.anthropic, model: "claude-fable-5-2")
+        let sections = ModelMenu.sections(hosts: [], providers: [anthropic], models: { $0.info.models },
+                                          current: ChatModelChoice(providerID: "p1", model: "claude-sonnet-5-5"), now: day("2026-12-20"))
+        XCTAssertEqual(sections.count, 1)
+        let s = sections[0]
+        XCTAssertEqual(s.title, "Anthropic")
+        XCTAssertEqual(s.logo, "Logo-claude")
+        XCTAssertEqual(s.via, "API key \u{00B7}\u{00B7}\u{00B7}\u{00B7}\u{00B7}9f2a")
+        // The entry's own default model stays in the menu even when not featured.
+        XCTAssertEqual(s.featured.map(\.label), ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Fable 5.2"])
+        XCTAssertEqual(s.featured.map(\.tier), [.smartest, .balanced, .fastest, .smartest])
+        XCTAssertEqual(s.others.map(\.choice.model), ["claude-fable-5", "claude-opus-5", "claude-sonnet-5"])
+        XCTAssertEqual(ModelMenu.otherCount(sections), 3)
+    }
+
+    func testNewForAMonth() {
+        let chatgpt = config(.chatgpt, model: "gpt-6.2-sol", hint: "")
+        func astra(_ now: String) -> ModelMenuItem? {
+            ModelMenu.sections(hosts: [], providers: [chatgpt], models: { $0.info.models }, current: .apple, now: day(now))[0]
+                .featured.first { $0.choice.model == "gpt-6.3-astra" }
+        }
+        XCTAssertEqual(astra("2026-12-20")?.isNew, true)
+        XCTAssertEqual(astra("2027-01-20")?.isNew, false)
+        XCTAssertEqual(ModelMenu.via(chatgpt), "signed in")
+    }
+
+    func testLiveListTakesTheCatalogTiers() {
+        let google = config(.google, model: "gemini-4-carbon")
+        let live = [AIModelOption(id: "gemini-5-preview", label: "Gemini 5 Preview", contextWindow: 0),
+                    AIModelOption(id: "gemini-4-carbon", label: "Gemini 4 Carbon", contextWindow: 0)]
+        let s = ModelMenu.sections(hosts: [], providers: [google], models: { _ in live }, current: .apple)[0]
+        XCTAssertEqual(s.featured.map(\.choice.model), ["gemini-4-carbon"])
+        XCTAssertEqual(s.featured.first?.tier, .smartest)
+        XCTAssertEqual(s.others.map(\.choice.model), ["gemini-5-preview"])
+    }
+
+    func testCustomEndpointShowsItsFirstThree() {
+        var local = config(.openAICompatible, model: "a", hint: "")
+        local.baseURL = "http://localhost:1234/v1"
+        let live = ["a", "b", "c", "d"].map { AIModelOption(id: $0, label: $0.uppercased(), contextWindow: 0) }
+        let s = ModelMenu.sections(hosts: [], providers: [local], models: { _ in live }, current: .apple)[0]
+        XCTAssertEqual(s.featured.map(\.label), ["A", "B", "C"])
+        XCTAssertEqual(s.others.map(\.label), ["D"])
+        XCTAssertEqual(s.via, "localhost")
+    }
+
+    func testHostSectionKeepsThePickedModel() {
+        let host = HostEngine(id: "claude-cli", name: "Claude Code", logo: "Logo-claude", via: "your subscription", models: [
+            AIModelOption(id: "opus", label: "Opus 5.5", contextWindow: 0, tier: .smartest, featured: true),
+            AIModelOption(id: "default", label: "Account default", contextWindow: 0),
+        ], make: { _, _ in DemoEngine() })
+        let s = ModelMenu.sections(hosts: [host], providers: [], models: { $0.info.models },
+                                   current: ChatModelChoice(providerID: "claude-cli", model: "default"))[0]
+        XCTAssertEqual(s.via, "your subscription")
+        XCTAssertEqual(s.featured.map(\.choice.model), ["opus", "default"])
+        XCTAssertTrue(s.others.isEmpty)
+    }
+
+    func testTouchedNotesAreReadOrChangedOnly() {
+        let lines = [
+            ToolActivity(tool: "search_notes", summary: "Searched", paths: ["a.md", "b.md", "c.md"]),
+            ToolActivity(tool: "read_notes", summary: "Read A", paths: ["a.md"]),
+            ToolActivity(tool: "edit_note", summary: "Edited A", paths: ["a.md"]),
+            ToolActivity(tool: "read_notes", summary: "Read D", paths: ["d.md"]),
+            ToolActivity(tool: "edit_note", summary: "Edited E", paths: ["e.md"], undone: true),
+            ToolActivity(tool: "read_notes", summary: "Failed", paths: ["f.md"], failed: true),
+        ]
+        let touched = ActivityRuns.touched(lines)
+        XCTAssertEqual(touched.map(\.path), ["a.md", "d.md", "e.md"])
+        XCTAssertEqual(touched.map(\.edited), [true, false, false])
+        XCTAssertEqual(ActivityRuns.touched(lines, limit: 1).map(\.path), ["a.md"])
+    }
+
+    @MainActor
+    func testSplitNotesRideTheContext() {
+        func note(_ path: String) -> NoteSummary {
+            NoteSummary(path: path, title: path, preview: "", modified: .now, folder: "")
+        }
+        let chat = ChatController()
+        chat.newChat()
+        chat.attached = [note("a.md")]
+        chat.splitNotes = [note("a.md"), note("b.md"), note("c.md")]
+        XCTAssertEqual(chat.splitContext.map(\.path), ["b.md", "c.md"])
+        chat.hiddenSplit.insert("c.md")
+        XCTAssertEqual(chat.context.map(\.path), ["a.md", "b.md"])
+        // A new chat brings back every note of the split.
+        chat.newChat()
+        XCTAssertTrue(chat.hiddenSplit.isEmpty)
+        XCTAssertEqual(chat.context.map(\.path), ["a.md", "b.md", "c.md"])
+    }
+}

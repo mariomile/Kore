@@ -526,9 +526,21 @@ struct Bench {
         await settle()
         let sampler = Self.startSample(seconds: 3)
         let t0 = CACurrentMediaTime()
+        let bodies = IncomingBacklinks.bodies
         session.backlinksOpen = true
-        await nextFrame()
-        record("backlinksExpand", (CACurrentMediaTime() - t0) * 1000)
+        await Task.yield()
+        let t1 = CACurrentMediaTime()
+        window.contentView?.layoutSubtreeIfNeeded()
+        let t2 = CACurrentMediaTime()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        let t3 = CACurrentMediaTime()
+        record("backlinksExpand", (t3 - t0) * 1000)
+        // Where the turn goes: SwiftUI's update before layout, layout, drawing.
+        record("backlinksExpandUpdate", (t1 - t0) * 1000)
+        record("backlinksExpandLayout", (t2 - t1) * 1000)
+        record("backlinksExpandDraw", (t3 - t2) * 1000)
+        record("backlinksExpandBodies", Double(IncomingBacklinks.bodies - bodies))
         record("backlinksExpandSettle", await longestBlock(for: 2))
         Self.printMain(await Self.finish(sampler), label: "backlinks expand")
         if let text = visibleTextViews().first(where: { $0.string.contains(snippet(of: hub)) }), let scroll = text.enclosingScrollView {

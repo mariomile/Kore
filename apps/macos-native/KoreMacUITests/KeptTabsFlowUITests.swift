@@ -22,20 +22,15 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
         shot(app, "kept-tabs")
     }
 
-    /// A label on the title bar's line (the tab strip, not the page) shows
-    /// within `seconds`.
+    /// A tab on the strip named `title` shows within `seconds`.
     private func onStrip(_ app: XCUIApplication, _ title: String, within seconds: Double) -> Bool {
         let end = Date().addingTimeInterval(seconds)
+        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
         repeat {
-            let top = app.windows.firstMatch.frame.minY + 44
-            let labels = app.staticTexts.matching(NSPredicate(format: "label == %@", title)).allElementsBoundByIndex
-            if labels.contains(where: { $0.frame.minY < top }) { return true }
+            if tabs.allElementsBoundByIndex.contains(where: { $0.label == title }) { return true }
             usleep(500_000)
         } while Date() < end
-        let seen = app.windows.firstMatch.descendants(matching: .any).allElementsBoundByIndex
-            .filter { $0.frame.minY < app.windows.firstMatch.frame.minY + 60 && !$0.label.isEmpty }
-            .map { "\($0.elementType.rawValue):\($0.label)@\(Int($0.frame.minY))" }
-        print("[e2e] strip labels: \(seen.prefix(40))")
+        print("[e2e] strip tabs: \(tabs.allElementsBoundByIndex.map(\.label))")
         return false
     }
 }

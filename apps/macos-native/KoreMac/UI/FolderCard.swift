@@ -7,8 +7,8 @@ import SwiftUI
 /// changed. A click opens the subfolder; hovering lifts the deck.
 struct FolderCard: View {
     let folder: String
-    /// Every note in the folder and below it.
-    let notes: [NoteSummary]
+    /// The folder's notes, its subfolders' included.
+    let summary: FolderSummary
     let subfolders: Int
     @Environment(MacSession.self) private var session
     @State private var hovering = false
@@ -21,10 +21,10 @@ struct FolderCard: View {
     private static let drop: [CGFloat] = [14, 7, 0]
     private static let lift: [CGFloat] = [10, 8, 6]
 
-    private var newest: [NoteSummary] { Array(notes.sorted { $0.modified > $1.modified }.prefix(3)) }
+    private var newest: [NoteSummary] { summary.newest }
 
     private var countLabel: String {
-        let n = notes.count
+        let n = summary.count
         let notesLabel = n == 1 ? "1 note" : "\(n) notes"
         return subfolders == 0 ? notesLabel : "\(subfolders) \(subfolders == 1 ? "folder" : "folders") · \(notesLabel)"
     }

@@ -78,9 +78,18 @@ final class BlockFlowUITests: KoreFlowTestCase {
         let source = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Dragflow block'")).firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 30), "the source note opens")
         menu(app, "Split Right")
-        quickOpen(app, "Dragflow Target")
+        // The new pane's launcher opens what is picked in that pane.
+        let launcher = app.textFields.matching(NSPredicate(format: "label == 'Open in this pane' OR placeholderValue BEGINSWITH 'Open a note'")).firstMatch
+        XCTAssertTrue(launcher.waitForExistence(timeout: 10), "the split shows its launcher")
+        launcher.click()
+        launcher.typeText("Dragflow Target")
+        sleep(1)
+        launcher.typeText("\r")
         let target = app.textViews.matching(NSPredicate(format: "value CONTAINS 'Landing spot'")).firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 20), "the target note opens in the split")
+        let editors = app.textViews.allElementsBoundByIndex.map { String(describing: $0.value ?? "").prefix(40) }
+        print("[e2e] drag editors: \(editors)")
+        XCTAssertTrue(source.exists, "the source note still shows beside it")
         // Hover down the source's lines until the handle shows on the block's line.
         let grip = app.buttons.matching(NSPredicate(format: "identifier == 'block.grip' AND value CONTAINS 'Dragflow block'")).firstMatch
         for step in 0..<40 where !grip.exists {

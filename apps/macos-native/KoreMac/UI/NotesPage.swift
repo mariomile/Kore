@@ -294,25 +294,28 @@ struct NotesTable: View {
 struct NotesGrid: Equatable {
     var subject: CGFloat = 240
     var snippet: CGFloat = 0
-    var types: CGFloat = 176
+    var types: CGFloat = 128
     var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let available = max(0, width - NotesTable.inset - NotesTable.trailing)
-        // Keep a readable subject before admitting a date, tags or snippet.
+        // A readable subject first, then the date, the type chips and the
+        // snippet. The snippet takes what is left once the subject has its
+        // 200–240 and the chips their 128: at a 1000 pt window it reads a
+        // sentence, not 18 characters (UX audit A12).
         subject = available
         types = 0
         guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
         subject -= updated + NotesGrid.gap
         guard subject >= 180 + NotesGrid.gap + 88 else { return }
-        types = min((subject - NotesGrid.gap) / 3, 176)
+        types = min((subject - NotesGrid.gap) / 4, 128)
         subject -= types + NotesGrid.gap
-        if subject >= 240 + NotesGrid.gap + 80 {
-            snippet = subject - 240 - NotesGrid.gap
-            subject = 240
-        }
+        guard subject >= 200 + NotesGrid.gap + 120 else { return }
+        let kept = max(200, min(240, subject * 0.4))
+        snippet = subject - kept - NotesGrid.gap
+        subject = kept
     }
 }
 

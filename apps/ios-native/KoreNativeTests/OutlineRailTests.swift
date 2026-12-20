@@ -1,5 +1,5 @@
 import XCTest
-@testable import KoreNative
+@testable import Kore_Native
 
 /// The iPhone's outline rail lists what a reader sees, from one section (Tauri's rail).
 final class OutlineRailTests: XCTestCase {

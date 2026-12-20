@@ -249,6 +249,8 @@ final class HiddenGlyphTests: XCTestCase {
             // As a tap on the rail does: the heading near the page's top.
             jump(heading)
             EditorHarness.spin(0.7)
+            // Asked of the page, not of the jump that just lit it.
+            h.view.picked = nil
             let want = outline.entries.firstIndex { $0.location == heading }
             XCTAssertNotNil(want, "section \(section) is in the outline")
             XCTAssertEqual(h.view.currentSection(), want, "section \(section) is the one on screen, offset \(h.view.contentOffset.y)")

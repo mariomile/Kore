@@ -193,7 +193,8 @@ final class TypeFlowUITests: KoreFlowTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         app.typeKey(.escape, modifierFlags: [])
-        let discard = app.buttons["Discard"].firstMatch
+        // The question's own button, not its Touch Bar twin.
+        let discard = app.windows.buttons["Discard"].firstMatch
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "Escape with an edit asks before discarding")
         shot(app, "type-discard")
         discard.click()

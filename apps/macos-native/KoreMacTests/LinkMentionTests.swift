@@ -35,7 +35,8 @@ import XCTest
         XCTAssertEqual(storage.attribute(.macChip, at: label, effectiveRange: nil) as? Int, MacChip.mention.rawValue)
         let ink = try XCTUnwrap(storage.attribute(.foregroundColor, at: label, effectiveRange: nil) as? NSColor)
         XCTAssertEqual(resolved(ink), resolved(MacTokens.ns(.text)), "the text's ink, not the accent")
-        XCTAssertEqual(storage.attribute(.kern, at: label - 2, effectiveRange: nil) as? CGFloat, MacMention.lead + MacMention.outside, "room for the icon tile, on the space before the link")
+        let room = try XCTUnwrap(storage.attribute(.kern, at: label - 2, effectiveRange: nil) as? CGFloat)
+        XCTAssertEqual(room, MacMention.lead + MacMention.outside, accuracy: 0.5, "room for the icon tile, on the space before the link (plus the body's tracking)")
         XCTAssertEqual(storage.attribute(.macURL, at: label, effectiveRange: nil) as? String, "https://linear.app", "a click still opens it")
     }
 

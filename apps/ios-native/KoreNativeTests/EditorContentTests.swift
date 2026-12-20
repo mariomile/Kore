@@ -1095,6 +1095,17 @@ final class EditorContentTests: XCTestCase {
         }
     }
 
+    /// Return at the end of a folded bullet: the new one goes under the lines
+    /// it hides, which stay its own (Tauri).
+    func testSHP14b_returnAfterAFoldedBulletLeavesItItsChildren() {
+        runCases([
+            EditorCase("SHP-14b", "+ a|\n  - b\n- c", "+ a\n  - b\n- |\n- c") { $0.ret() },
+            EditorCase("SHP-14b", "+ a|\n  - b", "+ a\n  - b\n- |") { $0.ret() },
+            EditorCase("SHP-14b", "- z\n  + a|\n    - b\n- c", "- z\n  + a\n    - b\n  - |\n- c") { $0.ret() },
+            EditorCase("SHP-14b", "+ a|b\n  - c", "+ a\n- |b\n  - c") { $0.ret() },
+        ])
+    }
+
     func testSHP14_eachReturnKeepsItsOwnMarker() {
         runCases([
             EditorCase("SHP-14", "- a|", "- a\n- |") { $0.ret() },

@@ -425,6 +425,8 @@ final class EndToEndTests: XCTestCase {
 
     /// The first line under a note's title, in points.
     private static let firstRow = 197.0
+    /// The chevron after "Parent point", in points.
+    private static let foldX = 168.0
 
     private func pt(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
 
@@ -700,5 +702,71 @@ final class EndToEndTests: XCTestCase {
             app.terminate()
             launch()
         }
+    }
+
+    /// The marker is the fold: in the file, and there again after a relaunch.
+    func test26AFoldedBulletStaysFoldedInTheFile() throws {
+        let path = "Notes/Fold list.md"
+        try write("# Fold list\n\n- Parent point\n  - Hidden child\n- [ ] Call Anna\n", to: path)
+        try open(note: "Fold list")
+        shot("bullet-open")
+        pt(Self.foldX, Self.firstRow + 8).tap()
+        wait("the fold is the + marker") { read(path).contains("+ Parent point\n  - Hidden child\n- [ ] Call Anna") }
+        p(1)
+        shot("bullet-folded")
+        app.terminate()
+        try open(note: "Fold list")
+        // The child is out of the page: the second row is the to-do, and a swipe right ticks it.
+        let second = Self.firstRow + 42
+        pt(100, second).press(forDuration: 0.02, thenDragTo: pt(250, second), withVelocity: .slow, thenHoldForDuration: 0.1)
+        wait("still folded: the to-do is on the second row") { read(path).contains("+ Parent point\n  - Hidden child\n- [x] Call Anna") }
+        pt(Self.foldX, Self.firstRow + 8).tap()
+        wait("opened, the marker is - again") { read(path).contains("- Parent point\n  - Hidden child\n- [x] Call Anna") }
+        p(1)
+        shot("bullet-opened")
+    }
+
+    func test27ASwipeBackFromAZoomGoesUpOneLevel() throws {
+        try write("# Zoom levels\n\n- Outer\n  - Middle\n    - Inner leaf\n- Other\n", to: "Notes/Zoom levels.md")
+        try open(note: "Zoom levels")
+        let third = Self.firstRow + 74
+        pt(300, third).press(forDuration: 0.02, thenDragTo: pt(150, third), withVelocity: .slow, thenHoldForDuration: 0.1)
+        let zoom = app.buttons["Zoom"].firstMatch
+        XCTAssertTrue(zoom.waitForExistence(timeout: 5), "the swipe selects the block")
+        zoom.tap()
+        let middle = app.buttons["Back to Middle"].firstMatch, outer = app.buttons["Back to Outer"].firstMatch, note = app.buttons["Back to Zoom levels"].firstMatch
+        XCTAssertTrue(middle.waitForExistence(timeout: 5), "zoomed on the inner leaf")
+        shot("zoom-inner")
+        func swipeBack() {
+            p(1)
+            pt(2, 420).press(forDuration: 0.02, thenDragTo: pt(330, 420), withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        swipeBack()
+        wait("one swipe: Middle, with Outer above it") { !middle.exists && outer.exists }
+        swipeBack()
+        wait("two: Outer, with the note above it") { !outer.exists && note.exists }
+        swipeBack()
+        wait("three: the whole note") { !note.exists }
+        XCTAssertTrue((shown(app.textViews)?.value as? String ?? "").contains("Other"))
+        swipeBack()
+        XCTAssertTrue(app.textFields["Search anything\u{2026}"].firstMatch.waitForExistence(timeout: 5), "the next one closes it")
+    }
+
+    func test28ReturnInABulletListKeepsItsMarkerAndItsChildren() throws {
+        let plain = "Notes/Plus list.md", folded = "Notes/Folded end.md"
+        try write("# Plus list\n\n+ First\n", to: plain)
+        try open(note: "Plus list")
+        pt(200, Self.firstRow + 8).tap()
+        p(1)
+        app.typeText("\nSecond")
+        wait("a plain + list goes on with +") { read(plain).contains("+ First\n+ Second") }
+        try write("# Folded end\n\n+ First\n  - Its child\n- Last\n", to: folded)
+        app.terminate()
+        try open(note: "Folded end")
+        pt(250, Self.firstRow + 8).tap()
+        p(1)
+        app.typeText("\nSecond")
+        wait("the new bullet goes under the folded one's lines") { read(folded).contains("+ First\n  - Its child\n- Second\n- Last") }
+        shot("return-after-folded")
     }
 }

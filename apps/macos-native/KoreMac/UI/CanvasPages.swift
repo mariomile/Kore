@@ -244,6 +244,8 @@ struct CanvasPage: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            // The board can be larger than the pane: keep the pane's size so its tools stay in view.
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2).updating($pan) { value, state, _ in state = value.translation }

@@ -19,11 +19,11 @@ final class ChatSplitContextTests: XCTestCase {
         // Routines and a chat with no pick run on the first model.
         XCTAssertEqual(ClaudeCodeEngine.host.models.first?.id, "default")
         XCTAssertEqual(CodexEngine.host.models.first?.id, "default")
-        let claude = ModelMenu.sections(hosts: [ClaudeCodeEngine.host], providers: [], models: { $0.info.models },
+        let claude = ModelSections.sections(hosts: [ClaudeCodeEngine.host], providers: [], models: { $0.info.models },
                                         current: ChatModelChoice(providerID: ClaudeCodeEngine.id, model: "opus"))[0]
         XCTAssertEqual(claude.via, "your subscription")
         XCTAssertEqual(claude.featured.map(\.label), ["Account default", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"])
-        let codex = ModelMenu.sections(hosts: [CodexEngine.host], providers: [], models: { $0.info.models }, current: .apple,
+        let codex = ModelSections.sections(hosts: [CodexEngine.host], providers: [], models: { $0.info.models }, current: .apple,
                                        now: ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z")!)[0]
         XCTAssertEqual(codex.featured.map(\.choice.model), ["default", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"])
         XCTAssertEqual(codex.featured.first { $0.choice.model == "gpt-6.3-astra" }?.isNew, true)

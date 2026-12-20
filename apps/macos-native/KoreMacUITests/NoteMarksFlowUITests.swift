@@ -20,7 +20,8 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(app.checkBoxes["Task Copy reviewed by Giulia"].value as? String, "In progress")
         XCTAssertEqual(app.checkBoxes["Task Launch on Product Hunt"].value as? String, "Cancelled")
         XCTAssertEqual(app.checkBoxes["Task Video demo"].value as? String, "Deferred")
-        box.rightClick()
+        // Drawn boxes are AX elements without a view: act on their frame.
+        point(app, box.frame).rightClick()
         let progress = app.menuItems["In progress"]
         XCTAssertTrue(progress.waitForExistence(timeout: 5), "the box offers the states")
         shot(app, "marks-menu")
@@ -30,7 +31,7 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         // A click on an in-progress box closes it (the caret away, so the box is drawn).
         app.typeKey(.upArrow, modifierFlags: .command)
         XCTAssertTrue(app.checkBoxes["Task Write the landing"].waitForExistence(timeout: 5))
-        app.checkBoxes["Task Write the landing"].click()
+        point(app, app.checkBoxes["Task Write the landing"].frame).click()
         wait(for: [expectation(for: NSPredicate(format: "value CONTAINS '- [x] Write the landing'"), evaluatedWith: editor)], timeout: 10)
         XCTAssertTrue((editor.value as? String ?? "").contains("%%ask about the budget%%"), "the comment stays in the file")
     }
@@ -41,5 +42,12 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         quickOpen(app, "Marks flow")
         sleep(2)
         shot(app, "marks-dark")
+    }
+
+    /// The middle of `frame` (screen points), as a coordinate in the app.
+    private func point(_ app: XCUIApplication, _ frame: CGRect) -> XCUICoordinate {
+        let origin = app.windows.firstMatch.frame.origin
+        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
     }
 }

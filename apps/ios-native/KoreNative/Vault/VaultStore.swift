@@ -422,7 +422,7 @@ final class VaultStore {
         }
     }
 
-    private func place(of path: String, since: Int) -> String {
+    func place(of path: String, since: Int) -> String {
         fileMoves.dropFirst(since).reduce(path) { at, move in
             if at == move.from { return move.to }
             return at.hasPrefix(move.from + "/") ? move.to + at.dropFirst(move.from.count) : at
@@ -447,12 +447,31 @@ final class VaultStore {
         if let at = moving.firstIndex(of: path) { moving.remove(at: at) }
     }
 
+    /// Every rename, move and delete: what is typed in `path` (a note, or a
+    /// folder of them) reaches the disk first, and no editor writes there
+    /// after. When the file stays, its editors go back to saving it.
+    private func taking<T: Sendable>(_ path: String, _ change: @escaping @Sendable (Vault) throws -> T) async throws -> T {
+        NotificationCenter.default.post(name: .koreRetireEditor, object: path)
+        let vault = self.vault
+        do {
+            guard await NoteWrites.shared.settled(vault.url(for: path)) else { throw Vault.FileError.unsaved }
+            return try await Task.detached(priority: .userInitiated) { try change(vault) }.value
+        } catch {
+            revive(path)
+            throw error
+        }
+    }
+
+    private func revive(_ path: String) {
+        NotificationCenter.default.post(name: .koreRetireEditor, object: path, userInfo: ["revive": true])
+    }
+
     /// Renames a note and rewrites links to it. Returns its new summary.
     func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let vault = self.vault
-        let result = try await Task.detached(priority: .userInitiated) { try vault.rename(note.path, to: title) }.value
+        let result = try await taking(note.path) { try $0.rename(note.path, to: title) }
+        if result.path == note.path { revive(note.path) }
         replace(note.path, with: result.path)
         result.relinked.forEach(noteChangedOnDisk)
         return summary(at: result.path)
@@ -461,8 +480,8 @@ final class VaultStore {
     func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
         moving.append(note.path)
         defer { moved(note.path) }
-        let vault = self.vault
-        let next = try await Task.detached(priority: .userInitiated) { try vault.move(note.path, toFolder: folder) }.value
+        let next = try await taking(note.path) { try $0.move(note.path, toFolder: folder) }
+        if next == note.path { revive(note.path) }
         replace(note.path, with: next)
         return summary(at: next)
     }
@@ -471,8 +490,7 @@ final class VaultStore {
     func trash(_ note: NoteSummary) async throws -> String {
         moving.append(note.path)
         defer { moved(note.path) }
-        let vault = self.vault
-        let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(note.path) }.value
+        let trashed = try await taking(note.path) { try $0.trash(note.path) }
         fileMoves.append((note.path, trashed))
         noteRemovedOnDisk(note.path)
         return trashed
@@ -495,6 +513,7 @@ final class VaultStore {
         let vault = self.vault
         guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
         fileMoves.append((trashed, path))
+        revive(path)
         noteChangedOnDisk(path)
     }
 
@@ -508,8 +527,8 @@ final class VaultStore {
     func moveFolder(_ folder: String, to destination: String) async throws {
         moving.append(folder)
         defer { moved(folder) }
-        let vault = self.vault
-        let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
+        let relinked = try await taking(folder) { try $0.moveFolder(folder, to: destination) }
+        if folder == destination { revive(folder) }
         fileMoves.append((folder, destination))
         let prefix = folder + "/"
         forgetShapes { $0.hasPrefix(prefix) }
@@ -544,7 +563,7 @@ final class VaultStore {
         moving.append(folder)
         defer { moved(folder) }
         let vault = self.vault
-        let trashed = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        let trashed = try await taking(folder) { try $0.trashFolder(folder) }
         fileMoves.append((folder, trashed))
         let prefix = folder + "/"
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)

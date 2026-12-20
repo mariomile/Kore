@@ -5,11 +5,12 @@ import Foundation
 /// across the vault; a move keeps the name and needs no rewrite.
 extension Vault {
     enum FileError: LocalizedError {
-        case taken(String), badName
+        case taken(String), badName, unsaved
         var errorDescription: String? {
             switch self {
             case .taken(let name): "A note called \(name) is already there."
             case .badName: "That name can't be used for a note."
+            case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
             }
         }
     }

@@ -7,6 +7,15 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.38 (2026-12-20)
+
+### Faster
+- Renaming, moving or deleting a note no longer holds the page while its last edits are saved.
+
+### Fixed
+- A note moved from a list right after you typed in it takes the last words with it, and leaves no copy behind.
+- A note open in another tab follows its file when you rename or move it, or its folder.
+
 ## 0.3.37 (2026-12-20)
 
 ### New

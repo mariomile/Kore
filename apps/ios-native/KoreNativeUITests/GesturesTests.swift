@@ -124,7 +124,7 @@ final class GesturesTests: XCTestCase {
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
         if all.waitForExistence(timeout: 3) { all.tap() }
         p(1.5)
-        let garden = app.staticTexts["Garden"].firstMatch
+        let garden = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Garden'")).firstMatch
         XCTAssertTrue(garden.waitForExistence(timeout: 5), "the Garden row")
         garden.swipeLeft()
         p(0.8)
@@ -136,7 +136,7 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(waitFor("Projects/Garden.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Garden.md"))")
         p(1)
         // Put it back for the next run on this vault.
-        app.staticTexts["Garden"].firstMatch.swipeLeft()
+        garden.swipeLeft()
         p(0.8)
         if app.buttons["Unpin"].firstMatch.exists { app.buttons["Unpin"].firstMatch.tap() }
         XCTAssertTrue(waitFor("Projects/Garden.md") { !$0.contains("pinned: true") }, "Unpin")

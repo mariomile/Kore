@@ -98,8 +98,13 @@ struct KoreTabBar: View {
                         let items = quick(item)
                         // A tap opens the tab; holding it shows its shortcuts,
                         // and the finger slides on to the next tab's (TabHold).
-                        Button { if !TabHold.shared.swallowTap { select(item) } } label: { tabLabel(item) }
-                            .buttonStyle(.plain)
+                        // A tap gesture, not a Button: a Button keeps the touch
+                        // and the bar's hold (TabHoldPress) never starts.
+                        tabLabel(item)
+                            .onTapGesture { if !TabHold.shared.swallowTap { select(item) } }
+                            .accessibilityElement()
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { select(item) }
                             .accessibilityLabel(item.title)
                             .accessibilityHint(items.isEmpty ? "" : "Hold for recent items")
                             .accessibilityAddTraits(tab == item ? .isSelected : [])
@@ -120,14 +125,15 @@ struct KoreTabBar: View {
                     }
 
                 pair {
-                    Button { if !TabHold.shared.swallowTap { chat() } } label: {
-                        KoreIcon(name: "Chat", size: 26)
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .frame(width: 48, height: 48)
-                            .contentShape(Circle())
-                            .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
-                    }
-                    .buttonStyle(.plain)
+                    KoreIcon(name: "Chat", size: 26)
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .frame(width: 48, height: 48)
+                        .contentShape(Circle())
+                        .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
+                        .onTapGesture { if !TabHold.shared.swallowTap { chat() } }
+                        .accessibilityElement()
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { chat() }
                     .accessibilityLabel("Chat")
                     .accessibilityHint("Hold for recent chats")
                     .tabHoldSlot(.chat, items: recentChats)

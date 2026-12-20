@@ -134,10 +134,18 @@ final class TabHold {
 /// The press that drives `TabHold`: a UIKit long press on the whole bar, so
 /// it follows the finger across both capsules and cancels the tab's tap.
 struct TabHoldPress: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// The tabs' own taps run beside it until the hold claims the touch.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let press = UILongPressGestureRecognizer()
         press.minimumPressDuration = 0.35
         press.allowableMovement = .greatestFiniteMagnitude
+        press.delegate = context.coordinator
         return press
     }
 

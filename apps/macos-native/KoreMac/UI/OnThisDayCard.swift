@@ -23,7 +23,14 @@ struct OnThisDayCard: View {
                 head
                 VStack(alignment: .leading, spacing: MacTokens.space4) {
                     ForEach(found.years, id: \.year) { year($0) }
-                    ForEach(found.made) { note in link(note.displayTitle) { session.open(.note(note.path)) } }
+                    if !found.made.isEmpty {
+                        VStack(alignment: .leading, spacing: MacTokens.space1) {
+                            Text("Created this day")
+                                .font(MacTokens.font(MacTokens.textSm))
+                                .foregroundStyle(MacTokens.textMuted)
+                            ForEach(found.made) { note in link(note.displayTitle) { session.open(.note(note.path)) } }
+                        }
+                    }
                 }
                 .padding(.leading, MacTokens.space5)
                 .accessibilityElement(children: .contain)

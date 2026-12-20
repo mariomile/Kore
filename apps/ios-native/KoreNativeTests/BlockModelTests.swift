@@ -18,6 +18,43 @@ final class BlockModelTests: XCTestCase {
         return (text as NSString).replacingCharacters(in: move.range, with: move.replacement)
     }
 
+    // MARK: What folds
+
+    /// An item folds what `block(at:)` takes under it, the same rule.
+    func testParentItemsAreTheItemsWithChildren() {
+        let text = "# T\n\n- a\n  - b\n\n    - c\n  - d\n- e\n- f\n  text under f\n\nAfter\n" as NSString
+        let items = BlockModel.parentItems(in: text)
+        XCTAssertEqual(items.map { text.substring(with: $0.line) }, ["- a\n", "  - b\n", "- f\n"])
+        XCTAssertEqual(items.map { text.substring(with: $0.children) }, ["  - b\n\n    - c\n  - d\n", "\n    - c\n", "  text under f\n"])
+        for item in items {
+            XCTAssertEqual(NSMaxRange(item.children), NSMaxRange(BlockModel.block(at: item.line, in: text)), "the fold ends where the block does")
+        }
+    }
+
+    func testFencesAndFrontmatterNeverFold() {
+        let text = "---\ntags: [a]\n---\n- a\n  ```\n- not an item\n  ```\n```\n- in code\n  - deeper\n```\n" as NSString
+        let items = BlockModel.parentItems(in: text)
+        XCTAssertEqual(items.map { text.substring(with: $0.line) }, ["- a\n"])
+        XCTAssertEqual(text.substring(with: items[0].children), "  ```\n- not an item\n  ```\n", "a fence under an item is one of its lines")
+    }
+
+    /// Only bullets fold, and a folded one is written `+ ` (Tauri, the Mac).
+    func testBulletFoldsAreTheirMarker() {
+        let text = "- [ ] Plan\n  - step\n1. Plan\n   - step\n- Plan\n  - step\n+ Plan\n  - step\n- Alone\n" as NSString
+        let sections = HeadingFolds.sections(text)
+        XCTAssertEqual(sections.map(\.key), ["list:Plan:0", "list:Plan:1"], "to-dos and numbers do not fold")
+        XCTAssertEqual(sections.map(\.startsFolded), [false, true])
+        let open = line(text, "- Plan\n")
+        let fold = BlockModel.bulletFoldEdit(open, in: text)
+        XCTAssertEqual(fold?.marker, "+")
+        XCTAssertEqual(fold?.range, NSRange(location: open.location, length: 1))
+        XCTAssertEqual(BlockModel.bulletFoldEdit(line(text, "+ Plan"), in: text)?.marker, "-")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "+ Plan"), in: text, open: false), "already shut")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "- Alone"), in: text), "nothing under it")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "- [ ] Plan"), in: text), "a to-do keeps its box")
+        XCTAssertFalse(BlockModel.isFoldedBullet("+ [ ] round task"), "Kore's round to-do is no folded bullet")
+    }
+
     // MARK: What a block is
 
     func testItemTakesItsChildren() {

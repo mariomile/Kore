@@ -271,6 +271,99 @@ enum BlockModel {
         return branch(at: head(of: line, in: text, fences: fences), in: text, fences: fences)
     }
 
+    /// The list items that have lines under them, each with those lines
+    /// (`block(at:)` less its first line): what folds when a bullet folds.
+    /// One pass over the note; front matter and code fences are skipped as
+    /// heads, and a fence under an item is one of its lines whatever its
+    /// indent. An X post's card is an atom and never folds.
+    static func parentItems(in text: NSString, skipping protected: (frontmatter: NSRange?, fences: [NSRange])? = nil) -> [(line: NSRange, children: NSRange)] {
+        let protected = protected ?? protectedRanges(text)
+        let length = text.length
+        guard length > 0 else { return [] }
+        // Read once as UTF-16 and walked by hand: this runs on every key in
+        // a note with lists, and substrings per line cost a frame on a long one.
+        let c = UnsafeMutablePointer<unichar>.allocate(capacity: length)
+        defer { c.deallocate() }
+        text.getCharacters(c, range: NSRange(location: 0, length: length))
+        var out: [(line: NSRange, children: NSRange)] = []
+        // Open items, outermost first, and where the last line under each ends.
+        var open: [(line: NSRange, width: Int, end: Int?, stars: Bool)] = []
+        func close(below width: Int) {
+            while let top = open.last, top.width >= width {
+                open.removeLast()
+                guard let end = top.end else { continue }
+                if !open.isEmpty { open[open.count - 1].end = max(open[open.count - 1].end ?? 0, end) }
+                if top.stars, EditorSyntax.xCard(text, top.line) != nil { continue }
+                out.append((top.line, NSRange(location: NSMaxRange(top.line), length: end - NSMaxRange(top.line))))
+            }
+        }
+        var fences = protected.fences.makeIterator()
+        var fence = fences.next()
+        var i = protected.frontmatter.map(NSMaxRange) ?? 0
+        while i < length {
+            let start = i
+            var width = 0
+            while i < length, c[i] == 32 || c[i] == 9 { width += c[i] == 9 ? 4 : 1; i += 1 }
+            let lead = i
+            var stars = false
+            while i < length, c[i] != 10, c[i] != 13 {
+                if c[i] == 42, i + 1 < length, c[i + 1] == 42 { stars = true }
+                i += 1
+            }
+            if i < length, c[i] == 13 { i += 1 }
+            if i < length, c[i] == 10 { i += 1 }
+            var line = NSRange(location: start, length: i - start)
+            guard lead < length, c[lead] != 10, c[lead] != 13 else { continue }
+            while let f = fence, NSMaxRange(f) <= start { fence = fences.next() }
+            let inFence = fence.map { $0.location == start } ?? false
+            close(below: width)
+            // A fence is one line here: its opener's indent places it.
+            if inFence, let f = fence { line = NSUnionRange(line, f); i = max(i, NSMaxRange(f)) }
+            if !open.isEmpty { open[open.count - 1].end = NSMaxRange(line) }
+            if !inFence, startsItem(c, length, lead) { open.append((line, width, nil, stars)) }
+        }
+        close(below: 0)
+        return out.sorted { $0.line.location < $1.line.location }
+    }
+
+    /// `listPattern` at `i`: a `-`, `*` or `+` (a `[ ]` box may follow) or
+    /// a number and a dot, then a space.
+    private static func startsItem(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ i: Int) -> Bool {
+        guard i < length else { return false }
+        if c[i] == 45 || c[i] == 42 || c[i] == 43 { return i + 1 < length && c[i + 1] == 32 }
+        var j = i
+        while j < length, (48...57).contains(c[j]) { j += 1 }
+        return j > i && j + 1 < length && c[j] == 46 && c[j + 1] == 32
+    }
+
+    // MARK: Folded bullets
+
+    /// A bullet, not a to-do or a number: the only item that folds
+    /// (Meowdown's flat lists collapse `kind == "bullet"`).
+    static func isBullet(_ line: String) -> Bool {
+        line.range(of: #"^\s*[-*+] (?!\[[ xX]\] )"#, options: .regularExpression) != nil
+    }
+
+    /// A bullet written `+ `: folded shut. Tauri saves a collapsed bullet so
+    /// (Meowdown `listMarkerChar`: collapsed ? "+" : marker === "*" ? "*" : "-"),
+    /// and the Mac does too: the fold travels with the file.
+    static func isFoldedBullet(_ line: String) -> Bool {
+        isBullet(line) && line.drop { $0 == " " || $0 == "\t" }.hasPrefix("+ ")
+    }
+
+    /// The one-character edit that folds the bullet on `line` (`+`) or opens
+    /// it (`-`); `open` nil toggles. Nil when the line is no bullet, has
+    /// nothing under it, or already is as asked.
+    static func bulletFoldEdit(_ line: NSRange, in text: NSString, open: Bool? = nil) -> (range: NSRange, marker: String)? {
+        let raw = text.substring(with: line)
+        guard isBullet(raw), NSMaxRange(block(at: line, in: text)) > NSMaxRange(line) else { return nil }
+        let shut = isFoldedBullet(raw)
+        let shutting = open.map { !$0 } ?? !shut
+        guard shutting != shut else { return nil }
+        let lead = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
+        return (NSRange(location: line.location + lead, length: 1), shutting ? "+" : "-")
+    }
+
     /// For text held as lines: the end (exclusive) of the block starting at
     /// line `i`, its deeper lines and the blank lines between them, never a
     /// trailing blank. The same rule as `block(at:in:)`, for callers that

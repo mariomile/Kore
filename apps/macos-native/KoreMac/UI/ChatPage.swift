@@ -28,9 +28,9 @@ struct ChatPage: View {
         // The notes beside the chat in its split ride every message
         // (Mario 2026-12-20); the pills over the field show them.
         .onChange(of: SplitKey(paths: session.splitNotePaths, version: store.notesVersion), initial: true) { _, key in
-            chat.splitNotes = key.paths.compactMap { store.note(at: $0) }
+            chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
         }
-        .onDisappear { chat.splitNotes = [] }
+        .onDisappear { chat.showSplit([], vault: store.vault) }
     }
 
     private struct SplitKey: Equatable {

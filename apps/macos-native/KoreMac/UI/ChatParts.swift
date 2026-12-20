@@ -4,7 +4,7 @@ import SwiftUI
 // native-mac/chat-redesign-2026-12-20): the model chip and its menu, the
 // split's notes as pills over the field, the empty page, and the reply's
 // step glyphs and touched-note cards. The sections come from the shared
-// Chat/ModelMenu.swift, so the iPhone's menu lists the same models.
+// Chat/ModelSections.swift, so the iPhone's menu lists the same models.
 
 // MARK: Model chip and menu
 
@@ -57,7 +57,7 @@ private struct ChatModelPopover: View {
     @State private var showsOthers = false
 
     var body: some View {
-        let sections = ModelMenu.sections(hosts: HostEngines.all, providers: store.providers,
+        let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
                                           models: { store.models(for: $0) }, current: chat.model)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -75,7 +75,7 @@ private struct ChatModelPopover: View {
                     Spacer(minLength: MacTokens.space2)
                     Text("On this Mac").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
                 }
-                let others = ModelMenu.otherCount(sections)
+                let others = ModelSections.otherCount(sections)
                 if others > 0 {
                     row(picked: false, id: "model-others", action: { withAnimation(MacTokens.snappy) { showsOthers.toggle() } }) {
                         KoreIcon(name: "Layers", size: 16).foregroundStyle(MacTokens.textSecondary)

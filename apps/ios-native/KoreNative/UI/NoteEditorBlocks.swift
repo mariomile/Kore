@@ -1,0 +1,111 @@
+import UIKit
+
+/// Block selection: what the selected blocks can do, and moving them to another note.
+extension NoteEditor.Coordinator: BlockEditing {
+    func blockRange(at location: Int) -> NSRange {
+        guard let view = textView else { return NSRange(location: location, length: 0) }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return NSRange(location: 0, length: 0) }
+        return BlockModel.block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
+    }
+
+    func wholeBlock(at location: Int) -> NSRange? {
+        guard let text = textView.map({ $0.textStorage.string as NSString }), text.length > 0 else { return nil }
+        return BlockModel.atom(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
+    }
+
+    func canMoveBlock(at location: Int, up: Bool) -> Bool {
+        guard let view = textView else { return false }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return false }
+        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences(in: text))
+    }
+
+    func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
+        guard let view = textView else { return location }
+        view.selectedRange = NSRange(location: location, length: 0)
+        apply(action)
+        let text = view.textStorage.string as NSString
+        return text.lineRange(for: NSRange(location: min(view.selectedRange.location, max(0, text.length - 1)), length: 0)).location
+    }
+
+    func makePage(at location: Int) {
+        guard let view = textView else { return }
+        togglePage(in: view, at: location)
+    }
+
+    func blocksEdited() {
+        web?.textChanged()
+        guard let view = textView else { return }
+        styler.needsFullRestyle = true
+        textViewDidChange(view)
+        refreshOutline()
+    }
+
+    func notes(matching query: String) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return vault.titled(q, limit: 60).filter { $0.path != path }
+    }
+
+    func hideCaretLine() {
+        guard let view = textView, let old = styler.caret else { return }
+        styler.caret = nil
+        styler.restyleLines(view.textStorage, at: [old])
+    }
+
+    func copyLink(at location: Int) -> Bool {
+        guard let view = textView else { return false }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return false }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let link = BlockOps.linkToLine(line, note: stem, in: text, fences: styler.fences(in: text)) else { return false }
+        if let append = link.append {
+            view.edit(NSRange(location: append.at, length: 0), append.text)
+            blocksEdited()
+        }
+        UIPasteboard.general.string = link.link
+        return true
+    }
+
+    func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
+
+    /// Cuts the branches here (in text order, not overlapping) and adds them,
+    /// in that order, to the end of `note`; links to their block ids follow
+    /// them to the new note, in this note (`[[#^id]]`), in the moved text and
+    /// in every note that links here (move-branch.ts).
+    func moveBranches(_ ranges: [NSRange], to note: NoteSummary) {
+        guard let view = textView, !ranges.isEmpty else { return }
+        let text = view.textStorage.string as NSString
+        let pieces = ranges.map { range -> String in
+            let piece = text.substring(with: range)
+            return piece.hasSuffix("\n") ? piece : piece + "\n"
+        }.joined()
+        let ids = pieces.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
+        let moved = links.landing(pieces)
+        do {
+            let target = try vault.read(note.path)
+            let kept = links.receiving(target)
+            let joined = kept.isEmpty || kept.hasSuffix("\n") ? kept + moved : kept + "\n" + moved
+            _ = try vault.save(joined, to: note.path, base: target)
+        } catch {
+            Haptics.notify(.error)
+            return
+        }
+        for range in ranges.reversed() { view.edit(range, "") }
+        for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
+        blocksEdited()
+        flush()
+        Haptics.notify(.success)
+        guard !ids.isEmpty else { return }
+        let vault = self.vault, path = self.path
+        Task.detached(priority: .userInitiated) {
+            for other in vault.linkSources(of: path) where other != path {
+                guard let text = try? vault.read(other) else { continue }
+                let next = links.rewrite(text)
+                if next != text { _ = try? vault.save(next, to: other, base: text) }
+            }
+        }
+    }
+}

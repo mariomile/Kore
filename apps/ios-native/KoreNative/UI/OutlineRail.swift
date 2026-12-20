@@ -3,7 +3,8 @@ import UIKit
 
 /// Tauri's note outline rail on the iPhone: a quiet stack of dashes at the
 /// page's right edge, one per section heading (shorter for deeper ones, the
-/// section on screen darker). A tap opens the jump list; picking a heading
+/// section on screen in the accent, always in view however many there are).
+/// A tap opens it into the jump list (`OutlinePanel`); picking a heading
 /// scrolls to it. For any note with a section (as Tauri), and it steps
 /// aside while the keyboard is up.
 final class OutlineRail: UIButton {
@@ -103,9 +104,9 @@ final class OutlineRail: UIButton {
         }
     }
 
-    /// A 44pt-wide hit area over the narrow rail.
+    /// At least 44pt each way over the narrow rail, also with one dash.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        bounds.insetBy(dx: -(44 - bounds.width) / 2, dy: 0).contains(point)
+        bounds.insetBy(dx: -(44 - bounds.width) / 2, dy: min(0, (bounds.height - 44) / 2)).contains(point)
     }
 
     // MARK: Headings

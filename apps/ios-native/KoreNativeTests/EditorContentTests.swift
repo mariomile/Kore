@@ -947,6 +947,7 @@ final class EditorContentTests: XCTestCase {
         defer { h.tearDown() }
         h.type("b")
         NotificationCenter.default.post(name: .koreRetireEditor, object: h.path)
+        EditorHarness.spin(0.3)
         XCTAssertEqual(h.file, "ab", "CON-11: the retire flushed what was typed")
         h.type("c")
         EditorHarness.spin(1.1)
@@ -1197,17 +1198,104 @@ final class EditorContentTests: XCTestCase {
 
     // MARK: LIF
 
-    func testLIF06_aRenameFlushesThenStopsWritingToTheOldPath() {
+    private func summary(_ h: EditorHarness) throws -> (VaultStore, NoteSummary) {
+        (VaultStore(vault: h.vault, id: "device:Vaults/Move-\(UUID().uuidString.prefix(6))"), try XCTUnwrap(h.vault.summary(of: h.path)))
+    }
+
+    private func read(_ path: String, _ h: EditorHarness) -> String? {
+        try? String(contentsOf: h.root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// A slow disk: the save waits behind this. The page is free meanwhile,
+    /// and the file moves only once the save has landed.
+    func testLIF06_aRenameWaitsForTheSaveWithoutHoldingThePage() async throws {
         let h = EditorHarness("a|")
         defer { h.tearDown() }
+        let (store, note) = try summary(h)
+        let disk = DispatchSemaphore(value: 0)
+        h.coordinator.io.async { disk.wait() }
         h.type("b")
-        NotificationCenter.default.post(name: .koreRetireEditor, object: h.path)
-        let moved = h.root.appendingPathComponent("notes/Renamed.md")
-        try? FileManager.default.moveItem(at: h.root.appendingPathComponent(h.path), to: moved)
+        let renaming = Task { try await store.rename(note, to: "Renamed") }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(h.file, "a", "LIF-06: the page goes on while the save waits, and the note is still there")
+        XCTAssertNil(read("notes/Renamed.md", h))
+        disk.signal()
+        let renamed = try await renaming.value
+        XCTAssertEqual(read(renamed.path, h), "ab", "LIF-06: the renamed note holds what was typed before the rename")
         h.type("c")
-        EditorHarness.spin(1.1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: h.root.appendingPathComponent(h.path).path), "LIF-06: the old path is not recreated")
-        XCTAssertEqual((try? String(contentsOf: moved, encoding: .utf8)) ?? "", "ab", "LIF-06: the renamed note holds what was typed before the rename")
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertNil(read(h.path, h), "LIF-06: the old path is not written again")
+    }
+
+    /// The list's swipe, a rename, a delete and a folder all go through the store.
+    func testLIF07_everyMoveTakesTheLastLettersAndLeavesNothingBehind() async throws {
+        let moves: [(String, (VaultStore, NoteSummary) async throws -> String)] = [
+            ("move", { try await $0.move($1, toFolder: "else").path }),
+            ("rename", { try await $0.rename($1, to: "Renamed").path }),
+            ("delete", { try await $0.trash($1) }),
+            ("folder", { store, _ in try await store.moveFolder("notes", to: "moved"); return "moved/Case.md" }),
+        ]
+        for (name, move) in moves {
+            let h = EditorHarness("a|")
+            defer { h.tearDown() }
+            let (store, note) = try summary(h)
+            h.type("b")
+            let path = try await move(store, note)
+            XCTAssertEqual(read(path, h), "ab", "LIF-07: \(name)")
+            h.type("c")
+            try await Task.sleep(for: .milliseconds(1100))
+            XCTAssertNil(read(h.path, h), "LIF-07: \(name) leaves nothing at the old path")
+        }
+    }
+
+    /// Two notes of a folder saving at once, the first save failing.
+    func testLIF09_aFolderStaysWhenOneOfItsNotesCouldNotSave() async throws {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        let (store, _) = try summary(h)
+        let lost = h.vault.url(for: "notes/Lost.md"), kept = h.vault.url(for: "notes/Kept.md")
+        NoteWrites.shared.began(lost)
+        NoteWrites.shared.began(kept)
+        let moving = Task { try await store.moveFolder("notes", to: "moved") }
+        try await Task.sleep(for: .milliseconds(100))
+        NoteWrites.shared.ended(lost, landed: false)
+        try await Task.sleep(for: .milliseconds(50))
+        NoteWrites.shared.ended(kept, landed: true)
+        do {
+            try await moving.value
+            XCTFail("LIF-09: the folder moved without a note's last words")
+        } catch {}
+        XCTAssertEqual(h.file, "a", "LIF-09: the folder is where it was")
+    }
+
+    /// A page left open on a deleted note stays out of it when a later move of its folder fails.
+    func testLIF10_aDeletedNoteIsNotWrittenAgainAfterAFailedFolderMove() async throws {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        let (store, note) = try summary(h)
+        _ = try await store.trash(note)
+        NotificationCenter.default.post(name: .koreRetireEditor, object: "notes")
+        NotificationCenter.default.post(name: .koreRetireEditor, object: "notes", userInfo: ["revive": true])
+        h.type("b")
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertNil(read(h.path, h), "LIF-10")
+    }
+
+    func testLIF08_aMoveThatFailsLeavesThePageSaving() async throws {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        let (store, note) = try summary(h)
+        try "Other".write(to: h.root.appendingPathComponent("Case.md"), atomically: true, encoding: .utf8)
+        h.type("b")
+        do {
+            _ = try await store.move(note, toFolder: "")
+            XCTFail("LIF-08: a note of that name is already there")
+        } catch {}
+        XCTAssertEqual(h.file, "ab")
+        h.type("c")
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertEqual(h.file, "abc", "LIF-08: it goes on saving where it stayed")
+        XCTAssertEqual(read("Case.md", h), "Other")
     }
 
     func testLIF10_aFailedSaveKeepsTheTextAndTheNextEditWritesAll() {

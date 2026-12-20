@@ -636,8 +636,11 @@ final class MacNoteTextView: NSTextView {
         guard let start else { return }
         let text = string as NSString
         let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
+        // A fence's caret goes inside it, on the line after its opener; a
+        // note embed's to the end of its own line.
+        let at = block.isNote ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
         window?.makeFirstResponder(self)
-        setSelectedRange(NSRange(location: min(NSMaxRange(opener), text.length), length: 0))
+        setSelectedRange(NSRange(location: min(at, text.length), length: 0))
     }
 
     override var textContainerOrigin: NSPoint {

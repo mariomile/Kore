@@ -4,7 +4,6 @@ Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
 These changes are already undone. | activity/undo-sitting-dialog.tsx
 Waiting for you | activity/waiting-proposals.tsx
-See changes | agent-ink/away-card.tsx
 Automation could not run | agent-routines-runner.tsx
 It needs a Claude Code or Codex provider configured in Settings → AI in Kore. | agent-routines-runner.tsx
 The app quit while it ran. It will retry shortly. | agent-routines-runner.tsx
@@ -170,9 +169,6 @@ Move to folder… | notes/note-context-menu.tsx
 Cover image file | notes/note-cover-picker.tsx
 Note icon | notes/note-icon-glyph.tsx
 Show note outline | notes/note-outline-rail.tsx
-Add a tag | notes/note-type-picker.tsx
-Add a tag… | notes/note-type-picker.tsx
-No matching tag. | notes/note-type-picker.tsx
 Search or create tag | notes/note-type-picker.tsx
 Search or create tag… | notes/note-type-picker.tsx
 This field isn’t part of a type, so its type is read from the value. | notes/property-field-label.tsx
@@ -287,7 +283,6 @@ Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx
-No options. | tags/select-property-editor.tsx
 A note already exists at | tags/tag-config-dialog.tsx
 Keep editing | tags/tag-config-save-bar.tsx
 Save & migrate values | tags/tag-config-save-bar.tsx

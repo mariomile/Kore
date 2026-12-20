@@ -79,8 +79,8 @@ enum BlockIds {
 /// pointed at the note they went to, and so is a same-note `[[#^id]]` left
 /// in the source; inside the moved text a `[[#^id]]` to a line that stayed
 /// names the source. The id is matched whole, so moving `^abcd` leaves
-/// `[[Source#^abcd2]]` alone; links in code fences, the fragment, the alias,
-/// the line endings and everything else in the file stay as written.
+/// `[[Source#^abcd2]]` alone; links in code, the fragment, the alias, the
+/// line endings and everything else in the file stay as written.
 struct BlockMoveLinks: Sendable {
     /// The vault path the blocks left (`Projects/Plan.md`).
     let source: String
@@ -110,6 +110,9 @@ struct BlockMoveLinks: Sendable {
     /// empty for a same-note link.
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\[\]|#\r\n]*)#\^([A-Za-z0-9-]+)[ \t]*(?=[|\]])"#)
 
+    /// A code span on one line, opened and closed by as many backticks.
+    private static let code = try! NSRegularExpression(pattern: #"(?<!`)(`+)(?!`)[^\r\n]*?(?<!`)\1(?!`)"#)
+
     /// The note-name replacements `retarget` asks for, last first, so each
     /// can be applied without moving the ones before it. `retarget` gets a
     /// link's note part (empty for `[[#^id]]`) and its lowercased id, and
@@ -117,9 +120,10 @@ struct BlockMoveLinks: Sendable {
     private func edits(_ text: String, _ retarget: (String, String) -> String?) -> [(range: NSRange, name: String)] {
         guard text.contains("#^") else { return [] }
         let ns = text as NSString
-        let fences = BlockModel.protectedRanges(ns).fences
-        return Self.link.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed().compactMap { match in
-            guard !fences.contains(where: { NSLocationInRange(match.range.location, $0) }) else { return nil }
+        let all = NSRange(location: 0, length: ns.length)
+        let code = BlockModel.protectedRanges(ns).fences + Self.code.matches(in: text, range: all).map(\.range)
+        return Self.link.matches(in: text, range: all).reversed().compactMap { match in
+            guard !code.contains(where: { NSLocationInRange(match.range.location, $0) }) else { return nil }
             let note = ns.substring(with: match.range(at: 1))
             guard let name = retarget(note, ns.substring(with: match.range(at: 2)).lowercased()) else { return nil }
             return (match.range(at: 1), name)
@@ -149,6 +153,13 @@ struct BlockMoveLinks: Sendable {
         return edits(text) { note, id in ids.contains(id) && (isSelf(note) || names(source: note)) ? targetName : nil }
     }
 
+    /// The target note before the text lands: its links to the blocks become
+    /// same-note ones.
+    func receiving(_ target: String) -> String {
+        guard !ids.isEmpty else { return target }
+        return applying(edits(target) { note, id in ids.contains(id) && names(source: note) ? "" : nil }, to: target)
+    }
+
     /// The moved text as it lands: a same-note link to a line that stayed
     /// names the source; a link to a moved line becomes same-note.
     func landing(_ moved: String) -> String {
@@ -175,12 +186,13 @@ struct BlockMoveLinks: Sendable {
     /// The links for blocks moved from `source` to `target` in `vault`:
     /// bare names are followed only when they resolve to `source`, and the
     /// target is named bare when its name is its own, else by its path.
-    /// Without an index every bare name counts as its own. `waiting` is for
-    /// every thread but the main one.
+    /// Without an index every bare name counts as its own; a target an index
+    /// does not know yet goes by its path, which names no other note.
+    /// `waiting` is for every thread but the main one.
     static func moved(_ ids: [String], from source: String, to target: String, in vault: Vault, waiting: Bool = true) -> BlockMoveLinks {
         let stem = { (path: String) in ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let targetStem = stem(target)
-        let bareTarget = vault.resolve(link: targetStem, waiting: waiting).map { $0 == target } ?? true
+        let bareTarget = vault.resolve(link: targetStem, waiting: waiting).map { $0 == target } ?? (vault.index == nil)
         return BlockMoveLinks(source: source, targetName: bareTarget ? targetStem : (target as NSString).deletingPathExtension,
                               ids: ids, bareNamesMeanSource: vault.resolve(link: stem(source), waiting: waiting).map { $0 == source } ?? true)
     }

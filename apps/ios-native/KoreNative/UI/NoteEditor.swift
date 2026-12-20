@@ -3656,7 +3656,8 @@ extension NoteEditor.Coordinator: BlockEditing {
         let moved = links.landing(pieces)
         do {
             let target = try vault.read(note.path)
-            let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
+            let kept = links.receiving(target)
+            let joined = kept.isEmpty || kept.hasSuffix("\n") ? kept + moved : kept + "\n" + moved
             _ = try vault.save(joined, to: note.path, base: target)
         } catch {
             Haptics.notify(.error)

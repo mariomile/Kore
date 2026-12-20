@@ -36,8 +36,14 @@ final class BlockMoveLinksTests: XCTestCase {
     }
 
     func testTheSourceKeepsLinksInCodeAndOtherIds() {
-        let text = "```\n[[#^abcd]]\n```\n[[#^abcd2]] [[Other#^abcd]]\r\n"
+        let text = "```\n[[#^abcd]]\n```\n[[#^abcd2]] [[Other#^abcd]] `[[#^abcd]]` ``a ` [[#^abcd]]``\r\n"
         XCTAssertEqual(left(text), text)
+        XCTAssertEqual(left("a ` tick [[#^abcd]] `code` [[#^abcd]]"), "a ` tick [[#^abcd]] `code` [[Archive#^abcd]]", "paired as Markdown pairs them")
+    }
+
+    func testTheTargetsLinksToTheBlockBecomeItsOwn() {
+        XCTAssertEqual(links().receiving("[[Plan#^abcd|it]] [[#^abcd]] [[Plan#^keep]] `[[Plan#^abcd]]`\n"),
+                       "[[#^abcd|it]] [[#^abcd]] [[Plan#^keep]] `[[Plan#^abcd]]`\n")
     }
 
     func testTheMovedTextNamesTheSourceForLinesThatStayed() {

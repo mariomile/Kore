@@ -38,7 +38,7 @@ extension EditorSession {
             let kept = links.receiving(target)
             if kept != target { _ = try? vault.save(kept, to: note.path, base: target) }
         }
-        guard (try? vault.appendBlock(piece, to: note.path, seed: nil)) != nil else { NSSound.beep(); return }
+        guard let landing = try? vault.appendBlock(piece, to: note.path, seed: nil) else { NSSound.beep(); return }
         changedOnDisk(note.path)
         let gone = BlockOps.removal(of: branch, in: text)
         view.undoManager?.beginUndoGrouping()
@@ -47,20 +47,35 @@ extension EditorSession {
             view.didChangeText()
         }
         retargetOwnLinks(links)
-        registerMoveUndo(piece, in: note.path)
+        registerMoveUndo(landing, in: note.path)
         view.undoManager?.endUndoGrouping()
         view.setSelectedRange(NSRange(location: min(gone.location, storage.length), length: 0))
         flush()
         follow(links)
     }
 
-    /// Undo takes the piece back out of the other note; redo adds it again.
-    private func registerMoveUndo(_ piece: String, in other: String, added: Bool = true) {
+    /// Undo takes the piece back out of the other note, only where it is
+    /// sure to be the copy that landed; redo adds it again. When it can't
+    /// be told apart (edited there, gone, or pasted a second time) the
+    /// other note keeps it, the move says so, and no redo is offered.
+    private func registerMoveUndo(_ landing: Vault.BlockLanding, in other: String, added: Bool = true) {
         guard let undo = textView?.undoManager else { return }
         undo.registerUndo(withTarget: self) { session in
-            if added { _ = try? session.vault.removeBlock(piece, from: other) } else { try? session.vault.appendBlock(piece, to: other, seed: nil) }
+            let next: Vault.BlockLanding?
+            if added {
+                next = (try? session.vault.removeBlock(landing, from: other)) == true ? landing : nil
+            } else {
+                next = try? session.vault.appendBlock(landing.piece, to: other, seed: nil)
+            }
+            guard let next else {
+                let name = ((other as NSString).lastPathComponent as NSString).deletingPathExtension
+                MainActor.assumeIsolated {
+                    MacSession.current?.notify(added ? "The moved lines changed in \u{201C}\(name)\u{201D}, so they stay there too." : "Couldn\u{2019}t move the lines to \u{201C}\(name)\u{201D} again.", failed: true)
+                }
+                return
+            }
             session.changedOnDisk(other)
-            session.registerMoveUndo(piece, in: other, added: !added)
+            session.registerMoveUndo(next, in: other, added: !added)
         }
     }
 

@@ -47,7 +47,9 @@ struct NotePage: View {
                       if text != outline.text { DispatchQueue.main.async { outline.text = text } }
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
-                      let look = NoteAppearance(text)
+                      // From the frontmatter alone: reading it out of the
+                      // whole note copied the text on every key.
+                      let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
                       let found = EmbedSyntax.noteEmbeds(in: text)
                       if found != embeds { embeds = found }
@@ -217,16 +219,12 @@ struct NoteHeader: View {
                 // A weekly note's subject: the week, its days, ‹ This week ›.
                 MacWeekHeader(week: week)
             } else if let title {
-                Text(title)
-                    .font(MacTokens.font(MacTokens.textSubject, .semibold))
-                    .kerning(-0.02 * MacTokens.textSubject)
-                    .foregroundStyle(MacTokens.text)
-                    .textSelection(.enabled)
+                NoteTitleField(path: path, title: title)
             }
             // The note's properties under its title, as Tauri's note page
             // (under a note's own `# ` heading, the editor lays them out).
             if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
-                NoteProperties(path: path, text: session.liveText, reveal: hovering)
+                NoteProperties(path: path, text: session.liveHead, reveal: hovering)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -496,6 +494,75 @@ private struct OutlineFromText: View {
     var body: some View { NoteOutline(path: path, text: outline.text, title: title) }
 }
 
+/// The drawn name of a note whose text has no `# ` line, edited in place
+/// (Tauri's note-inline-title, `drawnNameSource`): what names the note
+/// changes. Its frontmatter `title:`; else its file name in a vault that
+/// names files after titles (Obsidian), renamed with the links that point at
+/// it; else a new `# ` line opens the text. Enter or leaving the field
+/// commits, Esc puts the name back.
+struct NoteTitleField: View {
+    let path: String
+    let title: String
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Untitled", text: $draft, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(MacTokens.font(MacTokens.textSubject, .semibold))
+            .kerning(-0.02 * MacTokens.textSubject)
+            .foregroundStyle(MacTokens.text)
+            .lineLimit(1...4)
+            .focused($focused)
+            .onSubmit { commit() }
+            .onKeyPress(.escape) {
+                draft = title
+                focused = false
+                return .handled
+            }
+            .onChange(of: focused) { _, now in if !now { commit() } }
+            .onAppear { draft = title }
+            .onChange(of: title) { _, now in if !focused { draft = now } }
+            .accessibilityLabel("Note title")
+            .accessibilityIdentifier("note.title")
+    }
+
+    private func commit() {
+        let name = draft.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, name != title else { draft = title; return }
+        let text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+        switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
+        case .frontmatter:
+            FileActions.edit(path, store: store, session: session) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
+        case .titleLine:
+            FileActions.edit(path, store: store, session: session) { NoteTitleField.addingTitleLine(name, to: $0) }
+        case .fileName:
+            guard let note = store.note(at: path) else { draft = title; return }
+            FileActions.rename(note, to: name, store: store, session: session)
+        }
+    }
+
+    enum Source: Equatable { case frontmatter, fileName, titleLine }
+
+    /// core `drawnNameSource`: what the drawn name is read from.
+    static func source(text: String, path: String, naming: NoteNaming) -> Source {
+        let fmTitle = NoteText.frontmatterValues(text).first { $0.key == "title" }?.value.text.trimmingCharacters(in: .whitespaces)
+        if let fmTitle, !fmTitle.isEmpty { return .frontmatter }
+        if naming.byFileName, naming.daily.day(of: path) == nil, !NoteNaming.hasPlaceholderFileName(path) { return .fileName }
+        return .titleLine
+    }
+
+    /// The text with `# name` as its first line, under the frontmatter.
+    static func addingTitleLine(_ name: String, to text: String) -> String {
+        let (yaml, body) = NoteText.splitFrontmatter(text)
+        let head = yaml == nil ? "" : String(text[..<body.startIndex])
+        let rest = body.drop { $0 == "\n" || $0 == "\r" }
+        return head + "# " + name + "\n" + (rest.isEmpty ? "" : "\n" + rest)
+    }
+}
+
 /// The properties under a note's own `# ` title, from the text as typed:
 /// only this view follows the keystrokes, not the page around it.
 private struct TitleProperties: View {
@@ -504,7 +571,7 @@ private struct TitleProperties: View {
 
     var body: some View {
         if session.livePath == path {
-            NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
+            NoteProperties(path: path, text: session.liveHead, reveal: false, holdsRoom: false)
         }
     }
 }

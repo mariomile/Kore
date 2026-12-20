@@ -42,7 +42,8 @@ final class PictureFlowUITests: KoreFlowTestCase {
         shot(app, "pictures-selected")
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(app.staticTexts["attachments/flow-a.png"].firstMatch.waitForExistence(timeout: 10), "Return opens the picture's page")
-        XCTAssertTrue(editor.value as? String == nil || !(editor.value as? String ?? "").contains("\n\n\n"), "Return did not split the line")
+        // The note's page is gone: Return opened, it did not split the line (PictureBlocksTests checks the text).
+        XCTAssertFalse(pictures.firstMatch.exists, "the picture's page replaced the note")
         shot(app, "pictures-opened")
     }
 

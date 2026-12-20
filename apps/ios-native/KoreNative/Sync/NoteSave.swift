@@ -59,6 +59,14 @@ final class NoteSaveChain: @unchecked Sendable {
     private var lost: (texts: Set<String>, kept: String)?
     private let lock = NSLock()
 
+    /// What the file holds while the last writes failed, for the editor to
+    /// go on from; nil once one landed.
+    var kept: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return lost?.kept
+    }
+
     func save(_ text: String, to path: String, base: String, in vault: Vault) throws -> Vault.EditOutcome {
         lock.lock()
         defer { lock.unlock() }

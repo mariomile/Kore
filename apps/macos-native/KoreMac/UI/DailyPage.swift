@@ -65,6 +65,8 @@ struct DayHeader: View {
             // No divider under the pills (design system): space separates
             // the heading from the text.
             DayEventPills(day: day)
+            // What agents did since you last wrote, over today's text only.
+            if Calendar.current.isDateInToday(day) { MacAwayCard().padding(.top, MacTokens.space3) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)

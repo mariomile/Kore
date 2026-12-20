@@ -1241,10 +1241,30 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                           after: callout.last ? MacBlock.outer + max(0, MacBlock.inner - lineSpacing) : 0)
         let style = (p.mutableCopy() as! NSMutableParagraphStyle)
         style.tailIndent = -inset
+        // A list line inside the callout (`> - item`, `> 1. item`): a bullet
+        // or its number in the list column, as Tauri draws it.
+        let item = callout.first ? nil : ListItem.parse(String(raw.dropFirst(marker.length)))
+        let listed = item.flatMap { $0.kind == .bullet || $0.kind == .ordered ? $0 : nil }
+        if let listed {
+            let depth = CGFloat(listed.depth)
+            style.headIndent = inset + depth * listStep + listStep
+            style.firstLineHeadIndent = active || listed.kind == .ordered ? inset + depth * listStep : style.headIndent
+        }
         s.addAttributes([.paragraphStyle: style,
                          .macBlock: MacBlock(kind: callout.kind, first: callout.first, last: callout.last)], range: content)
         if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
         var body = NSRange(location: NSMaxRange(marker), length: content.length - marker.length)
+        if let listed {
+            let listMarker = NSRange(location: NSMaxRange(marker), length: min(listed.markerLength, body.length))
+            if listed.kind == .bullet, !active {
+                collapse(s, listMarker)
+                s.addAttribute(.macMarker, value: MacListMarker(kind: .bullet, center: inset + CGFloat(listed.depth) * listStep + listStep / 2),
+                               range: NSRange(location: content.location, length: 1))
+            } else {
+                s.addAttributes(muted, range: listMarker)
+            }
+            body = NSRange(location: NSMaxRange(listMarker), length: NSMaxRange(content) - NSMaxRange(listMarker))
+        }
         if callout.first, let m = Self.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
             let token = NSRange(location: content.location + marker.length, length: m.range.length - marker.length)
             if active { s.addAttributes(muted, range: token) } else { s.addAttributes(Self.hidden, range: token) }

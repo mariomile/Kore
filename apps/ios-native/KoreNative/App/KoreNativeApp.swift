@@ -150,6 +150,8 @@ struct KoreNativeApp: App {
                         .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
+                // A held tab's recents, over everything (TabHold).
+                .overlay { TabHoldOverlay() }
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)

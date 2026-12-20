@@ -180,6 +180,7 @@ struct NoteRowButton<Content: View>: View {
     @State private var confirmDelete = false
     @State private var offset: CGFloat = 0
     @State private var revealed = false
+    @State private var swipes = RowSwipe.shared
 
     private static var actionsWidth: CGFloat { 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
 
@@ -191,7 +192,7 @@ struct NoteRowButton<Content: View>: View {
                         Task { await store.setPinned(!note.pinned, note: note) }
                     }
                     roundAction("FolderMove", label: "Move", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = true }
-                    roundAction("Trash", label: "Delete", tint: Tokens.destructive, ink: Tokens.textOnAccent) { confirmDelete = true }
+                    roundAction("Trash", label: "Delete", tint: Tokens.destructiveSoft, ink: Tokens.destructive) { confirmDelete = true }
                 }
                 .padding(.trailing, Tokens.space2)
                 .opacity(min(1, -offset / Self.actionsWidth))
@@ -200,6 +201,8 @@ struct NoteRowButton<Content: View>: View {
                 .offset(x: offset)
         }
         .gesture(HorizontalPan(isEnabled: swipe, changed: dragChanged, ended: dragEnded))
+        // One row open at a time: another row sliding open closes this one.
+        .onChange(of: swipes.open) { _, open in if revealed, open != note.id { close() } }
         .sheet(isPresented: $moving) {
             FolderPicker(current: note.folder) { folder in
                 Task {
@@ -286,10 +289,12 @@ struct NoteRowButton<Content: View>: View {
             revealed = open
             offset = open ? -Self.actionsWidth : 0
         }
+        if open { swipes.open = note.id }
     }
 
     private func close() {
         withAnimation(.koreSnappy) { revealed = false; offset = 0 }
+        if swipes.open == note.id { swipes.open = nil }
     }
 
     private func roundAction(_ icon: String, label: String, tint: UIColor, ink: UIColor, action: @escaping () -> Void) -> some View {
@@ -305,6 +310,13 @@ struct NoteRowButton<Content: View>: View {
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(label)
     }
+}
+
+/// The note row slid open to its round buttons, so opening another closes it.
+@MainActor @Observable
+final class RowSwipe {
+    static let shared = RowSwipe()
+    var open: String?
 }
 
 /// What you can do with a note from anywhere: the long-press menu on a row

@@ -336,30 +336,19 @@ private struct PropertyValue: View {
             }
             .buttonStyle(.korePlain)
             .accessibilityLabel(line.name)
-        case "select", "status":
-            Menu {
-                ForEach(choices, id: \.self) { option in
-                    Toggle(option, isOn: Binding(get: { line.value?.text == option }, set: { _ in set(line.key, .string(option)) }))
+        case "select", "status", "multiselect":
+            let multi = line.type == "multiselect"
+            Button { picking = true } label: { pills }
+                .buttonStyle(.korePlain)
+                .fixedSize()
+                .accessibilityLabel(line.name)
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
+                                 rows: { PickerChoice.options($0, all: choices, picked: items, colors: line.colors, multi: multi) { next in
+                                     set(line.key, next.isEmpty ? nil : multi ? .list(next) : .string(next[0]))
+                                 } },
+                                 close: { picking = false })
                 }
-                Divider()
-                Button("New option…") { if let option = askOption() { set(line.key, .string(option)) } }
-                if !line.isEmpty { Button("Clear") { set(line.key, nil) } }
-            } label: { pills }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        case "multiselect":
-            let picked = items
-            Menu {
-                ForEach(choices, id: \.self) { option in
-                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
-                        let next = on ? picked + [option] : picked.filter { $0 != option }
-                        set(line.key, next.isEmpty ? nil : .list(next))
-                    }))
-                }
-                Divider()
-                Button("New option…") { if let option = askOption(), !picked.contains(option) { set(line.key, .list(picked + [option])) } }
-                if !picked.isEmpty { Button("Clear") { set(line.key, nil) } }
-            } label: { pills }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         case "date":
             Button { picking = true } label: { dateFace }
                 .buttonStyle(.korePlain)
@@ -425,12 +414,6 @@ private struct PropertyValue: View {
     }
 
     private var empty: some View { Text("Empty").foregroundStyle(MacTokens.textMuted) }
-
-    private func askOption() -> String? {
-        guard let name = FileActions.ask("New option", message: "An option for \(line.name).", ok: "Add") else { return nil }
-        let option = name.trimmingCharacters(in: .whitespaces)
-        return option.isEmpty ? nil : option
-    }
 }
 
 /// A relation: its notes as chips (a click opens one, × drops it), then "+"
@@ -748,26 +731,28 @@ private struct TagAdder: View {
     let add: (String) -> Void
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
+    @State private var picking = false
 
     var body: some View {
-        Menu {
-            MenuItems(items: MenuAction.addTag(carried: carried, store: store, add: add))
-        } label: {
+        Button { picking = true } label: {
             HStack(spacing: MacTokens.space1) {
                 KoreIcon(name: "Plus", size: 12)
                 if let label { Text(label).font(MacTokens.row) }
             }
-            .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
+            .foregroundStyle(hovering || picking ? MacTokens.text : MacTokens.textMuted)
             .padding(.horizontal, label == nil ? 0 : MacTokens.space1)
             .frame(minWidth: 24, minHeight: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering || picking ? MacTokens.surfaceHover : .clear))
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .buttonStyle(.korePlain)
         .fixedSize()
         .onHover { hovering = $0 }
+        .popover(isPresented: $picking, arrowEdge: .bottom) {
+            ChoicePicker(prompt: "Add a tag…", empty: "No matching tag.",
+                         rows: { PickerChoice.tags($0, carried: carried, store: store, add: add) },
+                         close: { picking = false })
+        }
         .accessibilityLabel("Add tag")
     }
 }

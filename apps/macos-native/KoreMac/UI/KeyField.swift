@@ -18,6 +18,10 @@ struct KeyField: NSViewRepresentable {
     var submit: () -> Void = {}
     var cancel: () -> Void = {}
     var leave: () -> Void = {}
+    /// ↑ and ↓, for a picker's lit row.
+    var keys: ((Arrow) -> Void)? = nil
+
+    enum Arrow { case up, down }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -79,6 +83,8 @@ struct KeyField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)): parent.submit(); return true
             case #selector(NSResponder.cancelOperation(_:)): parent.cancel(); return true
+            case #selector(NSResponder.moveDown(_:)) where parent.keys != nil: parent.keys?(.down); return true
+            case #selector(NSResponder.moveUp(_:)) where parent.keys != nil: parent.keys?(.up); return true
             default: return false
             }
         }

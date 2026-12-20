@@ -397,7 +397,8 @@ struct SettingsButton: View {
             .frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1))
+                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1)
+                .allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)

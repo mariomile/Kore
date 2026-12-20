@@ -46,8 +46,6 @@ struct Sidebar: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            SidebarTrashRow()
-                .padding(.horizontal, MacTokens.space2)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {
@@ -240,6 +238,8 @@ private struct NavRow: View {
             button("Checklist", "Tasks  ⌘T", .tasks, active: session.route == .tasks)
             button("Chat", "Chat  ⌘J", .chat, active: session.route == .chat)
             button("Graph", "Graph", .graph, active: session.route == .graph)
+            // Canvases in the row too (Mario 2026-12-20: "dovremmo aggiungere la pagina canvas").
+            button("Layers", "Canvases", .canvases, active: isCanvas)
             if memoryKit { button("Notebook", "Memory", .memory, active: session.route == .memory) }
             Spacer()
         }
@@ -252,6 +252,9 @@ private struct NavRow: View {
     }
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
+    private var isCanvas: Bool {
+        switch session.route { case .canvases, .canvas: true; default: false }
+    }
 
     private func button(_ icon: String, _ help: String, _ route: MacRoute, active: Bool) -> some View {
         Button { session.open(route) } label: {
@@ -520,6 +523,8 @@ private struct FolderBranch: View {
             session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
+        .takesNotes(into: folder, radius: MacTokens.radiusMd)
+        .accessibilityIdentifier("sidebar.folder.\(folder)")
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
             Button("Open to the Right") { session.openToTheRight(.folder(folder)) }
@@ -654,6 +659,9 @@ private struct VaultFooter: View {
             .menuIndicator(.hidden)
             .onHover { hovering = $0 }
             .help(session.store?.vault.root.path ?? "Switch vault")
+            // Recently deleted sits beside Settings (Mario 2026-12-20: "mettiamo
+            // come cestino lì in basso"), only with Kore Cloud on.
+            SidebarTrashButton()
             StripButton(icon: "Settings", help: "Settings  ⌘,") { session.showsSettings = true }
         }
     }

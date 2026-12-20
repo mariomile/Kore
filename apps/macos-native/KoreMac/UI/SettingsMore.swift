@@ -322,7 +322,7 @@ private struct SearchSettings: View {
                     .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
                 }
-                let offered = folders.filter { !MacSemantic.isExcluded($0 + "/", excluded) }
+                let offered = folders.filter { !SemanticExclusions.isExcluded($0 + "/", excluded) }
                 if !offered.isEmpty {
                     Menu {
                         ForEach(offered, id: \.self) { folder in Button(folder) { save(excluded + [folder]) } }
@@ -337,7 +337,7 @@ private struct SearchSettings: View {
 
     private func load() async {
         guard let store = session.store else { return }
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         folders = await store.folders()
         guard semantic else { semanticStatus = nil; return }
         for _ in 0..<40 {
@@ -350,8 +350,8 @@ private struct SearchSettings: View {
 
     private func save(_ next: [String]) {
         guard let store = session.store else { return }
-        try? MacSemantic.setExcluded(next, root: store.vault.root)
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        try? SemanticExclusions.setExcluded(next, root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         MacSemantic.update(store)
     }
 }

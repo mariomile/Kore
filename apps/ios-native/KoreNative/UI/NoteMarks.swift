@@ -111,6 +111,15 @@ enum NoteMarks {
         return out
     }
 
+    /// Where `[^id]:` is defined, without its newline.
+    static func definitionRange(_ id: String, in text: NSString) -> NSRange? {
+        var found: NSRange?
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byLines) { line, range, _, stop in
+            if let line, NoteMarks.definition(line)?.id == id { found = range; stop.pointee = true }
+        }
+        return found
+    }
+
     private static let definitionLine = try! NSRegularExpression(pattern: #"^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*"#)
     private static let definitionAnywhere = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\[\^([A-Za-z0-9_-]+)\]:[ \t]*(.*)$"#)
 }

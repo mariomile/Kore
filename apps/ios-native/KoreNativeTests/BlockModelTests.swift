@@ -38,9 +38,21 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(text.substring(with: items[0].children), "  ```\n- not an item\n  ```\n", "a fence under an item is one of its lines")
     }
 
-    func testListFoldKeysSkipTheMarker() {
-        let text = "- [ ] Plan\n  - step\n- [x] Plan\n  - step\n1. Plan\n   - step\n" as NSString
-        XCTAssertEqual(HeadingFolds.sections(text).map(\.key), ["list:Plan:0", "list:Plan:1", "list:Plan:2"])
+    /// Only bullets fold, and a folded one is written `+ ` (Tauri, the Mac).
+    func testBulletFoldsAreTheirMarker() {
+        let text = "- [ ] Plan\n  - step\n1. Plan\n   - step\n- Plan\n  - step\n+ Plan\n  - step\n- Alone\n" as NSString
+        let sections = HeadingFolds.sections(text)
+        XCTAssertEqual(sections.map(\.key), ["list:Plan:0", "list:Plan:1"], "to-dos and numbers do not fold")
+        XCTAssertEqual(sections.map(\.startsFolded), [false, true])
+        let open = line(text, "- Plan\n")
+        let fold = BlockModel.bulletFoldEdit(open, in: text)
+        XCTAssertEqual(fold?.marker, "+")
+        XCTAssertEqual(fold?.range, NSRange(location: open.location, length: 1))
+        XCTAssertEqual(BlockModel.bulletFoldEdit(line(text, "+ Plan"), in: text)?.marker, "-")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "+ Plan"), in: text, open: false), "already shut")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "- Alone"), in: text), "nothing under it")
+        XCTAssertNil(BlockModel.bulletFoldEdit(line(text, "- [ ] Plan"), in: text), "a to-do keeps its box")
+        XCTAssertFalse(BlockModel.isFoldedBullet("+ [ ] round task"), "Kore's round to-do is no folded bullet")
     }
 
     // MARK: What a block is

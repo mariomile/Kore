@@ -361,8 +361,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard text.length > 0 else { return }
         storage.beginEditing()
         // A folded section opens and closes whole: the caret going in or out
-        // of it restyles every line under its heading, not just the caret's.
-        let foldedSections = folded.isEmpty && !scan(text).hasCallout ? [] : sections(text).filter { $0.isFolded(folded) }
+        // of it restyles every line under its heading or bullet, not just the caret's.
+        let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
             for section in foldedSections where NSLocationInRange(offset, section.body) {

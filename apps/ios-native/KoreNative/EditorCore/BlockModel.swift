@@ -272,7 +272,7 @@ enum BlockModel {
     }
 
     /// The list items that have lines under them, each with those lines
-    /// (`block(at:)` less its first line): what folds when an item folds.
+    /// (`block(at:)` less its first line): what folds when a bullet folds.
     /// One pass over the note; front matter and code fences are skipped as
     /// heads, and a fence under an item is one of its lines whatever its
     /// indent. An X post's card is an atom and never folds.
@@ -334,6 +334,34 @@ enum BlockModel {
         var j = i
         while j < length, (48...57).contains(c[j]) { j += 1 }
         return j > i && j + 1 < length && c[j] == 46 && c[j + 1] == 32
+    }
+
+    // MARK: Folded bullets
+
+    /// A bullet, not a to-do or a number: the only item that folds
+    /// (Meowdown's flat lists collapse `kind == "bullet"`).
+    static func isBullet(_ line: String) -> Bool {
+        line.range(of: #"^\s*[-*+] (?!\[[ xX]\] )"#, options: .regularExpression) != nil
+    }
+
+    /// A bullet written `+ `: folded shut. Tauri saves a collapsed bullet so
+    /// (Meowdown `listMarkerChar`: collapsed ? "+" : marker === "*" ? "*" : "-"),
+    /// and the Mac does too: the fold travels with the file.
+    static func isFoldedBullet(_ line: String) -> Bool {
+        isBullet(line) && line.drop { $0 == " " || $0 == "\t" }.hasPrefix("+ ")
+    }
+
+    /// The one-character edit that folds the bullet on `line` (`+`) or opens
+    /// it (`-`); `open` nil toggles. Nil when the line is no bullet, has
+    /// nothing under it, or already is as asked.
+    static func bulletFoldEdit(_ line: NSRange, in text: NSString, open: Bool? = nil) -> (range: NSRange, marker: String)? {
+        let raw = text.substring(with: line)
+        guard isBullet(raw), NSMaxRange(block(at: line, in: text)) > NSMaxRange(line) else { return nil }
+        let shut = isFoldedBullet(raw)
+        let shutting = open.map { !$0 } ?? !shut
+        guard shutting != shut else { return nil }
+        let lead = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
+        return (NSRange(location: line.location + lead, length: 1), shutting ? "+" : "-")
     }
 
     /// For text held as lines: the end (exclusive) of the block starting at

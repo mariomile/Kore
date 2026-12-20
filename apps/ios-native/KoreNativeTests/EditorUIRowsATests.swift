@@ -988,38 +988,31 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertNil(fold("# T"), "KBD-24b: the title has none")
     }
 
-    /// A list item with children folds as a heading does (Tauri's collapsed
-    /// item): its chevron at the line's end, its children hidden until the
-    /// caret goes in, its bullet on Tauri's accent ring; a childless item
-    /// and the children themselves have no chevron.
-    func testKBD24c_aListItemFoldsItsChildren() {
-        let text = "# T\n- Parent\n  - child one\n    - grandchild\n- Alone\nAfter\n"
+    /// A bullet with children folds as a heading does (Tauri's collapsed
+    /// item, written `+ ` as Tauri and the Mac save it): its chevron at the
+    /// line's end, its children hidden until the caret goes in, its dot on
+    /// Tauri's accent ring; a childless bullet and a leaf have no chevron.
+    func testKBD24c_aFoldedBulletHidesItsChildren() {
+        let open = "# T\n- Parent\n  - child one\n    - grandchild\n- Alone\nAfter\n"
+        let text = open.replacingOccurrences(of: "- Parent", with: "+ Parent")
         let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
         defer { h.tearDown() }
         let ns = text as NSString
         let at = { (words: String) in ns.range(of: words).location }
         let fold = { (words: String) in h.view.textStorage.attribute(.koreFold, at: at(words), effectiveRange: nil) as? FoldMark }
-        XCTAssertEqual(fold("- Parent")?.key, "list:Parent:0", "KBD-24c: a parent item has its chevron")
-        XCTAssertEqual(fold("  - child one")?.key, "list:child one:0", "KBD-24c: so does a nested parent")
-        XCTAssertNil(fold("- Alone"), "KBD-24c: an item with nothing under it has none")
-        XCTAssertNil(fold("    - grandchild"), "KBD-24c: nor has a leaf")
-
-        h.coordinator.styler.folded.insert("list:Parent:0")
-        h.view.textStorage.beginEditing()
-        h.coordinator.styler.restyleAll(h.view.textStorage)
-        h.view.textStorage.endEditing()
         EditorHarness.spin(0.05)
+        XCTAssertEqual(fold("+ Parent")?.key, "list:Parent:0", "KBD-24c: a parent bullet has its chevron")
+        XCTAssertEqual(fold("+ Parent")?.folded, true, "KBD-24c: `+ ` reads as folded")
+        XCTAssertNil(fold("- Alone"), "KBD-24c: a bullet with nothing under it has none")
         XCTAssertTrue(isHidden(h, at: at("child one")), "KBD-24c: the children fold away")
         XCTAssertTrue(isHidden(h, at: at("grandchild")), "KBD-24c: all the way down")
-        XCTAssertFalse(isHidden(h, at: at("Parent")), "KBD-24c: the item stays")
+        XCTAssertFalse(isHidden(h, at: at("Parent")), "KBD-24c: the bullet stays")
         XCTAssertFalse(isHidden(h, at: at("Alone")), "KBD-24c: its sibling stays")
-        XCTAssertEqual(fold("- Parent")?.folded, true, "KBD-24c: the chevron says folded")
-        let marker = h.view.textStorage.attribute(.koreMarker, at: at("- Parent"), effectiveRange: nil) as? ListMarker
+        let marker = h.view.textStorage.attribute(.koreMarker, at: at("+ Parent"), effectiveRange: nil) as? ListMarker
         XCTAssertEqual(marker?.folded, true, "KBD-24c: the bullet wears the folded ring")
         h.caret(at("grandchild") + 2)
         EditorHarness.spin(0.05)
         XCTAssertFalse(isHidden(h, at: at("child one")), "KBD-24c: the caret going in opens it")
-        XCTAssertEqual(h.view.textStorage.string, text, "KBD-24c: folding never touches the file")
     }
 
     func testKBD25_zoomIntoABlockKeepsTheWholeNote() {

@@ -33,10 +33,14 @@ final class BlockMoveLinksTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("blockmove-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let moved = BlockMoveLinks.moved(["abcd"], from: "Projects/A.md", to: "Later/B.md", in: Vault(root: root))
-        XCTAssertEqual(moved.targetName, "B")
+        let vault = Vault(root: root)
+        let moved = BlockMoveLinks.moved(["abcd"], from: "Projects/A.md", to: "Later/B.md", in: vault)
+        // A vault now opens its index even when empty (iPhone 0.3.38): a
+        // target it cannot find yet is named by its path, which always resolves.
+        let target = vault.index == nil ? "B" : "Later/B"
+        XCTAssertEqual(moved.targetName, target)
         XCTAssertTrue(moved.bareNamesMeanSource)
-        XCTAssertEqual(moved.rewrite("[[A#^abcd]]\n"), "[[B#^abcd]]\n")
+        XCTAssertEqual(moved.rewrite("[[A#^abcd]]\n"), "[[\(target)#^abcd]]\n")
     }
 
     // MARK: Same-note links (move-branch.ts leaveFrom / landIn)

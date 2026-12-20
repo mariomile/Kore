@@ -7,6 +7,24 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.38 (2026-12-20)
+
+> Folds, zoom and On this day that behave
+
+### New
+- **[Locate] Zoom into a folded bullet:** its lines show on the bullet's own page, and the breadcrumb starts with the day.
+- **[Cloud] Kore Cloud keeps up:** an older Kore Cloud service is brought up to date on its own when the Mac starts syncing, as on Tauri.
+
+### Faster
+- The Tasks page draws its first frame sooner on a long note.
+
+### Fixed
+- **[CalendarDays] On this day closed is one line:** the days show only when you open it, without an odd animation, and their words read as text, not Markdown.
+- **[List] Folding a bullet always hides its lines:** also with the caret on the bullet's own line, and what sits under the note moves with them instead of covering them.
+- A rename, move or delete right after typing waits for the last words to be saved.
+- Return after a folded bullet starts an open one.
+- The pointer is a hand over a checkbox and over a bullet that folds.
+
 ## 0.2.37 (2026-12-20)
 
 > Bullets that fold, tabs that stay, and notes full of pictures that keep up

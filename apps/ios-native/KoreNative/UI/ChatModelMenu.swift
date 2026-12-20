@@ -4,7 +4,7 @@ import SwiftUI
 /// current models with its logo and what the model is for, the on-device
 /// model, then "Other models", which opens the full picker (every model the
 /// key can call, and the effort). The Mac draws the same sections
-/// (Chat/ModelMenu.swift) in its own menu.
+/// (Chat/ModelSections.swift) in its own menu.
 struct ModelQuickMenu: View {
     @Bindable var chat: ChatController
     let otherModels: () -> Void
@@ -12,7 +12,7 @@ struct ModelQuickMenu: View {
     @State private var store = AIStore.shared
 
     var body: some View {
-        let sections = ModelMenu.sections(hosts: HostEngines.all, providers: store.providers,
+        let sections = ModelSections.sections(hosts: HostEngines.all, providers: store.providers,
                                           models: { store.models(for: $0) }, current: chat.model)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -28,7 +28,7 @@ struct ModelQuickMenu: View {
                 row(.apple, label: "On device", trailing: "Private") {
                     KoreIcon(name: "Lock", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
-                let others = ModelMenu.otherCount(sections)
+                let others = ModelSections.otherCount(sections)
                 Button(action: otherModels) {
                     line {
                         KoreIcon(name: "Layers", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
@@ -113,8 +113,7 @@ struct NewBadge: View {
         Text("NEW")
             .font(.kore(.meta, .semibold))
             .foregroundStyle(Color(token: Tokens.accentSoftText))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
+            .padding(.horizontal, Tokens.space1)
             .background(Capsule().fill(Color(token: Tokens.accentSoft)))
             .accessibilityLabel("New")
     }

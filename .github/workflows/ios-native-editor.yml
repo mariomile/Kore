@@ -1,7 +1,6 @@
 # Kore Native editor on TextKit 2 (thread "Make the TextKit 2 editor feel
 # like Lettera", branch claude/project-thread-sxwqdu): the editor suites and
-# a typing profile (where a key's time goes, with `sample` of the app while
-# it types), on a macOS runner, before a sha goes to the iPhone owner thread.
+# a typing profile (where a key's time goes), on a macOS runner, before a sha goes to the iPhone owner thread.
 name: iOS native editor
 
 on:
@@ -71,34 +70,13 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > build.log 2>&1 || true
           grep -E "error:|\*\* TEST BUILD" build.log | head -40
           grep -q "TEST BUILD SUCCEEDED" build.log
-      - name: Typing profile (timings per step, samples of the main thread)
+      - name: Typing profile (timings per step of a key)
         working-directory: apps/ios-native
         run: |
-          # Samples the app's main thread every few seconds while the
-          # profile types (the test prints only at its end, so samples are
-          # taken by time: the two sampled phases are most of the run).
-          (
-            n=0
-            for i in $(seq 1 120); do
-              pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
-              if [ -n "$pid" ] && [ $i -gt 8 ]; then
-                n=$((n+1)); f="$RUNNER_TEMP/sample-$n.txt"
-                sample "$pid" 3 -mayDie -file "$f" > /dev/null 2>&1
-                echo "SAMPLE $n at $i pid $pid heaviest:"
-                awk '/^Sort by top of stack/{f=1;next} f' "$f" | head -30 | sed "s/^/  top $n: /"
-                echo "SAMPLE $n graph:"
-                awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f' "$f" | grep -E "MarkdownStyler|PageFill|PageHeights|NoteEditor|NoteTextView|Coordinator|Kore_Native|NSTextStorage|NSTextContent|NSTextLayout" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -50 | cut -c1-190 | sed "s/^/  tree $n: /"
-                [ $n -ge 12 ] && break
-              fi
-              sleep 2
-            done
-          ) &
-          sampler=$!
           TEST_RUNNER_KoreTypingProfile=1 \
           xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             -only-testing:KoreNativeTests/TypingProfileTests > profile.log 2>&1 || true
-          kill $sampler 2>/dev/null || true; wait $sampler 2>/dev/null || true
           grep -E "error:|\[typing-profile\]|Test Case|\*\* TEST" profile.log || tail -60 profile.log
       - name: Editor suites
         working-directory: apps/ios-native

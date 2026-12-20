@@ -314,8 +314,16 @@ final class MacSession {
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else {
             cloud.resume()
-            // While the Kore app runs it publishes the layout itself.
-            if let store { LayoutPublisher.shared.publish(store.vault, to: cloud.client) }
+            // While the Kore app runs it publishes the layout itself. A Worker
+            // older than this build's is brought up first (Tauri does it at
+            // sync start): before 0.9.6 the layout has nowhere to go.
+            if let store {
+                let vault = store.vault, client = cloud.client
+                Task { @MainActor in
+                    await KoreCloudSetup.refreshWorkerIfOlder(vault: vault)
+                    LayoutPublisher.shared.publish(vault, to: client)
+                }
+            }
         }
     }
 

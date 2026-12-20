@@ -587,9 +587,10 @@ struct IncomingBacklinks: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How many sources show their line: opening a long list adds them a
     /// batch a frame, so no run-loop turn lays out all of them (150 lines
-    /// took 255 ms in one turn).
+    /// took 255 ms in one turn). Measuring the text is the cost (24 lines
+    /// took 45 to 120 ms in the expand turn), so a batch is about a screenful.
     @State private var withLines = 0
-    private static let batch = 24
+    private static let batch = 8
 
     private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
 

@@ -8,15 +8,20 @@ final class MacMention: NSObject {
     init(href: String, icons: Bool) { self.href = href; self.icons = icons }
 
     static let icon: CGFloat = 18
-    static let pad: CGFloat = 6
+    static let pad: CGFloat = 8
     static let gap: CGFloat = 3
     /// From the pill's left edge to its words: the inset, the tile, the gap.
     static let lead: CGFloat = 4 + icon + gap
     /// Room between the words before the link and its pill.
     static let outside: CGFloat = 4
 
-    /// The site's icon address once its preview is known (YouTube's mark for a saved moment).
-    var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }
+    /// The site's icon: its preview's once known (YouTube's mark for a saved
+    /// moment), else the site's own `/favicon.ico`, as Tauri's mentionFavicon
+    /// asks (x.com's is the X logo, never a letter).
+    var favicon: String? {
+        guard icons else { return nil }
+        return LinkLooks.favicon(for: href) ?? URL(string: "/favicon.ico", relativeTo: URL(string: href))?.absoluteString
+    }
     /// The letter the tile shows until the icon arrives.
     var letter: String { LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased() }
 
@@ -52,7 +57,8 @@ extension MacMarkdownStyler {
         let visible = before >= 0 && !CharacterSet.newlines.contains(Unicode.Scalar(text.character(at: before)) ?? "\n")
         let room = visible ? NSRange(location: before, length: 1) : NSRange(location: r.location, length: 1)
         let had = visible ? (s.attribute(.kern, at: before, effectiveRange: nil) as? CGFloat) ?? 0 : 0
-        s.addAttribute(.kern, value: had + MacMention.lead + MacMention.outside, range: room)
+        // A link that opens its line has no words before it to keep clear of.
+        s.addAttribute(.kern, value: had + MacMention.lead + (visible ? MacMention.outside : 0), range: room)
         // The pill's end pad on the last letter.
         let last = NSRange(location: NSMaxRange(label) - 1, length: 1)
         let kern = (s.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat) ?? 0
@@ -71,7 +77,11 @@ extension MacMarkerFragment {
             guard span.length > 0 else { continue }
             let first = span.location == range.location
             let left = line.typographicBounds.minX
-            let x0 = left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad)
+            // Never left of the line's start: a mention that opens its line
+            // starts on the text column, as Tauri's inline pill does, and
+            // the block grip stays clear of it.
+            let start = left + line.locationForCharacter(at: line.characterRange.location).x
+            let x0 = max(start, left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad))
             let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
             let baseline = line.typographicBounds.minY + line.glyphOrigin.y
             let midY = baseline - font.capHeight / 2

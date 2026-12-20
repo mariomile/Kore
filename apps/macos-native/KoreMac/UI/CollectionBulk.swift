@@ -62,8 +62,10 @@ struct CollectionBulkBar: View {
                 .padding(.leading, MacTokens.space3)
                 .padding(.trailing, MacTokens.space1)
                 .accessibilityIdentifier("bulk.count")
-            // AppKit menus at the pointer (as PageMenu's Add tag), real NSMenus.
-            BarButton("Add tag (\(notes.count))", action: { pop(MenuAction.addTag(carried: [], store: store) { tag($0) }) }) {
+            // Tags in Kore's picker at the pointer (as PageMenu's Add tag); Move stays an NSMenu.
+            BarButton("Add tag (\(notes.count))", action: {
+                ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { PickerChoice.tags($0, carried: [], store: store) { tag($0) } }
+            }) {
                 BulkLabel(icon: "Hash", text: "Tag")
             }
             BarButton("Move (\(notes.count))", action: {

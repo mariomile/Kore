@@ -81,9 +81,11 @@ private struct PageMenu: View {
                     MenuRow(icon: "Hash", title: "Add tag") {
                         run {
                             let carried = store.noteTags[path] ?? []
-                            _ = NSMenu(MenuAction.addTag(carried: carried, store: store) { tag in
-                                FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
-                            }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                            ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { query in
+                                PickerChoice.tags(query, carried: carried, store: store) { tag in
+                                    FileActions.edit(path, store: store, session: session) { NoteText.addingTag($0, tag: tag) ?? $0 }
+                                }
+                            }
                         }
                     }
                     MenuRow(icon: "Plus", title: "Add a property") {

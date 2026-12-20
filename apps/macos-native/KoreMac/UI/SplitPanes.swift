@@ -616,7 +616,8 @@ struct PaneLauncher: View {
     @State private var highlight = 0
     @FocusState private var focused: Bool
 
-    private static let picks: [(label: String, icon: String, route: MacRoute)] = [
+    /// Also the kinds the tab strip's + offers (NewTabPicker).
+    static let picks: [(label: String, icon: String, route: MacRoute)] = [
         ("Today", "Pencil", .today), ("Chat", "Chat", .chat), ("Notes", "Note", .allNotes),
         ("Tasks", "Checklist", .tasks), ("Graph", "Graph", .graph), ("Canvases", "Layers", .canvases),
     ]

@@ -18,7 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 30
+    # The flows alone take ~12 min now (38+ of them): 30 cut runs off mid-suite.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,6 +157,7 @@ jobs:
           printf '# Undo flow\n\nA new note at the old name.\n' > "$PWD/ci-vault/Undo flow.md"
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -resultBundlePath e2e.xcresult \
             | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert" || true

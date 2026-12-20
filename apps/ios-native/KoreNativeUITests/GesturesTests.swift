@@ -215,7 +215,7 @@ final class GesturesTests: XCTestCase {
             app.buttons["Send"].firstMatch.tap()
             p(4)
         }
-        if app.keyboards.firstMatch.exists { pt(200, 300).swipeDown() }
+        if app.keyboards.firstMatch.exists { pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500)) }
         p(0.6)
         // Back up through the replies.
         pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 600), withVelocity: .slow, thenHoldForDuration: 0)

@@ -231,5 +231,27 @@ final class HiddenGlyphTests: XCTestCase {
         let fill = storage.attribute(.backgroundColor, at: tick, effectiveRange: nil) as? UIColor
         XCTAssertEqual(fill?.cgColor.alpha ?? 0, 0, "no chip under the hidden backtick")
     }
-}
 
+    /// The outline rail follows the page: TextKit 1 has no layout fragments
+    /// to read, so the section comes from the line a third down the page.
+    func testTheOutlineFollowsTheScroll() throws {
+        let body = (0..<30).map { "Line \($0) of a long note with some words in it." }.joined(separator: "\n") + "\n"
+        let text = (0..<6).map { "## Section \($0)\n" + body }.joined()
+        let (h, _) = try open(text, caret: 0)
+        defer { h.tearDown() }
+        h.view.layoutIfNeeded()
+        let outline = try XCTUnwrap(h.view.outline, "the note has its outline rail")
+        outline.show(OutlineRail.headings(in: text))
+        let ns = text as NSString
+        let jump = try XCTUnwrap(outline.onJump, "the rail can jump")
+        for section in [4, 2, 0] {
+            let heading = ns.range(of: "## Section \(section)").location
+            // As a tap on the rail does: the heading near the page's top.
+            jump(heading)
+            EditorHarness.spin(0.7)
+            let want = outline.entries.firstIndex { $0.location == heading }
+            XCTAssertNotNil(want, "section \(section) is in the outline")
+            XCTAssertEqual(h.view.currentSection(), want, "section \(section) is the one on screen, offset \(h.view.contentOffset.y)")
+        }
+    }
+}

@@ -144,6 +144,11 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
     }
 
     var icon: String { onDevice ? "Lock" : "Cloud" }
+    /// What the model is for (the menu's Smartest, Balanced, Fastest).
+    var tier: ModelTier? {
+        if let host { return host.models.first { $0.id == model }?.tier }
+        return config.flatMap { config in AICatalog.info(config.provider).models.first { $0.id == model }?.tier }
+    }
     /// The provider's own mark; nil for on-device and custom endpoints.
     var logo: String? { host?.logo ?? config?.info.logo }
 }
@@ -193,6 +198,8 @@ struct HostEngine: Sendable {
     let id: String
     let name: String
     let logo: String?
+    /// How it is paid for, under its name in the model menu ("your subscription").
+    var via = ""
     let models: [AIModelOption]
     let make: @Sendable (_ system: String, _ model: String) -> ChatEngine
 

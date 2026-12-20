@@ -402,6 +402,15 @@ final class MacSession {
         historyPath = historyPath == nil ? notePath(of: route) : nil
     }
 
+    /// The notes on screen beside the chat in the active split tab, in the
+    /// order the tab tiles them: the chat reads them as context (Mario
+    /// 2026-12-20). Empty when the chat is not in a split.
+    var splitNotePaths: [String] {
+        guard tabs.indices.contains(active) else { return [] }
+        var seen = Set<String>()
+        return tabs[active].besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
+    }
+
     /// The note a page is: the note itself, or the day's note (written or not).
     func notePath(of route: MacRoute) -> String? {
         switch route {
@@ -887,6 +896,12 @@ struct MacTab: Identifiable, Equatable, Codable {
     var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
 
     func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
+    /// The pages on screen beside a chat pane, in the order the tree tiles
+    /// them; none when the tab holds no chat or only one pane.
+    var besideChat: [MacRoute] {
+        guard isSplit, pane(showing: .chat) != nil else { return [] }
+        return shown.compactMap { pane($0)?.route }.filter { $0 != .chat }
+    }
     /// The pane already showing `route`, if one does.
     func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
 

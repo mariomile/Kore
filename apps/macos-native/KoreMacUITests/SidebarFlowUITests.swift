@@ -35,14 +35,16 @@ final class SidebarFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(domain.waitForExistence(timeout: 30), "the Tags shelf lists the parent tag")
         // The shelf sits under Folders: scroll the sidebar down to it.
         let folders = app.buttons["Projects"].firstMatch
-        for _ in 0..<6 where !domain.isHittable { folders.scroll(byDeltaX: 0, deltaY: -150) }
+        // Hittable is not enough: the vault footer covers the sidebar's last rows.
+        let bottom = app.windows.firstMatch.frame.maxY - 90
+        for _ in 0..<8 where !domain.isHittable || domain.frame.maxY > bottom { folders.scroll(byDeltaX: 0, deltaY: -150) }
         print("[e2e] tag row \(domain.frame) hittable \(domain.isHittable)")
         XCTAssertFalse(element(app, "sidebar.tag.domain/product").exists, "a sub-tag waits inside its parent")
         domain.click()
         let product = element(app, "sidebar.tag.domain/product")
         XCTAssertTrue(product.waitForExistence(timeout: 5), "the parent opens on a click")
         XCTAssertTrue(element(app, "sidebar.tag.domain/growth").exists, "a body tag nests too")
-        for _ in 0..<4 where !product.isHittable { folders.scroll(byDeltaX: 0, deltaY: -150) }
+        for _ in 0..<6 where !product.isHittable || product.frame.maxY > bottom { folders.scroll(byDeltaX: 0, deltaY: -150) }
         product.click()
         XCTAssertTrue(element(app, "sidebar.tag.domain/product/framework").waitForExistence(timeout: 5), "a sub-tag's own sub-tags")
         shot(app, "tag-tree")

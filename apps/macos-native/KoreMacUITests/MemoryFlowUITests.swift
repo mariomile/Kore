@@ -43,11 +43,13 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         }
         XCTAssertTrue(overview.waitForExistence(timeout: 5), "Overview is offered")
         overview.click()
+        // The folded header's popover stays open over the page: close it.
+        if app.buttons["Memory options"].firstMatch.exists { app.typeKey(.escape, modifierFlags: []) }
 
         let user = app.buttons["Open USER.md"]
         XCTAssertTrue(user.waitForExistence(timeout: 10), "the overview links USER.md")
         XCTAssertFalse(app.buttons["Open SOUL.md"].exists, "no SOUL.md in this vault, so no link")
-        user.click()
+        user.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let editor = app.textViews.firstMatch
         let opened = NSPredicate(format: "value CONTAINS 'Who the user is.'")
         wait(for: [expectation(for: opened, evaluatedWith: editor)], timeout: 10)

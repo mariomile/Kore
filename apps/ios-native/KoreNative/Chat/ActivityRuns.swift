@@ -39,6 +39,14 @@ enum ActivityRuns {
         let path: String
         var edited: Bool
         var id: String { path }
+
+        /// The note's title, or its file name while the vault doesn't list it.
+        @MainActor func title(in store: VaultStore) -> String {
+            store.note(at: path)?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        }
+
+        /// Its folders, "Active / Kore"; empty at the vault's root.
+        var crumb: String { NotePlace.crumbs(path).joined(separator: " / ") }
     }
 
     /// The notes a reply read or changed, in the order it met them, a

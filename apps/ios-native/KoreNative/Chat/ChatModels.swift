@@ -133,8 +133,7 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
     var short: String {
         if let host { return host.label(model) }
         guard let config else { return "On device" }
-        let label = AICatalog.modelLabel(config.provider, model)
-        return label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
+        return ModelMenu.shortLabel(AICatalog.modelLabel(config.provider, model))
     }
 
     var detail: String {

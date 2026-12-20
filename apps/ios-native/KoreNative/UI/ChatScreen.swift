@@ -269,7 +269,7 @@ struct ChatScreen: View {
                 .colorInvert(if: colorScheme == .light)
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
-                Text(Self.greetingLine(name: ChatSettings.name))
+                Text(ChatGreeting.line(name: ChatSettings.name))
                     .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                     .multilineTextAlignment(.center)
@@ -352,15 +352,6 @@ struct ChatScreen: View {
         ("What should I focus on today?", "Sun"),
         ("Which follow-ups am I missing?", "Flag"),
     ]
-
-    private static func greetingLine(name: String) -> String {
-        let hello = switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: "Good morning"
-        case 12..<18: "Good afternoon"
-        default: "Good evening"
-        }
-        return name.isEmpty ? hello : "\(hello), \(name)"
-    }
 
     // MARK: Transcript
 

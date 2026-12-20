@@ -177,9 +177,8 @@ struct TouchedNoteCards: View {
     }
 
     private func card(_ note: ActivityRuns.TouchedNote) -> some View {
-        let title = store.note(at: note.path)?.displayTitle
-            ?? ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let crumb = NotePlace.crumbs(note.path).joined(separator: " / ")
+        let title = note.title(in: store)
+        let crumb = note.crumb
         return Button { openNote(note.path) } label: {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 HStack(spacing: Tokens.space2) {

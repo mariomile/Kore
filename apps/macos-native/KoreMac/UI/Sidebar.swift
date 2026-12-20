@@ -46,6 +46,10 @@ struct Sidebar: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
+            // The update card and the vault row hold the column's foot: the
+            // list scrolls above them and fades into that edge, so a row
+            // half out of view reads as more to scroll, never as cut.
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {

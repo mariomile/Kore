@@ -553,7 +553,13 @@ struct PaneCorner: View {
     /// From the card's right edge, and the room a page leaves beside it on
     /// its top line (the daily's date pill stands to its left).
     static let inset = MacTokens.space3
-    static let room: CGFloat = 2 * 28 + 2 + inset + MacTokens.space2
+    static let room = room(for: .today)
+    /// The room beside the corner on a page of `route`: its split button,
+    /// its ••• when it has one, and the gap a page's own controls keep.
+    static func room(for route: MacRoute) -> CGFloat {
+        let buttons: CGFloat = PageMenuButton.shows(route) ? 2 : 1
+        return buttons * 28 + (buttons - 1) * 2 + inset + MacTokens.space2
+    }
     let pane: MacPane.ID
     let route: MacRoute
     let split: Bool

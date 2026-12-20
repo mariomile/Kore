@@ -256,14 +256,14 @@ struct CanvasPage: View {
                 .onEnded { value in zoom(by: value.magnification, around: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)) })
             .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space3) }
             .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space3) } }
-            .onAppear { fit(geo.size) }
+            .onAppear { fit(geo.size, readable: true) }
             .onChange(of: document?.bounds?.origin) { old, new in
                 // A card added left of or above the board moves its origin: keep the view still.
                 guard fitted, let old, let new, old != new else { return }
                 offset.width += (new.x - old.x) * zoom
                 offset.height += (new.y - old.y) * zoom
             }
-            .onChange(of: document) { if !fitted { fit(geo.size) } }
+            .onChange(of: document) { if !fitted { fit(geo.size, readable: true) } }
         }
         .task(id: path) { load() }
         .onChange(of: store.revision) { load() }
@@ -411,14 +411,23 @@ struct CanvasPage: View {
 
     // MARK: Viewport
 
-    private func fit(_ size: CGSize) {
+    /// The whole board in view. Opening a board (`readable`) never goes
+    /// under 90%, where its cards stop being readable: a board wider than
+    /// the pane opens at its top left, and the fit button shows it all.
+    private func fit(_ size: CGSize, readable: Bool = false) {
         guard let bounds = document?.bounds, size.width > 0 else { return }
         fitted = true
-        let padded = bounds.insetBy(dx: -48, dy: -48)
-        zoom = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
-        offset = CGSize(width: (size.width - bounds.width * zoom) / 2 - bounds.minX * zoom,
-                        height: (size.height - bounds.height * zoom) / 2 - bounds.minY * zoom)
+        let margin: CGFloat = 48
+        let padded = bounds.insetBy(dx: -margin, dy: -margin)
+        let whole = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
+        zoom = readable ? max(whole, Self.readableZoom) : whole
+        func place(_ room: CGFloat, _ length: CGFloat, _ start: CGFloat) -> CGFloat {
+            room >= length * zoom ? (room - length * zoom) / 2 - start * zoom : margin - start * zoom
+        }
+        offset = CGSize(width: place(size.width, bounds.width, bounds.minX),
+                        height: place(size.height, bounds.height, bounds.minY))
     }
+    static let readableZoom: CGFloat = 0.9
 
     private func zoom(by factor: CGFloat, around center: CGPoint) {
         let next = min(2.5, max(0.1, zoom * factor))

@@ -12,8 +12,10 @@ struct InsightsPage: View {
     /// note list leaves those out): feeds the daily count and the heatmap.
     @State private var files: [(path: String, modified: Date)] = []
 
-    private static let weeks = 17
-    private static let cell: CGFloat = 12
+    /// A year of weeks, across the page's width.
+    private static let weeks = 53
+    private static let gap: CGFloat = 3
+    @State private var heatWidth: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -130,7 +132,9 @@ struct InsightsPage: View {
     }
 
     /// One column per week (the person's week start), one cell per day,
-    /// filled by how many notes changed that day; days after today stay blank.
+    /// filled by how many notes changed that day; days after today stay
+    /// blank. A year across the page's whole width, the months named over
+    /// their first week, this month in the accent.
     private var heatmap: some View {
         let calendar = DateDisplay.calendar
         let today = calendar.startOfDay(for: .now)
@@ -140,20 +144,40 @@ struct InsightsPage: View {
         for file in files where file.modified >= start {
             edited[calendar.startOfDay(for: file.modified), default: 0] += 1
         }
-        return HStack(spacing: 3) {
-            ForEach(0..<Self.weeks, id: \.self) { week in
-                VStack(spacing: 3) {
-                    ForEach(0..<7, id: \.self) { day in
-                        let date = calendar.date(byAdding: .day, value: week * 7 + day, to: start) ?? start
-                        let count = edited[date] ?? 0
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(date > today ? Color.clear : Self.heat(count))
-                            .frame(width: Self.cell, height: Self.cell)
-                            .help(date > today ? "" : "\(date.formatted(.dateTime.weekday(.wide).month(.wide).day())): \(count) edited")
+        let cell = min(16, max(6, ((heatWidth > 0 ? heatWidth : 720) - Self.gap * CGFloat(Self.weeks - 1)) / CGFloat(Self.weeks)))
+        let weekStarts = (0..<Self.weeks).map { calendar.date(byAdding: .day, value: $0 * 7, to: start) ?? start }
+        let thisMonth = calendar.component(.month, from: today)
+        return VStack(alignment: .leading, spacing: MacTokens.space1) {
+            // A month's name over the week its first day falls in.
+            HStack(spacing: Self.gap) {
+                ForEach(0..<Self.weeks, id: \.self) { week in
+                    let first = weekStarts[week]
+                    let month = calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: first) ?? first)
+                    let opens = week == 0 || calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: weekStarts[week - 1]) ?? first) != month
+                    Text(opens ? calendar.shortMonthSymbols[month - 1] : "")
+                        .font(MacTokens.font(MacTokens.text2xs, month == thisMonth ? .medium : .regular))
+                        .foregroundStyle(month == thisMonth ? MacTokens.accent : MacTokens.textMuted)
+                        .fixedSize()
+                        .frame(width: cell, alignment: .leading)
+                }
+            }
+            HStack(spacing: Self.gap) {
+                ForEach(0..<Self.weeks, id: \.self) { week in
+                    VStack(spacing: Self.gap) {
+                        ForEach(0..<7, id: \.self) { day in
+                            let date = calendar.date(byAdding: .day, value: week * 7 + day, to: start) ?? start
+                            let count = edited[date] ?? 0
+                            RoundedRectangle(cornerRadius: cell / 4, style: .continuous)
+                                .fill(date > today ? Color.clear : Self.heat(count))
+                                .frame(width: cell, height: cell)
+                                .help(date > today ? "" : "\(date.formatted(.dateTime.weekday(.wide).month(.wide).day())): \(count) edited")
+                        }
                     }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { heatWidth = $0 }
     }
 
     private static func heat(_ edited: Int) -> Color {

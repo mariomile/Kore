@@ -31,6 +31,8 @@ const USED = [
   'ArrowDown',
   'CheckCircle',
   'ChevronDown',
+  'Eye',
+  'EyeClosed',
   'ChevronRight',
   'Circle',
   'Close',

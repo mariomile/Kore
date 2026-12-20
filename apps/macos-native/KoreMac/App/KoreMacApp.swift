@@ -32,7 +32,6 @@ struct KoreMacApp: App {
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }
-                .keyboardShortcut("/", modifiers: [.command, .shift])
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()

@@ -38,6 +38,12 @@ private struct Columns: View {
                         ReopenPill(closed: closed)
                             .padding(.bottom, MacTokens.space5)
                             .id(closed.id)
+                    } else if let bar = session.actionBar {
+                        bar.view
+                            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                            .padding(.bottom, MacTokens.space5)
+                            .id(bar.id)
+                            .transition(.opacity.combined(with: .offset(y: 8)))
                     } else if let notice = session.notice {
                         NoticePill(notice: notice)
                             .padding(.bottom, MacTokens.space5)
@@ -46,10 +52,16 @@ private struct Columns: View {
                 }
                 .animation(MacTokens.snappy, value: session.justClosed)
                 .animation(MacTokens.snappy, value: session.notice)
+                .animation(MacTokens.snappy, value: session.actionBar?.id)
                 .modifier(CardLift())
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
                 .frame(minWidth: 360)
+                // Tabs in the sidebar leave the title bar's line to the
+                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // the toggle and arrows stay over the sidebar by the lights.
+                .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+                .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -73,18 +85,16 @@ private struct Columns: View {
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
             }
+            .padding(.top, MacTokens.titleBar)
         }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
             withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
         // The same band owns the controls in both tab placements.
-        .padding(.top, MacTokens.titleBar)
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
-                let tab = session.tabs[session.active]
-                if !tab.isSplit { PaneCorner(pane: tab.focus, route: session.route, split: false) }
             }
             .padding(.leading, WindowChrome.shared.fullScreen ? MacTokens.space2 : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
@@ -104,6 +114,7 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .koreDialog(item: Bindable(session).renamingTag) { TagRenameSheet(tag: $0.tag) }
+        .koreDialog(item: Bindable(session).replacing) { VaultReplaceSheet(seed: $0.seed) }
         .navigationTitle(session.vaultName)
     }
 }
@@ -348,6 +359,7 @@ private struct KeptPages: NSViewRepresentable {
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {
         AnyView(PaneRoot(page: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PageUnderCover())
             .environment(\.pageVisibility, visibility)
             .environment(session)
             .environment(store))
@@ -386,7 +398,8 @@ struct PageView: View {
         case .insights: InsightsPage()
         case .activity: ActivityPage()
         case .trash: TrashPage()
-        case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
+        case .base(let path, let view):
+            if path.isEmpty { BasesPage() } else { BaseDatabasePage(path: path, view: view).id(path) }
         case .file(let path): FilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         case .browser: BrowserPage()
@@ -449,5 +462,17 @@ private struct ResizeHandle: View {
         let window = NSApp.keyWindow?.frame.width ?? 1280
         let cap = max(range.lowerBound, min(range.upperBound, window - 360 - 2 * MacTokens.space2))
         return min(cap, max(range.lowerBound, value.rounded()))
+    }
+}
+
+/// A page under a dialog or the Settings card takes no pointer: each kept
+/// page is a hosting view of its own, so the card drawn over the window
+/// never stopped its hovers (rows lit up under the type editor, Mario
+/// 2026-12-20). AppKit pieces inside a page ask `pointerLandsHere`.
+private struct PageUnderCover: ViewModifier {
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!session.isCovered)
     }
 }

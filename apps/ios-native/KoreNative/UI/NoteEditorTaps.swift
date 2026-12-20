@@ -234,6 +234,7 @@ extension NoteEditor.Coordinator {
             || blockTap(at: point, in: view) != nil
             || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
             || link(at: point, in: view, key: .koreTag) != nil
+            || link(at: point, in: view, key: .koreFootnote) != nil
     }
 
     /// The `[[link]]` target (or, by `key`, the web address) under `point`.
@@ -266,14 +267,14 @@ extension NoteEditor.Coordinator {
     }
 
     /// The `[ ]` box of the task line under `point`, if the point is in its gutter.
-    private func checkbox(at point: CGPoint, in view: UITextView) -> NSRange? {
+    func checkbox(at point: CGPoint, in view: UITextView) -> NSRange? {
         guard let position = view.closestPosition(to: point) else { return nil }
         let offset = view.offset(from: view.beginningOfDocument, to: position)
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        guard let m = lineText.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) else { return nil }
+        guard let m = lineText.range(of: #"^\s*[-*+] "# + NoteMarks.box + #" "#, options: .regularExpression) else { return nil }
         let markerEnd = line.location + (String(lineText[m]) as NSString).length
         guard let textStart = view.position(from: view.beginningOfDocument, offset: markerEnd) else { return nil }
         guard point.x < view.caretRect(for: textStart).minX + 2 else { return nil }
@@ -288,7 +289,7 @@ extension NoteEditor.Coordinator {
         let offset = view.offset(from: view.beginningOfDocument, to: position)
         let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!\[[ xX]\] )"#, options: .regularExpression) else { return nil }
+        guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) else { return nil }
         let indent = lineText.prefix { $0 == " " || $0 == "\t" }.count
         let textStart = line.location + (String(lineText[m]) as NSString).length
         guard let a = view.position(from: view.beginningOfDocument, offset: line.location + indent),
@@ -362,6 +363,10 @@ extension NoteEditor.Coordinator {
             openExternally(address)
             return
         }
+        if let id = link(at: point, in: view, key: .koreFootnote) {
+            showFootnote(id, at: point, in: view)
+            return
+        }
         if let tag = link(at: point, in: view, key: .koreTag) {
             // A daily note asks first (Tauri's tag actions menu); any
             // other note goes straight to the tag.
@@ -393,13 +398,60 @@ extension NoteEditor.Coordinator {
         scheduleSave()
     }
 
-    /// Ticks the box at `box`, or clears it. Returns whether it was ticked.
+    /// Ticks the box at `box`, or clears it (an open state, in progress or
+    /// deferred, is done). Returns whether it was closed before.
     func setDone(_ box: NSRange, in view: UITextView) -> Bool {
+        let state = taskState(box, in: view)
+        setTask(box, to: state.toggled, in: view)
+        return state.isClosed
+    }
+
+    /// The state the mark at `box` writes.
+    func taskState(_ box: NSRange, in view: UITextView) -> NoteMarks.TaskState {
+        NoteMarks.TaskState(mark: (view.textStorage.string as NSString).substring(with: box)) ?? .todo
+    }
+
+    /// Writes `state`'s mark into the box; done leaves a `@repeat` task's
+    /// next occurrence, as a tick does.
+    func setTask(_ box: NSRange, to state: NoteMarks.TaskState, in view: UITextView) {
         let before = view.textStorage.string
-        let checked = (before as NSString).substring(with: box) != " "
-        view.edit(box, checked ? " " : "x")
-        addOccurrences(since: before, in: view)
-        return checked
+        view.edit(box, state.mark)
+        if state == .done { addOccurrences(since: before, in: view) }
+    }
+
+    /// A hold on a box: its states, the current one ticked.
+    func showTaskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) {
+        Haptics.impact(.medium)
+        taskMenu?.show(current: taskState(box, in: view), at: point) { [weak self, weak view] state in
+            guard let self, let view else { return }
+            self.setTask(box, to: state, in: view)
+            self.scheduleSave()
+        }
+    }
+
+    /// A tap on a footnote's number: its words in the preview card; a tap
+    /// on the card goes to them, in the list at the note's foot.
+    func showFootnote(_ id: String, at point: CGPoint, in view: UITextView) {
+        let text = view.textStorage.string
+        let words = NoteMarks.definitions(in: text)[id] ?? "No words for this footnote yet."
+        guard let window = view.window, let hit = view.closestPosition(to: point) else { return }
+        Haptics.selection()
+        let anchor = view.convert(view.caretRect(for: hit), to: window)
+        WikiLinkPreview.show(title: "Footnote \(id)", markdown: words, near: anchor, in: window) { [weak view] in
+            guard let view, let line = Self.definitionLine(id, in: text as NSString) else { return }
+            if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+            view.selectedRange = NSRange(location: NSMaxRange(line), length: 0)
+            view.scrollRangeToVisible(line)
+        }
+    }
+
+    /// Where `[^id]:` is defined, without its newline.
+    static func definitionLine(_ id: String, in text: NSString) -> NSRange? {
+        var found: NSRange?
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byLines) { line, range, _, stop in
+            if let line, NoteMarks.definition(line)?.id == id { found = range; stop.pointee = true }
+        }
+        return found
     }
 
     /// A `@repeat` task just ticked leaves its next occurrence at the end

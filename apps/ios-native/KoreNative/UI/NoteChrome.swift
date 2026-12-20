@@ -1032,12 +1032,21 @@ final class NoteTextView: UITextView {
     /// property here starts, is no landing.
     private var landing: (place: Place, length: Int)?
 
+    /// Keeps the paragraph at `offset` where the jump just put it.
+    private func hold(_ offset: Int) {
+        guard let top = paragraphTop(offset) else { return }
+        landing = (Place(offset: offset, y: top - contentOffset.y - adjustedContentInset.top), textStorage.length)
+    }
+
     private func holdLanding() {
         guard !going, let (place, length) = landing else { return }
         guard length > 0, length == textStorage.length, !isScrolling, !isDragging, let top = paragraphTop(place.offset) else { landing = nil; return }
         let y = clamped(top - place.y - adjustedContentInset.top)
         guard abs(y - contentOffset.y) > 1 else { return }
         super.setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
+        // TextKit lays out the screen it was just taken to after this pass,
+        // and can move its text again: the next pass looks once more.
+        DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
     }
 
     /// The app's own scrolls and UIKit's to the caret end the hold.
@@ -1121,6 +1130,7 @@ final class NoteTextView: UITextView {
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }
         bring(caretRect(for: start).union(caretRect(for: end)), animated: !there)
+        if there { hold(range.location) }
     }
 
     // MARK: Outline rail
@@ -1200,9 +1210,7 @@ final class NoteTextView: UITextView {
         guard let start = position(from: beginningOfDocument, offset: location + marker) else { return }
         let top = caretRect(for: start).minY
         setContentOffset(CGPoint(x: contentOffset.x, y: clamped(top - adjustedContentInset.top - Tokens.space4)), animated: !there)
-        if there, let top = paragraphTop(location) {
-            landing = (Place(offset: location, y: top - contentOffset.y - adjustedContentInset.top), textStorage.length)
-        }
+        if there { hold(location) }
     }
 
     // MARK: Task ticks

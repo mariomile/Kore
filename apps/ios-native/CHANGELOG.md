@@ -14,6 +14,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - A block moved to another note keeps its links: those inside the same note now follow it too.
+- A find that jumps far down a long note keeps the line it found on screen.
 
 ## 0.3.36 (2026-12-20)
 

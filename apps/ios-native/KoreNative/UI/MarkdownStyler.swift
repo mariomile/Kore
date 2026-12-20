@@ -269,7 +269,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard editedMask.contains(.editedCharacters) else { return }
         editStarted = DispatchTime.now().uptimeNanoseconds
         scanned = nil
+        listFolds = sectioned.map { Self.listFolds($0.sections) }
         sectioned = nil
+    }
+
+    /// The bullets with lines under them before the edit, and how many are
+    /// folded. One more or less of either (an undone fold, a folded bullet
+    /// split in two) shows or hides lines far from the edit.
+    private var listFolds: (parents: Int, folded: Int)?
+
+    private static func listFolds(_ sections: [HeadingFolds.Section]) -> (parents: Int, folded: Int) {
+        let items = sections.filter { $0.key.hasPrefix(HeadingFolds.listKey) }
+        return (items.count, items.filter(\.startsFolded).count)
     }
 
     func textStorage(
@@ -329,7 +340,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }
-            style(textStorage, in: range)
+            if let before = listFolds, before != Self.listFolds(sections(text)) {
+                restyleAll(textStorage, edited: editedRange)
+            } else {
+                style(textStorage, in: range)
+            }
         }
     }
 
@@ -365,6 +380,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
+    /// The caret at `offset` stands in `body`: at the note's end too, after
+    /// the last line's words, where what is typed would not show.
+    private static func holds(_ body: NSRange, _ offset: Int, in text: NSString) -> Bool {
+        NSLocationInRange(offset, body)
+            || offset == NSMaxRange(body) && offset == text.length && body.length > 0 && text.character(at: offset - 1) != 10
+    }
+
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
     func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
         let text = storage.string as NSString
@@ -375,7 +397,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let foldedSections = folded.isEmpty && !scan(text).hasCallout && !scan(text).hasListItem ? [] : sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
-            for section in foldedSections where NSLocationInRange(offset, section.body) {
+            for section in foldedSections where Self.holds(section.body, offset, in: text) {
                 line = NSUnionRange(line, NSUnionRange(section.line, section.body))
             }
             // A fence or a page reads as one piece: all of it again.
@@ -556,7 +578,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let sections = sections(text)
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
-            .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
+            .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }
         let foldable = Dictionary(sections.map { ($0.line.location, $0) }, uniquingKeysWith: { first, _ in first })
         var table = EditorSyntax.TableLayout()
         var location = range.location

@@ -38,6 +38,25 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(text.substring(with: items[0].children), "  ```\n- not an item\n  ```\n", "a fence under an item is one of its lines")
     }
 
+    /// The rule the iPhone and the Mac share for Return on a folded bullet.
+    func testReturnAfterAFoldedBulletGoesUnderItsLines() {
+        func returned(_ marked: String) -> String? {
+            let caret = (marked as NSString).range(of: "|").location
+            let text = NSMutableString(string: marked.replacingOccurrences(of: "|", with: ""))
+            guard let new = BlockModel.returnAfterFoldedBullet(caret, in: text) else { return nil }
+            text.insert(new.insert, at: new.at)
+            text.insert("|", at: new.caret)
+            return text as String
+        }
+        XCTAssertEqual(returned("+ a|\n  - b\n- c\n"), "+ a\n  - b\n- |\n- c\n")
+        XCTAssertEqual(returned("+ a|\n  - b\n\n    - c\n\nAfter"), "+ a\n  - b\n\n    - c\n- |\n\nAfter")
+        XCTAssertEqual(returned("\t+ 👩‍🚀|\n\t\t- b"), "\t+ 👩‍🚀\n\t\t- b\n\t- |", "the file's last line, nested")
+        XCTAssertNil(returned("+ a|b\n  - c\n"), "inside the words it splits")
+        XCTAssertNil(returned("- a|\n  - b\n"), "open")
+        XCTAssertNil(returned("+ a|\n+ b\n"), "a plain + list")
+        XCTAssertNil(returned("|"), "an empty note")
+    }
+
     /// Only bullets fold, and a folded one is written `+ ` (Tauri, the Mac).
     func testBulletFoldsAreTheirMarker() {
         let text = "- [ ] Plan\n  - step\n1. Plan\n   - step\n- Plan\n  - step\n+ Plan\n  - step\n- Alone\n" as NSString

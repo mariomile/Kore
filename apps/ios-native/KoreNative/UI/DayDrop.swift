@@ -24,9 +24,9 @@ final class DayDrop {
     var moved: Moved?
 
     /// Moves a block to a day's note; set by Daily, which has the vault.
-    @ObservationIgnored var move: ((String, Date) async -> String?)?
-    /// Takes a moved block back out of a note.
-    @ObservationIgnored var takeBack: ((String, String) async -> Void)?
+    @ObservationIgnored var move: ((String, Date) async -> VaultStore.MovedBlock?)?
+    /// Takes a moved block back out of its new note; false when it stays there.
+    @ObservationIgnored var takeBack: ((VaultStore.MovedBlock) async -> Bool)?
 
     /// The strip's seven days and where they sit on screen (window points).
     @ObservationIgnored var days: [Date] = []

@@ -653,7 +653,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let block = DayDrop.block(text.substring(with: range), for: day)
         let removed = text.substring(with: cut)
         let reduce = UIAccessibility.isReduceMotionEnabled
-        Haptics.notify(.success)
+        let location = cut.location
+        let saved = onMoved
+        // The lines leave this page only once they are in the day's note.
+        let moving = Task { await move(block, day) }
         UIView.animate(withDuration: reduce ? 0.15 : 0.28, delay: 0, options: [.curveEaseIn]) {
             card.alpha = 0
             if !reduce {
@@ -661,24 +664,40 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 card.transform = CGAffineTransform(scaleX: 0.12, y: 0.12)
             }
         } completion: { _ in
-            view.edit(cut, "")
-            self.onMoved()
-            DispatchQueue.main.async { self.tearDown(in: view) }
+            Task { @MainActor in
+                let landed = await moving.value
+                defer { DispatchQueue.main.async { self.tearDown(in: view) } }
+                let now = view.textStorage.string as NSString
+                guard let landed, NSMaxRange(cut) <= now.length, now.substring(with: cut) == removed else {
+                    Haptics.notify(.error)
+                    return
+                }
+                Haptics.notify(.success)
+                view.edit(cut, "")
+                saved()
+                drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(DayDrop.words(of: block))") { [weak view] in
+                    guard let view else { return Haptics.notify(.error) }
+                    Self.putBack(removed, at: location, in: view, from: landed, saved: saved)
+                }
+            }
         }
         drop.end()
-        let location = cut.location
-        let saved = onMoved
+    }
+
+    /// Undo of a move to a day: the lines return here, then leave the day's
+    /// note. When they can't leave it, they stay there and not here as well.
+    private static func putBack(_ removed: String, at location: Int, in view: UITextView, from landed: VaultStore.MovedBlock, saved: @escaping () -> Void) {
+        let at = min(location, (view.textStorage.string as NSString).length)
+        view.edit(NSRange(location: at, length: 0), removed)
+        saved()
         Task { @MainActor in
-            guard let path = await move(block, day) else { return }
-            let words = DayDrop.words(of: block)
-            drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(words)") { [weak view] in
-                if let view {
-                    let length = (view.textStorage.string as NSString).length
-                    view.edit(NSRange(location: min(location, length), length: 0), removed)
-                    saved()
-                }
-                Task { await drop.takeBack?(block, path) }
-            }
+            guard let takeBack = DayDrop.shared.takeBack, await !takeBack(landed) else { return }
+            Haptics.notify(.error)
+            let back = NSRange(location: at, length: (removed as NSString).length)
+            let now = view.textStorage.string as NSString
+            guard NSMaxRange(back) <= now.length, now.substring(with: back) == removed else { return }
+            view.edit(back, "")
+            saved()
         }
     }
 

@@ -597,9 +597,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
-    /// the table one grid spanning the column, each cell padded, the
-    /// separator row out of sight. The caret's row shows its Markdown; a
-    /// table wider than the page keeps its pipes.
+    /// the columns lined up, each cell padded, the header on a surface tone
+    /// and the rows apart by space alone (no grid lines, the Craft rule),
+    /// the separator row out of sight. The caret's row shows its Markdown;
+    /// a table wider than the page keeps its pipes.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange,
                                 _ table: EditorSyntax.TableLayout, active: Bool) {
         let pad = MacTokens.space3
@@ -611,8 +612,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = pad + (table.row == 0 ? MacTokens.space2 : 0)
         p.paragraphSpacing = pad + (table.last ? MacTokens.space2 : 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        let row = { (edges: [CGFloat]) in MacTableRow(first: table.row == 0, last: table.last, edges: edges) }
-        s.addAttribute(.macTable, value: row([]), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -635,7 +635,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard !active else { muted(); return }
 
         guard !table.edges.isEmpty else { muted(); return }
-        s.addAttribute(.macTable, value: row(table.edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -1548,13 +1547,12 @@ enum MacChip: Int {
 }
 
 /// A callout line's share of its tinted block.
-/// A table row's slice of the grid: whether it opens or closes the table,
-/// and the column edges from the column's left (empty: the outline only).
+/// A table row: whether it is the header (drawn on a surface tone) and
+/// whether it closes the table.
 final class MacTableRow: NSObject {
     let first: Bool
     let last: Bool
-    let edges: [CGFloat]
-    init(first: Bool, last: Bool, edges: [CGFloat]) { self.first = first; self.last = last; self.edges = edges }
+    init(first: Bool, last: Bool) { self.first = first; self.last = last }
 }
 
 final class MacBlock: NSObject {

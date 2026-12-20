@@ -64,8 +64,12 @@ extension MacMarkerFragment {
             guard span.length > 0 else { continue }
             let first = span.location == range.location
             let left = line.typographicBounds.minX
-            let x0 = left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad)
-            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
+            // A character's location sits halfway through the kern before it
+            // (as on the iPhone): the words start half that kern further on,
+            // and the last letter's pad ends half of it past the next location.
+            let kernBefore = first ? MacMention.lead + MacMention.outside : MacMention.pad
+            let x0 = left + line.locationForCharacter(at: span.location).x + kernBefore / 2 - (first ? MacMention.lead : MacMention.pad)
+            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x + MacMention.pad / 2
             let baseline = line.typographicBounds.minY + line.glyphOrigin.y
             let midY = baseline - font.capHeight / 2
             let pill = CGRect(x: point.x + x0, y: point.y + midY - height / 2, width: x1 - x0, height: height)

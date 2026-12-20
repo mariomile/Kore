@@ -1466,7 +1466,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
         let local = NSRange(location: 0, length: line.length)
         guard draws.contains(.media), lineText.contains("![") else { return }
-        let matches = Self.image.matches(in: lineText, range: local)
+        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local)
         guard !matches.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ns = lineText as NSString
@@ -1523,8 +1523,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func indent(_ s: NSTextStorage, _ line: NSRange) -> CGFloat {
         (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
     }
-
-    private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)|!\[\[[^\]\n]+\]\]"#)
 
     // MARK: Cards
 

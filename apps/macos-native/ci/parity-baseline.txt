@@ -171,7 +171,6 @@ Change icon | notes/note-appearance.tsx
 Move to folder… | notes/note-context-menu.tsx
 Cover image file | notes/note-cover-picker.tsx
 Note icon | notes/note-icon-glyph.tsx
-Note outline | notes/note-outline-rail.tsx
 Show note outline | notes/note-outline-rail.tsx
 Add a tag | notes/note-type-picker.tsx
 Add a tag… | notes/note-type-picker.tsx

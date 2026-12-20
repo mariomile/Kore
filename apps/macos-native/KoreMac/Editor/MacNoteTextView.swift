@@ -65,7 +65,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds
-            .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
+            .union(CGRect(x: -40, y: -4, width: 80, height: layoutFragmentFrame.height + 8))
             .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
     }
 
@@ -101,11 +101,16 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             fills[.accent] = MacTokens.ns(.accentSoft).cgColor
             fills[.neutral] = MacTokens.chipNS.cgColor
+            fills[.mention] = MacTokens.ns(.surfaceActive).cgColor
             ink = MacTokens.ns(.text)
         }
         let font = MacTokens.inter(MacMarkdownStyler.bodySize)
         string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
             guard let raw = value as? Int, let chip = MacChip(rawValue: raw), let fill = fills[chip] else { return }
+            if chip == .mention, let mention = string.attribute(.macMention, at: range.location, effectiveRange: nil) as? MacMention {
+                drawMention(mention, range, fill: fill, at: point, in: context)
+                return
+            }
             for line in textLineFragments {
                 let span = NSIntersectionRange(line.characterRange, range)
                 guard span.length > 0 else { continue }
@@ -318,9 +323,11 @@ final class MacNoteTextView: NSTextView {
     override func accessibilityChildren() -> [Any]? {
         // Kept: AppKit holds no reference to an element it is handed.
         bylineElements = postBylines()
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements
+        pictureElements = drawnPictures()
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements + pictureElements
     }
     private var bylineElements: [MacPostBylineElement] = []
+    private var pictureElements: [NSAccessibilityElement] = []
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
@@ -418,7 +425,32 @@ final class MacNoteTextView: NSTextView {
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
         scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.placeEmbedsSoon(updateTitle: false) }
+            MainActor.assumeIsolated {
+                self?.placeEmbedsSoon(updateTitle: false)
+                self?.readingSoon()
+            }
+        }
+        readingSoon()
+    }
+
+    /// Told where the note is being read as it scrolls (the outline's section).
+    var onReadingOffset: ((Int) -> Void)?
+    private var readingPending = false
+    private var lastReading: Int?
+
+    /// Once a frame at most: the character at the view's top third.
+    private func readingSoon() {
+        guard onReadingOffset != nil, !embedded, !readingPending else { return }
+        readingPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.readingPending = false
+            let visible = self.visibleRect
+            guard visible.height > 0 else { return }
+            let offset = self.characterIndexForInsertion(at: NSPoint(x: visible.midX, y: visible.minY + visible.height / 3))
+            guard offset != self.lastReading else { return }
+            self.lastReading = offset
+            self.onReadingOffset?(offset)
         }
     }
 
@@ -690,6 +722,12 @@ final class MacNoteTextView: NSTextView {
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
+        // A click selects a picture whole; a double click opens it large.
+        if let hit = picture(at: point) {
+            window?.makeFirstResponder(self)
+            if event.clickCount >= 2 { onOpenPicture?(hit.source) } else { setSelectedRange(hit.range) }
+            return
+        }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
         if let u = postByline(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
@@ -941,11 +979,17 @@ final class MacNoteTextView: NSTextView {
     /// `[] ` tasks); Backspace right after a substitution undoes it.
     override func insertText(_ string: Any, replacementRange: NSRange) {
         undoableTyping = nil
+        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
+        if let typed, typeBesidePictures(typed, replacementRange: replacementRange) { flushComposition(); return }
         super.insertText(string, replacementRange: replacementRange)
         flushComposition()
-        let typed = (string as? String) ?? (string as? NSAttributedString)?.string
         guard typed == " " || typed == "\t", !hasMarkedText() else { return }
         applyTypingRule(TypingRules.afterSpace)
+    }
+
+    /// The plain insert, for MacPictureBlocks' own typing beside pictures.
+    func insertTextIgnoringPictures(_ string: String, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -968,9 +1012,26 @@ final class MacNoteTextView: NSTextView {
     private var undoableTyping: (range: NSRange, original: String)?
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        var ranges = ranges
+        // A picture is one solid block (ImageAtoms): the caret steps over it,
+        // a selection takes it whole, never a part of its syntax.
+        if ranges.count == 1, let storage = textStorage, picturesAreBlocks {
+            let proposed = ranges[0].rangeValue
+            let snapped = ImageAtoms.snap(proposed, previous: selectedRange(), in: storage.string as NSString)
+            if snapped != proposed { ranges = [NSValue(range: snapped)] }
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
+        updateSelectedPicture()
     }
+
+    // MARK: Pictures
+
+    /// The embed of the picture selected whole: it wears the accent ring
+    /// (set only by MacPictureBlocks as the selection moves).
+    var selectedPicture: NSRange?
+    /// Opens a picture large, on its own page (the name as written).
+    var onOpenPicture: ((String) -> Void)?
 
     /// Applies `rule` to the caret's line up to the caret; true when it changed it.
     @discardableResult
@@ -990,6 +1051,7 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
+        if openSelectedPicture() { return }
         // In code, Return is a new line and nothing else.
         if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
         undoableTyping = nil
@@ -1065,6 +1127,11 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage, selectedRange().length == 0 else { return super.deleteBackward(sender) }
         let text = storage.string as NSString
         let caret = selectedRange().location
+        // Backspace after a picture selects it first; a second one deletes it.
+        if picturesAreBlocks, undoableTyping == nil, let atom = ImageAtoms.backspace(at: caret, in: text) {
+            setSelectedRange(atom)
+            return
+        }
         if let undo = undoableTyping {
             undoableTyping = nil
             if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {

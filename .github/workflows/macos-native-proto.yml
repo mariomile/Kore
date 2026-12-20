@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78]
     paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
   workflow_dispatch:
 
@@ -126,6 +126,12 @@ jobs:
           # Folder pages (FolderFlowUITests): a subfolder holding a note and a folder with one more.
           for rel in ("Folder flow/Top.md", "Folder flow/Inner/Alpha.md", "Folder flow/Inner/Deep/Beta.md"):
               (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text("# " + pathlib.Path(rel).stem + "\n")
+          # Pictures, a named link and two sections (PictureFlowUITests).
+          (root / "attachments").mkdir(exist_ok=True)
+          for name, (pw, ph, tone) in {"flow-a.png": (640, 240, (90, 120, 200)), "flow-b.png": (480, 300, (200, 140, 90))}.items():
+              body = b"".join(b"\x00" + bytes(tone * pw) for y in range(ph))
+              (root / "attachments" / name).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", pw, ph, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(body)) + chunk(b"IEND", b""))
+          (root / "Pictures flow.md").write_text("# Pictures flow\n\n## [[First section]]\n\nSee [Linear](https://linear.app) for the look.\n\n![[flow-a.png]]![[flow-b.png]]\n\n## Second section\n\nThe end.\n")
           # Bases (BasesFlowUITests): one base over the project notes.
           (root / "Project base.base").write_text("filters:\n  and:\n    - file.hasTag(\"project\")\nviews:\n  - type: table\n    name: Every project\n")
           # Memory (MemoryFlowUITests): seed-types.py writes the contract; add its USER.md.

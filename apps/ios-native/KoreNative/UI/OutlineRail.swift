@@ -4,7 +4,7 @@ import UIKit
 /// Tauri's note outline rail on the iPhone: a quiet stack of dashes at the
 /// page's right edge, one per section heading (shorter for deeper ones, the
 /// section on screen darker). A tap opens the jump list; picking a heading
-/// scrolls to it. Only for notes with three or more sections, and it steps
+/// scrolls to it. For any note with a section (as Tauri), and it steps
 /// aside while the keyboard is up.
 final class OutlineRail: UIButton {
     typealias Entry = OutlineEntry
@@ -34,7 +34,7 @@ final class OutlineRail: UIButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The rail's headings; it shows only with three or more.
+    /// The rail's headings; it shows from one.
     func show(_ entries: [Entry]) {
         guard entries != self.entries else { return }
         self.entries = entries
@@ -121,7 +121,8 @@ final class OutlineRail: UIButton {
             guard let m = raw.range(of: #"^#{1,6}\s"#, options: .regularExpression) else { continue }
             let level = raw[m].filter { $0 == "#" }.count
             if line.location == first, level == 1 { continue }
-            entries.append(Entry(level: level, text: String(raw[m.upperBound...]).trimmingCharacters(in: .whitespaces), location: line.location))
+            // As a reader sees it: no `[[ ]]`, link syntax or marks.
+            entries.append(Entry(level: level, text: EmbedSyntax.plain(String(raw[m.upperBound...])), location: line.location))
         }
         return entries
     }

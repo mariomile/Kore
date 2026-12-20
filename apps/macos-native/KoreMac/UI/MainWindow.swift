@@ -265,7 +265,7 @@ private struct KeptPages: NSViewRepresentable {
     /// Pages a pane has left that stay built, most recent first.
     private static let left = 6
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         final class Host {
             let box: PaneBox
             let visibility: PageVisibility

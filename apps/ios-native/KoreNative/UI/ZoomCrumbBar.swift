@@ -13,8 +13,10 @@ final class ZoomCrumbBar: UIView {
     /// The swipes of the views around the page, off while it is zoomed.
     private var around: [UIGestureRecognizer] = []
 
-    init(crumbs: [(title: String, go: () -> Void)]) {
-        leave = crumbs.first?.go
+    /// `up` is the swipe back: one level out (the blocks grill, Mario
+    /// 2026-12-19), the crumbs' last but one, the note at the top.
+    init(crumbs: [(title: String, go: () -> Void)], up: @escaping () -> Void) {
+        leave = up
         super.init(frame: .zero)
         back.maximumNumberOfTouches = 1
         back.delegate = self
@@ -71,8 +73,8 @@ final class ZoomCrumbBar: UIView {
 
 // MARK: Swipe back
 
-/// Zoomed into a block, a swipe back returns to the whole note; the next one
-/// closes it. The swipes around the page are off meanwhile: a note opened from
+/// Zoomed into a block, a swipe back steps out one level (to the item or
+/// section around it, then the whole note); the next one closes the note. The swipes around the page are off meanwhile: a note opened from
 /// its row has some of the system's, and no delegate of ours is asked about them.
 extension ZoomCrumbBar: UIGestureRecognizerDelegate {
     override func didMoveToWindow() {

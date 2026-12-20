@@ -1,8 +1,8 @@
 import XCTest
 @testable import Kore_Native
 
-/// Pictures as solid blocks (ImageAtoms): the rules the Mac editor and the
-/// TextKit 1 engine share. Each case is a note, a selection before and a
+/// Pictures as solid blocks (ImageAtoms): the rules the Mac editor
+/// calls. Each case is a note, a selection before and a
 /// move, and where the selection must land.
 final class ImageAtomsTests: XCTestCase {
     private let two = "### Linear\n\n![[a.png]]![[b.png]]\n![[c.png]]\nwords"

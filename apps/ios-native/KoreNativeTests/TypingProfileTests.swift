@@ -6,8 +6,7 @@ import UIKit
 /// (MD-11: a 10,000-character line, MD-12: a 5,000-line note). Runs only
 /// with `KoreTypingProfile=1` (`TEST_RUNNER_KoreTypingProfile=1`): it types
 /// for several seconds per note so the CI can sample the process meanwhile.
-/// `KoreProfileMarks` names a file the phase's name is written to, for the
-/// sampler to follow.
+/// Each phase prints its name first, for the sampler to label its samples.
 @MainActor
 final class TypingProfileTests: XCTestCase {
     private let env = ProcessInfo.processInfo.environment
@@ -17,6 +16,12 @@ final class TypingProfileTests: XCTestCase {
         UserDefaults.standard.set(false, forKey: "editor.defaultBullet")
     }
 
+    override func tearDown() {
+        // The simulator keeps defaults between runs: the next suites start clean.
+        UserDefaults.standard.removeObject(forKey: "editor.defaultBullet")
+        super.tearDown()
+    }
+
     func testWhereAKeyGoes() {
         mark("warmup")
         profile("longline", raw: String(repeating: "lorem ", count: 1667), at: nil, keys: 40)
@@ -24,8 +29,8 @@ final class TypingProfileTests: XCTestCase {
         let mid = (lines as NSString).range(of: "Line 2500 ").location + 10
         profile("bignote", raw: lines, at: mid, keys: 40)
         // The phases the sampler follows: as long as a sample takes.
-        profile("longline-sampled", raw: String(repeating: "lorem ", count: 1667), at: nil, keys: 400)
-        profile("bignote-sampled", raw: lines, at: mid, keys: 400)
+        profile("longline-sampled", raw: String(repeating: "lorem ", count: 1667), at: nil, keys: 1500)
+        profile("bignote-sampled", raw: lines, at: mid, keys: 1500)
         mark("done")
     }
 
@@ -62,7 +67,6 @@ final class TypingProfileTests: XCTestCase {
 
     private func mark(_ phase: String) {
         print("[typing-profile] phase \(phase)")
-        guard let path = env["KoreProfileMarks"] else { return }
-        try? phase.write(toFile: path, atomically: true, encoding: .utf8)
+        fflush(stdout)
     }
 }

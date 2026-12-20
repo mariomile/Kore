@@ -66,35 +66,36 @@ jobs:
       - name: Typing profile (timings per step, samples of the main thread)
         working-directory: apps/ios-native
         run: |
-          marks="$RUNNER_TEMP/marks"; : > "$marks"
+          # Samples the app's main thread every few seconds while the
+          # profile types, each labelled with the phase the log shows last.
+          : > profile.log
           (
-            last=""
-            for i in $(seq 1 900); do
-              phase=$(cat "$marks" 2>/dev/null)
-              if [ "$phase" != "$last" ]; then
-                last="$phase"
-                case "$phase" in
-                  *-sampled)
-                    pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
-                    f="$RUNNER_TEMP/sample-$phase.txt"
-                    sample "$pid" 4 -mayDie -file "$f" > /dev/null 2>&1
-                    echo "SAMPLE $phase pid $pid:"
-                    awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f{print "  graph: " $0}' "$f" | cut -c1-190 | head -120
-                    echo "SAMPLE $phase heaviest:"
-                    awk '/^Sort by top of stack/{f=1;next} f' "$f" | head -40
-                    ;;
-                  done) break ;;
-                esac
-              fi
-              sleep 0.2
+            n=0
+            while [ $n -lt 40 ]; do
+              phase=$(grep -o 'phase [a-z-]*' profile.log | tail -1)
+              case "$phase" in *done) break ;; esac
+              pid=$(pgrep -f "Kore Native.app/Kore Native" | head -1)
+              # The log can lag the test: sample whenever the app runs.
+              case "${phase:-none}" in
+                *)
+                  if [ -n "$pid" ]; then
+                    n=$((n+1)); f="$RUNNER_TEMP/sample-$n.txt"
+                    sample "$pid" 3 -mayDie -file "$f" > /dev/null 2>&1
+                    echo "SAMPLE $n ($phase) pid $pid heaviest:"
+                    awk '/^Sort by top of stack/{f=1;next} f' "$f" | head -30 | sed "s/^/  top $n: /"
+                    echo "SAMPLE $n ($phase) graph:"
+                    awk '/^Call graph:/{f=1;next} /^Total number in stack/{exit} f' "$f" | grep -E "MarkdownStyler|NSTextStorage|NSTextContent|NSTextLayout|PageFill|PageHeights|NoteEditor|NoteTextView|insertText|processEditing|Coordinator" | sed -E 's/^[ +!:|]*//' | sort -rn | awk '!seen[$2 $3]++' | head -40 | cut -c1-170 | sed "s/^/  tree $n: /"
+                  fi ;;
+              esac
+              sleep 4
             done
           ) &
-          TEST_RUNNER_KoreTypingProfile=1 TEST_RUNNER_KoreProfileMarks="$marks" \
+          TEST_RUNNER_KoreTypingProfile=1 \
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/TypingProfileTests > profile.log 2>&1 || true
-          sleep 6
+            -only-testing:KoreNativeTests/TypingProfileTests >> profile.log 2>&1 || true
+          wait
           grep -E "error:|\[typing-profile\]|Test Case|\*\* TEST" profile.log || tail -60 profile.log
       - name: Editor suites
         working-directory: apps/ios-native

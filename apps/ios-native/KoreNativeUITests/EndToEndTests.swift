@@ -641,8 +641,10 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5), "the note picker")
         search.tap()
         search.typeText("Move target")
-        let row = button("Move target", in: app)
+        // The open note names the target too, under the sheet: the list's row also says its folder.
+        let row = button("Move target, Notes", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 6), "the target in the list")
+        XCTAssertTrue(row.isHittable, "the target's row can be tapped")
         shot("block-move-pick")
         row.tap()
         wait("the line lands, its link to the line that stayed names the note it left") {

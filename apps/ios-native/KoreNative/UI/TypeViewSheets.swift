@@ -476,14 +476,14 @@ struct TypeViewOptionsSheet: View {
                 if layout == .board {
                     let chosen = view.group.flatMap { g in groupChoices.first { $0.key == g } } ?? groupChoices.first
                     ForEach(groupChoices, id: \.key) { property in
-                        ChoiceRow(label: property.name, icon: TypeTable.icon(property.type), chosen: chosen?.key == property.key) {
+                        ChoiceRow(label: property.name, icon: PropertyKindIcons.of(property.type), chosen: chosen?.key == property.key) {
                             change { $0.group = property.key }
                         }
                     }
                 } else {
                     ChoiceRow(label: "None", chosen: view.tableGroup == nil) { change { $0.tableGroup = nil } }
                     ForEach(groupChoices, id: \.key) { property in
-                        ChoiceRow(label: property.name, icon: TypeTable.icon(property.type), chosen: view.tableGroup == property.key) {
+                        ChoiceRow(label: property.name, icon: PropertyKindIcons.of(property.type), chosen: view.tableGroup == property.key) {
                             change { $0.tableGroup = property.key }
                         }
                     }
@@ -502,7 +502,7 @@ struct TypeViewOptionsSheet: View {
         List {
             Section {
                 ForEach(properties, id: \.key) { property in
-                    KoreToggleRow(glyph: TypeTable.icon(property.type), title: property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { on in
+                    KoreToggleRow(glyph: PropertyKindIcons.of(property.type), title: property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { on in
                         Haptics.selection()
                         state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
                     }))

@@ -685,6 +685,8 @@ struct NoteEditor: UIViewRepresentable {
         /// Set once the page is gone: its last text is on its way to the file.
         var closed = false
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
+        /// Keeps a write queued behind a failed one from merging its lines away.
+        private let saves = NoteSaveChain()
 
         /// The template text shown on a note that has no file yet.
         private let seedProvider: (() -> String?)?
@@ -3513,13 +3515,13 @@ struct NoteEditor: UIViewRepresentable {
             if let view = textView { guardWritingTools(lf, in: view) }
             let base = self.base
             self.base = text
-            let vault = self.vault, path = self.path, onSaved = self.onSaved
+            let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
             io.async { [weak self] in
                 let start = DispatchTime.now().uptimeNanoseconds
                 var failure: Error?
                 let outcome: Vault.EditOutcome?
                 // Once more at once when it fails: most failures pass.
-                do { outcome = try (try? vault.saveEdit(text, to: path, base: base)) ?? vault.saveEdit(text, to: path, base: base) } catch { failure = error; outcome = nil }
+                do { outcome = try (try? chain.save(text, to: path, base: base, in: vault)) ?? chain.save(text, to: path, base: base, in: vault) } catch { failure = error; outcome = nil }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
@@ -3528,7 +3530,7 @@ struct NoteEditor: UIViewRepresentable {
                         // disk): the file still holds the old text, so the
                         // next save compares against that and retries,
                         // instead of sending the typing to a conflict copy.
-                        if self?.base == text { self?.base = base }
+                        if self?.base == text { self?.base = chain.kept ?? base }
                         // Said, as Tauri's note pane says it, never silent.
                         // Short enough for the toast; the system's reason goes to the log.
                         print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
@@ -3659,17 +3661,15 @@ extension NoteEditor.Coordinator: BlockEditing {
         for range in ranges.reversed() { view.edit(range, "") }
         blocksEdited()
         flush()
-        let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }
-        guard !ids.isEmpty else { Haptics.notify(.success); return }
-        let from = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let to = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let ids = moved.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
         Haptics.notify(.success)
-        let vault = self.vault, path = self.path
+        guard !ids.isEmpty else { return }
+        let vault = self.vault, path = self.path, target = note.path
         Task.detached(priority: .userInitiated) {
+            let links = BlockMoveLinks.moved(ids, from: path, to: target, in: vault)
             for other in vault.linkSources(of: path) {
                 guard let text = try? vault.read(other) else { continue }
-                var next = text
-                for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
+                let next = links.rewrite(text)
                 if next != text { _ = try? vault.save(next, to: other, base: text) }
             }
         }

@@ -146,17 +146,20 @@ struct InsightsPage: View {
         }
         let cell = min(16, max(6, ((heatWidth > 0 ? heatWidth : 720) - Self.gap * CGFloat(Self.weeks - 1)) / CGFloat(Self.weeks)))
         let weekStarts = (0..<Self.weeks).map { calendar.date(byAdding: .day, value: $0 * 7, to: start) ?? start }
+        // The month each week column belongs to (its last day's), and the
+        // columns that open one with room for its name: a month cut to a
+        // week or two at the year's far edge stays unnamed, never "Dec Jan".
+        let months = weekStarts.map { calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: $0) ?? $0) }
         let thisMonth = calendar.component(.month, from: today)
         return VStack(alignment: .leading, spacing: MacTokens.space1) {
-            // A month's name over the week its first day falls in.
             HStack(spacing: Self.gap) {
                 ForEach(0..<Self.weeks, id: \.self) { week in
-                    let first = weekStarts[week]
-                    let month = calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: first) ?? first)
-                    let opens = week == 0 || calendar.component(.month, from: calendar.date(byAdding: .day, value: 6, to: weekStarts[week - 1]) ?? first) != month
+                    let month = months[week]
+                    let opens = (week == 0 || months[week - 1] != month) && months[min(week + 2, Self.weeks - 1)] == month
+                    let current = month == thisMonth && week > Self.weeks - 7
                     Text(opens ? calendar.shortMonthSymbols[month - 1] : "")
-                        .font(MacTokens.font(MacTokens.text2xs, month == thisMonth ? .medium : .regular))
-                        .foregroundStyle(month == thisMonth ? MacTokens.accent : MacTokens.textMuted)
+                        .font(MacTokens.font(MacTokens.text2xs, current ? .medium : .regular))
+                        .foregroundStyle(current ? MacTokens.accent : MacTokens.textMuted)
                         .fixedSize()
                         .frame(width: cell, alignment: .leading)
                 }

@@ -13,6 +13,9 @@ words for the person using the app: what they can now do, what works better.
 - Chat: pick the model from a menu with each provider's logo, recent models first and Other models for the rest, with GPT-6.3 Astra, Opus 5.5 and Gemini Carbon in the catalog.
 - Chat: see which notes a reply read or changed, as cards above it.
 
+### Faster
+- The chat drawer scrolls smoothly.
+
 ### Fixed
 - Search results show the note's words, never its property lines.
 - The outline handle no longer touches the edge of the screen.

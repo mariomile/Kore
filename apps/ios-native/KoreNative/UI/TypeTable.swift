@@ -431,7 +431,7 @@ struct TypeTable: View {
     private func headerCells(_ properties: [SchemaProperty]) -> some View {
         HStack(spacing: 0) {
             ForEach(properties, id: \.key) { property in
-                headerCell(property.name, icon: Self.icon(property.type), width: Self.width(property.type),
+                headerCell(property.name, icon: PropertyKindIcons.of(property.type), width: Self.width(property.type),
                            alignment: Self.numeric(property.type) ? .trailing : .leading)
                     .gridLine(.trailing)
             }

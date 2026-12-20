@@ -91,12 +91,18 @@ final class BlockFlowUITests: KoreFlowTestCase {
         print("[e2e] drag editors: \(editors)")
         XCTAssertTrue(source.exists, "the source note still shows beside it")
         // Hover down the source's lines until the handle shows on the block's line.
-        let grip = app.buttons.matching(NSPredicate(format: "identifier == 'block.grip' AND value CONTAINS 'Dragflow block'")).firstMatch
-        for step in 0..<40 where !grip.exists {
+        let grip = element(app, "block.grip")
+        var onBlock = false
+        for step in 0..<40 where !onBlock {
             source.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: CGFloat(step) * 10)).hover()
             usleep(250_000)
+            guard grip.exists else { continue }
+            let value = String(describing: grip.value ?? "")
+            print("[e2e] drag grip at \(step): \(value) \(grip.frame)")
+            onBlock = value.contains("Dragflow block")
         }
-        XCTAssertTrue(grip.exists, "the block handle shows on the block's line")
+        if !grip.exists { print("[e2e] drag tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(onBlock, "the block handle shows on the block's line")
         shot(app, "blocks-drag-start")
         grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }

@@ -204,41 +204,39 @@ private struct VaultSearch {
 /// What a search row says under its title.
 enum SearchSnippet {
     /// The words around a match in the body, as a reader sees them: the
-    /// note's title line (already the row's title) and its property or tag
-    /// lines (`Type: #person`) left out. Nil when no match is left, a hit in
-    /// the title alone: the row then keeps its preview, the note's first
-    /// real sentence. Matches are marked with U+0001.
+    /// note's title (already the row's title) and its filing (`Type: #person`,
+    /// tags, bare links) left out. The index keeps a note's words on one line,
+    /// so filing goes word by word: a tag or link, with the `Label:` and list
+    /// marker before it. Nil when no match is left, a hit in the title or a
+    /// tag alone: the row then keeps its preview, the note's first real
+    /// sentence. Matches are marked with U+0001.
     static func bodyWords(_ snippet: String, title: String) -> String? {
-        var kept: [String] = []
-        for line in snippet.components(separatedBy: .newlines) {
-            var line = Substring(line.trimmingCharacters(in: .whitespaces))
-            // The body opens with the title's heading: step over its characters.
-            if kept.isEmpty, !title.isEmpty {
-                for prefix in ["# " + title, title] where plain(line).hasPrefix(prefix) {
-                    var left = prefix.count
-                    while left > 0, let first = line.first {
-                        if first != mark { left -= 1 }
-                        line = line.dropFirst()
-                    }
-                    break
-                }
+        var text = Substring(snippet.trimmingCharacters(in: .whitespacesAndNewlines))
+        // The body opens with the title's heading: step over its characters.
+        if !title.isEmpty, let prefix = ["# " + title, title].first(where: { plain(text).hasPrefix($0) }) {
+            var left = prefix.count
+            while left > 0, let first = text.first {
+                if first != mark { left -= 1 }
+                text = text.dropFirst()
             }
-            let words = plain(line).trimmingCharacters(in: .whitespaces)
-            guard !words.isEmpty, !isFiling(words) else { continue }
-            kept.append(line.trimmingCharacters(in: .whitespaces))
         }
-        let text = kept.joined(separator: " ")
-        guard text.contains(mark) else { return nil }
-        return plain(Substring(text))
+        var kept: [Substring] = []
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            guard isFiling(plain(word)) else { kept.append(word); continue }
+            if let label = kept.last, plain(label).hasSuffix(":") { kept.removeLast() }
+            while let marker = kept.last, ["-", "*", "+"].contains(plain(marker)) { kept.removeLast() }
+        }
+        let words = kept.joined(separator: " ")
+        guard words.contains(mark) else { return nil }
+        return plain(Substring(words))
     }
 
     private static let mark: Character = "\u{1}"
     private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
 
-    /// A line of filing (PreviewText's scaffolding): tags and links only,
-    /// maybe after a list marker and a `Label:`. The snippet's own cut may
-    /// open it with an ellipsis.
-    private static func isFiling(_ line: String) -> Bool {
-        line.range(of: "^…?" + PreviewText.filing + "$", options: .regularExpression) != nil
+    /// A tag or a bare link, maybe followed by a comma.
+    private static func isFiling(_ word: String) -> Bool {
+        let word = word.hasSuffix(",") ? String(word.dropLast()) : word
+        return (word.hasPrefix("#") && word.count > 1) || word.hasPrefix("http://") || word.hasPrefix("https://") || word.hasPrefix("<http")
     }
 }

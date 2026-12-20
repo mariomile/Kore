@@ -13,7 +13,10 @@ final class BasePage {
     private(set) var failed = false
     private(set) var revision = 0
     @ObservationIgnored private var text = ""
-    @ObservationIgnored private var notes: [BaseNote] = []
+    @ObservationIgnored private var notes: [BaseNote] = [] { didSet { byPath = Dictionary(notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a }) } }
+    @ObservationIgnored private var byPath: [String: BaseNote] = [:]
+    /// The store's revision when `notes` were read.
+    @ObservationIgnored private var readAt = -1
     /// The store's notes `notes` were read from, and how many reads there were.
     @ObservationIgnored private var notesVersion: Int?
     @ObservationIgnored private(set) var notesReads = 0
@@ -50,7 +53,7 @@ final class BasePage {
     /// `reusingNotes`: only the file changed (a view saved), so the notes
     /// read last stand unless the store's notes changed since (Astra report 07).
     private func load(view: String?, reusingNotes: Bool) async {
-        let vault = store.vault, path = path, summaries = store.notes, version = store.notesVersion
+        let vault = store.vault, path = path, summaries = store.notes, version = store.notesVersion, revision = store.revision
         let kept = reusingNotes && notesVersion == version ? notes : nil
         if let view { pendingView = view }
         loads &+= 1
@@ -68,7 +71,7 @@ final class BasePage {
         }
         self.text = text
         self.definition = definition
-        if kept == nil { notesReads += 1 }
+        if kept == nil { notesReads += 1; readAt = revision }
         self.notes = notes
         notesVersion = version
         let views = Self.savedViews(definition)
@@ -107,7 +110,7 @@ final class BasePage {
     func source(_ database: BaseDatabase) -> TypeSource {
         let rows = database.view.rows
         let prefill = database.view.newNote
-        return TypeSource(
+        var source = TypeSource(
             notes: rows.compactMap { store.note(at: $0.path) },
             computed: Dictionary(rows.map { ($0.path, $0.computed) }, uniquingKeysWith: { a, _ in a }),
             readOnly: Set(database.fields.map(\.key)).subtracting(database.editableKeys),
@@ -116,6 +119,9 @@ final class BasePage {
             store.newNote(titled: title ?? "Untitled", in: prefill.folder ?? "",
                           values: prefill.properties.merging(values) { _, new in new }, tags: prefill.tags)
         }
+        // The same read the engine ran on: the views show it as it is.
+        source.stored = (Dictionary(rows.compactMap { row in byPath[row.path].map { (row.path, $0.frontmatter) } }, uniquingKeysWith: { a, _ in a }), readAt)
+        return source
     }
 
     // MARK: Writing the file

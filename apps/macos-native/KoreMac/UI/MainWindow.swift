@@ -280,6 +280,23 @@ private struct KeptPages: NSViewRepresentable {
         /// The pages panes have left, most recent first.
         var recent: [KeptPage] = []
         var front: [KeptPage] = []
+        /// Lends the focused page and the one Back or Forward leads to to a swipe.
+        let stage = SwipeStage()
+        /// Builds a page's view (the representable's `root`, as last updated).
+        var make: ((KeptPage, PageVisibility) -> AnyView)?
+
+        /// The kept host of `key`, built now when there is none.
+        func host(_ key: KeptPage) -> Host? {
+            if let host = hosts[key] { return host }
+            guard let make else { return nil }
+            let visibility = PageVisibility(front: false)
+            let view = NSHostingView(rootView: make(key, visibility))
+            view.sizingOptions = []
+            view.safeAreaRegions = []
+            let host = Host(box: PaneBox(content: view, pane: key.pane), visibility: visibility)
+            hosts[key] = host
+            return host
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -292,6 +309,21 @@ private struct KeptPages: NSViewRepresentable {
         area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
         area.dropTree = { [session] in session.tabs[session.active].tree }
         area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
+        let hosts = context.coordinator
+        hosts.stage.area = area
+        hosts.stage.pages = { [weak hosts, session] back in
+            guard let hosts else { return nil }
+            let tab = session.tabs[session.active]
+            guard let pane = tab.pane(tab.focus), let peer = back ? pane.back.last : pane.forward.last,
+                  let current = hosts.front.first(where: { $0.pane == pane.id }).flatMap({ hosts.hosts[$0] }) else { return nil }
+            let key = KeptPage(tab: tab.id, pane: pane.id, route: peer)
+            // A page no pane kept is built now and joins the recent ones, so it outlives the swipe.
+            if hosts.hosts[key] == nil { hosts.recent.insert(key, at: 0) }
+            guard let next = hosts.host(key) else { return nil }
+            return SwipeStage.Pages(current: current.box, peer: next.box, peerVisibility: next.visibility,
+                                    peerWasOut: next.box.superview == nil)
+        }
+        SwipeStage.shared = hosts.stage
         return area
     }
 
@@ -299,9 +331,11 @@ private struct KeptPages: NSViewRepresentable {
         container.column = column
         container.follow(lead: lead)
         let hosts = context.coordinator
+        hosts.make = { [self] in root($0, $1) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
+        // A landed swipe's boxes go back to their places once swapped below.
+        defer { hosts.stage.settle(); CATransaction.commit() }
         let current = Set(pages)
         let tabs = Set(session.tabs.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
@@ -313,19 +347,12 @@ private struct KeptPages: NSViewRepresentable {
             host.box.removeFromSuperview()
             hosts.hosts[key] = nil
         }
-        for key in pages where hosts.hosts[key] == nil {
-            let visibility = PageVisibility(front: false)
-            let view = NSHostingView(rootView: root(key, visibility))
-            view.sizingOptions = []
-            view.safeAreaRegions = []
-            let box = PaneBox(content: view, pane: key.pane)
-            hosts.hosts[key] = Coordinator.Host(box: box, visibility: visibility)
-        }
+        for key in pages where hosts.hosts[key] == nil { _ = hosts.host(key) }
         let shown = Set(front)
         let window = container.window
         // Keys never go on into a page that is out of sight; the page keeps
         // what had them for when it comes back.
-        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil {
+        for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
             if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host.box) {
                 host.focus = responder
                 window?.makeFirstResponder(nil)

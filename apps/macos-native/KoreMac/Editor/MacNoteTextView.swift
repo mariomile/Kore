@@ -1109,6 +1109,7 @@ final class MacNoteTextView: NSTextView {
         // In code, Return is a new line and nothing else.
         if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
         undoableTyping = nil
+        stepOutOfClosingLink()
         applyTypingRule(TypingRules.atReturn)
         let text = storage.string as NSString
         let sel = selectedRange()
@@ -1121,25 +1122,38 @@ final class MacNoteTextView: NSTextView {
             insertText("\n- ", replacementRange: sel)
             return
         }
+        // At the very end of an X post's card the next item starts under it,
+        // never a new line of the saved post (BlockGaps, as the iPhone).
+        if sel.length == 0, let next = BlockGaps.returnLeavingCard(at: sel.location, in: text) {
+            insertText(next, replacementRange: sel)
+            return
+        }
+        // An emptied line between two blocks takes a second newline, so the
+        // empty line it leaves shows once the caret goes (BlockGaps).
+        let emptied = BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : ""
         // A quote or a callout goes on; an empty quote line ends it.
         if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
             let marker = String(raw[quote])
             if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                type("", in: content, caret: content.location)
+                type(emptied, in: content, caret: content.location + emptied.utf16.count)
             } else {
                 let lead = marker.hasSuffix(" ") ? marker : marker + " "
                 insertText("\n" + lead, replacementRange: sel)
             }
             return
         }
-        guard let item = ListItem.parse(raw) else { return super.insertNewline(sender) }
+        guard let item = ListItem.parse(raw) else {
+            // Between two blocks Return writes the empty line it shows.
+            if sel.length == 0, BlockGaps.returnWritesTwo(at: sel.location, in: text) { return insertText("\n\n", replacementRange: sel) }
+            return super.insertNewline(sender)
+        }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
             // An empty nested item steps out a level; at the top, Return ends the list.
             if item.depth > 0, let unit = Self.indentUnit(raw) {
                 type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
             } else {
-                type("", in: content, caret: content.location)
+                type(emptied, in: content, caret: content.location + emptied.utf16.count)
             }
             return
         }
@@ -1165,6 +1179,32 @@ final class MacNoteTextView: NSTextView {
         }
         insertText("\n" + next, replacementRange: sel)
     }
+
+    /// A caret in the closing syntax of a link that ends its line (between
+    /// the `]]` of `[[X posts]]`, or in a link's `](url)`, all hidden or
+    /// muted) goes to the line's end first: Return never splits the link.
+    private func stepOutOfClosingLink() {
+        guard let storage = textStorage, selectedRange().length == 0 else { return }
+        let text = storage.string as NSString
+        let caret = selectedRange().location
+        let content = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: caret, length: 0)), text)
+        guard caret > content.location, caret < NSMaxRange(content) else { return }
+        let raw = text.substring(with: content)
+        for (regex, label) in Self.closingLinks {
+            guard let m = regex.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) else { continue }
+            let closes = content.location + NSMaxRange(m.range(at: label))
+            if caret >= closes, caret < content.location + NSMaxRange(m.range) {
+                return setSelectedRange(NSRange(location: NSMaxRange(content), length: 0))
+            }
+        }
+    }
+
+    /// A wiki link and a Markdown link that end their line, each with the
+    /// group whose end is where its closing syntax starts.
+    private static let closingLinks: [(NSRegularExpression, Int)] = [
+        (try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]\s*$"#), 1),
+        (try! NSRegularExpression(pattern: #"\[([^\]\n]*)\]\([^)\n]*\)\s*$"#), 1),
+    ]
 
     /// The length of a line's first indent level: a tab, or two spaces.
     private static func indentUnit(_ raw: String) -> Int? {

@@ -17,10 +17,11 @@ final class ChatController {
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
-    /// The notes on screen next to the chat in a split (the Mac sets it as the
-    /// split changes): they ride every message, as the attached notes do,
+    /// The notes on screen next to the chat in a split (the Mac's ChatPage
+    /// sets them with `showSplit` as the split changes): they ride every
+    /// message, as the attached notes do, and show as pills over the field
     /// until the user takes one off (`hiddenSplit`).
-    var splitNotes: [NoteSummary] = []
+    private(set) var splitNotes: [NoteSummary] = []
     /// Split notes the user took off this conversation's context.
     var hiddenSplit: Set<String> = []
 
@@ -31,6 +32,14 @@ final class ChatController {
 
     /// Every note the next message carries: attached first, then the split's.
     var context: [NoteSummary] { attached + splitContext }
+
+    /// The notes on screen next to the chat. A `private: true` note (or one
+    /// that can't be read now) never joins: its title and path would reach a
+    /// cloud model in the message itself.
+    func showSplit(_ notes: [NoteSummary], vault: Vault) {
+        let shared = notes.filter { note in (try? vault.read(note.path)).map { !NoteText.isPrivate($0) } ?? false }
+        if shared.map(\.path) != splitNotes.map(\.path) { splitNotes = shared }
+    }
     /// Extra instructions for the whole conversation (Tauri's
     /// setInstructions): a folder's "Ask about" names itself here.
     var instructions = ""

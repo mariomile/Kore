@@ -51,21 +51,25 @@ enum ActivityRuns {
 
     /// The notes a reply read or changed, in the order it met them, a
     /// note it changed marked so (an undone change no longer counts); at most
-    /// `limit`, so a broad search doesn't fill the answer with cards.
+    /// `limit`, the changed ones first in line for a place, so a broad read
+    /// never hides what the reply edited.
     static func touched(_ lines: [ToolActivity], limit: Int = 4) -> [TouchedNote] {
-        var out: [TouchedNote] = []
+        var all: [TouchedNote] = []
         // Search and list hits are candidates, not notes the reply used.
         for line in lines where !line.failed && (line.tool == "read_notes" || writes.contains(line.tool)) {
             let edited = writes.contains(line.tool) && line.undone != true
             for path in line.paths {
-                if let i = out.firstIndex(where: { $0.path == path }) {
-                    if edited { out[i].edited = true }
-                } else if out.count < limit {
-                    out.append(TouchedNote(path: path, edited: edited))
+                if let i = all.firstIndex(where: { $0.path == path }) {
+                    if edited { all[i].edited = true }
+                } else {
+                    all.append(TouchedNote(path: path, edited: edited))
                 }
             }
         }
-        return out
+        guard all.count > limit else { return all }
+        let edited = all.filter(\.edited).prefix(limit)
+        let kept = Set(edited.map(\.path) + all.filter { !$0.edited }.prefix(limit - edited.count).map(\.path))
+        return all.filter { kept.contains($0.path) }
     }
 
     /// The folded line's title: "Worked · 3 steps".

@@ -10,25 +10,32 @@ on:
     paths: ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-chat.yml']
   workflow_dispatch:
     inputs:
+      sha:
+        description: 'iPhone only: the commit to test (the iPhone line, before the Mac merge)'
+        default: ''
       suites:
         description: 'Comma-separated KoreNativeTests classes instead of the default list'
         default: ''
 
 concurrency:
-  group: native-chat-${{ github.ref }}
+  group: native-chat-${{ github.ref }}-${{ inputs.sha }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  # The iPhone line runs by dispatch with its sha: the branch head carries
+  # the Mac branch, whose shared files the iPhone target doesn't build alone.
   iphone:
+    if: inputs.sha != ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.sha || github.sha }}
       - name: Pick the newest Xcode that has an iPhone simulator runtime
         run: |
           for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
@@ -123,6 +130,7 @@ jobs:
         working-directory: apps/ios-native
         run: grep -hE "error:|XCTAssert|failed" build.log unit.log ui-*.log 2>/dev/null | sort -u | head -100
   mac:
+    if: inputs.sha == ''
     runs-on: macos-26
     timeout-minutes: 45
     steps:

@@ -15,7 +15,9 @@ final class ChatFlowUITests: KoreFlowTestCase {
 
         let pill = element(app, "chat.context.note")
         XCTAssertTrue(pill.waitForExistence(timeout: 15), "the note beside the chat rides its context")
-        XCTAssertTrue(pill.label.contains("Project Atlas"), "the pill names the note: \(pill.label)")
+        // A Mac static text carries its words in its value.
+        let named = (pill.value as? String).map { $0 + pill.label } ?? pill.label
+        XCTAssertTrue(named.contains("Project Atlas"), "the pill names the note: \(named)")
         XCTAssertTrue(element(app, "chat.empty").exists, "a new chat shows its empty page")
         shot(app, "chat-split-empty")
 

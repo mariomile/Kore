@@ -18,6 +18,31 @@ final class BlockModelTests: XCTestCase {
         return (text as NSString).replacingCharacters(in: move.range, with: move.replacement)
     }
 
+    // MARK: What folds
+
+    /// An item folds what `block(at:)` takes under it, the same rule.
+    func testParentItemsAreTheItemsWithChildren() {
+        let text = "# T\n\n- a\n  - b\n\n    - c\n  - d\n- e\n- f\n  text under f\n\nAfter\n" as NSString
+        let items = BlockModel.parentItems(in: text)
+        XCTAssertEqual(items.map { text.substring(with: $0.line) }, ["- a\n", "  - b\n", "- f\n"])
+        XCTAssertEqual(items.map { text.substring(with: $0.children) }, ["  - b\n\n    - c\n  - d\n", "\n    - c\n", "  text under f\n"])
+        for item in items {
+            XCTAssertEqual(NSMaxRange(item.children), NSMaxRange(BlockModel.block(at: item.line, in: text)), "the fold ends where the block does")
+        }
+    }
+
+    func testFencesAndFrontmatterNeverFold() {
+        let text = "---\ntags: [a]\n---\n- a\n  ```\n- not an item\n  ```\n```\n- in code\n  - deeper\n```\n" as NSString
+        let items = BlockModel.parentItems(in: text)
+        XCTAssertEqual(items.map { text.substring(with: $0.line) }, ["- a\n"])
+        XCTAssertEqual(text.substring(with: items[0].children), "  ```\n- not an item\n  ```\n", "a fence under an item is one of its lines")
+    }
+
+    func testListFoldKeysSkipTheMarker() {
+        let text = "- [ ] Plan\n  - step\n- [x] Plan\n  - step\n1. Plan\n   - step\n" as NSString
+        XCTAssertEqual(HeadingFolds.sections(text).map(\.key), ["list:Plan:0", "list:Plan:1", "list:Plan:2"])
+    }
+
     // MARK: What a block is
 
     func testItemTakesItsChildren() {

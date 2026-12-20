@@ -1837,7 +1837,7 @@ struct NoteEditor: UIViewRepresentable {
             askAI(text.substring(with: range), range: range, in: view)
         }
 
-        /// Cmd-Option-Return: folds the heading the caret is on or under.
+        /// Cmd-Option-Return: folds the heading or list item the caret is on or under.
         private func foldHeadingAtCaret(in view: UITextView) {
             let caret = view.selectedRange.location
             let text = view.textStorage.string as NSString

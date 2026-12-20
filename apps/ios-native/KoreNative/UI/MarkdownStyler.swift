@@ -414,7 +414,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if old >= editedRange.location + replaced { caret = old + delta }
             else if old > editedRange.location { caret = NSMaxRange(editedRange) }
         }
-        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage, edited: editedRange)
         } else {

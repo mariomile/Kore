@@ -25,7 +25,10 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
 
         let field = element(app, "settings.quickEntryShortcut")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Writing offers the Quick Entry shortcut")
-        for _ in 0..<8 where !field.isHittable { app.windows.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
+        // The row sits at the end of Editor: scroll the settings page, over a row that is in view.
+        let inView = app.staticTexts["Markdown syntax"].firstMatch
+        XCTAssertTrue(inView.waitForExistence(timeout: 5), "Writing shows its Editor settings")
+        for _ in 0..<12 where !field.isHittable { inView.scroll(byDeltaX: 0, deltaY: -300) }
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let recording = shows(field, "Press shortcut")
         shot(app, "quick-entry-recording")

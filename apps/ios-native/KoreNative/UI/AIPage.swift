@@ -8,33 +8,6 @@ import SwiftUI
 extension AIProviderInfo: Identifiable {}
 extension AIModelOption: Identifiable {}
 
-/// A provider's own mark, tinted by the foreground style; Kore's plug for a
-/// custom endpoint.
-struct ProviderMark: View {
-    let logo: String?
-    var size: CGFloat = 22
-    /// Draw the mark in its brand's own colours (Claude's clay, Gemini's
-    /// sweep) instead of the surrounding ink: the chat's model menu.
-    var brand = false
-
-    var body: some View {
-        if let logo {
-            let image = Image(logo)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-            if brand, let inks = ModelMenu.brandInks(logo) {
-                image.foregroundStyle(LinearGradient(colors: inks.map { Color(rgb: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
-            } else {
-                image
-            }
-        } else {
-            KoreIcon(name: "Plug", size: size)
-        }
-    }
-}
-
 struct AIPage: View {
     @State private var name = ChatSettings.name
 

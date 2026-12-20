@@ -876,9 +876,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // Blank line: a block break, drawn as the block gap only.
+        // Blank line: a run's block break is drawn as the block gap only;
+        // its other blank lines are empty lines that show (BlockGaps, as Tauri).
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-            if !active {
+            if !active, BlockGaps.isBreak(line, in: text) {
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)

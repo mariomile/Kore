@@ -1,5 +1,7 @@
 # One TextKit 1 Markdown engine for iPhone and Mac ("come Lettera")
 
+> **Dropped 2026-12-20.** Mario: "se la tecnologia nuova è la 2 stiamo sul 2". Native stays on TextKit 2; the TextKit 1 engine was removed from the app. Kept as the record of what was tried; the bench results are in `bench/feedback/2026-12-19/`.
+
 Decided by Mario on 2026-12-17 (card: "TextKit 1, una casella"; "facciamo come lettera").
 
 ## Lettera

@@ -7,6 +7,15 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.39 (2026-12-20)
+
+### New
+- Bullets with lines under them fold and open from the chevron beside them, and the fold is saved in the note.
+- A swipe back from a zoomed block goes up one level at a time.
+
+### Faster
+- A lighter editor: the trial engine nobody used is gone.
+
 ## 0.3.38 (2026-12-20)
 
 ### Faster

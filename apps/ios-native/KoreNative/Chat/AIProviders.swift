@@ -18,6 +18,13 @@ struct AIModelOption: Hashable, Sendable {
     let id: String
     let label: String
     let contextWindow: Int
+    /// What the model is for, as the composer's model menu shows it.
+    var tier: ModelTier? = nil
+    /// Release day (yyyy-MM-dd): the menu marks a model NEW for a month after it.
+    var released: String? = nil
+    /// One of the provider's current models, listed in the menu itself; the
+    /// rest wait behind "Other models".
+    var featured = false
 }
 
 struct AIProviderInfo: Sendable {
@@ -50,33 +57,45 @@ enum AICatalog {
     /// The App Review demo key: no network call, a canned reply (`app-review-demo.ts`).
     static let demoKey = "sk-demo"
 
-    private static func m(_ id: String, _ label: String, _ window: Int = 1_000_000) -> AIModelOption {
-        AIModelOption(id: id, label: label, contextWindow: window)
+    private static func m(_ id: String, _ label: String, _ window: Int = 1_000_000,
+                          _ tier: ModelTier? = nil, released: String? = nil, featured: Bool = false) -> AIModelOption {
+        AIModelOption(id: id, label: label, contextWindow: window, tier: tier, released: released, featured: featured)
     }
 
-    private static let openAIModels = [
-        m("gpt-6.2-astra", "GPT-6.2 Astra"), m("gpt-6.2-sol", "GPT-6.2 Sol"), m("gpt-6.1-terra", "GPT-6.1 Terra"),
-        m("gpt-6-luna", "GPT-6 Luna"), m("gpt-5.6-sol", "GPT-5.6 Sol"), m("gpt-5.6-terra", "GPT-5.6 Terra"),
-        m("gpt-5.6-luna", "GPT-5.6 Luna"),
+    // Current models checked 2026-12-20: GPT-6.3 Astra shipped 2026-12-11,
+    // Gemini 4 Argon retired 2026-12-15 (Google reroutes it to Carbon).
+    // The featured ones per provider: smartest, balanced, fastest.
+    static let openAIModels = [
+        m("gpt-6.3-astra", "GPT-6.3 Astra", 1_050_000, .smartest, released: "2026-12-11", featured: true),
+        m("gpt-6.2-sol", "GPT-6.2 Sol", 1_000_000, .balanced, featured: true),
+        m("gpt-6-luna", "GPT-6 Luna", 1_000_000, .fastest, featured: true),
+        m("gpt-6.2-astra", "GPT-6.2 Astra", 1_000_000, .smartest), m("gpt-6.1-terra", "GPT-6.1 Terra", 1_000_000, .balanced),
+        m("gpt-5.6-sol", "GPT-5.6 Sol"), m("gpt-5.6-terra", "GPT-5.6 Terra"), m("gpt-5.6-luna", "GPT-5.6 Luna"),
     ]
 
     static let providers: [AIProviderInfo] = [
         AIProviderInfo(id: .openai, label: "OpenAI", apiKeyRequired: true, keyPlaceholder: "sk-…", models: openAIModels),
         AIProviderInfo(id: .anthropic, label: "Anthropic", apiKeyRequired: true, keyPlaceholder: "sk-ant-…", models: [
-            m("claude-fable-5-2", "Claude Fable 5.2"), m("claude-opus-5-5", "Claude Opus 5.5"),
-            m("claude-sonnet-5-5", "Claude Sonnet 5.5"), m("claude-haiku-5-5", "Claude Haiku 5.5"),
+            m("claude-opus-5-5", "Claude Opus 5.5", 1_000_000, .smartest, featured: true),
+            m("claude-sonnet-5-5", "Claude Sonnet 5.5", 1_000_000, .balanced, featured: true),
+            m("claude-haiku-5-5", "Claude Haiku 5.5", 1_000_000, .fastest, featured: true),
+            m("claude-fable-5-2", "Claude Fable 5.2", 1_000_000, .smartest),
             m("claude-fable-5", "Claude Fable 5"), m("claude-opus-5", "Claude Opus 5"), m("claude-sonnet-5", "Claude Sonnet 5"),
         ]),
         AIProviderInfo(id: .google, label: "Google Gemini", apiKeyRequired: true, keyPlaceholder: "AIza…", models: [
-            m("gemini-4-carbon", "Gemini 4 Carbon"), m("gemini-4-argon", "Gemini 4 Argon"), m("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
-            m("gemini-4-neon", "Gemini 4 Neon"), m("gemini-3.8-flash", "Gemini 3.8 Flash"), m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite"),
+            m("gemini-4-carbon", "Gemini 4 Carbon", 1_000_000, .smartest, featured: true),
+            m("gemini-4-hydrogen", "Gemini 4 Hydrogen", 1_000_000, .balanced, featured: true),
+            m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 1_000_000, .fastest, featured: true),
+            m("gemini-4-neon", "Gemini 4 Neon", 1_000_000, .balanced), m("gemini-3.8-flash", "Gemini 3.8 Flash", 1_000_000, .fastest),
         ]),
         AIProviderInfo(id: .openrouter, label: "OpenRouter", apiKeyRequired: true, keyPlaceholder: "sk-or-v1-…", models: [
-            m("openrouter/auto", "Auto Router", 2_000_000), m("~openai/gpt-latest", "OpenAI GPT Latest"),
-            m("~anthropic/claude-sonnet-latest", "Claude Sonnet Latest"), m("openai/gpt-5.6-sol", "GPT-5.6 Sol"),
+            m("openrouter/auto", "Auto Router", 2_000_000, featured: true),
+            m("~anthropic/claude-sonnet-latest", "Claude Sonnet Latest", 1_000_000, .balanced, featured: true),
+            m("~openai/gpt-latest", "OpenAI GPT Latest", 1_000_000, featured: true),
+            m("openai/gpt-5.6-sol", "GPT-5.6 Sol"),
         ]),
         AIProviderInfo(id: .openAICompatible, label: "OpenAI-compatible", apiKeyRequired: false, keyPlaceholder: "Optional API key", models: [
-            m(defaultCompatibleModel, "Local model", 128_000),
+            m(defaultCompatibleModel, "Local model", 128_000, featured: true),
         ]),
         AIProviderInfo(id: .chatgpt, label: "ChatGPT", apiKeyRequired: false, keyPlaceholder: "No API key — uses Sign in with ChatGPT", models: openAIModels),
     ]

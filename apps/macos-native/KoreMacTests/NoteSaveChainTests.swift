@@ -21,22 +21,22 @@ final class NoteSaveChainTests: XCTestCase {
     }
 
     /// The folder refuses writes while `body` runs.
-    private func readOnly(_ body: () -> Void) {
+    private func readOnly(_ body: () throws -> Void) rethrows {
         try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path) }
-        body()
+        try body()
     }
 
     func testASaveAfterAFailedOneKeepsItsLines() throws {
         let chain = NoteSaveChain()
-        readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
+        try readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
         XCTAssertEqual(try chain.save("one\ntwo\nthree\n", to: "Note.md", base: "one\ntwo\n", in: vault), .saved)
         XCTAssertEqual(try vault.read("Note.md"), "one\ntwo\nthree\n")
     }
 
     func testFailuresInARowAllStartFromTheFile() throws {
         let chain = NoteSaveChain()
-        readOnly {
+        try readOnly {
             XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault))
             XCTAssertThrowsError(try chain.save("one\ntwo\nthree\n", to: "Note.md", base: "one\ntwo\n", in: vault))
         }
@@ -46,7 +46,7 @@ final class NoteSaveChainTests: XCTestCase {
 
     func testAnotherWritersLinesStillMergeAfterARetry() throws {
         let chain = NoteSaveChain()
-        readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
+        try readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
         try "zero\none\n".write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
         XCTAssertEqual(try chain.save("one\ntwo\nthree\n", to: "Note.md", base: "one\ntwo\n", in: vault), .merged("zero\none\ntwo\nthree\n"))
         XCTAssertEqual(try vault.read("Note.md"), "zero\none\ntwo\nthree\n")
@@ -54,7 +54,7 @@ final class NoteSaveChainTests: XCTestCase {
 
     func testASavedWriteLeavesNothingBehind() throws {
         let chain = NoteSaveChain()
-        readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
+        try readOnly { XCTAssertThrowsError(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault)) }
         XCTAssertEqual(try chain.save("one\ntwo\n", to: "Note.md", base: "one\n", in: vault), .saved)
         XCTAssertEqual(try chain.save("one\n", to: "Note.md", base: "one\ntwo\n", in: vault), .saved)
         XCTAssertEqual(try vault.read("Note.md"), "one\n")

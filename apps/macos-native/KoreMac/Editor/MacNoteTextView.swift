@@ -324,7 +324,8 @@ final class MacNoteTextView: NSTextView {
         // Kept: AppKit holds no reference to an element it is handed.
         bylineElements = postBylines()
         pictureElements = drawnPictures()
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + bylineElements + pictureElements
+        let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements
     }
     private var bylineElements: [MacPostBylineElement] = []
     private var pictureElements: [NSAccessibilityElement] = []

@@ -140,6 +140,7 @@ struct ChatMessages: View {
 struct ChatComposer: View {
     let chat: ChatController
     @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
     @State private var draft = ""
     @State private var picking = false
     @FocusState private var focused: Bool
@@ -193,6 +194,13 @@ struct ChatComposer: View {
         )
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .onAppear { focused = true }
+        // Words drafted for the person to read and send (Suggest with AI).
+        .onChange(of: session.chatDraft, initial: true) { _, words in
+            guard let words else { return }
+            draft = words
+            session.chatDraft = nil
+            focused = true
+        }
     }
 
     /// A chat about one note (••• > Ask about this note) asks about it by name.

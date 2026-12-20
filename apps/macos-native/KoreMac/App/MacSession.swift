@@ -108,6 +108,10 @@ final class MacSession {
     var replacing: VaultReplaceRequest?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
+    /// Words a new chat opens with in its composer, unsent (Suggest with AI); the composer takes them.
+    var chatDraft: String?
+    /// A dialog or Settings lies over the pages: they take no pointer.
+    var isCovered: Bool { dialog != nil || showsSettings }
     /// The front page's floating actions (CollectionBulk.swift), nil when none.
     var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).
@@ -130,8 +134,13 @@ final class MacSession {
     var showsMonth = false {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
-    /// The open page's text as typed (outline, words, the ••• menu).
-    var liveText = ""
+    /// The open page's text as typed, read on demand (the ••• menu). No view
+    /// observes it: a view that did would redraw on every key.
+    @ObservationIgnored var liveText = ""
+    /// The text's frontmatter block (`---` to `---`, as written): what the
+    /// properties panel reads. It changes only when a property does, so
+    /// typing in the body redraws nothing above the text.
+    var liveHead = ""
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
@@ -141,7 +150,14 @@ final class MacSession {
     func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
         if livePath != path { livePath = path }
         liveText = text
+        let head = MacSession.head(of: text)
+        if liveHead != head { liveHead = head }
         if let handle { liveHandle = handle }
+    }
+    /// The frontmatter block of `text` with its fences, "" when it has none.
+    static func head(of text: String) -> String {
+        guard text.hasPrefix("---"), let split = NoteFrontmatter.split(text) else { return "" }
+        return String(text[..<split.body])
     }
     /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
     @ObservationIgnored private var linkFragment: (path: String, fragment: String)?

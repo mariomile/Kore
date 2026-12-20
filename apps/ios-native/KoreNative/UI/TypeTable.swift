@@ -431,7 +431,7 @@ struct TypeTable: View {
     private func headerCells(_ properties: [SchemaProperty]) -> some View {
         HStack(spacing: 0) {
             ForEach(properties, id: \.key) { property in
-                headerCell(property.name, icon: Self.icon(property.type), width: Self.width(property.type),
+                headerCell(property.name, icon: PropertyKindIcons.of(property.type), width: Self.width(property.type),
                            alignment: Self.numeric(property.type) ? .trailing : .leading)
                     .gridLine(.trailing)
             }
@@ -733,30 +733,6 @@ struct TypeTable: View {
         case "date", "created", "updated": 124
         case "text", "multiselect", "relations", "reverse", "files": 172
         default: 144
-        }
-    }
-
-    /// Tauri's `PROPERTY_TYPE_ICONS`: one glyph per kind.
-    static func icon(_ kind: String) -> String {
-        switch kind {
-        case "text": "Pencil"
-        case "number": "Hash"
-        case "checkbox": "CheckCircle"
-        case "date": "Calendar"
-        case "created": "CalendarClock"
-        case "updated", "reverse": "History"
-        case "select": "SortVertical"
-        case "multiselect": "List"
-        case "url": "Link"
-        case "relation": "WikiLink"
-        case "relations": "Graph"
-        case "person": "User"
-        case "status": "Flag"
-        case "files": "Paperclip"
-        case "email": "Inbox"
-        case "phone": "Phone"
-        case "rating": "Star"
-        default: "Pencil"
         }
     }
 }

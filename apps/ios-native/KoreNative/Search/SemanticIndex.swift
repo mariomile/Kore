@@ -53,6 +53,8 @@ actor SemanticIndex {
     private var triedModel = false
     private var cache = Cache(kind: "", notes: [:])
     private var cacheRoot: URL?
+    /// Changes to `cache` since it was last written.
+    private var unsaved = 0
     private var building = false
     /// A call that came in while a build ran: built right after it.
     private var pending: (notes: [NoteSummary], root: URL)?
@@ -77,10 +79,10 @@ actor SemanticIndex {
         let start = Date()
         guard let model = await prepare() else { return }
         loadCache(root, kind: model.kind)
-        let live = Set(notes.map(\.path))
-        for gone in cache.notes.keys where !live.contains(gone) {
-            cache.notes[gone] = nil
-        }
+        // Removals count as changes: a folder excluded, or notes deleted,
+        // must not come back from the cache on the next cold launch. No notes
+        // at all is a vault that could not be read: its cache stays.
+        if !notes.isEmpty { unsaved += Self.prune(&cache.notes, keeping: Set(notes.map(\.path))) }
         var fresh = 0
         for note in notes {
             if Task.isCancelled { break }
@@ -89,12 +91,15 @@ actor SemanticIndex {
             guard let vector = Self.embed(Self.text(of: note), model) else { continue }
             cache.notes[note.path] = Entry(modified: stamp, vector: Self.data(vector))
             fresh += 1
+            unsaved += 1
             if fresh % 200 == 0 {
                 saveCache()
                 await Task.yield()
             }
         }
-        if fresh > 0 { saveCache() }
+        // Only what changed since the last save that worked: a run that
+        // ended on an interim save writes nothing more.
+        if unsaved > 0 { saveCache() }
         print(String(format: "[kore-native] semantic_index model=%@ notes=%d embedded=%d ms=%.0f",
                      model.kind, cache.notes.count, fresh, Date().timeIntervalSince(start) * 1000))
     }
@@ -105,17 +110,46 @@ actor SemanticIndex {
         // keystroke replaced is skipped instead of embedded.
         guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
               !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
-        var scored: [(path: String, score: Float)] = []
-        scored.reserveCapacity(cache.notes.count)
+        var best = Self.Best(limit: limit)
         for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
             var dot: Float = 0
             entry.vector.withUnsafeBytes { bytes in
                 guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }
                 vDSP_dotpr(v, 1, q, 1, &dot, vDSP_Length(q.count))
             }
-            scored.append((path, dot))
+            best.offer(path, dot)
         }
-        return scored.sorted { $0.score > $1.score }.prefix(limit).map(\.path)
+        return best.paths
+    }
+
+    /// The `limit` best scores without sorting every note: highest first,
+    /// a tie in path order (the cache's order is random, so a plain sort
+    /// listed equal scores differently from one query to the next).
+    struct Best {
+        let limit: Int
+        private(set) var kept: [(path: String, score: Float)] = []
+
+        init(limit: Int) {
+            self.limit = limit
+            kept.reserveCapacity(limit + 1)
+        }
+
+        mutating func offer(_ path: String, _ score: Float) {
+            guard limit > 0 else { return }
+            func before(_ a: (path: String, score: Float)) -> Bool { score > a.score || (score == a.score && path < a.path) }
+            if kept.count == limit, let last = kept.last, !before(last) { return }
+            kept.insert((path, score), at: kept.firstIndex(where: before) ?? kept.count)
+            if kept.count > limit { kept.removeLast() }
+        }
+
+        var paths: [String] { kept.map(\.path) }
+    }
+
+    /// Drops the cached notes no longer in the vault. Returns how many.
+    static func prune<Value>(_ notes: inout [String: Value], keeping live: Set<String>) -> Int {
+        let gone = notes.keys.filter { !live.contains($0) }
+        for path in gone { notes[path] = nil }
+        return gone.count
     }
 
     // MARK: Model
@@ -183,6 +217,7 @@ actor SemanticIndex {
         guard cacheRoot != root else { return }
         cacheRoot = root
         cache = Cache(kind: kind, notes: [:])
+        unsaved = 0
         guard let data = try? Data(contentsOf: cacheFile(root)),
               let stored = try? PropertyListDecoder().decode(Cache.self, from: data), stored.kind == kind else { return }
         cache = stored
@@ -194,6 +229,7 @@ actor SemanticIndex {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        if let data = try? encoder.encode(cache) { try? data.write(to: file, options: .atomic) }
+        // A failed write keeps its changes counted, for the next save.
+        if let data = try? encoder.encode(cache), (try? data.write(to: file, options: .atomic)) != nil { unsaved = 0 }
     }
 }

@@ -117,23 +117,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var body = Tokens.prose(Tokens.bodySize)
 
-    /// The note draws on the TextKit 1 engine (`KoreLayoutManager`).
-    let usesTextKit1: Bool
-    /// What the note's engine draws beyond text and list markers.
-    private let draws: EditorDrawing
-
-    /// How syntax is put out of sight. TextKit 1 gives it no glyph; TextKit 2
-    /// cannot, so there it is a font too small to see.
-    private let hidden: [NSAttributedString.Key: Any]
-    private static let noGlyph: [NSAttributedString.Key: Any] = [
-        .koreHidden: true,
-        .foregroundColor: UIColor.clear,
-        // A hidden backtick keeps no code chip: TextKit 1 fills a background
-        // over glyphs that have no width out to the line's edge.
-        .backgroundColor: UIColor.clear,
-        .kern: 0,
-    ]
-    private static let tooSmall: [NSAttributedString.Key: Any] = [
+    /// How syntax is put out of sight: TextKit 2 cannot leave a character
+    /// without a glyph, so it is a font too small to see.
+    private let hidden: [NSAttributedString.Key: Any] = [
         .font: UIFont.systemFont(ofSize: 0.01),
         .foregroundColor: UIColor.clear,
         .kern: 0,
@@ -145,7 +131,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The nesting indent before it stays plain hidden (tabs have no width
     /// of their own to cancel).
     private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
-        if usesTextKit1 { s.addAttributes(hidden, range: range); return }
         let text = s.string as NSString
         for i in range.location..<NSMaxRange(range) {
             let one = NSRange(location: i, length: 1)
@@ -162,10 +147,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private var listStep: CGFloat = 0
     private var paragraph = NSParagraphStyle()
 
-    init(usesTextKit1: Bool = false) {
-        self.usesTextKit1 = usesTextKit1
-        hidden = usesTextKit1 ? Self.noGlyph : Self.tooSmall
-        draws = usesTextKit1 ? .textKit1 : .all
+    override init() {
         super.init()
         measure()
     }
@@ -308,12 +290,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
-            // Words composed right after a hidden marker take its look from
-            // the keyboard: they show, whatever stands before them.
-            if usesTextKit1, editedRange.length > 0, textStorage.attribute(.koreHidden, at: editedRange.location, effectiveRange: nil) != nil {
-                textStorage.removeAttribute(.koreHidden, range: editedRange)
-                textStorage.addAttribute(.foregroundColor, value: Tokens.text, range: editedRange)
-            }
             needsRestyleAfterComposing = true
             blocks.shift(at: editedRange.location, by: delta)
             return
@@ -393,10 +369,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func restyleLines(_ storage: NSTextStorage, at offsets: [Int]) {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
-        // TextKit 1 lays out again all that lies between the first and last
-        // change of one edit (a caret gone from a note's top to its end):
-        // there each line is an edit of its own.
-        if !usesTextKit1 { storage.beginEditing() }
+        storage.beginEditing()
         // A folded section opens and closes whole: the caret going in or out
         // of it restyles every line under its heading, not just the caret's.
         let foldedSections = folded.isEmpty && !scan(text).hasCallout ? [] : sections(text).filter { $0.isFolded(folded) }
@@ -407,11 +380,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             // A fence or a page reads as one piece: all of it again.
             if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
-            if usesTextKit1 { storage.beginEditing() }
             style(storage, in: line)
-            if usesTextKit1 { storage.endEditing() }
         }
-        if !usesTextKit1 { storage.endEditing() }
+        storage.endEditing()
     }
 
     /// Restyles every paragraph that holds a card (a note arrived, a height was measured).
@@ -584,7 +555,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         onStyled?(range)
         let sections = sections(text)
         // A folded section folds away, unless the caret went into it.
-        let hiddenBodies = !draws.contains(.folds) ? [] : sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
+        let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
         var table = EditorSyntax.TableLayout()
         var location = range.location
@@ -601,7 +572,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else if let tags = membership.first(where: { NSLocationInRange(line.location, $0) }),
                       !(caret.map { $0 >= tags.location && $0 <= NSMaxRange(tags) } ?? false) {
                 collapse(storage, line)
-            } else if draws.contains(.widgets), let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
+            } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
                 // A card stands for this fence or page.
             } else if let fm = blocks.frontmatter, NSIntersectionRange(fm, line).length > 0 {
                 let caretInside = caret.map { NSLocationInRange($0, fm) || $0 == NSMaxRange(fm) } ?? false
@@ -614,9 +585,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else if let fence = blocks.fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
                 colourCode(storage, text, fence: fence, line: line)
-            } else if draws.contains(.cards), let card = EditorSyntax.xCard(text, line, walks: walks) {
+            } else if let card = EditorSyntax.xCard(text, line, walks: walks) {
                 styleCardLine(storage, text, content, line, card, active: active)
-            } else if draws.contains(.callouts), var callout = EditorSyntax.callout(text, line) {
+            } else if var callout = EditorSyntax.callout(text, line) {
                 // A foldable callout's chevron, after its title; folded, the
                 // title is the callout's last line and closes the card.
                 let section = callout.first ? sections.first(where: { $0.line.location == line.location && $0.body.length > 0 }) : nil
@@ -626,7 +597,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if let section {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
                 }
-            } else if draws.contains(.tables), table.advance(text, line, active: active, width: contentWidth, pad: Tokens.space3, measure: Self.cellWidth) {
+            } else if table.advance(text, line, active: active, width: contentWidth, pad: Tokens.space3, measure: Self.cellWidth) {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if content.length == 0 {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
@@ -976,7 +947,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.paragraphSpacing = title && level == 1 && titleRoom > 0 ? titleRoom : (0.4 * size).rounded()
             p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / Tokens.prose(size, weight).lineHeight
             var icon: TitleIcon?
-            if title, level == 1, draws.contains(.titleGlyph), let titleGlyph {
+            if title, level == 1, let titleGlyph {
                 icon = TitleIcon(glyph: titleGlyph, size: size)
                 p.firstLineHeadIndent = icon!.room
             }
@@ -1163,7 +1134,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// itself shows only on the caret's line.
     @discardableResult
     private func styleLinkCard(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, indent: CGFloat = 0) -> Bool {
-        guard draws.contains(.cards) else { return false }
         // A bare URL is its card; `![](url)` of a video or a post is the real thing.
         let found: (url: String, layout: EmbedSyntax.Layout)
         if let url = EditorSyntax.cardURL(lineText) {
@@ -1325,7 +1295,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if m.range(at: 2).location != NSNotFound {
                 let targetAndPipe = NSRange(location: m.range(at: 1).location, length: m.range(at: 1).length + 1)
                 marker(s, at(targetAndPipe), active: active)
-            } else if !active, draws.contains(.chips), let label = EditorSyntax.dateChipLabel(target) {
+            } else if !active, let label = EditorSyntax.dateChipLabel(target) {
                 // `[[2026-11-16]]` reads as a chip: the link hides and keeps
                 // the chip's room on its last character.
                 let chip = DateChip(label: label, index: m.range.location)
@@ -1348,7 +1318,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 }
             }
         }
-        if !active, draws.contains(.chips) { chips += metaChips(s, lineText, line, taken: taken) }
+        if !active { chips += metaChips(s, lineText, line, taken: taken) }
         // A tag is meowdown's `.md-tag`: an accent pill behind its text,
         // 6pt of room each side.
         let tags = lineText.contains("#") ? Self.tag.matches(in: lineText, range: local) : []
@@ -1390,7 +1360,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // A saved moment (`[7:05](https://youtu.be/ID?t=425)`) is a
             // mention with YouTube's mark; words that are the address read plain.
             let label = m.range(at: 1)
-            if !active, draws.contains(.chips), headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
+            if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
                !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
                 s.addAttribute(.foregroundColor, value: Tokens.text, range: at(label))
                 // Medium, as a mention reads; bold words in it stay bolder.
@@ -1465,7 +1435,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// does an embed with no picture to draw.
     private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
         let local = NSRange(location: 0, length: line.length)
-        guard draws.contains(.media), lineText.contains("![") else { return }
+        guard lineText.contains("![") else { return }
         let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local)
         guard !matches.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
@@ -1601,7 +1571,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
-        guard draws.contains(.media), lineText.contains("![[") || lineText.contains("<iframe") else { return false }
+        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let base = EmbedSyntax.baseEmbed(lineText) {
             let key = "b:\(base.target)#\(base.view ?? "")"

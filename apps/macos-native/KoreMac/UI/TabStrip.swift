@@ -137,6 +137,12 @@ private struct TabPill: View {
             }
         }
         .modifier(TabGlass(active: active, front: front))
+        // One element per tab named by its pages, its close button inside
+        // (VoiceOver read none of the strip's titles).
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("tab.item")
+        .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }

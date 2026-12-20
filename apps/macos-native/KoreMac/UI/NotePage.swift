@@ -559,7 +559,11 @@ struct IncomingBacklinks: View {
     /// titles only. Once opened it stays open across notes until Kore quits.
     private var open: Bool { session.backlinksOpen }
 
+    /// Bodies evaluated, for the bench.
+    @MainActor static var bodies = 0
+
     var body: some View {
+        let _ = Self.bodies += 1
         if links.isEmpty {
             Color.clear.frame(height: 1)
         } else {

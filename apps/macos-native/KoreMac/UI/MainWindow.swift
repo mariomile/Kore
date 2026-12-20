@@ -57,6 +57,11 @@ private struct Columns: View {
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
                 .frame(minWidth: 360)
+                // Tabs in the sidebar leave the title bar's line to the
+                // sidebar alone (Tauri #926): the card rises to the gutter,
+                // the toggle and arrows stay over the sidebar by the lights.
+                .padding(.top, session.tabsInSidebar ? MacTokens.space2 : MacTokens.titleBar)
+                .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         // The sidebar and its collapsed strip both stay built: opening shows
         // a column that is already there, and closing has something to move.
@@ -80,13 +85,13 @@ private struct Columns: View {
                     .allowsHitTesting(session.showsSidebar)
                     .accessibilityHidden(!session.showsSidebar)
             }
+            .padding(.top, MacTokens.titleBar)
         }
         .padding(.trailing, MacTokens.space2)
         .onChange(of: session.showsSidebar) { _, shown in
             withAnimation(MacTokens.reduceMotion ? nil : MacTokens.glide) { sideOpen = shown ? 1 : 0 }
         }
         // The same band owns the controls in both tab placements.
-        .padding(.top, MacTokens.titleBar)
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()

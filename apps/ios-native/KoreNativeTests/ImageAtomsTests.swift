@@ -1,5 +1,5 @@
 import XCTest
-@testable import KoreNative
+@testable import Kore_Native
 
 /// Pictures as solid blocks (ImageAtoms): the rules the Mac editor and the
 /// TextKit 1 engine share. Each case is a note, a selection before and a

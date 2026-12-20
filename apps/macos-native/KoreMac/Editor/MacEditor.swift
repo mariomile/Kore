@@ -349,13 +349,27 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
             }
         }
-        // A vault picture's thumbnail is made: the lines showing it draw it,
-        // whichever fragment asked first (it may have been laid out again since).
-        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] note in
-            guard let url = note.object as? URL else { return }
-            MainActor.assumeIsolated { self?.relayout(.macImage) { ($0 as? MacImageEmbed)?.pictures.contains { $0.url == url } == true } }
+        // A vault picture's thumbnail is made: the view draws again, once for
+        // every thumbnail made in the same turn. Its size came from the file's
+        // header at styling time, so nothing moves: no layout pass, no walk
+        // over the note (a note of X posts makes dozens at once, and every
+        // kept page heard each one).
+        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.redrawQueued,
+                      let view = self.textView, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
+                self.redrawQueued = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.redrawQueued = false
+                    self.textView?.needsDisplay = true
+                }
+            }
         }
     }
+
+    /// A redraw for thumbnails just made waits for the end of this turn.
+    private var redrawQueued = false
 
     /// Lays out again the lines whose `key` value `matches`.
     private func relayout(_ key: NSAttributedString.Key, where matches: (Any?) -> Bool) {

@@ -1054,13 +1054,15 @@ final class NoteTextView: UITextView {
     private func goNear(_ offset: Int, y: CGFloat? = nil) -> Bool {
         fill?.style(around: NSRange(location: offset, length: 0))
         layoutIfNeeded()
-        guard let shown = textOnScreen(around: 0), let layout = textLayoutManager, let content = layout.textContentManager,
-              let top = paragraphTop(offset) else { return false }
+        guard let shown = textOnScreen(around: 0), let top = paragraphTop(offset) else { return false }
         let visible = bounds.height - adjustedContentInset.top
         let distance = top - contentOffset.y - adjustedContentInset.top
         guard distance < -visible || distance > 2 * visible else {
             let way = NSUnionRange(shown, NSRange(location: min(offset, textStorage.length), length: 0))
-            if let start = content.location(content.documentRange.location, offsetBy: way.location),
+            if let tk1 {
+                tk1.ensureLayout(forCharacterRange: way)
+            } else if let layout = textLayoutManager, let content = layout.textContentManager,
+               let start = content.location(content.documentRange.location, offsetBy: way.location),
                let end = content.location(start, offsetBy: way.length), let range = NSTextRange(location: start, end: end) {
                 layout.ensureLayout(for: range)
             }
@@ -1075,6 +1077,10 @@ final class NoteTextView: UITextView {
     private var going = false
 
     private func paragraphTop(_ offset: Int) -> CGFloat? {
+        if let tk1 {
+            // Lays the line out, and so places it where it will be drawn.
+            return tk1.line(at: min(offset, max(0, textStorage.length - 1))).map { $0.rect.minY + textContainerInset.top }
+        }
         guard let layout = textLayoutManager, let content = layout.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: min(offset, max(0, textStorage.length - 1))) else { return nil }
         var top: CGFloat?

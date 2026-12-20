@@ -189,9 +189,11 @@ struct TouchedNoteCards: View {
                         Text("Edited").font(.kore(.meta, .medium)).foregroundStyle(Color(token: Tokens.success))
                     }
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                // A page's first lines, drawn as bars of the card's width.
+                VStack(alignment: .leading, spacing: Tokens.space1) {
                     ForEach([0.9, 0.65, 0.8], id: \.self) { share in
-                        Capsule().fill(Color(token: Tokens.border)).frame(width: 140 * share, height: 4)
+                        Capsule().fill(Color(token: Tokens.border)).frame(height: Tokens.space1)
+                            .scaleEffect(x: share, anchor: .leading)
                     }
                 }
                 if !crumb.isEmpty {

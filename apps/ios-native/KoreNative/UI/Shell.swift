@@ -96,32 +96,19 @@ struct KoreTabBar: View {
                 group {
                     ForEach(AppTab.allCases, id: \.self) { item in
                         let items = quick(item)
-                        if items.isEmpty {
-                            Button { select(item) } label: { tabLabel(item) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(item.title)
-                                .accessibilityAddTraits(tab == item ? .isSelected : [])
-                        } else {
-                            // A tap opens the tab; holding it shows its shortcuts.
-                            Menu {
-                                Section(item.holdTitle) { quickButtons(items) }
-                            } label: {
-                                tabLabel(item)
-                            } primaryAction: {
-                                select(item)
-                            }
-                            .menuStyle(.button)
+                        // A tap opens the tab; holding it shows its shortcuts,
+                        // and the finger slides on to the next tab's (TabHold).
+                        Button { if !TabHold.shared.swallowTap { select(item) } } label: { tabLabel(item) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.title)
-                            .accessibilityHint("Hold for recent items")
+                            .accessibilityHint(items.isEmpty ? "" : "Hold for recent items")
                             .accessibilityAddTraits(tab == item ? .isSelected : [])
-                        }
+                            .modifier(TabHoldSlotIf(slot: .tab(item), items: items))
                     }
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                // A held tab's Menu keeps the accessibility name it was made
-                // with: remake the tabs when "Open on folders" renames one.
+                // Remake the tabs when "Open on folders" renames one.
                 .id(foldersFirst)
 
                 // Sync has something to say: in the gap of the bar, never over the page.
@@ -133,27 +120,17 @@ struct KoreTabBar: View {
                     }
 
                 pair {
-                    Menu {
-                        Section("Recent chats") {
-                            if recentChats.isEmpty {
-                                Button("No past chats") {}.disabled(true)
-                            } else {
-                                quickButtons(recentChats)
-                            }
-                        }
-                    } label: {
+                    Button { if !TabHold.shared.swallowTap { chat() } } label: {
                         KoreIcon(name: "Chat", size: 26)
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .frame(width: 48, height: 48)
                             .contentShape(Circle())
                             .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
-                    } primaryAction: {
-                        chat()
                     }
-                    .menuStyle(.button)
                     .buttonStyle(.plain)
                     .accessibilityLabel("Chat")
                     .accessibilityHint("Hold for recent chats")
+                    .tabHoldSlot(.chat, items: recentChats)
                     Button(action: new) {
                         KoreIcon(name: "Plus", size: 26)
                             .foregroundStyle(Color(token: Tokens.surface))
@@ -168,9 +145,12 @@ struct KoreTabBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
+        // One press for the whole bar: a hold slides from tab to tab.
+        .gesture(TabHoldPress())
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
         .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
         .koreFeedback(.selection, trigger: tab)
+        .onChange(of: tab) { _, _ in TabHold.shared.close() }
     }
 
     private func select(_ item: AppTab) {
@@ -197,13 +177,6 @@ struct KoreTabBar: View {
                 }
             }
             .contentShape(Capsule())
-    }
-
-    @ViewBuilder private func quickButtons(_ items: [QuickItem]) -> some View {
-        ForEach(items) { item in
-            Button(action: item.action) { Label(item.title, image: item.icon) }
-                .disabled(item.disabled)
-        }
     }
 }
 

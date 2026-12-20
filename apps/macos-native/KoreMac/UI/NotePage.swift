@@ -539,21 +539,25 @@ struct IncomingBacklinks: View {
     /// The "⋯" beside the heading (backlinks-menu.tsx): Expand all / Collapse
     /// all, then the sorts; choosing the active sort again flips it.
     private var menu: some View {
-        Menu {
-            Button("Expand all") { session.backlinksOpen = true }
-            Button("Collapse all") { session.backlinksOpen = false }
-            Divider()
-            ForEach(Self.sorts, id: \.0) { field, label in
-                Button {
+        // A plain button popping an AppKit menu: SwiftUI's Menu is an AppKit
+        // view, measured by Auto Layout on every layout of the footer (most
+        // of the time opening a long list took).
+        Button {
+            let items: [MenuAction] = [
+                .button("Expand all") { session.backlinksOpen = true },
+                .button("Collapse all") { session.backlinksOpen = false },
+                .divider,
+            ] + Self.sorts.map { field, label in
+                .button(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label) {
                     if sortField == field { ascending.toggle() } else { sortField = field; ascending = field == "title" }
-                } label: {
-                    Text(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label)
                 }
             }
+            let at = NSEvent.mouseLocation
+            DispatchQueue.main.async { _ = NSMenu(items).popUp(positioning: nil, at: at, in: nil) }
         } label: {
             KoreIcon(name: "MoreHorizontal", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .buttonStyle(.korePlain)
         .iconHelp("Backlinks options")
     }
     /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):

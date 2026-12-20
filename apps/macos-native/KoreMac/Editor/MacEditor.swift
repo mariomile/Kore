@@ -739,6 +739,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 Perf.shared.record("save", ms: ms)
                 MainActor.assumeIsolated {
                     if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
+                    // You wrote here: agents' runs from now on are "while you were away".
+                    if case .success = result { AgentInk.shared.ownerWrote() }
                 }
                 guard let self else { return }
                 self.saving -= 1

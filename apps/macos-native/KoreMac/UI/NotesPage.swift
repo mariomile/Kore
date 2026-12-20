@@ -236,6 +236,7 @@ struct NotesPage: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
                     FolderCard(folder: child, summary: summaries[child] ?? FolderSummary(), subfolders: tree[child]?.count ?? 0)
+                        .takesNotes(into: child, radius: MacTokens.radiusXl)
                 }
             }
         }
@@ -514,6 +515,8 @@ struct NoteCard<Chips: View>: View {
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
+        // Onto a folder card, a folder tile or a sidebar folder: moves it there.
+        .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
         .accessibilityIdentifier("note.card")
     }
 }

@@ -587,6 +587,27 @@ struct CollectionCell: View {
     }
 }
 
+/// A select cell: a click opens the option picker under it.
+private struct OptionCell<Face: View>: View {
+    let property: SchemaProperty
+    let picked: [String]
+    @ViewBuilder let face: () -> Face
+    let set: ([String]) -> Void
+    @State private var picking = false
+
+    var body: some View {
+        let multi = property.type == "multiselect"
+        Button { picking = true } label: { face() }
+            .buttonStyle(.korePlain)
+            .accessibilityLabel(property.name)
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                ChoicePicker(prompt: multi ? "Pick options…" : "Pick an option…", empty: "No options yet. Type one.",
+                             rows: { PickerChoice.options($0, all: property.options, picked: picked, colors: property.colors, multi: multi, set: set) },
+                             close: { picking = false })
+            }
+    }
+}
+
 /// A select option in its colour: a tinted label, radius 4.
 struct OptionBadge: View {
     let option: String
@@ -962,38 +983,15 @@ private struct CollectionRow: View {
             CollectionCell(value: value, property: property)
                 .contentShape(Rectangle())
                 .onTapGesture { write(row.note, property.key, .bool(!on)) }
-        case "select", "status":
-            Menu {
-                ForEach(property.options, id: \.self) { option in
-                    Toggle(option, isOn: Binding(get: { value?.text == option }, set: { _ in write(row.note, property.key, .string(option)) }))
-                }
-                Divider()
-                Button("Clear") { write(row.note, property.key, nil) }
-            } label: {
-                CollectionCell(value: value, property: property)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-        case "multiselect":
+        case "select", "status", "multiselect":
             let picked: [String] = { switch value { case .list(let items): items; case .string(let t) where !t.isEmpty: [t]; default: [] } }()
-            Menu {
-                ForEach(property.options, id: \.self) { option in
-                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
-                        let next = on ? picked + [option] : picked.filter { $0 != option }
-                        write(row.note, property.key, next.isEmpty ? nil : .list(next))
-                    }))
-                }
-            } label: {
+            OptionCell(property: property, picked: picked) {
                 CollectionCell(value: value, property: property)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
+            } set: { next in
+                write(row.note, property.key, next.isEmpty ? nil : property.type == "multiselect" ? .list(next) : .string(next[0]))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
         case "date":
             DateCell(value: value, property: property) { write(row.note, property.key, $0) }
         case "text", "number", "url", "email", "phone":

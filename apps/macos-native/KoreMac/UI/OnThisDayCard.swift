@@ -32,7 +32,7 @@ struct OnThisDayCard: View {
                             Text("Created this day")
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.textMuted)
-                            ForEach(found.made) { note in link(note.displayTitle) { session.open(.note(note.path)) } }
+                            ForEach(found.made) { note in link(note.displayTitle) { session.newTab(.note(note.path)) } }
                         }
                     }
                 }
@@ -71,7 +71,7 @@ struct OnThisDayCard: View {
         return VStack(alignment: .leading, spacing: MacTokens.space1) {
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 link(then.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "en_GB")))) {
-                    session.go(.day(entry.daily.flatMap { store.daily.date(of: $0.path) } ?? then))
+                    session.newTab(.day(entry.daily.flatMap { store.daily.date(of: $0.path) } ?? then))
                 }
                 Text(Self.yearsAgo(Calendar.current.component(.year, from: day) - entry.year))
                     .font(MacTokens.font(MacTokens.textSm))
@@ -90,7 +90,7 @@ struct OnThisDayCard: View {
                                 .accessibilityIdentifier("onThisDay.words")
                         }
                     }
-                    ForEach(entry.made) { note in link(note.displayTitle) { session.open(.note(note.path)) } }
+                    ForEach(entry.made) { note in link(note.displayTitle) { session.newTab(.note(note.path)) } }
             }
         }
     }

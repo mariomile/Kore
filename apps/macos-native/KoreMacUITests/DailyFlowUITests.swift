@@ -76,6 +76,28 @@ final class DailyFlowUITests: KoreFlowTestCase {
         assertCardEndReachable(app, "after-day-step")
     }
 
+    /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:
+    /// "se clicco qui mi cambia il tab in cui sono, ma io vorrei aprire un
+    /// nuovo tab"); today's tab stays.
+    func testOnThisDayOpensItsDayInANewTab() {
+        let app = launch(["-kore.mac.sidebarTabs", "NO"])
+        let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        toggle.click()
+        let content = app.descendants(matching: .any)["onThisDay.content"]
+        XCTAssertTrue(content.waitForExistence(timeout: 15), "the card's list shows")
+        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
+        let before = tabs.count
+        let day = content.buttons.firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10), "the card links its earlier day")
+        day.click()
+        let end = Date().addingTimeInterval(10)
+        while tabs.count == before, Date() < end { usleep(300_000) }
+        print("[e2e] tabs before \(before) after \(tabs.count): \(tabs.allElementsBoundByIndex.map(\.label))")
+        XCTAssertEqual(tabs.count, before + 1, "the day opened in a tab of its own")
+        shot(app, "on-this-day-new-tab")
+    }
+
     /// Scrolls the page to its end and checks the card's last line is inside
     /// the window, not cut off below it.
     private func assertCardEndReachable(_ app: XCUIApplication, _ step: String) {

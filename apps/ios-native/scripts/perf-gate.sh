@@ -197,11 +197,13 @@ measure() { # measure <out.json>
   cp "$console" "$work/session-console.log"
 
   # A tap into a note until its caret shows: the first keyboard of a launch,
-  # then twice more, three launches each for a short and the 300 KB note.
+  # then five more, five launches each for a short and the 300 KB note. A later
+  # keyboard takes about 30 or about 110 ms, and Kore's part of it 0.5 to
+  # 0.7: with two in three launches the same build came out on either side.
   : > "$work/focus.txt"
   for kind in Small 300k; do
     case $kind in Small) p=$small ;; 300k) p="Long/Long note 300 KB.md" ;; esac
-    for i in 1 2 3; do
+    for i in 1 2 3 4 5; do
       sleep 2
       : > "$console"
       (xcrun simctl launch --console-pty "$D" "$ID" -KoreVaultPath "$V" -KorePerfBench YES > "$console" 2>&1 &)
@@ -209,7 +211,7 @@ measure() { # measure <out.json>
       sleep 8
       xcrun simctl openurl "$D" "korenative://open?path=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")"
       wait_for "note_open_frame" 10 0 || say "focus $kind: no open"
-      for n in First Warm Warm; do
+      for n in First Warm Warm Warm Warm Warm; do
         sleep 1.5
         b=$(size)
         xcrun simctl openurl "$D" "korenative://bench?do=focus"

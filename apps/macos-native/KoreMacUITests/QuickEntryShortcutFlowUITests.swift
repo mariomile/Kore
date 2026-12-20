@@ -8,10 +8,10 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
     private func shows(_ field: XCUIElement, _ text: String, timeout: TimeInterval = 5) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if (field.value as? String)?.contains(text) == true { return true }
+            if field.exists, (field.value as? String)?.contains(text) == true { return true }
             usleep(250_000)
         } while Date() < deadline
-        print("[e2e] shortcut field \(field.frame) value \(String(describing: field.value)) hittable \(field.isHittable)")
+        print("[e2e] shortcut field exists \(field.exists)" + (field.exists ? " \(field.frame) value \(String(describing: field.value))" : ""))
         return false
     }
 
@@ -25,11 +25,8 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
 
         let field = element(app, "settings.quickEntryShortcut")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Writing offers the Quick Entry shortcut")
-        // The row sits at the end of Editor: scroll the settings page, over a row that is in view.
-        let window = app.windows.containing(.any, identifier: "settings.quickEntryShortcut").firstMatch
-        let page = window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
-        for _ in 0..<12 where !field.isHittable { page.scroll(byDeltaX: 0, deltaY: -200) }
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        // The row sits at the end of Editor, below the fold: click() scrolls it into view first.
+        field.click()
         let recording = shows(field, "Press shortcut")
         shot(app, "quick-entry-recording")
         XCTAssertTrue(recording, "a click arms the recorder")
@@ -41,7 +38,7 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(shows(field, "⌃⌥K"), "the chord takes its place")
         shot(app, "quick-entry-recorded")
 
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        field.click()
         XCTAssertTrue(shows(field, "Press shortcut"))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(shows(field, "⌃⌥K"), "Esc keeps the chord")

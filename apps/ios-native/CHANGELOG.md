@@ -11,9 +11,12 @@ words for the person using the app: what they can now do, what works better.
 
 ### Faster
 - Related notes, graphs and views look notes up without going through the whole vault.
+- Changing a view no longer reads every note again, and search by meaning ranks notes faster.
 
 ### Fixed
 - Sync tries again when it could not save where it was, and held deletions stay held.
+- When a save fails and you keep writing, the next save keeps every line.
+- Links to a block follow it when you move it to another note, and links to other blocks stay as they are.
 - A view always shows its newest read when the vault changes quickly.
 - A new note made in a view is saved once, with its type and values already in it.
 - When the microphone can't start, a memo says so at once, and speaks of Settings only when the permission is missing.

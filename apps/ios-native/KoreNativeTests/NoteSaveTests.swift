@@ -84,4 +84,26 @@ final class GitHubConflictNameTests: XCTestCase {
         XCTAssertEqual(GitHubSyncEngine.conflictCopy("noext"), "noext (conflict)")
         XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets/.hidden"), "assets/.hidden (conflict)")
     }
+
+    /// Every save fails while the folder is closed: retries and all, the
+    /// first one that lands keeps each line typed meanwhile.
+    func testSavesQueuedBehindFailedOnesKeepTheirLines() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("save-chain-\(UUID().uuidString)", isDirectory: true)
+        let file = root.appendingPathComponent("Note.md")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = Vault(root: root)
+        func closed(_ yes: Bool) throws { try FileManager.default.setAttributes([.posixPermissions: yes ? 0o555 : 0o755], ofItemAtPath: root.path) }
+        let a = "one\nthree\n", b = "one\ntwo\nthree\n", c = "one\ntwo\nthree\nfour\n", d = "one\ntwo\nthree\nfour\nfive\n"
+        // How many writes fail before one lands, and the base the last starts from.
+        for failed in [[(b, a)], [(b, a), (b, a), (c, b)], [(b, a), (c, b), (c, b)]] {
+            try a.write(to: file, atomically: true, encoding: .utf8)
+            let chain = NoteSaveChain()
+            try closed(true)
+            for (text, base) in failed { XCTAssertThrowsError(try chain.save(text, to: "Note.md", base: base, in: vault)) }
+            try closed(false)
+            XCTAssertEqual(try chain.save(d, to: "Note.md", base: b, in: vault), .saved)
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), d, "\(failed.count) failed")
+        }
+    }
 }

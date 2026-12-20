@@ -47,3 +47,29 @@ extension Vault {
     /// Held from a note's read to its write, by the editors and `rewrite`.
     private static let writing = NSLock()
 }
+
+/// One editor's saves of one note, run in the order they were queued. Each
+/// queued save starts from the text the save before it was writing; when
+/// that write failed the file still holds the older text, and merging from
+/// the text that never landed would read its lines as removed on disk and
+/// drop them. So a save whose base is a failed write's text starts from what
+/// that write left instead.
+final class NoteSaveChain: @unchecked Sendable {
+    /// The text a failed write meant to leave, and what the file kept.
+    private var stand: (meant: String, kept: String)?
+    private let lock = NSLock()
+
+    func save(_ text: String, to path: String, base: String, in vault: Vault) throws -> Vault.EditOutcome {
+        lock.lock()
+        defer { lock.unlock() }
+        let from = stand.map { $0.meant == base ? $0.kept : base } ?? base
+        do {
+            let outcome = try vault.saveEdit(text, to: path, base: from)
+            stand = nil
+            return outcome
+        } catch {
+            stand = (text, from)
+            throw error
+        }
+    }
+}

@@ -685,6 +685,8 @@ struct NoteEditor: UIViewRepresentable {
         /// Set once the page is gone: its last text is on its way to the file.
         var closed = false
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
+        /// Keeps a write queued behind a failed one from merging its lines away.
+        private let saves = NoteSaveChain()
 
         /// The template text shown on a note that has no file yet.
         private let seedProvider: (() -> String?)?
@@ -3504,13 +3506,13 @@ struct NoteEditor: UIViewRepresentable {
             if let view = textView { guardWritingTools(lf, in: view) }
             let base = self.base
             self.base = text
-            let vault = self.vault, path = self.path, onSaved = self.onSaved
+            let vault = self.vault, path = self.path, onSaved = self.onSaved, chain = self.saves
             io.async { [weak self] in
                 let start = DispatchTime.now().uptimeNanoseconds
                 var failure: Error?
                 let outcome: Vault.EditOutcome?
                 // Once more at once when it fails: most failures pass.
-                do { outcome = try (try? vault.saveEdit(text, to: path, base: base)) ?? vault.saveEdit(text, to: path, base: base) } catch { failure = error; outcome = nil }
+                do { outcome = try (try? chain.save(text, to: path, base: base, in: vault)) ?? chain.save(text, to: path, base: base, in: vault) } catch { failure = error; outcome = nil }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)

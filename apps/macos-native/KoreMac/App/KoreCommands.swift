@@ -27,6 +27,7 @@ struct KoreCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {
             Button(session.tabs[session.active].isSplit ? "Close Pane" : "Close Tab") { session.closeActiveTab() }.keyboardShortcut("w")
+                .accessibilityIdentifier("menu.closeTab")
         }
         // Tauri's bindings (lib/shortcuts.ts): ⌘T Tasks, ⌘J Chat, ⇧⌘\\ the
         // context panel, ⌃Tab between tabs. ⇧⌘G stays Find Previous.

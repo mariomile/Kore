@@ -14,6 +14,9 @@ final class BasePage {
     private(set) var revision = 0
     @ObservationIgnored private var text = ""
     @ObservationIgnored private var notes: [BaseNote] = []
+    /// The store's notes `notes` were read from, and how many reads there were.
+    @ObservationIgnored private var notesVersion: Int?
+    @ObservationIgnored private(set) var notesReads = 0
     /// Counts `load` calls: the one that ended last only lands if it began last.
     @ObservationIgnored private var loads = 0
     /// The view to show once the next write lands (one just added).
@@ -42,14 +45,19 @@ final class BasePage {
 
     /// Reads the file and the notes, then runs the view on screen. `view`
     /// names the one to show first.
-    func load(view: String?) async {
-        let vault = store.vault, path = path, summaries = store.notes
+    func load(view: String?) async { await load(view: view, reusingNotes: false) }
+
+    /// `reusingNotes`: only the file changed (a view saved), so the notes
+    /// read last stand unless the store's notes changed since (Astra report 07).
+    private func load(view: String?, reusingNotes: Bool) async {
+        let vault = store.vault, path = path, summaries = store.notes, version = store.notesVersion
+        let kept = reusingNotes && notesVersion == version ? notes : nil
         if let view { pendingView = view }
         loads &+= 1
         let load = loads
         let loaded: (String, BaseDefinition, [BaseNote])? = await Task.detached(priority: .userInitiated) {
             guard let text = try? vault.read(path), let definition = try? BaseFile.parse(text) else { return nil }
-            return (text, definition, BasePage.inputs(vault: vault, notes: summaries))
+            return (text, definition, kept ?? BasePage.inputs(vault: vault, notes: summaries))
         }.value
         // Loads overlap (each vault change starts one): only the newest may
         // land, or a slow older read would put back notes as they were.
@@ -60,7 +68,9 @@ final class BasePage {
         }
         self.text = text
         self.definition = definition
+        if kept == nil { notesReads += 1 }
         self.notes = notes
+        notesVersion = version
         let views = Self.savedViews(definition)
         if let state {
             state.reload(views)
@@ -184,7 +194,7 @@ final class BasePage {
         text = next
         // The sheets set their own copy of the views after this returns:
         // the file's, re-read, replace it on the next turn.
-        Task { await load(view: nil) }
+        Task { await load(view: nil, reusingNotes: true) }
     }
 
     // MARK: The notes

@@ -486,13 +486,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return nil
     }
 
+    /// The card a line that is one `![[Note]]` (no picture, file or base)
+    /// stands for, at the height it measured last.
+    private func noteEmbed(_ raw: String) -> MacEmbedBlock? {
+        guard raw.contains("![["), let embed = EmbedSyntax.noteEmbed(raw) else { return nil }
+        return card(.note(embed), embed.target + "#" + (embed.heading ?? "")) { MacNoteEmbedCard.startHeight }
+    }
+
     /// The card already made for `kind` and `body` while `keep` holds; else
-    /// a new one, at the height its drawing measured last (`MacWebCard.heights`)
+    /// a new one, at the height its drawing measured last (`MacEmbedBlock.measured`)
     /// or `height`.
     private func card(_ kind: MacEmbedBlock.Kind, _ body: String, keep: (MacEmbedBlock) -> Bool = { _ in true }, height: () -> CGFloat) -> MacEmbedBlock {
         let key = MacEmbedBlock.key(kind, body)
         if let known = embeds[key], keep(known) { return known }
-        let made = MacEmbedBlock(body: body, kind: kind, height: MacWebCard.heights[key] ?? height())
+        let made = MacEmbedBlock(body: body, kind: kind, height: MacEmbedBlock.measured[key] ?? height())
         embeds[key] = made
         return made
     }
@@ -503,7 +510,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard let block = embeds[key], abs(block.height - height) >= 0.5 else { return }
         block.height = height
         let text = storage.string as NSString
-        let held = fences.filter { NSMaxRange($0) <= text.length && embed($0, text) === block }
+        // The lines holding the card: a fence's whole block, a note embed's line.
+        var held: [NSRange] = []
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard (value as? MacEmbedBlock) === block else { return }
+            held.append(block.isNote ? text.paragraphRange(for: range) : fences.first { NSLocationInRange(range.location, $0) } ?? range)
+        }
         guard !held.isEmpty else { return }
         storage.beginEditing()
         held.forEach { style(storage, in: $0) }
@@ -884,6 +896,27 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 var hide = Self.hidden
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 hide[.paragraphStyle] = p
+                s.addAttributes(hide, range: line)
+            }
+            return
+        }
+
+        // A line that is one `![[Note]]` reads as the note it embeds, in
+        // place (the iPhone's styleEmbedLine; Tauri lists them under the
+        // editor). The caret on it shows the line as typed, small and muted,
+        // over the card.
+        if marks != .show, let block = noteEmbed(raw) {
+            let p = NSMutableParagraphStyle()
+            p.paragraphSpacingBefore = blockGap
+            if active {
+                p.paragraphSpacing = MacTokens.space2 + block.height + blockGap
+                s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted), .paragraphStyle: p, .macEmbed: block], range: line)
+            } else {
+                var hide = Self.hidden
+                p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
+                p.paragraphSpacing = blockGap
+                hide[.paragraphStyle] = p
+                hide[.macEmbed] = block
                 s.addAttributes(hide, range: line)
             }
             return

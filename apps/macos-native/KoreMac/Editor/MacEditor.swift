@@ -672,7 +672,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     MainActor.assumeIsolated { NoteClashes.shared.raise(path) }
                 case .failure(let error):
                     print("[kore-mac] save_error \(error.localizedDescription)")
-                    if self.base == text { self.base = was }
+                    if self.base == text { self.base = chain.kept ?? was }
                     self.dirty = true
                 }
             }

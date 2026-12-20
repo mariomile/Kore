@@ -74,6 +74,12 @@ final class LinkLooksTests: XCTestCase {
         XCTAssertEqual(LinkLooks.favicon(for: "https://youtu.be/aircAruvnKk?t=425"), "https://www.youtube.com/favicon.ico")
     }
 
+    /// A pill whose page was never read shows the site's own icon, not a
+    /// letter: x.com's is the X logo (Mario 2026-12-20).
+    func testAPillFallsBackToTheSitesOwnIcon() {
+        XCTAssertEqual(LinkLooks.favicon(for: "https://x.com/brian_armstrong"), "https://x.com/favicon.ico")
+    }
+
     /// A moment goes under its video, after the moments saved before it;
     /// a video inside a list gets its moments after that whole list.
     func testWhereANewMomentGoes() {

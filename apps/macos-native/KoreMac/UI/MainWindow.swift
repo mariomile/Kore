@@ -57,6 +57,9 @@ private struct Columns: View {
                     .animation(MacTokens.snappy, value: session.justClosed)
                     .animation(MacTokens.snappy, value: session.notice)
                     .animation(MacTokens.snappy, value: session.actionBar?.id)
+                    // A notice can slide in with no input behind it (a save, a
+                    // sync): the pace is held for its spring too.
+                    .onChange(of: session.notice) { FrameMeter.shared.hold(for: FrameMeter.afterInput) }
                 }
                 .modifier(CardLift())
                 .padding(.leading, MacTokens.space2)

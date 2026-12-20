@@ -98,12 +98,6 @@ struct CardLift: ViewModifier {
     @AppStorage(MacGlass.key) private var on = false
 
     func body(content: Content) -> some View {
-        // Only when it shows: a shadow on the whole page is drawn from the
-        // page's own pixels, again on every frame anything in it moves.
-        if on {
-            content.shadow(color: .black.opacity(0.10), radius: 14, y: 3)
-        } else {
-            content
-        }
+        content.shadow(color: .black.opacity(on ? 0.10 : 0), radius: on ? 14 : 0, y: on ? 3 : 0)
     }
 }

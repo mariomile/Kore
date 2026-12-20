@@ -7,6 +7,15 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.37 (2026-12-20)
+
+### New
+- The outline shows from a note's first section, and lists headings as you read them, without link brackets or marks.
+
+### Fixed
+- A block moved to another note keeps its links: those inside the same note now follow it too.
+- A find that jumps far down a long note keeps the line it found on screen.
+
 ## 0.3.36 (2026-12-20)
 
 ### Faster

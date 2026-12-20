@@ -320,8 +320,8 @@ struct NoteEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> NoteTextView {
         PerfBench.lap("make_view")
         PerfBench.stamp("editor_make")
-        let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
+        let view = NoteTextView.make(textKit1: c.styler.usesTextKit1)
         ScrollProbe.log("make_view \(path)")
         // The tag list loads off the main thread: start it now so the `#` picker has it by the first keystroke.
         _ = suggestTags("")
@@ -616,7 +616,7 @@ struct NoteEditor: UIViewRepresentable {
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
-        let styler = MarkdownStyler()
+        let styler = MarkdownStyler(usesTextKit1: EditorEngine.usesTextKit1)
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.
         private var keyTyped: UInt64?
@@ -2985,6 +2985,15 @@ struct NoteEditor: UIViewRepresentable {
                 }
             }
             moveCaret(to: textView.selectedRange.location, in: textView)
+            // Nor between two characters that do not show, once the caret's
+            // own line shows its syntax.
+            if styler.usesTextKit1, selection.length == 0, textView.markedTextRange == nil {
+                let clear = CaretRules.outOfHidden(selection.location, from: lastSelection?.location, in: textView.textStorage)
+                if clear != selection.location {
+                    textView.selectedRange = NSRange(location: clear, length: 0)
+                    return
+                }
+            }
             updateSuggestions(in: textView)
             updateCapabilities(in: textView)
         }
@@ -3654,33 +3663,37 @@ extension NoteEditor.Coordinator: BlockEditing {
     func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
 
     /// Cuts the branches here (in text order, not overlapping) and adds them,
-    /// in that order, to the end of `note`; links to their block ids
-    /// (`[[This#^id]]`) follow them to the new note (move-branch.ts).
+    /// in that order, to the end of `note`; links to their block ids follow
+    /// them to the new note, in this note (`[[#^id]]`), in the moved text and
+    /// in every note that links here (move-branch.ts).
     func moveBranches(_ ranges: [NSRange], to note: NoteSummary) {
         guard let view = textView, !ranges.isEmpty else { return }
         let text = view.textStorage.string as NSString
-        let moved = ranges.map { range -> String in
+        let pieces = ranges.map { range -> String in
             let piece = text.substring(with: range)
             return piece.hasSuffix("\n") ? piece : piece + "\n"
         }.joined()
+        let ids = pieces.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
+        let moved = links.landing(pieces)
         do {
             let target = try vault.read(note.path)
-            let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
+            let kept = links.receiving(target)
+            let joined = kept.isEmpty || kept.hasSuffix("\n") ? kept + moved : kept + "\n" + moved
             _ = try vault.save(joined, to: note.path, base: target)
         } catch {
             Haptics.notify(.error)
             return
         }
         for range in ranges.reversed() { view.edit(range, "") }
+        for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()
-        let ids = moved.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
         Haptics.notify(.success)
         guard !ids.isEmpty else { return }
-        let vault = self.vault, path = self.path, target = note.path
+        let vault = self.vault, path = self.path
         Task.detached(priority: .userInitiated) {
-            let links = BlockMoveLinks.moved(ids, from: path, to: target, in: vault)
-            for other in vault.linkSources(of: path) {
+            for other in vault.linkSources(of: path) where other != path {
                 guard let text = try? vault.read(other) else { continue }
                 let next = links.rewrite(text)
                 if next != text { _ = try? vault.save(next, to: other, base: text) }

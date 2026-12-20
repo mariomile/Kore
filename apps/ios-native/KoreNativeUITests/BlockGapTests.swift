@@ -50,6 +50,8 @@ final class BlockGapTests: XCTestCase {
 
     /// The first body line, under the title (BlockTests' row 1).
     private var firstRow: CGFloat { CGFloat(Double(env["KORE_ROW_1"] ?? "") ?? 197) }
+    /// The note's `# ` title line, above it.
+    private var titleRow: CGFloat { firstRow - 50 }
 
     func testAnEmptyLineAboveTheCardStays() {
         shot("gaps-before")
@@ -61,16 +63,17 @@ final class BlockGapTests: XCTestCase {
         // Return on the empty item ends the list: an empty line that shows.
         app.typeText("\n")
         XCTAssertTrue(waitForFile { $0.contains("[[X posts]]\n\n\n- **Sahil") }, "two blank lines: the break and the empty line: \(file.debugDescription)")
-        // The caret leaves: the empty line stays on the page and in the file.
-        tap(200, 780)
+        // The caret leaves (to the title; low taps would hit the keyboard):
+        // the empty line stays on the page and in the file.
+        tap(380, titleRow)
         p(1)
         XCTAssertTrue(file.contains("[[X posts]]\n\n\n- **Sahil"), "the empty line is kept: \(file.debugDescription)")
         shot("gaps-space-before-card")
     }
 
     func testReturnAtTheCardsEndStartsTheNextItem() {
-        // Under the last line: the caret at the end of the card's words.
-        tap(200, 780)
+        // The note's end is the card's words' end.
+        tap(380, titleRow)
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("\n")
         XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- ") }, "the next item, not a new quote line: \(file.debugDescription)")

@@ -185,4 +185,55 @@ final class BlockTests: XCTestCase {
         XCTAssertFalse(table().contains("|"), "Delete took the whole table: \(table())")
         XCTAssertTrue(table().contains("After the table"), "the paragraph after it stays: \(table())")
     }
+
+    /// A list item folds its children away (Mario 2026-12-20, Tauri's
+    /// collapsed item) and stays folded when the note opens again.
+    func testListItemFoldsAndStaysFolded() {
+        // The caret on "Second idea", then the fold key.
+        pt(80, row(2)).tap()
+        p(0.8)
+        app.typeKey("\r", modifierFlags: [.command, .option])
+        p(1.0)
+        shot("v41-blocks-folded")
+        // Its child gone, the to-do moved up into row 3: a swipe there ticks it.
+        swipe(row: 3, left: false)
+        XCTAssertTrue(waitForFile { $0.contains("- [x] Call Anna") }, "the child folded away and Call Anna moved up: \(file)")
+        XCTAssertTrue(file.contains("- Second idea\n  - child of second\n"), "folding never touches the file: \(file)")
+        app.terminate()
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        p(1.2)
+        open("Blocks.md")
+        swipe(row: 3, left: false)
+        XCTAssertTrue(waitForFile { $0.contains("- [ ] Call Anna") }, "the fold was remembered: row 3 is still Call Anna: \(file)")
+    }
+
+    /// Zoom from the block bar shows the path; a swipe back steps out one
+    /// level at a time (the blocks grill, 2026-12-19).
+    func testZoomFromTheBarAndSwipeBackOneLevel() {
+        try? "# Zoom\n\n- Outer\n  - Middle\n    - Inner leaf\n- Other\n"
+            .write(toFile: (env["KORE_VAULT"] ?? "") + "/Zoom.md", atomically: true, encoding: .utf8)
+        open("Zoom.md")
+        swipe(row: 3, left: true)
+        let zoom = app.buttons["Zoom"].firstMatch
+        XCTAssertTrue(zoom.waitForExistence(timeout: 4), "the bar offers Zoom")
+        zoom.tap()
+        p(1.2)
+        shot("v41-zoom-inner")
+        XCTAssertTrue(app.buttons["Back to Middle"].firstMatch.waitForExistence(timeout: 3), "the path shows the item above")
+        XCTAssertTrue(app.buttons["Back to Outer"].firstMatch.exists, "and the one above it")
+        func swipeBack() {
+            pt(60, 560).press(forDuration: 0.02, thenDragTo: pt(300, 560), withVelocity: .fast, thenHoldForDuration: 0)
+            p(1.0)
+        }
+        swipeBack()
+        XCTAssertTrue(app.buttons["Back to Outer"].firstMatch.waitForExistence(timeout: 3), "one swipe: zoomed on Middle, Outer above it")
+        XCTAssertFalse(app.buttons["Back to Middle"].firstMatch.exists, "Middle is now the zoom, not a crumb")
+        swipeBack()
+        XCTAssertFalse(app.buttons["Back to Outer"].firstMatch.exists, "two swipes: zoomed on Outer")
+        XCTAssertTrue(app.buttons["Back to Zoom"].firstMatch.exists, "the note is the only crumb left")
+        swipeBack()
+        XCTAssertTrue(app.buttons["Back to Zoom"].firstMatch.waitForNonExistence(timeout: 3), "three swipes: the whole note")
+        shot("v41-zoom-out")
+    }
 }

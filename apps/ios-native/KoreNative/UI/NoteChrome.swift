@@ -1254,7 +1254,7 @@ final class NoteTextView: UITextView {
         (".", [.command, .shift], "Zoom In", .zoomIn),
         (",", [.command, .shift], "Zoom Out", .zoomOut),
         ("m", [.command, .shift], "Move to Note", .moveBranch),
-        ("\r", [.command, .alternate], "Fold Heading", .foldHeading),
+        ("\r", [.command, .alternate], "Fold", .foldHeading),
         ("p", [.command, .alternate], "Turn into Page", .makePage),
     ]
 

@@ -1153,6 +1153,19 @@ final class MacNoteTextView: NSTextView {
             let punct = marker.trimmingCharacters(in: .whitespaces).contains(")") ? ")" : "."
             next = "\(lead)\(n + 1)\(punct) "
         }
+        // Return at the end of a folded bullet: the new sibling goes after
+        // its hidden children, not between it and them (Tauri's doSplitList).
+        if item.kind == .bullet, MacMarkdownStyler.isFoldedBullet(marker), sel.length == 0, sel.location == NSMaxRange(content) {
+            let text = string as NSString
+            let line = text.lineRange(for: NSRange(location: content.location, length: 0))
+            let branch = BlockModel.trimmed(BlockModel.block(at: line, in: text), in: text)
+            var end = NSMaxRange(branch)
+            if end > 0, text.character(at: end - 1) == 10 { end -= 1 }
+            if end > NSMaxRange(content) {
+                insertText("\n" + next, replacementRange: NSRange(location: end, length: 0))
+                return
+            }
+        }
         insertText("\n" + next, replacementRange: sel)
     }
 

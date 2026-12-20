@@ -15,7 +15,9 @@ final class GapFlowUITests: KoreFlowTestCase {
         var text: String { (editor.value as? String) ?? "" }
         shot(app, "gaps-before")
 
-        // The card's end (the note's end): Return starts the next item.
+        // The card's end (the note's end): Return starts the next item. A
+        // click under the text gives the editor the keyboard.
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
         editor.typeKey(.downArrow, modifierFlags: .command)
         editor.typeKey(.return, modifierFlags: [])
         editor.typeText("Next link")

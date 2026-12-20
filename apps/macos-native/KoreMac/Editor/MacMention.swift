@@ -44,9 +44,16 @@ extension MacMarkdownStyler {
             let heavy = font.map { NSFontManager.shared.weight(of: $0) >= 8 } ?? false
             s.addAttribute(.font, value: MacAppearance.noteFont(base.pointSize, heavy ? .bold : .medium), range: run)
         }
-        // The room for the icon tile, on the hidden `[`; the pill's end pad on the last letter.
-        // The pill keeps a word space clear of the words before it (`outside`).
-        s.addAttribute(.kern, value: MacMention.lead + MacMention.outside, range: NSRange(location: r.location, length: 1))
+        // The room for the icon tile, and a word space clear of the words
+        // before (`outside`): on the letter before the link, as the tag
+        // chips' pad is (a hidden `[`'s 0.01 pt glyph gives back only part
+        // of a kern, CI shot 2026-12-20); on the `[` when the link opens its line.
+        let before = r.location - 1
+        let visible = before >= 0 && !CharacterSet.newlines.contains(Unicode.Scalar(text.character(at: before)) ?? "\n")
+        let room = visible ? NSRange(location: before, length: 1) : NSRange(location: r.location, length: 1)
+        let had = visible ? (s.attribute(.kern, at: before, effectiveRange: nil) as? CGFloat) ?? 0 : 0
+        s.addAttribute(.kern, value: had + MacMention.lead + MacMention.outside, range: room)
+        // The pill's end pad on the last letter.
         let last = NSRange(location: NSMaxRange(label) - 1, length: 1)
         let kern = (s.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat) ?? 0
         s.addAttribute(.kern, value: kern + MacMention.pad, range: last)
@@ -64,12 +71,8 @@ extension MacMarkerFragment {
             guard span.length > 0 else { continue }
             let first = span.location == range.location
             let left = line.typographicBounds.minX
-            // A character's location sits halfway through the kern before it
-            // (as on the iPhone): the words start half that kern further on,
-            // and the last letter's pad ends half of it past the next location.
-            let kernBefore = first ? MacMention.lead + MacMention.outside : MacMention.pad
-            let x0 = left + line.locationForCharacter(at: span.location).x + kernBefore / 2 - (first ? MacMention.lead : MacMention.pad)
-            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x + MacMention.pad / 2
+            let x0 = left + line.locationForCharacter(at: span.location).x - (first ? MacMention.lead : MacMention.pad)
+            let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
             let baseline = line.typographicBounds.minY + line.glyphOrigin.y
             let midY = baseline - font.capHeight / 2
             let pill = CGRect(x: point.x + x0, y: point.y + midY - height / 2, width: x1 - x0, height: height)

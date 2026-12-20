@@ -64,7 +64,7 @@ final class DailyFlowUITests: KoreFlowTestCase {
         toggle.click()
         assertCardEndReachable(app, "open")
         // A day's words read as text: a Markdown link by its label, no URL.
-        let words = app.descendants(matching: .any).matching(identifier: "onThisDay.words").allElementsBoundByIndex.map { $0.label }
+        let words = app.descendants(matching: .any).matching(identifier: "onThisDay.words").allElementsBoundByIndex.map { "\($0.label) \(($0.value as? String) ?? "")" }
         print("[e2e] on this day words: \(words)")
         XCTAssertTrue(words.contains { $0.contains("wrote the plan") }, "the seeded day's words show")
         XCTAssertFalse(words.contains { $0.contains("](") || $0.contains("https://") }, "no raw Markdown in On this day")

@@ -85,8 +85,12 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         XCTAssertNotEqual(crumb.label, "Note", "a day's zoom starts its breadcrumb with the day")
         let zoomShut = settle { _ in false }
         shot(app, "bullet-fold-zoom-shut")
-        app.typeKey(",", modifierFlags: [.command, .shift])
-        XCTAssertTrue(crumb.waitForNonExistence(timeout: 10), "zoomed out")
+        // Out one level at a time (the bullet may sit under another flow's).
+        for _ in 0..<4 where crumb.exists {
+            app.typeKey(",", modifierFlags: [.command, .shift])
+            _ = crumb.waitForNonExistence(timeout: 3)
+        }
+        XCTAssertFalse(crumb.exists, "zoomed out")
 
         app.typeKey("]", modifierFlags: [.command, .option])
         let back = settle { $0 > shut + 20 }
@@ -98,6 +102,9 @@ final class BulletFoldFlowUITests: KoreFlowTestCase {
         let zoomOpen = settle { _ in false }
         print("[e2e] zoomflow zoom shut \(zoomShut) open \(zoomOpen)")
         XCTAssertEqual(zoomShut, zoomOpen, accuracy: 3, "zoomed into it folded, the same lines show as open")
-        app.typeKey(",", modifierFlags: [.command, .shift])
+        for _ in 0..<4 where crumb.exists {
+            app.typeKey(",", modifierFlags: [.command, .shift])
+            _ = crumb.waitForNonExistence(timeout: 3)
+        }
     }
 }

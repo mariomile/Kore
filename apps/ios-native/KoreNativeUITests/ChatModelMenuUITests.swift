@@ -18,6 +18,8 @@ final class ChatModelMenuUITests: XCTestCase {
         let providers = #"[{"id":"p-anthropic","provider":"anthropic","model":"claude-opus-5-5","keyHint":"abcde"}]"#
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-KoreDemoChat", "YES", "-chat.name", "Mario",
                                "-ai.providers", Self.hex(providers), "-ai.defaultProvider", "p-anthropic",
+                               // The light run's pick stays in the defaults: start each run from the default.
+                               "-chat.model", "<>",
                                "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25)

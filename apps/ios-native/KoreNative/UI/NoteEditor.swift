@@ -3521,7 +3521,7 @@ struct NoteEditor: UIViewRepresentable {
                         // disk): the file still holds the old text, so the
                         // next save compares against that and retries,
                         // instead of sending the typing to a conflict copy.
-                        if self?.base == text { self?.base = base }
+                        if self?.base == text { self?.base = chain.kept ?? base }
                         // Said, as Tauri's note pane says it, never silent.
                         // Short enough for the toast; the system's reason goes to the log.
                         print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")

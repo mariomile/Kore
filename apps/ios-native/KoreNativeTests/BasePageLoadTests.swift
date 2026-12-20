@@ -25,10 +25,11 @@ final class BasePageLoadTests: XCTestCase {
         for _ in 0..<10 {
             try pick("A")
             let page = BasePage(path: "Pick.base", store: store)
-            async let first: Void = page.load(view: nil)
+            let first = Task { await page.load(view: nil) }
+            await Task.yield() // reading, before the file changes
             try pick("B")
-            async let second: Void = page.load(view: nil)
-            _ = await (first, second)
+            await page.load(view: nil)
+            await first.value
             let folders = Set(page.database?.view.rows.map { ($0.path as NSString).deletingLastPathComponent } ?? [])
             XCTAssertEqual(folders, ["B"], "the newest load's base wins")
         }
@@ -48,9 +49,10 @@ final class BasePageLoadTests: XCTestCase {
         await store.load()
 
         let page = BasePage(path: "Pick.base", store: store)
-        async let opened: Void = page.load(view: "Mine")
-        async let changed: Void = page.load(view: nil)
-        _ = await (opened, changed)
+        let opened = Task { await page.load(view: "Mine") }
+        await Task.yield()
+        await page.load(view: nil)
+        await opened.value
         XCTAssertEqual(page.database?.view.name, "Mine")
     }
 
@@ -72,16 +74,19 @@ final class BasePageLoadTests: XCTestCase {
         await page.load(view: nil)
         XCTAssertEqual(page.notesReads, 1)
 
-        let shown = page.revision
-        try XCTUnwrap(page.state).change { $0.name = "Every note" }
-        for _ in 0..<100 where page.revision == shown { try await Task.sleep(for: .milliseconds(20)) }
+        func rename(_ name: String) async throws {
+            let shown = page.revision
+            try XCTUnwrap(page.state).change { $0.name = name }
+            for _ in 0..<100 where page.revision == shown { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        try await rename("Every note")
         XCTAssertEqual(page.database?.view.name, "Every note")
         XCTAssertEqual(page.database?.view.rows.map(\.path), ["One.md"])
         XCTAssertEqual(page.notesReads, 1, "the notes read first stand")
 
         try "# Two\n".write(to: root.appendingPathComponent("Two.md"), atomically: true, encoding: .utf8)
         await store.load()
-        await page.load(view: nil)
+        try await rename("All of them")
         XCTAssertEqual(page.database?.view.rows.count, 2)
         XCTAssertEqual(page.notesReads, 2)
     }

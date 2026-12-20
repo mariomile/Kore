@@ -329,6 +329,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Each folded heading's section: the lines after it up to the next
     /// heading of its level or higher (code fences do not end it).
     static func foldRanges(_ text: NSString, folded: Set<String>, fences: [NSRange]) -> [NSRange] {
+        // No heading folded: no walk over every line (restyleAll runs on every open).
+        guard !folded.isEmpty else { return bulletFoldRanges(text, fences: fences) }
         var ranges: [NSRange] = []
         var open: (start: Int, level: Int)?
         var i = 0
@@ -353,7 +355,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The nested lines under each bullet folded shut (written `+ `, as
     /// Meowdown's flat lists save a collapsed bullet).
     static func bulletFoldRanges(_ text: NSString, fences: [NSRange]) -> [NSRange] {
-        guard text.range(of: "+ ").location != NSNotFound else { return [] }
+        // Only a line that starts `+ ` can be one: "a + b" in prose sends no walk.
+        guard text.range(of: #"(?m)^[ \t]*\+ "#, options: .regularExpression).location != NSNotFound else { return [] }
         var ranges: [NSRange] = []
         var i = 0
         while i < text.length {

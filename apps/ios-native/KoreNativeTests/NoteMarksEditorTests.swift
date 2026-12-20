@@ -65,6 +65,6 @@ import XCTest
         XCTAssertEqual(NoteMarks.definitions(in: h.text)["1"], "After the beta.")
         let definition = (attribute(h, .font, at(h, "After")) as? UIFont)?.pointSize ?? 0
         XCTAssertEqual(definition, MarkdownStyler.footnoteSize, accuracy: 0.5, "the definition reads a size down")
-        XCTAssertNotNil(NoteEditor.Coordinator.definitionLine("1", in: h.text as NSString))
+        XCTAssertNotNil(NoteMarks.definitionRange("1", in: h.text as NSString))
     }
 }

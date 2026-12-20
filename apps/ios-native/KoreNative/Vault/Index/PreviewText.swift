@@ -84,8 +84,10 @@ enum PreviewText {
     private static let footnote = UnitPattern(
         lineStart + #"[ \t]*\[\^"# + UnitPattern.notSpace + #"\]]+\]:[^\n\r  ]*|\[\^"# + UnitPattern.notSpace + #"\]]+\]"#)
     private static let field = UnitPattern(lineStart + lead + label + #":(:)(?=[ \t])"#)
-    private static let scaffolding = UnitPattern(
-        lead + "(?:" + label + #":[ \t]*)?(?:(?:#"# + UnitPattern.notSpace + "#]+|<?https?://" + UnitPattern.notSpace + #"]+)[ \t,]*)+"# + lineEnd)
+    /// A line made only of tags and links, maybe after a list marker and a
+    /// `Label:`: filing, not words. Search snippets drop the same lines.
+    static let filing = lead + "(?:" + label + #":[ \t]*)?(?:(?:#"# + UnitPattern.notSpace + "#]+|<?https?://" + UnitPattern.notSpace + #"]+)[ \t,]*)+"#
+    private static let scaffolding = UnitPattern(filing + lineEnd)
 
     /// What other tools write into notes, and the lines made only of tags and
     /// links, read outside code.

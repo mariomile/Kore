@@ -85,8 +85,9 @@ final class SelectionDisplay {
     }
 
     /// `drawn` is the top-left of the tint UIKit shows, `words` the top-left
-    /// of the selected words' first line, both in the text view's
-    /// coordinates; the probe's frame is the words' first line on screen.
+    /// of the selected words' first line, `caret` where the caret stands at
+    /// the selection's start, all in the text view's coordinates; the
+    /// probe's frame is the words' first line on screen.
     private func report(_ range: UITextRange) {
         guard let view else { return }
         let words = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }.first ?? view.caretRect(for: range.start)
@@ -98,6 +99,47 @@ final class SelectionDisplay {
         }
         if probe.superview !== view { view.addSubview(probe) }
         probe.frame = words
-        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f", words.minX, words.minY)
+        let caret = view.caretRect(for: range.start)
+        probe.accessibilityValue = "drawn=\(drawn) words=" + String(format: "%.1f,%.1f caret=%.1f,%.1f", words.minX, words.minY, caret.minX, caret.minY)
+    }
+}
+
+extension SelectionDisplay {
+    /// The selection's first and last edges stand where the caret stands at
+    /// those places. TextKit sets a range's edge halfway through the kern of
+    /// the character before it, and a hidden marker (a list's `- `, a `**`)
+    /// collapses by kerning: the tint began a few points into the first
+    /// letter and its handle stood over it. `caretRect` already puts the
+    /// caret back where the letter starts; the tint and handles follow it.
+    static func onCaretEdges(_ rects: [UITextSelectionRect], start: CGRect, end: CGRect) -> [UITextSelectionRect] {
+        rects.map { rect in
+            var frame = rect.rect
+            if rect.containsStart, Self.sameLine(frame, start), abs(frame.minX - start.minX) < 12 {
+                frame = CGRect(x: start.minX, y: frame.minY, width: frame.maxX - start.minX, height: frame.height)
+            }
+            if rect.containsEnd, Self.sameLine(frame, end), abs(frame.maxX - end.minX) < 12 {
+                frame.size.width = end.minX - frame.minX
+            }
+            return frame == rect.rect || frame.width <= 0 ? rect : EdgeRect(rect, frame: frame)
+        }
+    }
+
+    private static func sameLine(_ rect: CGRect, _ caret: CGRect) -> Bool {
+        caret.midY >= rect.minY && caret.midY <= rect.maxY
+    }
+
+    /// A rect of UIKit's selection with its frame moved, the rest kept.
+    private final class EdgeRect: UITextSelectionRect {
+        private let base: UITextSelectionRect
+        private let frame: CGRect
+        init(_ base: UITextSelectionRect, frame: CGRect) {
+            self.base = base
+            self.frame = frame
+        }
+        override var rect: CGRect { frame }
+        override var writingDirection: NSWritingDirection { base.writingDirection }
+        override var containsStart: Bool { base.containsStart }
+        override var containsEnd: Bool { base.containsEnd }
+        override var isVertical: Bool { base.isVertical }
     }
 }

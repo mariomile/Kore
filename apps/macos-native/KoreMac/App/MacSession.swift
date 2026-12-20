@@ -678,10 +678,16 @@ final class MacSession {
 
     /// Opens a `[[link]]` target: a note by title, path or alias; a date
     /// opens that day; a name with no note makes one (Kore's create-on-click).
+    /// A `[[link]]`'s target without its label (`name`, `#fragment` kept) and
+    /// without its fragment too (`bare`, the note or file it names).
+    static func linkName(_ target: String) -> (name: String, bare: String) {
+        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
+        return (name, name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name)
+    }
+
     func openLink(_ target: String) {
         guard let store else { return }
-        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
-        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {
             if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
@@ -715,9 +721,7 @@ final class MacSession {
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
     func linkedNote(_ target: String) -> NoteSummary? {
         guard let store else { return nil }
-        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
-        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
-        let folded = bare.lowercased()
+        let folded = Self.linkName(target).bare.lowercased()
         return store.notes.first { note in
             note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
                 || note.title.lowercased() == folded

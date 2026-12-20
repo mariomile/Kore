@@ -11,7 +11,9 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         menu(app, "Memory")
 
         let importButton = app.buttons["Import memories"]
-        XCTAssertTrue(importButton.waitForExistence(timeout: 15), "the vault's memory shows its header actions")
+        let shown = importButton.waitForExistence(timeout: 15)
+        shot(app, "memory-page")
+        XCTAssertTrue(shown, "the vault's memory shows its header actions")
         importButton.click()
         XCTAssertTrue(app.staticTexts["Import memories from another AI"].waitForExistence(timeout: 10), "the import prompt opens")
         let copy = element(app, "memory.copyPrompt")

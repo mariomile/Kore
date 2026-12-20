@@ -12,8 +12,10 @@ final class EmbedFlowUITests: KoreFlowTestCase {
 
         let editor = app.textViews.firstMatch
         let layout = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Layout'")).firstMatch
-        XCTAssertTrue(layout.waitForExistence(timeout: 20), "the embed shows its Layout menu")
+        let found = layout.waitForExistence(timeout: 20)
         shot(app, "embed-table")
+        if !found { print("[e2e] embed tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("embed") || $0.contains("Layout") || $0.contains("Project Atlas") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(found, "the embed shows its Layout menu")
         layout.click()
         let board = app.menuItems["Board"]
         XCTAssertTrue(board.waitForExistence(timeout: 5), "Board is offered: the type has a status")

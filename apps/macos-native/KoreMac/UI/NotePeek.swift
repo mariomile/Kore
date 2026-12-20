@@ -79,12 +79,14 @@ final class NotePeek: NSObject, NSPopoverDelegate {
         return (session.linkedNote(bare) ?? store.createLinkedNote(bare))?.path
     }
 
-    /// ⌘↩ docks while the peek is up; the keys are the peek's own then.
+    /// ⌘↩ docks and Esc closes while the peek is up.
     private func watchKeys() {
         if let keys { NSEvent.removeMonitor(keys) }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.popover?.isShown == true else { return event }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            // Esc closes the peek, as Quick Look's does (inside it, Esc would select the block).
+            if flags.isEmpty, event.keyCode == 53 { self.close(); return nil }
             // Return or the keypad's Enter, wherever the keys are while the peek is up.
             guard flags == .command, event.keyCode == 36 || event.keyCode == 76 else { return event }
             self.dock()

@@ -15,6 +15,11 @@ words for the person using the app.
 - **[Undo] Undo an episode:** Memory's episodes open their note, and Undo runs the vault's memory script to take back what the agent wrote.
 - **[Bolt] Quick Entry shortcut:** Settings > Writing records the key combination that opens Quick Entry from anywhere.
 
+### Fixed
+- Drag a block into another note and the links to it follow, as with Move to note.
+- An unreadable vault no longer empties semantic search, and a full disk no longer rewrites its index for every note.
+- A base opens on the view you asked for, even while it reloads.
+
 ## 0.2.35 (2026-12-20)
 
 > Replace across the vault, collections you can reshape inside a note, and the canvas toolbar

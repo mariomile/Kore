@@ -8,6 +8,16 @@ import SwiftUI
 
 // MARK: Model chip and menu
 
+extension ChatModelChoice {
+    /// What the chip and the empty page call the model: an engine's own
+    /// default goes by the engine's name ("Claude Code"), on-device by its own.
+    var macName: String {
+        if onDevice { return "Apple Intelligence" }
+        if let host, model == "default" { return host.name }
+        return short
+    }
+}
+
 /// The composer's model chip: the engine's mark, the model's short name,
 /// what it is for, ⌄. Opens the model menu.
 struct ChatModelChip: View {
@@ -23,7 +33,7 @@ struct ChatModelChip: View {
                 } else {
                     ProviderMark(logo: chat.model.logo, size: 14, brand: true).foregroundStyle(MacTokens.text)
                 }
-                Text(chat.model.onDevice ? "Apple Intelligence" : chat.model.short)
+                Text(chat.model.macName)
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
@@ -97,7 +107,7 @@ private struct ChatModelPopover: View {
             .padding(MacTokens.space1)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 300)
+        .frame(width: 340)
         .frame(maxHeight: 560)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -283,7 +293,7 @@ struct ChatEmptyState: View {
                     .foregroundStyle(MacTokens.text)
                 Text(reads).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: MacTokens.space3), GridItem(.flexible())], spacing: MacTokens.space3) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: MacTokens.space3)], spacing: MacTokens.space3) {
                 ForEach(starters, id: \.text) { starter in
                     StarterCard(text: starter.text, detail: starter.detail, icon: starter.icon) { ask(starter.text) }
                 }
@@ -295,7 +305,7 @@ struct ChatEmptyState: View {
         .accessibilityIdentifier("chat.empty")
     }
 
-    private var model: String { chat.model.onDevice ? "Apple Intelligence" : chat.model.short }
+    private var model: String { chat.model.macName }
 
     private var reads: String {
         let n = chat.context.count

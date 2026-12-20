@@ -305,7 +305,7 @@ struct CollectionEmbedView: View {
                         headCell("#", icon: nil, width: number, alignment: .center)
                         headCell("Title", icon: "Note", width: titleWidth)
                         ForEach(shown, id: \.key) {
-                            headCell($0.name, icon: TypeTable.icon($0.type), width: TypeTable.width($0.type),
+                            headCell($0.name, icon: PropertyKindIcons.of($0.type), width: TypeTable.width($0.type),
                                      alignment: TypeTable.numeric($0.type) ? .trailing : .leading)
                         }
                     }

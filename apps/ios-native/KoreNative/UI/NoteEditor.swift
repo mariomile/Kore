@@ -3632,15 +3632,19 @@ extension NoteEditor.Coordinator: BlockEditing {
     func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
 
     /// Cuts the branches here (in text order, not overlapping) and adds them,
-    /// in that order, to the end of `note`; links to their block ids
-    /// (`[[This#^id]]`) follow them to the new note (move-branch.ts).
+    /// in that order, to the end of `note`; links to their block ids follow
+    /// them to the new note, in this note (`[[#^id]]`), in the moved text and
+    /// in every note that links here (move-branch.ts).
     func moveBranches(_ ranges: [NSRange], to note: NoteSummary) {
         guard let view = textView, !ranges.isEmpty else { return }
         let text = view.textStorage.string as NSString
-        let moved = ranges.map { range -> String in
+        let pieces = ranges.map { range -> String in
             let piece = text.substring(with: range)
             return piece.hasSuffix("\n") ? piece : piece + "\n"
         }.joined()
+        let ids = pieces.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
+        let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
+        let moved = links.landing(pieces)
         do {
             let target = try vault.read(note.path)
             let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
@@ -3650,15 +3654,14 @@ extension NoteEditor.Coordinator: BlockEditing {
             return
         }
         for range in ranges.reversed() { view.edit(range, "") }
+        for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()
-        let ids = moved.components(separatedBy: "\n").compactMap(BlockIds.id(of:))
         Haptics.notify(.success)
         guard !ids.isEmpty else { return }
-        let vault = self.vault, path = self.path, target = note.path
+        let vault = self.vault, path = self.path
         Task.detached(priority: .userInitiated) {
-            let links = BlockMoveLinks.moved(ids, from: path, to: target, in: vault)
-            for other in vault.linkSources(of: path) {
+            for other in vault.linkSources(of: path) where other != path {
                 guard let text = try? vault.read(other) else { continue }
                 let next = links.rewrite(text)
                 if next != text { _ = try? vault.save(next, to: other, base: text) }

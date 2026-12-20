@@ -193,44 +193,75 @@ struct Vault: Sendable {
     /// note session merges: separate lines both land, the same lines changed
     /// two ways keep both versions, this side first. Never a copy file (#568).
     func save(_ text: String, to path: String, base: String) throws -> SaveOutcome {
-        let target = url(for: path)
-        let onDisk = try? String(contentsOf: target, encoding: .utf8)
-        if let onDisk, onDisk != base, onDisk != text {
+        var outcome = SaveOutcome.saved
+        try change(path) { onDisk in
+            guard let onDisk, onDisk != base, onDisk != text else { outcome = .saved; return text }
             let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
                 ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-            try merged.write(to: target, atomically: true, encoding: .utf8)
-            Vault.wrote(target)
-            return .merged(merged)
+            outcome = .merged(merged)
+            return merged
         }
-        // A daily note's folder may not exist yet: the first keystroke creates both.
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
-        return .saved
+        return outcome
     }
 
     /// Adds `line` at the end of a note, creating the note (and its folder,
     /// for a daily) when it does not exist yet. One atomic write.
     func append(_ line: String, to path: String) throws {
-        let target = url(for: path)
-        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
-        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
-        text += line + "\n"
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
+        try change(path) { onDisk in
+            var text = onDisk ?? ""
+            if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+            return text + line + "\n"
+        }
     }
 
     /// Lines moved here from another note: added at the end of `path`, which
     /// starts from `seed` (its template) when it does not exist yet.
     func appendBlock(_ block: String, to path: String, seed: String?) throws {
+        try change(path) { onDisk in
+            var text = onDisk ?? (seed ?? "")
+            if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+            return text + (block.hasSuffix("\n") ? block : block + "\n")
+        }
+    }
+
+    /// A note's text, or nil only when there is no file at all. A file that
+    /// can't be read (not UTF-8, no permission, an iCloud placeholder not
+    /// downloaded yet) throws: a write never starts from nothing over bytes
+    /// it couldn't read.
+    static func existingText(_ url: URL) throws -> String? {
+        guard present(url) else { return nil }
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile where !present(url) {
+            return nil
+        }
+    }
+
+    /// Writes `next(what the note holds)` to `path`: over the text it read,
+    /// or, when there was no file, only as a new one. A file that appeared
+    /// in between is read and decided again, never replaced unread.
+    func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
-        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? (seed ?? "")
-        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
-        text += block.hasSuffix("\n") ? block : block + "\n"
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
+        for _ in 0..<3 {
+            let onDisk = try Self.existingText(target)
+            let text = try next(onDisk)
+            if onDisk != nil {
+                try text.write(to: target, atomically: true, encoding: .utf8)
+                Vault.wrote(target)
+                return
+            }
+            // A daily note's folder may not exist yet: the first keystroke creates both.
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
+                try Data(text.utf8).write(to: target, options: .withoutOverwriting)
+                Vault.wrote(target)
+                return
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
     }
 
     /// Takes back the last copy of `block` from `path` (an undone move).

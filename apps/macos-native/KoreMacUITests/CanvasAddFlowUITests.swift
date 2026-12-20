@@ -17,8 +17,11 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["Group"].waitForExistence(timeout: 10), "the group lands on the board")
 
         app.buttons["Add text card"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        let card = app.textViews.firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "the text card opens for typing")
+        let card = element(app, "canvas.textEditor")
+        let typing = card.waitForExistence(timeout: 10)
+        shot(app, "canvas-text-card")
+        if !typing { print("[e2e] canvas tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("TextView") || $0.contains("Group") || $0.contains("canvas") }.prefix(20).joined(separator: " | ")) }
+        XCTAssertTrue(typing, "the text card opens for typing")
         card.click()
         card.typeText("Hello board")
         app.typeKey(.escape, modifierFlags: [])

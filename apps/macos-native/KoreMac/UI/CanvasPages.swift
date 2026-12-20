@@ -588,6 +588,7 @@ private struct CanvasCardView: View {
         case .text(let text):
             if editing {
                 TextEditor(text: $draft)
+                    .accessibilityIdentifier("canvas.textEditor")
                     .font(MacTokens.row)
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 12)

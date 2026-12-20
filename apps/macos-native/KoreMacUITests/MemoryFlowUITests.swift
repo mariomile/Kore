@@ -5,13 +5,18 @@ import XCTest
 /// Agent instructions open the copyable prompts, Open USER.md opens the file.
 final class MemoryFlowUITests: KoreFlowTestCase {
     func testMemoryOffersThePromptsAndTheIdentityFiles() {
-        // CI seeds AGENTS.md with `cyber_brain:` and System/identity/USER.md (macos-native-proto.yml).
+        // The CI vault has a cyber-brain AGENTS.md (seed-types.py) and System/identity/USER.md (macos-native-proto.yml).
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Memory")
 
-        let importButton = app.buttons["Import memories"]
-        let shown = importButton.waitForExistence(timeout: 15)
+        // A narrow window folds the header into its ••• (AdaptiveToolbar).
+        let importButton = app.buttons["Import memories"].firstMatch
+        if !importButton.waitForExistence(timeout: 8) {
+            let more = app.buttons["Memory options"].firstMatch
+            if more.waitForExistence(timeout: 5) { more.click() }
+        }
+        let shown = importButton.waitForExistence(timeout: 10)
         shot(app, "memory-page")
         XCTAssertTrue(shown, "the vault's memory shows its header actions")
         importButton.click()
@@ -29,6 +34,15 @@ final class MemoryFlowUITests: KoreFlowTestCase {
         app.buttons["Claude / Cursor / Grok"].click()
         XCTAssertTrue(app.staticTexts["Claude: Profile → Settings → Account → Instructions for Claude."].waitForExistence(timeout: 5), "Claude says where they go")
         app.buttons["Done"].click()
+
+        // The identity links head the Overview.
+        var overview = app.buttons["Overview"].firstMatch
+        if !overview.waitForExistence(timeout: 3) {
+            app.buttons["Memory options"].firstMatch.click()
+            overview = app.buttons["Overview"].firstMatch
+        }
+        XCTAssertTrue(overview.waitForExistence(timeout: 5), "Overview is offered")
+        overview.click()
 
         let user = app.buttons["Open USER.md"]
         XCTAssertTrue(user.waitForExistence(timeout: 10), "the overview links USER.md")

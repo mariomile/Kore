@@ -5,10 +5,10 @@ import XCTest
 /// fence; Remove view from note takes the fence out; Undo puts each back.
 final class EmbedFlowUITests: KoreFlowTestCase {
     func testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote() {
-        // Project Atlas holds ```collection tag: project``` (macos-native-proto.yml).
+        // CI seeds "Embed flow": ```collection tag: project``` at its top (macos-native-proto.yml).
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
-        quickOpen(app, "Project Atlas")
+        quickOpen(app, "Embed flow")
 
         let editor = app.textViews.firstMatch
         let layout = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Layout'")).firstMatch
@@ -25,7 +25,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["Planning"].waitForExistence(timeout: 10), "the board shows its lanes")
         shot(app, "embed-board")
 
-        app.typeKey("z", modifierFlags: .command)
+        undo(app)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS 'view: board')"), evaluatedWith: editor)], timeout: 10)
 
         let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Remove view from note'")).firstMatch
@@ -33,7 +33,14 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         remove.click()
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS '```collection')"), evaluatedWith: editor)], timeout: 10)
         shot(app, "embed-removed")
-        app.typeKey("z", modifierFlags: .command)
+        undo(app)
         wait(for: [expectation(for: NSPredicate(format: "value CONTAINS '```collection'"), evaluatedWith: editor)], timeout: 10)
+    }
+
+    /// Edit > Undo, clicked: a typed ⌘Z doesn't reach the menus on the runner.
+    private func undo(_ app: XCUIApplication) {
+        let item = app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Undo'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Edit has Undo")
+        item.click()
     }
 }

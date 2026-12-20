@@ -142,3 +142,15 @@ enum ModelMenu {
         return f
     }()
 }
+
+/// The empty chat's greeting by the hour: "Good evening, Mario".
+enum ChatGreeting {
+    static func line(name: String, now: Date = .now) -> String {
+        let hello = switch Calendar.current.component(.hour, from: now) {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
+        }
+        return name.isEmpty ? hello : "\(hello), \(name)"
+    }
+}

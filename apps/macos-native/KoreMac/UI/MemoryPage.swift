@@ -317,6 +317,8 @@ private struct MemoryEpisodeDetail: View {
     @Environment(MacSession.self) private var session
     @State private var confirming = false
     @State private var busy = false
+    /// What the kit answered, kept under the actions until another episode opens.
+    @State private var result: (text: String, failed: Bool)?
     private var episode: MemoryEpisode { entry.episode }
     private var changes: [MemoryFileChange] { MemoryParse.fileChanges(entry.writes) }
 
@@ -339,6 +341,18 @@ private struct MemoryEpisodeDetail: View {
                 }
             }
             .padding(.top, MacTokens.space3)
+            if let result {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    KoreIcon(name: result.failed ? "AlertTriangle" : "Check", size: 13)
+                        .foregroundStyle(result.failed ? MacTokens.destructive : MacTokens.accent)
+                    Text(result.text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, MacTokens.space2)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("memory.undo.result")
+                .accessibilityValue(result.text)
+            }
             if entry.recorded == .runs {
                 HStack(spacing: 6) {
                     KoreIcon(name: "History", size: 14)
@@ -411,14 +425,19 @@ private struct MemoryEpisodeDetail: View {
 
     private func undo() async {
         busy = true
+        result = nil
         defer { busy = false }
+        print("[kore-mac] memory_undo \(entry.path)")
         switch await MemoryUndo.run(entry.path, config: config, root: store.vault.root) {
         case .undone(let kept):
-            session.notify(kept.map { "Episode undone. \($0) line\($0 == 1 ? "" : "s") changed since were left as they are." }
-                ?? "Episode undone. Its lines are out of your notes and kept in the archive.")
+            let text = kept.map { "Episode undone. \($0) line\($0 == 1 ? "" : "s") changed since were left as they are." }
+                ?? "Episode undone. Its lines are out of your notes and kept in the archive."
+            result = (text, false)
+            session.notify(text)
             undone()
         case .failed(let message):
-            session.notify("Couldn’t undo the episode: \(message)", failed: true)
+            result = ("Couldn’t undo the episode: \(message)", true)
+            session.notify(result!.text, failed: true)
         }
     }
 

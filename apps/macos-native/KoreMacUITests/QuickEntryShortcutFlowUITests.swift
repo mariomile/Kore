@@ -4,9 +4,15 @@ import XCTest
 /// a click arms the recorder, a chord with Command, Control or Option takes
 /// its place, a bare key is refused and Esc leaves the chord as it was.
 final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
-    /// Text the field shows, as its label, value or a text inside it.
-    private func shows(_ app: XCUIApplication, _ text: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+    /// Waits until the field's value (what it shows) holds `text`.
+    private func shows(_ field: XCUIElement, _ text: String, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if (field.value as? String)?.contains(text) == true { return true }
+            usleep(250_000)
+        } while Date() < deadline
+        print("[e2e] shortcut field \(field.frame) value \(String(describing: field.value)) hittable \(field.isHittable)")
+        return false
     }
 
     func testTheQuickEntryShortcutRecordsANewChord() {
@@ -21,23 +27,20 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Writing offers the Quick Entry shortcut")
         for _ in 0..<8 where !field.isHittable { app.windows.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        let armed = shows(app, "Press shortcut")
-        let recording = armed.waitForExistence(timeout: 5)
+        let recording = shows(field, "Press shortcut")
         shot(app, "quick-entry-recording")
-        if !recording { print("[e2e] shortcut field: " + field.debugDescription.split(separator: "\n").prefix(6).joined(separator: " | ")) }
         XCTAssertTrue(recording, "a click arms the recorder")
 
         app.typeKey("k", modifierFlags: [])
         XCTAssertTrue(app.staticTexts["Use a letter, number, arrow, or punctuation key with Command, Ctrl, or Alt."].waitForExistence(timeout: 5),
                       "a key without Command, Control or Option is refused")
         app.typeKey("k", modifierFlags: [.control, .option])
-        let taken = shows(app, "⌃⌥K")
-        XCTAssertTrue(taken.waitForExistence(timeout: 5), "the chord takes its place")
+        XCTAssertTrue(shows(field, "⌃⌥K"), "the chord takes its place")
         shot(app, "quick-entry-recorded")
 
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        XCTAssertTrue(armed.waitForExistence(timeout: 5))
+        XCTAssertTrue(shows(field, "Press shortcut"))
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(taken.waitForExistence(timeout: 5), "Esc keeps the chord")
+        XCTAssertTrue(shows(field, "⌃⌥K"), "Esc keeps the chord")
     }
 }

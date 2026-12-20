@@ -243,6 +243,11 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     // MARK: Wiki link preview
 
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
+        // A hold on a task's box: its states (Obsidian's marks).
+        if g.state == .began, let view = textView, let box = checkbox(at: g.location(in: view), in: view) {
+            showTaskMenu(box, at: g.location(in: view), in: view)
+            return
+        }
         guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
               let note = resolve(target), let source = try? vault.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""

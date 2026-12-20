@@ -219,7 +219,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let h = EditorHarness("- dot\n- [ ] todo\n- [x] done\n1. one\nlast|")
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
-        let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .todo, 6), ("- [x] done", .done, 6)]
+        let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
         var textX: [CGFloat] = []
         for (line, kind, hiddenLength) in kinds {
             let start = at(h, line)
@@ -292,7 +292,7 @@ final class EditorUIRowsBTests: XCTestCase {
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
         let marker = attribute(h, .koreMarker, 0) as? ListMarker
-        XCTAssertEqual(marker?.kind, .todo, "SYN-18: the task draws its checkbox")
+        XCTAssertEqual(marker?.kind, .task(.todo), "SYN-18: the task draws its checkbox")
         let ada = at(h, "Ada")
         XCTAssertEqual(ink(h, ada), rgba(Tokens.accent, h), "SYN-18: link colour in a task")
         XCTAssertEqual(h.coordinator.link(at: point(h, ada + 1), in: h.view), "Ada", "SYN-18: a tap on the words resolves the target")

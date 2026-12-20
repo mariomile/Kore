@@ -255,9 +255,10 @@ final class KoreLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         case .bullet:
             context.setFillColor(EditorPlatform.resolved(look.muted).cgColor)
             context.fillEllipse(in: square(look.dot))
-        case .todo:
+        case .task(let state) where state != .done:
+            // TextKit 1 is on its way out: every open state reads as an open box.
             icon("Circle", size: look.box, ink: look.muted)?.draw(in: square(look.box))
-        case .done:
+        case .task:
             context.setFillColor(EditorPlatform.resolved(look.ticked).withAlphaComponent(0.6).cgColor)
             context.fillEllipse(in: square(look.box))
             icon("Check", size: look.box * 0.62, ink: look.onTicked)?.draw(in: square(look.box * 0.62))

@@ -135,6 +135,14 @@ final class MacSession {
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
+
+    /// A keystroke in `path`: only the text changes. The path is set when it
+    /// differs, so views that read it alone do not redraw on every key.
+    func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
+        if livePath != path { livePath = path }
+        liveText = text
+        if let handle { liveHandle = handle }
+    }
     /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
     @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
     /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).

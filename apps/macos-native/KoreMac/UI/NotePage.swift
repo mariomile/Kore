@@ -15,7 +15,9 @@ struct NotePage: View {
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
     /// This pane's text, for its outline: a split's other note keeps its own.
-    @State private var outlineText = ""
+    /// A box the page never reads, so a keystroke redraws the outline alone,
+    /// not the page and the views it hosts in the editor (Astra 12).
+    @State private var outline = OutlineText()
 
     var body: some View {
         MacEditor(path: path, vault: store.vault, focus: false,
@@ -33,18 +35,15 @@ struct NotePage: View {
                   .environment(session).environment(store)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
-                  titleAccessory: opensWithTitle && session.livePath == path
-                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
-                          .environment(session).environment(store))
+                  titleAccessory: opensWithTitle
+                      ? AnyView(TitleProperties(path: path).environment(session).environment(store))
                       : nil,
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0); session.liveText = $0 },
                   onText: { text in
-                      session.livePath = path
-                      session.liveText = text
-                      session.liveHandle = handle
+                      session.setLive(path, text, handle)
                       // Not during the view update that loads the note (SwiftUI drops it).
-                      if text != outlineText { DispatchQueue.main.async { outlineText = text } }
+                      if text != outline.text { DispatchQueue.main.async { outline.text = text } }
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
                       let look = NoteAppearance(text)
@@ -71,7 +70,7 @@ struct NotePage: View {
             }
             // The headings as dashes along the pane's right edge, centred on it (Tauri's rail).
             .overlay(alignment: .trailing) {
-                NoteOutline(path: path, text: outlineText, title: summary.title)
+                OutlineFromText(outline: outline, path: path, title: summary.title)
                     .padding(.trailing, MacTokens.space1)
             }
             // ••• > Version history covers the editor, which stays mounted
@@ -480,6 +479,32 @@ struct CoverPicture: View {
         guard let image, image.size.width > 0, image.size.height > 0, width > 0 else { return 0 }
         let scale = max(width / image.size.width, height / image.size.height)
         return max(0, image.size.height * scale - height)
+    }
+}
+
+/// The page's text for its outline rail, kept out of the page's own state.
+@Observable final class OutlineText {
+    var text = ""
+}
+
+private struct OutlineFromText: View {
+    let outline: OutlineText
+    let path: String
+    let title: String?
+
+    var body: some View { NoteOutline(path: path, text: outline.text, title: title) }
+}
+
+/// The properties under a note's own `# ` title, from the text as typed:
+/// only this view follows the keystrokes, not the page around it.
+private struct TitleProperties: View {
+    let path: String
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        if session.livePath == path {
+            NoteProperties(path: path, text: session.liveText, reveal: false, holdsRoom: false)
+        }
     }
 }
 

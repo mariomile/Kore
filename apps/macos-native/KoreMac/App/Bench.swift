@@ -261,6 +261,8 @@ struct Bench {
         window.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: start, length: 0))
         let typed = "the quick brown fox "
+        let updates = EditorUpdates.count
+        defer { record(keystroke + "EditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(3 * typed.count)) }
         for _ in 0..<3 {
             var keys: [Double] = []
             for character in typed {
@@ -535,6 +537,7 @@ struct Bench {
             window.makeFirstResponder(text)
             text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
             var keys: [Double] = []
+            let updates = EditorUpdates.count
             for _ in 0..<4 {
                 for character in typed {
                     let t = CACurrentMediaTime()
@@ -544,6 +547,7 @@ struct Bench {
                     try? await Task.sleep(for: .milliseconds(90))
                 }
             }
+            record("backlinkHubEditorUpdatesPerKey", Double(EditorUpdates.count - updates) / Double(max(1, keys.count)))
             record("backlinkHubKeystroke", Self.median(keys))
             record("backlinkHubKeystrokeP95", Self.percentile(keys, 0.95))
         }

@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// How many times SwiftUI updated an editor (the bench reads it per key: a
+/// keystroke should not rebuild the page that hosts the editor, Astra 12).
+@MainActor enum EditorUpdates {
+    static var count = 0
+}
+
 /// One note's editor: the Markdown file, live-styled in a TextKit 2 text view,
 /// saved as you type with Kore's compare-before-write rule (#437). A SwiftUI
 /// header (the title and properties) scrolls with the text.
@@ -204,6 +210,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        EditorUpdates.count += 1
         let session = context.coordinator
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck

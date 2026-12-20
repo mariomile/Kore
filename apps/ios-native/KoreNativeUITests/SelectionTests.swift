@@ -48,7 +48,7 @@ final class SelectionTests: XCTestCase {
 
     private var tag = "note"
     /// Where the first line under the title is tapped.
-    private var firstLine: CGFloat { tag == "daily" ? 250 : 196 }
+    private var firstLine: CGFloat { tag == "daily" ? 268 : 204 }
 
     private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
@@ -63,7 +63,7 @@ final class SelectionTests: XCTestCase {
     private var selection: XCUIElement { app.descendants(matching: .any)["editor-selection"].firstMatch }
 
     /// The tint's top-left and the words' top-left, from the probe.
-    private func probe(_ step: String) -> (drawn: CGPoint?, words: CGPoint) {
+    private func probe(_ step: String) -> (drawn: CGPoint?, words: CGPoint, caret: CGPoint) {
         XCTAssertTrue(selection.waitForExistence(timeout: 3), "\(step): a selection is on the page")
         let value = selection.value as? String ?? ""
         func point(_ key: String) -> CGPoint? {
@@ -71,16 +71,19 @@ final class SelectionTests: XCTestCase {
             let xy = part.split(separator: ",").compactMap { Double($0) }
             return xy.count == 2 ? CGPoint(x: xy[0], y: xy[1]) : nil
         }
-        return (point("drawn"), point("words") ?? .zero)
+        return (point("drawn"), point("words") ?? .zero, point("caret") ?? .zero)
     }
 
     private func assertOnItsWords(_ step: String) {
-        let (drawn, words) = probe(step)
+        let (drawn, words, caret) = probe(step)
         shot(step)
         XCTAssertNotNil(drawn, "\(step): UIKit's tint was found (\(selection.value ?? ""))")
         guard let drawn else { return }
         XCTAssertEqual(drawn.y, words.y, accuracy: 1.5, "\(step): the tint sits on the selected words' line, not above or below it (\(selection.value ?? ""))")
         XCTAssertEqual(drawn.x, words.x, accuracy: 1.5, "\(step): the tint starts at the first selected letter (\(selection.value ?? ""))")
+        // Where the caret stands at the start: the letter's own left edge,
+        // not halfway into the hidden marker's kern before it.
+        XCTAssertEqual(drawn.x, caret.x, accuracy: 1, "\(step): the tint and its handle start where the caret would (\(selection.value ?? ""))")
     }
 
     /// The caret on the empty item, then a double tap on "spesa" under it:

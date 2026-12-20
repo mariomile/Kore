@@ -64,6 +64,9 @@ enum NoteMarks {
     /// The marks a task box may hold, for a list marker's pattern.
     static let taskMarks = #" |x|X|/|-|>"#
 
+    /// A task's box with any of its marks, for a line's pattern (no capture).
+    static let box = #"\[(?:"# + taskMarks + #")\]"#
+
     /// The task's state when `marker` (a list marker as typed, indent
     /// included) has a box, for the next item: Return starts it open.
     static func openMarker(_ marker: String) -> String {

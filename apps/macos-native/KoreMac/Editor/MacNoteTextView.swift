@@ -260,37 +260,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             context.setStrokeColor(muted)
             context.setLineWidth(1.5)
             context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
-        case .task(.progress):
-            // Half done: the ring, its left half filled.
-            context.setStrokeColor(full)
-            context.setLineWidth(1.5)
-            let ring = frame.insetBy(dx: 0.75, dy: 0.75)
-            context.strokeEllipse(in: ring)
-            context.setFillColor(full)
-            context.move(to: CGPoint(x: ring.midX, y: ring.minY))
-            context.addArc(center: CGPoint(x: ring.midX, y: ring.midY), radius: ring.width / 2, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: true)
-            context.closePath()
-            context.fillPath()
-        case .task(.cancelled):
-            // Dropped: a muted cross where the box was.
-            context.setStrokeColor(muted)
-            context.setLineWidth(1.5)
-            context.setLineCap(.round)
-            let x = frame.insetBy(dx: frame.width * 0.24, dy: frame.height * 0.24)
-            context.move(to: CGPoint(x: x.minX, y: x.minY)); context.addLine(to: CGPoint(x: x.maxX, y: x.maxY))
-            context.move(to: CGPoint(x: x.maxX, y: x.minY)); context.addLine(to: CGPoint(x: x.minX, y: x.maxY))
-            context.strokePath()
-        case .task(.deferred):
-            // Moved on: an arrow to the right, in the warning ink.
-            context.setStrokeColor(warning)
-            context.setLineWidth(1.6)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            let a = frame.insetBy(dx: frame.width * 0.18, dy: frame.height * 0.24)
-            context.move(to: CGPoint(x: a.minX, y: a.midY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
-            context.move(to: CGPoint(x: a.maxX - a.height / 2, y: a.minY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
-            context.addLine(to: CGPoint(x: a.maxX - a.height / 2, y: a.maxY))
-            context.strokePath()
         case .task(.done):
             context.setFillColor(accent)
             context.fillEllipse(in: frame)
@@ -303,6 +272,9 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.44, y: frame.minY + frame.height * 0.68))
             context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.73, y: frame.minY + frame.height * 0.36))
             context.strokePath()
+        case .task(let state):
+            // In progress, dropped, deferred: drawn the same on the iPhone.
+            TaskGlyph.draw(state, in: frame, accent: full, muted: muted, warning: warning, context: context)
         case .ordered:
             break
         }

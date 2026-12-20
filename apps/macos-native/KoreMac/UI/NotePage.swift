@@ -517,6 +517,11 @@ struct IncomingBacklinks: View {
     @AppStorage("kore.mac.backlinks.sort") private var sortField = "date"
     @AppStorage("kore.mac.backlinks.ascending") private var ascending = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// How many sources show their line: opening a long list adds them a
+    /// batch a frame, so no run-loop turn lays out all of them (150 lines
+    /// took 255 ms in one turn).
+    @State private var withLines = 0
+    private static let batch = 24
 
     private static let sorts = [("title", "Sort alphabetically"), ("date", "Sort by date"), ("mentions", "Sort by number of mentions")]
 
@@ -578,13 +583,13 @@ struct IncomingBacklinks: View {
                 menu
                 }
                 // Folded: the source titles alone; open: each with its line.
-                ForEach(sorted) { link in
+                ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
                     VStack(alignment: .leading, spacing: MacTokens.space1) {
                         Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
                             .buttonStyle(.korePlain)
                             .font(MacTokens.font(MacTokens.textSm))
                             .foregroundStyle(MacTokens.accent)
-                        if open {
+                        if open, index < withLines {
                             Text(Self.readable(link.context))
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.text)
@@ -596,6 +601,18 @@ struct IncomingBacklinks: View {
             }
             .padding(.top, MacTokens.space8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: open ? links.count : -1) { await fillLines() }
+        }
+    }
+
+    /// Shows the lines a batch a frame while the list is open.
+    private func fillLines() async {
+        guard open else { withLines = 0; return }
+        withLines = min(links.count, max(withLines, Self.batch))
+        while withLines < links.count {
+            try? await Task.sleep(for: .milliseconds(16))
+            if Task.isCancelled || !open { return }
+            withLines = min(links.count, withLines + Self.batch)
         }
     }
 }

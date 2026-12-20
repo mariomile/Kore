@@ -10,11 +10,13 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         quickOpen(app, ">New canvas")
 
         let group = app.buttons["Add group"]
-        XCTAssertTrue(group.waitForExistence(timeout: 15), "the canvas shows its add tools")
-        group.click()
+        let tools = group.waitForExistence(timeout: 15)
+        shot(app, "canvas-new")
+        XCTAssertTrue(tools, "the canvas shows its add tools")
+        group.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertTrue(app.staticTexts["Group"].waitForExistence(timeout: 10), "the group lands on the board")
 
-        app.buttons["Add text card"].click()
+        app.buttons["Add text card"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let card = app.textViews.firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "the text card opens for typing")
         card.click()
@@ -23,7 +25,7 @@ final class CanvasAddFlowUITests: KoreFlowTestCase {
         let typed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Hello board' OR value CONTAINS 'Hello board'")).firstMatch
         XCTAssertTrue(typed.waitForExistence(timeout: 10), "the text card keeps what was typed")
 
-        app.buttons["Add note"].click()
+        app.buttons["Add note"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         let field = element(app, "canvas.notePicker")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the note picker opens")
         field.click()

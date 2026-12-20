@@ -84,7 +84,8 @@ final class SignatureFlowUITests: KoreFlowTestCase {
         if !offered { print("[e2e] link picker: \(app.popovers.firstMatch.debugDescription.prefix(1500))") }
         XCTAssertTrue(offered, "the picker offers to make the note")
         create.click()
-        let daily = file(holding: "[[Linkflow Fresh Idea]]")
+        // `[[Linkflow Fresh Idea]]`, or `[[linkflow-fresh-idea|Linkflow Fresh Idea]]` in a vault that slugs file names.
+        let daily = file(holding: "Linkflow Fresh Idea]]")
         XCTAssertFalse(daily.isEmpty, "the words became a link to the new note")
         let made = file(holding: "# Linkflow Fresh Idea")
         XCTAssertFalse(made.isEmpty, "the note was made, titled as the words")
@@ -113,5 +114,26 @@ final class SignatureFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(texts.contains { $0.contains("Swipeflow alpha body") }, "the swipe landed on the previous page")
         XCTAssertFalse(texts.contains { $0.contains("Swipeflow beta body") }, "the page it left is gone")
         shot(app, "swipe-landed")
+    }
+
+    /// The peek and a half-way swipe in dark, for the before/after page.
+    func testThePeekAndTheSwipeInDark() {
+        let app = launch(["-AppleInterfaceStyle", "Dark", "-KoreSwipeKeys"])
+        quickOpen(app, "Swipe flow alpha")
+        sleep(1)
+        quickOpen(app, "Peek flow")
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15), "the note with the links opens")
+        sleep(2)
+        guard let peek = peekMenu(app) else { return XCTFail("a link's menu offers Peek Note") }
+        peek.click()
+        XCTAssertTrue(element(app, "note.peek").waitForExistence(timeout: 10), "the peek opens")
+        sleep(1)
+        shot(app, "dark-peek-open")
+        app.typeKey(.escape, modifierFlags: [])
+        sleep(1)
+        app.typeKey("[", modifierFlags: [.command, .option, .control])
+        sleep(1)
+        shot(app, "dark-swipe-half")
+        app.typeKey("]", modifierFlags: [.command, .option, .control])
     }
 }

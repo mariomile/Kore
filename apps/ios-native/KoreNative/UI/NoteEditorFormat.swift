@@ -3,7 +3,7 @@ import UIKit
 
 /// The format bar: inline styles, links, lists, indent, and moving or folding the line.
 extension NoteEditor.Coordinator {
-    /// Cmd-Option-Return: folds the heading the caret is on or under.
+    /// Cmd-Option-Return: folds the heading or bullet the caret is on or under.
     private func foldHeadingAtCaret(in view: UITextView) {
         let caret = view.selectedRange.location
         let text = view.textStorage.string as NSString
@@ -34,10 +34,31 @@ extension NoteEditor.Coordinator {
         top?.present(host, animated: true)
     }
 
-    /// Folds or unfolds a heading's section, remembered for this note.
+    /// Folds or unfolds a heading's section, remembered for this note,
+    /// or a bullet, written in the file as Tauri and the Mac write it.
     func toggleFold(_ key: String, in view: UITextView) {
         if key == HeadingFolds.properties {
             chrome.toggleProperties()
+            return
+        }
+        if key.hasPrefix(HeadingFolds.listKey) {
+            let text = view.textStorage.string as NSString
+            guard let section = styler.sections(text).first(where: { $0.key == key }),
+                  let edit = BlockModel.bulletFoldEdit(section.line, in: text) else { return }
+            let selection = view.selectedRange
+            view.edit(edit.range, edit.marker)
+            // Folding with the caret inside: it waits at the bullet's end.
+            if edit.marker == "+", NSLocationInRange(selection.location, section.body) || selection.location == NSMaxRange(section.body) && selection.location > NSMaxRange(section.line) {
+                view.selectedRange = NSRange(location: NSMaxRange(section.line) - 1, length: 0)
+            } else {
+                view.selectedRange = selection
+            }
+            // Every line under it shows or hides: a keystroke's restyle stops at the next line.
+            view.textStorage.beginEditing()
+            styler.restyleAll(view.textStorage)
+            view.textStorage.endEditing()
+            Haptics.selection()
+            textViewDidChange(view)
             return
         }
         if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }

@@ -323,7 +323,9 @@ extension NoteEditor.Coordinator {
                 switch kind {
                 // The same bullet: a recurring `+ [ ]` task continues as one.
                 case 0: next = indent + (marker.contains("+") ? "+" : "-") + " [ ] "
-                case 1: next = marker
+                // A `+ ` bullet with lines under it is folded (Tauri's): its
+                // new sibling opens. A plain `+ ` list keeps its marker.
+                case 1: next = BlockModel.bulletFoldEdit(line, in: text, open: true) != nil ? indent + "- " : marker
                 case 2:
                     let n = Int(marker.filter(\.isNumber)) ?? 0
                     next = indent + "\(n + 1). "

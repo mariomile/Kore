@@ -632,7 +632,7 @@ final class EndToEndTests: XCTestCase {
 
     func test23ABlockMovedToAnotherNoteKeepsItsLinks() throws {
         try write("# Move source\n\n- Moved line, see [[#^stay01]] ^move01\n- Line that stays ^stay01\n- Points at [[#^move01]]\n", to: "Notes/Move source.md")
-        try write("# Move target\n\nAlready here.\n", to: "Notes/Move target.md")
+        try write("# Move target\n\nAlready here, see [[Move source#^move01]].\n", to: "Notes/Move target.md")
         try write("# Move witness\n\nFrom outside: [[Move source#^move01]] and [[Move source#^stay01]]\n", to: "Notes/Move witness.md")
         try open(note: "Move source")
         selectFirstBlock()
@@ -646,7 +646,7 @@ final class EndToEndTests: XCTestCase {
         shot("block-move-pick")
         row.tap()
         wait("the line lands, its link to the line that stayed names the note it left") {
-            read("Notes/Move target.md") == "# Move target\n\nAlready here.\n- Moved line, see [[Move source#^stay01]] ^move01\n"
+            read("Notes/Move target.md") == "# Move target\n\nAlready here, see [[#^move01]].\n- Moved line, see [[Move source#^stay01]] ^move01\n"
         }
         wait("the note it left points at it there") {
             read("Notes/Move source.md") == "# Move source\n\n- Line that stays ^stay01\n- Points at [[Move target#^move01]]\n"

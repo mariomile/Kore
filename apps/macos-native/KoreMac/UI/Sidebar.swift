@@ -523,6 +523,8 @@ private struct FolderBranch: View {
             session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
+        .takesNotes(into: folder, radius: MacTokens.radiusMd)
+        .accessibilityIdentifier("sidebar.folder.\(folder)")
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
             Button("Open to the Right") { session.openToTheRight(.folder(folder)) }

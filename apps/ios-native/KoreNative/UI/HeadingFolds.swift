@@ -2,8 +2,9 @@ import UIKit
 
 /// Folding a heading, as Tauri's heading-fold plugin: its section (down to
 /// the next heading at its level or above) folds away behind a chevron at
-/// the end of the heading line. A list item with lines under it folds the
-/// same way (Tauri's collapsed list item): its children go, the item stays. Only the drawing changes, never the file.
+/// the end of the heading line. A bullet with lines under it folds the same
+/// way (Tauri's collapsed item): its children go, the bullet stays. Its fold
+/// is in the file, as Tauri and the Mac write it: a `+ ` marker. Only the drawing changes, never the file.
 /// A fold is remembered by the heading's key (level, words and how many
 /// identical headings come before it), so it survives edits elsewhere,
 /// reloads and syncs; renaming a folded heading unfolds it.
@@ -52,20 +53,25 @@ enum HeadingFolds {
         return headings + callouts(text, scan: scan) + items(text, scan: scan, protected: protected)
     }
 
-    /// List items with children: keyed by their words (marker and box left
-    /// out, so ticking a to-do keeps its fold), counted like headings.
+    /// Bullets with children: folded when written `+ ` (never in `folded`,
+    /// which is the headings'). Keyed by their words, counted like headings.
     private static func items(_ text: NSString, scan: NoteScan, protected: (frontmatter: NSRange?, fences: [NSRange])?) -> [Section] {
         guard scan.hasListItem else { return [] }
         var seen: [String: Int] = [:]
-        return BlockModel.parentItems(in: text, skipping: protected).map { item in
+        return BlockModel.parentItems(in: text, skipping: protected).compactMap { item in
             let raw = text.substring(with: item.line)
+            guard BlockModel.isBullet(raw) else { return nil }
             let words = raw.replacingOccurrences(of: BlockModel.listPattern, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            let base = "list:\(words)"
+            let base = "\(listKey)\(words)"
             let n = seen[base, default: 0]
             seen[base] = n + 1
-            return Section(line: item.line, body: item.children, key: "\(base):\(n)")
+            return Section(line: item.line, body: item.children, key: "\(base):\(n)", startsFolded: BlockModel.isFoldedBullet(raw))
         }
+    }
+
+    /// The start of a bullet's key: its fold is its marker, not a memory.
+    static let listKey = "list:"
     }
 
     /// Callouts with a fold marker: the head line, the rest of the callout

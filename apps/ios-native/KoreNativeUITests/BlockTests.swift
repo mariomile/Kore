@@ -186,26 +186,32 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(table().contains("After the table"), "the paragraph after it stays: \(table())")
     }
 
-    /// A list item folds its children away (Mario 2026-12-20, Tauri's
-    /// collapsed item) and stays folded when the note opens again.
-    func testListItemFoldsAndStaysFolded() {
+    /// A bullet folds its children away (Mario 2026-12-20, Tauri's
+    /// collapsed item): the file says so with `+ `, as Tauri and the Mac
+    /// write it, and the fold is still there when the note opens again.
+    func testBulletFoldsIntoTheFileAndStaysFolded() {
         // The caret on "Second idea", then the fold key.
         pt(80, row(2)).tap()
         p(0.8)
         app.typeKey("\r", modifierFlags: [.command, .option])
-        p(1.0)
+        XCTAssertTrue(waitForFile { $0.contains("+ Second idea\n  - child of second\n") }, "the fold is the `+ ` marker: \(file)")
+        p(0.8)
         shot("v41-blocks-folded")
         // Its child gone, the to-do moved up into row 3: a swipe there ticks it.
         swipe(row: 3, left: false)
         XCTAssertTrue(waitForFile { $0.contains("- [x] Call Anna") }, "the child folded away and Call Anna moved up: \(file)")
-        XCTAssertTrue(file.contains("- Second idea\n  - child of second\n"), "folding never touches the file: \(file)")
         app.terminate()
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         p(1.2)
         open("Blocks.md")
         swipe(row: 3, left: false)
-        XCTAssertTrue(waitForFile { $0.contains("- [ ] Call Anna") }, "the fold was remembered: row 3 is still Call Anna: \(file)")
+        XCTAssertTrue(waitForFile { $0.contains("- [ ] Call Anna") }, "still folded after a relaunch: row 3 is Call Anna: \(file)")
+        // The fold key again opens it: the marker goes back to `- `.
+        pt(80, row(2)).tap()
+        p(0.8)
+        app.typeKey("\r", modifierFlags: [.command, .option])
+        XCTAssertTrue(waitForFile { $0.contains("- Second idea\n  - child of second\n") }, "opened, the bullet is `- ` again: \(file)")
     }
 
     /// Zoom from the block bar shows the path; a swipe back steps out one

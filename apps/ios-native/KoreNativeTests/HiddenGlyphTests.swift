@@ -237,20 +237,21 @@ final class HiddenGlyphTests: XCTestCase {
     func testTheOutlineFollowsTheScroll() throws {
         let body = (0..<30).map { "Line \($0) of a long note with some words in it." }.joined(separator: "\n") + "\n"
         let text = (0..<6).map { "## Section \($0)\n" + body }.joined()
-        let (h, layout) = try open(text, caret: 0)
+        let (h, _) = try open(text, caret: 0)
         defer { h.tearDown() }
         h.view.layoutIfNeeded()
         let outline = try XCTUnwrap(h.view.outline, "the note has its outline rail")
         outline.show(OutlineRail.headings(in: text))
         let ns = text as NSString
-        for section in [0, 4, 2] {
+        let jump = try XCTUnwrap(outline.onJump, "the rail can jump")
+        for section in [4, 2, 0] {
             let heading = ns.range(of: "## Section \(section)").location
-            let top = try XCTUnwrap(layout.line(at: heading)).rect.minY + h.view.textContainerInset.top
-            h.view.setContentOffset(CGPoint(x: 0, y: max(0, top - h.view.adjustedContentInset.top)), animated: false)
-            h.view.layoutIfNeeded()
+            // As a tap on the rail does: the heading near the page's top.
+            jump(heading)
+            EditorHarness.spin(0.7)
             let want = outline.entries.firstIndex { $0.location == heading }
             XCTAssertNotNil(want, "section \(section) is in the outline")
-            XCTAssertEqual(h.view.currentSection(), want, "section \(section) is the one on screen")
+            XCTAssertEqual(h.view.currentSection(), want, "section \(section) is the one on screen, offset \(h.view.contentOffset.y)")
         }
     }
 }

@@ -16,6 +16,9 @@ struct ChatJumps: ViewModifier {
     @State private var showPrevious = false
     @State private var lastJump: UUID?
     @State private var hide: Task<Void, Never>?
+    /// How far the page has gone up (or down) since it last turned: a
+    /// slow drag moves it a fraction of a point a frame.
+    @State private var run: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// How far from the end the ↓ shows: more than a short reply's height.
@@ -37,10 +40,12 @@ struct ChatJumps: ViewModifier {
                 if far != farFromEnd { farFromEnd = far }
                 // Going up, away from the end and the start: the pill offers
                 // the way back to where the message began.
-                if new.offset < old.offset - 2, far, new.offset > Tokens.space6, ids.count > 1 {
+                let step = new.offset - old.offset
+                run = (step < 0) == (run < 0) ? run + step : step
+                if run < -Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {
                     if !showPrevious { showPrevious = true }
                     hideSoon()
-                } else if new.offset > old.offset + 2, showPrevious {
+                } else if run > Tokens.space3, showPrevious {
                     showPrevious = false
                 }
             }

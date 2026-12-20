@@ -7,6 +7,16 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.40 (2026-12-20)
+
+### Fixed
+- A block dragged to another day stays on the page if that day's note can't be written, and Undo takes back exactly the lines that moved.
+- A note that can't be read, or isn't downloaded from iCloud yet, is never written over.
+- Renaming, moving or deleting a note waits for its last save, and an older task list never replaces a newer one.
+
+### Faster
+- Base views show their fields without opening every note again.
+
 ## 0.3.39 (2026-12-20)
 
 ### New

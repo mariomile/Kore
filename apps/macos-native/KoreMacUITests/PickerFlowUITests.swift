@@ -94,3 +94,28 @@ final class CalloutFlowUITests: KoreFlowTestCase {
         shot(app, "callout-list")
     }
 }
+
+/// A note card dragged onto a folder moves there (Mario 2026-12-20: "qui
+/// devo poter draggare le note nei folder").
+final class NoteDragFlowUITests: KoreFlowTestCase {
+    func testDraggingANoteCardOntoASidebarFolderMovesIt() {
+        let app = launch(["-kore.mac.notesLayout", "cards"])
+        let inbox = element(app, "sidebar.folder.Inbox")
+        XCTAssertTrue(inbox.waitForExistence(timeout: 30), "the sidebar lists Inbox")
+        inbox.click()
+        let cards = app.descendants(matching: .any).matching(identifier: "note.card")
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 15), "Inbox shows its note as a card")
+        sleep(1)
+        let before = cards.count
+        let target = element(app, "sidebar.folder.Archive")
+        XCTAssertTrue(target.waitForExistence(timeout: 10), "the sidebar lists Archive")
+        cards.firstMatch.click(forDuration: 0.6, thenDragTo: target)
+        let end = Date().addingTimeInterval(10)
+        while cards.count == before, Date() < end { usleep(300_000) }
+        print("[e2e] cards before \(before) after \(cards.count)")
+        XCTAssertEqual(cards.count, before - 1, "the note left Inbox")
+        shot(app, "note-drag-moved")
+        target.click()
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10), "Archive shows its notes")
+    }
+}

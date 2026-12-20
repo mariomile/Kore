@@ -15,13 +15,8 @@ final class MacMention: NSObject {
     /// Room between the words before the link and its pill.
     static let outside: CGFloat = 4
 
-    /// The site's icon: its preview's once known (YouTube's mark for a saved
-    /// moment), else the site's own `/favicon.ico`, as Tauri's mentionFavicon
-    /// asks (x.com's is the X logo, never a letter).
-    var favicon: String? {
-        guard icons else { return nil }
-        return LinkLooks.favicon(for: href) ?? URL(string: "/favicon.ico", relativeTo: URL(string: href))?.absoluteString
-    }
+    /// The site's icon (LinkLooks.favicon: never a letter on x.com).
+    var favicon: String? { icons ? LinkLooks.favicon(for: href) : nil }
     /// The letter the tile shows until the icon arrives.
     var letter: String { LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased() }
 

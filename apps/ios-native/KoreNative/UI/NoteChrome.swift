@@ -1004,6 +1004,15 @@ final class NoteTextView: UITextView {
     struct Place { var offset: Int; let y: CGFloat }
 
     func place() -> Place? {
+        if let tk1 {
+            // The paragraph at the page's top, from its first line, as
+            // TextKit 2 gives it by its layout fragment.
+            let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top
+            guard let at = tk1.characters(in: CGRect(x: 0, y: max(0, top), width: bounds.width, height: 1))?.location else { return nil }
+            let start = textStorage.mutableString.paragraphRange(for: NSRange(location: at, length: 0)).location
+            guard let line = tk1.line(at: start) else { return nil }
+            return Place(offset: start, y: line.rect.minY - top)
+        }
         guard let layout = textLayoutManager, let content = layout.textContentManager, let shown = textOnScreen(around: 0),
               let start = content.location(content.documentRange.location, offsetBy: shown.location) else { return nil }
         let top = contentOffset.y + adjustedContentInset.top - textContainerInset.top

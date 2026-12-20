@@ -46,7 +46,9 @@ final class AuditFlowUITests: KoreFlowTestCase {
         let app = launch()
         menu(app, "New Tab")
         sleep(1)
-        menu(app, "Close Tab")
+        // The item's title follows the tab (Close Tab, Close Pane): find it by id.
+        let close = app.menuBars.menuItems["menu.closeTab"].firstMatch
+        if close.waitForExistence(timeout: 5) { close.click() } else { app.typeKey("w", modifierFlags: .command) }
         let reopen = app.buttons["Reopen tab"].firstMatch
         XCTAssertTrue(reopen.waitForExistence(timeout: 5), "Reopen shows after a tab closes")
         shot(app, "audit-reopen-pill")

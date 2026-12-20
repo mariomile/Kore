@@ -251,6 +251,25 @@ enum EditorSyntax {
     static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\[[ xX]\] ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
     private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
 
+    /// A byline's parts, read from the line Kore writes (placed-capture.ts):
+    /// `- ![|40](assets/x-avatar-me.jpg) **Name** [@me](…) [8 Dec 2026](…) [[X posts]]`.
+    struct XBylineParts { let avatar: String?; let name: String; let handle: String; let date: String?; let pill: String?
+        /// The post's own page on X (the date's link).
+        var post: String? = nil }
+    private static let xStatus = try! NSRegularExpression(pattern: #"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
+    private static let xBylinePattern = try! NSRegularExpression(pattern:
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
+
+    static func xBylineParts(_ line: String) -> XBylineParts? {
+        let ns = line as NSString
+        guard let m = xBylinePattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        // A path with spaces is written in angle brackets, as Markdown allows.
+        return XBylineParts(avatar: group(1) ?? group(2), name: group(3) ?? "", handle: group(4) ?? "",
+                            date: group(5), pill: group(7) ?? group(6),
+                            post: xStatus.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
+    }
+
     static func isXByline(_ line: String) -> Bool {
         xByline.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
     }

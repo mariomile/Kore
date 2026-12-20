@@ -299,7 +299,7 @@ struct SlashList: View {
             .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
     }
 

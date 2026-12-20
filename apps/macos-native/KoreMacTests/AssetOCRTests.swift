@@ -38,12 +38,12 @@ import XCTest
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try #"{"pinned":[{"folder":"daily"}],"semantic":{"other":1}}"#.write(to: root.appendingPathComponent(".kore.json"), atomically: true, encoding: .utf8)
-        try MacSemantic.setExcluded(["/Journal/", "Archive", "Archive", " "], root: root)
-        XCTAssertEqual(MacSemantic.excluded(root: root), ["Archive", "Journal"])
+        try SemanticExclusions.setExcluded(["/Journal/", "Archive", "Archive", " "], root: root)
+        XCTAssertEqual(SemanticExclusions.excluded(root: root), ["Archive", "Journal"])
         let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent(".kore.json"))) as? [String: Any])
         XCTAssertNotNil(file["pinned"])
         XCTAssertEqual((file["semantic"] as? [String: Any])?["other"] as? Int, 1)
-        XCTAssertTrue(MacSemantic.isExcluded("Journal/x.md", ["Journal"]))
-        XCTAssertFalse(MacSemantic.isExcluded("Journals/x.md", ["Journal"]))
+        XCTAssertTrue(SemanticExclusions.isExcluded("Journal/x.md", ["Journal"]))
+        XCTAssertFalse(SemanticExclusions.isExcluded("Journals/x.md", ["Journal"]))
     }
 }

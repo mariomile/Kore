@@ -319,13 +319,9 @@ extension NoteEditor.Coordinator {
                 view.selectedRange = NSRange(location: line.location, length: 0)
             } else {
                 let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
-                // At the end of a folded bullet the new one goes under the
-                // lines it hides, as in Tauri: before them it would take them.
-                if kind == 1, range.length == 0, atEnd, BlockModel.bulletFoldEdit(line, in: text, open: true) != nil {
-                    let end = NSMaxRange(BlockModel.block(at: line, in: text))
-                    let opened = indent + "- ", below = text.character(at: end - 1) == 10
-                    view.edit(NSRange(location: end, length: 0), below ? opened + "\n" : "\n" + opened)
-                    view.selectedRange = NSRange(location: end + (below ? 0 : 1) + (opened as NSString).length, length: 0)
+                if range.length == 0, let new = BlockModel.returnAfterFoldedBullet(range.location, in: text) {
+                    view.edit(NSRange(location: new.at, length: 0), new.insert)
+                    view.selectedRange = NSRange(location: new.caret, length: 0)
                     textViewDidChange(view)
                     revealCaret(in: view)
                     return true

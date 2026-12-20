@@ -39,6 +39,23 @@ import XCTest
         XCTAssertTrue(layout.edges.isEmpty)
     }
 
+    /// A7: no grid lines. Only the header row is marked for its surface
+    /// band; body rows are told apart by space alone.
+    func testOnlyATablesHeaderRowIsDrawn() {
+        let styler = MacMarkdownStyler()
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# T\n\n" + table + "\nEnd.\n")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let text = storage.string as NSString
+        let head = storage.attribute(.macTable, at: text.range(of: "| Name").location, effectiveRange: nil) as? MacTableRow
+        let body = storage.attribute(.macTable, at: text.range(of: "| A |").location, effectiveRange: nil) as? MacTableRow
+        let end = storage.attribute(.macTable, at: text.range(of: "| Longer").location, effectiveRange: nil) as? MacTableRow
+        XCTAssertEqual(head?.first, true)
+        XCTAssertEqual(body?.first, false)
+        XCTAssertEqual(end?.last, true)
+    }
+
     func testPlainTextIsNoTable() {
         var layout = EditorSyntax.TableLayout()
         let text = "just a line\n" as NSString

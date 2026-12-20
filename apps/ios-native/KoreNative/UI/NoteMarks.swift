@@ -81,6 +81,7 @@ enum NoteMarks {
 
     /// A line that is only a comment folds away with it.
     static func isCommentLine(_ line: String) -> Bool {
+        guard line.contains("%%") else { return false }
         let t = line.trimmingCharacters(in: .whitespaces)
         guard t.hasPrefix("%%"), t.hasSuffix("%%"), t.count > 4 else { return false }
         let ns = t as NSString
@@ -94,6 +95,7 @@ enum NoteMarks {
 
     /// `[^1]: words` at a line's start: the footnote's id and where its words start.
     static func definition(_ line: String) -> (id: String, label: NSRange, words: Int)? {
+        guard line.contains("[^") else { return nil }
         let ns = line as NSString
         guard let m = definitionLine.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
         return (ns.substring(with: m.range(at: 1)), m.range(at: 1), m.range.length)

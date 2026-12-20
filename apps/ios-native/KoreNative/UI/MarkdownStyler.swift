@@ -772,7 +772,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if BlockGaps.isBlank(text, line) {
                 if !active, BlockGaps.isBreak(line, in: text) { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
-            } else if !active, NoteMarks.isCommentLine(text.substring(with: content)) {
+            } else if !active, content.length > 4, text.character(at: content.location) == 0x25,
+                      NoteMarks.isCommentLine(text.substring(with: content)) {
                 // A line that is only a `%%comment%%` folds away (Obsidian
                 // keeps it out of sight); the caret on it shows it, muted.
                 collapse(storage, line)

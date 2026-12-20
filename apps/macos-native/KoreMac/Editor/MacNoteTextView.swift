@@ -727,7 +727,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The link's glyphs under `point`, in view coordinates.
-    private func linkRect(at point: NSPoint) -> NSRect {
+    func linkRect(at point: NSPoint) -> NSRect {
         let index = characterIndexForInsertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
         var range = NSRange()
@@ -779,54 +779,15 @@ final class MacNoteTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
-    override func mouseUp(with event: NSEvent) {
-        if let target = pressedLink {
-            pressedLink = nil
-            if !forceTaken { onLink?(target) }
-            return
-        }
-        super.mouseUp(with: event)
-    }
-
-    // MARK: Force click (Mac signature interactions, Mario 2026-12-20)
+    // MARK: Force click (MacNoteTextView+Force.swift)
 
     /// A force click on a `[[link]]`: its note in an editable peek, with the
     /// link's glyphs in this view.
     var onForceLink: ((String, NSRect) -> Void)?
     /// The link a press began on, opened on mouse up unless it was force-clicked.
-    private var pressedLink: String?
+    var pressedLink: String?
     /// This press already peeked or picked: the system's Look Up stays away.
-    private var forceTaken = false
-
-    override func pressureChange(with event: NSEvent) {
-        super.pressureChange(with: event)
-        if event.stage == 2 { _ = force(at: event) }
-    }
-
-    /// The system's force click (and Look Up's three-finger tap): a link
-    /// peeks, a selection asks what to link it to, anything else looks up.
-    override func quickLook(with event: NSEvent) {
-        defer { if NSEvent.pressedMouseButtons == 0 { forceTaken = false } }
-        if !force(at: event) { super.quickLook(with: event) }
-    }
-
-    /// True once the press has peeked a link or opened the link picker.
-    private func force(at event: NSEvent) -> Bool {
-        if forceTaken { return true }
-        let point = convert(event.locationInWindow, from: nil)
-        if let target = attribute(.macLink, at: point) as? String {
-            forceTaken = true
-            onForceLink?(target, linkRect(at: point))
-            return true
-        }
-        let selection = selectedRange()
-        let at = characterIndexForInsertion(at: point)
-        if selection.length > 0, at >= selection.location, at <= NSMaxRange(selection), onLinkMenu?() == true {
-            forceTaken = true
-            return true
-        }
-        return false
-    }
+    var forceTaken = false
 
     /// The X post whose drawn byline is under `point` (its text is hidden,
     /// so no glyph is there to click): the byline opens the post on X.
@@ -843,7 +804,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The attribute under a point, only when the point is on its glyphs.
-    private func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
+    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
         let index = characterIndexForInsertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return nil }
         for i in [index, index - 1] where i >= 0 && i < storage.length {
@@ -1439,12 +1400,7 @@ final class MacNoteTextView: NSTextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         menu.insertItem(.separator(), at: 0)
-        // A link's own row on top: the peek a force click opens, for every trackpad and mouse.
-        let point = convert(event.locationInWindow, from: nil)
-        if let target = attribute(.macLink, at: point) as? String {
-            let peek = NSMenuItem(title: "Peek Note", action: #selector(peekAction(_:)), keyEquivalent: "")
-            peek.target = self
-            peek.representedObject = PeekRequest(target: target, rect: linkRect(at: point))
+        if let peek = peekItem(for: event) {
             menu.insertItem(.separator(), at: 0)
             menu.insertItem(peek, at: 0)
         }
@@ -1473,17 +1429,6 @@ final class MacNoteTextView: NSTextView {
         fold.keyEquivalentModifierMask = [.command, .option]; fold.target = self
         menu.insertItem(fold, at: 0)
         return menu
-    }
-
-    private final class PeekRequest: NSObject {
-        let target: String
-        let rect: NSRect
-        init(target: String, rect: NSRect) { self.target = target; self.rect = rect }
-    }
-
-    @objc private func peekAction(_ item: NSMenuItem) {
-        guard let request = item.representedObject as? PeekRequest else { return }
-        onForceLink?(request.target, request.rect)
     }
 
     @objc private func foldAction() { onFold?(false) }

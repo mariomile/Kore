@@ -71,8 +71,7 @@ final class NotePeek: NSObject, NSPopoverDelegate {
     /// The note a link names: an existing note, a day's note, or the note a
     /// click would make for a name nothing goes by yet. Nil for a file link.
     private static func path(of target: String, in session: MacSession, store: VaultStore) -> String? {
-        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
-        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        let bare = MacSession.linkName(target).bare
         guard !bare.isEmpty else { return nil }
         if let day = MacSession.dayFormatter.date(from: bare) { return store.daily.path(for: day) }
         let ext = (bare as NSString).pathExtension.lowercased()

@@ -50,7 +50,7 @@ struct ModelMenuSection: Identifiable, Hashable, Sendable {
     let others: [ModelMenuItem]
 }
 
-enum ModelMenu {
+enum ModelSections {
     /// How long a model keeps its NEW mark.
     static let newFor: TimeInterval = 30 * 24 * 3600
 
@@ -99,13 +99,13 @@ enum ModelMenu {
         return age >= 0 && age < newFor
     }
 
-    /// A provider mark's own colours (the logos are templates): Claude's
-    /// clay, Gemini's blue-to-rose sweep; nil keeps the text ink (OpenAI and
-    /// OpenRouter are monochrome marks). These are the brands', not Kore's.
-    static func brandInks(_ logo: String?) -> [UInt32]? {
+    /// A provider mark's own colours, as asset colours (Brand.xcassets):
+    /// Claude's clay, Gemini's blue-to-rose sweep; nil keeps the text ink
+    /// (OpenAI and OpenRouter are monochrome marks). The brands', not Kore's.
+    static func brandInks(_ logo: String?) -> [String]? {
         switch logo {
-        case "Logo-claude": [0xD97757]
-        case "Logo-gemini": [0x4285F4, 0x9B72CB, 0xD96570]
+        case "Logo-claude": ["InkClaude"]
+        case "Logo-gemini": ["InkGeminiBlue", "InkGeminiViolet", "InkGeminiRose"]
         default: nil
         }
     }

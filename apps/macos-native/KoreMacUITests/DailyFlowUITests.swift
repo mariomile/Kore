@@ -59,8 +59,15 @@ final class DailyFlowUITests: KoreFlowTestCase {
         let app = launch()
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        // Closed, the header line is all there is (Mario 2026-12-20).
+        XCTAssertFalse(app.descendants(matching: .any)["onThisDay.content"].exists, "closed On this day hides its rows")
         toggle.click()
         assertCardEndReachable(app, "open")
+        // A day's words read as text: a Markdown link by its label, no URL.
+        let words = app.descendants(matching: .any).matching(identifier: "onThisDay.words").allElementsBoundByIndex.map { $0.label }
+        print("[e2e] on this day words: \(words)")
+        XCTAssertTrue(words.contains { $0.contains("wrote the plan") }, "the seeded day's words show")
+        XCTAssertFalse(words.contains { $0.contains("](") || $0.contains("https://") }, "no raw Markdown in On this day")
 
         app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         sleep(2)

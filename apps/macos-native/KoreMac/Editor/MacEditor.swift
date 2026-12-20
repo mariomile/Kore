@@ -48,6 +48,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             if session.foldBullet(line: line, open: open) { return }
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
             text.placeEmbedsSoon()
+            text.layoutColumnSoon()
         }
         text.onToggleBullet = { [weak session, weak text] start in
             guard let session, let storage = text?.textStorage else { return false }
@@ -623,6 +624,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard view.shouldChangeText(in: edit.range, replacementString: edit.marker) else { return false }
         storage.replaceCharacters(in: edit.range, with: edit.marker)
         view.didChangeText()
+        // The lines under it hide or show at once, whatever the caret does
+        // next (a fold with the caret on the bullet's own line left them drawn).
+        styler.refold(around: line, in: storage)
+        view.layoutColumnSoon()
         let lineEnd = MacMarkdownStyler.trimmingNewline(line, text).upperBound
         if edit.marker == "+", selection.location > lineEnd, selection.location <= NSMaxRange(block) {
             view.setSelectedRange(NSRange(location: lineEnd, length: 0))

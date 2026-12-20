@@ -19,23 +19,25 @@ struct CollectionPage: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var query = ""
     @State private var searching = false
+    /// When the type's definition was last read for its views.
+    @State private var viewsStamp: Date?
 
     /// The base's rows for the view on screen.
     private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
     private var viewState: TypeViewState? { base?.state ?? state }
     private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
-    private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
 
     var body: some View {
-        // Use the same membership snapshot for rendering and reading.
-        // Each store lookup walks the whole vault.
-        let notes = members
+        // One source and membership per draw, for rendering and reading:
+        // each builds the rows again and a store lookup walks the vault.
+        let source = self.source
+        let notes = source?.notes ?? store.notes(ofType: type.key)
         let paths = notes.map(\.path)
-        let key = paths + [String(store.revision), String(source?.revision ?? 0)]
+        let key = paths + [String(store.revision), String(base?.revision ?? 0)]
         VStack(alignment: .leading, spacing: 0) {
             if let state = viewState {
                 header(state)
-                content(state, notes: notes, loading: loaded != key)
+                content(state, notes: notes, based: source != nil, loading: loaded != key)
             }
             Spacer(minLength: 0)
         }
@@ -50,21 +52,18 @@ struct CollectionPage: View {
             let vault = store.vault, type = type
             state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
         }
-        .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
+        // The definition's views are read again only when its file changed.
+        .onChange(of: store.revision) {
+            guard base == nil else { return }
+            let stamp = store.vault.modified(type.path)
+            guard stamp != viewsStamp || stamp == nil else { return }
+            viewsStamp = stamp
+            state?.reload(store.vault.savedViews(of: type))
+        }
         .task(id: visibility.front ? key : nil) {
             guard visibility.front, key != loaded else { return }
-            let vault = store.vault
-            let read = await cancellableDetached {
-                var result: [String: [String: FrontmatterValue]] = [:]
-                for start in stride(from: 0, to: paths.count, by: 128) {
-                    if Task.isCancelled { break }
-                    let batch = Array(paths[start..<min(start + 128, paths.count)])
-                    result.merge(vault.frontmatter(of: batch)) { _, new in new }
-                }
-                return result
-            }
-            guard !Task.isCancelled, visibility.front else { return }
-            values = TypeSource.merged(read, source)
+            guard let read = await TypeSource.values(of: paths, in: store, source: source), visibility.front else { return }
+            values = read
             loaded = key
             Perf.shared.end("collectionMetadata")
         }
@@ -121,23 +120,29 @@ struct CollectionPage: View {
     /// Export CSV: the view's rows as the table shows them, filters and sorts applied.
     private func exportCSV(_ state: TypeViewState) {
         let view = state.current
-        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let rows = TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+        let source = self.source
+        let rows = viewRows(view, notes: source?.notes ?? store.notes(ofType: type.key), based: source != nil)
         CollectionCSV.export(rows, type: type, session: session)
     }
 
     // MARK: The view
 
-    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], loading: Bool) -> some View {
+    /// The view's rows before the temporary search, as the table shows them
+    /// and the CSV exports them: a base's engine already filtered and sorted
+    /// its rows, a type's are filtered and sorted here.
+    private func viewRows(_ view: SavedView, notes: [NoteSummary], based: Bool) -> [TypeRow] {
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        guard !based else { return typed }
+        return TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+    }
+
+    @ViewBuilder private func content(_ state: TypeViewState, notes: [NoteSummary], based: Bool, loading: Bool) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
-        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        // A base's engine already filtered and sorted its rows.
-        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
-        let rows = TypeLens.search(kept, query, properties: type.properties)
-        if typed.isEmpty, base != nil {
+        let rows = TypeLens.search(viewRows(view, notes: notes, based: based), query, properties: type.properties)
+        if notes.isEmpty, base != nil {
             EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
-        } else if typed.isEmpty {
+        } else if notes.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
         } else if rows.isEmpty && loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -740,7 +745,7 @@ private struct CollectionTable: View {
                         .padding(.leading, NotesTable.inset)
                         .frame(width: layout.title, alignment: .leading)
                     ForEach(properties, id: \.key) { property in
-                        let filled = rows.filter { !($0.values[property.key]?.items.filter { !$0.isEmpty }.isEmpty ?? true) }.count
+                        let filled = rows.reduce(0) { $0 + ($1.values[property.key]?.items.contains { !$0.isEmpty } == true ? 1 : 0) }
                         Text("\(filled) filled")
                             .padding(.horizontal, 10)
                             .frame(width: layout.width(property), alignment: .leading)

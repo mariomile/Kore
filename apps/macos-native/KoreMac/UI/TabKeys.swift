@@ -120,7 +120,7 @@ struct ReopenPill: View {
         // page's own text, which glass would let read through it. The ramp's
         // steps are tints, so they sit on the opaque page surface.
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
@@ -149,7 +149,7 @@ struct NoticePill: View {
         .padding(.horizontal, MacTokens.space4)
         .frame(height: 34)
         .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))

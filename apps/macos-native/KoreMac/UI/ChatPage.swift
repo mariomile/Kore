@@ -174,7 +174,7 @@ struct ChatComposer: View {
                     .fill(MacTokens.surface)
                     .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
             )
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
             ModelMenu(chat: chat)
                 .padding(.trailing, MacTokens.space3)
         }

@@ -9,6 +9,7 @@ struct NotePage: View {
     let path: String
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
     @State private var embeds: [EmbedSyntax.NoteEmbed] = []
@@ -32,7 +33,7 @@ struct NotePage: View {
                       NoteEmbeds(embeds: embeds, path: path)
                       IncomingBacklinks(links: backlinks)
                   }
-                  .environment(session).environment(store)),
+                  .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
                   titleAccessory: opensWithTitle
@@ -557,7 +558,13 @@ struct IncomingBacklinks: View {
     }
     /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
     /// titles only. Once opened it stays open across notes until Kore quits.
-    private var open: Bool { session.backlinksOpen }
+    ///
+    /// A page kept out of sight reads the choice it last showed, not the
+    /// session's: opening the list on one page no longer lays out the lists
+    /// of every kept page (6 of them took 220 ms in the bench).
+    private var open: Bool { visibility.front ? session.backlinksOpen : held }
+    @Environment(\.pageVisibility) private var visibility
+    @State private var held = false
 
     /// Bodies evaluated, for the bench.
     @MainActor static var bodies = 0
@@ -611,6 +618,7 @@ struct IncomingBacklinks: View {
 
     /// Shows the lines a batch a frame while the list is open.
     private func fillLines() async {
+        if visibility.front { held = session.backlinksOpen }
         guard open else { withLines = 0; return }
         withLines = min(links.count, max(withLines, Self.batch))
         while withLines < links.count {

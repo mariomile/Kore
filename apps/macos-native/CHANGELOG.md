@@ -7,6 +7,23 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.37 (2026-12-20)
+
+> Bullets that fold, tabs that stay, and notes full of pictures that keep up
+
+### New
+- **[List] Fold a bullet:** click the dot of a bullet with lines under it, or press ⌥⌘[ on its line, and they tuck away; the file keeps them, as on Tauri.
+- **[History] Tabs stay:** the tabs and splits you had open come back when Kore starts again.
+- **[CalendarDays] On this day, lighter:** one line under the note, like the backlinks, with each past year below it.
+
+### Faster
+- Typing no longer rebuilds the page around the note, its properties or its outline.
+- A note with dozens of pictures stops laying itself out again as each one arrives.
+- Opening a long list of incoming backlinks no longer stalls the window.
+
+### Fixed
+- With the tabs in the sidebar, the note starts at the top of the window, with no empty band above it.
+
 ## 0.2.36 (2026-12-20)
 
 > Undo an agent's episode, and pick your own Quick Entry shortcut

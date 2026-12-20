@@ -21,14 +21,21 @@ final class MemoryUndoFlowUITests: KoreFlowTestCase {
 
         undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertTrue(ask.waitForExistence(timeout: 5))
-        // The alert's default button, not the episode's pill of the same name.
-        app.typeKey(.return, modifierFlags: [])
-        let answer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Episode undone' OR label BEGINSWITH 'Couldn’t undo the episode'")).firstMatch
-        let answered = answer.waitForExistence(timeout: 30)
+        // The alert's own Undo, not the episode's pill of the same name.
+        let undos = app.buttons.matching(NSPredicate(format: "label == 'Undo'")).allElementsBoundByIndex
+        let confirm = undos.first { $0.identifier != "memory.undo" && $0.frame.minY > undo.frame.maxY }
+        XCTAssertNotNil(confirm, "the alert has its Undo")
+        confirm?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        // The answer stays under the episode; an undone episode leaves the
+        // list, and then the notice says it.
+        let answer = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'memory.undo.result' OR label BEGINSWITH 'Episode undone'")).firstMatch
+        let answered = answer.waitForExistence(timeout: 45)
         shot(app, "memory-undo-done")
-        if answered { print("[e2e] undo answer: \(answer.label)") }
+        let said = (answer.value as? String) ?? answer.label
+        print("[e2e] undo answer: \(said)")
         XCTAssertTrue(answered, "the kit ran and Kore says how it went")
-        XCTAssertFalse(answer.label.contains("needs Node.js"), "Node was found")
-        XCTAssertFalse(answer.label.contains("no memory script"), "the script was found")
+        XCTAssertFalse(said.contains("needs Node.js"), "Node was found")
+        XCTAssertFalse(said.contains("no memory script"), "the script was found")
     }
 }

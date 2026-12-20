@@ -181,7 +181,8 @@ final class TypeFlowUITests: KoreFlowTestCase {
         let picker = element(app, "type-icon-picker")
         XCTAssertTrue(picker.waitForExistence(timeout: 5), "the icon opens the picker")
         shot(app, "type-icon-picker")
-        let cell = picker.buttons["layers"].firstMatch
+        // The popover is a window of its own: its cells are the app's, not the anchor's.
+        let cell = app.buttons["layers"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 5), "the picker shows the app's symbols")
         cell.click()
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "picking closes the picker")

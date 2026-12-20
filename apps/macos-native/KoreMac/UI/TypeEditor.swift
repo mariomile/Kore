@@ -70,7 +70,9 @@ struct MacTypeEditor: View {
             }
             footer
         }
-        .frame(width: 600, height: 680)
+        // As tall as the window allows, up to 680: the footer never falls off a small window.
+        .frame(width: 600)
+        .frame(minHeight: 360, maxHeight: 680)
         .background(MacTokens.surface)
         .onAppear {
             load()
@@ -597,10 +599,11 @@ private struct TypeIconPopover: View {
         let shown = TagSymbols.all.filter { query.trimmingCharacters(in: .whitespaces).isEmpty || $0.name.contains(query.trimmingCharacters(in: .whitespaces).lowercased()) || $0.hint.lowercased().contains(query.trimmingCharacters(in: .whitespaces).lowercased()) }
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space2) {
-                FilterField(text: $query, placeholder: "Search icons", width: current == nil ? 312 : 212)
+                FilterField(text: $query, placeholder: "Search icons", width: current == nil ? 312 : 196)
                 if current != nil {
                     Button { pick(nil) } label: {
                         Text("Remove icon").font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.destructive)
+                            .fixedSize()
                             .padding(.horizontal, MacTokens.space3).frame(height: 28)
                             .background(Capsule().fill(MacTokens.surfaceHover))
                     }

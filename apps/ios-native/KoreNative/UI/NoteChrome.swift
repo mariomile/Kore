@@ -607,7 +607,12 @@ final class NoteTextView: UITextView {
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
+        selectionDisplay.follow()
     }
+
+    /// Keeps UIKit's drawn range selection on its words as the page restyles
+    /// and lays out around it.
+    private(set) lazy var selectionDisplay = SelectionDisplay(view: self)
 
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0

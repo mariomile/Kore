@@ -395,9 +395,12 @@ private struct PaneGrip: NSViewRepresentable {
         override var intrinsicContentSize: NSSize { NSSize(width: 28, height: 28) }
         override var mouseDownCanMoveWindow: Bool { false }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseEntered(with event: NSEvent) { hovering = true }
+        override func mouseEntered(with event: NSEvent) { hovering = pointerLandsHere(event) }
         override func mouseExited(with event: NSEvent) { hovering = false }
-        override func cursorUpdate(with event: NSEvent) { (carrying ? NSCursor.closedHand : NSCursor.openHand).set() }
+        override func cursorUpdate(with event: NSEvent) {
+            guard carrying || pointerLandsHere(event) else { return }
+            (carrying ? NSCursor.closedHand : NSCursor.openHand).set()
+        }
 
         private var area: PaneArea? {
             sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? PaneArea }.first

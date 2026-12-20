@@ -160,4 +160,42 @@ final class TypeFlowUITests: KoreFlowTestCase {
             XCTAssertLessThanOrEqual(frame.maxX, grid.frame.maxX + 1, "a card ends inside the grid")
         }
     }
+    /// Edit type, as Tauri's settings: the icon picker sets an icon, New
+    /// notes has Template and Folder, Views says what is ready, and leaving
+    /// with an edit asks first (the backdrop and Escape too).
+    func testTypeEditorPicksAnIconAndAsksBeforeDiscarding() {
+        let app = launch()
+        openProjects(app)
+        let edit = app.buttons["Edit the type"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 20), "the type page offers Edit the type")
+        edit.click()
+        let editor = element(app, "type-editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
+        XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")
+        XCTAssertTrue(element(app, "type-template").exists, "New notes has Template")
+        XCTAssertTrue(element(app, "type-folder").exists, "New notes has Folder")
+        XCTAssertTrue(element(app, "type-view-board").exists, "Views lists Board")
+        shot(app, "type-editor")
+
+        element(app, "type-icon").click()
+        let picker = element(app, "type-icon-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "the icon opens the picker")
+        shot(app, "type-icon-picker")
+        let cell = picker.buttons["layers"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the picker shows the app's symbols")
+        cell.click()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "picking closes the picker")
+
+        element(app, "type-folder").click()
+        XCTAssertTrue(element(app, "type-folder-picker").waitForExistence(timeout: 5), "Folder opens its picker")
+        shot(app, "type-folder-picker")
+        app.typeKey(.escape, modifierFlags: [])
+
+        app.typeKey(.escape, modifierFlags: [])
+        let discard = app.buttons["Discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5), "Escape with an edit asks before discarding")
+        shot(app, "type-discard")
+        discard.click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Discard closes the editor")
+    }
 }

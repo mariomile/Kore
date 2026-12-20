@@ -150,7 +150,8 @@ final class NotesTableView: NSTableView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        let row = rowAt(event)
+        // Nothing lights up under a dialog or Settings laid over the table.
+        let row = pointerLandsHere(event) ? rowAt(event) : -1
         coordinator?.hover(row >= 0 ? row : nil)
     }
 

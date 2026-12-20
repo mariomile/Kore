@@ -133,6 +133,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
+        footnotesRead = false
         let text = textStorage.string as NSString
         // A first load without a fence or frontmatter would otherwise take
         // the local-edit path, styling the entire document synchronously.
@@ -769,7 +770,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if isActive(line) {
                 // The caret shows the marker as typed, muted, at the line's start.
                 s.addAttribute(.paragraphStyle, value: paragraph(after: MacTokens.space3), range: content)
-            } else if item.kind == .todo || item.kind == .done {
+            } else if item.kind.task != nil {
                 s.removeAttribute(.macMarker, range: content)
                 s.addAttribute(.paragraphStyle, value: paragraph(head: listStep, first: listStep, after: MacTokens.space3), range: content)
                 s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: listStep / 2), range: NSRange(location: content.location, length: 1))
@@ -898,6 +899,37 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 hide[.paragraphStyle] = p
                 s.addAttributes(hide, range: line)
             }
+            return
+        }
+
+        // A line that is only a `%%comment%%` folds away (Obsidian keeps it
+        // out of sight); the caret on it shows it, muted.
+        if marks != .show, NoteMarks.isCommentLine(raw) {
+            if active {
+                s.addAttributes(muted, range: content)
+            } else {
+                var hide = Self.hidden
+                let p = NSMutableParagraphStyle()
+                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+                hide[.paragraphStyle] = p
+                s.addAttributes(hide, range: line)
+            }
+            return
+        }
+
+        // A footnote's definition, `[^1]: words`: its number small, its words
+        // a size down and quieter, so the notes read as a list at the foot.
+        if marks != .show, let note = NoteMarks.definition(raw) {
+            let small = MacAppearance.noteFont(MacTokens.textSm)
+            s.addAttributes([.font: small, .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 2)], range: content)
+            let label = NSRange(location: content.location + note.label.location, length: note.label.length)
+            let head = NSRange(location: content.location, length: note.label.location)
+            let tail = NSRange(location: NSMaxRange(label), length: note.words - NSMaxRange(note.label))
+            for r in [head, tail] where r.length > 0 {
+                if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+            }
+            if !active { footnoteNumber(s, label, base: small) }
+            styleInline(s, text, NSRange(location: content.location + note.words, length: content.length - note.words), active: active, base: small)
             return
         }
 
@@ -1065,11 +1097,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 let folded = foldable && Self.isFoldedBullet(raw)
                 s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: depth * listStep + listStep / 2, foldable: foldable, folded: folded), range: NSRange(location: content.location, length: 1))
             }
-            if item.kind == .done {
-                // Tauri reads a done task muted, without a strike.
+            if let state = item.kind.task, state.isClosed {
+                // Tauri reads a done task muted, without a strike; a cancelled one is struck out.
                 s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: textRange)
+                if state == .cancelled { s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: textRange) }
             }
-            if item.kind == .todo || item.kind == .done {
+            if item.kind.task != nil {
                 s.addAttribute(.macTask, value: content.location, range: marker)
             }
             styleInline(s, text, textRange, active: active, base: body)
@@ -1083,6 +1116,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private static let rules: [(NSRegularExpression, Inline)] = [
         (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
+        (NoteMarks.comment, .comment),
+        (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
         (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
         (try! NSRegularExpression(pattern: #"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*"#), .boldItalic),
@@ -1095,7 +1130,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (EditorSyntax.bareURL, .url),
     ]
 
-    private enum Inline { case code, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url }
+    private enum Inline { case code, comment, footnote, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url }
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
@@ -1134,6 +1169,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     taken.append(r)
                     s.addAttributes([.font: MacTokens.mono(base.pointSize * 0.875), .backgroundColor: MacTokens.chipNS, .foregroundColor: MacTokens.ns(.text)], range: r)
                     hide(NSRange(location: r.location, length: 1)); hide(NSRange(location: NSMaxRange(r) - 1, length: 1))
+                case .comment:
+                    // Out of sight, as Obsidian keeps it; the caret's line shows it muted.
+                    guard free(r), marks != .show else { continue }
+                    taken.append(r)
+                    if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+                case .footnote:
+                    // `[^1]`: a small raised number; its words show on hover.
+                    guard free(r), marks != .show else { continue }
+                    taken.append(r)
+                    let id = m.range(at: 1)
+                    hide(NSRange(location: r.location, length: id.location - r.location))
+                    hide(NSRange(location: NSMaxRange(id), length: NSMaxRange(r) - NSMaxRange(id)))
+                    if !active { footnoteNumber(s, id, base: base) }
+                    if let words = footnoteWords[text.substring(with: id)] { s.addAttribute(.toolTip, value: words, range: r) }
                 case .wiki:
                     guard free(r) else { continue }
                     taken.append(r)
@@ -1201,6 +1250,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
     }
+
+    /// A footnote's number: small, raised, in the accent.
+    private func footnoteNumber(_ s: NSTextStorage, _ r: NSRange, base: NSFont) {
+        s.addAttributes([.font: MacAppearance.noteFont(base.pointSize * 0.7, .semibold), .baselineOffset: base.pointSize * 0.35,
+                         .foregroundColor: MacTokens.ns(.accent)], range: r)
+    }
+
+    /// The note's footnotes' words by id, read again after each edit.
+    private var footnoteWords: [String: String] {
+        if !footnotesRead {
+            footnotesRead = true
+            footnoteCache = NoteMarks.definitions(in: currentText as String)
+        }
+        return footnoteCache
+    }
+    private var footnotesRead = false
+    private var footnoteCache: [String: String] = [:]
 
     // MARK: X posts
 
@@ -1394,12 +1460,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 /// A list line's shape: its nesting, marker kind and marker length (indent
 /// included), e.g. `\t- [ ] ` is depth 1, todo, 7.
 struct ListItem {
-    enum Kind { case bullet, ordered, todo, done }
+    enum Kind: Equatable {
+        case bullet, ordered
+        /// A line with a box, in the state its mark says (`NoteMarks.TaskState`).
+        case task(NoteMarks.TaskState)
+
+        var task: NoteMarks.TaskState? { if case .task(let state) = self { state } else { nil } }
+    }
     let depth: Int
     let kind: Kind
     let markerLength: Int
 
-    private static let pattern = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\[( |x|X)\][ \t]+)?"#)
+    private static let pattern = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\[("# + NoteMarks.taskMarks + #")\][ \t]+)?"#)
 
     static func parse(_ raw: String) -> ListItem? {
         let ns = raw as NSString
@@ -1410,7 +1482,7 @@ struct ListItem {
         let bullet = ns.substring(with: m.range(at: 2))
         let kind: Kind
         if m.range(at: 3).location != NSNotFound {
-            kind = ns.substring(with: m.range(at: 4)) == " " ? .todo : .done
+            kind = .task(NoteMarks.TaskState(mark: ns.substring(with: m.range(at: 4))) ?? .todo)
         } else {
             kind = bullet.first?.isNumber == true ? .ordered : .bullet
         }

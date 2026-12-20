@@ -93,6 +93,37 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
     }
 
+    /// An open task's state the box alone can't say ("in progress",
+    /// "deferred"), as a small muted pill after its last word.
+    private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
+        guard let words = kind.task?.pill, let line = textLineFragments.last, line.characterRange.length > 0 else { return }
+        var end = line.locationForCharacter(at: line.characterRange.upperBound)
+        // The paragraph's newline ends the line: the pill follows the last word.
+        if let string = (textElement as? NSTextParagraph)?.attributedString.string as NSString?,
+           line.characterRange.upperBound - 1 < string.length,
+           string.character(at: line.characterRange.upperBound - 1) == 10 {
+            end = line.locationForCharacter(at: line.characterRange.upperBound - 1)
+        }
+        var fill = NSColor.gray, ink = NSColor.gray
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            fill = MacTokens.ns(.surfaceActive).usingColorSpace(.sRGB) ?? fill
+            ink = MacTokens.ns(.textMuted).usingColorSpace(.sRGB) ?? ink
+        }
+        let label = NSAttributedString(string: words, attributes: [.font: MacTokens.inter(MacTokens.textXs - 1), .foregroundColor: ink])
+        let size = label.size()
+        let x = line.typographicBounds.minX + end.x + MacTokens.space2
+        guard x + size.width + MacTokens.space2 * 2 <= columnWidth - layoutFragmentFrame.minX else { return }
+        let height = size.height + 2
+        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - MacTokens.inter(MacMarkdownStyler.bodySize).capHeight / 2
+        let box = CGRect(x: point.x + x, y: point.y + centerY - height / 2, width: size.width + MacTokens.space2 * 2, height: height)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        defer { NSGraphicsContext.current = previous }
+        fill.setFill()
+        NSBezierPath(roundedRect: box, xRadius: height / 2, yRadius: height / 2).fill()
+        label.draw(at: CGPoint(x: box.minX + MacTokens.space2, y: box.minY + 1))
+    }
+
     /// Tags' and dates' pills, behind their text, one per line they sit on.
     private func drawChips(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString else { return }
@@ -207,13 +238,16 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         drawChips(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
-        var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink
+        var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink, full = ink, warning = ink
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             ink = MacTokens.ns(.textSecondary).cgColor
             accent = MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor
             onAccent = MacTokens.ns(.textOnAccent).cgColor
             muted = MacTokens.ns(.textMuted).cgColor
+            full = MacTokens.ns(.accent).cgColor
+            warning = NSColor(MacTokens.warning).cgColor
         }
+        drawPill(for: marker.kind, at: point, in: context)
         context.saveGState()
         switch marker.kind {
         case .bullet where marker.folded:
@@ -230,11 +264,42 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         case .bullet:
             context.setFillColor(ink)
             context.fillEllipse(in: frame)
-        case .todo:
+        case .task(.todo):
             context.setStrokeColor(muted)
             context.setLineWidth(1.5)
             context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
-        case .done:
+        case .task(.progress):
+            // Half done: the ring, its left half filled.
+            context.setStrokeColor(full)
+            context.setLineWidth(1.5)
+            let ring = frame.insetBy(dx: 0.75, dy: 0.75)
+            context.strokeEllipse(in: ring)
+            context.setFillColor(full)
+            context.move(to: CGPoint(x: ring.midX, y: ring.minY))
+            context.addArc(center: CGPoint(x: ring.midX, y: ring.midY), radius: ring.width / 2, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: true)
+            context.closePath()
+            context.fillPath()
+        case .task(.cancelled):
+            // Dropped: a muted cross where the box was.
+            context.setStrokeColor(muted)
+            context.setLineWidth(1.5)
+            context.setLineCap(.round)
+            let x = frame.insetBy(dx: frame.width * 0.24, dy: frame.height * 0.24)
+            context.move(to: CGPoint(x: x.minX, y: x.minY)); context.addLine(to: CGPoint(x: x.maxX, y: x.maxY))
+            context.move(to: CGPoint(x: x.maxX, y: x.minY)); context.addLine(to: CGPoint(x: x.minX, y: x.maxY))
+            context.strokePath()
+        case .task(.deferred):
+            // Moved on: an arrow to the right, in the warning ink.
+            context.setStrokeColor(warning)
+            context.setLineWidth(1.6)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            let a = frame.insetBy(dx: frame.width * 0.18, dy: frame.height * 0.24)
+            context.move(to: CGPoint(x: a.minX, y: a.midY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
+            context.move(to: CGPoint(x: a.maxX - a.height / 2, y: a.minY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
+            context.addLine(to: CGPoint(x: a.maxX - a.height / 2, y: a.maxY))
+            context.strokePath()
+        case .task(.done):
             context.setFillColor(accent)
             context.fillEllipse(in: frame)
             context.setStrokeColor(onAccent)
@@ -335,11 +400,40 @@ final class MacNoteTextView: NSTextView {
         // Kept: AppKit holds no reference to an element it is handed.
         bylineElements = postBylines()
         pictureElements = drawnPictures()
+        boxElements = drawnTaskBoxes()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements
     }
     private var bylineElements: [MacPostBylineElement] = []
     private var pictureElements: [NSAccessibilityElement] = []
+    private var boxElements: [NSAccessibilityElement] = []
+
+    /// Each task's drawn box on screen, a checkbox named by its words and
+    /// valued by its state, for VoiceOver and UI tests: it is drawn, so the
+    /// text view alone would read `- [/]`.
+    private func drawnTaskBoxes() -> [NSAccessibilityElement] {
+        guard let manager = textLayoutManager, let content = manager.textContentManager, let window, let storage = textStorage,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
+        let text = storage.string as NSString
+        var found: [NSAccessibilityElement] = []
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard let marker = fragment as? MacMarkerFragment, let state = marker.marker?.kind.task, let box = marker.markerFrame else { return true }
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text)
+            let words = ListItem.parse(text.substring(with: line)).map { String(text.substring(with: line).dropFirst($0.markerLength)) } ?? ""
+            let rect = box.offsetBy(dx: fragment.layoutFragmentFrame.minX + textContainerOrigin.x, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
+            let element = NSAccessibilityElement()
+            element.setAccessibilityRole(.checkBox)
+            element.setAccessibilityLabel("Task " + words)
+            element.setAccessibilityValue(state.title)
+            element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
+            element.setAccessibilityParent(self)
+            found.append(element)
+            return true
+        }
+        return found
+    }
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
@@ -812,7 +906,7 @@ final class MacNoteTextView: NSTextView {
         guard let layout = textLayoutManager else { return nil }
         let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
-              let frame = fragment.markerFrame, fragment.marker?.kind == .todo || fragment.marker?.kind == .done else { return nil }
+              let frame = fragment.markerFrame, fragment.marker?.kind.task != nil else { return nil }
         let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -6, dy: -6)
         guard hit.contains(container), let content = layout.textContentManager else { return nil }
         return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
@@ -1148,7 +1242,8 @@ final class MacNoteTextView: NSTextView {
             }
             return
         }
-        var next = marker.replacingOccurrences(of: "[x]", with: "[ ]").replacingOccurrences(of: "[X]", with: "[ ]")
+        // The next task starts open, whatever state this one is in.
+        var next = NoteMarks.openMarker(marker)
         // After a folded bullet (`+ `) the new sibling starts open (Tauri).
         if item.kind == .bullet, MacMarkdownStyler.isFoldedBullet(marker) {
             let lead = marker.prefix { $0 == " " || $0 == "\t" }
@@ -1376,6 +1471,8 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        // A right-click on a task's box picks its state.
+        if let start = taskBox(at: convert(event.locationInWindow, from: nil)), let states = taskMenu(lineStart: start) { return states }
         let menu = super.menu(for: event) ?? NSMenu()
         menu.insertItem(.separator(), at: 0)
         if zoomBar != nil {
@@ -1403,6 +1500,36 @@ final class MacNoteTextView: NSTextView {
         fold.keyEquivalentModifierMask = [.command, .option]; fold.target = self
         menu.insertItem(fold, at: 0)
         return menu
+    }
+
+    /// Sets a task's state from its box's menu (the line start, the state).
+    var onSetTask: ((Int, NoteMarks.TaskState) -> Void)?
+
+    /// The box's menu: the five states, the task's own ticked.
+    private func taskMenu(lineStart: Int) -> NSMenu? {
+        guard onSetTask != nil, let storage = textStorage else { return nil }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
+        guard let current = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return nil }
+        let menu = NSMenu(title: "Task")
+        for state in NoteMarks.TaskState.allCases {
+            let item = NSMenuItem(title: state.title, action: #selector(taskStateAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.state = state == current ? .on : .off
+            item.representedObject = TaskPick(line: lineStart, state: state)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    private final class TaskPick: NSObject {
+        let line: Int, state: NoteMarks.TaskState
+        init(line: Int, state: NoteMarks.TaskState) { self.line = line; self.state = state }
+    }
+
+    @objc private func taskStateAction(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? TaskPick else { return }
+        onSetTask?(pick.line, pick.state)
     }
 
     @objc private func foldAction() { onFold?(false) }
@@ -1455,7 +1582,7 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
         let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        if let item = ListItem.parse(raw), item.kind == .todo || item.kind == .done {
+        if let item = ListItem.parse(raw), item.kind.task != nil {
             onToggleTask?(line.location)
             return
         }

@@ -163,6 +163,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+        // A bullet's marker turned to `+` or back (a fold, or its undo): the
+        // lines under it hide or show.
+        let first = text.paragraphRange(for: NSRange(location: editedRange.location, length: 0))
+        let firstRaw = text.substring(with: Self.trimmingNewline(first, text))
+        if editedRange.length <= 1, ListItem.parse(firstRaw)?.kind == .bullet,
+           editedRange.location == first.location + firstRaw.prefix(while: { $0 == " " || $0 == "\t" }).utf16.count {
+            foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
+            range = NSUnionRange(range, BlockModel.block(at: first, in: text, fences: fences))
+        }
         // An X post's lines draw as one card: an edit in it restyles it whole.
         if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
         // A table's columns are as wide as its widest cells: its rows restyle together.
@@ -244,7 +253,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
         fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
-        foldRanges = foldedHeadings.isEmpty ? [] : Self.foldRanges(text, folded: foldedHeadings, fences: fences)
+        foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
         tailRun += 1
@@ -338,7 +347,58 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if line.length == 0 { break }
         }
         if let o = open, o.start < text.length { ranges.append(NSRange(location: o.start, length: text.length - o.start)) }
+        return ranges + bulletFoldRanges(text, fences: fences)
+    }
+
+    /// The nested lines under each bullet folded shut (written `+ `, as
+    /// Meowdown's flat lists save a collapsed bullet).
+    static func bulletFoldRanges(_ text: NSString, fences: [NSRange]) -> [NSRange] {
+        guard text.range(of: "+ ").location != NSNotFound else { return [] }
+        var ranges: [NSRange] = []
+        var i = 0
+        while i < text.length {
+            let line = text.paragraphRange(for: NSRange(location: i, length: 0))
+            i = NSMaxRange(line)
+            if line.length == 0 { break }
+            guard !fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) else { continue }
+            let raw = text.substring(with: trimmingNewline(line, text))
+            guard isFoldedBullet(raw), ListItem.parse(raw)?.kind == .bullet else { continue }
+            let block = BlockModel.block(at: line, in: text, fences: fences)
+            guard NSMaxRange(block) > NSMaxRange(line) else { continue }
+            ranges.append(NSRange(location: NSMaxRange(line), length: NSMaxRange(block) - NSMaxRange(line)))
+            i = NSMaxRange(block)
+        }
         return ranges
+    }
+
+    /// A bullet written `+ `: folded shut.
+    static func isFoldedBullet(_ raw: String) -> Bool {
+        raw.drop { $0 == " " || $0 == "\t" }.hasPrefix("+ ")
+    }
+
+    /// Whether lines deeper than `line` follow it (blank lines between them too).
+    static func hasNested(_ line: NSRange, _ text: NSString) -> Bool {
+        let width = BlockModel.width(of: text.substring(with: line))
+        var cursor = NSMaxRange(line)
+        while cursor < text.length {
+            let next = text.lineRange(for: NSRange(location: cursor, length: 0))
+            let t = text.substring(with: next)
+            if BlockModel.isBlank(t) { cursor = NSMaxRange(next); continue }
+            return BlockModel.width(of: t) > width
+        }
+        return false
+    }
+
+    /// The bullet on `line` folded (`+`) or opened (`-`), nil when it has
+    /// nothing nested or is no bullet: the one-character edit Tauri saves.
+    static func bulletFoldEdit(_ line: NSRange, _ text: NSString, open: Bool?) -> (range: NSRange, marker: String)? {
+        let raw = text.substring(with: trimmingNewline(line, text))
+        guard ListItem.parse(raw)?.kind == .bullet, hasNested(line, text) else { return nil }
+        let lead = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
+        let shut = isFoldedBullet(raw)
+        let shutting = open.map { !$0 } ?? !shut
+        guard shutting != shut else { return nil }
+        return (NSRange(location: line.location + lead, length: 1), shutting ? "+" : "-")
     }
 
     /// Folds or opens the section of the heading at `offset` (or the one it sits under).
@@ -907,7 +967,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 s.addAttributes([.paragraphStyle: paragraph(head: indent, first: indent, after: 2)], range: content)
                 collapse(s, marker)
-                s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: depth * listStep + listStep / 2), range: NSRange(location: content.location, length: 1))
+                let foldable = item.kind == .bullet && Self.hasNested(line, text)
+                let folded = foldable && Self.isFoldedBullet(raw)
+                s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: depth * listStep + listStep / 2, foldable: foldable, folded: folded), range: NSRange(location: content.location, length: 1))
             }
             if item.kind == .done {
                 // Tauri reads a done task muted, without a strike.
@@ -1267,7 +1329,14 @@ final class MacListMarker: NSObject {
     let kind: ListItem.Kind
     /// The marker's centre from the text column's left edge.
     let center: CGFloat
-    init(kind: ListItem.Kind, center: CGFloat) { self.kind = kind; self.center = center }
+    /// A bullet with lines nested under it: a click folds it (Meowdown's
+    /// `data-list-collapsable`).
+    let foldable: Bool
+    /// Folded shut, written `+` in the file as on Tauri: its nested lines are hidden.
+    let folded: Bool
+    init(kind: ListItem.Kind, center: CGFloat, foldable: Bool = false, folded: Bool = false) {
+        self.kind = kind; self.center = center; self.foldable = foldable; self.folded = folded
+    }
 }
 
 extension NSAttributedString.Key {

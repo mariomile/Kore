@@ -216,6 +216,17 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         context.saveGState()
         switch marker.kind {
+        case .bullet where marker.folded:
+            // Folded shut: an accent dot in a soft accent halo (Meowdown's collapsed bullet).
+            var dot = ink, halo = ink
+            (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                dot = MacTokens.ns(.accentFill).cgColor
+                halo = MacTokens.ns(.accentFill).withAlphaComponent(0.35).cgColor
+            }
+            context.setFillColor(halo)
+            context.fillEllipse(in: frame.insetBy(dx: -3, dy: -3))
+            context.setFillColor(dot)
+            context.fillEllipse(in: frame)
         case .bullet:
             context.setFillColor(ink)
             context.fillEllipse(in: frame)
@@ -723,6 +734,8 @@ final class MacNoteTextView: NSTextView {
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
+        // A click on a bullet with lines under it folds them away or back (Tauri).
+        if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
         // A click selects a picture whole; a double click opens it large.
         if let hit = picture(at: point) {
             window?.makeFirstResponder(self)
@@ -775,6 +788,20 @@ final class MacNoteTextView: NSTextView {
         guard hit.contains(container), let content = layout.textContentManager else { return nil }
         return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
     }
+
+    /// The line start of the bullet whose dot is under `point`.
+    private func bulletDot(at point: NSPoint) -> Int? {
+        guard let layout = textLayoutManager else { return nil }
+        let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let fragment = layout.textLayoutFragment(for: container) as? MacMarkerFragment,
+              let frame = fragment.markerFrame, fragment.marker?.kind == .bullet else { return nil }
+        let hit = frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -8, dy: -8)
+        guard hit.contains(container), let content = layout.textContentManager else { return nil }
+        return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+    }
+
+    /// Folds or opens the bullet starting at a line (true when it had lines under it).
+    var onToggleBullet: ((Int) -> Bool)?
 
     // MARK: Markdown keys
 

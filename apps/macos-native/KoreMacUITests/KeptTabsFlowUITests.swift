@@ -32,6 +32,10 @@ final class KeptTabsFlowUITests: KoreFlowTestCase {
             if labels.contains(where: { $0.frame.minY < top }) { return true }
             usleep(500_000)
         } while Date() < end
+        let seen = app.windows.firstMatch.descendants(matching: .any).allElementsBoundByIndex
+            .filter { $0.frame.minY < app.windows.firstMatch.frame.minY + 60 && !$0.label.isEmpty }
+            .map { "\($0.elementType.rawValue):\($0.label)@\(Int($0.frame.minY))" }
+        print("[e2e] strip labels: \(seen.prefix(40))")
         return false
     }
 }

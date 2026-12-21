@@ -27,7 +27,7 @@ permissions:
 jobs:
   iphone:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +72,7 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
       - name: Build Kore Native (Debug)
+        id: build
         working-directory: apps/ios-native
         run: |
           set -o pipefail
@@ -80,7 +81,20 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: What the gestures decide (unit)
+        if: inputs.sha == ''
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -only-testing:KoreNativeTests/TabHoldTests -only-testing:KoreNativeTests/BlockSelectionTests \
+            | tee ui-unit.log | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" ui-unit.log
       - name: Gesture flows on the real app (E2E), light and dark
+        # The flows run even when a unit test fails: a macOS runner is a long wait.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/ios-native
         env:
           TESTS: ${{ inputs.tests || 'GesturesTests,BlockTests,ChatTests' }}
@@ -120,4 +134,4 @@ jobs:
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:|XCTAssert|failed" build.log ui-*.log 2>/dev/null | sort -u | head -100
+        run: grep -hE -A 12 "error:|XCTAssert|failed" build.log ui-*.log 2>/dev/null | head -200

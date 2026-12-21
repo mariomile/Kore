@@ -154,7 +154,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
-        let whole = touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        // An equal `![[Note]]` typed or pasted above another shifts which is which.
+        let twinned = touched.contains("![[") && touched.components(separatedBy: "\n").contains {
+            EmbedSyntax.noteEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
+        }
+        let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
             shiftBlocks(at: editedRange.location, by: delta)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
@@ -525,11 +529,24 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         case link(String)
     }
 
+    /// How many lines before `end` are `embed`: each `![[Note]]` has its own card.
+    private func twins(of embed: EmbedSyntax.NoteEmbed, before end: Int, in text: NSString) -> Int {
+        var count = 0, from = 0
+        while from < end {
+            let found = text.range(of: "![[", options: .literal, range: NSRange(location: from, length: end - from))
+            guard found.location != NSNotFound else { break }
+            let line = text.paragraphRange(for: found)
+            if EmbedSyntax.noteEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
+            from = NSMaxRange(line)
+        }
+        return count
+    }
+
     /// The card a line that is one `![[Note]]` (no picture, file or base)
     /// stands for, at the height it measured last.
-    private func noteEmbed(_ raw: String) -> MacEmbedBlock? {
+    private func noteEmbed(_ raw: String, at line: NSRange, in text: NSString) -> MacEmbedBlock? {
         guard raw.contains("![["), let embed = EmbedSyntax.noteEmbed(raw) else { return nil }
-        return card(.note(embed), embed.target + "#" + (embed.heading ?? "")) { MacNoteEmbedCard.startHeight }
+        return card(.note(embed), embed.target + "#" + (embed.heading ?? ""), twin: twins(of: embed, before: line.location, in: text)) { MacNoteEmbedCard.startHeight }
     }
 
     /// How many fences above `fence` hold the same text: each has its own card.
@@ -1008,7 +1025,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // place (the iPhone's styleEmbedLine; Tauri lists them under the
         // editor). The caret on it shows the line as typed, small and muted,
         // over the card.
-        if marks != .show, drawsCards, let block = noteEmbed(raw) {
+        if marks != .show, drawsCards, let block = noteEmbed(raw, at: line, in: text) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
             if editingLine {

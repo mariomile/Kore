@@ -385,7 +385,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func holdStep() {
-        guard let view, let held, CACurrentMediaTime() < holdUntil else {
+        // A finger scrolling the page wins: the hold never pulls it back.
+        guard let view, let held, CACurrentMediaTime() < holdUntil, !view.isDragging, !view.isDecelerating else {
             holdLink?.invalidate()
             holdLink = nil
             held = nil

@@ -78,6 +78,13 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
+      # Task states, comments and footnotes, read the same on both apps.
+      - path: ../ios-native/KoreNative/UI/NoteMarks.swift
+      - path: ../ios-native/KoreNative/UI/TaskGlyph.swift
+        group: Shared
+      # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
+      - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
@@ -129,6 +136,10 @@ targets:
       - path: ../ios-native/KoreNative/Resources/Fonts
         group: Shared
         type: folder
+        buildPhase: resources
+      # Pele (Mermaid diagrams) and KaTeX (formulas), bundled: no network.
+      - path: ../ios-native/KoreNative/Web
+        group: Shared
         buildPhase: resources
     settings:
       base:

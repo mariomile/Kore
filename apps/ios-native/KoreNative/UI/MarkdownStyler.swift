@@ -205,6 +205,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         ]
     }
 
+    // MARK: Profiling
+
+    /// Set by the typing profile (TypingProfileTests): each named step of a
+    /// key's styling, in milliseconds. Nil everywhere else, where a step is
+    /// only a nil check.
+    static var probe: ((String, Double) -> Void)?
+
+    private static func timed<T>(_ name: String, _ body: () -> T) -> T {
+        guard let probe else { return body() }
+        let began = DispatchTime.now().uptimeNanoseconds
+        defer { probe(name, Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6) }
+        return body()
+    }
+
     // MARK: The text's shape
 
     /// The text's lines that shape others, and its sections: read once for a
@@ -214,6 +228,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func scan(_ text: NSString) -> NoteScan {
         if let scanned { return scanned }
+        Self.probe?("scan.build", 1)
         let scan = NoteScan(text)
         scanned = scan
         return scan
@@ -316,12 +331,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func reshape(_ text: NSString, _ edited: NSRange, _ delta: Int, _ lines: NSRange) -> Reshape {
-        guard let last = editedLine else { return .unknown }
-        let replaced = edited.length - delta
-        guard edited.location >= last.range.location, edited.location + replaced <= last.wordsEnd,
-              lines.location == last.range.location, lines.length == last.range.length + delta,
-              text.substring(with: edited).rangeOfCharacter(from: .newlines) == nil,
-              LineShape(text, lines) == last.shape else { return .unknown }
+        func unknown(_ why: String) -> Reshape { Self.probe?("reshape." + why, 1); return .unknown }
+        guard let last = editedLine else { return unknown("first") }
+        // TextKit can report the whole paragraph as edited (a key typed with
+        // the typing attributes): the edit is read from the line itself.
+        guard edited.location >= last.range.location, NSMaxRange(edited) <= NSMaxRange(lines) else { return unknown("outside") }
+        guard lines.location == last.range.location, lines.length == last.range.length + delta else { return unknown("lines") }
+        // Still one paragraph, ending as it did (with its line break or as the note's end).
+        var end = 0, wordsEnd = 0
+        text.getParagraphStart(nil, end: &end, contentsEnd: &wordsEnd, for: NSRange(location: lines.location, length: 0))
+        guard end == NSMaxRange(lines), (end > wordsEnd) == (NSMaxRange(last.range) > last.wordsEnd) else { return unknown("paragraph") }
+        let typed = NSRange(location: edited.location, length: max(0, min(NSMaxRange(edited), wordsEnd) - edited.location))
+        guard text.substring(with: typed).rangeOfCharacter(from: .newlines) == nil else { return unknown("newline") }
+        guard LineShape(text, lines) == last.shape else { return unknown("shape") }
+        Self.probe?(last.shape.plain ? "reshape.plain" : "reshape.words", 1)
         return last.shape.plain ? .plain : .words
     }
 
@@ -345,9 +368,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength
             return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
         }
-        scanned?.move { line($0) }
+        moveScan(at: location, by: delta, oldLength: oldLength)
         sectioned = sectioned.map { cached in
             (cached.title.map(line), cached.sections.map { Section(line: line($0.line), body: body($0.body), key: $0.key, startsFolded: $0.startsFolded) })
+        }
+    }
+
+    /// The scan's lines after an edit inside one of them or above them: the
+    /// line holding `location` (or the note's last, typed at its end) grows
+    /// or shrinks, the lines below move.
+    private func moveScan(at location: Int, by delta: Int, oldLength: Int) {
+        scanned?.move { r in
+            if r.location > location { return NSRange(location: r.location + delta, length: r.length) }
+            let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength && location == oldLength
+            return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
         }
     }
 
@@ -373,14 +407,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Typing in a line's words leaves the note's shape as it was: it is
         // moved, not read again, on every key of a long note.
         let shape = reshape(text, editedRange, delta, lines)
-        if shape == .plain {
+        switch shape {
+        case .plain:
             moveShape(at: editedRange.location, by: delta, oldLength: text.length - delta)
-        } else {
+        case .words:
+            // The same lines shape the note; a list item's or heading's key may not be the same.
+            moveScan(at: editedRange.location, by: delta, oldLength: text.length - delta)
+            sectioned = nil
+        case .unknown:
             scanned = nil
             sectioned = nil
         }
         noteEditedLine(text, lines)
-        onEdited?(editedRange, delta)
+        Self.timed("heights") { onEdited?(editedRange, delta) }
         if !pending.isEmpty {
             let replaced = editedRange.length - delta
             pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
@@ -653,7 +692,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard text.length > 0, range.length > 0 else { return }
         guard hidesTagMembership else { membership = []; styleRange(storage, in: range); return }
         let previous = membership
-        membership = membershipParagraphs(text)
+        membership = Self.timed("membership") { membershipParagraphs(text) }
         styleRange(storage, in: range)
         // A line that became, or stopped being, a membership line away from
         // the edit restyles too; only those: TextKit invalidates the span
@@ -670,10 +709,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
-        storage.setAttributes(baseAttributes, range: range)
+        Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
-        onStyled?(range)
-        let sections = sections(text)
+        Self.timed("styled") { onStyled?(range) }
+        let sections = Self.timed("sections") { self.sections(text) }
+        let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }

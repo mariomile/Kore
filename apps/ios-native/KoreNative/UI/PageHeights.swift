@@ -47,6 +47,17 @@ struct PageHeights {
         guard length + delta == text.length, !rows.isEmpty else { reset(text); return }
         var lines = text.paragraphRange(for: range)
         var (first, start) = row(at: min(lines.location, max(0, length - 1)))
+        // Words typed or taken inside one paragraph, no line break among
+        // them: its row only changes length. Reading the paragraph again
+        // cost a 10,000-character line a millisecond a key.
+        if lines.length > 0, start == lines.location, first < rows.count, rows[first].length + delta == lines.length,
+           (text.substring(with: range) as NSString).rangeOfCharacter(from: .newlines).location == NSNotFound {
+            rows[first].length += delta
+            rows[first].measured = false
+            if first <= next.index { next = (first, start) }
+            length = text.length
+            return
+        }
         // A paragraph that joined the one above begins before its old row.
         if start > lines.location { (first, start) = (0, 0) }
         lines = NSRange(location: start, length: NSMaxRange(lines) - start)

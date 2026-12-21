@@ -95,3 +95,22 @@ jobs:
           new=$(grep -E "Test Case '-\[KoreNativeTests\.[A-Za-z]+ [A-Za-z0-9_]+\]' failed" unit.log | sed -E "s/.*\[KoreNativeTests\.([A-Za-z]+ [A-Za-z0-9_]+)\].*/\1/" | sort -u | grep -vE "$known" || true)
           if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
           grep -qE "Executed [0-9]+ tests" unit.log
+      - name: Time profile of the typing (xctrace, main thread)
+        # Last, and also after red suites: the recording never weighs on their timings.
+        if: always()
+        working-directory: apps/ios-native
+        timeout-minutes: 15
+        run: |
+          xcrun xctrace record --template "Time Profiler" --all-processes --output typing.trace --time-limit 240s > xctrace.log 2>&1 &
+          rec=$!
+          sleep 10
+          TEST_RUNNER_KoreTypingProfile=1 \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            -only-testing:KoreNativeTests/TypingProfileTests > profile2.log 2>&1 || true
+          kill -INT $rec || true
+          wait $rec || true
+          tail -5 xctrace.log
+          xcrun xctrace export --input typing.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > tp.xml 2> export.log || cat export.log
+          ls -la tp.xml || true
+          python3 bench/time-profile.py tp.xml "Kore Native" 40 "NoteScan.init,NoteTextView.updateCaret,Coordinator.moveCaret,Coordinator.updateSuggestions,Coordinator.updateCapabilities,getCharacters:range:" || head -c 4000 tp.xml

@@ -25,10 +25,32 @@ extension NoteEditor.Coordinator {
         if state == .done { addOccurrences(since: before, in: view) }
     }
 
-    /// A hold on a box: its states, the current one ticked.
-    func showTaskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) {
-        taskMenu?.show(current: taskState(box, in: view), at: point) { [weak self, weak view] state in
+    /// The box a hold at `point` is on: its own column only, so the gutter
+    /// beside a nested task still lifts it. None while blocks are selected.
+    func boxHeld(at point: CGPoint, in view: UITextView) -> NSRange? {
+        guard blockSelector?.active != true, let box = checkbox(at: point, in: view),
+              let style = view.textStorage.attribute(.paragraphStyle, at: box.location, effectiveRange: nil) as? NSParagraphStyle else { return nil }
+        // Where `MarkerFragment` draws it: one line wide, left of the text column.
+        let words = view.textContainerInset.left + view.textContainer.lineFragmentPadding + style.firstLineHeadIndent
+        return point.x >= words - style.minimumLineHeight - Tokens.space2 && point.x < words + 2 ? box : nil
+    }
+
+    /// A hold on a box: opens its states as the box is now.
+    func taskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) -> () -> Void {
+        let state = taskState(box, in: view), pick = taskPick(box, in: view)
+        return { [weak self] in self?.taskMenu?.show(current: state, at: point, pick: pick) }
+    }
+
+    /// Writes a state picked later for the box as it is now, only while its
+    /// line still reads the same: sync may change the note under the open menu.
+    func taskPick(_ box: NSRange, in view: UITextView) -> (NoteMarks.TaskState) -> Void {
+        let now = view.textStorage.string as NSString
+        let line = now.lineRange(for: box)
+        let words = now.substring(with: line)
+        return { [weak self, weak view] state in
             guard let self, let view else { return }
+            let text = view.textStorage.string as NSString
+            guard NSMaxRange(line) <= text.length, text.substring(with: line) == words else { return Haptics.notify(.warning) }
             self.setTask(box, to: state, in: view)
             self.scheduleSave()
         }

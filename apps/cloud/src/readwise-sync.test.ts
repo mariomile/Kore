@@ -261,6 +261,72 @@ describe('Readwise highlights', () => {
     expect(note).not.toContain('rw-book-cover')
   })
 
+  it('applies changed settings to the notes it already wrote, keeping their text', async () => {
+    const book: Book = { ...NAVAL, highlights: [NAVAL.highlights[0]!] }
+    const { connect, call, sync, store } = await setup([book])
+    await connect()
+    const first = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'
+    const written = await store.get(first)
+    await store.write({
+      path: first,
+      source: `${written?.source ?? ''}\nMy own words stay.\n`,
+      baseVersion: written?.version ?? 0,
+    })
+    await store.write({
+      path: 'Inbox/Link.md',
+      source: `See [[${first.slice(0, -3)}]]\n`,
+      baseVersion: 0,
+    })
+    const status = async () =>
+      (await (await call('/readwise/status', { method: 'GET' })).json()) as Record<string, unknown>
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        folder: 'Library',
+        pattern: '{author}/{title}',
+        type: 'Book',
+        properties: { author: 'autore', category: false },
+      }),
+    })
+    expect(await status()).toMatchObject({ notes: 1, applying: null })
+    const applied = (await (await call('/readwise/apply', { method: 'POST' })).json()) as Record<
+      string,
+      unknown
+    >
+    expect(applied).toMatchObject({ applying: null, lastApplied: { moved: 1, failed: 0 } })
+    const moved = 'Library/Eric Jorgenson/The Almanack of Naval Ravikant.md'
+    expect(await store.get(first)).toBeNull()
+    const source = (await store.get(moved))?.source ?? ''
+    expect(source).toMatch(/^---\ntags:\n {2}- Book\n/)
+    expect(source).toContain('autore: "[[Eric Jorgenson]]"')
+    expect(source).not.toContain('category:')
+    expect(source).toContain('My own words stay.')
+    expect((await store.get('Inbox/Link.md'))?.source).toContain(`[[${moved.slice(0, -3)}]]`)
+    book.highlights.push({ ...NAVAL.highlights[1]!, updated: '2099-01-01T00:00:00Z' })
+    expect(await sync()).toMatchObject({ updated: 1 })
+    expect((await store.get(moved))?.source).toContain('Health, love')
+  })
+
+  it('applies a folder inside the old one once, never moving a note again', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    await connect()
+    const apply = async () =>
+      (
+        (await (await call('/readwise/apply', { method: 'POST' })).json()) as {
+          lastApplied: { moved: number }
+        }
+      ).lastApplied
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ folder: 'Input/Readwise/Library' }),
+    })
+    expect(await apply()).toMatchObject({ moved: 1 })
+    expect(await apply()).toMatchObject({ moved: 0 })
+    expect(
+      await store.get('Input/Readwise/Library/Books/The Almanack of Naval Ravikant.md'),
+    ).not.toBeNull()
+  })
+
   it("merges into the Obsidian plugin's note, adding only what it lacks", async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'
@@ -281,6 +347,18 @@ describe('Readwise highlights', () => {
     await connect()
     expect(await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md')).toBeNull()
     expect((await store.get(path))?.source).toContain('Health, love')
+  })
+
+  it('finds a differently named plugin note by its first highlight with Highlights off', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant (Eric Jorgenson).md'
+    await store.write({ path, source: pluginNote([NAVAL.highlights[0]!.text]), baseVersion: 0 })
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ body: [{ id: 'highlights', on: false }] }),
+    })
+    await connect()
+    expect(await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md')).toBeNull()
   })
 
   it('never writes into an unrelated note at the same name', async () => {

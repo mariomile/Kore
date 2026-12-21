@@ -11,6 +11,7 @@ import {
   shapeNoteBody,
   shapeNoteProperties,
   shapedPropertyKey,
+  shapeTypeColumns,
   type NoteShape,
   type NoteShapeSpec,
 } from './note-shape'
@@ -242,8 +243,8 @@ export function renderReadwiseBook(
 
 /**
  * Where the highlights list ends in `body`: before the first heading of
- * level 1 or 2 after `## Highlights` (a section of the user's own), else at
- * the end.
+ * level 1 or 2 after `## Highlights` (a section of the user's own), or the
+ * cover when the user ordered it after the highlights, else at the end.
  */
 function highlightsEnd(body: string): number {
   const start = /^## Highlights[ \t]*$/m.exec(body)
@@ -251,7 +252,7 @@ function highlightsEnd(body: string): number {
     return body.length
   }
   const after = start.index + start[0].length
-  const next = /^#{1,2} /m.exec(body.slice(after))
+  const next = /^(?:#{1,2} |!\[rw-book-cover\])/m.exec(body.slice(after))
   return next === null ? body.length : after + next.index
 }
 
@@ -331,7 +332,8 @@ function bookNote(
   tags: readonly string[],
   shape: NoteShape = DEFAULT_SHAPE,
 ): ConnectorNote | null {
-  if (liveHighlights(book).length === 0) {
+  const [first] = liveHighlights(book)
+  if (first === undefined) {
     return null
   }
   return {
@@ -343,6 +345,7 @@ function bookNote(
       author: headingText(book.author ?? ''),
     },
     source: renderReadwiseBook(book, tags, shape),
+    passage: first.text.trim(),
     merge: (existing) => mergeReadwiseBook(existing, book, shape),
     adopts: (existing) => adoptsReadwiseFile(existing, book),
   }
@@ -434,10 +437,14 @@ export const readwiseConnector: Connector = {
  * folder and a table with the latest highlighted first. Written once, when it
  * is missing; the user's own edits to it are never replaced.
  */
-export function readwiseTypePageSource(type: string, folder: string): string {
+export function readwiseTypePageSource(
+  type: string,
+  folder: string,
+  shape: NoteShape = DEFAULT_SHAPE,
+): string {
   const frontmatter = upsertFrontmatter('', {
     ...TAG_DEFINITION_MARKER,
-    properties: [
+    properties: shapeTypeColumns(shape, [
       {
         name: 'Categoria',
         key: 'category',
@@ -448,13 +455,13 @@ export function readwiseTypePageSource(type: string, folder: string): string {
       { name: 'Link', key: 'url', type: 'url' },
       { name: 'Ultimo highlight', key: 'last_highlighted', type: 'date' },
       { name: 'Copertina', key: 'cover', type: 'url' },
-    ],
+    ]),
     views: [
       {
         id: '3c1f7a52-8e4b-4d2a-9f61-5b0e7d2c9a14',
         name: 'Tabella',
         view: 'table',
-        sorts: [{ key: 'last_highlighted', direction: 'desc' }],
+        sorts: shapeTypeColumns(shape, [{ key: 'last_highlighted', direction: 'desc' }]),
       },
     ],
     ...(folder === '' ? {} : { folder }),

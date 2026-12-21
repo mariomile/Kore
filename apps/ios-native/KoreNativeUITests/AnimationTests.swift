@@ -8,11 +8,7 @@ final class AnimationTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        let vault = ProcessInfo.processInfo.environment["KORE_VAULT"] ?? "/nonexistent"
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO"] + MotionCheck.arguments
-        app.launch()
-        XCTAssertTrue(tab("Daily").waitForExistence(timeout: 10), "the tab bar")
-        rest(1.5)
+        _ = MotionCheck.launch(app)
     }
 
     private func tab(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }

@@ -9,6 +9,9 @@
 // Move position, scale or opacity instead. What was there before the check,
 // and what only looks like motion, has an allowance with its reason in the
 // app's scripts/motion-allowances.json. That list only shrinks.
+//
+// It reads the text and knows the usual spellings. A size or a shadow held in
+// a plain variable passes here: the flow tests (MotionCheck.swift) judge that.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,7 +28,8 @@ const CHANGING = /\s\?\s|(?:progress|phase|eased|shown|lift)\b/
  * A size chosen by something that can change while the view is up. Whether a
  * row has a second line (`detail == nil`), or fills its width, is not.
  */
-const CHANGING_SIZE = /\b(?:width|height|maxHeight):(?![^,?]*[=!]= nil)(?![^,]*\? \.infinity : nil)[^,]*\s\?\s/
+const CHANGING_SIZE =
+  /\b(?:width|height|maxWidth|maxHeight):(?![^,?]*[=!]= nil)(?![^,]*\? \.infinity : nil)(?:[^,]*\s\?\s|[^,]*\b(?:progress|phase|eased|shown|lift)\b)/
 
 /** Blanks comments and long strings, keeping every line where it was. */
 export function code(source) {
@@ -53,19 +57,24 @@ function calls(text, pattern) {
   }))
 }
 
-/** The closures UIKit and AppKit animate. */
+/** What UIKit and AppKit animate: a call's arguments and its trailing closures. */
 function animatedClosures(text) {
-  return [...text.matchAll(/\bUIView\.animate\(|\bUIViewPropertyAnimator\(|\bNSAnimationContext\.runAnimationGroup\b/g)].map((match) => {
-    const open = match[0].endsWith('(') ? match.index + match[0].length - 1 : -1
-    const args = open < 0 ? '' : bracketed(text, open)
-    const brace = text.indexOf('{', match.index + match[0].length + Math.max(0, args.length - 1))
-    const start = open < 0 ? match.index : open
-    return { at: start, body: args + (brace < 0 ? '' : bracketed(text, brace)) }
-  })
+  return [...text.matchAll(/\bUIView\.(?:animate|animateKeyframes|transition)(?=\()|\bUIViewPropertyAnimator(?=\()|\bNSAnimationContext\.runAnimationGroup\b/g)].map(
+    (match) => {
+      let end = match.index + match[0].length
+      let body = ''
+      for (let next; (next = /^\s*(?:\w+:\s*)?(?=[({])/.exec(text.slice(end))); ) {
+        const part = bracketed(text, end + next[0].length)
+        body += part
+        end += next[0].length + part.length
+      }
+      return { at: match.index, body }
+    },
+  )
 }
 
 const RULES = {
-  blur: (text) => calls(text, /\.blur\(/g),
+  blur: (text) => [...calls(text, /\.blur\(/g), ...[...text.matchAll(/\.blurReplace\b/g)].map(({ index }) => ({ at: index }))],
   shadow: (text) => [
     ...calls(text, /\.shadow\(/g).filter(({ body }) => CHANGING.test(body)),
     ...calls(text, /\bCA(?:Basic|Spring|Keyframe)Animation\(/g).filter(({ body }) => body.includes('"shadow')),

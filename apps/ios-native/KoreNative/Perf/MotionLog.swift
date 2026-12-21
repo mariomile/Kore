@@ -26,10 +26,10 @@ struct MotionLog: Codable {
         var work: Double { wall > 50 ? wall : cpu }
     }
 
-    /// The first touch, click or key.
+    /// The first touch.
     var began: UInt64
-    /// Touches and keys that ended without having moved anything: what comes
-    /// in their own turn is the answer to them, before any motion.
+    /// Touches that ended where they began: what comes in their own turn is
+    /// the answer to them, before any motion.
     var taps: [UInt64] = []
     var stretches: [Stretch] = []
 

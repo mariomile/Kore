@@ -12,8 +12,9 @@ import XCTest
 /// after the last, and every turn of its main thread must fit one frame at
 /// 120 Hz (8.3 ms). The simulator draws at 60 Hz, so this says the app leaves
 /// room for 120, not that a screen showed it; and it cannot see what the
-/// graphics chip pays for blur and shadow. The turn that answers a tap is
-/// reported and not judged: nothing moves yet.
+/// graphics chip pays for blur and shadow, nor a wait under 50 ms, which a busy
+/// test machine makes too. The turn that answers a tap is reported and not
+/// judged.
 enum MotionCheck {
     /// Beside the test vault, which the app and the test both reach.
     static let path: String = {
@@ -23,6 +24,16 @@ enum MotionCheck {
     }()
 
     static let arguments = ["-KoreMotionProbe", path]
+
+    /// Opens the app on the test vault with the probe on, and lets it rest.
+    static func launch(_ app: XCUIApplication = XCUIApplication(), extra: [String] = []) -> XCUIApplication {
+        let vault = ProcessInfo.processInfo.environment["KORE_VAULT"] ?? "/nonexistent"
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO"] + arguments + extra
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10), "the tab bar")
+        Thread.sleep(forTimeInterval: 1.5)
+        return app
+    }
 }
 
 extension XCTestCase {

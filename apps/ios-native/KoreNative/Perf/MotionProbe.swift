@@ -28,7 +28,7 @@ enum MotionProbe {
     }
 
     fileprivate static func saw(_ event: UIEvent) {
-        guard event.type == .touches, let touch = event.allTouches?.first else { return }
+        guard event.type == .touches, let touches = event.allTouches, let touch = touches.first else { return }
         let now = DispatchTime.now().uptimeNanoseconds
         if log == nil {
             log = MotionLog(began: now)
@@ -36,6 +36,8 @@ enum MotionProbe {
             MainThreadWatch.shared.reset()
         }
         lastInput = now
+        // Two fingers are a gesture, never a tap.
+        guard touches.count == 1 else { return down = nil }
         let point = touch.location(in: nil)
         switch touch.phase {
         case .began:
@@ -51,26 +53,27 @@ enum MotionProbe {
         }
     }
 
+    /// The end of a turn of the main thread. The log closes here and nowhere
+    /// else, so a turn that runs past the end is in it, however long it was.
     private static func heard(_ stretch: MotionLog.Stretch) {
-        log?.stretches.append(stretch)
-        scheduleEnd()
+        guard var log, let path else { return }
+        log.stretches.append(stretch)
+        let over = lastInput + UInt64(MotionLog.settle * 1_000_000_000)
+        guard DispatchTime.now().uptimeNanoseconds >= over else {
+            self.log = log
+            return wake(at: over)
+        }
+        self.log = nil
+        // Off the main thread: another motion may be starting.
+        DispatchQueue.global(qos: .utility).async { [log] in MotionLog.append(log, to: path) }
     }
 
-    /// One check at a time, at the moment the motion can be over.
-    private static var checking = false
-    private static func scheduleEnd() {
-        guard log != nil, !checking else { return }
-        checking = true
-        let end = DispatchTime(uptimeNanoseconds: lastInput + UInt64(MotionLog.settle * 1_000_000_000))
-        DispatchQueue.main.asyncAfter(deadline: end) {
-            checking = false
-            let over = lastInput + UInt64(MotionLog.settle * 1_000_000_000)
-            guard DispatchTime.now().uptimeNanoseconds >= over else { return scheduleEnd() }
-            guard let done = log, let path else { return }
-            log = nil
-            // Off the main thread: another motion may be starting.
-            DispatchQueue.global(qos: .utility).async { MotionLog.append(done, to: path) }
-        }
+    /// A resting main thread has no turns: this makes one when the motion is over.
+    private static var waking = false
+    private static func wake(at time: UInt64) {
+        guard !waking else { return }
+        waking = true
+        DispatchQueue.main.asyncAfter(deadline: DispatchTime(uptimeNanoseconds: time)) { waking = false }
     }
 
     private static func stallIfAsked() {

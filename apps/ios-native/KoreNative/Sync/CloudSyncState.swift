@@ -134,7 +134,13 @@ final class CloudSyncState {
     var refused: [String: String] { index.refused ?? [:] }
 
     /// Keeps `reason` for `path`, or lets it go when nil.
-    func refuse(_ path: String, _ reason: String?) {
+    /// Kore Cloud didn't take `path`: it stays listed, with this reason, until a sync sends it.
+    func refuse(_ path: String, _ reason: String) { setRefusal(path, reason) }
+
+    /// `path` went up, or has nothing left to send: off the list.
+    func clearRefusal(_ path: String) { setRefusal(path, nil) }
+
+    private func setRefusal(_ path: String, _ reason: String?) {
         guard index.refused?[path] != reason else { return }
         var refused = index.refused ?? [:]
         refused[path] = reason

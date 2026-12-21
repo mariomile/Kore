@@ -1,5 +1,5 @@
 # Tauri-to-Native handoff thread (claude/project-thread-9x3vl2): Kore Native
-# for iPhone takes over what Kore (Tauri) for iPhone holds, keychain first.
+# for iPhone reads what Kore (Tauri) for iPhone holds, keychain first.
 # Builds the iPhone app and runs the handoff tests in the signed app on a
 # simulator, where the Tauri keychain group is real.
 name: iOS native handoff
@@ -76,7 +76,7 @@ jobs:
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/KeychainAdoptionTests -only-testing:KoreNativeTests/TauriSecretFormatsTests \
+            -only-testing:KoreNativeTests/TauriKeychainTests -only-testing:KoreNativeTests/TauriSecretFormatsTests \
             | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" unit.log
       - name: Errors

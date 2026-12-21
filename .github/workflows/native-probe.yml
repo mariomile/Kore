@@ -1,0 +1,22 @@
+# Temporary: how long each macOS label waits for a runner, and what it carries.
+name: Native runner probe
+on:
+  push:
+    branches: [claude/project-thread-6s1t0d]
+    paths: ['.github/workflows/native-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    steps:
+      - run: |
+          sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          ls -d /Applications/Xcode*.app; xcodebuild -version; xcodebuild -showsdks | grep -iE 'macos|ios'
+          xcrun simctl list runtimes; which xcodegen node pnpm swiftlint || true
+          df -h / | tail -1

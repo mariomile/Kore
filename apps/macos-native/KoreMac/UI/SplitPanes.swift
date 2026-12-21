@@ -59,6 +59,8 @@ final class PaneArea: PageCard {
     private var tree: PaneTree?
     private var boxes: [MacPane.ID: PaneBox] = [:]
     private var focus: MacPane.ID?
+    /// The pane a key just moved to, until `place` has it on screen.
+    private var keysDue: MacPane.ID?
     /// The gap being dragged, where it started and the shares it started from.
     private var drag: (gap: PaneTree.Gap, start: CGFloat)?
     private var monitor: Any?
@@ -84,6 +86,10 @@ final class PaneArea: PageCard {
         if drag == nil { self.tree = tree }
         tiled = tree != nil
         needsLayout = true
+        if let due = keysDue, due == focus, let box = boxes[due], box.window != nil {
+            keysDue = nil
+            box.takeKeys()
+        }
         window?.invalidateCursorRects(for: self)
     }
 
@@ -116,6 +122,13 @@ final class PaneArea: PageCard {
             self?.focusPane(under: event)
             return event
         }
+    }
+
+    /// `pane` was reached from the keyboard: typing goes on in it, not in the
+    /// one left. It takes the keys once laid out as the focused one.
+    func giveKeys(to pane: MacPane.ID) {
+        for box in boxes.values where box.pane != pane { box.keepKeys() }
+        keysDue = pane
     }
 
     private func focusPane(under event: NSEvent) {
@@ -472,6 +485,21 @@ final class PaneBox: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// What had the keys when they left for another pane.
+    private weak var keys: NSView?
+
+    /// Remembers what has the keys in here, if anything does.
+    func keepKeys() {
+        if let view = window?.firstResponder as? NSView, view.isDescendant(of: self) { keys = view }
+    }
+
+    /// The keys come in: to what last had them here, else to the note's text;
+    /// a page with neither takes them from the pane they were in.
+    func takeKeys() {
+        let kept = keys.flatMap { $0.isDescendant(of: self) ? $0 : nil }
+        window?.makeFirstResponder(kept ?? MacSession.find(MacNoteTextView.self, in: self))
+    }
 
     override var wantsUpdateLayer: Bool { true }
 

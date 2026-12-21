@@ -44,8 +44,10 @@ struct KoreMacApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        print("[kore-mac] start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")) macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         Fonts.register()
         MacAppearance.migrateDateKeys()
+        MacLook.migrate()
         MacAppearance.applyTheme()
         MacReminders.install()
         _ = McpServers.shared

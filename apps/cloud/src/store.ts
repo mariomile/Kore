@@ -418,7 +418,19 @@ export class NoteStore {
     if (!/[\p{L}\p{N}]/u.test(stem)) {
       return []
     }
-    const phrase = `"${stem.replaceAll('"', '""')}"`
+    const spelled = `[[${stem}`.toLowerCase()
+    return (await this.containing(stem, limit * 2))
+      .filter((note) => note.source.toLowerCase().includes(spelled))
+      .slice(0, limit)
+  }
+
+  /**
+   * Live notes whose body (`notes_fts`) or frontmatter (`notes_meta`) holds
+   * the words of `phrase` in order: two index lookups, never a walk of the
+   * vault. Tokens only, so callers check the exact spelling on each hit.
+   */
+  async containing(phrase: string, limit: number): Promise<StoredNote[]> {
+    const quoted = `"${phrase.replaceAll('"', '""')}"`
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
@@ -426,13 +438,9 @@ export class NoteStore {
            UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
          ) AND +deleted = 0 LIMIT ?3`,
       )
-      .bind(`text : ${phrase}`, phrase, limit * 2)
+      .bind(`text : ${quoted}`, quoted, limit)
       .all<NoteRow>()
-    const spelled = `[[${stem}`.toLowerCase()
-    return results
-      .map(toStored)
-      .filter((note) => note.source.toLowerCase().includes(spelled))
-      .slice(0, limit)
+    return results.map(toStored)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

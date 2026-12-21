@@ -28,7 +28,7 @@ final class TabCloseFlowUITests: KoreFlowTestCase {
         // The row fades out on the snappy spring, then leaves the shelf.
         expectation(for: NSPredicate(format: "count == \(before - 1)"), evaluatedWith: rows)
         waitForExpectations(timeout: 5)
-        let left = app.staticTexts.matching(NSPredicate(format: "identifier == 'tabs.row.title' AND label == 'All notes'")).firstMatch
+        let left = app.staticTexts.matching(NSPredicate(format: "identifier == 'tabs.row.title' AND (label == 'All notes' OR value == 'All notes')")).firstMatch
         XCTAssertTrue(left.exists, "the tab left in front is still in the shelf")
         // The pill leaves on its own after 6 s, which a slow runner's queries
         // can outlast: the menu's Reopen Closed Tab runs the same action.

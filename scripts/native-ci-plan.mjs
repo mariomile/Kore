@@ -67,7 +67,9 @@ export function testClasses(source) {
 
 function testFiles(folder) {
   const names = readdirSync(folder).filter((name) => name.endsWith('.swift'))
-  return Object.fromEntries(names.map((name) => [name, testClasses(readFileSync(join(folder, name), 'utf8'))]))
+  return Object.fromEntries(
+    names.map((name) => [name, testClasses(readFileSync(join(folder, name), 'utf8'))]),
+  )
 }
 
 function git(...args) {

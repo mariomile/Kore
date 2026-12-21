@@ -17,10 +17,7 @@ struct DailyPage: View {
         MacEditor(path: path, vault: store.vault, focus: Calendar.current.isDateInToday(day),
                   placeholder: "What's on your mind?",
                   header: DayHeader(day: day).environment(session).environment(store),
-                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
-                      OnThisDayCard(day: day)
-                      SimilarNotesCard(day: day)
-                  }.environment(session).environment(store)),
+                  footer: AnyView(OnThisDayCard(day: day).environment(session).environment(store)),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in session.setLive(path, text) },

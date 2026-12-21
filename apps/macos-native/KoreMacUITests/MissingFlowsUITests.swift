@@ -99,4 +99,17 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertTrue(overview.descendants(matching: .any).matching(identifier: "chat.source").firstMatch.exists, "it lists the note")
         shot(app, "chat-notes-overview")
     }
+
+    /// Similar notes open in a split of their own beside the day (Mario
+    /// 2026-12-21), from View > Similar Notes as from •••.
+    func testSimilarNotesOpenInASplitBesideTheDay() {
+        let app = launch()
+        XCTAssertTrue(element(app, "onThisDay.toggle").waitForExistence(timeout: 30), "today's daily opens")
+        menu(app, "Similar Notes")
+        let title = app.staticTexts.matching(NSPredicate(format: "value == 'Similar notes' OR label == 'Similar notes'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "the split shows Similar notes")
+        let panes = app.descendants(matching: .any).matching(identifier: "page.scroll")
+        print("[e2e] similar split: panes \(panes.count)")
+        shot(app, "similar-notes-split")
+    }
 }

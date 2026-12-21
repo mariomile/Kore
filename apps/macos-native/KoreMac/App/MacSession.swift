@@ -12,6 +12,8 @@ enum MacRoute: Hashable, Codable {
     case graph
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
+    /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
+    case similar(String)
     case chat
     case note(String)
     case folder(String)
@@ -44,6 +46,7 @@ enum MacRoute: Hashable, Codable {
         case .tasks: "open.tasks"
         case .graph: "open.graph"
         case .localGraph: "open.localGraph"
+        case .similar: "open.similar"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -414,6 +417,11 @@ final class MacSession {
 
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
+    /// Opens the focused note's (or day's) similar notes in the split beside it.
+    func showSimilar() {
+        if let path = notePath(of: route) { openToTheRight(.similar(path)) }
+    }
+
     func toggleHistory() {
         historyPath = historyPath == nil ? notePath(of: route) : nil
     }
@@ -680,6 +688,8 @@ final class MacSession {
         case .tasks: "Tasks"
         case .graph: "Graph"
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+        case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle

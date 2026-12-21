@@ -381,11 +381,11 @@ private struct TaskBar: View {
     let desk: TaskDesk
 
     var body: some View {
-        SelectionBar(count: count, clear: { desk.clear() }) {
-            BarButton("Schedule (\(count))", action: { desk.open(.schedule) }) { BulkLabel(icon: "CalendarClock", text: "Schedule") }
-            BarButton("Priority (\(count))", action: { desk.cycleSelectionPriority() }) { BulkLabel(icon: "Flag", text: "Priority") }
-            BarButton("Move to… (\(count))", action: { desk.open(.move) }) { BulkLabel(icon: "FolderMove", text: "Move") }
-            BarButton("Convert to bullet (\(count))", action: { desk.convertSelection() }) { BulkLabel(icon: "List", text: "Convert to bullet") }
+        RowSelectionBar(count: count, clear: { desk.clear() }) {
+            SelectionAction("Schedule (\(count))", action: { desk.open(.schedule) }) { SelectionActionLabel(icon: "CalendarClock", text: "Schedule") }
+            SelectionAction("Priority (\(count))", action: { desk.cycleSelectionPriority() }) { SelectionActionLabel(icon: "Flag", text: "Priority") }
+            SelectionAction("Move to… (\(count))", action: { desk.open(.move) }) { SelectionActionLabel(icon: "FolderMove", text: "Move") }
+            SelectionAction("Convert to bullet (\(count))", action: { desk.convertSelection() }) { SelectionActionLabel(icon: "List", text: "Convert to bullet") }
         }
     }
 }

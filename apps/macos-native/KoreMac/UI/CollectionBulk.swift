@@ -16,21 +16,21 @@ struct CollectionBulkBar: View {
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        SelectionBar(count: notes.count, clear: clear) {
+        RowSelectionBar(count: notes.count, clear: clear) {
             // Tags in Kore's picker at the pointer (as PageMenu's Add tag); Move stays an NSMenu.
-            BarButton("Add tag (\(notes.count))", action: {
+            SelectionAction("Add tag (\(notes.count))", action: {
                 ChoicePopover.show(prompt: "Add a tag…", empty: "No matching tag.") { PickerChoice.tags($0, carried: [], store: store) { tag($0) } }
             }) {
-                BulkLabel(icon: "Hash", text: "Tag")
+                SelectionActionLabel(icon: "Hash", text: "Tag")
             }
-            BarButton("Move (\(notes.count))", action: {
+            SelectionAction("Move (\(notes.count))", action: {
                 guard case let .submenu(folders) = MenuAction.moveTo(current: commonFolder ?? "\u{0}", store: store, pick: { move(to: $0) }).kind else { return }
                 pop(folders)
-            }) { BulkLabel(icon: "FolderMove", text: "Move") }
+            }) { SelectionActionLabel(icon: "FolderMove", text: "Move") }
             if !settable.isEmpty {
-                BarButton("Set property (\(notes.count))", action: setProperty) { BulkLabel(icon: "Layers", text: "Property") }
+                SelectionAction("Set property (\(notes.count))", action: setProperty) { SelectionActionLabel(icon: "Layers", text: "Property") }
             }
-            BarButton("Trash (\(notes.count))", action: trash) { BulkLabel(icon: "Trash", text: "Trash", destructive: true) }
+            SelectionAction("Trash (\(notes.count))", action: trash) { SelectionActionLabel(icon: "Trash", text: "Trash", destructive: true) }
         }
     }
 
@@ -193,7 +193,7 @@ struct BulkPropertySheet: View {
 
 /// The floating bar over a list's selection: how many rows, what can be
 /// done with them, and a cross (or Esc) that lets them go.
-struct SelectionBar<Actions: View>: View {
+struct RowSelectionBar<Actions: View>: View {
     let count: Int
     let clear: () -> Void
     @ViewBuilder let actions: () -> Actions
@@ -208,7 +208,7 @@ struct SelectionBar<Actions: View>: View {
                 .padding(.trailing, MacTokens.space1)
                 .accessibilityIdentifier("bulk.count")
             actions()
-            BarButton("Clear selection", action: clear) {
+            SelectionAction("Clear selection", action: clear) {
                 KoreIcon(name: "Close", size: 14)
                     .foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28)
@@ -224,7 +224,7 @@ struct SelectionBar<Actions: View>: View {
     }
 }
 
-struct BulkLabel: View {
+struct SelectionActionLabel: View {
     let icon: String
     let text: String
     var destructive = false
@@ -250,7 +250,7 @@ struct BulkLabel: View {
 /// (On CI a click on the bar fired a tap on the bar itself but reached none
 /// of its controls, Button or tap: the hairline over it took the hit, so it
 /// no longer tests for hits.)
-struct BarButton<Label: View>: View {
+struct SelectionAction<Label: View>: View {
     let label: String
     let action: () -> Void
     @ViewBuilder let content: () -> Label

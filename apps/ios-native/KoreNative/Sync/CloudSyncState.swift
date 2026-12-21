@@ -33,6 +33,8 @@ final class CloudSyncState {
         var deferred: [String: CloudChange]?
         /// Writes Kore Cloud refused, by path, with its reason. Optional: older indexes have none.
         var refused: [String: String]?
+        /// The first pull has begun and not ended. Optional: older indexes have none.
+        var joining: Bool?
     }
 
     private let folder: URL
@@ -133,12 +135,23 @@ final class CloudSyncState {
     /// Writes Kore Cloud refused, with its reason (empty when none).
     var refused: [String: String] { index.refused ?? [:] }
 
-    /// Keeps `reason` for `path`, or lets it go when nil.
     /// Kore Cloud didn't take `path`: it stays listed, with this reason, until a sync sends it.
     func refuse(_ path: String, _ reason: String) { setRefusal(path, reason) }
 
     /// `path` went up, or has nothing left to send: off the list.
     func clearRefusal(_ path: String) { setRefusal(path, nil) }
+
+    /// Whether this device is still on its first pull from this Kore Cloud,
+    /// a closed app included: until it ends, a path with no agreed version
+    /// may be an old copy. After it, that path was born here.
+    var joining: Bool {
+        get { index.joining ?? false }
+        set {
+            guard newValue != joining else { return }
+            index.joining = newValue ? true : nil
+            dirty = true
+        }
+    }
 
     private func setRefusal(_ path: String, _ reason: String?) {
         guard index.refused?[path] != reason else { return }

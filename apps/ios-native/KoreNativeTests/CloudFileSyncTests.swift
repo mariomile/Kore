@@ -70,7 +70,13 @@ private actor FakeFileCloud: CloudFileAPI {
         blobs[hash] = bytes
     }
 
+    /// What happens on this device while a file is on its way, once.
+    private var duringDownload: (@Sendable () -> Void)?
+    func duringNextDownload(_ happens: @escaping @Sendable () -> Void) { duringDownload = happens }
+
     func downloadBlob(_ hash: String) async throws -> Data {
+        duringDownload?()
+        duringDownload = nil
         guard let bytes = blobs[hash] else { throw CloudError.http(404, "") }
         return bytes
     }
@@ -154,7 +160,9 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(read(".trash/a.pdf"), "mine")
     }
 
-    func testChangedHereAndThereKeepsThisDevicesBytes() async throws {
+    /// Kore Cloud keeps one version of a file, so both survive only as two
+    /// files: this device's in place, the other's beside it, both sent up.
+    func testChangedHereAndThereKeepsBothFiles() async throws {
         let cloud = FakeFileCloud()
         await cloud.put("a.pdf", Data("one".utf8))
         let sync = engine(cloud)
@@ -164,8 +172,78 @@ final class CloudFileSyncTests: XCTestCase {
         try write("a.pdf", "mine")
         _ = try await sync.sync()
         XCTAssertEqual(read("a.pdf"), "mine")
-        let row = await cloud.rows["a.pdf"]
-        XCTAssertEqual(row?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(read("a (conflict).pdf"), "theirs")
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["a.pdf"]?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(rows["a (conflict).pdf"]?.hash, CloudFileRules.hash(Data("theirs".utf8)))
+
+        // Settled: the next syncs make no more copies.
+        _ = try await sync.sync()
+        XCTAssertNil(read("a (conflict 2).pdf"))
+    }
+
+    /// The other device's file lands after this one's pull: the push learns
+    /// of it, and keeps both all the same.
+    func testAPushThatLosesTheRaceKeepsBothFiles() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("a.pdf", Data("one".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        await cloud.put("a.pdf", Data("theirs".utf8))
+        try await Task.sleep(for: .milliseconds(20))
+        try write("a.pdf", "mine")
+        await sync.localChanged(["a.pdf"])
+        _ = try await sync.flush()
+        XCTAssertEqual(read("a.pdf"), "mine")
+        XCTAssertEqual(read("a (conflict).pdf"), "theirs")
+        _ = try await sync.sync()
+        let rows = await cloud.rows
+        XCTAssertEqual(rows["a.pdf"]?.hash, CloudFileRules.hash(Data("mine".utf8)))
+        XCTAssertEqual(rows["a (conflict).pdf"]?.hash, CloudFileRules.hash(Data("theirs".utf8)))
+    }
+
+    /// Once joined, a file with a name another device used too is a new
+    /// file: it stays beside theirs, and outlives the deletion of theirs.
+    func testAFileBornHereIsNeverTakenForAnOldCopy() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("seed.png", Data("seed".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync() // joined
+        await cloud.put("scan.pdf", Data("theirs".utf8))
+        await cloud.put("memo.m4a", Data("theirs".utf8))
+        await cloud.put("memo.m4a", nil)
+        try write("scan.pdf", "mine")
+        try write("memo.m4a", "mine")
+        _ = try await sync.sync()
+        XCTAssertEqual(read("scan.pdf"), "mine")
+        XCTAssertEqual(read("scan (conflict).pdf"), "theirs")
+        XCTAssertEqual(read("memo.m4a"), "mine")
+        let memo = await cloud.rows["memo.m4a"]
+        XCTAssertEqual(memo?.hash, CloudFileRules.hash(Data("mine".utf8)))
+    }
+
+    /// Edited here while the other device's version was downloading.
+    func testAnEditDuringADownloadIsKept() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("board.canvas", Data("one".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        try await Task.sleep(for: .milliseconds(20))
+        await cloud.put("board.canvas", Data("theirs".utf8))
+        let file = root.appendingPathComponent("board.canvas")
+        await cloud.duringNextDownload { try? Data("mine, just now".utf8).write(to: file) }
+        _ = try await sync.sync()
+        XCTAssertEqual(read("board.canvas"), "mine, just now")
+        XCTAssertEqual(read("board (conflict).canvas"), "theirs")
+    }
+
+    func testAConflictCopyNeverLandsOnAnother() throws {
+        try write("img/a.png", "mine")
+        let first = Data("first".utf8), second = Data("second".utf8)
+        XCTAssertEqual(ConflictCopy.place(for: first, beside: "img/a.png", in: root), "img/a (conflict).png")
+        try write("img/a (conflict).png", "first")
+        XCTAssertEqual(ConflictCopy.place(for: first, beside: "img/a.png", in: root), "img/a (conflict).png", "the same bytes need no second copy")
+        XCTAssertEqual(ConflictCopy.place(for: second, beside: "img/a.png", in: root), "img/a (conflict 2).png")
     }
 
     func testDeletedHereChangedThereComesBack() async throws {

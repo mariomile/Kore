@@ -43,6 +43,8 @@ actor CloudSyncEngine {
     /// Worker's own words for one past it (apps/cloud/src/sync.ts).
     static let maxSourceBytes = 1_000_000
     static let tooLarge = "larger than Kore Cloud stores (1 MB)"
+    /// This app's own words: Kore Cloud only ever sees text.
+    static let notText = "not UTF-8 text"
     private static let maxPushRounds = 3
     private static let page = 200
 
@@ -102,7 +104,8 @@ actor CloudSyncEngine {
     /// `scan: false`: pull, then push what `localChanged` named, without
     /// looking at every file.
     /// `shown`: the paths on screen when the user said yes; a pause that grew
-    /// since (a poll, a flush) is only confirmed for those.
+    /// since (a poll, a flush) is only confirmed for those, and the rest stay
+    /// held until they are shown and answered too.
     func sync(confirmDeletions: Bool = false, shown: Set<String>? = nil, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         self.background = background
         if confirmDeletions, !background {
@@ -110,7 +113,7 @@ actor CloudSyncEngine {
             case .incoming(_, _, let paths): confirmedIncoming = Set(paths).intersection(shown ?? Set(paths))
             case .outgoing(_, _, let paths):
                 confirmedPaths = Set(paths).intersection(shown ?? Set(paths))
-                state.holdingDeletions = false
+                state.holdingDeletions = !confirmedPaths.isSuperset(of: paths)
             case nil: break
             }
         }
@@ -237,16 +240,20 @@ actor CloudSyncEngine {
         case .local: local = read(path)
         }
         switch local {
-        case .unreadable, .evicted:
-            return .undecided // not UTF-8, or not downloaded: leave it, on both sides
+        case .evicted:
+            return .undecided // not downloaded: leave it, on both sides
+        case .unreadable:
+            // Its bytes are here but they are no text: it stays, listed.
+            return (try? Data(contentsOf: vault.url(for: path))) == nil ? .undecided : .kept(Self.notText)
         case .missing:
             return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version)) } ?? .nothing
         case .text(let source, let modifiedMs):
-            if source.utf8.count > Self.maxSourceBytes { return .kept(Self.tooLarge) }
             if !Self.isNotePath(path) || NoteText.isPrivate(source) {
-                // Became private: delete it there, its kept versions too.
+                // Became private: delete it there, its kept versions too,
+                // whatever its size now.
                 return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true)) } ?? .nothing
             }
+            if source.utf8.count > Self.maxSourceBytes { return .kept(Self.tooLarge) }
             if let base, NoteMerge.same(base.source, source) {
                 // Nothing to send, so no reason to carry to a later write.
                 reasons[path] = nil
@@ -285,6 +292,13 @@ actor CloudSyncEngine {
             return nil
         case .conflict(let version, let theirs):
             // Lost a race: someone wrote after the version this iPhone last saw.
+            switch read(write.path) {
+            case .unreadable, .evicted:
+                // Never written over blind: decided once the file can be read.
+                pending[write.path] = .local
+                return nil
+            case .missing, .text: break
+            }
             guard var mine = write.source else {
                 guard let theirs else { return nil }
                 if write.purge {
@@ -533,12 +547,13 @@ actor CloudSyncEngine {
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
 
         guard let theirs = change.source else {
-            // Deleted in Kore Cloud.
-            if localSource == nil || untouched || base == nil {
+            // Deleted in Kore Cloud. A note born here since this device
+            // joined was never the one deleted there: it stays.
+            if localSource == nil || untouched || (base == nil && state.joining) {
                 if localSource != nil { try writeLocal(change.path, nil) }
                 state.forget(change.path)
             } else {
-                // Edited here since: it stays, and the push recreates it there.
+                // Edited here since, or new here: it stays, and the push recreates it there.
                 try state.remember(change.path, version: change.version, source: base?.source ?? "", modifiedMs: base?.modifiedMs ?? 0)
                 pending[change.path] = .local
             }
@@ -589,6 +604,7 @@ actor CloudSyncEngine {
         // here that the pull would trash. None of it lands before the last
         // page shows the pull is no wipe, and the saved cursor stays before
         // the first one, so a pause repeats until the yes.
+        if state.cursor == 0 { state.joining = true }
         var removals: [CloudChange] = []
         var losing = Set<String>()
         var tracked = state.count
@@ -645,6 +661,7 @@ actor CloudSyncEngine {
         }
         for change in removals { try land(change) }
         state.setCursor(cursor)
+        state.joining = false
         state.save()
     }
 
@@ -653,15 +670,15 @@ actor CloudSyncEngine {
     }
 
     /// Whether applying `change` would take a note off this iPhone: a
-    /// deletion of a note this vault synced, or one with no agreed text that
-    /// is here (a fresh record after a reconnect), or joining's swap of a
-    /// copy here for Kore Cloud's. Private notes are never touched.
+    /// deletion of a note this vault synced, or, while joining, one of a note
+    /// here with no agreed text (a fresh record after a reconnect), or the
+    /// swap of a copy here for Kore Cloud's. Private notes are never touched.
     private func wouldTrash(_ change: CloudChange) -> Bool {
         if isOwnDeletion(change) { return false }
         if change.source == nil, state.entry(change.path) != nil { return true }
         guard state.entry(change.path) == nil, FileManager.default.fileExists(atPath: vault.url(for: change.path).path),
               case .text(let mine, _) = read(change.path), !NoteText.isPrivate(mine) else { return false }
-        guard let theirs = change.source else { return true }
+        guard let theirs = change.source else { return state.joining }
         return state.cursor == 0 && !NoteMerge.same(mine, theirs)
     }
 

@@ -26,7 +26,7 @@ enum BlockKind: Hashable {
 
     static func of(_ line: String) -> BlockKind {
         let rest = line.drop { $0 == " " || $0 == "\t" }
-        if rest.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) != nil { return .task }
+        if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
         if rest.hasPrefix(">") { return .quote }
@@ -86,6 +86,9 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
+    /// A sheet asked for from outside the bar (the block's hold menu): the
+    /// bar opens it once it stands, and clears the ask.
+    var sheetRequest: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
@@ -127,6 +130,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private static let resistance: CGFloat = 0.3
 
     private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, committed: Bool)?
+
+    // The rings (Craft's): one right of every block while selecting, in room
+    // the text gives up only then (Mario 2026-12-21).
+    static let ringGutter: CGFloat = 20
+    static let ringSize: CGFloat = 18
+    /// The ring's centre, this far left of the page's right edge.
+    static let ringInset: CGFloat = 24
+    /// Whether the text has made room for the rings, and the block it rewraps around.
+    private var narrowed = false
+    private var lastFirst: Int?
 
     var active: Bool { !starts.isEmpty }
 
@@ -252,7 +265,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         let line = text.lineRange(for: NSRange(location: location, length: 0))
         let lineText = text.substring(with: line)
-        if let box = lineText.range(of: #"^\s*[-*+] \[([ xX])\] "#, options: .regularExpression) {
+        if let box = lineText.range(of: #"^\s*[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = editor.setDone(mark, in: view)
@@ -381,11 +394,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let now = view.convert(bandRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
         let delta = now - held.anchor
         guard abs(delta) > 0.25 else { return }
-        let y = view.contentOffset.y + delta
+        // Never above the page's top: a block near it moves with the lines above.
+        let top = -view.adjustedContentInset.top
+        var y = max(view.contentOffset.y + delta, top)
         let most = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
         if y > most {
-            heldInset += y - most
-            view.contentInset.bottom += y - most
+            // Room below grows only for a selection: one that just ended
+            // settles within the page it has.
+            if active {
+                heldInset += y - most
+                view.contentInset.bottom += y - most
+            } else {
+                y = max(most, top)
+            }
         }
         view.contentOffset.y = y
     }
@@ -425,6 +446,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if active { editor.hideCaretLine() }
         watch(active, view)
         guard active else {
+            narrow(false, in: view)
             if heldInset > 0 {
                 view.contentInset.bottom -= heldInset
                 heldInset = 0
@@ -440,7 +462,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             tint.isUserInteractionEnabled = false
             tint.accessibilityIdentifier = "selected-block"
             tint.tag = start + 1
-            view.insertSubview(tint, at: 0)
+            // Over the text, as Craft's: a block's own card (code, a callout,
+            // a table) sits inside it, never over it.
+            view.addSubview(tint)
             tints.append(tint)
             // A new card fades in whole, one shape at once.
             if !shown.contains(tint.tag) {
@@ -451,6 +475,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                 fade.startAnimation()
             }
         }
+        lastFirst = starts.first
+        narrow(true, in: view)
         placeCards(in: view)
         placeMarks(in: view)
         BlockSelectionModel.shared.publish(state(in: view), from: self)
@@ -483,6 +509,23 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      date: dates.count == 1 ? dates.first ?? nil : nil)
     }
 
+    /// The text gives the rings their room on the right while blocks are
+    /// selected, and takes it back after: the lines rewrap in a cross-fade,
+    /// the block under the finger held where it is.
+    private func narrow(_ on: Bool, in view: NoteTextView) {
+        guard on != narrowed else { return }
+        narrowed = on
+        if held == nil, let start = lastFirst {
+            hold(start, at: view.convert(bandRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY)
+        }
+        let rewrap = {
+            view.selectionGutter = on ? Self.ringGutter : 0
+            view.layoutIfNeeded()
+        }
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
+        UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)
+    }
+
     /// The page laid out again under the cards (its header, a line that
     /// wrapped anew, the type size): every card goes back on its block,
     /// never left where the block used to be.
@@ -496,16 +539,20 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// instead of overlapping: each card stays its own.
     private func placeCards(in view: NoteTextView) {
         guard let editor else { return }
-        var frames = tints.map { cardRect(of: editor.blockRange(at: $0.tag - 1), in: view) }
-        for i in frames.indices.dropFirst() {
-            let above = frames[i - 1], below = frames[i]
-            guard above.maxY + Tokens.space1 > below.minY else { continue }
-            let seam = (above.maxY + below.minY) / 2
-            frames[i - 1].size.height = seam - Tokens.space1 / 2 - above.minY
-            frames[i].origin.y = seam + Tokens.space1 / 2
-            frames[i].size.height = below.maxY - frames[i].minY
+        let frames = BlockCards.seamed(tints.map { cardRect(of: editor.blockRange(at: $0.tag - 1), in: view) }, gap: Tokens.space1)
+        for (tint, frame) in zip(tints, frames) {
+            tint.frame = frame
+            tint.layer.cornerRadius = Self.cardRadius(at: tint.tag - 1, in: view)
         }
-        for (tint, frame) in zip(tints, frames) { tint.frame = frame }
+    }
+
+    /// A selected block's corners: the radius token, or for a block on its
+    /// own rounded card (code, an X post, a callout) that card's radius plus the
+    /// selection's padding, so the two curves run side by side.
+    static func cardRadius(at start: Int, in view: UITextView) -> CGFloat {
+        guard start < view.textStorage.length,
+              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, !card.rule, !card.grid else { return Tokens.radiusXl }
+        return (card.tone == nil ? Tokens.radiusXl : Tokens.radiusMd) + Tokens.space2
     }
 
     /// While selecting, the cards follow the text laid out anew (a line's
@@ -546,6 +593,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         let front = frontmatterEnd(text) ?? 0
         let selected = starts.map { editor.blockRange(at: $0) }
+        // The rings come in with the selection, all at once.
+        let arriving = marks.isEmpty
         var seen = Set<Int>()
         while location < text.length {
             let whole = editor.wholeBlock(at: location)
@@ -566,11 +615,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let mark = marks[line.location] ?? {
                 let made = BlockMark()
                 made.onToggle = { [weak self] in self?.toggle(line: line.location) }
+                if arriving, !UIAccessibility.isReduceMotionEnabled {
+                    made.alpha = 0
+                    let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+                    fade.addAnimations { made.alpha = 1 }
+                    fade.startAnimation()
+                }
                 view.addSubview(made)
                 marks[line.location] = made
                 return made
             }()
             mark.frame = frame
+            mark.ringCenter = CGPoint(x: view.bounds.width - Self.ringInset - frame.minX, y: frame.height / 2)
+            view.bringSubviewToFront(mark)
             let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
             mark.accessibilityLabel = !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
             mark.on = selected.contains { NSLocationInRange(line.location, $0) }
@@ -633,7 +690,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let indent = lineText.prefix { $0 == " " || $0 == "\t" }
             let rest = lineText.dropFirst(indent.count)
             var marker = 0
-            if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+            if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
                 marker = (String(rest[m]) as NSString).length
             }
             // A heading or a quote stands at the left margin; a list keeps its depth.
@@ -789,12 +846,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func bandRect(of range: NSRange, in view: UITextView) -> CGRect { rect(of: range, in: view) }
 
     /// A selected block's card: its rows, from one inset left of the text
-    /// column to the same inset right of it, as the lifted card of a drag.
+    /// column to one inset from the page's right edge, its ring inside.
     func cardRect(of range: NSRange, in view: UITextView) -> CGRect {
         let band = rect(of: range, in: view)
-        let inset = view.textContainerInset, pad = view.textContainer.lineFragmentPadding
-        let left = inset.left + pad - Tokens.space2
-        let right = view.bounds.width - inset.right - pad + Tokens.space2
+        let left = view.textContainerInset.left + view.textContainer.lineFragmentPadding - Tokens.space2
+        let right = view.bounds.width - Tokens.space2
         return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
     }
 
@@ -842,450 +898,5 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let bounds = line.typographicBounds
         guard let font, bounds.height < 2 * font.lineHeight else { return 0 }
         return line.glyphOrigin.y - (font.ascender + font.descender) / 2 - bounds.height / 2
-    }
-}
-
-// MARK: - The block mark
-
-/// What VoiceOver finds over a block while selecting: its words, whether it
-/// is selected, and a double tap that toggles it. Nothing to the eye or the
-/// finger (the card marks the block, a tap on it toggles).
-final class BlockMark: UIView {
-    var onToggle: (() -> Void)?
-    var on = false
-
-    init() {
-        super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        isAccessibilityElement = true
-        accessibilityIdentifier = "block-mark"
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var accessibilityTraits: UIAccessibilityTraits {
-        get { on ? [.button, .selected] : .button }
-        set {}
-    }
-
-    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
-        get {
-            [UIAccessibilityCustomAction(name: on ? "Deselect" : "Select") { [weak self] _ in
-                self?.accessibilityActivate() ?? false
-            }]
-        }
-        set {}
-    }
-
-    override func accessibilityActivate() -> Bool {
-        onToggle?()
-        return true
-    }
-}
-
-// MARK: - The action bar
-
-/// Takes the tab bar's place while blocks are selected: how many and Done
-/// above, the verbs in the wide capsule below (mobile/block-action-bar.tsx).
-/// A swipe down on it ends the selection, as Done does.
-struct BlockActionBar: View {
-    @State private var model = BlockSelectionModel.shared
-    @State private var sheet: Sheet?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    enum Sheet: Identifiable {
-        case turn, move, date, more
-        var id: Self { self }
-    }
-
-    var body: some View {
-        let state = model.state
-        // Close enough to read as one bar, apart enough never to melt into one.
-        GlassEffectContainer(spacing: Tokens.space1) {
-            VStack(spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space3) {
-                    Text("\(state.count) selected")
-                        .font(.kore(.control, .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .contentTransition(.numericText())
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(minHeight: KoreLayout.target)
-                        .glassEffect(.regular, in: .capsule)
-                        .accessibilityIdentifier("block-selection-count")
-                    Spacer(minLength: 0)
-                    Button { model.owner?.clear() } label: {
-                        Text("Done")
-                            .font(.kore(.control, .semibold))
-                            .foregroundStyle(Color(token: Tokens.accent))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: KoreLayout.target)
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
-                }
-                HStack(spacing: 0) {
-                    // The same verbs in the same order as the Mac's block menu;
-                    // More holds the rest of that list.
-                    button("Turn into", icon: "Replace") { sheet = .turn }
-                    button("Move", icon: "FolderMove") { sheet = .move }
-                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
-                    // Zoom opens one block as its page: with more selected it
-                    // says so instead of doing nothing.
-                    button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", dimmed: state.count != 1,
-                           hint: "Zooms into one block. Select only one to zoom.") {
-                        if state.count == 1 { model.owner?.zoom() } else { IntentInbox.shared.notice = "Zoom opens one block. Select only one to zoom into it." }
-                    }
-                    button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
-                    button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
-                }
-                .padding(Tokens.space1)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state.count)
-        }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.bottom, Tokens.space1)
-        .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
-            if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
-        })
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .turn: TurnIntoSheet(model: model)
-            case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
-            case .more: BlockMoreSheet(model: model)
-            }
-        }
-    }
-
-    /// `dimmed` reads as unavailable and still answers a tap (with why).
-    private func button(_ title: String, icon: String, disabled: Bool = false, dimmed: Bool = false, hint: String? = nil, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
-        Button {
-            Haptics.selection()
-            action()
-        } label: {
-            VStack(spacing: 2) {
-                KoreIcon(name: icon, size: 20)
-                Text(title).font(.inter(10, .medium)).lineLimit(1).opacity(0.7)
-            }
-            .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(disabled)
-        .opacity(disabled || dimmed ? 0.3 : 1)
-        .accessibilityLabel(title)
-        .accessibilityHint(dimmed ? hint ?? "" : "")
-        .accessibilityIdentifier(id ?? "")
-    }
-}
-
-/// The sheets' shared header: title and a one-line caption.
-private struct BlockSheetHeader: View {
-    let title: String
-    let caption: String
-
-    var body: some View {
-        VStack(spacing: Tokens.space1) {
-            Text(title).font(.inter(17, .semibold)).foregroundStyle(Color(token: Tokens.text))
-            Text(caption).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary)).multilineTextAlignment(.center)
-        }
-        .padding(.top, Tokens.space5)
-        .padding(.bottom, Tokens.space3)
-        .padding(.horizontal, Tokens.space6)
-    }
-}
-
-/// Turn into: the style row and the list kinds.
-private struct TurnIntoSheet: View {
-    let model: BlockSelectionModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let state = model.state
-        VStack(spacing: Tokens.space2) {
-            BlockSheetHeader(title: "Turn into", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
-            HStack(spacing: Tokens.space1) {
-                segment("Heading", .heading, font: .inter(15, .bold))
-                segment("Text", .text, font: .inter(15))
-                segment("Quote", .quote, font: .system(size: 15, design: .serif).italic())
-                pageSegment
-            }
-            .padding(Tokens.space1)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-            HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
-                BlockSheetWide(title: "Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
-            }
-        }
-        .padding(.horizontal, Tokens.space4)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(244)])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
-        .onChange(of: model.active) { _, active in if !active { dismiss() } }
-    }
-
-    private func set(_ kind: BlockKind) {
-        Haptics.selection()
-        model.owner?.setKind(kind)
-        dismiss()
-    }
-
-    /// Page: the block becomes a page of this note (one block at a time).
-    private var pageSegment: some View {
-        let pressed = model.state.isPage
-        let single = model.state.count == 1
-        return Button {
-            Haptics.selection()
-            model.owner?.makePage()
-            dismiss()
-        } label: {
-            HStack(spacing: Tokens.space1) {
-                KoreIcon(name: "Note", size: 16)
-                Text("Page").font(.inter(15))
-            }
-            .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(!single)
-        .opacity(single ? 1 : 0.3)
-        .accessibilityAddTraits(pressed ? .isSelected : [])
-    }
-
-    private func segment(_ title: String, _ kind: BlockKind, font: Font) -> some View {
-        let pressed = !model.state.isPage && model.state.kind == kind
-        return Button { set(kind) } label: {
-            Text(title)
-                .font(font)
-                .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityAddTraits(pressed ? .isSelected : [])
-    }
-}
-
-/// More: the rest of the block menu, in the Mac's order: position steps,
-/// Duplicate, Copy, Copy link, Delete.
-private struct BlockMoreSheet: View {
-    let model: BlockSelectionModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let state = model.state
-        VStack(spacing: Tokens.space2) {
-            BlockSheetHeader(title: "More", caption: state.count == 1 ? "1 block" : "\(state.count) blocks")
-            // Position steps keep the sheet open: a block often moves more than one place.
-            HStack(spacing: Tokens.space2) {
-                BlockSheetTile(title: "Move up", icon: "ArrowUp", disabled: !state.canMoveUp) { model.owner?.move(up: true) }
-                BlockSheetTile(title: "Move down", icon: "ArrowDown", disabled: !state.canMoveDown) { model.owner?.move(up: false) }
-                BlockSheetTile(title: "Outdent", icon: "IndentDecrease", disabled: !state.canOutdent) { model.owner?.indent(-1) }
-                BlockSheetTile(title: "Indent", icon: "IndentIncrease", disabled: !state.canIndent) { model.owner?.indent(1) }
-            }
-            HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "Duplicate", icon: "Layers") { model.owner?.duplicate(); dismiss() }
-                BlockSheetWide(title: "Copy", icon: "Copy") { model.owner?.copy(); dismiss() }
-            }
-            HStack(spacing: Tokens.space2) {
-                BlockSheetWide(title: "Copy link", icon: "Link", disabled: state.count != 1) { model.owner?.copyLink(); dismiss() }
-                BlockSheetWide(title: "Delete", icon: "Trash", danger: true) { dismiss(); model.owner?.remove() }
-            }
-        }
-        .padding(.horizontal, Tokens.space4)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(300)])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
-        .onChange(of: model.active) { _, active in if !active { dismiss() } }
-    }
-}
-
-/// A wide sheet button: icon and title on the surface tone.
-private struct BlockSheetWide: View {
-    let title: String
-    let icon: String
-    var pressed = false
-    var disabled = false
-    var danger = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Tokens.space2) {
-                KoreIcon(name: icon, size: 20)
-                Text(title).font(.inter(15, .medium))
-            }
-            .foregroundStyle(Color(token: danger ? Tokens.destructive : pressed ? Tokens.accentSoftText : Tokens.text))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(token: pressed ? Tokens.accentSoft : Tokens.surfaceHover)))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(disabled)
-        .opacity(disabled ? 0.3 : 1)
-        .accessibilityAddTraits(pressed ? .isSelected : [])
-    }
-}
-
-/// A square sheet step (move, indent): icon only, labelled for VoiceOver.
-private struct BlockSheetTile: View {
-    let title: String
-    let icon: String
-    let disabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.selection()
-            action()
-        } label: {
-            KoreIcon(name: icon, size: 22)
-                .foregroundStyle(Color(token: Tokens.text))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .disabled(disabled)
-        .opacity(disabled ? 0.3 : 1)
-        .accessibilityLabel(title)
-    }
-}
-
-/// Date: the block becomes a to-do with this date, listed in Tasks.
-private struct BlockDateSheet: View {
-    let model: BlockSelectionModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var picking = false
-    @State private var picked = Date()
-    private let today = Date()
-
-    var body: some View {
-        VStack(spacing: Tokens.space1) {
-            BlockSheetHeader(title: "Date", caption: "Becomes a to-do with this date, listed in Tasks")
-            if picking {
-                DatePicker("Date", selection: $picked, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .tint(Color(token: Tokens.accent))
-                    .labelsHidden()
-                Button {
-                    model.owner?.remind(picked)
-                    dismiss()
-                } label: {
-                    Text("Set date")
-                        .font(.inter(16, .semibold))
-                        .foregroundStyle(Color(token: Tokens.textOnAccent))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
-                }
-                .buttonStyle(PressScaleStyle())
-            } else {
-                row("Today", days: 0)
-                row("Tomorrow", days: 1)
-                row("In a week", days: 7)
-                Button { withAnimation(.smooth) { picking = true } } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Calendar", size: 18)
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-                        Text("Pick a date").font(.inter(17)).foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .padding(.horizontal, Tokens.space3)
-                    .frame(minHeight: 52)
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(RowPressStyle())
-            }
-        }
-        .padding(.horizontal, Tokens.space2)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(picking ? 560 : 330)])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
-        .onAppear {
-            if let date = model.state.date, let day = try? Date(date, strategy: .iso8601.year().month().day()) { picked = day }
-        }
-    }
-
-    private func row(_ title: String, days: Int) -> some View {
-        let day = Calendar.current.date(byAdding: .day, value: days, to: today) ?? today
-        return Button {
-            model.owner?.remind(day)
-            dismiss()
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                Text(day.formatted(.dateTime.day()))
-                    .font(.inter(13, .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-                Text(title).font(.inter(17)).foregroundStyle(Color(token: Tokens.text))
-                Spacer()
-                Text(day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 52)
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(RowPressStyle())
-        .accessibilityLabel(title)
-        .accessibilityValue(day.formatted(date: .complete, time: .omitted))
-    }
-}
-
-/// Move to…: the block (with its children) leaves this note for the end of the picked one.
-struct MoveBlockSheet: View {
-    let notes: (String) -> [NoteSummary]
-    let pick: (NoteSummary) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-
-    var body: some View {
-        NavigationStack {
-            List(notes(query)) { note in
-                Button {
-                    pick(note)
-                    dismiss()
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(note.title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                            if !note.folder.isEmpty {
-                                Text(note.folder).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(minHeight: 48)
-                }
-                .listRowSeparator(.hidden)
-            }
-            .koreList()
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Move to note…")
-            .navigationTitle("Move to")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Label("Cancel", image: "Close") }
-                }
-            }
-        }
-        .presentationDetents([.large])
     }
 }

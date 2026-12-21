@@ -1,4 +1,5 @@
 import { KoreError } from '../errors'
+import { classifyGraphPath } from '../graph/paths'
 import { cleanStem } from './markdown'
 import type { Connector } from './types'
 
@@ -23,7 +24,10 @@ export interface NotePlacement {
  * Validate a user-entered pattern for `connector`, returning it trimmed;
  * throws a `parse` error naming the problem.
  */
-export function normalizeConnectorPattern(pattern: string, connector: Connector): string {
+export function normalizeConnectorPattern(
+  pattern: string,
+  connector: Pick<Connector, 'label' | 'patternFields'>,
+): string {
   const trimmed = pattern.trim().replaceAll(/^\/+|\/+$/g, '')
   if (trimmed === '') {
     throw new KoreError('parse', 'The file name pattern can’t be empty')
@@ -100,4 +104,22 @@ export function connectorPathPreview(
 export function normalizeDailyHeading(text: string, connector: Connector): string | null {
   const heading = text.trim().replace(/^#+\s*/, '')
   return heading === '' || heading === connector.dailyHeading ? null : heading
+}
+
+/**
+ * Normalize a user-entered destination folder to a graph-relative path, or
+ * throw a `parse` error for one that would leave the graph or hide the notes.
+ */
+export function normalizeConnectorFolder(folder: string): string {
+  const trimmed = folder
+    .trim()
+    .replaceAll(/^\/+|\/+$/g, '')
+    .replaceAll(/\/{2,}/g, '/')
+  if (trimmed === '') {
+    return ''
+  }
+  if (classifyGraphPath(`${trimmed}/note.md`) !== 'note') {
+    throw new KoreError('parse', `"${folder}" can’t hold notes; choose another folder`)
+  }
+  return trimmed
 }

@@ -52,6 +52,9 @@ extension NoteEditor.Coordinator {
             var at = NSRange(location: range.location, length: 0)
             if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
             if applyTypingRule(TypingRules.atReturn, typing: "", at: at.location, in: textView) { at = textView.selectedRange }
+            // A caret in a line-ending link's hidden `]]` never splits the link (BlockGaps).
+            let acts = BlockGaps.returnCaret(at: at.location, in: textView.textStorage.string as NSString)
+            if acts != at.location { at = NSRange(location: acts, length: 0); textView.selectedRange = at }
             if leaveCode(in: textView, at: at.location) || leaveCard(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
             // Each Return is its own undo step: UIKit's typing undo ran
             // a burst of them together, so one Undo took them all back.
@@ -190,7 +193,7 @@ extension NoteEditor.Coordinator {
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        let pattern = listsOnly ? #"^\s*[-*+] (\[[ xX]\] )?"# : #"^(\s*([-*+] (\[[ xX]\] )?|\d+\. )|#{1,6} |> ?)"#
+        let pattern = listsOnly ? #"^\s*[-*+] ("# + NoteMarks.box + #" )?"# : #"^(\s*([-*+] ("# + NoteMarks.box + #" )?|\d+\. )|#{1,6} |> ?)"#
         guard let m = lineText.range(of: pattern, options: .regularExpression) else { return nil }
         return NSRange(location: line.location, length: (String(lineText[m]) as NSString).length)
     }
@@ -317,7 +320,7 @@ extension NoteEditor.Coordinator {
             revealCaret(in: view)
             return true
         }
-        let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#, #"^(\s*)> ?"#]
+        let patterns = [#"^(\s*)([-*+]) "# + NoteMarks.box + #" "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#, #"^(\s*)> ?"#]
         for (kind, pattern) in patterns.enumerated() {
             guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
             let marker = String(current[m])
@@ -461,12 +464,12 @@ extension NoteEditor.Coordinator {
         guard selection.length > 0, text.substring(with: selection).contains("\n") else { return false }
         let lines = text.lineRange(for: selection)
         let rows = text.substring(with: lines).components(separatedBy: "\n")
-        let marker = #"^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. )?"#
+        let marker = #"^(\s*)([-*+] "# + NoteMarks.box + #" |[-*+] |\d+\. )?"#
         let has: (String) -> Bool = { l in
             switch kind {
             case .numbers: return l.range(of: #"^\s*\d+\. "#, options: .regularExpression) != nil
-            case .checklist: return l.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) != nil
-            default: return l.range(of: #"^\s*[-*+] (?!\[[ xX]\] )"#, options: .regularExpression) != nil
+            case .checklist: return l.range(of: #"^\s*[-*+] "# + NoteMarks.box + #" "#, options: .regularExpression) != nil
+            default: return l.range(of: #"^\s*[-*+] (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) != nil
             }
         }
         let filled = rows.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }

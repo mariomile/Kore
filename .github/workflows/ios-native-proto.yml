@@ -5,7 +5,7 @@ name: iOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-8mb9ds, claude/project-thread-iawqpk]
     paths: ['apps/ios-native/**', '.github/workflows/ios-native-proto.yml']
   workflow_dispatch:
 

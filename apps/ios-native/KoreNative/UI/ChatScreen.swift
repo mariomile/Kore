@@ -368,10 +368,13 @@ struct ChatScreen: View {
                     }
                     Color.clear.frame(maxHeight: 1).id("end")
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
                 .padding(.vertical, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
+            // "Previous message" going back up a reply, ↓ for the latest line.
+            .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -1131,8 +1134,8 @@ struct MarkdownText: View {
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))
-            } else if line.hasPrefix("- [ ] ") || line.hasPrefix("- [x] ") {
-                flush(); blocks.append(.bullet(String(line.dropFirst(6)), indent, line.hasPrefix("- [x]") ? "✓" : "○"))
+            } else if let box = line.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+                flush(); blocks.append(.bullet(String(line[box.upperBound...]), indent, TaskMarks.closed(in: line[box]) ? "✓" : "○"))
             } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
                 flush(); blocks.append(.bullet(String(line.dropFirst(2)), indent, "•"))
             } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty, line[line.index(after: dot)...].hasPrefix(" ") {

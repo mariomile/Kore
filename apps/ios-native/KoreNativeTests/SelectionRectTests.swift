@@ -1,0 +1,96 @@
+import XCTest
+@testable import Kore_Native
+
+/// A selection's highlight on each line starts at that line's first letter,
+/// never over a bullet, a checkbox or a quote bar (Craft's selection; Mario,
+/// 2026-12-20: "start exactly at first letter, nothing spilling out").
+@MainActor
+final class SelectionRectTests: XCTestCase {
+    /// `|` marks where each line's words start: the caret there says where
+    /// the line is lit from. The whole note is selected, from the first `|`.
+    func testEachLineIsLitFromItsFirstLetter() {
+        let notes = [
+            ("SEL-01", "|Intro words\n- |one item\n- |two item\n  - |nested item\n|After"),
+            ("SEL-02", "|Words\n- [ ] |first task\n- [x] |done task\n|End"),
+            ("SEL-03", "|Words\n> |A quote line\n> |second quote\n|End"),
+            ("SEL-04", "|Words\n1. |first\n2. |second\n|End"),
+            ("SEL-05 items with no words", "|Words\n- |\n- [ ] |\n> |\n|End"),
+            ("SEL-06 emoji first", "|Words\n- |🎉 party\n- |👩‍👧 family\n|End"),
+            ("SEL-07 two digits", "|Words\n9. |ninth\n10. |tenth\n11. |eleventh\n|End"),
+            ("SEL-08 a heading", "|Words\n## |Plan\n- |one\n|End"),
+        ]
+        for (id, marked) in notes {
+            let (raw, starts) = Self.unmarked(marked)
+            let (h, rects) = lit(raw, from: starts[0], to: (raw as NSString).length)
+            defer { h.tearDown() }
+            XCTAssertEqual(rects.count, starts.count, "\(id): one rect a line: \(rects)")
+            for (rect, start) in zip(rects, starts) {
+                let caret = Self.caret(h.view, start)
+                XCTAssertTrue(caret.midY >= rect.minY && caret.midY <= rect.maxY, "\(id): \(rect) is not on the line of \(caret)")
+                // With no word to stand before, the caret is 2 pt off its column.
+                let accuracy = id.hasPrefix("SEL-05") ? 3 : 1.5
+                XCTAssertEqual(rect.minX, caret.midX, accuracy: accuracy, "\(id): the line at y \(rect.midY)")
+            }
+        }
+    }
+
+    /// A long item's later lines are lit from the same column as its first.
+    func testAWrappedItemIsLitFromItsColumn() {
+        let words = String(repeating: "several words to wrap ", count: 8)
+        let (h, rects) = lit("Words\n- \(words)\nEnd", from: 0, to: 8 + (words as NSString).length + 4)
+        defer { h.tearDown() }
+        XCTAssertGreaterThan(rects.count, 4, "the item wraps")
+        let column = Self.caret(h.view, 8).midX
+        for rect in rects.dropFirst().dropLast() { XCTAssertEqual(rect.minX, column, accuracy: 1.5, "SEL-09: \(rect)") }
+    }
+
+    /// Right to left words stay lit whole: only the column's width goes.
+    func testRightToLeftWordsStayLit() {
+        let raw = "Intro\nשלום עולם\nEnd"
+        let (h, rects) = lit(raw, from: 0, to: (raw as NSString).length)
+        defer { h.tearDown() }
+        // UIKit lights that line in two pieces: the words and the space beside them.
+        let y = Self.caret(h.view, 8).midY
+        let line = rects.filter { $0.minY <= y && y <= $0.maxY }
+        let page = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+        XCTAssertEqual(line.map(\.minX).min() ?? 0, page, accuracy: 1.5, "SEL-10: \(rects)")
+        XCTAssertGreaterThan(line.map(\.width).reduce(0, +), 300, "SEL-10: \(rects)")
+    }
+
+    /// From before a number, which is text: lit from the caret there.
+    func testASelectionFromBeforeANumberLightsIt() {
+        let (h, rects) = lit("10. tenth\n11. eleventh", from: 0, to: 21)
+        defer { h.tearDown() }
+        XCTAssertEqual(rects.first?.minX ?? 0, Self.caret(h.view, 0).midX, accuracy: 1.5, "SEL-11: \(rects)")
+        XCTAssertEqual(rects.last?.minX ?? 0, Self.caret(h.view, 14).midX, accuracy: 1.5, "SEL-11: \(rects)")
+    }
+
+    /// Up to just before an item's first letter: its bullet is not lit.
+    func testASelectionThatEndsBeforeAnItemsWordsLeavesItsBullet() {
+        let (h, rects) = lit("Intro\n- one", from: 0, to: 8)
+        defer { h.tearDown() }
+        XCTAssertEqual(rects.count, 1, "SEL-12: \(rects)")
+    }
+
+    private func lit(_ raw: String, from: Int, to: Int) -> (EditorHarness, [CGRect]) {
+        let h = EditorHarness(raw: raw, selection: NSRange(location: from, length: to - from))
+        EditorHarness.spin(0.1)
+        let view = h.view
+        guard let a = view.position(from: view.beginningOfDocument, offset: from), let b = view.position(from: view.beginningOfDocument, offset: to),
+              let range = view.textRange(from: a, to: b) else { return (h, []) }
+        return (h, view.selectionRects(for: range).map(\.rect).filter { $0.width > 1.5 && $0.height > 0.5 }.sorted { $0.minY < $1.minY })
+    }
+
+    private static func caret(_ view: NoteTextView, _ offset: Int) -> CGRect {
+        view.position(from: view.beginningOfDocument, offset: offset).map { view.caretRect(for: $0) } ?? .null
+    }
+
+    private static func unmarked(_ marked: String) -> (String, [Int]) {
+        var raw = "", starts: [Int] = []
+        for part in marked.components(separatedBy: "|").enumerated() {
+            if part.offset > 0 { starts.append((raw as NSString).length) }
+            raw += part.element
+        }
+        return (raw, starts)
+    }
+}

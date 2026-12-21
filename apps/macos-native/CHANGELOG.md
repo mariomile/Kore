@@ -7,6 +7,20 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.42 (2026-12-21)
+
+> Steady 120 Hz, and diagrams in your notes
+
+### New
+- **[Activity] Steady 120 Hz:** animations hold the screen at its top rate while anything moves, so scrolling and transitions stop dropping to 60.
+- Mermaid diagrams (every type, charts included) and ```math formulas are drawn in notes, as in Tauri; click one to edit its code.
+
+### Faster
+- The Tasks page opens in about half the time: only a ticked task animates.
+
+### Fixed
+- Closing a tab no longer animates the page under it, and card hover fades a shadow instead of a blur.
+
 ## 0.2.41 (2026-12-21)
 
 > A round of polish, and pages that load faster

@@ -12,6 +12,10 @@ import { handleMcp } from './mcp'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
+import { syncBookmarks } from './x-bookmarks'
+import { handleX } from './x-routes'
+import { handleReadwise, syncReadwise } from './readwise-sync'
+import { handleGranola, syncGranola } from './granola-sync'
 
 /**
  * Kore Cloud: the user's vault always on, in their own Cloudflare account.
@@ -52,6 +56,12 @@ export interface Env {
   APNS_HOST?: string
   /** Tests only: a fake APNs in place of Apple's. */
   APNS_SEND?: ApnsSend
+  /** Tests only: a fake X in place of api.x.com (`x-bookmarks.ts`). */
+  X_FETCH?: typeof fetch
+  /** Tests only: a fake Readwise in place of readwise.io (`readwise-sync.ts`). */
+  READWISE_FETCH?: typeof fetch
+  /** Tests only: a fake Granola in place of public-api.granola.ai (`granola-sync.ts`). */
+  GRANOLA_FETCH?: typeof fetch
 }
 
 let schemaReady: Promise<void> | null = null
@@ -300,7 +310,27 @@ export default {
       return failure(cause)
     }
   },
+  /** The cron setup installs (every 15 minutes): the X bookmark, Readwise and Granola syncs. */
+  async scheduled(_controller, env, ctx) {
+    // Each keeps its own error for its status route; one failing never stops the others.
+    await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx), syncMeetings(env, ctx)])
+  },
 } satisfies ExportedHandler<Env>
+
+async function syncX(env: Env, ctx: ExecutionContext): Promise<void> {
+  const store = await storeFor(env, notifyLive(env, ctx))
+  const files =
+    env.FILES === undefined ? null : new FileStore(env.DB, undefined, notifyLive(env, ctx))
+  await syncBookmarks(env, store, files)
+}
+
+async function syncHighlights(env: Env, ctx: ExecutionContext): Promise<void> {
+  await syncReadwise(env, await storeFor(env, notifyLive(env, ctx)))
+}
+
+async function syncMeetings(env: Env, ctx: ExecutionContext): Promise<void> {
+  await syncGranola(env, await storeFor(env, notifyLive(env, ctx)))
+}
 
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url)
@@ -368,6 +398,41 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       key,
       await isOwner(key, env),
       env.FILES !== undefined,
+    )
+  }
+  if (url.pathname.startsWith('/x/')) {
+    const store = await storeFor(env, notifyLive(env, ctx))
+    // The sign-in's return is X sending the browser back, checked by its state.
+    const signInReturn = url.pathname === '/x/callback'
+    if (!signInReturn && (await syncer(bearer(request), request, env)) === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleX(request, env, store, ctx, async () => await syncX(env, ctx))
+  }
+  if (url.pathname.startsWith('/readwise/')) {
+    await storeFor(env)
+    if ((await syncer(bearer(request), request, env)) === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleReadwise(
+      request,
+      env,
+      ctx,
+      async () => await syncHighlights(env, ctx),
+      async () => await storeFor(env, notifyLive(env, ctx)),
+    )
+  }
+  if (url.pathname.startsWith('/granola/')) {
+    await storeFor(env)
+    if ((await syncer(bearer(request), request, env)) === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleGranola(
+      request,
+      env,
+      ctx,
+      async () => await syncMeetings(env, ctx),
+      async () => await storeFor(env, notifyLive(env, ctx)),
     )
   }
   if (url.pathname === '/storage/plan') {

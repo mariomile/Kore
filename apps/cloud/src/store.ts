@@ -318,6 +318,29 @@ export class NoteStore {
     return row === null ? null : toStored(row)
   }
 
+  /**
+   * The live note that was at `path` before one or more moves, following
+   * each tombstone's `moved_to`; null when it was deleted or never moved.
+   */
+  async followMoves(path: string): Promise<StoredNote | null> {
+    let at = path
+    for (let hop = 0; hop < 5; hop += 1) {
+      const row = await this.#db
+        .prepare('SELECT moved_to FROM notes WHERE path = ?1 AND deleted = 1')
+        .bind(at)
+        .first<{ moved_to: string | null }>()
+      if (row?.moved_to == null) {
+        return null
+      }
+      const live = await this.get(row.moved_to)
+      if (live !== null) {
+        return live
+      }
+      at = row.moved_to
+    }
+    return null
+  }
+
   /** The newest live note titled `title` (case-insensitive), or null. */
   async byTitle(title: string): Promise<StoredNote | null> {
     const row = await this.#db
@@ -418,7 +441,19 @@ export class NoteStore {
     if (!/[\p{L}\p{N}]/u.test(stem)) {
       return []
     }
-    const phrase = `"${stem.replaceAll('"', '""')}"`
+    const spelled = `[[${stem}`.toLowerCase()
+    return (await this.containing(stem, limit * 2))
+      .filter((note) => note.source.toLowerCase().includes(spelled))
+      .slice(0, limit)
+  }
+
+  /**
+   * Live notes whose body (`notes_fts`) or frontmatter (`notes_meta`) holds
+   * the words of `phrase` in order: two index lookups, never a walk of the
+   * vault. Tokens only, so callers check the exact spelling on each hit.
+   */
+  async containing(phrase: string, limit: number): Promise<StoredNote[]> {
+    const quoted = `"${phrase.replaceAll('"', '""')}"`
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
@@ -426,13 +461,9 @@ export class NoteStore {
            UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
          ) AND +deleted = 0 LIMIT ?3`,
       )
-      .bind(`text : ${phrase}`, phrase, limit * 2)
+      .bind(`text : ${quoted}`, quoted, limit)
       .all<NoteRow>()
-    const spelled = `[[${stem}`.toLowerCase()
-    return results
-      .map(toStored)
-      .filter((note) => note.source.toLowerCase().includes(spelled))
-      .slice(0, limit)
+    return results.map(toStored)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

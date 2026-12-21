@@ -65,7 +65,7 @@ enum TaskMove {
     static func paste(_ lines: [String], into source: String, section: String?) -> String {
         let ending = source.contains("\r\n") ? "\r\n" : "\n"
         let text = lines.joined(separator: ending)
-        let base = String(source.reversed().drop { $0.isWhitespace }.reversed())
+        let base = trimmingEnd(source)
         guard let section else { return (base.isEmpty ? "" : base + ending) + text + ending }
         let all = headings(in: source)
         guard let target = all.first(where: { $0.level >= 2 && $0.text == section }) else {
@@ -74,9 +74,13 @@ enum TaskMove {
         let next = all.first { $0.from > target.from && $0.level <= target.level }
         let raw = source as NSString
         let sectionEnd = next?.from ?? raw.length
-        let head = String(raw.substring(to: sectionEnd).reversed().drop { $0.isWhitespace }.reversed())
+        let head = trimmingEnd(raw.substring(to: sectionEnd))
         let rest = raw.substring(from: sectionEnd)
         return head + ending + text + ending + (next == nil ? "" : ending) + rest
+    }
+
+    private static func trimmingEnd(_ text: String) -> String {
+        String(text[..<(text.lastIndex { !$0.isWhitespace }.map(text.index(after:)) ?? text.startIndex)])
     }
 
     private struct Heading { let level: Int; let text: String; let from: Int }

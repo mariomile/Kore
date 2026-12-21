@@ -299,9 +299,8 @@ final class VaultStore {
     /// The projects a task can move to (task-move-picker.tsx): the vault's
     /// folder notes, named by their folder.
     func taskMoveProjects() -> [TaskProject] {
-        let folderNotes = notes.map(\.path).filter(TaskProjects.isFolderNote)
-        let projects = TaskProjects(notes: Set(folderNotes), linked: [:])
-        return folderNotes.map { projects.project(forNote: $0, title: $0) }
+        notes.map(\.path).filter(TaskProjects.isFolderNote)
+            .map { TaskProject(path: $0, title: ($0 as NSString).deletingLastPathComponent.components(separatedBy: "/").last ?? $0) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 

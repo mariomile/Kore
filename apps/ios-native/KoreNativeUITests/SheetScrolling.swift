@@ -19,3 +19,14 @@ extension XCUIApplication {
         Thread.sleep(forTimeInterval: 1)
     }
 }
+
+extension XCUIElement {
+    /// Replaces a text field's text: the caret goes to the end (a tap puts
+    /// it where it lands, and these fields are right aligned), the old text
+    /// goes, the new one is typed.
+    func replaceText(_ text: String) {
+        coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        let old = (value as? String) ?? ""
+        typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2) + text)
+    }
+}

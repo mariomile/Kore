@@ -1,4 +1,7 @@
+import { parse as parseYaml } from 'yaml'
 import { KoreError } from '../errors'
+import { wikilinkTarget } from '../markdown/block-ids'
+import { splitFrontmatter, upsertFrontmatter } from '../markdown/frontmatter'
 
 /**
  * How a connector's notes look, as each user shapes them (Mario,
@@ -183,6 +186,20 @@ export function shapedPropertyKey(shape: NoteShape, field: string): string | nul
   return key === false ? null : key
 }
 
+/**
+ * A type page's columns (or sorts) as the user shaped the notes: a field
+ * turned off loses its column, a renamed one is listed under its new key.
+ */
+export function shapeTypeColumns<Column extends { readonly key: string }>(
+  shape: NoteShape,
+  columns: readonly Column[],
+): Column[] {
+  return columns.flatMap((column) => {
+    const key = shapedPropertyKey(shape, column.key)
+    return key === null ? [] : [{ ...column, key }]
+  })
+}
+
 /** Whether the section `id` is in the user's notes. */
 export function shapeHasSection(shape: NoteShape, id: string): boolean {
   return shape.body.some((section) => section.id === id && section.on)
@@ -203,4 +220,86 @@ export function shapeNoteBody(
       return text ? [text] : []
     })
     .join('\n\n')
+}
+
+/** A property value as a pattern field: text, a `[[link]]` as the name it links to. */
+export function propertyText(value: unknown): string {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return ''
+  }
+  const text = String(value).trim()
+  const link = /^\[\[(.+)\]\]$/.exec(text)?.[1]
+  return link === undefined ? text : (wikilinkTarget(link).split('/').pop() ?? '')
+}
+
+/** How a connector's notes look: the shape, the type tag and the extra tags. */
+export interface NoteLook extends NoteShape {
+  readonly type: string
+  readonly tags: readonly string[]
+}
+
+/** The note's tags with `from`'s type and extra tags swapped for `to`'s, the user's own kept in place. */
+function reshapedTags(tags: readonly string[], from: NoteLook, to: NoteLook): string[] {
+  const dropped = new Set(from.tags.filter((tag) => !to.tags.includes(tag)))
+  const next = tags.flatMap((tag) =>
+    tag === from.type ? [to.type] : dropped.has(tag) ? [] : [tag],
+  )
+  if (!next.includes(to.type)) {
+    next.unshift(to.type)
+  }
+  return [...new Set([...next, ...to.tags])]
+}
+
+/**
+ * A note the connector wrote under `from`, rewritten as `to` would have
+ * written it, for "Apply to N notes" (Mario, 2026-12-21: settings apply to
+ * new notes, and a button updates the old ones, never their text): the type
+ * and extra tags swapped, properties renamed or dropped. The body is never
+ * touched, nor a property the user added. A property `from` didn't write
+ * can't be filled in here (only the source knows it). When a new key is
+ * already taken by something else in the note, or the frontmatter doesn't
+ * read, the note is returned unchanged.
+ */
+export function reshapeNoteFrontmatter(
+  source: string,
+  spec: NoteShapeSpec,
+  from: NoteLook,
+  to: NoteLook,
+): string {
+  const { raw } = splitFrontmatter(source)
+  let data: unknown
+  try {
+    data = raw === null ? {} : parseYaml(raw)
+  } catch {
+    return source
+  }
+  if (!isRecord(data)) {
+    return source
+  }
+  const moves = spec.properties.flatMap(({ key }) => {
+    const was = from.properties[key] ?? key
+    const now = to.properties[key] ?? key
+    return was === now || was === false || !(was in data) ? [] : [{ was, now }]
+  })
+  // A key this rewrite moves away is free for another field to take.
+  const vacated = new Set(moves.map((move) => move.was))
+  const patch: Record<string, unknown> = {}
+  for (const { was } of moves) {
+    patch[was] = undefined
+  }
+  for (const { was, now } of moves) {
+    if (now === false) {
+      continue
+    }
+    if (now in data && !vacated.has(now)) {
+      return source
+    }
+    patch[now] = data[was]
+  }
+  const tags = Array.isArray(data.tags)
+    ? data.tags.map(String)
+    : typeof data.tags === 'string'
+      ? [data.tags]
+      : []
+  return upsertFrontmatter(source, { tags: reshapedTags(tags, from, to), ...patch })
 }

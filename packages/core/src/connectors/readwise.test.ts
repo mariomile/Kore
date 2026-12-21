@@ -5,6 +5,7 @@ import {
   readwiseConnector,
   readwiseHighlightIds,
   READWISE_NOTE_SHAPE,
+  readwiseTypePageSource,
   renderReadwiseBook,
   type ReadwiseBook,
 } from './readwise'
@@ -132,6 +133,29 @@ describe('a shaped Readwise note', () => {
     expect(
       merged.trimEnd().endsWith('- Later ([View Highlight](https://readwise.io/open/2))'),
     ).toBe(true)
+  })
+
+  it('adds new highlights above a cover the user put after them', () => {
+    const coverLast = applyNoteShapePatch(READWISE_NOTE_SHAPE, shape, {
+      body: [
+        { id: 'highlights', on: true },
+        { id: 'cover', on: true },
+      ],
+    })
+    const existing = renderReadwiseBook(shaped, ['Readwise'], coverLast)
+    const next = book({
+      highlights: [{ id: 2, text: 'Later', location: 20, highlighted_at: '2026-12-20T09:00:00Z' }],
+    })
+    expect(mergeReadwiseBook(existing, next, coverLast)).toContain(
+      '- Later ([View Highlight](https://readwise.io/open/2))\n\n![rw-book-cover]',
+    )
+  })
+
+  it('lists on its type page only the columns the notes carry, under their keys', () => {
+    const page = readwiseTypePageSource('Readwise', 'Input/Readwise', shape)
+    expect(page).toContain('key: autore')
+    expect(page).not.toContain('key: category')
+    expect(page).toContain('- key: ultimo')
   })
 
   it('adds no highlights to a note whose Highlights section is off', () => {

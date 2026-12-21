@@ -100,8 +100,8 @@ enum RoutineScript {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = AgentCLI.searchPath
         environment["PWD"] = cwd
-        let argv: [UnsafeMutablePointer<CChar>?] = ["/bin/sh", "-c", script].map { strdup($0) } + [nil]
-        let envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        let argv = cStrings(["/bin/sh", "-c", script])
+        let envp = cStrings(environment.map { "\($0.key)=\($0.value)" })
         defer { (argv + envp).forEach { free($0) } }
 
         var pid: pid_t = 0
@@ -130,6 +130,14 @@ enum RoutineScript {
         // A signal's end leaves the low seven bits set; an exit keeps them clear.
         let code: Int32? = status & 0x7F == 0 ? (status >> 8) & 0xFF : nil
         return Outcome(code: timedOut ? nil : code, stdout: stdout.text(), stderr: stderr.text(), timedOut: timedOut)
+    }
+
+    /// A null-ended C array of copies; the caller frees them.
+    private static func cStrings(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] {
+        var copies: [UnsafeMutablePointer<CChar>?] = []
+        for string in strings { copies.append(strdup(string)) }
+        copies.append(nil)
+        return copies
     }
 
     /// Terminate, a second's grace, then kill, then reap.

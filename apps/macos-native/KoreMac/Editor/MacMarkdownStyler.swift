@@ -22,11 +22,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var titleGap: CGFloat = 0
     /// The file an image embed names (the vault's attachment lookup).
     var imageURL: ((String) -> URL?)?
-    /// Site icons and previews may be fetched: false in a `private: true` note.
-    var previewsAllowed = true
+    /// Site icons, previews and embeds may reach the web: false in a private
+    /// note. Read from the note's own frontmatter on every whole restyle, so
+    /// a note made private while it is open stops at once.
+    private(set) var previewsAllowed = true
+    /// The text belongs to a private note but comes without its frontmatter
+    /// (an earlier version).
+    var isPrivateExcerpt = false
+    /// Blocks stand as live cards; false where no view lays them (an earlier
+    /// version), so they read as typed.
+    var drawsCards = true
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
-    /// The cards of the note's fences, by `MacEmbedBlock.key`.
+    /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
+    /// the blocks with the same text it is.
     private var embeds: [String: MacEmbedBlock] = [:]
     /// Headings folded shut (heading-fold-plugin), by their line as typed.
     var foldedHeadings: Set<String> = []
@@ -145,7 +154,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
-        let whole = touched.contains("```") || touched.contains("~~~") || (lines.location == 0 && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        // An equal `![[Note]]` typed or pasted above another shifts which is which.
+        let twinned = touched.contains("![[") && touched.components(separatedBy: "\n").contains {
+            EmbedSyntax.noteEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
+        }
+        let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
             shiftBlocks(at: editedRange.location, by: delta)
             if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
@@ -253,6 +266,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func restyleAll(_ storage: NSTextStorage) {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
+        readPrivacy(text)
         fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
         foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
@@ -261,6 +275,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         tail = head < text.length ? head : nil
         tailStorage = storage
         if tail != nil { scheduleTail(tailRun) }
+    }
+
+    /// Private or not, as `NoteText` reads it. A note that turns private (or
+    /// back) starts its embeds over: a shown one asks again.
+    private func readPrivacy(_ text: NSString) {
+        let allowed = !isPrivateExcerpt && !(text.hasPrefix("---") && NoteText.isPrivate(text as String))
+        guard allowed != previewsAllowed else { return }
+        previewsAllowed = allowed
+        embeds.values.forEach { $0.withdraw() }
+        embeds = [:]
     }
 
     private static func paragraphEnd(after offset: Int, in text: NSString) -> Int {
@@ -460,55 +484,96 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.beginEditing(); restyleAll(storage); storage.endEditing()
     }
 
-    /// The card a fence stands for: a ` ```collection ` (its notes), a
-    /// closed ` ```mermaid ` (Pele's drawing) or a ` ```math ` with a
-    /// formula in it (KaTeX's, as Tauri: an empty one stays code); nil for
-    /// other code. A web card keeps the height it measured last.
-    private func embed(_ fence: NSRange, _ text: NSString) -> MacEmbedBlock? {
-        guard NSMaxRange(fence) <= text.length else { return nil }
+    /// What a fence stands for when it is not code: the live card of a
+    /// ` ```collection ` (its notes), a closed ` ```mermaid ` (Pele's drawing),
+    /// a ` ```math ` with a formula in it (KaTeX's, as Tauri: an empty one
+    /// stays code) or an ` ```embed ` of raw HTML; the drawn card of an
+    /// ` ```embed ` of one link. A private note's embed is a lock row
+    /// (embedded-media.tsx). nil for other code. A web card keeps the height
+    /// it measured last.
+    private func face(_ fence: NSRange, _ text: NSString) -> FenceFace? {
+        guard drawsCards, NSMaxRange(fence) <= text.length else { return nil }
         var lines = text.substring(with: fence).components(separatedBy: "\n")
         guard let opener = lines.first?.trimmingCharacters(in: .whitespaces) else { return nil }
         lines.removeFirst()
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") || last.hasPrefix("~~~") { lines.removeLast() } else { return nil }
         let body = lines.joined(separator: "\n")
+        lazy var twin = self.twin(of: fence, in: text)
         if opener == "```collection" || opener == "~~~collection" {
             guard let parsed = CollectionFence.parse(body) else { return nil }
             let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
             // A collection's room follows its rows: a new count is a new card.
-            return card(.collection(parsed), body, keep: { $0.height == height }) { height }
+            return .card(card(.collection(parsed), body, twin: twin, keep: { $0.height == height }) { height })
         }
         if EmbedSyntax.isMermaidFence(opener) {
-            return card(.diagram, body) { MacWebCard.diagramHeight }
+            return .card(card(.diagram, body, twin: twin) { MacWebCard.diagramHeight })
         }
         if EmbedSyntax.isMathFence(opener), !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return card(.math, body) { MacWebCard.formulaHeight }
+            return .card(card(.math, body, twin: twin) { MacWebCard.formulaHeight })
         }
-        return nil
+        guard opener == "```embed", let embed = EmbedSyntax.embedFence(body) else { return nil }
+        guard previewsAllowed else { return .card(card(.locked, body, twin: twin) { MacEmbedBlock.noticeHeight }) }
+        switch embed {
+        case .url(let url, _):
+            return .link(url)
+        case .html(let html):
+            return .card(card(.html, html, twin: twin) { MacEmbedBlock.noticeHeight })
+        }
+    }
+
+    /// What a fence reads as when it is not code: a live card laid over its
+    /// line, or a link's drawn card (the bare-address card's fragment).
+    private enum FenceFace {
+        case card(MacEmbedBlock)
+        case link(String)
+    }
+
+    /// How many lines before `end` are `embed`: each `![[Note]]` has its own card.
+    private func twins(of embed: EmbedSyntax.NoteEmbed, before end: Int, in text: NSString) -> Int {
+        var count = 0, from = 0
+        while from < end {
+            let found = text.range(of: "![[", options: .literal, range: NSRange(location: from, length: end - from))
+            guard found.location != NSNotFound else { break }
+            let line = text.paragraphRange(for: found)
+            if EmbedSyntax.noteEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
+            from = NSMaxRange(line)
+        }
+        return count
     }
 
     /// The card a line that is one `![[Note]]` (no picture, file or base)
     /// stands for, at the height it measured last.
-    private func noteEmbed(_ raw: String) -> MacEmbedBlock? {
+    private func noteEmbed(_ raw: String, at line: NSRange, in text: NSString) -> MacEmbedBlock? {
         guard raw.contains("![["), let embed = EmbedSyntax.noteEmbed(raw) else { return nil }
-        return card(.note(embed), embed.target + "#" + (embed.heading ?? "")) { MacNoteEmbedCard.startHeight }
+        return card(.note(embed), embed.target + "#" + (embed.heading ?? ""), twin: twins(of: embed, before: line.location, in: text)) { MacNoteEmbedCard.startHeight }
+    }
+
+    /// How many fences above `fence` hold the same text: each has its own card.
+    private func twin(of fence: NSRange, in text: NSString) -> Int {
+        // The note's last fence may end without its newline.
+        let above = fences.filter { $0.location < fence.location && abs($0.length - fence.length) <= 2 }
+        guard !above.isEmpty else { return 0 }
+        func typed(_ range: NSRange) -> String { text.substring(with: range).trimmingCharacters(in: .newlines) }
+        let own = typed(fence)
+        return above.filter { typed($0) == own }.count
     }
 
     /// The card already made for `kind` and `body` while `keep` holds; else
     /// a new one, at the height its drawing measured last (`MacEmbedBlock.measured`)
     /// or `height`.
-    private func card(_ kind: MacEmbedBlock.Kind, _ body: String, keep: (MacEmbedBlock) -> Bool = { _ in true }, height: () -> CGFloat) -> MacEmbedBlock {
-        let key = MacEmbedBlock.key(kind, body)
-        if let known = embeds[key], keep(known) { return known }
+    private func card(_ kind: MacEmbedBlock.Kind, _ body: String, twin: Int = 0, keep: (MacEmbedBlock) -> Bool = { _ in true }, height: () -> CGFloat) -> MacEmbedBlock {
+        let key = MacEmbedBlock.key(kind, body), slot = "\(twin):" + key
+        if let known = embeds[slot], keep(known) { return known }
         let made = MacEmbedBlock(body: body, kind: kind, height: MacEmbedBlock.measured[key] ?? height())
-        embeds[key] = made
+        embeds[slot] = made
         return made
     }
 
     /// A web card measured its drawing: its fence's line takes that room.
     /// The block keeps its identity, so the card on screen only grows.
-    func embedMeasured(_ key: String, height: CGFloat, in storage: NSTextStorage) {
-        guard let block = embeds[key], abs(block.height - height) >= 0.5 else { return }
+    func embedMeasured(_ block: MacEmbedBlock, height: CGFloat, in storage: NSTextStorage) {
+        guard abs(block.height - height) >= 0.5 else { return }
         block.height = height
         let text = storage.string as NSString
         // The lines holding the card: a fence's whole block, a note embed's line.
@@ -896,12 +961,22 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
            !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
-           let block = embed(fence, text) {
+           let drawn = face(fence, text) {
             let p = NSMutableParagraphStyle()
             if line.location == fence.location {
-                p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
-                p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
-                s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macEmbed: block], range: line)
+                var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.clear]
+                switch drawn {
+                case .card(let block):
+                    p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
+                    p.paragraphSpacingBefore = blockGap
+                    attrs[.macEmbed] = block
+                case .link(let url):
+                    p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
+                    attrs[.macCard] = url; attrs[.macURL] = url
+                }
+                p.paragraphSpacing = blockGap
+                attrs[.paragraphStyle] = p
+                s.addAttributes(attrs, range: line)
             } else {
                 var hide = Self.hidden
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
@@ -950,7 +1025,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // place (the iPhone's styleEmbedLine; Tauri lists them under the
         // editor). The caret on it shows the line as typed, small and muted,
         // over the card.
-        if marks != .show, let block = noteEmbed(raw) {
+        if marks != .show, drawsCards, let block = noteEmbed(raw, at: line, in: text) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
             if editingLine {
@@ -1019,7 +1094,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // (Tauri's Preview look), drawn from the snapshot Tauri saved after
         // it; the caret on it shows the line as typed, the snapshot muted.
         if let preview = LinkLooks.preview(raw) {
-            if !active, let post = MacPostEmbed.make(raw, column: columnWidth, indent: Self.leadingIndent(raw) * listStep) {
+            if !active, let post = MacPostEmbed.make(raw, column: columnWidth, indent: Self.leadingIndent(raw) * listStep, remote: previewsAllowed) {
                 var attrs = Self.hidden
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = post.size.height; p.maximumLineHeight = post.size.height
@@ -1041,7 +1116,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
         // A link on a line of its own reads as a card (links-storage.md: the
         // bare address is the card look); the caret on it shows the address.
-        if !active, let url = Self.cardURL(raw) {
+        // The card asks the page for its preview, so a private note keeps the link.
+        if !active, previewsAllowed, let url = Self.cardURL(raw) {
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
             p.paragraphSpacing = blockGap

@@ -47,7 +47,7 @@ import XCTest
     func testAMeasuredDrawingGrowsItsLineKeepingItsCard() throws {
         let (styler, storage) = styled(note)
         let card = try XCTUnwrap(block(storage, at: "```mermaid"))
-        styler.embedMeasured(card.key, height: 321, in: storage)
+        styler.embedMeasured(card, height: 321, in: storage)
         let after = try XCTUnwrap(block(storage, at: "```mermaid"))
         XCTAssertTrue(after === card, "the card on screen stays")
         let at = (storage.string as NSString).range(of: "```mermaid").location

@@ -35,7 +35,7 @@ enum NoteMarks {
         }
 
         /// Left behind: a done or cancelled task reads muted.
-        var isClosed: Bool { self == .done || self == .cancelled }
+        var isClosed: Bool { TaskMarks.isClosed(mark) }
 
         /// A click or a tap on the box: an open task is done, a closed one open again.
         var toggled: TaskState { isClosed ? .todo : .done }
@@ -61,11 +61,8 @@ enum NoteMarks {
         }
     }
 
-    /// The marks a task box may hold, for a list marker's pattern.
-    static let taskMarks = #" |x|X|/|-|>"#
-
     /// A task's box with any of its marks, for a line's pattern (no capture).
-    static let box = #"\[(?:"# + taskMarks + #")\]"#
+    static let box = TaskMarks.box
 
     /// The task's state when `marker` (a list marker as typed, indent
     /// included) has a box, for the next item: Return starts it open.
@@ -106,7 +103,9 @@ enum NoteMarks {
         guard text.contains("[^") else { return [:] }
         var out: [String: String] = [:]
         let ns = text as NSString
-        for m in definitionAnywhere.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+        let fences = BlockModel.fences(in: ns)
+        for m in definitionAnywhere.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        where !fences.contains(where: { NSLocationInRange(m.range.location, $0) }) {
             let id = ns.substring(with: m.range(at: 1))
             if out[id] == nil { out[id] = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces) }
         }
@@ -116,8 +115,9 @@ enum NoteMarks {
     /// Where `[^id]:` is defined, without its newline.
     static func definitionRange(_ id: String, in text: NSString) -> NSRange? {
         var found: NSRange?
+        let fences = BlockModel.fences(in: text)
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byLines) { line, range, _, stop in
-            if let line, NoteMarks.definition(line)?.id == id { found = range; stop.pointee = true }
+            if let line, NoteMarks.definition(line)?.id == id, !fences.contains(where: { NSLocationInRange(range.location, $0) }) { found = range; stop.pointee = true }
         }
         return found
     }

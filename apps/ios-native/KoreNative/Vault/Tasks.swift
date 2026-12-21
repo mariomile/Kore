@@ -1,5 +1,24 @@
 import Foundation
 
+/// The marks a task's box may hold (Obsidian's states, `NoteMarks`): every
+/// place that reads a task line knows them all. In progress and deferred
+/// are open; done and cancelled are closed.
+enum TaskMarks {
+    /// A box with any of them, for a line's pattern (no capture).
+    static let box = #"\[[ xX/>-]\]"#
+
+    /// A ticked box, not a cancelled one.
+    static func isDone(_ box: some StringProtocol) -> Bool { box.hasPrefix("[x]") || box.hasPrefix("[X]") }
+
+    static func isClosed(_ mark: String) -> Bool { ["x", "X", "-"].contains(mark) }
+
+    /// Whether the box in a line's marker (`- [x] `) is closed.
+    static func closed(in marker: some StringProtocol) -> Bool {
+        guard let open = marker.firstIndex(of: "[") else { return false }
+        return isClosed(String(marker[marker.index(after: open)...].prefix(1)))
+    }
+}
+
 /// One open checkbox somewhere in the vault: a row of the Tasks tab.
 /// Located the way Kore locates it (packages/core markdown/edit.ts): the
 /// marker's UTF-16 offset in the file plus the marker line from `[` to the
@@ -116,7 +135,7 @@ extension Vault {
         return paths
     }
 
-    /// Flips `[ ]` and `[x]` by splicing the three marker characters, nothing
+    /// Flips an open box and `[x]` by splicing the three marker characters, nothing
     /// else, as Kore's toggleTaskMarker does. The recorded offset is trusted
     /// only while that line is still a task with the same `raw`; otherwise the
     /// unique task with those words is used, and anything else refuses (stale)
@@ -141,11 +160,15 @@ extension Vault {
         }
         let ns = source as NSString
         let marker = NSRange(location: offset, length: 3)
-        let open = ns.substring(with: marker) == "[ ]"
+        let open = !TaskMarks.closed(in: ns.substring(with: marker))
         if onlyComplete, !open { return source }
-        let next = open ? "[x]" : "[ ]"
+        // The row's own box when it is on the other side: undoing a tick, or
+        // a reopened cancelled task, gives the state it had.
+        let had = String(task.raw.prefix(3))
+        let restores = !onlyComplete && TaskMarks.closed(in: had) == open
+        let next = restores ? had : open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
-        if open, let added = TaskRepeats.occurrences(from: source, to: text) {
+        if !restores, TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
             text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)

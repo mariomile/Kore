@@ -44,9 +44,10 @@ extension NoteTextView {
         let box = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 1)
         let slot = firstRect(for: one)
         guard slot.width.isFinite, !box.isNull, box.width > 0 else { return nil }
-        // The slot's end less the advance: where the glyph's origin stands
-        // (a collapsed marker's kern can sit in front of it).
-        let origin = slot.maxX - letter.size().width
+        // The slot's end less the glyph's own advance: where its origin stands
+        // (a collapsed marker's kern can sit in front of it). The letter's
+        // kern is not in the slot: a heading's would put the ink too far right.
+        let origin = slot.maxX - (letter.string as NSString).size(withAttributes: [.font: font]).width
         return CGRect(x: origin + box.minX, y: slot.minY, width: box.width, height: slot.height)
     }
 

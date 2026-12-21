@@ -138,6 +138,13 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
                 closeActiveTab()
+                // Similar notes beside the note, as ••• > Similar notes opens them.
+                newTab(.note(note))
+                try? await Task.sleep(for: .milliseconds(600))
+                openToTheRight(.similar(note))
+                try? await Task.sleep(for: .milliseconds(2500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-similar.png")) }
+                closeActiveTab()
             }
             if VersionsDemo.on, let note, let store {
                 // Version history (Kore Cloud and git) over the note; then Recently deleted.

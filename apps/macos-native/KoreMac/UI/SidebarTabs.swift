@@ -10,6 +10,7 @@ extension MacRoute {
         case .allNotes, .note: "Note"
         case .tasks: "Checklist"
         case .graph, .localGraph: "Graph"
+        case .similar: "Notes"
         case .chat: "Chat"
         case .folder: "Folder"
         case .type: "Layers"

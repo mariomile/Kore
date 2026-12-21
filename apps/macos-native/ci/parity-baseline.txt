@@ -69,9 +69,6 @@ History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
 Choose files | chat/chat-context-menu.tsx
 Upload files | chat/chat-context-menu.tsx
-Notes in this chat | chat/chat-context-overview.tsx
-Notes this chat reads show up here. | chat/chat-context-overview.tsx
-Notes used for this reply | chat/chat-context-sources.tsx
 Chat message | chat/chat-input.tsx
 This agent’s soul and memories ride into every message. Click to manage agents. | chat/chat-input.tsx
 Toggle external tools | chat/chat-input.tsx
@@ -88,7 +85,6 @@ Active search filters | command-palette/search-filter-chips.tsx
 Empty on this side | conflict-note-view.tsx
 Add attendee | context-sidebar/attendee-combobox.tsx
 Toggle context panel | context-sidebar/context-sidebar.tsx
-Similar notes | context-sidebar/daily-context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
 Open beside | context-sidebar/local-graph-section.tsx
 Open in Graph | context-sidebar/local-graph-section.tsx
@@ -207,9 +203,6 @@ Stop syncing | settings/backup-section.tsx
 Sync is paused until GitHub is connected on this Mac. | settings/backup-section.tsx
 This vault stops syncing; its history and your GitHub sign-in stay | settings/backup-section.tsx
 Web links in notes open here. Alt-click always does the opposite. | settings/browser-section.tsx
-Choose calendars | settings/calendar-integration-field.tsx
-Choose calendars… | settings/calendar-integration-field.tsx
-Select the calendars Kore shows beside your daily note. | settings/calendar-integration-field.tsx
 Notes that need review | settings/conflicted-note-links.tsx
 A / makes a subfolder | settings/connector-section.tsx
 Added to every new note, comma-separated. | settings/connector-section.tsx
@@ -272,7 +265,6 @@ You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
-Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx
@@ -296,8 +288,6 @@ The frontmatter key notes store this property under | tags/tag-property-settings
 New tag name | tags/tag-rename-dialog.tsx
 Chat proposes properties from its notes | tags/tag-suggest-row.tsx
 New-row template | tags/tag-template-field.tsx
-Choose the project or section to move the selected tasks to | tasks/task-move-picker.tsx
-No section | tasks/task-move-picker.tsx
 Add task | tasks/task-quick-add.tsx
 Call Anna tomorrow at 3pm p1 #Project | tasks/task-quick-add.tsx
 Understood | tasks/task-quick-add.tsx
@@ -315,7 +305,6 @@ Turn on Kore Cloud to keep deleted notes | trash/trash-list.tsx
 With Kore Cloud on, a note deleted on any device stays here for 12 months. | trash/trash-list.tsx
 Search for a command to run... | ui/command.tsx
 Close toast | ui/toast.tsx
-Unlinked mentions | unlinked-mentions-panel.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx

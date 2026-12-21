@@ -77,6 +77,9 @@ struct KoreCommands: Commands {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
             Button(session.historyPath == nil ? "Version History" : "Close Version History") { session.toggleHistory() }
                 .keyboardShortcut("h", modifiers: [.command, .option])
+            Button("Similar Notes") { session.showSimilar() }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(session.notePath(of: session.route) == nil)
             Divider()
             // Tauri's split bindings (pane-corner-controls.tsx).
             Button("Split Right") { session.split(.right) }.keyboardShortcut("\\", modifiers: [.command, .option])

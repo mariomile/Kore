@@ -71,6 +71,9 @@ private struct PageMenu: View {
                 MenuRow(icon: "History", title: "Version history", hint: "⌥⌘H") {
                     run { session.focusPane(pane); session.historyPath = path }
                 }
+                MenuRow(icon: "Notes", title: "Similar notes", hint: "⌥⌘S") {
+                    run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
+                }
                 if isNote {
                     MenuRow(icon: "Graph", title: "Local graph", hint: "opens right") {
                         run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }

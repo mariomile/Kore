@@ -1,0 +1,182 @@
+import UIKit
+import XCTest
+@testable import Kore_Native
+
+/// Typing in a line's words moves the styler's read of the note (its
+/// marked lines, sections, bullets and folds) instead of reading it again.
+/// After every key it must match what a fresh read of the same text finds.
+@MainActor
+final class StylerShapeTests: XCTestCase {
+    private let note = """
+    # Title
+
+    Intro words here
+
+    ## One
+    plain line
+    - a
+      - b
+      plain under b
+    + folded
+      - child
+    - c
+
+    > [!note]- Tip
+    > inside
+
+    ## Two
+    last words
+    """
+
+    private func fresh(_ string: String) -> [HeadingFolds.Section] {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: string)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        return styler.sections(storage.string as NSString)
+    }
+
+    /// Deleting over a tag-only line leaves none of its old range behind.
+    func testDeletingOverATagLineIsSafe() {
+        let text = "# T\n#voice\n\nbody words here\n\n#idea"
+        for gone in [NSRange(location: 2, length: 16), NSRange(location: 0, length: (text as NSString).length), NSRange(location: 6, length: 3), NSRange(location: 20, length: 14)] {
+            let styler = MarkdownStyler()
+            styler.hidesTagMembership = true
+            let storage = NSTextStorage(string: text)
+            storage.delegate = styler
+            styler.restyleAll(storage)
+            storage.replaceCharacters(in: gone, with: "")
+            storage.replaceCharacters(in: NSRange(location: min(gone.location, storage.length), length: 0), with: "x")
+            XCTAssertEqual(storage.length, (text as NSString).length - gone.length + 1)
+        }
+    }
+
+    func testTypingMovesTheShapeAsAFreshReadFindsIt() {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        _ = styler.sections(storage.string as NSString)
+        // Runs of keys on one line (the cached path), then a jump elsewhere.
+        for run in 0..<60 {
+            var at = (run * 7919) % (storage.length + 1)
+            for key in 0..<6 {
+                if key == 4, at > 0 {
+                    storage.replaceCharacters(in: NSRange(location: at - 1, length: 1), with: "")
+                    at -= 1
+                } else {
+                    let typed = run % 9 == 0 && key == 2 ? "\n" : ["x", " ", "#", "-", "y"][(run + key) % 5]
+                    storage.replaceCharacters(in: NSRange(location: at, length: 0), with: typed)
+                    at += (typed as NSString).length
+                }
+                XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string), "run \(run) key \(key): \(storage.string.debugDescription)")
+            }
+        }
+    }
+
+    /// TextKit reports a key typed with the typing attributes as an edit of
+    /// its whole paragraph: the shape still moves, and still as a fresh read finds it.
+    func testAParagraphWideEditStillMovesTheShape() {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        _ = styler.sections(storage.string as NSString)
+        var moved = 0
+        MarkdownStyler.probe = { name, _ in if name == "reshape.plain" { moved += 1 } }
+        defer { MarkdownStyler.probe = nil }
+        for run in 0..<40 {
+            var at = (run * 7919) % (storage.length + 1)
+            for key in 0..<5 {
+                let typed = run % 7 == 0 && key == 3 ? "\n" : ["x", " ", "y"][(run + key) % 3]
+                storage.beginEditing()
+                storage.replaceCharacters(in: NSRange(location: at, length: 0), with: typed)
+                let text = storage.string as NSString
+                storage.edited(.editedAttributes, range: text.paragraphRange(for: NSRange(location: at, length: 0)), changeInLength: 0)
+                storage.endEditing()
+                at += (typed as NSString).length
+                XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string), "run \(run) key \(key): \(storage.string.debugDescription)")
+            }
+        }
+        XCTAssertGreaterThan(moved, 40, "keys in plain lines move the shape")
+    }
+
+    func testTypingAboveAFoldedHeadingKeepsItsSectionFolded() {
+        let styler = MarkdownStyler()
+        styler.folded = ["2:One:0"]
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        func bodyHidden() -> Bool {
+            let at = (storage.string as NSString).range(of: "plain line").location
+            return ((storage.attribute(.font, at: at, effectiveRange: nil) as? UIFont)?.pointSize ?? 99) < 1
+        }
+        XCTAssertTrue(bodyHidden())
+        var at = (storage.string as NSString).range(of: "Intro words").location + 5
+        for key in ["a", "b", "c"] {
+            storage.replaceCharacters(in: NSRange(location: at, length: 0), with: key)
+            at += 1
+            XCTAssertTrue(bodyHidden(), "after \(key)")
+            XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string))
+        }
+    }
+
+    /// A callout's head typed key by key, and a quote turned into a heading,
+    /// are lines the note's scan gains.
+    func testMarksTypedOnAMarkedLineReachTheShape() {
+        for (before, keys, gone) in [("> ", ["[", "!", "n", "o", "t", "e", "]", "-", " ", "T"], 0), ("> Foo", ["x"], 0), ("> Foo", ["#"], 1)] {
+            let text = "# T\n\n\(before)\n> body\n\nend"
+            let styler = MarkdownStyler()
+            let storage = NSTextStorage(string: text)
+            storage.delegate = styler
+            styler.restyleAll(storage)
+            _ = styler.sections(storage.string as NSString)
+            let start = 5
+            var at = start + (before as NSString).length
+            storage.replaceCharacters(in: NSRange(location: at, length: 0), with: " ")
+            at = gone > 0 ? start : at + 1
+            for (n, key) in keys.enumerated() {
+                storage.replaceCharacters(in: NSRange(location: at, length: n == 0 ? gone : 0), with: key)
+                at += 1
+                XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string), storage.string.debugDescription)
+            }
+        }
+    }
+
+    /// The gap over a block typed under blank lines draws as after a reopen,
+    /// and so do the blank lines its removal leaves.
+    func testABlockUnderBlankLinesRestylesTheirBreak() {
+        func heights(_ s: NSTextStorage) -> [CGFloat] {
+            (0..<s.length).map { (s.attribute(.paragraphStyle, at: $0, effectiveRange: nil) as? NSParagraphStyle)?.maximumLineHeight ?? -1 }
+        }
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: "para")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        func check(_ step: String) {
+            let reopened = NSTextStorage(string: storage.string)
+            let other = MarkdownStyler()
+            reopened.delegate = other
+            other.restyleAll(reopened)
+            XCTAssertEqual(heights(storage), heights(reopened), step)
+        }
+        for key in ["\n", "\n", "\n", "b"] {
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: key)
+            check("typed \(key.debugDescription)")
+        }
+        storage.replaceCharacters(in: NSRange(location: storage.length - 1, length: 1), with: "")
+        check("deleted")
+    }
+
+    func testTypingAtTheNoteEndGrowsTheLastSection() {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        _ = styler.sections(storage.string as NSString)
+        for _ in 0..<5 {
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "z")
+            XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string))
+        }
+    }
+}

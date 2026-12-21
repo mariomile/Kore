@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Turns "tokens only" (CLAUDE.md, docs/design.md) into a check that fails.
+// Turns "tokens only" (AGENTS.md, docs/design.md) into a check that fails.
 //
 // 1. Palette. A raw color (a hex, rgb()/hsl()/oklch()…, or a Tailwind palette
 //    utility such as `bg-red-500` or `text-white`) may only be written in
@@ -365,7 +365,7 @@ for (const theme of THEMES) {
 }
 
 if (problems.length > 0) {
-  console.error('Off-palette colors or contrast below WCAG AA (see CLAUDE.md, Design system):')
+  console.error('Off-palette colors or contrast below WCAG AA (see AGENTS.md, Design system):')
   for (const problem of problems) console.error(`  ${problem}`)
   process.exit(1)
 }

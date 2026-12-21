@@ -42,7 +42,7 @@ enum TypingRules {
     private static let task = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+]) )?\[([ xX]?)\]\s$"#)
     private static let circle = try! NSRegularExpression(pattern: #"^([ \t]*)\+\s$"#)
     /// A list item's marker: Meowdown's text starts after it.
-    private static let itemMarker = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)]) (?:\[[ xX]\] )?)?"#)
+    private static let itemMarker = try! NSRegularExpression(pattern: #"^[ \t]*(?:(?:[-*+]|\d+[.)]) (?:\#(TaskMarks.box) )?)?"#)
     private static let dashes = try! NSRegularExpression(pattern: #"^(?:-[ \t]*)+$"#)
 
     /// After a typed space or tab: `before` is the line up to the caret,
@@ -74,8 +74,8 @@ enum TypingRules {
     /// then a bullet.
     static func circled(_ marker: String) -> String {
         switch marker.lowercased() {
-        case "+ [ ] ": "+ [x] "
-        case "+ [x] ": "- "
+        case "+ [ ] ", "+ [/] ", "+ [>] ": "+ [x] "
+        case "+ [x] ", "+ [-] ": "- "
         default: "+ [ ] "
         }
     }
@@ -88,7 +88,7 @@ enum TypingRules {
         return "[[" + (words.hasPrefix("[") ? String(words.dropFirst()) : words)
     }
 
-    private static let pastedOnItem = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+] |\d+\. )(?:\[[ xX]\] )?"#)
+    private static let pastedOnItem = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+] |\d+\. )(?:\#(TaskMarks.box) )?"#)
     private static let listLine = try! NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d+\.) "#)
 
     /// Several lines pasted at `caret` on the list item `line` (Meowdown's

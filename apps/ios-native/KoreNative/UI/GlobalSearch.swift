@@ -148,7 +148,7 @@ private struct GlobalSearchRows: View, Equatable {
                     // The note opens on the words that found it.
                     IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, target: words, find: true)
                     open(note)
-                }) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
+                }, swipe: true) { NoteRow(note: note, highlight: words, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
             }
         }
         .padding(.horizontal, Tokens.screenMargin)

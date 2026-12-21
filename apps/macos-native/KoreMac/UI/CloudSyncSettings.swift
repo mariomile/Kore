@@ -26,7 +26,7 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
             case .outdated:
                 SettingsNote("Your Kore Cloud is older than \(feature). Update it in Settings, Sync.")
             case .checking:
-                SettingsNote("Asking Kore Cloud…")
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(MacTokens.space4)
             case .unreachable:
                 CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4)
                 SettingsButton(title: "Try again", icon: "Refresh") { Task { await model.refresh() } }

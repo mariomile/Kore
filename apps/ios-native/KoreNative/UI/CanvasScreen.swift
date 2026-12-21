@@ -312,10 +312,8 @@ private struct CanvasCard: View {
     private static func task(_ line: String) -> (Bool, String)? {
         var rest = Substring(line)
         if rest.hasPrefix("- ") || rest.hasPrefix("* ") { rest = rest.dropFirst(2) }
-        for (box, done) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] where rest.hasPrefix(box) {
-            return (done, String(rest.dropFirst(box.count)))
-        }
-        return nil
+        guard let box = rest.range(of: #"^\#(TaskMarks.box) "#, options: .regularExpression) else { return nil }
+        return (TaskMarks.closed(in: rest[box]), String(rest[box.upperBound...]))
     }
 
     /// Inline Markdown; a line with a `#tag` draws its tags as pills, as

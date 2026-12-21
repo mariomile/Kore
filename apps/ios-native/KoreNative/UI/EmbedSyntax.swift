@@ -221,14 +221,14 @@ enum EmbedSyntax {
     /// The card's title: the first line without its list marker, task box and id, as plain words.
     static func pageTitle(_ line: String) -> String {
         var text = line.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"^\s*([-*+]|\d+\.) (\[[ xX]\] )?"#, with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"^\s*([-*+]|\d+\.) (\#(TaskMarks.box) )?"#, with: "", options: .regularExpression)
         return plain(text)
     }
 
     /// Two lines of what the children say: text only, joined by a middle dot.
     static func pagePreview(_ children: [String]) -> String {
         let text = children
-            .map { $0.replacingOccurrences(of: #"^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?|^\s*#{1,6}\s+|^\s*>\s?"#, with: "", options: .regularExpression) }
+            .map { $0.replacingOccurrences(of: #"^\s*([-*+]|\d+[.)])\s+(\#(TaskMarks.box)\s+)?|^\s*#{1,6}\s+|^\s*>\s?"#, with: "", options: .regularExpression) }
             .map { plain($0.replacingOccurrences(of: #"\s+\^[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")

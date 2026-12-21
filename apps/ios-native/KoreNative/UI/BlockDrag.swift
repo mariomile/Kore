@@ -32,6 +32,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     var groupMoved: (([Int]) -> Void)?
     /// A hold let go where it started: the held block's start.
     var heldStill: ((Int) -> Void)?
+    /// The block's menu, for a hold that rests (`BlockHoldMenu`); a move sends it away.
+    var holdMenu: BlockHoldMenu?
 
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
@@ -113,12 +115,18 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
         case .changed:
-            if strip(point, in: view) { stopEdgeScroll() } else { follow(y); edgeScrollIfNeeded(in: view) }
+            if strip(point, in: view) { stopEdgeScroll() } else {
+                follow(y)
+                // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
+                if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
+            }
         case .ended:
             Self.holding = false
+            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true { holdMenu?.settle() } else { holdMenu?.cancel() }
             if overStrip { land(in: view) } else { drop(in: view, commit: true) }
         case .cancelled, .failed:
             Self.holding = false
+            holdMenu?.cancel()
             if overStrip { leaveStrip(in: view) }
             drop(in: view, commit: false)
         default: break
@@ -280,6 +288,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
         view.addSubview(card)
         lifted = card
+        // Alone, the block may rest for its menu; a carried selection only moves.
+        if carried.isEmpty { holdMenu?.arm(card: card) }
         grab = y - rect.midY
         // The other carried blocks gather under the card, the rest close up.
         if !riders.isEmpty {
@@ -312,6 +322,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let area = cover?.frame ?? card.frame
         card.center.y = min(max(y - grab, area.minY), area.maxY)
         travel = max(travel, abs(y - liftY))
+        if travel >= Tokens.space2 { holdMenu?.cancel() }
         // The slot whose top is nearest the card's top: the gaps between the
         // others as they sit without the held block.
         let others = rest
@@ -479,7 +490,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
-            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty { self.heldStill?(self.units[self.held].range.location) }
+            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.dropped != true { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })

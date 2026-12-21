@@ -14,15 +14,9 @@ struct XBookmarksGroup: View {
     }
 
     private var row: some View {
-        KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(value))
+        KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(model.phase.label { $0.username.map { "@" + $0 } ?? "Connected" }))
             .padding(.horizontal, Tokens.rowPadding)
             .accessibilityElement(children: .combine)
-    }
-
-    private var value: String {
-        guard model.access != nil else { return "Needs Kore Cloud" }
-        guard let status = model.status, status.connected else { return "Not connected" }
-        return status.username.map { "@" + $0 } ?? "Connected"
     }
 }
 

@@ -9,7 +9,7 @@ struct ReadwiseCloudRow: View {
     var body: some View {
         SheetRow {
             KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoReadwise", size: KoreLayout.glyphSlot)), title: "Readwise",
-                    accessory: .valueChevron(ReadwiseCloud.rowValue(access: model.access, status: model.status)))
+                    accessory: .valueChevron(model.phase.label { $0.rowValue }))
                 .padding(.horizontal, Tokens.rowPadding)
                 .accessibilityElement(children: .combine)
         } sheet: {
@@ -32,7 +32,7 @@ struct ReadwiseCloudSheet: View {
         CloudSourceSheet(title: "Readwise", model: model, reads: "your highlights are read there", feature: "Readwise sync") {
             let status = model.status ?? .off
             CloudSyncControls(model: model, source: "Readwise", id: "readwise", runLine: status.runLine,
-                              disconnectMessage: "Kore Cloud forgets the access token and stops reading Readwise. Notes already in \(ReadwiseCloud.folder) stay.",
+                              disconnectMessage: "Kore Cloud forgets the access token and stops reading Readwise. The notes already in your vault stay.",
                               disconnectFooter: "Kore only adds. Highlights you edit or delete in a note stay as you left them.") {
                 KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoReadwise", size: KoreLayout.glyphSlot)), title: status.scheduleLine,
                         subtitle: status.notesLine ?? "No highlights yet")

@@ -24,17 +24,27 @@ enum ReadwiseCloud {
 
         static let off = Status(connected: false)
 
+        /// Kore Cloud says `importing` from the first run's end; before that,
+        /// a connected account with no run yet is one it has just started.
+        var isImporting: Bool { importing == true || (connected && lastRunAt == nil) }
+
         /// "Importing… 42 notes", "120 notes · 8 updated", or nil before the first.
         var notesLine: String? {
             let created = created ?? 0, updated = updated ?? 0
             let notes = created == 1 ? "1 note" : "\(created) notes"
-            if importing == true { return created == 0 ? "Importing…" : "Importing… \(notes)" }
+            if isImporting { return created == 0 ? "Importing…" : "Importing… \(notes)" }
             guard created + updated > 0 else { return nil }
             return updated > 0 ? "\(notes) · \(updated) updated" : notes
         }
 
         /// "Every 15 minutes · Input/Readwise", the folder new notes go to.
-        var scheduleLine: String { "Every 15 minutes · \(settings?.folder ?? folder ?? ReadwiseCloud.folder)" }
+        var scheduleLine: String {
+            let folder = settings?.folder ?? folder ?? ReadwiseCloud.folder
+            return "Every 15 minutes · \(folder.isEmpty ? "Vault root" : folder)"
+        }
+
+        /// The row's value once connected.
+        var rowValue: String { isImporting ? "Importing…" : "Every 15 minutes" }
     }
 
     static let folder = "Input/Readwise"
@@ -104,13 +114,6 @@ enum ReadwiseCloud {
         }
     }
 
-    /// What the row's value says before it is opened.
-    static func rowValue(access: CloudAccess?, status: Status?) -> String {
-        guard access != nil else { return "Needs Kore Cloud" }
-        guard let status, status.connected else { return "Not connected" }
-        return status.importing == true ? "Importing…" : "Every 15 minutes"
-    }
-
     /// The error a refused connect shows: Readwise's own words when Kore Cloud
     /// passed them on (a 400 with `{ error }`), else the usual Kore Cloud line.
     static func connectProblem(_ error: Error) -> String {
@@ -138,7 +141,7 @@ enum ReadwiseCloud {
 typealias ReadwiseCloudModel = CloudSyncModel<ReadwiseCloud.Status>
 
 extension CloudSyncModel where Status == ReadwiseCloud.Status {
-    /// `-KoreReadwiseFixture off|importing|connected` draws that state with no Kore Cloud.
+    /// `-KoreReadwiseFixture off|importing|connected|unreachable` draws that state with no Kore Cloud.
     convenience init() {
         self.init(route: "/readwise", fixtureKey: "KoreReadwiseFixture") {
             let ago = Date.now.addingTimeInterval(-4 * 60).formatted(.iso8601)
@@ -155,7 +158,7 @@ extension CloudSyncModel where Status == ReadwiseCloud.Status {
         #if DEBUG
         if fixture != nil {
             if token.hasSuffix("bad-token") { fail("Readwise rejected the access token"); return false }
-            show(.init(connected: true, folder: ReadwiseCloud.folder, importing: true, created: 0, updated: 0, settings: .defaults))
+            show(.init(connected: true, folder: ReadwiseCloud.folder, importing: false, created: 0, updated: 0, settings: .defaults))
             return true
         }
         #endif

@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Settings > Connected apps, a source Kore Cloud syncs (X, Readwise): a note
-/// while there is no Kore Cloud or one too old for it (`feature` words it),
+/// while there is no Kore Cloud, one too old for it (`feature` words it) or
+/// one that has not answered,
 /// `connect` until Kore Cloud has the account, then `summary`, the last run
 /// with Sync now and Disconnect, what went wrong and `footer`. The same model
 /// as the iPhone's sheet.
@@ -19,18 +20,27 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
 
     var body: some View {
         SettingsSection(title) {
-            if model.access == nil {
+            switch model.phase {
+            case .noCloud:
                 SettingsNote("Connect Kore Cloud first, in Settings, Sync: \(reads), also while this Mac sleeps.")
-            } else if model.unsupported {
+            case .outdated:
                 SettingsNote("Your Kore Cloud is older than \(feature). Update it in Settings, Sync.")
-            } else if model.status?.connected == true {
+            case .checking:
+                SettingsNote("Asking Kore Cloud…")
+            case .unreachable:
+                CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4)
+                SettingsButton(title: "Try again", icon: "Refresh") { Task { await model.refresh() } }
+                    .padding(.horizontal, MacTokens.space4)
+                    .padding(.bottom, 14)
+            case .on:
                 connected
-            } else {
+            case .off:
                 connect()
                 CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4).padding(.bottom, 14)
             }
         }
         .task { await model.refresh() }
+        .task(id: model.status?.isImporting) { await model.followImport() }
     }
 
     @ViewBuilder private var connected: some View {
@@ -88,12 +98,12 @@ struct CloudProblemLine<Status: CloudSyncStatus>: View {
 }
 
 /// A Kore Cloud source's card line in Connected apps: whether it can run,
-/// and when it last did. `connected` names the account when there is one.
+/// whether it is still importing, and when it last ran. `connected` names the account when there is one.
 @MainActor func cloudCardStatus<Status: CloudSyncStatus>(_ model: CloudSyncModel<Status>, connected: String = "Connected") -> String {
-    guard model.access != nil else { return "Needs Kore Cloud" }
-    guard let status = model.status, status.connected else { return "Not connected" }
-    if let last = status.lastRun { return "Synced \(RelativeDay.recency(last))" }
-    return connected
+    model.phase.label { status in
+        if status.isImporting { return "Importing…" }
+        return status.lastRun.map { "Synced \(RelativeDay.recency($0))" } ?? connected
+    }
 }
 
 /// Readwise highlights, which Kore Cloud brings in every 15 minutes: the
@@ -104,7 +114,7 @@ struct ReadwiseCloudDetail: View {
 
     var body: some View {
         CloudSyncDetail(title: "Readwise", model: model, reads: "your highlights are read there", feature: "Readwise sync",
-                        footer: "Kore only adds. Highlights you edit or delete in a note stay as you left them; Disconnect keeps the notes in \(ReadwiseCloud.folder).") {
+                        footer: "Kore only adds. Highlights you edit or delete in a note stay as you left them; Disconnect keeps the notes in your vault.") {
             SettingsField("Access token", "Kore Cloud reads your Readwise library every 15 minutes and writes one note per book or article in \(ReadwiseCloud.folder).") {
                 HStack(spacing: MacTokens.space2) {
                     SettingsTextField(placeholder: "Paste your access token", text: $token, mono: true, width: 300, secure: true)
@@ -120,7 +130,7 @@ struct ReadwiseCloudDetail: View {
         } summary: {
             let status = model.status ?? .off
             LabeledRow(status.scheduleLine, status.notesLine ?? "No highlights yet") {
-                SettingsPill(text: status.importing == true ? "Importing" : "Connected", icon: status.importing == true ? nil : "Check")
+                SettingsPill(text: status.isImporting ? "Importing" : "Connected", icon: status.isImporting ? nil : "Check")
             }
         } settings: {
             // A Worker before the settings sends none: nothing to set yet.

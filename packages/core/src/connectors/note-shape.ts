@@ -276,20 +276,25 @@ export function reshapeNoteFrontmatter(
   if (!isRecord(data)) {
     return source
   }
-  const patch: Record<string, unknown> = {}
-  for (const { key } of spec.properties) {
+  const moves = spec.properties.flatMap(({ key }) => {
     const was = from.properties[key] ?? key
     const now = to.properties[key] ?? key
-    if (was === now || was === false || !(was in data)) {
+    return was === now || was === false || !(was in data) ? [] : [{ was, now }]
+  })
+  // A key this rewrite moves away is free for another field to take.
+  const vacated = new Set(moves.map((move) => move.was))
+  const patch: Record<string, unknown> = {}
+  for (const { was } of moves) {
+    patch[was] = undefined
+  }
+  for (const { was, now } of moves) {
+    if (now === false) {
       continue
     }
-    if (now !== false) {
-      if (now in data) {
-        return source
-      }
-      patch[now] = data[was]
+    if (now in data && !vacated.has(now)) {
+      return source
     }
-    patch[was] = undefined
+    patch[now] = data[was]
   }
   const tags = Array.isArray(data.tags)
     ? data.tags.map(String)

@@ -1,4 +1,5 @@
 import { propertyText } from '@kore/core/connectors/note-shape'
+import { collisionStem, noteFileStemForTitle } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
 import {
   X_DAILY_SECTION,
@@ -51,8 +52,8 @@ export const X_SPEC: CloudConnectorSpec = {
   author: X_AUTHOR,
   table: 'x_posts',
   lease: 'x:run',
-  fieldsOf: (values, stem) => ({
-    title: stem,
+  fileName: (stem, ordinal) => collisionStem(noteFileStemForTitle(stem), ordinal),
+  fieldsOf: (values) => ({
     author: propertyText(values.author),
     handle: propertyText(values.handle).replace(/^@/, ''),
     date: xPostDay(propertyText(values.published)) ?? '',

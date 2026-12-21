@@ -65,8 +65,8 @@ const READWISE_SPEC: CloudConnectorSpec = {
   author: READWISE_AUTHOR,
   table: 'readwise_books',
   lease: 'readwise:run',
-  fieldsOf: (values, stem) => ({
-    title: stem,
+  fileName: (stem, ordinal) => (ordinal === 1 ? stem : `${stem} ${ordinal}`),
+  fieldsOf: (values) => ({
     category: readwiseCategoryName(propertyText(values.category)),
     author: propertyText(values.author),
   }),
@@ -177,7 +177,7 @@ function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal
     note.fields,
     `Readwise ${note.sourceId}`,
   )
-  const name = ordinal === 1 ? `${stem}.md` : `${stem} ${ordinal}.md`
+  const name = `${READWISE_SPEC.fileName(stem, ordinal)}.md`
   return [settings.folder, dir, name].filter((part) => part !== '').join('/')
 }
 

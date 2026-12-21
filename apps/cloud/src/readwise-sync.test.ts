@@ -307,6 +307,26 @@ describe('Readwise highlights', () => {
     expect((await store.get(moved))?.source).toContain('Health, love')
   })
 
+  it('applies a folder inside the old one once, never moving a note again', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    await connect()
+    const apply = async () =>
+      (
+        (await (await call('/readwise/apply', { method: 'POST' })).json()) as {
+          lastApplied: { moved: number }
+        }
+      ).lastApplied
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ folder: 'Input/Readwise/Library' }),
+    })
+    expect(await apply()).toMatchObject({ moved: 1 })
+    expect(await apply()).toMatchObject({ moved: 0 })
+    expect(
+      await store.get('Input/Readwise/Library/Books/The Almanack of Naval Ravikant.md'),
+    ).not.toBeNull()
+  })
+
   it("merges into the Obsidian plugin's note, adding only what it lacks", async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'

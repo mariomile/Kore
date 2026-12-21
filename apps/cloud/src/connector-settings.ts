@@ -49,12 +49,13 @@ export interface CloudConnectorSpec {
   /** The run lease the source's sync holds, which "Apply" takes too: one writer at a time. */
   readonly lease: string
   /**
-   * The pattern's fields for a note already written, from its property
-   * values (by field, as the note's settings wrote them) and its file name.
-   * A field it can't tell is left out, and a note whose new name needs it
-   * keeps its name.
+   * The pattern's fields (all but the title) for a note already written,
+   * from its property values by field. A field it can't tell is left out,
+   * and a note whose new name needs it keeps its name.
    */
-  fieldsOf(values: Readonly<Record<string, unknown>>, stem: string): Record<string, string>
+  fieldsOf(values: Readonly<Record<string, unknown>>): Record<string, string>
+  /** The file name (no `.md`) for a rendered stem, and its `ordinal`-th spelling when taken. */
+  fileName(stem: string, ordinal: number): string
 }
 
 /** The settings, a {@link NoteShape} too: the renderer takes them as they are. */

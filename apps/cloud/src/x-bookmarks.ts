@@ -1,6 +1,6 @@
 import { appendBlockUnderBacklinkedHeading } from '@kore/core/markdown/edit'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
-import { collisionStem, dailyPath, noteFileStemForTitle } from '@kore/core/graph/paths'
+import { dailyPath } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
 import {
   X_POSTS_FOLDER,
@@ -220,11 +220,7 @@ async function writePost(
       title,
     )
     for (let ordinal = 1; ordinal <= 5 && written === null; ordinal += 1) {
-      const path = [
-        settings.folder,
-        dir,
-        `${collisionStem(noteFileStemForTitle(stem), ordinal)}.md`,
-      ]
+      const path = [settings.folder, dir, `${X_SPEC.fileName(stem, ordinal)}.md`]
         .filter((part) => part !== '')
         .join('/')
       const outcome = await store.write({ path, source, baseVersion: 0, author: X_AUTHOR })

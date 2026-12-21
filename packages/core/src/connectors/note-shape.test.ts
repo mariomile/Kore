@@ -190,4 +190,15 @@ describe('reshapeNoteFrontmatter', () => {
     const taken = note.replace('url: u', 'url: u\nby: me')
     expect(reshapeNoteFrontmatter(taken, SPEC, from, to)).toBe(taken)
   })
+
+  it('lets a field take a key another field moves away from in the same rewrite', () => {
+    const to = {
+      ...from,
+      ...applyNoteShapePatch(SPEC, from, { properties: { author: 'by', category: 'author' } }),
+    }
+    const out = reshapeNoteFrontmatter(note, SPEC, from, to)
+    expect(out).toContain('author: "books"\n')
+    expect(out).toContain('by: "[[A]]"\n')
+    expect(out).not.toContain('category:')
+  })
 })

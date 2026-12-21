@@ -1,6 +1,5 @@
 import { reshapeNoteFrontmatter } from '@kore/core/connectors/note-shape'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
-import { collisionStem } from '@kore/core/graph/paths'
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { Caller } from './caller'
 import {
@@ -11,7 +10,7 @@ import {
 } from './connector-settings'
 import { moveNote } from './move-note'
 import { deleteSetting, dropLease, readSetting, saveSetting, takeLease } from './settings-row'
-import type { NoteStore } from './store'
+import type { NoteStore, StoredNote } from './store'
 
 /**
  * "Apply to N notes" (Mario, 2026-12-21: settings shape the notes written
@@ -20,8 +19,8 @@ import type { NoteStore } from './store'
  * every note the source wrote (its table), which goes on in batches of
  * {@link APPLY_PER_RUN}: one right away, then one per call or cron run,
  * under the source's sync lease so a sync never writes a note being moved.
- * Each note gets its frontmatter rewritten from whichever earlier look wrote
- * it (`reshapeNoteFrontmatter`) and is moved where the current folder and
+ * Each note gets its frontmatter rewritten from the look that wrote it
+ * (`reshapeNoteFrontmatter`) and is moved where the current folder and
  * pattern put it, links to it following; the body is never touched.
  */
 
@@ -39,14 +38,11 @@ interface ApplyJob {
   total: number
   moved: number
   failed: number
+  /** Links a move could not rewrite: they still name the old path. */
+  linksLeft: number
 }
 
-interface ApplyResult {
-  at: string
-  done: number
-  moved: number
-  failed: number
-}
+type ApplyResult = Omit<ApplyJob, 'to' | 'after' | 'total'> & { at: string }
 
 function jobKey(spec: CloudConnectorSpec): string {
   return `${spec.id}:apply`
@@ -78,13 +74,64 @@ export async function applyStatus(
   }
 }
 
-/** The property values `look` wrote into `source`, by field. */
-function valuesIn(
+function inFolder(path: string, folder: string): boolean {
+  return folder === '' || path.startsWith(`${folder}/`)
+}
+
+/** Lexicographic: the first place two scores differ decides. */
+function compareScores(left: readonly number[], right: readonly number[]): number {
+  for (const [index, value] of left.entries()) {
+    const diff = value - (right[index] ?? 0)
+    if (diff !== 0) {
+      return diff
+    }
+  }
+  return 0
+}
+
+/**
+ * The look that wrote the note: among those whose folder holds it, the one
+ * carrying its type, then the one with more of its property keys in the
+ * note, then the deepest folder; the newest on a tie (`to` comes first, so a
+ * note already as `to` writes it is left alone). Reshaping from that look
+ * alone never touches what another look's keys happen to share.
+ */
+function writerLook(
+  looks: readonly ConnectorSettings[],
+  path: string,
+  data: Readonly<Record<string, unknown>>,
+): ConnectorSettings | undefined {
+  const tags = Array.isArray(data.tags) ? data.tags.map(String) : [String(data.tags ?? '')]
+  const score = (look: ConnectorSettings): number[] => [
+    tags.includes(look.type) ? 1 : 0,
+    Object.values(look.properties).filter((key) => key !== false && key in data).length,
+    look.folder.length,
+  ]
+  let best: { look: ConnectorSettings; score: number[] } | undefined
+  for (const look of looks) {
+    if (!inFolder(path, look.folder)) {
+      continue
+    }
+    const next = score(look)
+    if (best === undefined || compareScores(next, best.score) > 0) {
+      best = { look, score: next }
+    }
+  }
+  return best?.look
+}
+
+/**
+ * The pattern's fields for the note as `look` wrote it: the properties under
+ * its keys, and the title from the note's `# heading`, or from the file name
+ * when `look` named files by the title alone.
+ */
+function fieldsOf(
   spec: CloudConnectorSpec,
   look: ConnectorSettings,
-  source: string,
-): Record<string, unknown> {
-  const data = parseFrontmatter(splitFrontmatter(source).raw).data as Record<string, unknown>
+  note: StoredNote,
+  data: Readonly<Record<string, unknown>>,
+  stem: string,
+): Record<string, string> {
   const values: Record<string, unknown> = {}
   for (const { key } of spec.shape.properties) {
     const written = look.properties[key]
@@ -92,73 +139,86 @@ function valuesIn(
       values[key] = data[written]
     }
   }
-  return values
-}
-
-function inFolder(path: string, folder: string): boolean {
-  return folder === '' || path.startsWith(`${folder}/`)
+  const heading = /^# (.+)$/m.exec(splitFrontmatter(note.source).body)?.[1]?.trim()
+  const title = heading ?? (look.pattern.split('/').pop() === '{title}' ? stem : '')
+  return { ...spec.fieldsOf(values), title }
 }
 
 /**
- * Where `to` puts the note at `path`, written by the newest look whose folder
- * holds it: the same place under the new folder, renamed by the new pattern
- * when it changed and the note's fields can be told. A note the user moved
- * out of every folder stays where they put it.
+ * Where `to` puts the note `look` wrote: the same place under the new
+ * folder, renamed by the new pattern when it changed and every field it
+ * names can be told. The file name is spelled as the source spells its own.
  */
-function targetPath(
+function targetOf(
   spec: CloudConnectorSpec,
-  looks: readonly ConnectorSettings[],
+  look: ConnectorSettings,
   to: ConnectorSettings,
-  path: string,
-  source: string,
-): string {
-  const look = looks.find((candidate) => inFolder(path, candidate.folder))
-  if (look === undefined) {
-    return path
+  note: StoredNote,
+  data: Readonly<Record<string, unknown>>,
+): { dir: string; stem: string } {
+  const inside = look.folder === '' ? note.path : note.path.slice(look.folder.length + 1)
+  const parts = inside.replace(/\.md$/i, '').split('/')
+  const stem = parts.pop() ?? ''
+  const keep = { dir: [to.folder, ...parts].filter((part) => part !== '').join('/'), stem }
+  if (look.pattern === to.pattern) {
+    return keep
   }
-  const inside = look.folder === '' ? path : path.slice(look.folder.length + 1)
-  const stem = (inside.split('/').pop() ?? inside).replace(/\.md$/i, '')
-  const fields = spec.fieldsOf(valuesIn(spec, look, source), stem)
+  const fields = fieldsOf(spec, look, note, data, stem)
   const named = [...to.pattern.matchAll(/\{(\w+)\}/g)].every(([, field = '']) => fields[field])
-  if (look.pattern === to.pattern || !named) {
-    return [to.folder, inside].filter((part) => part !== '').join('/')
+  if (!named) {
+    return keep
   }
-  const { dir, stem: renamed } = renderNotePlacement(to.pattern, fields, stem)
-  return [to.folder, dir, `${renamed}.md`].filter((part) => part !== '').join('/')
+  const placed = renderNotePlacement(to.pattern, fields, stem)
+  return { dir: [to.folder, placed.dir].filter((part) => part !== '').join('/'), stem: placed.stem }
 }
 
-/** `path`, or its first free same-name sibling in the vault's spelling; null when none is free. */
-async function freePath(store: NoteStore, path: string): Promise<string | null> {
-  const stem = path.replace(/\.md$/i, '')
+/** The first free path for the target (the note's own counts as free); null when none is. */
+async function freePath(
+  store: NoteStore,
+  spec: CloudConnectorSpec,
+  target: { dir: string; stem: string },
+  current: string,
+): Promise<string | null> {
   for (let ordinal = 1; ordinal <= MAX_ORDINAL; ordinal += 1) {
-    const candidate = `${collisionStem(stem, ordinal)}.md`
-    if ((await store.get(candidate)) === null) {
+    const name = `${spec.fileName(target.stem, ordinal)}.md`
+    const candidate = target.dir === '' ? name : `${target.dir}/${name}`
+    if (candidate === current || (await store.get(candidate)) === null) {
       return candidate
     }
   }
   return null
 }
 
-/** Bring one note in line with `to`; its new path, or null when it couldn't be. */
+interface Applied {
+  /** Where the note is now. */
+  path: string
+  moved: boolean
+  linksLeft: number
+}
+
+/** Bring one note in line with `to`; where it is now, or null when it couldn't be. */
 async function applyToNote(
   store: NoteStore,
   spec: CloudConnectorSpec,
   looks: readonly ConnectorSettings[],
   to: ConnectorSettings,
   path: string,
-): Promise<{ path: string; moved: boolean } | null> {
-  const note = await store.get(path)
+): Promise<Applied | null> {
+  // A move an earlier batch made but didn't record is followed, not lost.
+  const note = (await store.get(path)) ?? (await store.followMoves(path))
   if (note === null) {
-    // Deleted since: nothing to apply, and nothing failed.
-    return { path, moved: false }
+    return { path, moved: false, linksLeft: 0 }
   }
-  const source = looks.reduce(
-    (current, look) => reshapeNoteFrontmatter(current, spec.shape, look, to),
-    note.source,
-  )
+  const data = parseFrontmatter(splitFrontmatter(note.source).raw).data as Record<string, unknown>
+  const look = writerLook([to, ...looks], note.path, data)
+  if (look === undefined) {
+    // Moved out of every folder by the user: it stays theirs.
+    return { path: note.path, moved: false, linksLeft: 0 }
+  }
+  const source = reshapeNoteFrontmatter(note.source, spec.shape, look, to)
   if (source !== note.source) {
     const outcome = await store.write({
-      path,
+      path: note.path,
       source,
       baseVersion: note.version,
       author: spec.author,
@@ -167,13 +227,12 @@ async function applyToNote(
       return null
     }
   }
-  const target = targetPath(spec, looks, to, path, note.source)
-  if (target === path) {
-    return { path, moved: false }
-  }
-  const free = await freePath(store, target)
-  if (free === null) {
+  const target = await freePath(store, spec, targetOf(spec, look, to, note, data), note.path)
+  if (target === null) {
     return null
+  }
+  if (target === note.path) {
+    return { path: note.path, moved: false, linksLeft: 0 }
   }
   const caller: Caller = {
     agent: spec.author,
@@ -181,13 +240,13 @@ async function applyToNote(
     why: `Applied the ${spec.connector.label} settings`,
   }
   try {
-    await moveNote(store, path, free, caller, (message) => {
+    const moved = await moveNote(store, note.path, target, caller, (message) => {
       throw new Error(message)
     })
+    return { path: target, moved: true, linksLeft: moved.failed.length }
   } catch {
     return null
   }
-  return { path: free, moved: true }
 }
 
 /** One batch of the job in progress, if any. Run it holding the source's lease. */
@@ -209,23 +268,22 @@ export async function runApply(
     const applied = await applyToNote(store, spec, looks, job.to, row.path)
     if (applied === null) {
       job.failed += 1
-    } else if (applied.moved) {
-      job.moved += 1
-      await db
-        .prepare(`UPDATE ${spec.table} SET path = ?1 WHERE id = ?2`)
-        .bind(applied.path, row.id)
-        .run()
+    } else {
+      job.moved += applied.moved ? 1 : 0
+      job.linksLeft += applied.linksLeft
+      if (applied.path !== row.path) {
+        await db
+          .prepare(`UPDATE ${spec.table} SET path = ?1 WHERE id = ?2`)
+          .bind(applied.path, row.id)
+          .run()
+      }
     }
     job.after = row.id
     job.done += 1
   }
   if (results.length < APPLY_PER_RUN) {
-    const result: ApplyResult = {
-      at: new Date().toISOString(),
-      done: job.done,
-      moved: job.moved,
-      failed: job.failed,
-    }
+    const { done, moved, failed, linksLeft } = job
+    const result: ApplyResult = { at: new Date().toISOString(), done, moved, failed, linksLeft }
     await saveSetting(db, resultKey(spec), result)
     await deleteSetting(db, jobKey(spec))
   } else {
@@ -253,6 +311,7 @@ export async function handleApplyPost(
       total: await noteCount(db, spec),
       moved: 0,
       failed: 0,
+      linksLeft: 0,
     }
     await saveSetting(db, jobKey(spec), job)
   }

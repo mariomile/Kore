@@ -48,9 +48,10 @@ enum BlockGaps {
         let line = BlockModel.line(at: caret, in: text)
         guard line.length > 0, !isBlank(text, line) else { return false }
         let protected = BlockModel.protectedRanges(text)
-        if protected.fences.contains(where: { NSLocationInRange(line.location, $0) })
-            || protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) == true { return false }
         let end = NSMaxRange(line) - (text.character(at: NSMaxRange(line) - 1) == 10 ? 1 : 0)
+        // The end of a fence's last line is the end of its block.
+        if protected.fences.contains(where: { NSLocationInRange(line.location, $0) && !(caret == end && NSMaxRange($0) == NSMaxRange(line)) })
+            || protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) == true { return false }
         if caret == end { return hasBlock(after: line, in: text) }
         if caret == line.location { return hasBlock(before: line, in: text) }
         return false
@@ -83,14 +84,16 @@ enum BlockGaps {
         guard caret == contentEnd else { return nil }
         let byline = text.substring(with: text.lineRange(for: NSRange(location: card.item.location, length: 0)))
         guard let marker = byline.range(of: #"^[ \t]*[-*+] "#, options: .regularExpression) else { return nil }
-        return "\n" + byline[marker]
+        // A folded card's `+` is its own: the new item starts open.
+        return "\n" + byline[marker].replacingOccurrences(of: "+", with: "-")
     }
 
     /// Where Return acts with the caret at `caret`: a caret in the closing
     /// syntax of a link that ends its line (between the `]]` of
     /// `[[X posts]]`, or in a link's `](url)`, hidden or muted, where a tap
     /// at the line's end can land) acts at the line's end, so Return never
-    /// splits the link. Anywhere else, `caret` itself.
+    /// splits the link. Anywhere else, code and the properties included,
+    /// `caret` itself.
     static func returnCaret(at caret: Int, in text: NSString) -> Int {
         guard caret > 0, caret < text.length else { return caret }
         var line = text.lineRange(for: NSRange(location: caret, length: 0))
@@ -99,7 +102,11 @@ enum BlockGaps {
         let raw = text.substring(with: line) as NSString
         for (regex, label) in closingLinks {
             guard let m = regex.firstMatch(in: raw as String, range: NSRange(location: 0, length: raw.length)) else { continue }
-            if caret >= line.location + NSMaxRange(m.range(at: label)), caret < line.location + NSMaxRange(m.range) { return NSMaxRange(line) }
+            if caret >= line.location + NSMaxRange(m.range(at: label)), caret < line.location + NSMaxRange(m.range) {
+                let protected = BlockModel.protectedRanges(text)
+                let verbatim = (protected.fences + [protected.frontmatter].compactMap { $0 }).contains { NSLocationInRange(line.location, $0) }
+                return verbatim ? caret : NSMaxRange(line)
+            }
         }
         return caret
     }

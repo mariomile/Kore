@@ -40,6 +40,7 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertFalse(BlockGaps.returnWritesTwo(at: 4, in: "para\n\nnext" as NSString), "a break is already there")
         XCTAssertFalse(BlockGaps.returnWritesTwo(at: 4, in: "para" as NSString), "nothing under it")
         XCTAssertFalse(BlockGaps.returnWritesTwo(at: 7, in: "```\ncode\nmore\n```" as NSString), "code keeps one newline")
+        XCTAssertTrue(BlockGaps.returnWritesTwo(at: 12, in: "```\ncode\n```\nnext" as NSString), "after the closing fence the block ends")
         // After the two newlines the caret's line is an empty line that shows.
         let after = "para\n\n\nnext" as NSString
         XCTAssertEqual(breaks(after as String), [1])
@@ -58,6 +59,9 @@ final class BlockGapsTests: XCTestCase {
         let end = text.range(of: "success").location + 7
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: text), "\n- ")
         XCTAssertNil(BlockGaps.returnLeavingCard(at: end - 3, in: text), "inside the post's words")
+        let folded = NSMutableString(string: text)
+        folded.replaceCharacters(in: NSRange(location: 0, length: 1), with: "+")
+        XCTAssertEqual(BlockGaps.returnLeavingCard(at: end, in: folded), "\n- ", "a folded card's next item starts open")
         let nested = "- Links\n  - [@ada](https://x.com/ada/status/3) [[X posts]]\n    > words" as NSString
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: nested.length, in: nested), "\n  - ")
     }
@@ -71,6 +75,8 @@ final class BlockGapsTests: XCTestCase {
         let md = "see [site](https://a.io)" as NSString
         XCTAssertEqual(BlockGaps.returnCaret(at: md.range(of: "](").location + 3, in: md), md.length)
         XCTAssertEqual(BlockGaps.returnCaret(at: 2, in: md), 2)
+        let code = "```\nif [[ $a == b ]]\nfi\n```" as NSString
+        XCTAssertEqual(BlockGaps.returnCaret(at: code.range(of: "]]").location, in: code), code.range(of: "]]").location, "code splits as typed")
         let mid = "[[A]] and more" as NSString
         XCTAssertEqual(BlockGaps.returnCaret(at: 4, in: mid), 4, "a link mid-line is left alone")
     }

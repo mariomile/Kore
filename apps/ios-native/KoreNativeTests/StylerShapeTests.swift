@@ -121,6 +121,53 @@ final class StylerShapeTests: XCTestCase {
         }
     }
 
+    /// A callout's head typed key by key, and a quote turned into a heading,
+    /// are lines the note's scan gains.
+    func testMarksTypedOnAMarkedLineReachTheShape() {
+        for (before, keys, gone) in [("> ", ["[", "!", "n", "o", "t", "e", "]", "-", " ", "T"], 0), ("> Foo", ["x"], 0), ("> Foo", ["#"], 1)] {
+            let text = "# T\n\n\(before)\n> body\n\nend"
+            let styler = MarkdownStyler()
+            let storage = NSTextStorage(string: text)
+            storage.delegate = styler
+            styler.restyleAll(storage)
+            _ = styler.sections(storage.string as NSString)
+            let start = 5
+            var at = start + (before as NSString).length
+            storage.replaceCharacters(in: NSRange(location: at, length: 0), with: " ")
+            at = gone > 0 ? start : at + 1
+            for (n, key) in keys.enumerated() {
+                storage.replaceCharacters(in: NSRange(location: at, length: n == 0 ? gone : 0), with: key)
+                at += 1
+                XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string), storage.string.debugDescription)
+            }
+        }
+    }
+
+    /// The gap over a block typed under blank lines draws as after a reopen,
+    /// and so do the blank lines its removal leaves.
+    func testABlockUnderBlankLinesRestylesTheirBreak() {
+        func heights(_ s: NSTextStorage) -> [CGFloat] {
+            (0..<s.length).map { (s.attribute(.paragraphStyle, at: $0, effectiveRange: nil) as? NSParagraphStyle)?.maximumLineHeight ?? -1 }
+        }
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: "para")
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        func check(_ step: String) {
+            let reopened = NSTextStorage(string: storage.string)
+            let other = MarkdownStyler()
+            reopened.delegate = other
+            other.restyleAll(reopened)
+            XCTAssertEqual(heights(storage), heights(reopened), step)
+        }
+        for key in ["\n", "\n", "\n", "b"] {
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: key)
+            check("typed \(key.debugDescription)")
+        }
+        storage.replaceCharacters(in: NSRange(location: storage.length - 1, length: 1), with: "")
+        check("deleted")
+    }
+
     func testTypingAtTheNoteEndGrowsTheLastSection() {
         let styler = MarkdownStyler()
         let storage = NSTextStorage(string: note)

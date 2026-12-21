@@ -16,7 +16,7 @@ struct ChatPage: View {
         VStack(spacing: 0) {
             header(chat)
             if chat.isEmpty {
-                ChatEmptyState(chat: chat) { words in chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
+                ChatEmptyState(chat: chat) { words in OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } } }
             } else {
                 ChatMessages(chat: chat, inset: NotesTable.inset)
             }
@@ -104,7 +104,7 @@ struct ChatMessages: View {
                         ChatMessageView(
                             message: message,
                             streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } },
+                            retry: { OwnMcp.watchedChat { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } } },
                             saveReply: {
                                 guard let path = chat.saveReply(message.id, vault: store.vault) else { return }
                                 store.noteChangedOnDisk(path)
@@ -268,7 +268,7 @@ struct ChatComposer: View {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !chat.context.isEmpty || hasAttachments else { return }
         draft = ""
-        chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) }
+        OwnMcp.watchedChat { chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
     }
 }
 

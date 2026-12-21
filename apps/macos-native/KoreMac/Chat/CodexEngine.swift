@@ -31,7 +31,6 @@ struct CodexEngine: ChatEngine {
 
     static let missing = "Codex isn't installed on this Mac. Install it with `npm install -g @openai/codex` in Terminal, then sign in from Settings → AI."
 
-    static var installed: Bool { AgentCLI.binary("codex") != nil }
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path

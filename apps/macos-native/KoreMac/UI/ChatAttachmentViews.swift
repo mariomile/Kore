@@ -100,7 +100,7 @@ private struct MacPhotoThumb: View {
             }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            if let remove { MacRemoveButton(action: remove).padding(4) }
+            if let remove { MacRemoveButton(action: remove).padding(MacTokens.space1) }
         }
         .accessibilityLabel("Photo")
     }

@@ -108,7 +108,6 @@ struct ClaudeCodeEngine: ChatEngine {
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
 
-    static var installed: Bool { AgentCLI.binary("claude") != nil }
 
     /// The CLI's sign-in errors as the Kore app words them (claude-auth.ts).
     static func friendly(_ message: String) -> String {
@@ -127,10 +126,15 @@ extension ClaudeCodeEngine {
     static func permits(_ tool: String, _ input: [String: Any], root: String) -> Bool {
         if tool.hasPrefix("mcp__") { return true }
         guard tools.contains(tool) else { return false }
-        guard let path = (input["file_path"] as? String) ?? (input["path"] as? String) else { return true }
-        let vault = URL(fileURLWithPath: root, isDirectory: true).standardizedFileURL
-        let target = (path.hasPrefix("/") ? URL(fileURLWithPath: path) : vault.appendingPathComponent(path)).standardizedFileURL
-        return target.path == vault.path || target.path.hasPrefix(vault.path + "/")
+        let vault = URL(fileURLWithPath: root, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        // Every path the call names: a file, a folder, or an absolute Glob pattern.
+        var paths = ["file_path", "path"].compactMap { input[$0] as? String }
+        if let pattern = input["pattern"] as? String, pattern.hasPrefix("/") { paths.append(pattern) }
+        return paths.allSatisfy { path in
+            let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : URL(fileURLWithPath: vault).appendingPathComponent(path)
+            let target = url.resolvingSymlinksInPath().standardizedFileURL.path
+            return target == vault || target.hasPrefix(vault + "/")
+        }
     }
 }
 

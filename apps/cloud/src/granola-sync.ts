@@ -204,6 +204,28 @@ async function existingNote(store: NoteStore, note: ConnectorNote): Promise<Stor
   return null
 }
 
+/**
+ * The note the sync wrote for meeting `id`, where it is now: at the path
+ * recorded, else where a move took it from there (the user's, which the
+ * table doesn't hear of).
+ */
+async function meetingNote(
+  db: D1Database,
+  store: NoteStore,
+  id: string,
+): Promise<StoredNote | null> {
+  const known = await knownNotePath(db, GRANOLA_SPEC, id)
+  if (known === null) {
+    return null
+  }
+  const live = await store.get(known)
+  if (live !== null && frontmatterId(live.source, granolaConnector.idKey) === id) {
+    return live
+  }
+  const moved = await store.followMoves(known)
+  return moved !== null && frontmatterId(moved.source, granolaConnector.idKey) === id ? moved : null
+}
+
 function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
   const { dir, stem } = renderNotePlacement(settings.pattern, note.fields, note.title)
   const name = `${GRANOLA_SPEC.fileName(stem, ordinal)}.md`
@@ -311,9 +333,9 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
       store,
       account.pendingDaily,
       async (entry) => {
-        const path =
-          typeof entry.id === 'string' ? await knownNotePath(env.DB, GRANOLA_SPEC, entry.id) : null
-        return path === null ? null : `- ${dailyLinkLine({ ...entry, path })}`
+        const note =
+          typeof entry.id === 'string' ? await meetingNote(env.DB, store, entry.id) : null
+        return note === null ? null : `- ${dailyLinkLine({ ...entry, path: note.path })}`
       },
       settings.daily,
       account.timeZone,

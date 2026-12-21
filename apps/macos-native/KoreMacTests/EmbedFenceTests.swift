@@ -66,10 +66,13 @@ import XCTest
     func testANoteMadePrivateWhileOpenLocksAShownEmbed() throws {
         let (styler, storage) = styled("---\nprivate: false\n---\n" + note)
         let card = try XCTUnwrap(block(storage, at: "```embed\n<div>"))
-        card.shown = true
+        card.show()
+        var withdrawn = false
+        card.onWithdraw = { withdrawn = true }
         storage.replaceCharacters(in: (storage.string as NSString).range(of: "false"), with: "true")
         let locked = try XCTUnwrap(block(storage, at: "```embed\n<div>"))
         guard case .locked = locked.kind else { return XCTFail("a lock row at once") }
+        XCTAssertTrue(withdrawn, "the page on screen goes, in a hidden tab too")
         XCTAssertFalse(styler.previewsAllowed)
         storage.replaceCharacters(in: (storage.string as NSString).range(of: "true"), with: "false")
         XCTAssertEqual(block(storage, at: "```embed\n<div>")?.shown, false, "public again, it asks again")
@@ -81,6 +84,21 @@ import XCTest
         XCTAssertTrue(styler.previewsAllowed, "never closed: it is the body")
         storage.replaceCharacters(in: NSRange(location: at(storage, "\n# Embeds"), length: 0), with: "---\n")
         XCTAssertFalse(styler.previewsAllowed)
+    }
+
+    /// An earlier version comes without its frontmatter, in a view that lays no cards.
+    func testAnEarlierVersionOfAPrivateNoteAsksForNothing() {
+        let styler = MacMarkdownStyler()
+        styler.drawsCards = false
+        styler.isPrivateExcerpt = true
+        let storage = NSTextStorage()
+        storage.delegate = styler
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note + "\nhttps://example.com/alone\n")
+        for needle in ["```embed\nhttps", "https://example.com/alone"] {
+            XCTAssertNil(storage.attribute(.macCard, at: at(storage, needle), effectiveRange: nil), needle)
+        }
+        XCTAssertNil(block(storage, at: "```embed\n<div>"), "the fence as typed, not a gap")
+        XCTAssertNil(MacPostEmbed.make("![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)", column: 600, indent: 0, remote: false), "no saved snapshot, nothing asked")
     }
 
     func testTwoFencesWithTheSameTextAreTwoCards() throws {
@@ -96,7 +114,7 @@ import XCTest
 
     func testANoteOpenedAgainAsksAgain() throws {
         let (_, opened) = styled(note)
-        try XCTUnwrap(block(opened, at: "```embed\n<div>")).shown = true
+        try XCTUnwrap(block(opened, at: "```embed\n<div>")).show()
         let (_, again) = styled(note)
         XCTAssertEqual(block(again, at: "```embed\n<div>")?.shown, false)
     }

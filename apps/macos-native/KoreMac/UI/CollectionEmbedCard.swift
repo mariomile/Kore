@@ -15,7 +15,15 @@ final class MacEmbedBlock: NSObject {
     /// so it grows in place when the drawing reports its height.
     var height: CGFloat
     /// An HTML embed whose Show was pressed: its frame stands for the row.
-    var shown = false
+    private(set) var shown = false
+    /// Its card's way back to the row when the note turns private.
+    var onWithdraw: (() -> Void)?
+    func show() { shown = true }
+    func withdraw() {
+        guard shown else { return }
+        shown = false
+        onWithdraw?()
+    }
     init(body: String, kind: Kind, height: CGFloat) { self.body = body; self.kind = kind; self.height = height }
 
     /// The cache key of a card: its kind and its body.

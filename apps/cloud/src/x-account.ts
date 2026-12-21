@@ -1,4 +1,5 @@
 import { X_TYPE_PATH, xTypePageSource } from '@kore/core/x/post-note'
+import { deleteSetting, readSetting, saveSetting } from './settings-row'
 import type { NoteStore } from './store'
 import type { XUser } from './x-tweet'
 
@@ -62,21 +63,11 @@ export function xFetch(env: XEnv): typeof fetch {
 export class XError extends Error {}
 
 export async function readAccount(db: D1Database): Promise<XAccount | null> {
-  const row = await db
-    .prepare('SELECT value FROM settings WHERE name = ?1')
-    .bind(ACCOUNT_KEY)
-    .first<{ value: string }>()
-  return row === null ? null : (JSON.parse(row.value) as XAccount)
+  return await readSetting<XAccount>(db, ACCOUNT_KEY)
 }
 
 export async function saveAccount(db: D1Database, account: XAccount): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO settings(name, value, updated_at) VALUES (?1, ?2, ?3)
-       ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(ACCOUNT_KEY, JSON.stringify(account), new Date().toISOString())
-    .run()
+  await saveSetting(db, ACCOUNT_KEY, account)
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -206,7 +197,7 @@ export async function finishConnect(
 }
 
 export async function disconnect(db: D1Database): Promise<void> {
-  await db.prepare('DELETE FROM settings WHERE name = ?1').bind(ACCOUNT_KEY).run()
+  await deleteSetting(db, ACCOUNT_KEY)
 }
 
 /** What the apps show on the X row of Integrations. */

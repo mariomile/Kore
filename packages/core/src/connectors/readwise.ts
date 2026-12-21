@@ -235,7 +235,8 @@ function bookNote(book: ReadwiseBook, tags: readonly string[]): ConnectorNote | 
   }
 }
 
-async function verify(token: string, fetchFn: FetchFn): Promise<void> {
+/** Check `token` against Readwise: `auth` when it is rejected. */
+export async function verifyReadwiseToken(token: string, fetchFn: FetchFn): Promise<void> {
   const response = await fetchFn(`${API_BASE}/auth/`, { headers: authHeaders(token) })
   if (response.status === 401 || response.status === 403) {
     throw new KoreError('auth', 'Readwise rejected the access token')
@@ -245,31 +246,50 @@ async function verify(token: string, fetchFn: FetchFn): Promise<void> {
   }
 }
 
+/** One page of the Readwise export: its notes and the cursor of the next page. */
+export interface ReadwisePage {
+  readonly notes: readonly ConnectorNote[]
+  readonly next: string | null
+}
+
+/**
+ * Read one page of the export: documents changed after `since` (everything
+ * when `null`), starting at `cursor`. The app's sync walks every page in one
+ * go; Kore Cloud reads a page per run, so a large first import spreads over
+ * runs.
+ */
+export async function fetchReadwisePage(input: {
+  readonly fetchFn: FetchFn
+  readonly token: string
+  readonly tags: readonly string[]
+  readonly since: Date | null
+  readonly cursor: string | null
+}): Promise<ReadwisePage> {
+  const params = new URLSearchParams()
+  if (input.since !== null) {
+    params.set('updatedAfter', input.since.toISOString())
+  }
+  if (input.cursor !== null) {
+    params.set('pageCursor', input.cursor)
+  }
+  const query = params.toString()
+  const page = await getJson(
+    input.fetchFn,
+    `${API_BASE}/export/${query === '' ? '' : `?${query}`}`,
+    authHeaders(input.token),
+    exportPageSchema,
+    'Readwise export',
+  )
+  const notes = page.results.flatMap((book) => bookNote(book, input.tags) ?? [])
+  return { notes, next: page.nextPageCursor == null ? null : String(page.nextPageCursor) }
+}
+
 async function* fetchNotes(input: ConnectorFetchInput): AsyncIterable<ConnectorNote> {
   let cursor: string | null = null
   do {
-    const params = new URLSearchParams()
-    if (input.since !== null) {
-      params.set('updatedAfter', input.since.toISOString())
-    }
-    if (cursor !== null) {
-      params.set('pageCursor', cursor)
-    }
-    const query = params.toString()
-    const page = await getJson(
-      input.fetchFn,
-      `${API_BASE}/export/${query === '' ? '' : `?${query}`}`,
-      authHeaders(input.token),
-      exportPageSchema,
-      'Readwise export',
-    )
-    for (const book of page.results) {
-      const note = bookNote(book, input.tags)
-      if (note !== null) {
-        yield note
-      }
-    }
-    cursor = page.nextPageCursor == null ? null : String(page.nextPageCursor)
+    const page = await fetchReadwisePage({ ...input, cursor })
+    yield* page.notes
+    cursor = page.next
   } while (cursor !== null && !input.isStale())
 }
 
@@ -290,6 +310,6 @@ export const readwiseConnector: Connector = {
   tokenLabel: 'Access token',
   tokenNoun: 'access token',
   overlapMs: 10 * 60 * 1000,
-  verify,
+  verify: verifyReadwiseToken,
   fetchNotes,
 }

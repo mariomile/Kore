@@ -10,6 +10,7 @@ import {
   xPostTitle,
 } from '@kore/core/x/post-note'
 import type { FileStore } from './files'
+import { dropLease, takeLease } from './settings-row'
 import type { NoteStore } from './store'
 import {
   MONTHLY_READ_CAP,
@@ -62,30 +63,6 @@ const EXPANSIONS =
   'author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id'
 
 const LEASE_KEY = 'x:run'
-/** Longer than any run (a Worker invocation is cut at 30 s of wall time on a cron). */
-const LEASE_MS = 5 * 60_000
-
-/**
- * Take the run lease: true when no other run holds a live one. The callback's
- * first import, the cron and "Sync now" can fire together; one run at a time
- * keeps the account (cursor, counters) from being overwritten by a stale copy.
- */
-async function takeLease(db: D1Database, now: Date): Promise<boolean> {
-  const until = new Date(now.getTime() + LEASE_MS).toISOString()
-  const result = await db
-    .prepare(
-      `INSERT INTO settings(name, value, updated_at) VALUES (?1, ?2, ?3)
-       ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-       WHERE settings.value < ?3`,
-    )
-    .bind(LEASE_KEY, until, now.toISOString())
-    .run()
-  return result.meta.changes > 0
-}
-
-async function dropLease(db: D1Database): Promise<void> {
-  await db.prepare('DELETE FROM settings WHERE name = ?1').bind(LEASE_KEY).run()
-}
 
 /** One run's spending of outside fetches. */
 class Budget {
@@ -353,13 +330,13 @@ export async function syncBookmarks(
   files: FileStore | null,
   now: Date = new Date(),
 ): Promise<void> {
-  if (!(await takeLease(env.DB, now))) {
+  if (!(await takeLease(env.DB, LEASE_KEY, now))) {
     return
   }
   try {
     await runSync(env, store, files, now)
   } finally {
-    await dropLease(env.DB)
+    await dropLease(env.DB, LEASE_KEY)
   }
 }
 

@@ -94,7 +94,7 @@ jobs:
           tail -5 xctrace.log
           xcrun xctrace export --input typing.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > tp.xml 2> export.log || cat export.log
           ls -la tp.xml || true
-          python3 bench/time-profile.py tp.xml "Kore Native" 90 || head -c 4000 tp.xml
+          python3 bench/time-profile.py tp.xml "Kore Native" 90 "NoteScan.init,textViewDidChangeSelection,getCharacters:range:,_getBlockStart" || head -c 4000 tp.xml
       - name: Editor suites
         working-directory: apps/ios-native
         env:

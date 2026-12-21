@@ -2,7 +2,10 @@
 """Sums an `xctrace export` time-profile table into where the main thread's
 time went: the heaviest functions by inclusive and by self time.
 
-    python3 time-profile.py tp.xml "Kore Native" [top]
+    python3 time-profile.py tp.xml "Kore Native" [top] [focus,focus]
+
+With focus names, it also prints who calls each one: the four frames above
+it and what it calls straight away, heaviest first.
 
 xctrace writes each thread, backtrace and frame once with an `id` and refers
 back to it with `ref`; both are followed here.
@@ -12,12 +15,14 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 
-def main(path, process, top):
+def main(path, process, top, focus):
     seen = {}  # id -> element, for refs
     frames_of = {}  # backtrace id -> [frame names], leaf first
     inclusive, own = Counter(), Counter()
     labels = Counter()
     missing = Counter()  # rows of the main thread with no backtrace, by their columns
+    callers = {f: Counter() for f in focus}
+    callees = {f: Counter() for f in focus}
     total = 0
     for _, el in ET.iterparse(path, events=("end",)):
         if el.get("id"):
@@ -65,6 +70,11 @@ def main(path, process, top):
             own[names[0]] += ns
         for name in set(names):
             inclusive[name] += ns
+        for f in focus:
+            at = next((i for i, n in enumerate(names) if f in n), None)
+            if at is not None:
+                callers[f][" < ".join(n[:70] for n in names[at + 1:at + 5])] += ns
+                callees[f][names[at - 1][:110] if at > 0 else "(self)"] += ns
     ms = lambda v: v / 1e6
     for label, count in labels.most_common(8):
         print(f"[time-profile] thread {count} samples: {label[:160]}")
@@ -74,7 +84,13 @@ def main(path, process, top):
     for title, table in (("inclusive", inclusive), ("self", own)):
         for name, ns in table.most_common(top):
             print(f"[time-profile] {title} {ms(ns):8.1f} ms {100 * ns / max(total, 1):5.1f}%  {name[:160]}")
+    for f, table in callers.items():
+        for chain, ns in table.most_common(12):
+            print(f"[time-profile] caller of {f}: {ms(ns):8.1f} ms  {chain}")
+        for name, ns in callees[f].most_common(12):
+            print(f"[time-profile] callee of {f}: {ms(ns):8.1f} ms  {name}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60)
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60,
+         [f for f in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if f])

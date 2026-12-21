@@ -179,6 +179,49 @@ describe('Readwise highlights', () => {
     expect(await sync()).toMatchObject({ connected: true, created: 1, lastError: null })
   })
 
+  it('writes the Readwise type and its page, and says its settings', async () => {
+    const { connect, sync, store } = await setup([NAVAL])
+    await connect()
+    const note = await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md')
+    expect(note?.source).toMatch(
+      /^---\ntags:\n {2}- Readwise\ncategory: books\nauthor: "\[\[Eric Jorgenson\]\]"/,
+    )
+    const page = (await store.get('tags/readwise.md'))?.source ?? ''
+    expect(page).toContain('kore: tag')
+    expect(page).toContain('folder: Input/Readwise')
+    expect(await sync()).toMatchObject({
+      settings: {
+        folder: 'Input/Readwise',
+        pattern: '{category}/{title}',
+        type: 'Readwise',
+        tags: [],
+      },
+    })
+  })
+
+  it('writes new notes as the settings say, and refuses bad ones', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    const put = async (settings: unknown) =>
+      await call('/readwise/settings', { method: 'PUT', body: JSON.stringify(settings) })
+    expect((await put({ pattern: '{nope}' })).status).toBe(400)
+    expect((await put({ type: 'two words/x' })).status).toBe(400)
+    expect((await put({ folder: '.hidden' })).status).toBe(400)
+    const saved = await put({
+      folder: 'Library/Highlights',
+      pattern: '{author} - {title}',
+      type: 'Book',
+      tags: ['#reading'],
+    })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toMatchObject({ connected: false })
+    await connect()
+    const note = await store.get(
+      'Library/Highlights/Eric Jorgenson - The Almanack of Naval Ravikant.md',
+    )
+    expect(note?.source).toMatch(/^---\ntags:\n {2}- Book\n {2}- reading\n/)
+    expect((await store.get('tags/book.md'))?.source).toContain('folder: Library/Highlights')
+  })
+
   it("merges into the Obsidian plugin's note, adding only what it lacks", async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'
@@ -187,7 +230,8 @@ describe('Readwise highlights', () => {
     const source = (await store.get(path))?.source ?? ''
     expect(source).toContain('My own words stay.')
     expect(source.match(/Getting rich is about knowing/g)).toHaveLength(1)
-    expect(source).toMatch(/### New highlights added \d{4}-\d\d-\d\d\n\n- Health, love/)
+    expect(source).toMatch(/My own words stay\.\n- Health, love/)
+    expect(source).not.toContain('New highlights added')
     expect(source).not.toContain('readwise_id')
   })
 

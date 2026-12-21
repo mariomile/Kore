@@ -407,7 +407,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if ((await syncer(bearer(request), request, env)) === null) {
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
-    return await handleReadwise(request, env, ctx, async () => await syncHighlights(env, ctx))
+    return await handleReadwise(
+      request,
+      env,
+      ctx,
+      async () => await syncHighlights(env, ctx),
+      async () => await storeFor(env, notifyLive(env, ctx)),
+    )
   }
   if (url.pathname === '/storage/plan') {
     await storeFor(env)

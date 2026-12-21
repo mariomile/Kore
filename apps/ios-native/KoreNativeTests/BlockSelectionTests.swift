@@ -316,6 +316,26 @@ final class BlockSelectionTests: XCTestCase {
         }
     }
 
+    /// The lines above rewrap as a selection starts and ends: the selected
+    /// block is back in its place at once, for whatever measures the page next.
+    func testTheBlockHoldsItsPlaceTheMomentTheLinesRewrap() {
+        let wrapping = Array(repeating: "Some words that fill the line and run on to the next one, so a narrower column wraps them anew every time.", count: 12)
+        let h = opened((wrapping + ["Held block"] + wrapping).joined(separator: "\n\n"))
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        EditorHarness.spin(0.6)
+        h.view.contentOffset.y = caret(h, at(h, "Held")).minY - 300
+        EditorHarness.spin(0.1)
+        let place = { h.view.convert(self.caret(h, self.at(h, "Held")), to: h.window).minY }
+        let before = place()
+        selector.select(at(h, "Held"))
+        XCTAssertEqual(place(), before, accuracy: 1, "as the text narrows")
+        EditorHarness.spin(1)
+        let selected = place()
+        selector.clear()
+        XCTAssertEqual(place(), selected, accuracy: 1, "as the text widens")
+    }
+
     /// A callout on its own card: the selection's corners run beside the
     /// callout's, its radius plus the inset between them.
     func testACalloutsCardSitsConcentricInItsSelection() {

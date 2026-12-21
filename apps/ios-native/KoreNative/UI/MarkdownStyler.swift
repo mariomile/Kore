@@ -333,10 +333,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func reshape(_ text: NSString, _ edited: NSRange, _ delta: Int, _ lines: NSRange) -> Reshape {
         func unknown(_ why: String) -> Reshape { Self.probe?("reshape." + why, 1); return .unknown }
         guard let last = editedLine else { return unknown("first") }
-        let replaced = edited.length - delta
-        guard edited.location >= last.range.location, edited.location + replaced <= last.wordsEnd else { return unknown("outside") }
+        // TextKit can report the whole paragraph as edited (a key typed with
+        // the typing attributes): the edit is read from the line itself.
+        guard edited.location >= last.range.location, NSMaxRange(edited) <= NSMaxRange(lines) else { return unknown("outside") }
         guard lines.location == last.range.location, lines.length == last.range.length + delta else { return unknown("lines") }
-        guard text.substring(with: edited).rangeOfCharacter(from: .newlines) == nil else { return unknown("newline") }
+        // Still one paragraph, ending as it did (with its line break or as the note's end).
+        var end = 0, wordsEnd = 0
+        text.getParagraphStart(nil, end: &end, contentsEnd: &wordsEnd, for: NSRange(location: lines.location, length: 0))
+        guard end == NSMaxRange(lines), (end > wordsEnd) == (NSMaxRange(last.range) > last.wordsEnd) else { return unknown("paragraph") }
+        let typed = NSRange(location: edited.location, length: max(0, min(NSMaxRange(edited), wordsEnd) - edited.location))
+        guard text.substring(with: typed).rangeOfCharacter(from: .newlines) == nil else { return unknown("newline") }
         guard LineShape(text, lines) == last.shape else { return unknown("shape") }
         Self.probe?(last.shape.plain ? "reshape.plain" : "reshape.words", 1)
         return last.shape.plain ? .plain : .words

@@ -90,7 +90,11 @@ final class VaultWatcher {
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
-            Task { await store.load(); await reconcile(force: true) }
+            Task {
+                await store.load()
+                await reconcile(force: true)
+                Routines.shared.events.localChange()
+            }
             return
         }
         Task { await announce(changed: changed, removed: removed) }

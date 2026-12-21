@@ -306,6 +306,7 @@ final class MacSession {
             // them itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            Routines.shared.announce = { [weak self] text, failed in self?.notify(text, failed: failed) }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)

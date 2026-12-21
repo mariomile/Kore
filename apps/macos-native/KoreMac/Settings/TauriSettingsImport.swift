@@ -243,7 +243,7 @@ enum TauriSettingsImport {
         made.script = script?.isEmpty == false ? script : nil
         made.enabled = entry["enabled"] as? Bool ?? true
         made.lastRun = date("lastRunMs")
-        made.runs = Array(runs.prefix(Routines.historyLimit))
+        made.runs = Array(runs.prefix(Routine.historyLimit))
         made.failures = entry["consecutiveFailures"] as? Int ?? 0
         made.retryAt = date("retryAtMs")
         made.retryContext = entry["retryContext"] as? String

@@ -49,9 +49,13 @@ enum RoutineScript {
     static func run(_ script: String, in root: URL, timeout: TimeInterval = timeout) async throws -> Outcome {
         let stop = StopFlag()
         let outcome = try await withTaskCancellationHandler {
-            try await Task.detached(priority: .utility) {
-                try spawnAndWait(script, cwd: root.path, timeout: timeout, stop: stop)
-            }.value
+            // It waits by blocking, so it takes a dispatch thread, not one of
+            // the few Swift's tasks share.
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(with: Result { try spawnAndWait(script, cwd: root.path, timeout: timeout, stop: stop) })
+                }
+            }
         } onCancel: {
             stop.set()
         }
@@ -79,8 +83,18 @@ enum RoutineScript {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Its own group (pgid = its pid), so a kill reaches its children too.
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+        // Its own group (pgid = its pid), so a kill reaches its children too;
+        // none of the app's open files; and signals as a Terminal gives them
+        // (a dispatch thread blocks most, so SIGTERM would never arrive).
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT
+            | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        var blocked = sigset_t(), restored = sigset_t()
+        sigemptyset(&blocked)
+        sigfillset(&restored)
+        sigdelset(&restored, SIGKILL)
+        sigdelset(&restored, SIGSTOP)
+        posix_spawnattr_setsigmask(&attributes, &blocked)
+        posix_spawnattr_setsigdefault(&attributes, &restored)
         posix_spawnattr_setpgroup(&attributes, 0)
 
         var environment = ProcessInfo.processInfo.environment
@@ -99,11 +113,15 @@ enum RoutineScript {
         let stdout = Drain(out.fileHandleForReading), stderr = Drain(err.fileHandleForReading)
         let deadline = Date().addingTimeInterval(timeout)
         var status: Int32 = 0
-        var timedOut = false
-        while waitpid(pid, &status, WNOHANG) == 0 {
+        var exited = false, timedOut = false
+        // Done when the shell ended and its output did: a background child
+        // still writing counts, as on the desktop.
+        while true {
+            if !exited { exited = waitpid(pid, &status, WNOHANG) != 0 }
+            if exited, stdout.isDone, stderr.isDone { break }
             if stop.isSet || Date() >= deadline {
                 timedOut = !stop.isSet
-                endGroup(pid, status: &status)
+                endGroup(pid, reaped: exited, status: &status)
                 break
             }
             usleep(50_000)
@@ -115,14 +133,16 @@ enum RoutineScript {
     }
 
     /// Terminate, a second's grace, then kill, then reap.
-    private static func endGroup(_ pid: pid_t, status: inout Int32) {
+    private static func endGroup(_ pid: pid_t, reaped: Bool, status: inout Int32) {
+        var reaped = reaped
         kill(-pid, SIGTERM)
-        for _ in 0..<20 {
-            if waitpid(pid, &status, WNOHANG) != 0 { kill(-pid, SIGKILL); return }
+        // kill answers an error once nothing is left in the group.
+        for _ in 0..<20 where kill(-pid, 0) == 0 {
+            if !reaped { reaped = waitpid(pid, &status, WNOHANG) != 0 }
             usleep(50_000)
         }
         kill(-pid, SIGKILL)
-        waitpid(pid, &status, 0)
+        if !reaped { waitpid(pid, &status, 0) }
     }
 
     /// Reads one pipe to its end on its own thread, keeping the first
@@ -130,6 +150,7 @@ enum RoutineScript {
     private final class Drain: @unchecked Sendable {
         private let lock = NSLock()
         private var kept = Data()
+        private var ended = false
         private let done = DispatchSemaphore(value: 0)
 
         init(_ handle: FileHandle) {
@@ -141,9 +162,12 @@ enum RoutineScript {
                         if kept.count < RoutineScript.outputLimit { kept.append(chunk.prefix(RoutineScript.outputLimit - kept.count)) }
                     }
                 }
+                lock.withLock { ended = true }
                 done.signal()
             }
         }
+
+        var isDone: Bool { lock.withLock { ended } }
 
         func text() -> String {
             // A child that left the group cannot hold the pipe open forever.

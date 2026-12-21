@@ -73,6 +73,28 @@ final class ReadwiseCloudTests: XCTestCase {
         XCTAssertEqual(ReadwiseCloud.connectProblem(down), down.localizedDescription)
     }
 
+    @MainActor private final class Order { var lines: [String] = [] }
+
+    /// A setting changed while Sync now runs is sent after it, never dropped.
+    @MainActor func testACallDuringAnotherWaitsForItsTurn() async {
+        UserDefaults.standard.set("connected", forKey: "KoreReadwiseFixture")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreReadwiseFixture") }
+        let model = ReadwiseCloudModel()
+        let order = Order()
+        let calls = ["sync", "folder", "type"].map { name in
+            Task { @MainActor in
+                await model.run { _ in
+                    order.lines.append(name + " starts")
+                    try await Task.sleep(for: .milliseconds(30))
+                    order.lines.append(name + " ends")
+                }
+            }
+        }
+        for call in calls { _ = await call.value }
+        XCTAssertEqual(order.lines, ["sync starts", "sync ends", "folder starts", "folder ends", "type starts", "type ends"])
+        XCTAssertFalse(model.busy)
+    }
+
     // MARK: Settings (PUT /readwise/settings)
 
     func testStatusCarriesTheSettingsWhileConnected() throws {

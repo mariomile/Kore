@@ -121,4 +121,4 @@ jobs:
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:" unit.log ui-light.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:" unit.log ui-light.log ui-dark.log 2>/dev/null | sort -u | head -100

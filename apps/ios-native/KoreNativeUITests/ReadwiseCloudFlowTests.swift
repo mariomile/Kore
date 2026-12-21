@@ -98,15 +98,13 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         for _ in 0..<4 where !(type.exists && type.isHittable) { app.swipeUp(); p(0.3) }
         XCTAssertTrue(type.waitForExistence(timeout: 4), "the Type field")
         XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("Input/Readwise/Books/Atomic Habits.md"))
-        type.tap()
-        type.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Readwise".count) + "Highlight\n")
+        type.replaceText("Highlight\n")
         p(0.6)
-        XCTAssertTrue(staticText(containing: "Every note is a Highlight").waitForExistence(timeout: 3), "the type Kore Cloud kept")
+        XCTAssertTrue(staticText(containing: "Every note is a Highlight, its").waitForExistence(timeout: 3), "the type Kore Cloud kept")
         shot("sheet-settings")
         let bad = app.textFields["field-File name"]
         for _ in 0..<4 where !(bad.exists && bad.isHittable) { app.swipeDown(); p(0.3) }
-        bad.tap()
-        bad.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "{isbn}\n")
+        bad.replaceText("{isbn}\n")
         XCTAssertTrue(staticText(containing: "isn’t a Readwise field").waitForExistence(timeout: 3), "a bad pattern is refused before any call")
         shot("sheet-settings-refused")
         // A field chip adds to the file name; the preview follows.

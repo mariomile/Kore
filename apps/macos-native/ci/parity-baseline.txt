@@ -155,10 +155,7 @@ Loading view… | notes/embedded-base.tsx
 Board view needs a compatible editable property for grouping. | notes/embedded-collection.tsx
 Calendar view needs a compatible date property. | notes/embedded-collection.tsx
 Configure view | notes/embedded-collection.tsx
-HTML embed | notes/embedded-html-frame.tsx
-Runs in a sandboxed frame. Nothing loads until you show it. | notes/embedded-html-frame.tsx
 Link appearance | notes/embedded-link-card.tsx
-Remote embeds are disabled for private notes. | notes/embedded-media.tsx
 Add icon | notes/note-appearance.tsx
 Change icon | notes/note-appearance.tsx
 Move to folder… | notes/note-context-menu.tsx

@@ -483,7 +483,37 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if EmbedSyntax.isMathFence(opener), !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return card(.math, body) { MacWebCard.formulaHeight }
         }
+        // An embed (embedded-media.tsx): nothing remote in a private note;
+        // raw HTML a row until Show. A link is the page's card (`linkFence`).
+        if opener == "```embed", let embed = EmbedSyntax.embedFence(body) {
+            if !previewsAllowed { return card(.locked, body) { MacEmbedBlock.noticeHeight } }
+            if case .html(let html) = embed {
+                return card(.html, html) { MacHTMLEmbedCard.shown.contains(MacEmbedBlock.key(.html, html)) ? MacEmbedBlock.htmlFrameHeight : MacEmbedBlock.noticeHeight }
+            }
+        }
         return nil
+    }
+
+    /// The page a ` ```embed ` of one link stands for, drawn as the card a
+    /// bare address on its own line is; nil for any other fence, and in a
+    /// private note (`embed` locks it).
+    private func linkFence(_ fence: NSRange, _ text: NSString) -> String? {
+        guard previewsAllowed, NSMaxRange(fence) <= text.length else { return nil }
+        var lines = text.substring(with: fence).components(separatedBy: "\n")
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "```embed" else { return nil }
+        lines.removeFirst()
+        if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
+        guard let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") else { return nil }
+        lines.removeLast()
+        guard case .url(let url, _) = EmbedSyntax.embedFence(lines.joined(separator: "\n")) else { return nil }
+        return url
+    }
+
+    /// What a fence reads as when it is not code: a live card laid over its
+    /// line, or a link's drawn card (the bare-address card's fragment).
+    private enum FenceFace {
+        case card(MacEmbedBlock)
+        case link(String)
     }
 
     /// The card already made for `kind` and `body` while `keep` holds; else
@@ -874,12 +904,22 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
            !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
-           let block = embed(fence, text) {
+           let face = linkFence(fence, text).map(FenceFace.link) ?? embed(fence, text).map(FenceFace.card) {
             let p = NSMutableParagraphStyle()
             if line.location == fence.location {
-                p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
-                p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
-                s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macEmbed: block], range: line)
+                var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.clear]
+                switch face {
+                case .card(let block):
+                    p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
+                    p.paragraphSpacingBefore = blockGap
+                    attrs[.macEmbed] = block
+                case .link(let url):
+                    p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
+                    attrs[.macCard] = url; attrs[.macURL] = url
+                }
+                p.paragraphSpacing = blockGap
+                attrs[.paragraphStyle] = p
+                s.addAttributes(attrs, range: line)
             } else {
                 var hide = Self.hidden
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0

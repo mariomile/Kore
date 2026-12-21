@@ -155,11 +155,15 @@ function targetOf(
   to: ConnectorSettings,
   note: StoredNote,
   data: Readonly<Record<string, unknown>>,
-): { dir: string; stem: string } {
+): { dir: string; stem: string; renamed: boolean } {
   const inside = look.folder === '' ? note.path : note.path.slice(look.folder.length + 1)
   const parts = inside.replace(/\.md$/i, '').split('/')
   const stem = parts.pop() ?? ''
-  const keep = { dir: [to.folder, ...parts].filter((part) => part !== '').join('/'), stem }
+  const keep = {
+    dir: [to.folder, ...parts].filter((part) => part !== '').join('/'),
+    stem,
+    renamed: false,
+  }
   if (look.pattern === to.pattern) {
     return keep
   }
@@ -169,18 +173,28 @@ function targetOf(
     return keep
   }
   const placed = renderNotePlacement(to.pattern, fields, stem)
-  return { dir: [to.folder, placed.dir].filter((part) => part !== '').join('/'), stem: placed.stem }
+  return {
+    dir: [to.folder, placed.dir].filter((part) => part !== '').join('/'),
+    stem: placed.stem,
+    renamed: true,
+  }
 }
 
-/** The first free path for the target (the note's own counts as free); null when none is. */
+/**
+ * The first free path for the target (the note's own counts as free); null
+ * when none is. A kept file name stays as it is; a new one, and any
+ * same-name sibling, is spelled as the source spells its own.
+ */
 async function freePath(
   store: NoteStore,
   spec: CloudConnectorSpec,
-  target: { dir: string; stem: string },
+  target: { dir: string; stem: string; renamed: boolean },
   current: string,
 ): Promise<string | null> {
   for (let ordinal = 1; ordinal <= MAX_ORDINAL; ordinal += 1) {
-    const name = `${spec.fileName(target.stem, ordinal)}.md`
+    const stem =
+      ordinal === 1 && !target.renamed ? target.stem : spec.fileName(target.stem, ordinal)
+    const name = `${stem}.md`
     const candidate = target.dir === '' ? name : `${target.dir}/${name}`
     if (candidate === current || (await store.get(candidate)) === null) {
       return candidate
@@ -215,23 +229,29 @@ async function applyToNote(
     // Moved out of every folder by the user: it stays theirs.
     return { path: note.path, moved: false, linksLeft: 0 }
   }
-  const source = reshapeNoteFrontmatter(note.source, spec.shape, look, to)
-  if (source !== note.source) {
-    const outcome = await store.write({
-      path: note.path,
-      source,
-      baseVersion: note.version,
-      author: spec.author,
-    })
-    if (outcome.status !== 'ok') {
-      return null
-    }
+  const reshape = (source: string): string | null =>
+    reshapeNoteFrontmatter(source, spec.shape, look, to)
+  const source = reshape(note.source)
+  if (source === null) {
+    // A new key is taken in this note: it keeps its place and keys, for a later try.
+    return null
   }
   const target = await freePath(store, spec, targetOf(spec, look, to, note, data), note.path)
   if (target === null) {
     return null
   }
   if (target === note.path) {
+    if (source !== note.source) {
+      const outcome = await store.write({
+        path: note.path,
+        source,
+        baseVersion: note.version,
+        author: spec.author,
+      })
+      if (outcome.status !== 'ok') {
+        return null
+      }
+    }
     return { path: note.path, moved: false, linksLeft: 0 }
   }
   const caller: Caller = {
@@ -240,9 +260,17 @@ async function applyToNote(
     why: `Applied the ${spec.connector.label} settings`,
   }
   try {
-    const moved = await moveNote(store, note.path, target, caller, (message) => {
-      throw new Error(message)
-    })
+    // The rewrite and the move are one batch: a note is never left half applied.
+    const moved = await moveNote(
+      store,
+      note.path,
+      target,
+      caller,
+      (message) => {
+        throw new Error(message)
+      },
+      (current) => reshape(current) ?? current,
+    )
     return { path: target, moved: true, linksLeft: moved.failed.length }
   } catch {
     return null

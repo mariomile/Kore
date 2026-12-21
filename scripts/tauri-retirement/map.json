@@ -157,7 +157,8 @@
       "title": "Search by meaning (local embeddings)",
       "area": "Vault",
       "mac": {
-        "status": "covered",
+        "status": "progress",
+        "why": "command palette search by meaning works with Apple's model; agents' search by meaning (kore mcp) needs the EmbeddingGemma file that only Tauri downloads",
         "code": ["apps/macos-native/KoreMac/App/MacSemantic.swift"],
         "gaps": ["Similar notes beside a note (similar-notes-section.tsx): not on the Mac"]
       },

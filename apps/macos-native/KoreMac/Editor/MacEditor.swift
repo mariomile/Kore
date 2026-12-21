@@ -161,9 +161,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
-        text.onHoverLink = { [weak text] target, rect in
+        text.onHover = { [weak text] hover, rect in
             guard let text else { return }
-            LinkPeek.shared.show(target, at: rect, in: text)
+            switch hover {
+            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            }
         }
         text.onForceLink = { [weak text] target, rect in
             guard let text else { return }

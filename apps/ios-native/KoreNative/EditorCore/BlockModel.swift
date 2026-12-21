@@ -12,7 +12,7 @@ import Foundation
 /// Foundation only, no view or layout calls: text in, ranges out. The edits
 /// built on these ranges are in `BlockOps`.
 enum BlockModel {
-    static let listPattern = #"^\s*([-*+]( \[[ xX]\])?|\d+\.) "#
+    static let listPattern = #"^\s*([-*+]( \#(TaskMarks.box))?|\d+\.) "#
 
     /// An indent's width: a tab is four spaces.
     static func width(_ indent: Substring) -> Int {
@@ -341,8 +341,10 @@ enum BlockModel {
     /// A bullet, not a to-do or a number: the only item that folds
     /// (Meowdown's flat lists collapse `kind == "bullet"`).
     static func isBullet(_ line: String) -> Bool {
-        line.range(of: #"^\s*[-*+] (?!\[[ xX]\] )"#, options: .regularExpression) != nil
+        line.range(of: bulletPattern, options: .regularExpression) != nil
     }
+
+    private static let bulletPattern = #"^\s*[-*+] (?!\#(TaskMarks.box) )"#
 
     /// A bullet written `+ `: folded shut. Tauri saves a collapsed bullet so
     /// (Meowdown `listMarkerChar`: collapsed ? "+" : marker === "*" ? "*" : "-"),

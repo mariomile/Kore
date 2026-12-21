@@ -484,8 +484,8 @@ enum RichText {
             let line = String(raw.dropFirst(indent.count))
             if let m = line.firstMatch(of: #/^(#{1,6}) (.*)$/#) {
                 out.append(Line(kind: .heading(m.1.count), depth: 0, text: String(m.2)))
-            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX])\] (.*)$/#) {
-                out.append(Line(kind: .task(m.1 != " "), depth: depth, text: String(m.2)))
+            } else if let m = line.firstMatch(of: #/^[-*+] \[([ xX\/>-])\] (.*)$/#) {
+                out.append(Line(kind: .task(TaskMarks.isClosed(String(m.1))), depth: depth, text: String(m.2)))
             } else if let m = line.firstMatch(of: #/^[-*+] (.*)$/#) {
                 out.append(Line(kind: .bullet, depth: depth, text: String(m.1)))
             } else if let m = line.firstMatch(of: #/^(\d+)[.)] (.*)$/#) {

@@ -85,7 +85,9 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/shots"
           for scheme in light dark; do
             xcrun simctl ui "$DEVICE" appearance $scheme
-            # Keys a run saved (Granola's, Kore Cloud's) would carry into the next scheme.
+            # Keys and settings a run saved (Granola's key, Kore Cloud's) would
+            # carry into the next scheme: each starts from a fresh install.
+            xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
             xcrun simctl keychain "$DEVICE" reset || true
             TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
             TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \

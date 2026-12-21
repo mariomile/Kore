@@ -38,12 +38,12 @@ on:
         default: false
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
-# newest push waits for it. A [dmg] push gets a group of its own, so no later
-# push replaces the run its release waits for. On a feature branch the newest
-# run is the only one that matters.
+# newest push waits for it. [dmg] pushes share a group of their own: only a
+# newer [dmg] replaces the run a release waits for. On a feature branch the
+# newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && github.sha || '' }}
-  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-95ndvb' }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || '' }}
+  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-95ndvb' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
   contents: read

@@ -3,10 +3,12 @@
 //
 //   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
-//     [--full true] [--ask "<classes or Class/testName>"]
+//     [--full true] [--ask "<classes or Class/testName>"] [--since <sha>]
 //
 // Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
-// is HEAD against its merge base with the owner branch, which must be fetched.
+// is what a push brought, HEAD against --since; without it, or when a force
+// push dropped it, HEAD against its merge base with the owner branch, which
+// must be fetched.
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -57,6 +59,20 @@ function testClasses(folder) {
   )
 }
 
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+
+function changeBase(since, owner) {
+  if (since) {
+    try {
+      git('merge-base', '--is-ancestor', since, 'HEAD')
+      return since
+    } catch {
+      console.error(`${since} is not under HEAD: comparing with ${owner}`)
+    }
+  }
+  return git('merge-base', `origin/${owner}`, 'HEAD')
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -67,10 +83,10 @@ function main() {
       smoke: { type: 'string' },
       full: { type: 'string', default: '' },
       ask: { type: 'string', default: '' },
+      since: { type: 'string', default: '' },
     },
   })
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
-  const base = git('merge-base', `origin/${values.owner}`, 'HEAD')
+  const base = changeBase(values.since, values.owner)
   const plan = planTests({
     full: values.full === 'true',
     message: git('log', '-1', '--format=%B'),

@@ -1,12 +1,13 @@
 #!/bin/bash
 # Waits until every end-to-end flow has passed on a commit: a green "mac (full)"
 # job of macos-native-proto.yml on that exact sha. A scoped run (a feature
-# branch's smoke flows) never opens it. Exits 1 when a full run failed, or when
+# branch's smoke flows) never opens it. Each run answers with its latest
+# attempt, so a rerun of a flaky pass counts. Exits 1 when a full run failed, or when
 # nothing answered in time.
 #
 #   ci/e2e-gate.sh <owner/repo> <sha> [minutes]
 set -euo pipefail
-repo="${1:?usage: e2e-gate.sh <owner/repo> <sha> [minutes]}" sha="${2:?}" minutes="${3:-140}"
+repo="${1:?usage: e2e-gate.sh <owner/repo> <sha> [minutes]}" sha="${2:?}" minutes="${3:-340}"
 
 # "success", "failed" or "waiting", from the newest run that owes the full pass.
 verdict() {

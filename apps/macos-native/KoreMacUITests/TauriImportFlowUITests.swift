@@ -15,7 +15,7 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
         XCTAssertFalse(fixture.isEmpty, "KORE_UITEST_TAURI_SETTINGS names the Kore app's settings")
         let suffix = dark ? "-dark" : "-light"
         let app = launch(["-KoreTauriSettings", fixture, "-kore.mac.theme", dark ? "dark" : "light"])
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Brought over from Kore'")).firstMatch.waitForExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Brought over from Kore' OR value BEGINSWITH 'Brought over from Kore'")).firstMatch.waitForExistence(timeout: 10),
                       "the window says what came over")
         shot(app, "tauri-import-notice" + suffix)
 
@@ -25,7 +25,7 @@ final class TauriImportFlowUITests: KoreFlowTestCase {
         page.click()
         let edit = element(app, "automation.edit.\(automation)")
         XCTAssertTrue(edit.waitForExistence(timeout: 10), "the Kore app's automation is listed")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'When a #project row is created'")).firstMatch.exists,
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'When a #project row is created' OR value CONTAINS 'When a #project row is created'")).firstMatch.exists,
                       "it keeps its type event")
         edit.click()
         XCTAssertTrue(app.staticTexts["When a note of a type changes"].waitForExistence(timeout: 5)

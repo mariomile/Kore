@@ -97,10 +97,9 @@ extension Vault {
     /// Merging them is the user's call, never automatic.
     func duplicateNoteIds() -> [DuplicateNoteID] {
         let rows = index?.rows("""
-            SELECT value, note_path FROM note_properties
-            WHERE key = 'id' AND value IN (
-              SELECT value FROM note_properties WHERE key = 'id' GROUP BY value HAVING count(DISTINCT note_path) > 1)
-            ORDER BY value, note_path
+            SELECT note_id, path FROM notes
+            WHERE note_id IN (SELECT note_id FROM notes WHERE note_id IS NOT NULL GROUP BY note_id HAVING count(*) > 1)
+            ORDER BY note_id, path
             """) { (id: $0.text(0), path: $0.text(1)) } ?? []
         return Dictionary(grouping: rows, by: \.id).map { DuplicateNoteID(id: $0.key, paths: $0.value.map(\.path)) }.sorted { $0.id < $1.id }
     }

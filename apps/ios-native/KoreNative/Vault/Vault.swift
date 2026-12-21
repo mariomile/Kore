@@ -185,7 +185,20 @@ struct Vault: Sendable {
         try String(contentsOf: url(for: path), encoding: .utf8)
     }
 
+    /// When the file at `path` last changed, nil when it can't be told.
+    func modified(_ path: String) -> Date? {
+        (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
     enum SaveOutcome: Sendable { case saved, merged(String) }
+
+    /// Moved lines as they landed in a note: the note's whole text right
+    /// after, and the lines' UTF-16 offset in it.
+    struct BlockLanding: Sendable, Equatable {
+        let piece: String
+        let text: String
+        let at: Int
+    }
 
     /// Atomic write with Kore's compare-before-write rule (#437): when the file
     /// on disk is no longer the text this writer loaded, another writer (sync,
@@ -193,58 +206,122 @@ struct Vault: Sendable {
     /// note session merges: separate lines both land, the same lines changed
     /// two ways keep both versions, this side first. Never a copy file (#568).
     func save(_ text: String, to path: String, base: String) throws -> SaveOutcome {
-        let target = url(for: path)
-        let onDisk = try? String(contentsOf: target, encoding: .utf8)
-        if let onDisk, onDisk != base, onDisk != text {
+        var outcome = SaveOutcome.saved
+        try change(path) { onDisk in
+            guard let onDisk, onDisk != base, onDisk != text else { outcome = .saved; return text }
             let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
                 ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
-            try merged.write(to: target, atomically: true, encoding: .utf8)
-            Vault.wrote(target)
-            return .merged(merged)
+            outcome = .merged(merged)
+            return merged
         }
-        // A daily note's folder may not exist yet: the first keystroke creates both.
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
-        return .saved
+        return outcome
     }
 
     /// Adds `line` at the end of a note, creating the note (and its folder,
     /// for a daily) when it does not exist yet. One atomic write.
     func append(_ line: String, to path: String) throws {
-        let target = url(for: path)
-        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
-        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
-        text += line + "\n"
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
+        try change(path) { onDisk in
+            var text = onDisk ?? ""
+            if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+            return text + line + "\n"
+        }
     }
 
     /// Lines moved here from another note: added at the end of `path`, which
-    /// starts from `seed` (its template) when it does not exist yet.
-    func appendBlock(_ block: String, to path: String, seed: String?) throws {
-        let target = url(for: path)
-        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? (seed ?? "")
-        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
-        text += block.hasSuffix("\n") ? block : block + "\n"
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
+    /// starts from `seed` (its template) when it does not exist yet. Returns
+    /// where they landed, for an undo to take back exactly those lines.
+    @discardableResult
+    func appendBlock(_ block: String, to path: String, seed: String?) throws -> BlockLanding {
+        let piece = block.hasSuffix("\n") ? block : block + "\n"
+        var landing = BlockLanding(piece: piece, text: "", at: 0)
+        try change(path) { onDisk in
+            var text = onDisk ?? (seed ?? "")
+            if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+            landing = BlockLanding(piece: piece, text: text + piece, at: text.utf16.count)
+            return landing.text
+        }
+        return landing
     }
 
-    /// Takes back the last copy of `block` from `path` (an undone move).
-    /// False when it is no longer there.
-    func removeBlock(_ block: String, from path: String) throws -> Bool {
+    /// A note's text, or nil only when there is no file at all. A file that
+    /// can't be read (not UTF-8, no permission, an iCloud placeholder not
+    /// downloaded yet) throws: a write never starts from nothing over bytes
+    /// it couldn't read.
+    static func existingText(_ url: URL) throws -> String? {
+        guard present(url) else { return nil }
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile where !present(url) {
+            return nil
+        }
+    }
+
+    /// Writes `next(what the note holds)` to `path`: over the text it read,
+    /// or, when there was no file, only as a new one. A file that appeared
+    /// in between is read and decided again, never replaced unread.
+    func change(_ path: String, _ next: (String?) throws -> String) throws {
         let target = url(for: path)
-        let text = try String(contentsOf: target, encoding: .utf8)
-        let line = block.hasSuffix("\n") ? block : block + "\n"
-        guard let found = text.range(of: line, options: .backwards) ?? text.range(of: block, options: .backwards) else { return false }
-        var next = text
-        next.removeSubrange(found)
-        try next.write(to: target, atomically: true, encoding: .utf8)
-        Vault.wrote(target)
+        for _ in 0..<3 {
+            let onDisk = try Self.existingText(target)
+            let text = try next(onDisk)
+            if onDisk != nil {
+                try text.write(to: target, atomically: true, encoding: .utf8)
+                Vault.wrote(target)
+                return
+            }
+            // A daily note's folder may not exist yet: the first keystroke creates both.
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                if Self.present(target) { throw CocoaError(.fileWriteFileExists) }
+                try Data(text.utf8).write(to: target, options: .withoutOverwriting)
+                Vault.wrote(target)
+                return
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+
+    /// Takes moved lines back out of `path` (an undone move), only where
+    /// they are sure to be the ones that landed: at their place while the
+    /// note still starts as the move left it, else the one copy of them in
+    /// it. False, and nothing written, when they are gone or there are two
+    /// copies: the newer one may be pasted text that must stay.
+    func removeBlock(_ landing: BlockLanding, from path: String) throws -> Bool {
+        let text = try read(path) as NSString
+        let piece = landing.piece as NSString
+        let found: NSRange
+        // Lines written after them since (another copy pasted below) leave
+        // the note starting with the text the move left.
+        if text.hasPrefix(landing.text) {
+            found = NSRange(location: landing.at, length: piece.length)
+        } else {
+            guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
+            found = only
+        }
+        try change(path) { onDisk in
+            guard onDisk == text as String else { throw CocoaError(.fileWriteUnknown) }
+            return text.replacingCharacters(in: found, with: "")
+        }
         return true
+    }
+
+    /// The range of `piece` when it starts a line exactly once in `text`.
+    static func onlyCopy(of piece: String, in text: String) -> NSRange? {
+        let ns = text as NSString
+        var found: NSRange?
+        var from = 0
+        while from < ns.length {
+            let hit = ns.range(of: piece, range: NSRange(location: from, length: ns.length - from))
+            guard hit.location != NSNotFound else { break }
+            if hit.location == 0 || ns.character(at: hit.location - 1) == 10 {
+                if found != nil { return nil }
+                found = hit
+            }
+            from = hit.location + 1
+        }
+        return found
     }
 
     /// A new note, named like Kore names untitled notes unless a name is

@@ -334,7 +334,7 @@ struct NoteEditor: UIViewRepresentable {
         PerfBench.lap("make_view")
         PerfBench.stamp("editor_make")
         let c = context.coordinator
-        let view = NoteTextView.make(textKit1: c.styler.usesTextKit1)
+        let view = NoteTextView(usingTextLayoutManager: true)
         ScrollProbe.log("make_view \(path)")
         // The tag list loads off the main thread: start it now so the `#` picker has it by the first keystroke.
         _ = suggestTags("")
@@ -628,7 +628,7 @@ struct NoteEditor: UIViewRepresentable {
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
-        let styler = MarkdownStyler(usesTextKit1: EditorEngine.usesTextKit1)
+        let styler = MarkdownStyler()
         /// When a key reached `shouldChangeTextIn` (the next-frame timer's
         /// start); its edit is timed from the storage edit.
         var keyTyped: UInt64?

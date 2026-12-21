@@ -591,7 +591,11 @@ final class EditorUIRowsBTests: XCTestCase {
         drop.enabled = true
         drop.source = today
         drop.days = [today, other]
-        drop.move = { _, day in moves.append(day); return "daily/x.md" }
+        var lands = true
+        drop.move = { block, day in
+            moves.append(day)
+            return lands ? VaultStore.MovedBlock(path: "daily/x.md", landing: .init(piece: block, text: block, at: 0)) : nil
+        }
         guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
         // The strip's days sit above the page, in window points.
         let origin = h.view.convert(CGPoint(x: 0, y: -60), to: h.window)
@@ -607,10 +611,28 @@ final class EditorUIRowsBTests: XCTestCase {
         carry(toDayAtX: 50)
         XCTAssertEqual(moves, [], "BLK-18: the same day is not a target, nothing moved")
         XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: the block stayed where it was")
+        // A day that can't be written: the block stays here.
+        lands = false
+        carry(toDayAtX: 250)
+        XCTAssertEqual(moves, [other], "BLK-18: the other day was asked")
+        XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: a failed move leaves the block on the page")
+        lands = true
+        moves = []
         // Control: another day takes it.
         carry(toDayAtX: 250)
         XCTAssertEqual(moves, [other], "BLK-18: control, a different day receives the block")
         XCTAssertEqual(h.text, "a\nc", "BLK-18: control, the block left the page")
+        // Undo, when the day's note can no longer give the lines back.
+        let takeBack = drop.takeBack
+        defer { drop.takeBack = takeBack; drop.moved = nil }
+        drop.takeBack = { _ in false }
+        drop.moved?.undo()
+        EditorHarness.spin(0.2)
+        XCTAssertEqual(h.text, "a\nc", "BLK-18: the lines stay in one note only")
+        drop.takeBack = { _ in true }
+        drop.moved?.undo()
+        EditorHarness.spin(0.2)
+        XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: Undo brings the block back")
     }
 
     func testBLK19_movingASectionToAnotherNoteRemovesItHereAndAppendsThere() {

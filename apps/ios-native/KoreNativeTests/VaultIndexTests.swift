@@ -42,6 +42,15 @@ final class VaultIndexParityTests: XCTestCase {
             let tags: [Tag]
             let properties: [Property]
             let tasks: [Task]
+
+            /// The one place the native apps read more than core: `[/]`,
+            /// `[>]` and `[-]` are tasks here (TaskMarks), words there.
+            var native: Note {
+                guard path == "notes/tasks.md" else { return self }
+                return Note(path: path, kind: kind, day: day, title: title, preview: preview.replacingOccurrences(of: "- dash", with: "dash"),
+                            isPrivate: isPrivate, isPinned: isPinned, aliases: aliases, tags: tags, properties: properties,
+                            tasks: tasks + [Task(offset: 274, raw: "[-] dash", checked: true)])
+            }
         }
     }
 
@@ -86,7 +95,7 @@ final class VaultIndexParityTests: XCTestCase {
                         properties: index.rows("SELECT key, value, value_type FROM note_properties WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { .init(key: $0.text(0), value: $0.text(1), kind: $0.text(2)) },
                         tasks: index.rows("SELECT marker_offset, raw, checked FROM tasks WHERE note_path = ? ORDER BY rowid", [.text(note.path)]) { .init(offset: Int($0.int(0)), raw: $0.text(1), checked: $0.bool(2)) })
                 }
-                XCTAssertEqual(found, [note])
+                XCTAssertEqual(found, [note.native])
             }
         }
     }

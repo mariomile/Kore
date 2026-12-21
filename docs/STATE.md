@@ -1,5 +1,21 @@
 # Kore working state
 
+## 2026-12-21 — 0.237.0
+
+- Shipped #1079 #1080 Granola meetings sync on Kore Cloud (/granola/* + cron), Worker 0.15.0.
+
+## 2026-12-21 — 0.236.0
+
+- Shipped #1075 Apply to N notes (POST /readwise/apply, /x/apply) + #1076 #1077 fixes, Worker 0.14.0.
+
+## 2026-12-21 — 0.235.0
+
+- Shipped #1073 shared connector settings block (Readwise + X), Worker 0.13.0.
+
+## 2026-12-21 — 0.234.0
+
+- Shipped #1071 Readwise notes as the Readwise type + connector settings (PUT /readwise/settings), Worker 0.12.0.
+
 ## 2026-12-21 — 0.233.0
 
 - Shipped #1068 Readwise highlights sync on Kore Cloud (15-min cron, /readwise/connect|status|sync), Worker 0.11.0.

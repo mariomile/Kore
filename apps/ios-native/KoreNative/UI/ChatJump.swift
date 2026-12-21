@@ -37,6 +37,8 @@ struct ChatJumps: ViewModifier {
             .onScrollPhaseChange { _, phase in
                 byFinger = phase == .interacting || phase == .decelerating
                 if !byFinger { run = 0 }
+                // Read on by hand: the next jump starts from the message on screen.
+                if phase == .interacting { lastJump = nil }
             }
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
             .onScrollGeometryChange(for: Geometry.self) { geo in
@@ -58,7 +60,7 @@ struct ChatJumps: ViewModifier {
                 }
             }
             .overlay(alignment: .top) {
-                if showPrevious {
+                ZStack { if showPrevious {
                     Button(action: previous) {
                         HStack(spacing: Tokens.space1) {
                             KoreIcon(name: "ArrowUp", size: 14)
@@ -67,19 +69,20 @@ struct ChatJumps: ViewModifier {
                         .foregroundStyle(Color(token: Tokens.text))
                         .padding(.horizontal, Tokens.space3)
                         .frame(minHeight: 36)
-                        .contentShape(Capsule())
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        // 44 pt to the finger, however slim the pill reads.
+                        .padding(.vertical, (KoreLayout.target - 36) / 2)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle())
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    // 44 pt to the finger, however slim the pill reads.
-                    .padding(.vertical, (KoreLayout.target - 36) / 2)
                     .padding(.top, Tokens.space1)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("chat-previous-message")
-                }
+                } }
+                .animation(.koreSnappy.reduced(reduceMotion), value: showPrevious)
             }
             .overlay(alignment: .bottom) {
-                if farFromEnd {
+                ZStack { if farFromEnd {
                     Button(action: toEnd) {
                         KoreIcon(name: "ArrowDown", size: 18)
                             .foregroundStyle(Color(token: Tokens.text))
@@ -92,10 +95,9 @@ struct ChatJumps: ViewModifier {
                     .transition(.scale(scale: reduceMotion ? 1 : 0.8).combined(with: .opacity))
                     .accessibilityLabel("Latest message")
                     .accessibilityIdentifier("chat-scroll-to-end")
-                }
+                } }
+                .animation(.koreSnappy.reduced(reduceMotion), value: farFromEnd)
             }
-            .animation(.koreSnappy.reduced(reduceMotion), value: farFromEnd)
-            .animation(.koreSnappy.reduced(reduceMotion), value: showPrevious)
     }
 
     /// The top of the message on screen; once there, the one before it.

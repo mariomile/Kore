@@ -36,7 +36,8 @@ enum AppTab: Hashable, CaseIterable {
 
 /// A shortcut in a tab's long-press menu: a recent day, note or chat.
 struct QuickItem: Identifiable {
-    let id = UUID()
+    /// What the row opens (a path, a chat, a day): two rows may share a title.
+    let id: String
     let title: String
     let icon: String
     /// The empty row ("No notes opened yet"): shown, never tappable.

@@ -36,12 +36,12 @@ final class TabHold {
     /// The finger is still down (the pill shows, rows highlight under it).
     private(set) var pressing = false
     /// The row under the finger.
-    private(set) var hovered: UUID?
+    private(set) var hovered: String?
 
     /// Where the bar's tabs sit on screen (global), and what each offers.
     @ObservationIgnored var frames: [Slot: CGRect] = [:]
     @ObservationIgnored var menus: [Slot: [QuickItem]] = [:]
-    @ObservationIgnored var rowFrames: [UUID: CGRect] = [:]
+    @ObservationIgnored var rowFrames: [String: CGRect] = [:]
     /// A hold just happened: the tab's own tap that may follow is not a tap.
     @ObservationIgnored private(set) var swallowTap = false
 
@@ -49,8 +49,9 @@ final class TabHold {
 
     /// The finger, in global coordinates, at each step of the hold.
     func began(at point: CGPoint) {
-        swallowTap = true
+        // A tab without a menu (Tasks) keeps its tap, however slow.
         guard let slot = slot(at: point) else { return }
+        swallowTap = true
         pressing = true
         show(slot)
         Haptics.impact(.medium)
@@ -168,8 +169,7 @@ extension View {
     func tabHoldSlot(_ slot: TabHold.Slot, items: [QuickItem]) -> some View {
         onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.frames[slot] = $0 }
             .onAppear { TabHold.shared.menus[slot] = items }
-            .onChange(of: items.map(\.title)) { _, _ in TabHold.shared.menus[slot] = items }
-            .onDisappear { TabHold.shared.frames[slot] = nil }
+            .onChange(of: items.map { [$0.id, $0.title] }) { _, _ in TabHold.shared.menus[slot] = items }
             .accessibilityAction(named: "Recent items") { TabHold.shared.present(slot) }
     }
 }

@@ -189,6 +189,32 @@ jobs:
               "aiPrompts": [{"id": "tauri-prompt-1", "label": "Make it shorter", "body": "Shorten: {{selectedText}}", "mode": "replace"}],
           }))
           PY
+          # A Kore app (Tauri) backup (BackupRestoreFlowUITests): a note, the index
+          # snapshot with one saved chat, and one automation, as backup.rs writes it.
+          python3 - "$PWD" <<'PY'
+          import json, pathlib, sqlite3, sys, tempfile, zipfile
+          here = pathlib.Path(sys.argv[1]); (here / "restore-here").mkdir(exist_ok=True)
+          db = pathlib.Path(tempfile.mkdtemp()) / "index.sqlite"
+          con = sqlite3.connect(db)
+          con.executescript("""
+          CREATE TABLE chat_conversations (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+          CREATE TABLE chat_messages (id TEXT PRIMARY KEY NOT NULL, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, user_text TEXT NOT NULL,
+            attachments TEXT NOT NULL, parts TEXT NOT NULL, response_messages TEXT NOT NULL, created_ms INTEGER NOT NULL);
+          INSERT INTO chat_conversations VALUES ('6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 'Budget from the Kore app', 1765000000000, 1765000100000);
+          INSERT INTO chat_messages VALUES ('7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 0, 'What did we spend on the offsite?', '[]',
+            '[{"kind":"tool","call":{"tool":"search","toolCallId":"t1","query":"offsite budget"},"result":null,"error":null},{"kind":"text","text":"About 1,200 euros, mostly travel."}]', '[]', 1765000000000);
+          """); con.commit(); con.close()
+          automation = {"id": "9b1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c02", "graphRoot": "/Users/someone/marioverse", "name": "Morning plan",
+                        "agentSlug": None, "prompt": "Plan my day from the daily note.", "schedule": {"kind": "daily", "time": "08:30"},
+                        "enabled": True, "lastRunMs": None, "runs": [], "consecutiveFailures": 0, "retryAtMs": None, "retryContext": None}
+          with zipfile.ZipFile(here / "marioverse-2026-12-21.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.writestr(".kore/backup.json", json.dumps({"version": 1, "automations": [automation]}))
+              z.write(db, ".kore/index.sqlite")
+              z.writestr("notes/", "")
+              z.writestr("notes/Restored from the Kore app.md", "# Restored from the Kore app\n\nThis note came back from a Kore app backup.\n")
+          PY
+          TEST_RUNNER_KORE_UITEST_TAURI_BACKUP="$PWD/marioverse-2026-12-21.zip" \
+          TEST_RUNNER_KORE_UITEST_RESTORE_INTO="$PWD/restore-here" \
           TEST_RUNNER_KORE_UITEST_TAURI_SETTINGS="$PWD/tauri-settings.json" \
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \

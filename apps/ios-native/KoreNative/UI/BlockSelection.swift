@@ -86,6 +86,9 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
+    /// A sheet asked for from outside the bar (the block's hold menu): the
+    /// bar opens it once it stands, and clears the ask.
+    var sheetRequest: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {

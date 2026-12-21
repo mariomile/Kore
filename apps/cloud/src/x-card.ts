@@ -1,3 +1,4 @@
+import { ASSETS_DIR } from '@kore/core/graph/paths'
 import { getVaultLayout } from '@kore/core/graph/vault-layout'
 import { largeXAvatar, xAvatarFileName, xImageFileName, xPostCard } from '@kore/core/x/post-card'
 import type { FileStore } from './files'
@@ -18,8 +19,9 @@ export function fetchesFor(tweet: XTweet): number {
 
 /** Keep a picture in the vault, or give back its remote URL when it cannot be kept now. */
 async function keptImage(context: CardContext, url: string, name: string): Promise<string> {
-  const folder = getVaultLayout().attachmentFolder
-  const path = folder === null || folder === '' ? name : `${folder}/${name}`
+  // `null` is Kore's own `assets/`; `''` is the vault root (Obsidian's "/").
+  const folder = getVaultLayout().attachmentFolder ?? ASSETS_DIR
+  const path = folder === '' ? name : `${folder}/${name}`
   const { files, env } = context
   if (files === null || env.FILES === undefined) {
     return url

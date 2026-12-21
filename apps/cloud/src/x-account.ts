@@ -45,6 +45,10 @@ export interface XAccount {
   lastError: string | null
   /** Daily lines waiting for that day's daily note to exist. */
   pendingDaily: { date: string; line: string }[]
+  /** Pagination tokens of older bookmarks a stopped top read left unread, newest last. */
+  gaps: string[]
+  /** When this sign-in was made: a run saves its copy only while it is still this one. */
+  connectedAt: number
 }
 
 export interface XEnv {
@@ -66,7 +70,20 @@ export async function readAccount(db: D1Database): Promise<XAccount | null> {
     .prepare('SELECT value FROM settings WHERE name = ?1')
     .bind(ACCOUNT_KEY)
     .first<{ value: string }>()
-  return row === null ? null : (JSON.parse(row.value) as XAccount)
+  if (row === null) {
+    return null
+  }
+  const stored = JSON.parse(row.value) as Partial<XAccount> & Omit<XAccount, 'gaps' | 'connectedAt'>
+  const account: XAccount = {
+    ...stored,
+    gaps: stored.gaps ?? [],
+    connectedAt: stored.connectedAt ?? 0,
+  }
+  if (stored.connectedAt === undefined) {
+    // Saved by Worker 0.10.0, before runs matched on the sign-in: stamp it once.
+    await saveAccount(db, account)
+  }
+  return account
 }
 
 export async function saveAccount(db: D1Database, account: XAccount): Promise<void> {
@@ -76,6 +93,20 @@ export async function saveAccount(db: D1Database, account: XAccount): Promise<vo
        ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     )
     .bind(ACCOUNT_KEY, JSON.stringify(account), new Date().toISOString())
+    .run()
+}
+
+/**
+ * Save a run's copy of the account, only over the same sign-in: a
+ * disconnect or a new sign-in made while the run went on wins.
+ */
+export async function updateAccount(db: D1Database, account: XAccount): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE settings SET value = ?2, updated_at = ?3
+       WHERE name = ?1 AND json_extract(value, '$.connectedAt') = ?4`,
+    )
+    .bind(ACCOUNT_KEY, JSON.stringify(account), new Date().toISOString(), account.connectedAt)
     .run()
 }
 
@@ -194,6 +225,8 @@ export async function finishConnect(
     lastRunAt: previous?.lastRunAt ?? null,
     lastError: null,
     pendingDaily: sameUser ? previous.pendingDaily : [],
+    gaps: sameUser ? previous.gaps : [],
+    connectedAt: Date.now(),
   }
   await saveAccount(env.DB, account)
   await store.write({
@@ -255,4 +288,35 @@ export function localDay(date: Date, timeZone: string): string {
   } catch {
     return date.toISOString().slice(0, 10)
   }
+}
+
+const LEASE_KEY = 'x:run'
+/** Longer than any run (a Worker invocation is cut at 30 s of wall time on a cron). */
+const LEASE_MS = 5 * 60_000
+
+/**
+ * Take the run lease: true when no other run holds a live one. The callback's
+ * first import, the cron and "Sync now" can fire together; one run at a time
+ * keeps the account (cursor, counters) from being overwritten by a stale copy.
+ */
+export async function takeLease(db: D1Database, now: Date): Promise<string | null> {
+  // `<expiry ISO> <token>`: ISO times compare as strings, the token names the holder.
+  const lease = `${new Date(now.getTime() + LEASE_MS).toISOString()} ${crypto.randomUUID()}`
+  const result = await db
+    .prepare(
+      `INSERT INTO settings(name, value, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+       WHERE settings.value < ?3`,
+    )
+    .bind(LEASE_KEY, lease, now.toISOString())
+    .run()
+  return result.meta.changes > 0 ? lease : null
+}
+
+/** Drop the lease only while this run still holds it: a later run may hold it now. */
+export async function dropLease(db: D1Database, lease: string): Promise<void> {
+  await db
+    .prepare('DELETE FROM settings WHERE name = ?1 AND value = ?2')
+    .bind(LEASE_KEY, lease)
+    .run()
 }

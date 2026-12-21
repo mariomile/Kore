@@ -16,8 +16,8 @@ struct ChatJumps: ViewModifier {
     @State private var showPrevious = false
     @State private var lastJump: UUID?
     @State private var hide: Task<Void, Never>?
-    /// How far the page has gone up (or down) since it last turned: a
-    /// slow drag moves it a fraction of a point a frame.
+    /// How far up (negative: down) the page has gone since it last turned:
+    /// a slow drag moves it a fraction of a point a frame.
     @State private var run: CGFloat = 0
     /// Only the finger's scrolling counts: the keyboard leaving, a reply
     /// growing or a jump moves the page too, and must not show or hide the pill.
@@ -29,12 +29,10 @@ struct ChatJumps: ViewModifier {
 
     private struct Geometry: Equatable {
         var offset: CGFloat
+        /// What the scrolling is measured by. The offset is no measure: a
+        /// lazy row above that comes on screen taller than the list guessed
+        /// moves it down while the finger goes up, and so does the keyboard.
         var fromEnd: CGFloat
-        /// The page's and the transcript's heights: when either changes
-        /// (the keyboard going down mid-drag, a reply growing) the bottom
-        /// anchor moves the page, and that move is not the finger's.
-        var page: CGFloat
-        var content: CGFloat
     }
 
     func body(content: Content) -> some View {
@@ -50,21 +48,19 @@ struct ChatJumps: ViewModifier {
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
             .onScrollGeometryChange(for: Geometry.self) { geo in
                 Geometry(offset: geo.contentOffset.y,
-                         fromEnd: geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height,
-                         page: geo.containerSize.height + geo.contentInsets.bottom,
-                         content: geo.contentSize.height)
+                         fromEnd: geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height)
             } action: { old, new in
                 let far = new.fromEnd > Self.downAfter
                 if far != farFromEnd { farFromEnd = far }
                 // Going up, away from the end and the start: the pill offers
                 // the way back to where the message began.
-                guard byFinger, old.page == new.page, old.content == new.content else { return }
-                let step = new.offset - old.offset
-                run = (step < 0) == (run < 0) ? run + step : step
-                if run < -Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {
+                let step = new.fromEnd - old.fromEnd
+                guard byFinger, step != 0 else { return }
+                run = (step > 0) == (run > 0) ? run + step : step
+                if run > Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {
                     if !showPrevious { showPrevious = true }
                     hideSoon()
-                } else if run > Tokens.space3, showPrevious {
+                } else if run < -Tokens.space3, showPrevious {
                     showPrevious = false
                 }
             }

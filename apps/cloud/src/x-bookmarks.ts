@@ -10,6 +10,7 @@ import {
   xPostTitles,
 } from '@kore/core/x/post-note'
 import type { FileStore } from './files'
+import { dropLease, takeLease } from './settings-row'
 import type { NoteStore } from './store'
 import {
   MONTHLY_READ_CAP,
@@ -20,8 +21,6 @@ import {
   monthOf,
   readAccount,
   updateAccount,
-  takeLease,
-  dropLease,
   tokenRequest,
   xGet,
   localDay,
@@ -61,6 +60,8 @@ const TOP_PAGE_SIZE = 20
 const TWEET_FIELDS = 'created_at,note_tweet,entities,attachments,referenced_tweets,author_id'
 const EXPANSIONS =
   'author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id'
+
+const LEASE_KEY = 'x:run'
 
 /** One run's spending of outside fetches. */
 class Budget {
@@ -344,14 +345,14 @@ export async function syncBookmarks(
   files: FileStore | null,
   now: Date = new Date(),
 ): Promise<void> {
-  const lease = await takeLease(env.DB, now)
+  const lease = await takeLease(env.DB, LEASE_KEY, now)
   if (lease === null) {
     return
   }
   try {
     await runSync(env, store, files, now)
   } finally {
-    await dropLease(env.DB, lease)
+    await dropLease(env.DB, LEASE_KEY, lease)
   }
 }
 

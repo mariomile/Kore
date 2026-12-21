@@ -39,10 +39,10 @@ final class EmbedBlock: NSObject {
         /// A PDF: its title, the file as written, and whether the first page shows above the name.
         case pdf(title: String, file: String, stage: Bool)
         case page(title: String, preview: String)
-        /// A row standing in for remote content: `key` names what a tap
-        /// shows (its Show pill); nil when there is nothing to show (a lock,
-        /// a link whose preview has not come).
-        case placeholder(icon: String, title: String, caption: String, key: String?)
+        /// A row standing in for remote content and what a tap on it does: a
+        /// Show pill shows it, a link whose preview has not come opens; a
+        /// lock (nil) does nothing.
+        case placeholder(icon: String, title: String, caption: String, tap: Tap?)
         case web(WebSpec)
     }
 
@@ -52,6 +52,10 @@ final class EmbedBlock: NSObject {
         case file(String)
         case page
         case show(String)
+        /// Opens a page in the browser.
+        case web(String)
+
+        var isShow: Bool { if case .show = self { true } else { false } }
     }
 
     let kind: Kind
@@ -87,8 +91,8 @@ final class EmbedBlock: NSObject {
             height = Self.pdfFooter + (stage ? Self.pdfStage : 0)
         case .page(_, let preview):
             height += 24 + (preview.isEmpty ? 0 : Tokens.space1 + min(Self.measure(Self.previewText(preview), inner - 28), 2 * 20))
-        case .placeholder(_, _, let caption, let key):
-            let pill: CGFloat = key == nil ? 0 : 72 + Tokens.space3
+        case .placeholder(_, _, let caption, let tap):
+            let pill: CGFloat = tap?.isShow == true ? 72 + Tokens.space3 : 0
             height = max(68, Self.pad * 2 + 18 + Tokens.space1 + Self.measure(Self.caption(caption), inner - 44 - pill - Tokens.space3))
         case .web(let spec):
             height = spec.height
@@ -108,7 +112,7 @@ final class EmbedBlock: NSObject {
         case .file(let name): .file(name)
         case .pdf(_, let file, _): .file((file as NSString).lastPathComponent)
         case .page: .page
-        case .placeholder(_, _, _, let key): key.map(Tap.show)
+        case .placeholder(_, _, _, let tap): tap
         case .web: nil
         }
     }
@@ -253,16 +257,16 @@ final class EmbedBlock: NSObject {
             _ = text(head, at: inner.minY + 1, x: inner.minX + 20 + Tokens.space2, width: inner.width - 20 - 16 - Tokens.space2 * 2, maxHeight: 22)
             icon("ChevronRight", at: CGRect(x: inner.maxX - 16, y: inner.minY + 4, width: 16, height: 16), color: Tokens.textMuted)
             if !preview.isEmpty { _ = text(Self.previewText(preview), at: inner.minY + 24 + Tokens.space1, x: inner.minX, width: inner.width - 28, maxHeight: 40) }
-        case .placeholder(let name, let title, let caption, let key):
+        case .placeholder(let name, let title, let caption, let tap):
             let tile = CGRect(x: inner.minX, y: rect.midY - 22, width: 44, height: 44)
             Tokens.surfaceActive.resolvedColor(with: traits).setFill()
             UIBezierPath(roundedRect: tile, cornerRadius: Tokens.radiusLg).fill()
             icon(name, at: CGRect(x: tile.midX - 11, y: tile.midY - 11, width: 22, height: 22), color: Tokens.textSecondary)
             let textX = tile.maxX + Tokens.space3
-            let textWidth = inner.maxX - (key == nil ? 0 : 72 + Tokens.space3) - textX
+            let textWidth = inner.maxX - (tap?.isShow == true ? 72 + Tokens.space3 : 0) - textX
             let y = text(NSAttributedString(string: title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text]), at: inner.minY + 2, x: textX, width: textWidth, maxHeight: 20)
             _ = text(Self.caption(caption), at: y + Tokens.space1, x: textX, width: textWidth)
-            guard key != nil else { break }
+            guard tap?.isShow == true else { break }
             // The Show pill: the accent's soft tone, as the date chips.
             let pill = CGRect(x: inner.maxX - 64, y: rect.midY - 16, width: 64, height: 32)
             Tokens.accentSoft.resolvedColor(with: traits).setFill()

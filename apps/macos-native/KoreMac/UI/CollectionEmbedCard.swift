@@ -2,16 +2,28 @@ import SwiftUI
 
 /// A block drawn as a live card, as the styler hands it over: a
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
-/// formula (web cards), or a `![[Note]]` line (the note it embeds); the
-/// body it holds and the room it takes.
+/// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
+/// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
+/// a `![[Note]]` line (the note it embeds); the body it holds and the room
+/// it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, note(EmbedSyntax.NoteEmbed) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed) }
 
     let body: String
     let kind: Kind
     /// A collection's room is its rows; a web card's is what it measured,
     /// so it grows in place when the drawing reports its height.
     var height: CGFloat
+    /// An HTML embed whose Show was pressed: its frame stands for the row.
+    private(set) var shown = false
+    /// Its card's way back to the row when the note turns private.
+    var onWithdraw: (() -> Void)?
+    func show() { shown = true }
+    func withdraw() {
+        guard shown else { return }
+        shown = false
+        onWithdraw?()
+    }
     init(body: String, kind: Kind, height: CGFloat) { self.body = body; self.kind = kind; self.height = height }
 
     /// The cache key of a card: its kind and its body.
@@ -20,6 +32,8 @@ final class MacEmbedBlock: NSObject {
         case .collection: "c:" + body
         case .diagram: "m:" + body
         case .math: "x:" + body
+        case .html: "h:" + body
+        case .locked: "l:" + body
         case .note: "n:" + body
         }
     }
@@ -41,6 +55,11 @@ final class MacEmbedBlock: NSObject {
     /// The room a board, calendar or gallery takes under the header
     /// (Tauri: max-h min(28rem, 70vh)).
     static let layoutHeight: CGFloat = 380
+
+    /// An embed's row (a lock, or HTML before Show): Tauri's size-8 tile in py-2.5.
+    static let noticeHeight: CGFloat = 52
+    /// An HTML embed once shown (Tauri's frame, h-96).
+    static let htmlFrameHeight: CGFloat = 384
 
     /// The room a table card with `rows` rows takes.
     static func height(rows: Int) -> CGFloat {

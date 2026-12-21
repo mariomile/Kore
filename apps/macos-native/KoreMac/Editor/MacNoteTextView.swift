@@ -561,11 +561,25 @@ final class MacNoteTextView: NSTextView {
             let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
                                width: width, height: block.height)
             if card.frame != frame { card.frame = frame }
+            if card.isHidden { card.isHidden = false }
         }
         for (id, view) in embedViews where !seen.contains(id) {
+            // A running HTML embed scrolled away keeps what it holds, out of sight.
+            if (view as? MacHTMLEmbedCard)?.isShowing == true, holds(id, in: storage) { view.isHidden = true; continue }
             view.removeFromSuperview()
             embedViews[id] = nil
         }
+    }
+
+    /// True while a line anywhere in the note stands for the card.
+    private func holds(_ id: ObjectIdentifier, in storage: NSTextStorage) -> Bool {
+        var found = false
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+            guard let block = value as? MacEmbedBlock, ObjectIdentifier(block) == id else { return }
+            found = true
+            stop.pointee = true
+        }
+        return found
     }
 
     /// Puts the properties under the title heading, and asks the title for
@@ -816,7 +830,7 @@ final class MacNoteTextView: NSTextView {
             pressedLink = target
             return
         }
-        if let u = postByline(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
+        if let u = postByline(at: point) ?? embeddedLink(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
             if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
             return
@@ -833,6 +847,16 @@ final class MacNoteTextView: NSTextView {
     var pressedLink: String?
     /// This press already peeked or picked: the system's Look Up stays away.
     var forceTaken = false
+
+    /// The page of the ` ```embed ` link card under `point`: its line's text
+    /// is the hidden fence, so the whole card is the link.
+    private func embeddedLink(at point: NSPoint) -> URL? {
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let card = textLayoutManager?.textLayoutFragment(for: local) as? MacLinkCardFragment,
+              (card.textElement as? NSTextParagraph)?.attributedString.string.hasPrefix("```") == true,
+              card.cardRect.contains(local) else { return nil }
+        return URL(string: card.url)
+    }
 
     /// The X post whose drawn byline is under `point` (its text is hidden,
     /// so no glyph is there to click): the byline opens the post on X.
@@ -1571,6 +1595,12 @@ final class MacNoteTextView: NSTextView {
 /// rounded sunken card. The preview arrives once and is kept for a week.
 final class MacLinkCardFragment: NSTextLayoutFragment {
     var url = ""
+
+    /// Where the card draws, in the text container.
+    var cardRect: CGRect {
+        CGRect(x: 0, y: layoutFragmentFrame.minY, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width,
+               height: MacMarkdownStyler.cardHeight)
+    }
 
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame

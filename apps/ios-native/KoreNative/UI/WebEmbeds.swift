@@ -64,12 +64,26 @@ final class WebEmbeds: NSObject {
             let card = cards[spec.key] ?? makeCard(spec)
             if card.superview == nil { host.addSubview(card) }
             if card.frame != frame { card.frame = frame }
+            if card.isHidden { card.isHidden = false }
         }
         for (key, card) in cards where !live.contains(key) {
+            // A running HTML embed scrolled away keeps what it holds, out of sight.
+            if (card as? WebCard)?.holdsState == true, holds(key, in: host.textStorage) { card.isHidden = true; continue }
             card.removeFromSuperview()
             card.stop()
             cards[key] = nil
         }
+    }
+
+    /// True while a line anywhere in the note stands for the card.
+    private func holds(_ key: String, in storage: NSTextStorage) -> Bool {
+        var found = false
+        storage.enumerateAttribute(.koreBlock, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+            guard (value as? EmbedBlock)?.web?.key == key else { return }
+            found = true
+            stop.pointee = true
+        }
+        return found
     }
 
     func tearDown() {
@@ -111,6 +125,8 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     let spec: WebSpec
     var onHeight: ((String, CGFloat) -> Void)?
     private let web: WKWebView
+    /// Markup the person chose to run: a reload would start it over.
+    var holdsState: Bool { if case .html = spec.source { true } else { false } }
 
     init(spec: WebSpec) {
         self.spec = spec
@@ -148,11 +164,17 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         switch spec.source {
         case .mermaid: web.evaluateJavaScript(WebEmbedPage.recolour(Self.variables(traitCollection)))
         case .math where traitCollection.hasDifferentColorAppearance(comparedTo: previous): load()
+        case .html: ink()
         default: break
         }
     }
 
     // MARK: Content
+
+    /// An HTML embed takes the theme's ink in place: a reload would lose what the widget holds.
+    private func ink() {
+        web.evaluateJavaScript(WebEmbedPage.ink(Self.hex(Tokens.text, traitCollection)))
+    }
 
     private func load() {
         switch spec.source {
@@ -197,9 +219,14 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         onHeight?(spec.key, CGFloat(height))
     }
 
-    /// A tapped link leaves for the browser; the card never navigates away.
+    /// The theme may have changed (or the card joined its page) while it loaded.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if case .html = spec.source { ink() }
+    }
+
+    /// A tapped link leaves for the browser; the page's own scripts stay in the card.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+        if let url = WebEmbedPage.pressedLink(action) {
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
         } else {

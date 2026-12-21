@@ -750,8 +750,8 @@ struct NoteEditor: UIViewRepresentable {
 
         var tagMenu: TagActionsMenu?
         var taskMenu: TaskStateMenu?
-        /// The box under a hold since it began.
-        var heldBox: NSRange?
+        /// The states a hold on a box offers when it lifts, read when it began.
+        var heldTask: (() -> Void)?
         /// The line the tag menu was opened on, without its newline.
         var taggedLine: NSRange?
 

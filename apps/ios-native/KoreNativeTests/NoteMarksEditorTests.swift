@@ -114,6 +114,8 @@ import XCTest
         XCTAssertTrue(try vault.toggleTask(b).contains("- [/] B"), "undoing the tick gives its state back")
         let d = try XCTUnwrap(all.first { $0.text == "D" })
         XCTAssertTrue(try vault.toggleTask(d).contains("- [ ] D"), "a dropped one reopens")
+        XCTAssertTrue(try vault.toggleTask(d).contains("- [-] D"), "undoing that drops it again")
+        XCTAssertTrue(try vault.toggleTask(d, onlyComplete: true).contains("- [-] D"), "mark done never reopens it")
     }
 
     func testBlockCommandsNeverWriteASecondBox() {
@@ -159,6 +161,28 @@ import XCTest
         XCTAssertTrue(h.text.hasPrefix("- [>] One"))
     }
 
+    func testAStateHeldBeforeASyncAndLiftedAfterItWritesNothing() {
+        let h = opened("Text\n\n- [ ] One")
+        defer { h.tearDown() }
+        let menu = h.coordinator.taskMenu(NSRange(location: 9, length: 1), at: .zero, in: h.view)
+        h.diskChange("a")
+        menu()
+        XCTAssertEqual(h.text, "a")
+    }
+
+    func testTheBoxAnswersAHoldAndTheGutterBesideANestedOneDoesNot() throws {
+        let h = opened("- [ ] One\n  - [ ] Two\n\nlast")
+        defer { h.tearDown() }
+        func column(_ words: String) throws -> CGRect {
+            h.view.caretRect(for: try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: at(h, words))))
+        }
+        let one = try column("One"), two = try column("Two")
+        XCTAssertEqual(h.coordinator.boxHeld(at: CGPoint(x: one.minX - 14, y: one.midY), in: h.view)?.location, 3)
+        XCTAssertEqual(h.coordinator.boxHeld(at: CGPoint(x: two.minX - 14, y: two.midY), in: h.view)?.location, at(h, "Two") - 3)
+        XCTAssertNil(h.coordinator.boxHeld(at: CGPoint(x: one.minX - 14, y: two.midY), in: h.view), "the gutter lifts the block")
+        XCTAssertNil(h.coordinator.boxHeld(at: CGPoint(x: two.minX + 10, y: two.midY), in: h.view), "so do the words")
+    }
+
     func testAHiddenCommentDrawsNothing() {
         let h = opened("- [ ] Ship %%due 2026-12-24 @16:30 #launch [[Plan]] ![[a.png]] `code`%% then rest\n\nlast")
         defer { h.tearDown() }
@@ -180,6 +204,9 @@ import XCTest
         let h = opened("Use `a %% b` and `c %% d` here\n\nlast")
         defer { h.tearDown() }
         XCTAssertGreaterThan(alpha(h, at(h, "and")), 0)
+        h.diskChange("`%%` then %%secret%% on\n\nlast")
+        XCTAssertEqual(alpha(h, at(h, "secret")), 0, "a comment after code still hides")
+        XCTAssertGreaterThan(alpha(h, at(h, "then")), 0)
     }
 
     func testAFootnotesNumberIsNeverMadeALink() {

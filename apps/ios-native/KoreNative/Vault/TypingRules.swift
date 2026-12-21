@@ -74,8 +74,8 @@ enum TypingRules {
     /// then a bullet.
     static func circled(_ marker: String) -> String {
         switch marker.lowercased() {
-        case "+ [ ] ": "+ [x] "
-        case "+ [x] ": "- "
+        case "+ [ ] ", "+ [/] ", "+ [>] ": "+ [x] "
+        case "+ [x] ", "+ [-] ": "- "
         default: "+ [ ] "
         }
     }

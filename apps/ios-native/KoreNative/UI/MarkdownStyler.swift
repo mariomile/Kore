@@ -1008,21 +1008,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A cell's width as it reads: its Markdown syntax left out.
     private static func cellWidth(_ raw: String, header: Bool) -> CGFloat {
         var shown = raw.trimmingCharacters(in: .whitespaces)
+        // A comment is out of sight, a footnote its small number; not in code.
+        var numbers: CGFloat = 0
+        if shown.contains("%%") || shown.contains("[^") {
+            let codes = { code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range) }
+            for r in comments(shown, codes: codes()).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
+            let inCode = codes()
+            for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
+            where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
+                numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
+                    .size(withAttributes: [.font: footnoteFont, .kern: Tokens.trackingSnug * Tokens.bodySize]).width
+                shown = (shown as NSString).replacingCharacters(in: m.range, with: "")
+            }
+        }
         shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
         let size = Tokens.bodySize
-        if shown.contains("%%") { shown = NoteMarks.comment.stringByReplacingMatches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length), withTemplate: "") }
-        // A footnote reads as its small number.
-        var numbers: CGFloat = 0
-        if shown.contains("[^") {
-            let ns = shown as NSString
-            for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: ns.length)) {
-                numbers += (ns.substring(with: m.range(at: 1)) as NSString).size(withAttributes: [.font: footnoteFont, .kern: Tokens.trackingSnug * size]).width
-            }
-            shown = NoteMarks.footnote.stringByReplacingMatches(in: shown, range: NSRange(location: 0, length: ns.length), withTemplate: "")
-        }
         return ceil(numbers + (shown as NSString).size(withAttributes: [
             .font: Tokens.prose(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
         ]).width)
@@ -1604,9 +1607,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The line's `%%comments%%`; a `%%` inside code is code.
     private static func comments(_ lineText: String, codes: [NSRange]) -> [NSRange] {
         guard lineText.contains("%%") else { return [] }
-        return NoteMarks.comment.matches(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)).map(\.range).filter { r in
-            !codes.contains { NSLocationInRange(r.location, $0) || NSLocationInRange(NSMaxRange(r) - 1, $0) }
-        }
+        var line = lineText as NSString
+        for r in codes { line = line.replacingCharacters(in: r, with: String(repeating: "`", count: r.length)) as NSString }
+        return NoteMarks.comment.matches(in: line as String, range: NSRange(location: 0, length: line.length)).map(\.range)
     }
 
     /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`

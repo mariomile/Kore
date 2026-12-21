@@ -161,7 +161,7 @@ struct VaultTools: Sendable {
             known[task.notePath] = isHidden
             return !isHidden
         }.prefix(limit)
-        let text = found.map { "- [ ] \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
+        let text = found.map { "- \($0.raw.prefix(3)) \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
         return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
     }
 

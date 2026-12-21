@@ -806,6 +806,37 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(row?.key, "SYN-32: nothing to show behind a click")
     }
 
+    /// Make private in the note's menu, with the note open: a shown embed leaves the page.
+    func testSYN33_aNoteMadePrivateWhileOpenLocksItsEmbeds() {
+        let h = opened("---\nprivate: false\n---\n# Note\n\n```embed\n<div>widget</div>\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        guard let key = embedRow(h, "```embed")?.key else { return XCTFail("SYN-33: a row with Show") }
+        h.coordinator.shown.insert(key)
+        h.coordinator.restyleEmbeds()
+        XCTAssertNil(embedRow(h, "```embed"), "SYN-33: shown, the row is its frame")
+        h.view.edit((h.text as NSString).range(of: "false"), "true")
+        h.coordinator.textViewDidChange(h.view)
+        settle(h)
+        XCTAssertEqual(embedRow(h, "```embed")?.icon, "Lock", "SYN-33: a lock row at once")
+        h.view.edit((h.text as NSString).range(of: "true"), "false")
+        h.coordinator.textViewDidChange(h.view)
+        settle(h)
+        XCTAssertEqual(embedRow(h, "```embed")?.key, key, "SYN-33: public again, it asks again")
+    }
+
+    func testSYN34_twoDiagramsWithTheSameTextAreBothDrawn() {
+        let fence = "```mermaid\nflowchart LR\n  A --> B\n```"
+        let h = opened("intro\n\n\(fence)\n\nbetween\n\n\(fence)\n\nend\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        func cards() -> [UIView] { h.view.subviews.filter { $0 is WebCard } }
+        let deadline = Date().addingTimeInterval(10)
+        while cards().count < 2, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertEqual(cards().count, 2, "SYN-34: a card for each")
+        XCTAssertEqual(Set(cards().map(\.frame.minY)).count, 2, "SYN-34: each in its own place")
+    }
+
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {
         let h = EditorHarness("intro\n|")
         defer { h.tearDown() }

@@ -91,6 +91,25 @@ extension Vault {
     func conflictedNotes() -> [ConflictedNote] {
         index?.rows("SELECT path, title FROM notes WHERE has_conflict = 1 ORDER BY path") { ConflictedNote(path: $0.text(0), title: $0.text(1)) } ?? []
     }
+
+    /// Files that claim one frontmatter `id`: one note renamed differently on
+    /// two devices, now two files (Tauri's getDuplicateNoteIds, a sync fork).
+    /// Merging them is the user's call, never automatic.
+    func duplicateNoteIds() -> [DuplicateNoteID] {
+        let rows = index?.rows("""
+            SELECT value, note_path FROM note_properties
+            WHERE key = 'id' AND value IN (
+              SELECT value FROM note_properties WHERE key = 'id' GROUP BY value HAVING count(DISTINCT note_path) > 1)
+            ORDER BY value, note_path
+            """) { (id: $0.text(0), path: $0.text(1)) } ?? []
+        return Dictionary(grouping: rows, by: \.id).map { DuplicateNoteID(id: $0.key, paths: $0.value.map(\.path)) }.sorted { $0.id < $1.id }
+    }
+}
+
+/// One frontmatter `id` that more than one file claims.
+struct DuplicateNoteID: Identifiable, Equatable, Sendable {
+    let id: String
+    let paths: [String]
 }
 
 extension Date {

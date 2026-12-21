@@ -6,6 +6,11 @@
 name: macOS native A/B bench
 
 on:
+  # A push of this file runs it once against the commit before (code that
+  # matches: an A/A check of the noise left).
+  push:
+    branches: [claude/project-thread-mhvzi3]
+    paths: ['.github/workflows/macos-native-ab.yml']
   workflow_dispatch:
     inputs:
       base:
@@ -40,7 +45,7 @@ jobs:
           sudo xcode-select -s "$latest"
       - name: Build head and base (Release)
         env:
-          BASE: ${{ inputs.base }}
+          BASE: ${{ inputs.base || 'HEAD~1' }}
         run: |
           brew install xcodegen
           git worktree add ../base "$BASE"
@@ -58,7 +63,7 @@ jobs:
       - name: Alternated focus runs on the same vault
         working-directory: apps/macos-native
         env:
-          RUNS: ${{ inputs.runs }}
+          RUNS: ${{ inputs.runs || '4' }}
         run: |
           node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
           mkdir -p bench-vault/tags/type

@@ -1322,7 +1322,7 @@ final class NoteTextView: UITextView {
         let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
         let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
         var indent = ""
-        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\[[ xX]\] )?"#, options: .regularExpression) {
+        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\#(TaskMarks.box) )?"#, options: .regularExpression) {
             let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
             indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
         } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {

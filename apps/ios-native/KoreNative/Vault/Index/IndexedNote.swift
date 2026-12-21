@@ -387,11 +387,11 @@ private struct BodyReader {
     func tasks() -> [IndexedNote.Task] {
         taskNodes.compactMap { node in
             let marker = slice(node.from, min(node.from + 3, units.count))
-            guard ["[ ]", "[x]", "[X]"].contains(marker) else { return nil }
+            guard marker.range(of: TaskMarks.box, options: .regularExpression) != nil else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
             return .init(
                 offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
-                checked: marker != "[ ]", depth: node.depth)
+                checked: TaskMarks.closed(in: marker), depth: node.depth)
         }
     }
 

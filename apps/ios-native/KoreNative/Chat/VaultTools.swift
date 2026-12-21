@@ -202,7 +202,7 @@ struct VaultTools: Sendable {
     func completeTask(_ words: String, in ref: String?) throws -> Output {
         let needle = words.lowercased().trimmingCharacters(in: .whitespaces)
         let pool: [TaskItem]
-        if let ref, let path = resolve(ref) { pool = vault.tasks(in: path).filter { $0.raw.hasPrefix("[ ]") } }
+        if let ref, let path = resolve(ref) { pool = vault.tasks(in: path) }
         else { pool = vault.todayFirstTasks(limit: 500) }
         let matches = pool.filter { $0.text.lowercased() == needle }
         let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) } : matches

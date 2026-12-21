@@ -12,8 +12,9 @@ import os
 /// write of a file (`Vault.wrote`, and what sync brings) is read again in the
 /// background; a question asked before that is done waits for it.
 final class VaultIndex: @unchecked Sendable {
-    /// Raise when the tables change: the file starts over.
-    private static let schema = 3
+    /// Raise when the tables change, or what a note's row is read as: the
+    /// file starts over.
+    private static let schema = 4
     /// Notes read and saved together. An interrupted first read resumes
     /// after the last batch.
     private static let batch = 256

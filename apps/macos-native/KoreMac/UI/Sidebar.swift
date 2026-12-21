@@ -26,6 +26,9 @@ struct Sidebar: View {
             }
             .padding(.horizontal, MacTokens.space2)
             .padding(.top, MacTokens.space1)
+            if session.tabsInSidebar {
+                AgentCapsules(inSidebar: true).padding(.horizontal, MacTokens.space2)
+            }
             // 12 pt under the search, the shelves 4 pt below (Tauri's mt-3, mt-1).
             NavRow()
                 .padding(.horizontal, 10)
@@ -349,16 +352,19 @@ struct SidebarRow: View {
     var count: Int? = nil
     var depth: Int = 0
     var active = false
+    /// The note the row opens, marked while an agent reads it.
+    var notePath: String? = nil
     let action: () -> Void
     @State private var hovering = false
 
-    init(icon: String, glyph: String? = nil, label: String, count: Int? = nil, depth: Int = 0, active: Bool = false, action: @escaping () -> Void) {
+    init(icon: String, glyph: String? = nil, label: String, count: Int? = nil, depth: Int = 0, active: Bool = false, notePath: String? = nil, action: @escaping () -> Void) {
         self.icon = icon
         self.glyph = glyph
         self.label = label
         self.count = count
         self.depth = depth
         self.active = active
+        self.notePath = notePath
         self.action = action
     }
 
@@ -376,6 +382,7 @@ struct SidebarRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
+                if let notePath { AgentReadingMark(path: notePath) }
                 if let count {
                     Text("\(count)")
                         .font(MacTokens.font(MacTokens.text2xs))

@@ -7,6 +7,20 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.40 (2026-12-21)
+
+> A new AI chat, and force click to peek
+
+### New
+- **[Sparkles] A new AI chat:** a model menu with logos (Claude Code and Codex models, Apple Intelligence, other providers), the notes open in your split as context, starters, visual steps and cards for the notes it touched.
+- **[Eye] Force click to peek:** force click a link to edit the note in a peek, ⌘↩ docks it in a split; right-click > Peek Note does the same with a mouse.
+- **[ArrowLeft] Swipe back shows the page:** the previous page follows your fingers as you swipe back or forward.
+- Force click a selection to link it, and the link picker can create a new note.
+
+### Fixed
+- Undo after moving lines to another note takes back exactly the lines that landed there.
+- A note that can't be read is never written over.
+
 ## 0.2.39 (2026-12-20)
 
 > Kore's own pickers, Canvases in the sidebar and While you were away

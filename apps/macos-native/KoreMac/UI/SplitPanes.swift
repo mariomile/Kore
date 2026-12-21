@@ -454,6 +454,11 @@ final class PaneBox: NSView {
     var dimmed = false {
         didSet { if dimmed != oldValue { alphaValue = dimmed ? 0.95 : 1 } }
     }
+    /// Carried by a swipe (`SwipeStage`): the page draws its own surface,
+    /// so the page under it never shows through, and casts its edge's shadow.
+    var sliding = false {
+        didSet { if sliding != oldValue { needsDisplay = true } }
+    }
 
     init(content: NSView, pane: MacPane.ID) {
         self.pane = pane
@@ -472,10 +477,16 @@ final class PaneBox: NSView {
 
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = carded ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
+        layer.backgroundColor = carded || sliding ? MacTokens.ns(.surface).cgColor : NSColor.clear.cgColor
         layer.cornerRadius = carded ? MacTokens.radiusXl : 0
         layer.cornerCurve = .continuous
         layer.masksToBounds = carded
+        // A card clips to its corners, so only a page filling the window casts it.
+        let shadow = sliding && !carded
+        layer.shadowColor = NSColor(MacTokens.scrim).cgColor
+        layer.shadowOpacity = shadow ? 0.18 : 0
+        layer.shadowRadius = shadow ? 12 : 0
+        layer.shadowOffset = .zero
     }
 }
 

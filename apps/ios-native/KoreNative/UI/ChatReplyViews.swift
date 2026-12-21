@@ -157,3 +157,69 @@ struct ChatDiffBlock: View {
         }
     }
 }
+
+/// The notes a reply read or changed, as small page cards under its steps
+/// (ActivityRuns.touched): title, a page's first lines drawn as bars, its
+/// folder; a note the reply changed says so. A tap opens the note.
+struct TouchedNoteCards: View {
+    let notes: [ActivityRuns.TouchedNote]
+    let openNote: (String) -> Void
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Tokens.space2) {
+                ForEach(notes) { note in card(note) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    private func card(_ note: ActivityRuns.TouchedNote) -> some View {
+        let title = note.title(in: store)
+        let crumb = note.crumb
+        return Button { openNote(note.path) } label: {
+            VStack(alignment: .leading, spacing: Tokens.space2) {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: "Note", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
+                    Text(title).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if note.edited {
+                        Text("Edited").font(.kore(.meta, .medium)).foregroundStyle(Color(token: Tokens.success))
+                    }
+                }
+                // A page's first lines, drawn as bars of the card's width.
+                VStack(alignment: .leading, spacing: Tokens.space1) {
+                    ForEach([0.9, 0.65, 0.8], id: \.self) { share in
+                        Capsule().fill(Color(token: Tokens.border)).frame(height: Tokens.space1)
+                            .scaleEffect(x: share, anchor: .leading)
+                    }
+                }
+                if !crumb.isEmpty {
+                    Text(crumb).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, Tokens.space3)
+            .padding(.vertical, Tokens.space3)
+            .frame(width: 176, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(note.edited ? "Edited \(title), open" : "Open \(title)")
+        .accessibilityIdentifier("chat-touched-note")
+    }
+}
+
+/// A step's icon on a small round tile, so every action of the reply reads
+/// by its shape (search, read, edit) before its words.
+struct StepGlyph: View {
+    let icon: String
+
+    var body: some View {
+        KoreIcon(name: icon, size: 14)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Color(token: Tokens.surface)))
+    }
+}

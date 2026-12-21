@@ -63,7 +63,7 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Readwise rejected the access token"].waitForExistence(timeout: 5), "a refused token is reported")
         shot("sheet-refused")
         // A good one connects and the first import starts.
-        token.tap()
+        atEnd(token)
         token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "bad-token".count) + "good-token")
         app.buttons["connector-connect"].tap()
         XCTAssertTrue(app.buttons["readwise-sync-now"].waitForExistence(timeout: 5), "connected")
@@ -90,13 +90,13 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         for _ in 0..<4 where !(type.exists && type.isHittable) { app.swipeUp(); p(0.3) }
         XCTAssertTrue(type.waitForExistence(timeout: 4), "the Type field")
         XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("Input/Readwise/Books/Atomic Habits.md"))
-        type.tap()
+        atEnd(type)
         type.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Readwise".count) + "Highlight\n")
         p(0.6)
         XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("type Highlight"), app.staticTexts["readwise-preview"].label)
         shot("sheet-settings")
         let bad = app.textFields["field-File name"]
-        bad.tap()
+        atEnd(bad)
         bad.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "{isbn}\n")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'isn’t a Readwise field'")).firstMatch.waitForExistence(timeout: 3),
                       "a bad pattern is refused before any call")
@@ -109,5 +109,11 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         app.buttons.matching(identifier: "Disconnect").allElementsBoundByIndex.last?.tap()
         XCTAssertTrue(app.secureTextFields["connector-token"].waitForExistence(timeout: 4), "back to the token form")
         shot("sheet-disconnected")
+    }
+
+    /// Fields here are right-aligned: a tap on their far end puts the caret
+    /// after the text, so the deletes that follow clear it.
+    private func atEnd(_ field: XCUIElement) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
     }
 }

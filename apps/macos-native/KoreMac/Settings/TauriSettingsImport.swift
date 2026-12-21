@@ -224,7 +224,7 @@ enum TauriSettingsImport {
 
     /// One Tauri `agentRoutineSchema` entry; nil for one bound to no vault
     /// (it could not run there either) or one Kore Native can't read.
-    static func routine(_ entry: [String: Any]) -> Routine? {
+    nonisolated static func routine(_ entry: [String: Any]) -> Routine? {
         guard let root = entry["graphRoot"] as? String, !root.isEmpty,
               let name = entry["name"] as? String, !name.isEmpty,
               let prompt = entry["prompt"] as? String, !prompt.isEmpty,
@@ -250,7 +250,7 @@ enum TauriSettingsImport {
         return made
     }
 
-    private static func schedule(_ raw: [String: Any]) -> Routine.Schedule? {
+    nonisolated private static func schedule(_ raw: [String: Any]) -> Routine.Schedule? {
         switch raw["kind"] as? String {
         case "daily":
             guard let time = raw["time"] as? String else { return nil }

@@ -314,6 +314,8 @@ final class MacSession {
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
+                // The Kore app kept this vault's chats in its index: brought over once.
+                TauriChats.importOnce(root: store.vault.root, into: chat.history)
             }
         }
     }

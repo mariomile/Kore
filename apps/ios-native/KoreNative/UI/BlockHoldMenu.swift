@@ -26,12 +26,15 @@ final class BlockHoldMenu {
     private(set) var shown = false
     /// The finger let go: the menu takes taps.
     private(set) var settled = false
+    /// Closed without keeping the block selected, maybe before the hold selected it.
+    private(set) var dropped = false
 
     /// The block lifted (`card`, the drag's own card in the text view): the
     /// menu comes after `restDelay` unless `cancel` comes first.
     func arm(card: UIView) {
         dismiss(animated: false)
         source = card
+        dropped = false
         timer = Timer.scheduledTimer(withTimeInterval: Self.restDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.show() }
         }
@@ -145,7 +148,10 @@ final class BlockHoldMenu {
     @objc private func scrimTapped() { close(keepSelection: false) }
 
     private func close(keepSelection: Bool) {
-        if !keepSelection { BlockSelectionModel.shared.owner?.clear() }
+        if !keepSelection {
+            dropped = true
+            BlockSelectionModel.shared.owner?.clear()
+        }
         dismiss(animated: true)
     }
 

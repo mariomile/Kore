@@ -54,6 +54,8 @@ final class AgentInputTests: XCTestCase {
         XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root), "no shell")
         XCTAssertTrue(ClaudeCodeEngine.permits("Glob", ["pattern": "**/*.md"], root: root), "a vault-relative pattern")
         XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "/Users/mario/Documents/**"], root: root), "an absolute pattern outside")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Glob", ["pattern": "../*"], root: root), "a pattern that climbs out")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "~/.ssh/id_ed25519"], root: root), "the home folder")
     }
 
     func testCursorReadsButNeverWritesOrOpensAPrivateNote() throws {
@@ -65,5 +67,38 @@ final class AgentInputTests: XCTestCase {
             XCTAssertTrue(deny.contains(rule), "denied: \(rule)")
         }
         XCTAssertFalse(CursorEngine.host.canEdit, "Cursor never runs an automation")
+    }
+
+    func testTheOwnMcpSwitchShowsItsStateAndOnlyAWatchedChatUsesIt() {
+        let root = "/tmp/kore-own-mcp-\(UUID().uuidString)"
+        XCTAssertFalse(OwnMcp.optedIn(root), "off until turned on")
+        OwnMcp.set(root, true)
+        defer { OwnMcp.set(root, false) }
+        XCTAssertTrue(OwnMcp.optedIn(root), "Settings shows it on")
+        XCTAssertFalse(OwnMcp.enabled(root), "an automation never gets the user's own servers")
+        XCTAssertTrue(OwnMcp.watchedChat { OwnMcp.enabled(root) })
+        XCTAssertFalse(OwnMcp.watchedChat { OwnMcp.enabled(root + "-other") }, "per vault")
+    }
+
+    func testAPrivateNoteWithGlobCharactersStaysLocked() {
+        XCTAssertEqual(AgentCLI.denyPatterns("Journal/Secret.md"), ["Journal/Secret.md"])
+        XCTAssertEqual(AgentCLI.denyPatterns("idea [draft] (v2).md"), ["idea [draft] (v2).md", "idea ?draft? ?v2?.md"])
+        XCTAssertTrue(CursorEngine.permissions(privatePaths: ["idea [draft].md"]).contains("Read(idea ?draft?.md)"))
+        XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
+    }
+
+    func testPastedFilesAndPicturesAttachButWordsStayWithTheField() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("just words", forType: .string)
+        XCTAssertNil(MacChatAttachments.pasted(board))
+        board.clearContents()
+        board.setData(Data([1]), forType: .png)
+        guard case .picture = MacChatAttachments.pasted(board) else { return XCTFail("a copied picture attaches") }
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: "/tmp/brief.pdf") as NSURL])
+        guard case .files(let files) = MacChatAttachments.pasted(board) else { return XCTFail("a copied file attaches") }
+        XCTAssertEqual(files.map(\.lastPathComponent), ["brief.pdf"])
     }
 }

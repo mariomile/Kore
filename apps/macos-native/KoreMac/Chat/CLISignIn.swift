@@ -108,18 +108,16 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         process.standardOutput = output
         process.standardError = output
         return try await withTaskCancellationHandler {
-            try await Task.detached {
-                // A cancel that came before the start must not leave a sign-in running.
-                try Task.checkCancellation()
-                do { try process.run() } catch { throw AgentCLI.Failure(message: "Could not start \(name).") }
-                var lines: [String] = []
-                for try await line in AgentCLI.lines(output.fileHandleForReading) {
-                    lines.append(line)
-                    onLine(line)
-                }
-                process.waitUntilExit()
-                return Run(code: process.terminationStatus, lines: lines)
-            }.value
+            do { try process.run() } catch { throw AgentCLI.Failure(message: "Could not start \(name).") }
+            // A cancel that came before the start found nothing to stop.
+            if Task.isCancelled { process.terminate() }
+            var lines: [String] = []
+            for try await line in AgentCLI.lines(output.fileHandleForReading) {
+                lines.append(line)
+                onLine(line)
+            }
+            process.waitUntilExit()
+            return Run(code: process.terminationStatus, lines: lines)
         } onCancel: {
             if process.isRunning { process.terminate() }
         }

@@ -1,21 +1,19 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
 /// Photos and files in the Mac chat, as Tauri's chat-context-menu.tsx
-/// "Upload files" and its attachment chips: picked or dropped files wait in
-/// the composer and ride the next message; a sent message shows them above
+/// "Upload files" and its attachment chips: picked, dropped or pasted files
+/// wait in the composer and ride the next message; a sent message shows them above
 /// its words.
 enum MacChatAttachments {
-    /// The most files one pick or drop adds (the iPhone importer's cap).
-    static let perPick = 5
-
     /// Reads the files into the composer: photos as scaled JPEGs, the rest
     /// as files the engines inline or send. A file the chat can't carry is
-    /// named in a notice and skipped.
+    /// named in a notice and skipped, and so is a private note.
     @MainActor
     static func add(_ urls: [URL], to chat: ChatController, session: MacSession) async {
-        for url in urls.prefix(perPick) {
+        for url in urls {
             if ChatFile.isImage(url) {
                 if let photo = await ChatImage.make(file: url) {
                     chat.attachedImages.append(photo)
@@ -23,10 +21,61 @@ enum MacChatAttachments {
                     session.notify("Kore couldn't read \(url.lastPathComponent).", failed: true)
                 }
             } else {
-                do { chat.attachedFiles.append(try await ChatFile.make(file: url)) }
-                catch { session.notify(error.localizedDescription, failed: true) }
+                do {
+                    let file = try await ChatFile.make(file: url)
+                    if file.mediaType == "text/markdown", NoteText.isPrivate(ChatFile.decode(file.data)) {
+                        session.notify("\(file.name) is private: it never leaves this Mac.", failed: true)
+                    } else {
+                        chat.attachedFiles.append(file)
+                    }
+                } catch {
+                    session.notify(error.localizedDescription, failed: true)
+                }
             }
         }
+    }
+
+    /// What ⌘V attaches (Tauri's attachableFilesFrom): files copied in
+    /// Finder, or a copied picture that carries no words. Nil leaves the
+    /// paste to the text field.
+    static func pasted(_ board: NSPasteboard) -> Pasted? {
+        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            .filter { ChatFile.isImage($0) || ChatFile.mediaType(forName: $0.lastPathComponent) != nil }
+        if !files.isEmpty { return .files(files) }
+        guard board.string(forType: .string) == nil, let picture = board.data(forType: .png) ?? board.data(forType: .tiff) else { return nil }
+        return .picture(picture)
+    }
+
+    enum Pasted { case files([URL]), picture(Data) }
+}
+
+/// ⌘V in the composer: the field's own paste only knows words, so files and
+/// pictures are taken before it while the composer has the focus.
+struct PasteAttachments: ViewModifier {
+    let active: Bool
+    let attach: (MacChatAttachments.Pasted) -> Void
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: active, initial: true) { _, on in on ? watch() : stop() }
+            .onDisappear(perform: stop)
+    }
+
+    private func watch() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "v",
+                  let pasted = MacChatAttachments.pasted(.general) else { return event }
+            attach(pasted)
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }
 
@@ -38,7 +87,7 @@ struct MacComposerAttachments: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MacTokens.space2) {
                 ForEach(chat.attachedImages) { photo in
-                    MacPhotoThumb(data: photo.jpeg, size: 56) {
+                    MacPhotoThumb(name: photo.id.uuidString, size: 56, load: { photo.jpeg }) {
                         chat.attachedImages.removeAll { $0.id == photo.id }
                     }
                 }
@@ -67,7 +116,7 @@ struct MacSentAttachments: View {
                 if !photos.isEmpty {
                     HStack(spacing: MacTokens.space2) {
                         ForEach(photos, id: \.self) { name in
-                            MacPhotoThumb(data: ChatImages.data(name), size: 120, remove: nil)
+                            MacPhotoThumb(name: name, size: 120, load: { ChatImages.data(name) }, remove: nil)
                         }
                     }
                 }
@@ -81,16 +130,19 @@ struct MacSentAttachments: View {
 }
 
 /// A rounded photo, with a round remove button while it waits in the composer.
+/// Read and decoded once, off the main thread: a sent photo is a file.
 private struct MacPhotoThumb: View {
-    let data: Data?
+    let name: String
     let size: CGFloat
+    let load: @Sendable () -> Data?
     let remove: (() -> Void)?
+    @State private var image: CGImage?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Group {
-                if let data, let image = NSImage(data: data) {
-                    Image(nsImage: image).resizable().scaledToFill()
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
                 } else {
                     // A photo no longer on this device keeps its place.
                     KoreIcon(name: "Image", size: 18).foregroundStyle(MacTokens.textMuted)
@@ -103,6 +155,20 @@ private struct MacPhotoThumb: View {
             if let remove { MacRemoveButton(action: remove).padding(MacTokens.space1) }
         }
         .accessibilityLabel("Photo")
+        .task(id: name) {
+            let load = load, pixels = Int(size * 2)
+            image = await Task.detached(priority: .userInitiated) { load().flatMap { Self.thumbnail($0, pixels: pixels) } }.value
+        }
+    }
+
+    /// Small enough for the tile, its short side still covering it.
+    private nonisolated static func thumbnail(_ data: Data, pixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels * 2,
+        ] as CFDictionary)
     }
 }
 

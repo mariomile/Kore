@@ -71,7 +71,7 @@ struct CursorEngine: ChatEngine {
     /// the vault, and a denied path stays unreadable fail-closed.
     static func permissions(privatePaths: [String]) -> String {
         let deny = ["Shell(*)", "WebFetch(*)", "Write(**)", "Delete(**)", "Grep(**)", "Mcp(:)", "Read(.kore/**)", "Read(.git/**)"]
-            + privatePaths.map { "Read(\($0))" }
+            + privatePaths.flatMap(AgentCLI.denyPatterns).map { "Read(\($0))" }
         let json = try? JSONSerialization.data(withJSONObject: ["permissions": ["allow": ["Read(**)", "Ls(**)"], "deny": deny]],
                                                options: [.withoutEscapingSlashes, .sortedKeys])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? ""

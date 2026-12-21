@@ -209,6 +209,7 @@ struct ChatComposer: View {
                 .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
         )
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .modifier(PasteAttachments(active: focused) { attach($0) })
         // Files dragged from Finder onto the composer wait like picked ones.
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
@@ -239,9 +240,15 @@ struct ChatComposer: View {
 
     private var hasAttachments: Bool { !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty }
 
-    private func attach(_ urls: [URL]) {
+    private func attach(_ urls: [URL]) { attach(.files(urls)) }
+
+    private func attach(_ picked: MacChatAttachments.Pasted) {
         Task {
-            await MacChatAttachments.add(urls, to: chat, session: session)
+            switch picked {
+            case .files(let urls): await MacChatAttachments.add(urls, to: chat, session: session)
+            case .picture(let data):
+                if let photo = await ChatImage.make(data: data) { chat.attachedImages.append(photo) }
+            }
             focused = true
         }
     }

@@ -35,17 +35,21 @@ enum TauriChats {
               let chats = try? db.rows("SELECT id, title, created_ms, updated_ms FROM chat_conversations ORDER BY updated_ms DESC", [], {
                   (id: $0.text(0), title: $0.text(1), created: $0.int(2), updated: $0.int(3))
               }) else { return nil }
-        return chats.compactMap { chat -> Conversation? in
-            guard !known.contains(uuid(chat.id)) else { return nil }
-            let turns = (try? db.rows("SELECT id, user_text, attachments, parts, created_ms FROM chat_messages WHERE conversation_id = ? ORDER BY seq",
-                                      [.text(chat.id)]) { (id: $0.text(0), text: $0.text(1), attachments: $0.text(2), parts: $0.text(3), created: $0.int(4)) }) ?? []
+        var found: [Conversation] = []
+        for chat in chats where !known.contains(uuid(chat.id)) {
+            // One chat that can't be read now means trying again, never a
+            // history marked as imported with that chat missing.
+            guard let turns = try? db.rows("SELECT id, user_text, attachments, parts FROM chat_messages WHERE conversation_id = ? ORDER BY seq", [.text(chat.id)], {
+                (id: $0.text(0), text: $0.text(1), attachments: $0.text(2), parts: $0.text(3))
+            }) else { return nil }
             let messages = turns.flatMap { turn in
                 message(turn: turn.id, text: turn.text, attachments: json(turn.attachments), parts: json(turn.parts), root: root, sink: sink)
             }
-            guard !messages.isEmpty else { return nil }
-            return Conversation(id: uuid(chat.id), title: chat.title.isEmpty ? "Chat" : chat.title,
-                                created: date(chat.created), updated: date(chat.updated), messages: messages)
+            guard !messages.isEmpty else { continue }
+            found.append(Conversation(id: uuid(chat.id), title: chat.title.isEmpty ? "Chat" : chat.title,
+                                      created: date(chat.created), updated: date(chat.updated), messages: messages))
         }
+        return found
     }
 
     /// One Tauri turn as the user's message and the assistant's reply.

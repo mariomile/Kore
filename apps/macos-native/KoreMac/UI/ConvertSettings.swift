@@ -182,7 +182,8 @@ struct ConvertSettings: View {
 }
 
 /// Copies a vault file by file, each to its planned place, with every
-/// note's links pointed at where their targets went (Kore's convert.ts).
+/// note's links and every base's folders pointed at where their targets went
+/// (Kore's convert.ts).
 enum ConvertCopy {
     /// Folders a copy never takes: Kore's own index and the trash. `.git`
     /// joins them unless the copy continues the vault's history.
@@ -215,11 +216,15 @@ enum ConvertCopy {
             if skip.contains(first) { walker.skipDescendants(); continue }
             if exclude.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { walker.skipDescendants(); continue }
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
+            // Finder writes its own into the chosen folder: two would collide.
+            if url.lastPathComponent == ".DS_Store" { continue }
             let destination = target.appending(path: moves[path] ?? path)
             do {
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if first != ".git", VaultPath.isNote(path), !links.isEmpty, let text = try? String(contentsOf: url, encoding: .utf8) {
                     try Data(links.rewrite(text, note: path).text.utf8).write(to: destination)
+                } else if first != ".git", url.pathExtension.lowercased() == "base", let text = try? String(contentsOf: url, encoding: .utf8) {
+                    try Data(ObsidianBaseRewrite.rewrite(text, mapping: mapping, moves: moves).utf8).write(to: destination)
                 } else {
                     try fm.copyItem(at: url, to: destination)
                 }

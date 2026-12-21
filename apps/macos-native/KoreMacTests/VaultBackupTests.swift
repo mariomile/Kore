@@ -53,6 +53,7 @@ final class VaultBackupTests: XCTestCase {
     private func tauriArchive() throws -> URL {
         let source = scratch.appending(path: "tauri")
         try write("# Hello\n", "notes/hello.md", in: source)
+        try write("# Perché\n", "notes/Perché così.md", in: source)
         try write("image", ".kore/chat-attachments/conv/photo.png", in: source)
         let automation: [String: Any] = [
             "id": "11111111-1111-4111-8111-111111111111", "name": "Morning", "prompt": "Plan my day",
@@ -83,6 +84,7 @@ final class VaultBackupTests: XCTestCase {
 
         XCTAssertEqual(restored.root.lastPathComponent, "marioverse")
         XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "notes/hello.md"), encoding: .utf8), "# Hello\n")
+        XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "notes/Perché così.md"), encoding: .utf8), "# Perché\n")
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.path(percentEncoded: false)), ["marioverse"])
 
         XCTAssertEqual(restored.conversations.count, 1)
@@ -127,6 +129,9 @@ final class VaultBackupTests: XCTestCase {
     func testANativeBackupCarriesItsChatsAndAutomationsBothWays() throws {
         let vault = scratch.appending(path: "Work")
         try write("# Plan\n", "Projects/Plan.md", in: vault)
+        // Names a Mac allows come back as they were.
+        let odd = ["Perché così.md", #"AC\DC [live].md"#, "Idee 💡.md"]
+        for name in odd { try write(name, name, in: vault) }
         try write("[core]\n", ".git/config", in: vault)
         let photo = "old-photo.jpg"
         var question = ChatMessage(role: .user, text: "Hi")
@@ -141,6 +146,7 @@ final class VaultBackupTests: XCTestCase {
 
         XCTAssertEqual(restored.root.lastPathComponent, "Work")
         XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "Projects/Plan.md"), encoding: .utf8), "# Plan\n")
+        for name in odd { XCTAssertEqual(try String(contentsOf: restored.root.appending(path: name), encoding: .utf8), name) }
         XCTAssertFalse(fm.fileExists(atPath: restored.root.appending(path: ".git").path(percentEncoded: false)))
         XCTAssertFalse(fm.fileExists(atPath: restored.root.appending(path: VaultBackup.nativeFolder).path(percentEncoded: false)))
         let chat = try XCTUnwrap(restored.conversations.first)
@@ -153,6 +159,29 @@ final class VaultBackupTests: XCTestCase {
         XCTAssertEqual(back.name, "Weekly")
         XCTAssertFalse(back.enabled)
         XCTAssertEqual(back.vaultRoot, restored.root.standardizedFileURL.path)
+    }
+
+    func testABackupWhoseChatsCantBeReadRestoresNothing() throws {
+        let source = scratch.appending(path: "broken")
+        try write("# A\n", "A.md", in: source)
+        try write(#"{"version":1,"automations":[]}"#, VaultBackup.tauriManifest, in: source)
+        try write("not a database", VaultBackup.tauriDatabase, in: source)
+        let archive = scratch.appending(path: "broken.zip")
+        try zip(source, to: archive)
+        let parent = scratch.appending(path: "restore")
+        XCTAssertThrowsError(try VaultBackup.restore(archive, into: parent, sink: sink))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: parent.path(percentEncoded: false)), [])
+    }
+
+    func testAnExportReplacesTheBackupOfTheSameName() throws {
+        let vault = scratch.appending(path: "Twice")
+        let archive = scratch.appending(path: "Twice.zip")
+        try write("one", "A.md", in: vault)
+        try VaultBackup.export(vault, to: archive, conversations: [], routines: [])
+        try write("two", "A.md", in: vault)
+        try VaultBackup.export(vault, to: archive, conversations: [], routines: [])
+        let restored = try VaultBackup.restore(archive, into: scratch.appending(path: "restore"), sink: sink)
+        XCTAssertEqual(try String(contentsOf: restored.root.appending(path: "A.md"), encoding: .utf8), "two")
     }
 
     func testAnExportInsideTheVaultIsRefused() throws {

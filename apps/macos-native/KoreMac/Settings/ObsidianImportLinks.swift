@@ -215,3 +215,35 @@ enum ObsidianSettingsRewrite {
         return trimmed.hasPrefix(from + "/") ? to + "/" + trimmed.dropFirst(from.count + 1) : value
     }
 }
+
+/// A `.base` file with the folders and files the conversion moved repointed
+/// (`convertBaseFile`): `file.inFolder("Journal")` reads
+/// `file.inFolder("daily")`, a path in a view's list follows its file. Only
+/// whole quoted strings and plain YAML list items that name a moved folder,
+/// something under it, or a moved file change; formulas stay as written. Pure.
+enum ObsidianBaseRewrite {
+    // Double and single quotes in separate passes: a YAML string in single
+    // quotes often holds an expression with double-quoted folders inside.
+    private static let patterns = [#""([^"\n\\]+)""#, #"'([^'\n\\]+)'"#, ##"^\s*-\s+([^\s"'#\[{|>&*!%@`][^#\n]*?)\s*$"##]
+        .map { try! NSRegularExpression(pattern: $0, options: .anchorsMatchLines) }
+
+    static func rewrite(_ text: String, mapping: ObsidianImportMapping, moves: [String: String]) -> String {
+        func repoint(_ value: String) -> String {
+            if let moved = moves[value] { return moved }
+            if mapping.dailyProblem == nil, let daily = mapping.daily?.folder, !daily.isEmpty, value == daily { return "daily" }
+            for (from, to) in [(mapping.attachments, "assets"), (mapping.templates, "templates")] {
+                guard let from, !from.isEmpty else { continue }
+                if value == from || value.hasPrefix(from + "/") { return to + value.dropFirst(from.count) }
+            }
+            return value
+        }
+        return patterns.reduce(text) { text, pattern in
+            let out = NSMutableString(string: text)
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed() {
+                let range = match.range(at: 1), value = out.substring(with: range), next = repoint(value)
+                if next != value { out.replaceCharacters(in: range, with: next) }
+            }
+            return out as String
+        }
+    }
+}

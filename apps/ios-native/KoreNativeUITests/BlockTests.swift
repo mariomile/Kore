@@ -192,10 +192,10 @@ final class BlockTests: XCTestCase {
     /// collapsed item): the file says so with `+ `, as Tauri and the Mac
     /// write it, and the fold is still there when the note opens again.
     func testBulletFoldsIntoTheFileAndStaysFolded() {
-        // The caret on "Second idea", then the fold key.
-        pt(80, row(2)).tap()
-        p(0.8)
-        app.typeKey("\r", modifierFlags: [.command, .option])
+        // The chevron after "Second idea" (as v41-blocks-folded shows it, at
+        // 17 pt text): a tap folds it.
+        let chevron = pt(CGFloat(Double(env["KORE_FOLD_X"] ?? "") ?? 155), row(2))
+        chevron.tap()
         XCTAssertTrue(waitForFile { $0.contains("+ Second idea\n  - child of second\n") }, "the fold is the `+ ` marker: \(file)")
         p(0.8)
         shot("v41-blocks-folded")
@@ -209,10 +209,8 @@ final class BlockTests: XCTestCase {
         open("Blocks.md")
         swipe(row: 3, left: false)
         XCTAssertTrue(waitForFile { $0.contains("- [ ] Call Anna") }, "still folded after a relaunch: row 3 is Call Anna: \(file)")
-        // The fold key again opens it: the marker goes back to `- `.
-        pt(80, row(2)).tap()
-        p(0.8)
-        app.typeKey("\r", modifierFlags: [.command, .option])
+        // Its chevron again opens it: the marker goes back to `- `.
+        chevron.tap()
         XCTAssertTrue(waitForFile { $0.contains("- Second idea\n  - child of second\n") }, "opened, the bullet is `- ` again: \(file)")
     }
 

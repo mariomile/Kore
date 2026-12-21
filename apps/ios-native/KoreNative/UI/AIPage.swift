@@ -8,25 +8,6 @@ import SwiftUI
 extension AIProviderInfo: Identifiable {}
 extension AIModelOption: Identifiable {}
 
-/// A provider's own mark, tinted by the foreground style; Kore's plug for a
-/// custom endpoint.
-struct ProviderMark: View {
-    let logo: String?
-    var size: CGFloat = 22
-
-    var body: some View {
-        if let logo {
-            Image(logo)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-        } else {
-            KoreIcon(name: "Plug", size: size)
-        }
-    }
-}
-
 struct AIPage: View {
     @State private var name = ChatSettings.name
 

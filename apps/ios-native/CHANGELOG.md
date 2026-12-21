@@ -7,6 +7,29 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.41 (2026-12-21)
+
+### New
+- Chat: pick the model from a menu with each provider's logo, recent models first and Other models for the rest, with GPT-6.3 Astra, Opus 5.5 and Gemini Carbon in the catalog.
+- Chat: see which notes a reply read or changed, as cards above it.
+
+### Faster
+- The chat drawer scrolls smoothly.
+
+### Fixed
+- Search results show the note's words, never its property lines.
+- The outline handle no longer touches the edge of the screen.
+
+## 0.3.40 (2026-12-20)
+
+### Fixed
+- A block dragged to another day stays on the page if that day's note can't be written, and Undo takes back exactly the lines that moved.
+- A note that can't be read, or isn't downloaded from iCloud yet, is never written over.
+- Renaming, moving or deleting a note waits for its last save, and an older task list never replaces a newer one.
+
+### Faster
+- Base views show their fields without opening every note again.
+
 ## 0.3.39 (2026-12-20)
 
 ### New

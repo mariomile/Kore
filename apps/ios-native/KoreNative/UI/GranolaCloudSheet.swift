@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Granola in Connected apps. With Kore Cloud, Kore Cloud brings the
-/// meetings in (`GranolaCloud`) and the row opens its sheet; without one (or
-/// with one too old for Granola) the row is this iPhone's own connector, as
-/// before (`ConnectorSheet`).
+/// Granola in Connected apps. Once Kore Cloud answers for Granola, Kore
+/// Cloud brings the meetings in (`GranolaCloud`) and the row opens its sheet;
+/// without one (too old for Granola, or not answering) the row is this
+/// iPhone's own connector, as before (`ConnectorSheet`).
 struct GranolaRow: View {
     @State private var model = GranolaCloudModel()
     private let sync = ConnectorSync.shared
@@ -11,17 +11,16 @@ struct GranolaRow: View {
     var body: some View {
         SheetRow {
             KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoGranola", size: KoreLayout.glyphSlot)), title: "Granola",
-                    accessory: .valueChevron(model.reachable ? GranolaCloud.rowValue(status: model.status) : deviceValue))
+                    accessory: .valueChevron(model.answered ? GranolaCloud.rowValue(status: model.status) : deviceValue))
                 .padding(.horizontal, Tokens.rowPadding)
                 .accessibilityElement(children: .combine)
         } sheet: {
-            if model.reachable { GranolaCloudSheet(model: model) } else { ConnectorSheet(id: .granola) }
+            if model.answered { GranolaCloudSheet(model: model) } else { ConnectorSheet(id: .granola) }
         }
         .buttonStyle(KorePressStyle())
         .accessibilityIdentifier("connector-granola")
         .task { await model.refresh() }
     }
-
 
     private var deviceValue: String {
         guard sync.connected.contains(.granola) else { return "Not connected" }
@@ -36,6 +35,8 @@ struct GranolaRow: View {
 struct GranolaCloudSheet: View {
     let model: GranolaCloudModel
     private let sync = ConnectorSync.shared
+    /// The key this iPhone's own connector holds, read once from the keychain.
+    @State private var deviceKey = ConnectorSettingsStore.token(.granola)
 
     var body: some View {
         CloudSourceSheet(title: "Granola", model: model, reads: "your meetings are read there", feature: "Granola sync") {
@@ -50,7 +51,7 @@ struct GranolaCloudSheet: View {
                 ConnectorShapeSections(model: model, id: "granola")
             }
         } connect: {
-            if let token = ConnectorSettingsStore.token(.granola) { move(token) } else { paste }
+            if let deviceKey { move(deviceKey) } else { paste }
         }
     }
 
@@ -59,20 +60,12 @@ struct GranolaCloudSheet: View {
     @ViewBuilder private func move(_ token: String) -> some View {
         Section {
             if let problem = model.problem { ProblemLine(text: problem) }
-            Button { Task { _ = await model.connect(token: token, device: sync.current(.granola)) } } label: {
-                Text(model.busy ? "Moving…" : "Move Granola to Kore Cloud")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(model.busy ? 0.4 : 1))
+            SheetPrimaryButton(title: model.busy ? "Moving…" : "Move Granola to Kore Cloud", working: model.busy, disabled: model.busy) {
+                Task { if await model.connect(token: token, device: sync.current(.granola)) { deviceKey = nil } }
             }
-            .buttonStyle(PressScaleStyle())
-            .disabled(model.busy)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
             .accessibilityIdentifier("granola-move")
         } footer: {
-            Text("Kore Cloud reads Granola every 15 minutes, also while your devices sleep, into the same folder with the same names. This iPhone then stops syncing Granola, so no meeting lands twice.")
+            Text("Kore Cloud reads Granola every 15 minutes, also while your devices sleep, into the same folder with the same names and sections. This iPhone then stops syncing Granola, so no meeting lands twice.")
                 .font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)

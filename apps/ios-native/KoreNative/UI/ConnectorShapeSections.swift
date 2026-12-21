@@ -38,26 +38,14 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.space2) {
                     ForEach(offers.patternFields, id: \.self) { field in
-                        Button { save(shape.addingField(field, to: patternDraft)) } label: {
-                            Text(field)
-                                .font(.kore(.secondary, .medium))
-                                .foregroundStyle(Color(token: Tokens.accentSoftText))
-                                .padding(.horizontal, Tokens.space3)
-                                .frame(minHeight: 32)
-                                .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-                                .frame(minHeight: KoreLayout.target)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .accessibilityLabel("Add \(field) to the file name")
-                        .accessibilityIdentifier("\(id)-field-\(field)")
+                        KorePill(title: field, kind: .chip(active: true)) { save(shape.addingField(field, to: patternDraft)) }
+                            .accessibilityLabel("Add \(field) to the file name")
+                            .accessibilityIdentifier("\(id)-field-\(field)")
                     }
                 }
             }
         } header: { SectionTitle(text: "Where notes go") } footer: {
-            Text(ConnectorShapeRules.preview(ConnectorShape(folder: folderDraft ?? shape.folder, pattern: patternDraft ?? shape.pattern,
-                                                            type: shape.type, tags: shape.tags, daily: shape.daily,
-                                                            properties: shape.properties, body: shape.body),
+            Text(ConnectorShapeRules.preview(folder: folderDraft ?? shape.folder, pattern: patternDraft ?? shape.pattern,
                                              source: Status.source, offers: offers))
                 .font(.kore(.secondary).monospaced())
                 .accessibilityIdentifier("\(id)-preview")
@@ -140,21 +128,9 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
         let notes = status.notes ?? 0
         let working = model.applyWorking
         Section {
-            Button { Task { await model.applyToNotes() } } label: {
-                HStack(spacing: Tokens.space2) {
-                    if working { ProgressView().tint(Color(token: Tokens.textOnAccent)) }
-                    Text(ConnectorShapeRules.applyTitle(notes: notes, working: working))
-                }
-                .font(.kore(.control, .medium))
-                .foregroundStyle(Color(token: Tokens.textOnAccent))
-                .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(notes == 0 || working ? 0.4 : 1))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(notes == 0 || working || model.busy)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("\(id)-apply")
+            SheetPrimaryButton(title: ConnectorShapeRules.applyTitle(notes: notes, working: working), working: working,
+                               disabled: notes == 0 || working || model.busy) { Task { await model.applyToNotes() } }
+                .accessibilityIdentifier("\(id)-apply")
         } footer: {
             Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
                 .font(.kore(.secondary))
@@ -193,18 +169,15 @@ private struct PropertyRow: View {
                     .submitLabel(.done)
                     .focused($focused)
                     .frame(maxWidth: 160)
-                    .onSubmit(done)
+                    .onSubmit { focused = false }
                     .accessibilityIdentifier("\(id)-key")
             }
         }
         .frame(minHeight: KoreLayout.rowSingle)
         .onAppear { text = key.key ?? "" }
         .onChange(of: key) { _, new in if !focused { text = new.key ?? "" } }
-        .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
-    }
-
-    private func done() {
-        if text != key.key { rename(text) }
-        if !focused { text = key.key ?? "" }
+        // Done and a tap elsewhere both end the edit here, once: one rename
+        // per edit. The field shows the saved key when Kore Cloud answers.
+        .onChange(of: focused) { _, isFocused in if !isFocused, text != key.key { rename(text) } }
     }
 }

@@ -59,6 +59,10 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     /// There is a Kore Cloud and it serves this source (an old one answers 404).
     var reachable: Bool { access != nil && !unsupported }
 
+    /// Kore Cloud answered for this source: `status` says whether it runs
+    /// there. False before the first answer and while it can't be reached.
+    var answered: Bool { reachable && status != nil }
+
     #if DEBUG
     var fixture: Status? { UserDefaults.standard.string(forKey: fixtureKey).flatMap { fixtures()[$0] } }
     #endif

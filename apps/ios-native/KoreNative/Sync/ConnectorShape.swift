@@ -220,15 +220,15 @@ enum ConnectorShapeRules {
     }
 
     /// Where a typical item lands: the preview under the file name.
-    static func preview(_ shape: ConnectorShape, source: ConnectorSource, offers: ConnectorOffers) -> String {
-        ConnectorPlacement.preview(patternSpec(source, offers), folder: shape.folder, pattern: shape.pattern)
+    static func preview(folder: String, pattern: String, source: ConnectorSource, offers: ConnectorOffers) -> String {
+        ConnectorPlacement.preview(patternSpec(source, offers), folder: folder, pattern: pattern)
     }
 
     /// The Apply line: what the button will do, what it is doing, how it went.
     static func applyLine(notes: Int, applying: ApplyProgress?, last: ApplyResult?) -> String {
         if let applying { return "Updating \(applying.done) of \(applying.total) notes…" }
         var line = notes == 0 ? "New notes use these settings."
-            : "New notes use these settings. \(count(notes)) already in your vault keep the old ones until you apply."
+            : "New notes use these settings; Apply brings the \(count(notes)) already written in line."
         if let last {
             var parts = ["Last update: \(count(last.done))"]
             if last.moved > 0 { parts.append("\(last.moved) moved") }

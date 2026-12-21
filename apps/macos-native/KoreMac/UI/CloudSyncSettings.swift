@@ -68,6 +68,8 @@ struct SettingsCommitField: View {
     let placeholder: String
     var mono = false
     var width: CGFloat = 240
+    /// The text while it differs from `value`, for a live preview.
+    var draft: Binding<String?>?
     let commit: (String) -> Void
     @State private var text = ""
 
@@ -77,6 +79,7 @@ struct SettingsCommitField: View {
             .onAppear { text = value }
             .onDisappear { if text != value { commit(text) } }
             .onChange(of: value) { _, new in text = new }
+            .onChange(of: text) { _, new in draft?.wrappedValue = new == value ? nil : new }
     }
 }
 
@@ -138,15 +141,17 @@ struct ReadwiseCloudDetail: View {
 struct GranolaCloudDetail: View {
     let model: GranolaCloudModel
     @State private var token = ""
+    /// The key this Mac's own connector holds, read once from the keychain.
+    @State private var deviceKey = ConnectorSettingsStore.token(.granola)
     private let sync = ConnectorSync.shared
 
     var body: some View {
         CloudSyncDetail(title: "Granola", model: model, reads: "your meetings are read there", feature: "Granola sync",
                         footer: "Kore only adds. Meeting notes you edit stay as you left them; Disconnect keeps them in your vault.") {
-            if let saved = ConnectorSettingsStore.token(.granola) {
-                SettingsNote("This Mac syncs Granola now. Kore Cloud can take over with the same key, folder and names, also while this Mac sleeps; this Mac then stops, so no meeting lands twice.")
+            if let deviceKey {
+                SettingsNote("This Mac syncs Granola now. Kore Cloud can take over with the same key, folder, names and sections, also while this Mac sleeps; this Mac then stops, so no meeting lands twice.")
                 SettingsButton(title: model.busy ? "Moving…" : "Move Granola to Kore Cloud", kind: .primary, disabled: model.busy) {
-                    Task { _ = await model.connect(token: saved, device: sync.current(.granola)) }
+                    Task { if await model.connect(token: deviceKey, device: sync.current(.granola)) { self.deviceKey = nil } }
                 }
                 .padding(.horizontal, MacTokens.space4)
                 .padding(.bottom, MacTokens.space2)

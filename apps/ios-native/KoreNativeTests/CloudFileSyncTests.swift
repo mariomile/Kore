@@ -15,6 +15,9 @@ private actor FakeFileCloud: CloudFileAPI {
     var moved: [String: String] = [:]
 
     func setPageSize(_ size: Int) { pageSize = size }
+    /// Writes the Worker refuses, by path, with its reason.
+    var refusals: [String: String] = [:]
+    func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
 
     /// Another device moving a file.
     func move(_ path: String, to target: String) {
@@ -46,6 +49,7 @@ private actor FakeFileCloud: CloudFileAPI {
     func pushFiles(_ writes: [CloudFileWrite], confirmDeletions: Bool) async throws -> CloudFilePushResult {
         var results: [CloudFileWriteResult] = []
         for write in writes {
+            if let reason = refusals[write.path] { results.append(.rejected(reason: reason)); continue }
             let row = rows[write.path]
             let current = row?.version ?? 0
             let deleted = row?.hash == nil
@@ -183,8 +187,9 @@ final class CloudFileSyncTests: XCTestCase {
         _ = try await engine.sync()
         for n in 0..<30 { await cloud.put("attachments/\(n).png", nil) }
         await cloud.setPageSize(10)
-        guard case .incoming(let deleted, let tracked) = try await engine.sync() else { return XCTFail("the wipe is held") }
-        XCTAssertEqual(deleted, 20)
+        guard case .incoming(let deleted, let tracked, let paths) = try await engine.sync() else { return XCTFail("the wipe is held") }
+        XCTAssertEqual(deleted, 30, "the whole wipe, not the page that crossed the line")
+        XCTAssertEqual(Set(paths), Set((0..<30).map { "attachments/\($0).png" }))
         XCTAssertEqual(tracked, 40)
         XCTAssertEqual((0..<30).filter { read("attachments/\($0).png") != nil }.count, 30, "not one lands before the yes")
     }
@@ -198,7 +203,7 @@ final class CloudFileSyncTests: XCTestCase {
             await cloud.put("attachments/\(n).png", nil)
             try write("attachments/\(n).png", "still here")
         }
-        guard case .incoming(let deleted, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        guard case .incoming(let deleted, _, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
         XCTAssertEqual(deleted, 20)
         XCTAssertEqual(read("attachments/3.png"), "still here")
     }
@@ -244,7 +249,7 @@ final class CloudFileSyncTests: XCTestCase {
         await cloud.setPageSize(10)
         func here() -> Int { (0..<40).filter { read("attachments/\($0).png") != nil }.count }
         for _ in 0..<3 {
-            guard case .incoming(20, 40) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+            guard case .incoming(25, 40, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
             XCTAssertEqual(here(), 40)
         }
         let done = try await engine(cloud).sync(confirmDeletions: true)
@@ -281,6 +286,41 @@ final class CloudFileSyncTests: XCTestCase {
         XCTAssertEqual(read("attachments/a.png"), "a")
         let back = await cloud.rows["attachments/a.png"]
         XCTAssertNotNil(back?.hash)
+    }
+
+    /// A yes covers the files listed: more that went in Kore Cloud since
+    /// pause again, with the whole list, and none leaves before that yes.
+    func testAYesToAnIncomingWipeTakesOnlyTheFilesShown() async throws {
+        let cloud = FakeFileCloud()
+        for n in 0..<60 { await cloud.put("attachments/\(n).png", Data("\(n)".utf8)) }
+        _ = try await engine(cloud).sync()
+        for n in 0..<25 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming(25, _, _) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        for n in 25..<50 { await cloud.put("attachments/\(n).png", nil) }
+        guard case .incoming(50, _, let listed) = try await engine(cloud).sync(confirmDeletions: true) else { return XCTFail("asked again") }
+        XCTAssertEqual(listed.count, 50)
+        XCTAssertEqual((0..<60).filter { read("attachments/\($0).png") != nil }.count, 60)
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual((0..<60).filter { read("attachments/\($0).png") != nil }.count, 10)
+    }
+
+    /// A file Kore Cloud refuses stays listed with its reason and goes up on
+    /// a later full sync once Kore Cloud takes it.
+    func testAFileKoreCloudRefusesStaysListedAndGoesUpLater() async throws {
+        let cloud = FakeFileCloud()
+        try write("attachments/scan.pdf", "scan")
+        await cloud.refuse("attachments/scan.pdf", "larger than Kore Cloud stores (95 MB)")
+        _ = try await engine(cloud).sync()
+        let refused = await engine(cloud).refused
+        XCTAssertEqual(refused, ["attachments/scan.pdf": "larger than Kore Cloud stores (95 MB)"])
+        await cloud.refuse("attachments/scan.pdf", nil)
+        let again = engine(cloud)
+        _ = try await again.sync()
+        let row = await cloud.rows["attachments/scan.pdf"]
+        XCTAssertNotNil(row?.hash)
+        let cleared = await again.refused
+        XCTAssertEqual(cleared, [:])
     }
 
     func testOffWorkerDoesNothing() async throws {

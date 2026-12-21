@@ -562,12 +562,12 @@ and again afterwards, so what it wrote is searchable at once.
     `{date}`, `{month}`, `{year}` (default `{date} {title}`). For example
     `{category}/{title}` or `{month}/{title}, {date}`;
   - `KORE_<SOURCE>_TAGS`: comma-separated tags for new notes (defaults
-    `readwise`, `meeting`).
+    `Readwise`, the Readwise type, and `meeting`).
 - A vault that already holds notes from another sync gets no duplicates: a
   Granola meeting is matched by `granola_id` wherever it sits, and a Readwise
   file at the book's path is adopted (same `url`, or a Readwise cover or
-  link); only highlights it lacks are appended, under
-  `### New highlights added <date>`.
+  link); only highlights it lacks are added, at the end of its
+  `## Highlights` list.
 - A `.kore.json` that is there but is not valid JSON stops the run, rather
   than filing notes somewhere the apps would not.
 - Each source's window lives in `.kore/sources.json` (per machine, never

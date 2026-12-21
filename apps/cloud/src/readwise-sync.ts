@@ -1,4 +1,5 @@
 import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
+import { KoreError } from '@kore/core/errors'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import {
@@ -6,6 +7,14 @@ import {
   readwiseConnector,
   verifyReadwiseToken,
 } from '@kore/core/connectors/readwise'
+import {
+  ensureReadwiseType,
+  noteTags,
+  READWISE_AUTHOR,
+  readReadwiseSettings,
+  saveReadwiseSettings,
+  type ReadwiseSettings,
+} from './readwise-settings'
 import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -13,9 +22,11 @@ import type { NoteStore, StoredNote } from './store'
  * Readwise highlights into the vault from Kore Cloud (Mario, 2026-12-21: "noi
  * dobbiamo usare la nostra integrazione con readwise"), so they land with the
  * Mac asleep and no Obsidian plugin running. The notes are exactly the app
- * connector's (`@kore/core/connectors/readwise`): one note per document in
- * `Input/Readwise/<Category>/<Title>.md`, new highlights appended under a
- * dated heading, a file the Obsidian plugin wrote adopted instead of copied.
+ * connector's (`@kore/core/connectors/readwise`): one note of the Readwise
+ * type per document, by default in `Input/Readwise/<Category>/<Title>.md`
+ * (the folder, pattern, type and tags are the connector's settings, see
+ * `./readwise-settings`), new highlights added to its list, a file the
+ * Obsidian plugin wrote adopted instead of copied.
  *
  * - `POST /readwise/connect` with `{ token }` (owner or a paired device)
  *   checks the token and keeps it; the first run reads the whole export.
@@ -24,17 +35,12 @@ import type { NoteStore, StoredNote } from './store'
  *   {@link BOOKS_PER_RUN} documents per run, so a large first import spreads
  *   over runs. `GET /readwise/status` says how it went; `DELETE
  *   /readwise/connect` forgets the token (the notes stay).
+ * - `PUT /readwise/settings` changes the settings (any subset), answering the
+ *   status, which carries them.
  */
 
 const ACCOUNT_KEY = 'readwise:account'
 const LEASE_KEY = 'readwise:run'
-
-/** Who the vault's history names for every write the sync makes. */
-export const READWISE_AUTHOR = 'Readwise'
-
-/** Where the notes land: the folder the Obsidian plugin already fills. */
-export const READWISE_FOLDER = 'Input/Readwise'
-const READWISE_PATTERN = '{category}/{title}'
 
 /** Documents one run places: well inside a cron's 30 s and CPU allowance. */
 const BOOKS_PER_RUN = 60
@@ -99,9 +105,11 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
   if (account === null) {
     return { connected: false }
   }
+  const settings = await readReadwiseSettings(db)
   return {
     connected: true,
-    folder: READWISE_FOLDER,
+    folder: settings.folder,
+    settings,
     importing: account.pass !== null && account.since === null,
     created: account.created,
     updated: account.updated,
@@ -129,19 +137,19 @@ async function remember(db: D1Database, id: string, path: string): Promise<void>
     .run()
 }
 
-function candidatePath(note: ConnectorNote, ordinal: number): string {
+function candidatePath(settings: ReadwiseSettings, note: ConnectorNote, ordinal: number): string {
   const { dir, stem } = renderNotePlacement(
-    READWISE_PATTERN,
+    settings.pattern,
     note.fields,
     `Readwise ${note.sourceId}`,
   )
   const name = ordinal === 1 ? `${stem}.md` : `${stem} ${ordinal}.md`
-  return [READWISE_FOLDER, dir, name].filter((part) => part !== '').join('/')
+  return [settings.folder, dir, name].filter((part) => part !== '').join('/')
 }
 
 /** The text of the document's first highlight: what finds a plugin file named differently. */
 function firstHighlight(note: ConnectorNote): string | null {
-  const text = /^- (.+?) \(\[View highlight\]/m.exec(note.source)?.[1]?.trim() ?? ''
+  const text = /^- (.+?) \(\[View highlight\]/im.exec(note.source)?.[1]?.trim() ?? ''
   return text.split(/\s+/).length < 4 ? null : text
 }
 
@@ -154,11 +162,12 @@ function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is Sto
  * the sync recorded, a note carrying its `readwise_id` (moved or renamed
  * since), its natural path; else the Obsidian plugin's file, which has no id,
  * under a name Kore spells differently: same title, or holding the very text
- * of its first highlight. Only notes under `Input/Readwise` are adopted.
+ * of its first highlight. Only notes under the settings' folder are adopted.
  */
 async function existingNote(
   env: ReadwiseEnv,
   store: NoteStore,
+  settings: ReadwiseSettings,
   note: ConnectorNote,
 ): Promise<StoredNote | null> {
   const recorded = await knownPath(env.DB, note.sourceId)
@@ -172,12 +181,14 @@ async function existingNote(
   if (byId !== undefined) {
     return byId
   }
-  const natural = await store.get(candidatePath(note, 1))
+  const natural = await store.get(candidatePath(settings, note, 1))
   if (isNoteOf(note, natural)) {
     return natural
   }
   const adoptable = (hit: StoredNote | null): hit is StoredNote =>
-    hit !== null && hit.path.startsWith(`${READWISE_FOLDER}/`) && isNoteOf(note, hit)
+    hit !== null &&
+    (settings.folder === '' || hit.path.startsWith(`${settings.folder}/`)) &&
+    isNoteOf(note, hit)
   const byTitle = await store.byTitle(note.title)
   if (adoptable(byTitle)) {
     return byTitle
@@ -216,14 +227,19 @@ async function mergeInto(
 }
 
 /** Put one document's highlights in the vault: merged into its note, else a new note. */
-async function place(env: ReadwiseEnv, store: NoteStore, note: ConnectorNote): Promise<Placement> {
-  const existing = await existingNote(env, store, note)
+async function place(
+  env: ReadwiseEnv,
+  store: NoteStore,
+  settings: ReadwiseSettings,
+  note: ConnectorNote,
+): Promise<Placement> {
+  const existing = await existingNote(env, store, settings, note)
   if (existing !== null) {
     return await mergeInto(env, store, existing, note)
   }
   // A free name next to any unrelated file that holds the natural one, which is never touched.
   for (let ordinal = 1; ordinal <= MAX_ORDINAL; ordinal += 1) {
-    const path = candidatePath(note, ordinal)
+    const path = candidatePath(settings, note, ordinal)
     const outcome = await store.write({
       path,
       source: note.source,
@@ -270,20 +286,21 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
     account.since === null
       ? null
       : new Date(new Date(account.since).getTime() - readwiseConnector.overlapMs)
+  const settings = await readReadwiseSettings(env.DB)
   let books = 0
   try {
     for (let pages = 0; pages < PAGES_PER_RUN && books < BOOKS_PER_RUN; pages += 1) {
       const page = await fetchReadwisePage({
         fetchFn: readwiseFetch(env),
         token: account.token,
-        tags: readwiseConnector.defaultTags,
+        tags: noteTags(settings),
         since,
         cursor: pass.cursor,
       })
       const left = page.notes.filter((note) => !pass.done.includes(note.sourceId))
       const batch = left.slice(0, BOOKS_PER_RUN - books)
       for (const note of batch) {
-        const outcome = await place(env, store, note)
+        const outcome = await place(env, store, settings, note)
         if (outcome === 'created') {
           account.created += 1
         } else if (outcome === 'updated') {
@@ -340,6 +357,7 @@ export async function handleReadwise(
   env: ReadwiseEnv,
   ctx: ExecutionContext,
   sync: () => Promise<void>,
+  store: () => Promise<NoteStore>,
 ): Promise<Response> {
   const url = new URL(request.url)
   if (url.pathname === '/readwise/connect' && request.method === 'POST') {
@@ -354,12 +372,28 @@ export async function handleReadwise(
       const message = cause instanceof Error ? cause.message : 'Readwise refused the token'
       return Response.json({ error: message }, { status: 400 })
     }
+    await ensureReadwiseType(await store(), await readReadwiseSettings(env.DB))
     ctx.waitUntil(sync().catch((cause: unknown) => console.warn('Readwise:', cause)))
     return Response.json(await readwiseStatus(env.DB))
   }
   if (url.pathname === '/readwise/connect' && request.method === 'DELETE') {
     await disconnectReadwise(env.DB)
     return new Response(null, { status: 204 })
+  }
+  if (url.pathname === '/readwise/settings' && request.method === 'PUT') {
+    const body: unknown = await request.json().catch(() => null)
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      return Response.json({ error: 'a settings object is required' }, { status: 400 })
+    }
+    try {
+      await saveReadwiseSettings(env.DB, await store(), body as Record<string, unknown>)
+    } catch (cause) {
+      if (cause instanceof KoreError && cause.kind === 'parse') {
+        return Response.json({ error: cause.message }, { status: 400 })
+      }
+      throw cause
+    }
+    return Response.json(await readwiseStatus(env.DB))
   }
   if (url.pathname === '/readwise/status' && request.method === 'GET') {
     return Response.json(await readwiseStatus(env.DB))

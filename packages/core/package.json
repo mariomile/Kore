@@ -23,6 +23,8 @@
     "./connectors/owns": "./src/connectors/owns.ts",
     "./connectors/pattern": "./src/connectors/pattern.ts",
     "./connectors/types": "./src/connectors/types.ts",
+    "./errors": "./src/errors.ts",
+    "./tags/tag-type": "./src/tags/tag-type.ts",
     "./x/post-note": "./src/x/post-note.ts",
     "./cloud/worker-version": "./src/cloud/worker-version.ts",
     "./cloud/storage-plan": "./src/cloud/storage-plan.ts",

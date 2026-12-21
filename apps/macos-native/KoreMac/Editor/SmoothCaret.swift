@@ -10,14 +10,29 @@ final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
 
     private var placed = false
-    /// Called when its window comes to the front or goes behind.
-    var onKeyChange: (() -> Void)?
+    /// Called when it may stand in the wrong place: its window came to the
+    /// front or went behind, or AppKit moved its own caret (a line wrapped
+    /// again, a picture loaded, the header grew).
+    var onStale: (() -> Void)?
+    /// AppKit's caret, found once and followed by its frame.
+    weak var system: NSTextInsertionIndicator? {
+        didSet {
+            guard system !== oldValue else { return }
+            if let systemWatch { NotificationCenter.default.removeObserver(systemWatch) }
+            systemWatch = system.map { caret in
+                caret.postsFrameChangedNotifications = true
+                return watch(NSView.frameDidChangeNotification, of: caret)
+            }
+        }
+    }
+    private var systemWatch: NSObjectProtocol?
     private var watches: [NSObjectProtocol] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
+        layer?.zPosition = 1
         isHidden = true
         setAccessibilityElement(false)
     }
@@ -28,15 +43,22 @@ final class MacSmoothCaret: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        watches.forEach(NotificationCenter.default.removeObserver)
-        watches = []
-        guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            watches.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.onKeyChange?() }
-            })
+        for watch in watches { NotificationCenter.default.removeObserver(watch) }
+        watches = window.map { window in
+            [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { watch($0, of: window) }
+        } ?? []
+        if window == nil { system = nil }
+    }
+
+    private func watch(_ name: Notification.Name, of object: AnyObject) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onStale?() }
         }
     }
+
+    /// The accent of the theme on screen, read again when it changes.
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = MacTokens.ns(.accent).cgColor }
 
     /// Moves the bar to `rect`, gliding unless it is the first placement or
     /// Reduce Motion is on, then blinks as the system caret does.
@@ -45,7 +67,7 @@ final class MacSmoothCaret: NSView {
         let first = !placed || isHidden
         placed = true
         isHidden = false
-        layer?.backgroundColor = MacTokens.ns(.accent).cgColor
+        needsDisplay = true
         layer?.cornerRadius = rect.width / 2
         layer?.removeAnimation(forKey: "blink")
         layer?.opacity = 1
@@ -88,15 +110,15 @@ extension MacNoteTextView {
         guard on != (smoothCaret != nil) else { return }
         if on {
             let caret = MacSmoothCaret()
-            caret.onKeyChange = { [weak self] in self?.followCaretSoon() }
+            caret.onStale = { [weak self] in self?.followCaretSoon() }
             addSubview(caret)
             smoothCaret = caret
             insertionPointColor = .clear
         } else {
+            systemCaret()?.color = MacTokens.ns(.accent)
             smoothCaret?.removeFromSuperview()
             smoothCaret = nil
             insertionPointColor = MacTokens.ns(.accent)
-            systemCaret()?.color = MacTokens.ns(.accent)
         }
         followCaretSoon()
     }
@@ -120,12 +142,12 @@ extension MacNoteTextView {
             caret.hide()
             return
         }
-        if caret.superview !== self || subviews.last !== caret { addSubview(caret, positioned: .above, relativeTo: nil) }
         caret.move(to: NSRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
-    /// AppKit's own caret, kept in place and drawn clear.
+    /// AppKit's own caret, looked for only when the known one has gone.
     private func systemCaret() -> NSTextInsertionIndicator? {
+        if let known = smoothCaret?.system, known.isDescendant(of: self) { return known }
         func find(_ view: NSView) -> NSTextInsertionIndicator? {
             for sub in view.subviews {
                 if let indicator = sub as? NSTextInsertionIndicator { return indicator }
@@ -134,7 +156,9 @@ extension MacNoteTextView {
             }
             return nil
         }
-        return find(self)
+        let found = find(self)
+        smoothCaret?.system = found
+        return found
     }
 
     /// Where AppKit puts its caret: its indicator's frame, else the text

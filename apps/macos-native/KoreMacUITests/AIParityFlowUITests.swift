@@ -3,7 +3,7 @@ import XCTest
 /// The AI features Tauri has and the Mac copied (report gap-native-2026-12-21,
 /// H1-H7): Settings > AI in Kore lists Claude Code, Codex and Cursor with
 /// their sign-in rows and offers ChatGPT by plan; Writing has the smooth
-/// caret switch; Connect Agents the own-MCP opt-in; the chat's + menu
+/// caret switch; AI in Kore the own-MCP opt-in too; the chat's + menu
 /// uploads a file that rides the next message. CI has none of the CLIs and
 /// no accounts, so every flow stops before a sign-in; the demo engine answers.
 final class AIParityFlowUITests: KoreFlowTestCase {
@@ -31,6 +31,7 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text(app, "Claude Code").waitForExistence(timeout: 10), "Claude Code has its row")
         XCTAssertTrue(text(app, "Codex").exists, "Codex has its row")
         XCTAssertTrue(text(app, "Cursor").exists, "Cursor has its row")
+        XCTAssertTrue(text(app, "Let Kore chat use your own MCP servers").waitForExistence(timeout: 10), "the own-MCP opt-in is there")
         XCTAssertTrue(text(app, "cursor-agent login").exists || text(app, "read-only").exists,
                       "Cursor's row says how to get it, or that it answers read-only")
         shot(app, "settings-ai-engines")
@@ -52,10 +53,6 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(caret.waitForExistence(timeout: 5), "Writing has the smooth caret switch")
         shot(app, "settings-writing-caret")
 
-        pane(app, "Connect Agents")
-        XCTAssertTrue(text(app, "Let Kore chat use your own MCP servers").waitForExistence(timeout: 10),
-                      "Connect Agents offers the own-MCP opt-in")
-        shot(app, "settings-agents-own-mcp")
     }
 
     func testAnUploadedFileRidesTheNextMessage() throws {

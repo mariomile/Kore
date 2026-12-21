@@ -96,7 +96,7 @@ struct ClaudeCodeEngine: ChatEngine {
     /// index and the history are unreadable; attachments are read-only.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
-        let fenced = privatePaths.map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
+        let fenced = privatePaths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
         let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
@@ -127,14 +127,15 @@ extension ClaudeCodeEngine {
         if tool.hasPrefix("mcp__") { return true }
         guard tools.contains(tool) else { return false }
         let vault = URL(fileURLWithPath: root, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
-        // Every path the call names: a file, a folder, or an absolute Glob pattern.
-        var paths = ["file_path", "path"].compactMap { input[$0] as? String }
-        if let pattern = input["pattern"] as? String, pattern.hasPrefix("/") { paths.append(pattern) }
-        return paths.allSatisfy { path in
-            let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : URL(fileURLWithPath: vault).appendingPathComponent(path)
-            let target = url.resolvingSymlinksInPath().standardizedFileURL.path
-            return target == vault || target.hasPrefix(vault + "/")
+        // The CLI reads `~` as the home folder, and a Glob pattern from its folder.
+        func resolve(_ path: String, from base: String) -> String {
+            let full = (path as NSString).expandingTildeInPath
+            let url = full.hasPrefix("/") ? URL(fileURLWithPath: full) : URL(fileURLWithPath: base).appendingPathComponent(full)
+            return url.standardizedFileURL.resolvingSymlinksInPath().path
         }
+        let place = resolve((input["file_path"] ?? input["path"]) as? String ?? "", from: vault)
+        let targets = [place] + ((input["pattern"] as? String).map { [resolve($0, from: place)] } ?? [])
+        return targets.allSatisfy { $0 == vault || $0.hasPrefix(vault + "/") }
     }
 }
 

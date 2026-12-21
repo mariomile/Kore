@@ -407,7 +407,7 @@ struct McpToolsSettings: View {
                 SettingsSwitch("Let Kore chat use your own MCP servers and connectors",
                                "In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself.",
                                isOn: $ownMcp)
-                    .onAppear { ownMcp = OwnMcp.enabled(root) }
+                    .onAppear { ownMcp = OwnMcp.optedIn(root) }
                     .onChange(of: ownMcp) { _, on in OwnMcp.set(root, on) }
             }
         }

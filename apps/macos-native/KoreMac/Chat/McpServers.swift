@@ -126,9 +126,13 @@ enum OwnMcp {
     /// Runs `send` as a watched chat turn.
     static func watchedChat<T>(_ send: () -> T) -> T { $watched.withValue(true, operation: send) }
 
-    static func enabled(_ root: String) -> Bool {
-        watched && (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
+    /// Whether this vault opted in: what the switch in Settings shows.
+    static func optedIn(_ root: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
     }
+
+    /// Whether the run being built now gets them.
+    static func enabled(_ root: String) -> Bool { watched && optedIn(root) }
 
     static func set(_ root: String, _ on: Bool) {
         let others = (UserDefaults.standard.stringArray(forKey: key) ?? []).filter { $0 != normal(root) }

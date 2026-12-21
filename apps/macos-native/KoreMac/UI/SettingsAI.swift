@@ -263,10 +263,12 @@ private struct CLIAccountRow: View {
                         if !flow.cliOpensBrowser { NSWorkspace.shared.open(url) }
                     }
                 }
-                if !Task.isCancelled, let failed { signFailed = failed }
+                signFailed = failed
             } catch {
-                if !Task.isCancelled { signFailed = error.localizedDescription }
+                signFailed = error.localizedDescription
             }
+            // Cancelled: the row has moved on, maybe to a new sign-in.
+            if Task.isCancelled { signFailed = nil; return }
             signing = nil
             problem = signFailed
             await refresh()
@@ -336,10 +338,8 @@ private struct ProviderRow: View {
     /// The last ChatGPT provider takes its sign-in with it (revoked, then forgotten).
     private func remove() {
         let lastPlan = signedIn && store.providers.filter { $0.provider == .chatgpt }.count == 1
-        Task {
-            if lastPlan { await ChatGPTAuth.signOut() }
-            store.remove(config.id)
-        }
+        store.remove(config.id)
+        if lastPlan { Task { await ChatGPTAuth.signOut() } }
     }
 }
 
@@ -351,7 +351,8 @@ private struct AddProvider: View {
     @State private var model = ""
     @State private var key = ""
     @State private var baseURL = AICatalog.defaultCompatibleBaseURL
-    @State private var signingIn = false
+    @State private var signing: Task<Void, Never>?
+    private var signingIn: Bool { signing != nil }
     @State private var problem: String?
 
     private var id: AIProviderID { AIProviderID(rawValue: provider) ?? .anthropic }
@@ -374,7 +375,7 @@ private struct AddProvider: View {
                 if chatgpt {
                     HStack(spacing: MacTokens.space2) {
                         SettingsButton(title: signingIn ? "Finish in your browser…" : "Sign in with ChatGPT", kind: .primary, disabled: signingIn) { signIn() }
-                        SettingsButton(title: "Cancel", action: done)
+                        SettingsButton(title: "Cancel") { signing?.cancel(); done() }
                     }
                     if let problem {
                         Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
@@ -404,12 +405,13 @@ private struct AddProvider: View {
     /// OpenAI's page in the system sign-in sheet; the plan's models decide
     /// which one the provider starts on (the iPhone's AddProviderSheet).
     private func signIn() {
-        signingIn = true
         problem = nil
-        Task {
-            defer { signingIn = false }
+        signing = Task {
+            defer { signing = nil }
             do {
                 let chosen = try await ChatGPTAuth.connect(wantedModel: model)
+                // Cancel closed the form while the page was still open.
+                guard !Task.isCancelled else { return }
                 _ = store.add(provider: .chatgpt, model: chosen, baseURL: nil, apiKey: "", makeDefault: store.providers.isEmpty)
                 done()
             } catch {

@@ -98,6 +98,14 @@ enum AgentCLI {
         return out
     }
 
+    /// A private note's path as deny patterns: itself, and with every glob or
+    /// rule character as `?`, so `idea [draft] (v2).md` stays locked too. The
+    /// wide form may lock a sibling, never open one.
+    static func denyPatterns(_ path: String) -> [String] {
+        let wide = String(path.map { "[]{}()*?!\\".contains($0) ? "?" : $0 })
+        return wide == path ? [path] : [path, wide]
+    }
+
     /// A file that rides beside the prompt as a content block, numbered by
     /// the `[Attachment N: name]` marker that stands for it in the text.
     struct Attachment: Equatable {
@@ -241,9 +249,13 @@ enum AgentCLI {
                 var open = true
                 let send: (String) -> Void = { line in
                     guard open else { return }
-                    writer.write(Data((line + "\n").utf8))
+                    try? writer.write(contentsOf: Data((line + "\n").utf8))
                 }
-                writer.write(Data(input.utf8))
+                // A CLI that quits before it has read a long prompt or a photo
+                // closes the pipe: the write fails, its own error is read
+                // below, and no SIGPIPE takes Kore down.
+                _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+                try? writer.write(contentsOf: Data(input.utf8))
                 if !keepStdinOpen { try? writer.close(); open = false }
 
                 var failure: String?

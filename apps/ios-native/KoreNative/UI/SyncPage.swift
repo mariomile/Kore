@@ -58,42 +58,7 @@ struct SyncControls: View {
                         try? await Task.sleep(for: .seconds(30))
                     }
                 }
-            if primary != nil, !store.conflicts.isEmpty || !store.duplicateIDs.isEmpty {
-                KoreSection(label: "Needs review", footer: store.duplicateIDs.isEmpty
-                            ? "Edited on two devices at once. Open a note to choose what to keep."
-                            : "Edited on two devices at once, or renamed differently on two devices and now two files. Open a note to choose what to keep.") {
-                    ForEach(store.conflicts) { note in
-                        KoreButtonRow(row: KoreRow(glyph: "AlertTriangle", title: note.title, subtitle: note.path, accessory: .chevron, glyphTint: Tokens.warning)) {
-                            IntentInbox.shared.openPath = note.path
-                            closeSettings()
-                        }
-                        .accessibilityIdentifier("conflict-\(note.path)")
-                    }
-                    ForEach(store.duplicateIDs.flatMap { fork in fork.paths.map { (fork.paths.count, $0) } }, id: \.1) { item in
-                        let (copies, path) = item
-                        KoreButtonRow(row: KoreRow(glyph: "Copy", title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension,
-                                                   subtitle: "One of \(copies) copies renamed on two devices · \(path)", accessory: .chevron, glyphTint: Tokens.warning)) {
-                            IntentInbox.shared.openPath = path
-                            closeSettings()
-                        }
-                        .accessibilityIdentifier("fork-\(path)")
-                    }
-                }
-            }
-            if primary == .koreCloud, !cloud.notUploaded.isEmpty {
-                KoreSection(label: "Not uploaded", footer: "Kore Cloud didn’t take these. They stay on this iPhone, and each sync sends them again.") {
-                    ForEach(cloud.notUploaded.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }, id: \.key) { entry in
-                        let path = entry.key
-                        KoreButtonRow(row: KoreRow(glyph: "CloudOff", title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension,
-                                                   subtitle: CloudRefusal.words(entry.value), accessory: path.hasSuffix(".md") ? .chevron : .none, glyphTint: Tokens.warning)) {
-                            guard path.hasSuffix(".md") else { return }
-                            IntentInbox.shared.openPath = path
-                            closeSettings()
-                        }
-                        .accessibilityIdentifier("not-uploaded-\(path)")
-                    }
-                }
-            }
+            if primary != nil { SyncReviewSections(kore: primary == .koreCloud) }
             // The cards are the way in: tap one and its own steps open.
             KoreFootedSection(label: "Sync with", card: false) {
                 tiles(pick: pick)

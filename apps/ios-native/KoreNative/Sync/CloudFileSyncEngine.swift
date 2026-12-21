@@ -402,7 +402,7 @@ actor CloudFileSyncEngine {
                     let paths = zip(batch, response.results).compactMap { sent, result -> String? in
                         if case .rejected(CloudClient.massDeletion) = result { return sent.write.path } else { return nil }
                     }
-                    paused = CloudSyncEngine.holding(paths, deleted: held.deleted, tracked: held.tracked, after: paused)
+                    paused = .outgoing(adding: paths, deleted: held.deleted, tracked: held.tracked, to: paused)
                 }
                 for (sent, result) in zip(batch, response.results) {
                     if let retry = try await settle(sent, result) { retries.append(retry) }
@@ -485,7 +485,7 @@ actor CloudFileSyncEngine {
                 if change.movedTo != nil || !losing.insert(change.path).inserted { continue }
                 if !isTracked { tracked += 1 }
             }
-            if !holding, CloudSyncEngine.isMassDeletion(losing.count), !losing.isSubset(of: confirmedIncoming) { holding = true }
+            if !holding, CloudSyncEngine.needsYes(losing, confirmed: confirmedIncoming) { holding = true }
             cursor = page.cursor
             if holding {
                 if !page.more { break }

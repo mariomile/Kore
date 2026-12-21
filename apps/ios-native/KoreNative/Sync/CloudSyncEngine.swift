@@ -421,7 +421,7 @@ actor CloudSyncEngine {
                         let paths = zip(batch, response.results).compactMap { write, result -> String? in
                             if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
                         }
-                        paused = Self.holding(paths, deleted: held.deleted, tracked: held.tracked, after: paused)
+                        paused = .outgoing(adding: paths, deleted: held.deleted, tracked: held.tracked, to: paused)
                     }
                     for (write, result) in zip(batch, response.results) {
                         if case .conflict = result {} else { reasons[write.path] = nil }
@@ -434,14 +434,6 @@ actor CloudSyncEngine {
             round += 1
         }
         for write in writes { pending[write.path] = .local }
-    }
-
-    /// An outgoing pause that lists every path held so far in this sync:
-    /// Kore Cloud holds a push at a time, and the yes covers the whole list.
-    static func holding(_ paths: [String], deleted: Int, tracked: Int, after earlier: Paused?) -> Paused {
-        guard case .outgoing(let before, _, let heldBefore) = earlier else { return .outgoing(deleted: deleted, tracked: tracked, paths: paths.sorted()) }
-        let all = Set(heldBefore).union(paths)
-        return .outgoing(deleted: max(before, deleted, all.count), tracked: tracked, paths: all.sorted())
     }
 
     /// Pushes sent side by side: 4 of 5 notes, the 20 a Mac sends at once.
@@ -609,7 +601,7 @@ actor CloudSyncEngine {
                 if change.movedTo != nil || !losing.insert(change.path).inserted { continue }
                 if state.entry(change.path) == nil { tracked += 1 }
             }
-            if !holding, !background, Self.isMassDeletion(losing.count), !losing.isSubset(of: confirmedIncoming) { holding = true }
+            if !holding, !background, Self.needsYes(losing, confirmed: confirmedIncoming) { holding = true }
             if holding { return }
             for change in updates { try land(change) }
         }
@@ -712,4 +704,20 @@ actor CloudSyncEngine {
     static let massDeletionFiles = 20
 
     static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }
+
+    /// Whether what a pull would take off this device waits for the user: a
+    /// mass deletion, unless their yes covered every one of these paths.
+    static func needsYes(_ losing: Set<String>, confirmed: Set<String>) -> Bool {
+        isMassDeletion(losing.count) && !losing.isSubset(of: confirmed)
+    }
+}
+
+extension CloudSyncEngine.Paused {
+    /// An outgoing pause listing every path held so far in this sync: Kore
+    /// Cloud holds one push at a time, and the yes covers the whole list.
+    static func outgoing(adding paths: [String], deleted: Int, tracked: Int, to earlier: Self?) -> Self {
+        guard case .outgoing(let before, _, let heldBefore) = earlier else { return .outgoing(deleted: deleted, tracked: tracked, paths: paths.sorted()) }
+        let all = Set(heldBefore).union(paths)
+        return .outgoing(deleted: max(before, deleted, all.count), tracked: tracked, paths: all.sorted())
+    }
 }

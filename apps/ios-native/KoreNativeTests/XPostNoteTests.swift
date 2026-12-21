@@ -119,9 +119,13 @@ final class XPostNoteTests: XCTestCase {
         try share(collection: "AI", thought: "Try it")
         let post = post
         let changed = await drain { _, _ in .init(body: .post(post)) }
-        let path = "Input/X/Andrej Karpathy, There's a new kind of coding.md"
+        // The file is named as the vault names notes (NoteNaming); the title is the H1.
         let today = vault.todayPath()
-        XCTAssertEqual(changed, [path, today])
+        XCTAssertEqual(changed.count, 2)
+        XCTAssertEqual(changed.last, today)
+        let path = try XCTUnwrap(changed.first)
+        XCTAssertTrue(path.hasPrefix("Input/X/"), path)
+        XCTAssertTrue(try vault.read(path).contains("\n# Andrej Karpathy, There's a new kind of coding\n"))
         let text = try vault.read(path)
         XCTAssertTrue(text.contains("tags:\n  - X\n"))
         XCTAssertTrue(text.contains("url: https://x.com/karpathy/status/1894099637218545984\n"))
@@ -145,7 +149,8 @@ final class XPostNoteTests: XCTestCase {
         try share()
         let post = post
         let changed = await drain(titles: [TextRules.fold("Andrej Karpathy, There's a new kind of coding")]) { _, _ in .init(body: .post(post)) }
-        XCTAssertEqual(changed.first, "Input/X/Andrej Karpathy, There's a new kind of coding (24 Feb 2025).md")
+        XCTAssertTrue(try vault.read(try XCTUnwrap(changed.first)).contains("\n# Andrej Karpathy, There's a new kind of coding (24 Feb 2025)\n"))
+        XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[Andrej Karpathy, There's a new kind of coding (24 Feb 2025)]]"))
     }
 
     func testOfflineWaitsThenWritesTheLinkAlone() async throws {
@@ -155,8 +160,9 @@ final class XPostNoteTests: XCTestCase {
         XCTAssertEqual(none, [])
         XCTAssertEqual(inbox.claim(where: \.isXPost).count, 1, "the post waits for the network")
         let later = await XPostShare.drain(inbox, into: vault, titles: [], now: .now.addingTimeInterval(XPostShare.patience + 60)) { _, _ in throw Offline() }
-        XCTAssertEqual(later.first, "Input/X/@karpathy.md")
-        XCTAssertTrue(try vault.read("Input/X/@karpathy.md").contains("- [@karpathy](https://x.com/karpathy/status/1894099637218545984) [[X posts]]"))
+        let path = try XCTUnwrap(later.first)
+        XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[@karpathy]]"))
+        XCTAssertTrue(try vault.read(path).contains("- [@karpathy](https://x.com/karpathy/status/1894099637218545984) [[X posts]]"))
     }
 
     func testCollectionsAreTheRaccolteMostUsedFirst() throws {

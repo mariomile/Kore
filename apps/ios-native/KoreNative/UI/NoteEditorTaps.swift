@@ -61,10 +61,7 @@ extension NoteEditor.Coordinator {
             textView.typingAttributes = styler.baseAttributes
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
-        // During a key the layout that follows the edit places the gliding
-        // caret: finding its rect here laid the line out twice per key (and
-        // asking for a layout ran the page's whole layout inside the key).
-        if keyTyped == nil { (textView as? NoteTextView)?.updateCaret() }
+        (textView as? NoteTextView)?.updateCaret()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
         bar?.showFormats(selected.length > 0)

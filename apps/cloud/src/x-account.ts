@@ -8,6 +8,7 @@ import {
   X_TYPE_TAG,
   xTypePageSource,
 } from '@kore/core/x/post-note'
+import type { DailyLine } from './daily-lines'
 import { applyStatus } from './connector-apply'
 import {
   connectorOffers,
@@ -89,7 +90,7 @@ export interface XAccount {
   lastRunAt: string | null
   lastError: string | null
   /** Daily lines waiting for that day's daily note to exist. */
-  pendingDaily: { date: string; line: string }[]
+  pendingDaily: DailyLine[]
   /** Pagination tokens of older bookmarks a stopped top read left unread, newest last. */
   gaps: string[]
   /** When this sign-in was made: a run saves its copy only while it is still this one. */
@@ -315,13 +316,4 @@ export async function xGet<T>(
 
 export function monthOf(date: Date): string {
   return date.toISOString().slice(0, 7)
-}
-
-/** `YYYY-MM-DD` of `date` where the owner lives. */
-export function localDay(date: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone }).format(date)
-  } catch {
-    return date.toISOString().slice(0, 10)
-  }
 }

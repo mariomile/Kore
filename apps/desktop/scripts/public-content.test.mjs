@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { privateContentIn } from '../../../scripts/check-public-content.mjs'
 
+// Joined here so the check does not flag this file.
+const EMAIL = ['ada', 'gmail.com'].join('@')
+const PHONE = ['+39', '333', '1234567'].join(' ')
+
 function added(path, line) {
   const body =
     line === undefined
@@ -14,8 +18,8 @@ describe('privateContentIn', () => {
     expect(
       privateContentIn(
         added('bench/a b/apps/desktop/src/note.png') +
-          added('docs/a.md', `++ write to ${'ada'}@${'gmail'}.com`) +
-          added('docs/b.md', `call +39 ${'333'} 1234567`),
+          added('docs/a.md', `++ write to ${EMAIL}`) +
+          added('docs/b.md', `call ${PHONE}`),
       ),
     ).toEqual([
       "bench/a b/apps/desktop/src/note.png: a capture, document or archive outside the app's assets",

@@ -104,7 +104,8 @@ final class GesturesTests: XCTestCase {
     func testHoldAndMoveDragsWithoutTheMenu() {
         launch()
         open("Blocks.md")
-        pt(200, row(5)).press(forDuration: 0.5, thenDragTo: pt(200, row(1) - 6), withVelocity: .slow, thenHoldForDuration: 0.4)
+        // Long enough for the menu to come up first (0.35 s + 0.22 s).
+        pt(200, row(5)).press(forDuration: 0.9, thenDragTo: pt(200, row(1) - 6), withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1)
         XCTAssertFalse(any("block-hold-menu").exists, "moving the finger sends the menu away")
         let moved = waitFor("Blocks.md") { text in
@@ -118,7 +119,8 @@ final class GesturesTests: XCTestCase {
     func testBlockMenuTurnIntoOpensTheSheet() {
         launch()
         open("Blocks.md")
-        pt(200, row(5)).press(forDuration: 1.0)
+        // Past the line's end: a hold on a word asks for a link (HoldLink).
+        pt(300, row(5)).press(forDuration: 1.0)
         XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "the menu")
         app.buttons["block-menu-Turn into"].firstMatch.tap()
         let todo = app.buttons["To-do"].firstMatch
@@ -161,6 +163,33 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(waitFor("Projects/Swipe me.md") { !$0.contains("pinned: true") }, "Unpin")
     }
 
+    /// A row far down the list slides open as the first ones do.
+    func testNoteRowSwipesAfterScrollingToTheEnd() {
+        let folder = vault + "/Swipe rows"
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: folder) }
+        for n in 10...40 { try? "# Row \(n)\n\nOne of many.\n".write(toFile: "\(folder)/Row \(n).md", atomically: true, encoding: .utf8) }
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        p(1)
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
+        if all.waitForExistence(timeout: 3) { all.tap() }
+        p(1.5)
+        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+        p(2)
+        shot("g-row-list-end")
+        let onScreen = app.buttons.allElementsBoundByIndex.first {
+            let frame = $0.frame
+            return frame.midY > 250 && frame.midY < 650 && frame.width > 250 && frame.height > 40 && frame.height < 200
+        }
+        guard let row = onScreen else {
+            return XCTFail("no note row on screen: \(app.buttons.debugDescription)")
+        }
+        slideLeft(row)
+        XCTAssertTrue(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 5), "the row slid open")
+        shot("g-row-swipe-end")
+    }
+
     // MARK: Tab bar
 
     func testHoldATabAndSlideAlongTheBar() {
@@ -193,6 +222,15 @@ final class GesturesTests: XCTestCase {
         XCTAssertFalse(menu.exists, "letting go on a row closes the menu")
         XCTAssertTrue(daily.isSelected, "and opens it: Daily is the tab now")
         shot("g-tab-slide-opened")
+
+        // Slide onto Tasks: the page switches as the finger goes (Mario
+        // 2026-12-21), and with no recents there is no menu to keep.
+        let tasks = app.buttons["Tasks"].firstMatch
+        notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
+        p(0.8)
+        XCTAssertTrue(tasks.isSelected, "sliding onto Tasks opens Tasks")
+        XCTAssertFalse(menu.exists, "Tasks has no menu to leave open")
+        shot("g-tab-slide-tasks")
 
         // Chat's menu has its own heading.
         app.buttons["Chat"].firstMatch.press(forDuration: 0.8)

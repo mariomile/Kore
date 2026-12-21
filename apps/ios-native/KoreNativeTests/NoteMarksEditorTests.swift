@@ -121,6 +121,14 @@ import XCTest
         let done = try XCTUnwrap(TaskText.extract(try vault.read("Plan.md"), path: "Plan.md", title: "", modified: .now, openOnly: false).first)
         XCTAssertTrue(try vault.toggleTask(done).contains("- [ ] Water"))
         XCTAssertEqual(try vault.toggleTask(done).components(separatedBy: "Water").count, 2, "undoing a reopening adds no occurrence")
+
+        let recurring = "- [ ] Water @repeat(weekly) [[2030-01-07]]\n\nlast\n"
+        try recurring.write(to: file, atomically: true, encoding: .utf8)
+        let water = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
+        XCTAssertTrue(try vault.toggleTask(water).hasSuffix("last\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n"))
+        XCTAssertEqual(try vault.toggleTask(water), recurring, "undoing the tick takes the next one back")
+        try (try vault.toggleTask(water) + "more\n").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertTrue(try vault.toggleTask(water).contains("[[2030-01-14]]\nmore"), "a next one with words after it stays")
     }
 
     func testBlockCommandsNeverWriteASecondBox() {

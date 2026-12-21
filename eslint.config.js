@@ -16,6 +16,8 @@ export default defineESLintConfig(
     // src-tauri/gen holds generated platform projects plus Apple's Share
     // Extension preprocessing JS — not code this repo authors or lints; so
     // is the cyber-brain kit vendored byte for byte into kore-kit-script.
+    // The Native apps are Swift: their few helper scripts belong to no
+    // tsconfig, which type-aware rules need, and oxlint covers them.
     ignores: [
       './design-system/',
       './crates/kit-script/kit/',
@@ -23,6 +25,8 @@ export default defineESLintConfig(
       '**/.output/',
       '**/.wrangler/',
       '**/src-tauri/gen/',
+      './apps/ios-native/',
+      './apps/macos-native/',
     ],
   },
   {

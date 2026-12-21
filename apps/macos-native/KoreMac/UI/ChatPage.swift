@@ -15,27 +15,12 @@ struct ChatPage: View {
         let chat = session.chat
         VStack(spacing: 0) {
             header(chat)
-            if chat.isEmpty {
-                ChatEmptyState(chat: chat) { words in chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) } }
-            } else {
-                ChatMessages(chat: chat, inset: NotesTable.inset)
-            }
+            ChatMessages(chat: chat, inset: NotesTable.inset)
             ChatComposer(chat: chat)
                 .frame(maxWidth: MacTokens.readingWidth + 32)
                 .padding(.horizontal, MacTokens.space6)
                 .padding(.bottom, MacTokens.space3)
         }
-        // The notes beside the chat in its split ride every message
-        // (Mario 2026-12-20); the pills over the field show them.
-        .onChange(of: SplitKey(paths: session.splitNotePaths, version: store.notesVersion), initial: true) { _, key in
-            chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
-        }
-        .onDisappear { chat.showSplit([], vault: store.vault) }
-    }
-
-    private struct SplitKey: Equatable {
-        let paths: [String]
-        let version: Int
     }
 
     // MARK: Header (☰ title … sliders)
@@ -140,82 +125,88 @@ struct ChatMessages: View {
 struct ChatComposer: View {
     let chat: ChatController
     @Environment(VaultStore.self) private var store
-    @Environment(MacSession.self) private var session
     @State private var draft = ""
     @State private var picking = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            if !chat.context.isEmpty {
-                ChatContextPills(chat: chat)
-            }
-            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(MacTokens.font(MacAppearance.chatSize))
-                .foregroundStyle(MacTokens.text)
-                .lineLimit(1...10)
-                .focused($focused)
-                .accessibilityIdentifier("chat.composer")
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.vertical, 6)
-                .onSubmit(send)
-                .onChange(of: draft) { _, new in
-                    // "@" opens the note picker, as Tauri's mention menu does.
-                    if new.hasSuffix("@") { draft.removeLast(); picking = true }
+        VStack(alignment: .trailing, spacing: MacTokens.space2) {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
+                if !chat.attached.isEmpty {
+                    attachedChips.padding(.leading, 40)
                 }
-            HStack(spacing: MacTokens.space2) {
-                Button { picking.toggle() } label: {
-                    KoreIcon(name: "Plus")
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(MacTokens.surfaceHover))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.korePlain)
-                .iconHelp("Add a note to the chat")
-                .popover(isPresented: $picking, arrowEdge: .top) {
-                    ChatNotePicker { note in
-                        if !chat.attached.contains(where: { $0.path == note.path }) { chat.attached.append(note) }
-                        picking = false
-                        focused = true
+                HStack(alignment: .bottom, spacing: MacTokens.space2) {
+                    Button { picking.toggle() } label: {
+                        KoreIcon(name: "Plus")
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(MacTokens.surfaceHover))
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.korePlain)
+                    .iconHelp("Add a note to the chat")
+                    .popover(isPresented: $picking, arrowEdge: .top) {
+                        ChatNotePicker { note in
+                            if !chat.attached.contains(where: { $0.path == note.path }) { chat.attached.append(note) }
+                            picking = false
+                            focused = true
+                        }
+                    }
+                    TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(MacTokens.font(MacAppearance.chatSize))
+                        .foregroundStyle(MacTokens.text)
+                        .lineLimit(1...10)
+                        .focused($focused)
+                        .accessibilityIdentifier("chat.composer")
+                        .padding(.vertical, 6)
+                        .onSubmit(send)
+                        .onChange(of: draft) { _, new in
+                            // "@" opens the note picker, as Tauri's mention menu does.
+                            if new.hasSuffix("@") { draft.removeLast(); picking = true }
+                        }
+                    sendButton
                 }
-                ChatModelChip(chat: chat)
-                Spacer(minLength: 0)
-                sendButton
             }
+            .padding(MacTokens.space2)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(MacTokens.surface)
+                    .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border))
+            ModelMenu(chat: chat)
+                .padding(.trailing, MacTokens.space3)
         }
-        .padding(MacTokens.space2)
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(MacTokens.surface)
-                .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .onAppear { focused = true }
-        // Words drafted for the person to read and send (Suggest with AI).
-        .onChange(of: session.chatDraft, initial: true) { _, words in
-            guard let words else { return }
-            draft = words
-            session.chatDraft = nil
-            focused = true
-        }
     }
 
     /// A chat about one note (••• > Ask about this note) asks about it by name.
     private var placeholder: String {
-        let names = chat.context.map(\.displayTitle)
-        switch names.count {
-        case 1: return "Ask about \(names[0])…"
-        case 2: return "Ask about \(names[0]) and \(names[1])…"
-        case 0: return "Ask Kore anything, @ for context"
-        default: return "Ask about these \(names.count) notes…"
+        chat.attached.count == 1 ? "Ask about \(chat.attached[0].displayTitle)…" : "Ask Kore anything, @ for context"
+    }
+
+    private var attachedChips: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(chat.attached) { note in
+                HStack(spacing: MacTokens.space1) {
+                    KoreIcon(name: "Note", size: 14)
+                    Text(note.displayTitle).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
+                    Button { chat.attached.removeAll { $0.path == note.path } } label: {
+                        KoreIcon(name: "Close", size: 12)
+                    }
+                    .buttonStyle(.korePlain)
+                }
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 24)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            }
         }
     }
 
     private var sendButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.context.isEmpty
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty
         return Button {
             if chat.streaming { chat.stop() } else { send() }
         } label: {
@@ -234,7 +225,7 @@ struct ChatComposer: View {
     private func send() {
         guard !chat.streaming else { return }
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !chat.context.isEmpty else { return }
+        guard !words.isEmpty || !chat.attached.isEmpty else { return }
         draft = ""
         chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) }
     }
@@ -277,10 +268,6 @@ private struct ChatMessageView: View {
                             }
                         }
                     }
-                }
-                if !streaming {
-                    let touched = ActivityRuns.touched(message.activity)
-                    if !touched.isEmpty { MacTouchedNotes(notes: touched) { session.go(.note($0)) } }
                 }
                 if !message.text.isEmpty {
                     MacMarkdownText(markdown: message.text)
@@ -343,12 +330,11 @@ private struct ChatMessageView: View {
             if let path = line.paths.first { session.go(.note(path)) }
         } label: {
             HStack(spacing: MacTokens.space2) {
-                MacStepGlyph(icon: line.failed ? "Info" : line.icon)
+                KoreIcon(name: line.failed ? "Info" : line.icon, size: 14)
                 Text(line.summary).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
-                    .strikethrough(line.undone == true)
             }
             .foregroundStyle(line.failed ? MacTokens.textMuted : MacTokens.textSecondary)
-            .frame(minHeight: 26)
+            .frame(minHeight: 22)
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
@@ -520,9 +506,8 @@ struct MacMarkdownText: View {
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))
-            } else if let task = line.range(of: "^[-*+] " + TaskMarks.box + " ", options: .regularExpression) {
-                let box = line[task].dropFirst(2)
-                flush(); blocks.append(.bullet(String(line[task.upperBound...]), indent, TaskMarks.isDone(box) ? "✓" : TaskMarks.closed(in: box) ? "✕" : "○"))
+            } else if line.hasPrefix("- [ ] ") || line.hasPrefix("- [x] ") || line.hasPrefix("+ [ ] ") || line.hasPrefix("+ [x] ") {
+                flush(); blocks.append(.bullet(String(line.dropFirst(6)), indent, line.dropFirst(2).hasPrefix("[x]") ? "✓" : "○"))
             } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
                 flush(); blocks.append(.bullet(String(line.dropFirst(2)), indent, "•"))
             } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty, line[line.index(after: dot)...].hasPrefix(" ") {
@@ -593,7 +578,65 @@ struct MacMarkdownText: View {
     }
 }
 
-// MARK: Chats, notes
+// MARK: Model, chats, notes
+
+/// The model under the composer: "Claude Code ⌄", Tauri's model picker.
+private struct ModelMenu: View {
+    @Bindable var chat: ChatController
+    @State private var store = AIStore.shared
+
+    var body: some View {
+        Menu {
+            ForEach(HostEngines.all, id: \.id) { host in
+                Section(host.name) {
+                    ForEach(host.models, id: \.id) { option in
+                        pick(ChatModelChoice(providerID: host.id, model: option.id), option.label)
+                    }
+                }
+            }
+            ForEach(store.providers) { config in
+                Section(config.label) {
+                    ForEach(models(config), id: \.id) { option in
+                        pick(ChatModelChoice(providerID: config.id, model: option.id), option.label)
+                    }
+                }
+            }
+            Section {
+                pick(.apple, "Apple Intelligence (on this Mac)")
+            }
+            Divider()
+            Button("Add a provider…") { MacSession.current?.openSettings(.ai) }
+        } label: {
+            HStack(spacing: MacTokens.space1) {
+                if let logo = chat.model.logo {
+                    Image(logo).resizable().scaledToFit().frame(width: 12, height: 12)
+                } else {
+                    KoreIcon(name: chat.model.icon, size: 12)
+                }
+                Text(chat.model.short).font(MacTokens.font(MacTokens.textXs))
+                KoreIcon(name: "ChevronDown", size: 12)
+            }
+            .foregroundStyle(MacTokens.textSecondary)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    private func pick(_ choice: ChatModelChoice, _ label: String) -> some View {
+        // A menu toggle draws the system's own check mark beside the picked model.
+        Toggle(label, isOn: Binding(get: { chat.model == choice }, set: { if $0 { chat.model = choice } }))
+    }
+
+    private func models(_ config: AIProviderConfig) -> [AIModelOption] {
+        var list = store.models(for: config)
+        if !list.contains(where: { $0.id == config.model }) {
+            list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
+        }
+        return list
+    }
+}
 
 /// The chats behind ☰: search, Pinned and Recents, a new chat on top.
 private struct ChatList: View {

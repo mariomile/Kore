@@ -32,6 +32,7 @@ struct KoreMacApp: App {
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
             Button("New Note") { session.newNote(); NSApp.activate() }
             Button("Today") { session.go(.today); NSApp.activate() }
             Divider()
@@ -59,8 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
-        FrameMeter.shared.install()
-        KoreLinks.claimOnce()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,

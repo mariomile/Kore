@@ -1,5 +1,5 @@
-import AppKit
 import CoreServices
+import Foundation
 
 /// The vault folder as other apps change it: Claude Code, Codex, Obsidian,
 /// the Kore app, a `git pull`. One FSEvents stream for the whole vault (as
@@ -17,7 +17,6 @@ final class VaultWatcher {
     private let root: String
     private var stream: FSEventStreamRef?
     private var listening: NSObjectProtocol?
-    private var waking: NSObjectProtocol?
 
     init(store: VaultStore) {
         self.store = store
@@ -31,11 +30,6 @@ final class VaultWatcher {
         listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [store] note in
             guard let path = note.object as? String else { return }
             MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
-        }
-        // FSEvents can drop what changed while the Mac slept (a sync tool or
-        // a pull that ran on wake): one full pass squares it (Tauri's wake.rs).
-        waking = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { Task { await self?.reconcile(force: true) } }
         }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
@@ -56,7 +50,6 @@ final class VaultWatcher {
 
     func stop() {
         if let listening { NotificationCenter.default.removeObserver(listening); self.listening = nil }
-        if let waking { NSWorkspace.shared.notificationCenter.removeObserver(waking); self.waking = nil }
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)

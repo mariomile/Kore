@@ -41,11 +41,6 @@ enum FileActions {
 
     static func rename(_ note: NoteSummary, store: VaultStore, session: MacSession) {
         guard let title = ask("Rename note", initial: note.title, ok: "Rename"), title != note.title else { return }
-        rename(note, to: title, store: store, session: session)
-    }
-
-    /// Renames the file (links follow) and keeps the page on it.
-    static func rename(_ note: NoteSummary, to title: String, store: VaultStore, session: MacSession) {
         Task {
             do {
                 let renamed = try await store.rename(note, to: title)
@@ -149,6 +144,21 @@ struct MenuAction {
         }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return MenuAction(title: "Move To", kind: .submenu([.button("Vault root", enabled: !current.isEmpty) { pick("") }, .divider]
             + folders.map { folder in .button(folder, enabled: folder != current) { pick(folder) } }))
+    }
+}
+
+extension MenuAction {
+    /// Add tag: the vault's types the note doesn't carry, then a new tag by name.
+    static func addTag(carried: [String], store: VaultStore, add: @escaping (String) -> Void) -> [MenuAction] {
+        let have = Set(carried.map { $0.lowercased() })
+        return store.types.filter { !have.contains($0.key) }.map { type in .button(type.tag) { add(type.tag) } } + [
+            .divider,
+            .button("New tag…") {
+                guard let name = FileActions.ask("Add tag", message: "A tag for this note.", ok: "Add") else { return }
+                let tag = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+                if !tag.isEmpty { add(tag) }
+            },
+        ]
     }
 }
 

@@ -4,6 +4,7 @@ Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
 These changes are already undone. | activity/undo-sitting-dialog.tsx
 Waiting for you | activity/waiting-proposals.tsx
+See changes | agent-ink/away-card.tsx
 Automation could not run | agent-routines-runner.tsx
 It needs a Claude Code or Codex provider configured in Settings → AI in Kore. | agent-routines-runner.tsx
 The app quit while it ran. It will retry shortly. | agent-routines-runner.tsx
@@ -34,6 +35,8 @@ Filter value | all-notes/collection-filter-menu.tsx
 Filter values… | all-notes/collection-filter-menu.tsx
 No values to filter by. | all-notes/collection-filter-menu.tsx
 No grouping | all-notes/collection-group-menu.tsx
+Export CSV | all-notes/collection-options-menu.tsx
+Import CSV | all-notes/collection-options-menu.tsx
 Read-only because notes of this type disagree on this property’s kind | all-notes/collection-table.tsx
 Resize Title | all-notes/collection-table.tsx
 Timeline zoom | all-notes/collection-timeline.tsx
@@ -45,7 +48,14 @@ Open externally | asset-viewer-dialog.tsx
 Couldn’t load more backlinks. | backlink-load-more.tsx
 Couldn’t load backlinks. | backlinks-panel.tsx
 Visible properties | bases/base-database-page.tsx
+Loading base | bases/base-screen.tsx
+Convert bases to type views | bases/bases-index.tsx
 Couldn’t list the bases. | bases/bases-index.tsx
+Loading bases | bases/bases-index.tsx
+No bases yet | bases/bases-index.tsx
+Obsidian bases in this vault, shown live over your notes. | bases/bases-index.tsx
+Conversion summary | bases/convert-to-types.tsx
+What didn’t carry over | bases/convert-to-types.tsx
 Clip failed | browser/browser-pane.tsx
 Clip to note — saves this page to today’s daily note | browser/browser-pane.tsx
 Fit canvas | canvas/canvas-board.tsx
@@ -62,7 +72,14 @@ Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
 Diamond | canvas/canvas-selection.tsx
 Parallelogram | canvas/canvas-selection.tsx
+Add group | canvas/canvas-toolbar.tsx
+Add note | canvas/canvas-toolbar.tsx
+Add note… | canvas/canvas-toolbar.tsx
+Add text card | canvas/canvas-toolbar.tsx
+Choose the note to put on the canvas | canvas/canvas-toolbar.tsx
+No notes found | canvas/canvas-toolbar.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
+Find or create a folder… | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
@@ -86,6 +103,8 @@ Open the note to read the rest. | command-palette/note-preview.tsx
 This note can’t be previewed. | command-palette/note-preview.tsx
 Active search filters | command-palette/search-filter-chips.tsx
 Empty on this side | conflict-note-view.tsx
+Add event | context-sidebar/add-meeting-dialog.tsx
+Create backlinked note | context-sidebar/add-meeting-dialog.tsx
 Add attendee | context-sidebar/attendee-combobox.tsx
 Toggle context panel | context-sidebar/context-sidebar.tsx
 Similar notes | context-sidebar/daily-context-sidebar.tsx
@@ -120,18 +139,32 @@ Couldn’t load the graph. | graph-map/graph-map-screen.tsx
 Highlight notes | graph-map/graph-map-screen.tsx
 This page can’t be displayed here. | html-file/html-file-screen.tsx
 Any emoji | icon-picker-panel.tsx
+No icon matches. | icon-picker-panel.tsx
 Or type any emoji | icon-picker-panel.tsx
+Remove icon | icon-picker-panel.tsx
+Search icons | icon-picker-panel.tsx
 Suggested emoji | icon-picker-panel.tsx
 Couldn’t load insights. | insights/insights-screen.tsx
 Loading insights | insights/insights-screen.tsx
+Couldn’t undo the episode | memory/memory-episodes.tsx
+Episode undone | memory/memory-episodes.tsx
+Claude / Cursor / Grok | memory/memory-prompts-dialog.tsx
+Custom instructions | memory/memory-prompts-dialog.tsx
+Import prompt | memory/memory-prompts-dialog.tsx
+Agent instructions | memory/memory-screen.tsx
 Couldn’t read the memory files. | memory/memory-screen.tsx
+Import memories | memory/memory-screen.tsx
 Loading memory | memory/memory-screen.tsx
 No issues. | memory/memory-screen.tsx
+Open SOUL.md | memory/memory-screen.tsx
+Open USER.md | memory/memory-screen.tsx
 Close find | note-find-bar.tsx
 Find in note | note-find-bar.tsx
 Find in note… | note-find-bar.tsx
 Next match | note-find-bar.tsx
 Previous match | note-find-bar.tsx
+Replace in vault | note-find-bar.tsx
+Replace in vault… | note-find-bar.tsx
 Opening note | note-pane.tsx
 Close all | note-tabs-context-menu.tsx
 Close others | note-tabs-context-menu.tsx
@@ -155,24 +188,32 @@ Loading view… | notes/embedded-base.tsx
 Board view needs a compatible editable property for grouping. | notes/embedded-collection.tsx
 Calendar view needs a compatible date property. | notes/embedded-collection.tsx
 Configure view | notes/embedded-collection.tsx
+Remove view from note | notes/embedded-collection.tsx
 HTML embed | notes/embedded-html-frame.tsx
 Runs in a sandboxed frame. Nothing loads until you show it. | notes/embedded-html-frame.tsx
 Link appearance | notes/embedded-link-card.tsx
 Remote embeds are disabled for private notes. | notes/embedded-media.tsx
 Add icon | notes/note-appearance.tsx
 Change icon | notes/note-appearance.tsx
+Copy note path | notes/note-context-menu.tsx
 Move to folder… | notes/note-context-menu.tsx
 Cover image file | notes/note-cover-picker.tsx
 Note icon | notes/note-icon-glyph.tsx
+Note outline | notes/note-outline-rail.tsx
 Show note outline | notes/note-outline-rail.tsx
+Add a tag | notes/note-type-picker.tsx
+Add a tag… | notes/note-type-picker.tsx
+No matching tag. | notes/note-type-picker.tsx
 Search or create tag | notes/note-type-picker.tsx
 Search or create tag… | notes/note-type-picker.tsx
 This field isn’t part of a type, so its type is read from the value. | notes/property-field-label.tsx
+Show in notes | notes/property-label-sheet.tsx
 Add notes | notes/reusable-collection-actions.tsx
 No notes to add. | notes/reusable-collection-actions.tsx
 Remove from collection | notes/reusable-collection-actions.tsx
 Search notes to add | notes/reusable-collection-actions.tsx
 Select rows to edit note properties. | notes/reusable-collection-actions.tsx
+Set property… | notes/reusable-collection-actions.tsx
 Use a non-reserved property key. | notes/reusable-collection-actions.tsx
 Writes a note-owned property to the selected original notes. | notes/reusable-collection-actions.tsx
 Choose where to save the vault | open-from-github-card.tsx
@@ -188,6 +229,7 @@ Endpoint base URL | settings/add-ai-provider-dialog.tsx
 Keys are stored in your OS keychain, never in your vault. | settings/add-ai-provider-dialog.tsx
 Use as the default provider | settings/add-ai-provider-dialog.tsx
 An agent you let in through Kore Cloud. | settings/agent-connect-steps.tsx
+Copy instructions | settings/agent-connect-steps.tsx
 Not connected yet. | settings/agent-connect-steps.tsx
 Anything that takes an MCP server | settings/agent-list.tsx
 Claude, ChatGPT and Grok connect to it from the Agents page. | settings/agents-kore-cloud-field.tsx
@@ -206,14 +248,32 @@ New versions install in the background and open on next launch. | settings/auto-
 Checking sync status… | settings/backup-section.tsx
 Delete files anyway | settings/backup-section.tsx
 Sign out on this machine; connected vaults stop syncing. | settings/backup-section.tsx
+Signed in to GitHub. Sign out to connect a different account. | settings/backup-section.tsx
 Stop syncing | settings/backup-section.tsx
 Sync is paused until GitHub is connected on this Mac. | settings/backup-section.tsx
 This vault stops syncing; its history and your GitHub sign-in stay | settings/backup-section.tsx
 Web links in notes open here. Alt-click always does the opposite. | settings/browser-section.tsx
 Choose calendars | settings/calendar-integration-field.tsx
 Choose calendars… | settings/calendar-integration-field.tsx
+Grant access | settings/calendar-integration-field.tsx
 Select the calendars Kore shows beside your daily note. | settings/calendar-integration-field.tsx
+Sign out | settings/cli-sign-in.tsx
 Notes that need review | settings/conflicted-note-links.tsx
+Create a new private repository | settings/connect-github-dialog.tsx
+New repository name | settings/connect-github-dialog.tsx
+Use an existing repository | settings/connect-github-dialog.tsx
+Change repository | settings/connect-github-finish-step.tsx
+Create on GitHub… | settings/connect-github-finish-step.tsx
+Edit token on GitHub… | settings/connect-github-finish-step.tsx
+Grant access on GitHub… | settings/connect-github-finish-step.tsx
+On GitHub, choose | settings/connect-github-finish-step.tsx
+Only select repositories | settings/connect-github-finish-step.tsx
+Signed in as | settings/connect-github-finish-step.tsx
+Sync to a public repo | settings/connect-github-finish-step.tsx
+Use a different token | settings/connect-github-finish-step.tsx
+Use a personal access token instead | settings/connect-github-finish-step.tsx
+Waiting for access… | settings/connect-github-finish-step.tsx
+Waiting for the repository… | settings/connect-github-finish-step.tsx
 A / makes a subfolder | settings/connector-section.tsx
 Added to every new note, comma-separated. | settings/connector-section.tsx
 Created at the end of the note if missing. | settings/connector-section.tsx
@@ -232,6 +292,14 @@ Forget this vault. Files stay on disk. | settings/destructive-section.tsx
 Move the entire selected folder and everything inside it to Trash. | settings/destructive-section.tsx
 Animate the text cursor as it moves while editing. | settings/editor-section.tsx
 Shade the lines an agent or the Kore host last changed, from the vault | settings/editor-section.tsx
+Create a token | settings/github-auth-step.tsx
+Create repository | settings/github-auth-step.tsx
+Personal access token | settings/github-auth-step.tsx
+Sign in with GitHub | settings/github-auth-step.tsx
+Sign in with GitHub instead | settings/github-auth-step.tsx
+GitHub account | settings/github-sign-out-row.tsx
+Removes the GitHub token from this machine | settings/github-sign-out-row.tsx
+Sign out of GitHub… | settings/github-sign-out-row.tsx
 Backup exported | settings/graph-backup-section.tsx
 Backup restored as a new vault | settings/graph-backup-section.tsx
 Choose where to create the restored vault | settings/graph-backup-section.tsx
@@ -266,6 +334,9 @@ Calls the xAI API (api.x.ai) with your key. | settings/provider-brands.tsx
 One key for many models through OpenRouter. | settings/provider-brands.tsx
 Runs through the installed Claude Code CLI and bills your Claude plan. | settings/provider-brands.tsx
 Runs through the installed Codex CLI and bills your ChatGPT plan. | settings/provider-brands.tsx
+Click the shortcut, then press the key combination you want to use anywhere. | settings/quick-entry-shortcut-field.tsx
+Press shortcut… | settings/quick-entry-shortcut-field.tsx
+Quick Entry shortcut | settings/quick-entry-shortcut-field.tsx
 Enable semantic search | settings/search-section.tsx
 Settings pages | settings/settings-navigator.tsx
 Move notes to this iPhone | settings/sync-overview.tsx
@@ -275,10 +346,16 @@ You're up to date. | settings/update-field.tsx
 Retry update install | sidebar/graph-footer.tsx
 Sync waiting for a connection | sidebar/graph-footer.tsx
 Move to a day | sidebar/sidebar-day-drop.tsx
+Copy folder path | sidebar/sidebar-folders.tsx
+Filter folders | sidebar/sidebar-folders.tsx
+No folder matches | sidebar/sidebar-folders.tsx
 Suggested contact | suggested-contact-card.tsx
 This note was edited on two devices at once. | sync-conflict-notice.tsx
 Add an option | tags/options-list-editor.tsx
 Already in the list | tags/options-list-editor.tsx
+No options. | tags/select-property-editor.tsx
+A note already exists at | tags/tag-config-dialog.tsx
+Keep editing | tags/tag-config-save-bar.tsx
 Save & migrate values | tags/tag-config-save-bar.tsx
 Save without migrating | tags/tag-config-save-bar.tsx
 Or start from a template | tags/tag-config-sheet.tsx
@@ -287,6 +364,7 @@ Field type | tags/tag-field-page.tsx
 More types (formula, rollup, created…) | tags/tag-field-page.tsx
 Tap a name to rename it, the dot for its color. Drag to reorder. | tags/tag-field-page.tsx
 Folder for new notes | tags/tag-folder-field.tsx
+Choose an icon | tags/tag-icon-picker.tsx
 Type icon | tags/tag-icon-picker.tsx
 Edit frontmatter key | tags/tag-property-settings.tsx
 Formula expression | tags/tag-property-settings.tsx
@@ -314,12 +392,17 @@ A markdown file in your vault's | templates/template-create-dialog.tsx
 Choose a template to insert at the cursor | templates/template-picker.tsx
 Insert template | templates/template-picker.tsx
 Insert template… | templates/template-picker.tsx
+No templates | templates/template-picker.tsx
 Turn on Kore Cloud to keep deleted notes | trash/trash-list.tsx
 With Kore Cloud on, a note deleted on any device stays here for 12 months. | trash/trash-list.tsx
 Search for a command to run... | ui/command.tsx
 Close toast | ui/toast.tsx
 Unlinked mentions | unlinked-mentions-panel.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
+Match case | vault-replace/vault-replace-dialog.tsx
+Replace with | vault-replace/vault-replace-dialog.tsx
+Undo last replace | vault-replace/vault-replace-dialog.tsx
+Whole word | vault-replace/vault-replace-dialog.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx

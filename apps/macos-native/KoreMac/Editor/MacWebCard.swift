@@ -12,6 +12,9 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
     /// The room a card takes before it has measured itself.
     static let diagramHeight: CGFloat = 200
     static let formulaHeight: CGFloat = 80
+    /// What each card measured, by `MacEmbedBlock.key`, kept for every note.
+    private(set) static var heights: [String: CGFloat] = [:]
+
     private let block: MacEmbedBlock
     private let edit: () -> Void
     /// Main thread: the drawing reported a new height (the key, the height).
@@ -113,8 +116,8 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let reported = message.body as? Double, reported > 0 else { return }
         let height = CGFloat(reported)
-        guard MacEmbedBlock.measured[block.key] != height else { return }
-        MacEmbedBlock.measured[block.key] = height
+        guard Self.heights[block.key] != height else { return }
+        Self.heights[block.key] = height
         onHeight(block.key, height)
     }
 }

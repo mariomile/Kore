@@ -62,6 +62,7 @@ extension NoteEditor.Coordinator {
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
         (textView as? NoteTextView)?.updateCaret()
+        (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
         bar?.showFormats(selected.length > 0)

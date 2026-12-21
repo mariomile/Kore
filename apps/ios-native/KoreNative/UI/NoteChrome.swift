@@ -607,7 +607,12 @@ final class NoteTextView: UITextView {
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
+        selectionDisplay.follow()
     }
+
+    /// Keeps UIKit's drawn range selection on its words as the page restyles
+    /// and lays out around it.
+    private(set) lazy var selectionDisplay = SelectionDisplay(view: self)
 
     /// Room kept under the footer after it shrank, and the page's length without it.
     private var footerHold: CGFloat = 0
@@ -807,6 +812,14 @@ final class NoteTextView: UITextView {
             rect.origin.x += kern / 2
         }
         return rect
+    }
+
+    /// The tint and handles of a selection start and end where the caret
+    /// would stand (`SelectionDisplay.onCaretEdges`).
+    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+        let rects = super.selectionRects(for: range)
+        guard !range.isEmpty else { return rects }
+        return SelectionDisplay.onCaretEdges(rects, start: caretRect(for: range.start), end: caretRect(for: range.end))
     }
 
     /// Where a finger last came down on the text itself, and when.

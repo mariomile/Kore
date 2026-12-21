@@ -37,6 +37,11 @@ final class FrameMeter: NSObject {
     /// Frame intervals of the motion in progress, for its cadence line.
     private var intervals: [CFTimeInterval] = []
     private var monitor: Any?
+    /// The action last asked for, for as long as its motion lasts.
+    private var action: (name: String, until: CFTimeInterval)?
+    /// The frames of one motion, for the speed log. It ends when its action
+    /// does, though a moving pointer keeps the link running after it.
+    private var motion = (name: String?.none, shown: 0, lost: 0)
 
     /// How long the pace is held after the last input: the longest of Kore's
     /// springs (arrive, 0.42 s) with room to settle.
@@ -72,6 +77,7 @@ final class FrameMeter: NSObject {
     /// animation included.
     func watch(_ name: String, for seconds: CFTimeInterval = 1) {
         what = name
+        action = ("action." + name, CACurrentMediaTime() + seconds)
         hold(for: seconds)
     }
 
@@ -84,6 +90,7 @@ final class FrameMeter: NSObject {
 
     @objc private func scrollBegan() {
         scrolls += 1
+        action = nil
         if what.isEmpty { what = "scroll" }
         start()
     }
@@ -123,24 +130,41 @@ final class FrameMeter: NSObject {
         let now = link.timestamp
         let frame = link.targetTimestamp - link.timestamp
         let gap = now - last
+        follow(last)
         if frame > 0, gap > frame * 1.5 {
             let frames = Int((gap / frame).rounded()) - 1
             dropped += frames
+            motion.lost += frames
             let ms = Int((gap * 1000).rounded())
             print("[kore-native] hitch \(label) \(frames) \(ms)")
             log.info("hitch \(self.label, privacy: .public): \(frames) frames, \(ms) ms")
         }
         if frame > 0 { intervals.append(frame) }
+        motion.shown += 1
         last = now
         guard now > until else { return }
         guard scrolls == 0 else { what = "scroll"; return }
         reportCadence()
+        logMotion()
         stop()
         what = ""
     }
 
     /// What the motion in progress is: the action's name, else input.
     private var label: String { what.isEmpty ? "input" : what }
+
+    /// The frame that began at `time` belongs to the action under way, else
+    /// to a scroll, else to the input alone.
+    private func follow(_ time: CFTimeInterval) {
+        let name = action.flatMap { time <= $0.until ? $0.name : nil } ?? (scrolls > 0 ? "scroll" : nil)
+        if name != motion.name { logMotion() }
+        motion.name = name
+    }
+
+    private func logMotion() {
+        SpeedRecorder.shared.moved(motion.name, frames: motion.shown + motion.lost, lost: motion.lost)
+        motion = (nil, 0, 0)
+    }
 
     /// The panel's interval over the motion: 8.3 ms ±0 is a held 120 Hz; a
     /// mean near 12 ms or a wide spread is the panel flipping to 60.

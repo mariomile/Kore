@@ -187,9 +187,11 @@ struct QuickOpen: View {
             return
         }
         searching = Task {
+            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
             guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             results = Array(found.prefix(50))
+            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)

@@ -100,10 +100,30 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
-        text.makeEmbed = { block, actions in
+        text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                guard let session = MacSession.current, let store = session.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(block: block, actions: actions).environment(store).environment(session))
+                if case .note(let embed) = block.kind {
+                    guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
+                    // The line keeps the room the card laid itself out in.
+                    let key = block.key
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { [weak session, weak text] height in
+                        guard let session, let text, let storage = text.textStorage, height > 0 else { return }
+                        MacEmbedBlock.measured[key] = height
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                    return NSHostingView(rootView: card.environment(store).environment(current))
+                }
+                guard case .collection(let fence) = block.kind else {
+                    // A diagram or formula: the fence's line grows to what it drew.
+                    return MacWebCard(block: block, edit: actions.edit) { key, height in
+                        guard let session, let text, let storage = text.textStorage else { return }
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                }
+                guard let current = MacSession.current, let store = current.store else { return NSView() }
+                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
             }
         }
         session.slash.textView = text
@@ -145,6 +165,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             NotePeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onSetTask = { start, state in session.setTask(lineStart: start, to: state) }
         text.onReadingOffset = { offset in
             NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
         }
@@ -159,16 +180,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onColumnWidth = { [weak session, weak text] width in
             guard let session, let storage = text?.textStorage else { return }
             session.styler.setColumnWidth(width, in: storage)
-            if session.footerWidth.width != width { session.footerWidth.width = width }
+            if session.columnWidth.width != width { session.columnWidth.width = width }
         }
-        let host = ColumnHost(rootView: header)
+        let host = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: header))
         host.sizingOptions = [.intrinsicContentSize]
         // An icon or a cover changes the header's height after SwiftUI lays it
         // out: place the text under it again, or the icon lands on the text.
         host.onResize = { [weak text] in text?.layoutColumn() }
         text.header = host
         session.header = host
-        let accessory = ColumnHost(rootView: titleAccessory ?? AnyView(EmptyView()))
+        let accessory = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView())))
         accessory.sizingOptions = [.intrinsicContentSize]
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
         text.titleAccessory = accessory
@@ -180,7 +201,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         if let footer {
-            let foot = ColumnHost(rootView: AnyView(ColumnFrame(column: session.footerWidth, content: footer)))
+            let foot = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: footer))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
             text.footer = foot
@@ -235,14 +256,14 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
-        if let host = session.header as? NSHostingView<Header> {
-            host.rootView = header
+        if let host = session.header as? NSHostingView<ColumnFrame<Header>> {
+            host.rootView = ColumnFrame(column: session.columnWidth, content: header)
         }
-        if let footer, let foot = session.footer as? NSHostingView<AnyView> {
-            foot.rootView = AnyView(ColumnFrame(column: session.footerWidth, content: footer))
+        if let footer, let foot = session.footer as? NSHostingView<ColumnFrame<AnyView>> {
+            foot.rootView = ColumnFrame(column: session.columnWidth, content: footer)
         }
-        if let accessory = session.titleAccessory as? NSHostingView<AnyView> {
-            accessory.rootView = titleAccessory ?? AnyView(EmptyView())
+        if let accessory = session.titleAccessory as? NSHostingView<ColumnFrame<AnyView>> {
+            accessory.rootView = ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView()))
         }
         session.textView?.layoutColumn()
     }
@@ -277,9 +298,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var blockMode = false
     var header: NSView?
     var footer: NSView?
-    /// The text column's width, which the footer lays out at: its wrapped
-    /// lines (an embed's body) then measure their real height.
-    let footerWidth = ColumnWidth()
+    /// The text column's width, which the header, the title's properties and
+    /// the footer lay out at: their wrapped lines then measure their real height.
+    let columnWidth = ColumnWidth()
     var titleAccessory: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
@@ -668,35 +689,44 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.
+    /// A click on a task's box: an open task (to do, in progress, deferred)
+    /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {
+        guard let storage = textView?.textStorage else { return }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
+        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        setTask(lineStart: lineStart, to: state.toggled)
+    }
+
+    /// Writes `state`'s mark in the task's box, one undo step. Completing a
+    /// `@repeat(...)` task appends its next occurrence to the note in the
+    /// same step (Tauri's createRepeatSpawner).
+    func setTask(lineStart: Int, to state: NoteMarks.TaskState) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: lineStart, length: 0))
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        for (from, to) in [("[ ]", "[x]"), ("[x]", "[ ]"), ("[X]", "[ ]")] {
-            let r = raw.range(of: from)
-            guard r.location != NSNotFound else { continue }
-            let target = NSRange(location: line.location + r.location, length: 3)
-            // Completing a `@repeat(...)` task appends its next occurrence to
-            // the note, in the same undo step (Tauri's createRepeatSpawner).
-            let task = raw.substring(from: r.location).trimmingCharacters(in: .newlines)
-            let spawned = from == "[ ]" ? TaskRepeats.spawnLine(afterCompleting: task) : nil
-            if from == "[ ]" { MainActor.assumeIsolated { MacAppearance.knock() } }
-            view.undoManager?.beginUndoGrouping()
-            defer { view.undoManager?.endUndoGrouping() }
-            if view.shouldChangeText(in: target, replacementString: to) {
-                storage.replaceCharacters(in: target, with: to)
+        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard r.location != NSNotFound else { return }
+        let target = NSRange(location: line.location + r.location + 1, length: 1)
+        let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
+        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        if view.shouldChangeText(in: target, replacementString: state.mark) {
+            storage.replaceCharacters(in: target, with: state.mark)
+            view.didChangeText()
+        }
+        if let spawned {
+            let end = NSRange(location: storage.length, length: 0)
+            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+            if view.shouldChangeText(in: end, replacementString: block) {
+                storage.replaceCharacters(in: end, with: block)
                 view.didChangeText()
             }
-            if let spawned {
-                let end = NSRange(location: storage.length, length: 0)
-                let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-                if view.shouldChangeText(in: end, replacementString: block) {
-                    storage.replaceCharacters(in: end, with: block)
-                    view.didChangeText()
-                }
-            }
-            return
         }
     }
 
@@ -1003,16 +1033,18 @@ final class PassthroughClipView: PageClipView {
 
 /// A hosting view that tells the text view when its SwiftUI content changes
 /// height, so the column is laid out again on the next turn of the run loop.
-/// The editor's text column width, as the footer reads it.
+/// The editor's text column width, as the header, the title's properties and
+/// the footer read it.
 @Observable final class ColumnWidth {
     var width: CGFloat = MacTokens.readingWidth
 }
 
 /// Content laid out at the column's width, so a hosting view's fitting
-/// size is its height at that width, not at its one-line ideal width.
-struct ColumnFrame: View {
+/// size is its height at that width, not at its one-line ideal width (a
+/// long property list measured on one line, then wrapped, ran over the text).
+struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
-    let content: AnyView
+    let content: Content
     var body: some View { content.frame(width: column.width, alignment: .topLeading) }
 }
 

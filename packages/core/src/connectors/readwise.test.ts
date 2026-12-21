@@ -4,9 +4,12 @@ import {
   mergeReadwiseBook,
   readwiseConnector,
   readwiseHighlightIds,
+  READWISE_NOTE_SHAPE,
+  readwiseTypePageSource,
   renderReadwiseBook,
   type ReadwiseBook,
 } from './readwise'
+import { applyNoteShapePatch, defaultNoteShape } from './note-shape'
 
 function book(overrides: Partial<ReadwiseBook> = {}): ReadwiseBook {
   return {
@@ -76,6 +79,92 @@ describe('renderReadwiseBook', () => {
     expect(renderReadwiseBook(book({ author: 'A [B] | C' }), ['Readwise'])).toContain(
       'author: "[[A B C]]"',
     )
+  })
+})
+
+describe('a shaped Readwise note', () => {
+  const shape = applyNoteShapePatch(READWISE_NOTE_SHAPE, defaultNoteShape(READWISE_NOTE_SHAPE), {
+    properties: { category: false, author: 'autore', last_highlighted: 'ultimo' },
+    body: [
+      { id: 'summary', on: true },
+      { id: 'highlights', on: true },
+      { id: 'cover', on: false },
+    ],
+  })
+  const shaped = book({
+    cover_image_url: 'https://example.com/cover.jpg',
+    summary: 'A Roman emperor writes to himself.',
+    highlights: [{ id: 1, text: 'First', location: 10, highlighted_at: '2026-11-02T09:00:00Z' }],
+  })
+
+  it('writes the properties and sections the user chose, in their order', () => {
+    expect(renderReadwiseBook(shaped, ['Readwise'], shape)).toBe(
+      [
+        '---',
+        'tags:',
+        '  - Readwise',
+        '  - stoic-philosophy',
+        'autore: "[[Marcus Aurelius]]"',
+        'cover: https://example.com/cover.jpg',
+        'ultimo: 2026-11-02',
+        'readwise_id: "42"',
+        '---',
+        '',
+        '## Summary',
+        '',
+        'A Roman emperor writes to himself.',
+        '',
+        '## Highlights',
+        '',
+        '- First ([View Highlight](https://readwise.io/open/1))',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('moves the renamed last-highlighted key forward on merge', () => {
+    const existing = renderReadwiseBook(shaped, ['Readwise'], shape)
+    const next = book({
+      highlights: [{ id: 2, text: 'Later', location: 20, highlighted_at: '2026-12-20T09:00:00Z' }],
+    })
+    const merged = mergeReadwiseBook(existing, next, shape) ?? ''
+    expect(merged).toContain('ultimo: 2026-12-20')
+    expect(merged).not.toContain('last_highlighted')
+    expect(
+      merged.trimEnd().endsWith('- Later ([View Highlight](https://readwise.io/open/2))'),
+    ).toBe(true)
+  })
+
+  it('adds new highlights above a cover the user put after them', () => {
+    const coverLast = applyNoteShapePatch(READWISE_NOTE_SHAPE, shape, {
+      body: [
+        { id: 'highlights', on: true },
+        { id: 'cover', on: true },
+      ],
+    })
+    const existing = renderReadwiseBook(shaped, ['Readwise'], coverLast)
+    const next = book({
+      highlights: [{ id: 2, text: 'Later', location: 20, highlighted_at: '2026-12-20T09:00:00Z' }],
+    })
+    expect(mergeReadwiseBook(existing, next, coverLast)).toContain(
+      '- Later ([View Highlight](https://readwise.io/open/2))\n\n![rw-book-cover]',
+    )
+  })
+
+  it('lists on its type page only the columns the notes carry, under their keys', () => {
+    const page = readwiseTypePageSource('Readwise', 'Input/Readwise', shape)
+    expect(page).toContain('key: autore')
+    expect(page).not.toContain('key: category')
+    expect(page).toContain('- key: ultimo')
+  })
+
+  it('adds no highlights to a note whose Highlights section is off', () => {
+    const off = applyNoteShapePatch(READWISE_NOTE_SHAPE, shape, {
+      body: [{ id: 'highlights', on: false }],
+    })
+    const existing = renderReadwiseBook(shaped, ['Readwise'], off)
+    expect(existing).not.toContain('## Highlights')
+    expect(mergeReadwiseBook(existing, book(), off)).toBeNull()
   })
 })
 

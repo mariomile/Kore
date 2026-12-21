@@ -12,6 +12,9 @@ enum MotionProbe {
     private static let stall = UserDefaults.standard.double(forKey: "KoreMotionProbeStall")
     private static var log: MotionLog?
     private static var lastInput: UInt64 = 0
+    private static var sampler: MainThreadSampler?
+    /// The stacks of each stretch over a frame, by its place in the log.
+    private static var stacks: [Int: [[UInt]]] = [:]
     /// Where the finger went down, until it moves away from there.
     private static var down: CGPoint?
 
@@ -21,6 +24,9 @@ enum MotionProbe {
         try? FileManager.default.removeItem(atPath: path)
         MainThreadWatch.shared.install()
         MainThreadWatch.shared.onStretch = heard
+        let sampler = MainThreadSampler()
+        MainThreadWatch.shared.onWake = sampler.turnBegan
+        Self.sampler = sampler
         // Every window's touches pass here, sheets and the keyboard included.
         guard let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
               let watched = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.kore_sendWatchedEvent(_:))) else { return }
@@ -56,16 +62,24 @@ enum MotionProbe {
     /// The end of a turn of the main thread. The log closes here and nowhere
     /// else, so a turn that runs past the end is in it, however long it was.
     private static func heard(_ stretch: MotionLog.Stretch) {
+        let ran = sampler?.turnEnded() ?? []
         guard var log, let path else { return }
         log.stretches.append(stretch)
+        if stretch.wall > MotionLog.frame { stacks[log.stretches.count - 1] = ran }
         let over = lastInput + UInt64(MotionLog.settle * 1_000_000_000)
         guard DispatchTime.now().uptimeNanoseconds >= over else {
             self.log = log
             return wake(at: over)
         }
         self.log = nil
+        let held = stacks
+        stacks = [:]
         // Off the main thread: another motion may be starting.
-        DispatchQueue.global(qos: .utility).async { [log] in MotionLog.append(log, to: path) }
+        DispatchQueue.global(qos: .utility).async { [log] in
+            var log = log
+            for (index, stacks) in held { log.stretches[index].ran = MainThreadSampler.summary(stacks) }
+            MotionLog.append(log, to: path)
+        }
     }
 
     /// A resting main thread has no turns: this makes one when the motion is over.

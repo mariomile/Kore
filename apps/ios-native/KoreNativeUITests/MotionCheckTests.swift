@@ -21,6 +21,6 @@ final class MotionCheckTests: XCTestCase {
         let app = MotionCheck.launch()
         // The tab already open: the press alone, no page to build.
         let daily = app.buttons["Daily"].firstMatch
-        assertSmooth("Press on the open tab") { daily.tap() }
+        for round in 1...3 { assertSmooth("Press on the open tab, round \(round)") { daily.tap() } }
     }
 }

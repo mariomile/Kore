@@ -456,6 +456,15 @@ final class MacSession {
     /// and forward and ⌘W follow it.
     func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
 
+    /// Whether the focused pane has one beside it on `side`.
+    func hasPane(toward side: PaneTree.Side) -> Bool { tabs[active].neighbour(toward: side) != nil }
+
+    /// ⌥⌘ and an arrow: the pane on that side takes the focus and the keys.
+    func focusPane(toward side: PaneTree.Side) {
+        guard let next = tabs[active].focusNeighbour(toward: side) else { return }
+        Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
+    }
+
     /// `next` in one pane of the tab in front, which takes the focus.
     func go(_ next: MacRoute, in pane: MacPane.ID) {
         focusPane(pane)
@@ -612,6 +621,7 @@ final class MacSession {
 
     /// `seconds`: how long it stays; a failure's 5 and a result's 2.5 by default.
     func notify(_ text: String, failed: Bool = false, seconds: Double? = nil) {
+        if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed)
         self.notice = notice
         Task { @MainActor [weak self] in
@@ -800,6 +810,42 @@ final class MacSession {
         go(Calendar.current.isDateInToday(next) ? .today : .day(next))
     }
 
+    /// On the continuous daily page, the day the caret was last in: the page
+    /// is one route whichever day is being written.
+    @ObservationIgnored var streamPath: String?
+
+    /// Help > Show Logs: the folder a person takes a file from for a bug report.
+    func showLogs() {
+        if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
+    }
+
+    /// "Summarize note with AI": the ask lands in the chat's composer, ready to
+    /// send, naming the note in front. A private note's never does; its text is
+    /// read now, not from the index, which can lag a `private: true` just typed.
+    func summarizeNote() {
+        // The continuous page only: any other route is its own note.
+        let writing: String? = switch route {
+        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
+        default: nil
+        }
+        guard let path = writing ?? notePath(of: route) else { return }
+        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
+        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        chatDraft = "Summarize [[\(linkName(of: path))]]"
+        go(.chat)
+    }
+
+    /// A note's text as it is now: the editor's while it is open, else the
+    /// file's; nil when there is no file to read.
+    func currentText(of path: String) -> String? {
+        livePath == path && !liveText.isEmpty ? liveText : (try? store?.vault.read(path))
+    }
+
+    /// What `[[…]]` calls a note: its title, a daily's its date.
+    private func linkName(of path: String) -> String {
+        store?.note(at: path)?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+
     func newNote() {
         guard let store, let note = store.newNote() else { return }
         go(.note(note.path))
@@ -852,144 +898,5 @@ final class MacSession {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         case nil: break
         }
-    }
-}
-
-/// One pane: the page it shows and the pages behind and ahead of it.
-struct MacPane: Identifiable, Equatable, Codable {
-    /// Kept with the tab across launches: the tab's tree names panes by it.
-    let id: UUID
-    private(set) var route: MacRoute
-    private(set) var back: [MacRoute] = []
-    private(set) var forward: [MacRoute] = []
-
-    init(route: MacRoute) { id = UUID(); self.route = route }
-
-    mutating func visit(_ next: MacRoute) {
-        // A new pane's launcher is a way in, not a page to come back to.
-        if route != .launcher {
-            back.append(route)
-            if back.count > 100 { back.removeFirst() }
-        }
-        forward = []
-        route = next
-    }
-
-    mutating func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
-    }
-
-    mutating func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
-    }
-}
-
-/// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
-/// tab, Mario 2026-12-17: "lo split è una tab"). Everything that reads or
-/// moves "the tab's page" acts on the focused pane, so a tab of one pane is
-/// what a tab always was.
-struct MacTab: Identifiable, Equatable, Codable {
-    let id = UUID()
-    /// A tab comes back from the last launch with a new id; its panes keep theirs.
-    private enum CodingKeys: String, CodingKey { case panes, tree, focus, zoomed }
-    /// Its tree tiles exactly its panes, and it has the pane it focuses.
-    var isWhole: Bool { Set(tree.leaves) == Set(panes.map(\.id)) && panes.count == tree.leaves.count && pane(focus) != nil }
-    private(set) var panes: [MacPane]
-    private(set) var tree: PaneTree
-    private(set) var focus: MacPane.ID
-    /// The pane zoomed to fill the tab (⌥⌘↩), nil when all show.
-    private(set) var zoomed: MacPane.ID?
-
-    init(route: MacRoute) { self.init(pane: MacPane(route: route)) }
-
-    init(pane: MacPane) {
-        panes = [pane]
-        tree = .pane(pane.id)
-        focus = pane.id
-    }
-
-    private var focused: Int { panes.firstIndex { $0.id == focus } ?? 0 }
-    var route: MacRoute { panes[focused].route }
-    var back: [MacRoute] { panes[focused].back }
-    var forward: [MacRoute] { panes[focused].forward }
-    var isSplit: Bool { panes.count > 1 }
-    /// A tab of one pane on Today with no history: what a last close leaves.
-    var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
-    /// The panes on screen: all of them, or the zoomed one.
-    var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
-
-    func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
-    /// The pages on screen beside a chat pane, in the order the tree tiles
-    /// them; none when the tab holds no chat or only one pane.
-    var besideChat: [MacRoute] {
-        guard isSplit, pane(showing: .chat) != nil else { return [] }
-        return shown.compactMap { pane($0)?.route }.filter { $0 != .chat }
-    }
-    /// The pane already showing `route`, if one does.
-    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
-
-    mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
-    mutating func goBack() { panes[focused].goBack() }
-    mutating func goForward() { panes[focused].goForward() }
-
-    mutating func focus(_ pane: MacPane.ID) {
-        if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }
-    }
-
-    /// Opens `route` in a new pane on `side` of `target` and focuses it.
-    @discardableResult
-    mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
-        let pane = MacPane(route: route)
-        adopt(pane, at: target, side: side)
-        return pane.id
-    }
-
-    /// `pane`, with its history, joins on `side` of `target` (a pane or the
-    /// tree's root) and takes the focus.
-    mutating func adopt(_ pane: MacPane, at target: UUID, side: PaneTree.Side) {
-        panes.append(pane)
-        tree = tree.splitting(target, side: side, with: pane.id)
-        zoomed = nil
-        focus = pane.id
-    }
-
-    /// Takes a pane out; the focus goes to the pane beside it. False for the
-    /// last pane, which a tab never loses.
-    @discardableResult
-    mutating func remove(_ pane: MacPane.ID) -> Bool {
-        guard isSplit, let rest = tree.removing(pane) else { return false }
-        let heir = [PaneTree.Side.left, .right, .top, .bottom].compactMap { tree.neighbour(of: pane, toward: $0) }.first
-        tree = rest
-        panes.removeAll { $0.id == pane }
-        if zoomed == pane { zoomed = nil }
-        if focus == pane { focus = heir ?? tree.leaves[0] }
-        return true
-    }
-
-    mutating func resize(_ split: UUID, to sizes: [CGFloat]) { tree = tree.resizing(split, to: sizes) }
-    mutating func equalize() { tree = tree.equalized }
-
-    /// Trades places with the pane beside (right, else left, below, above).
-    mutating func swap(_ pane: MacPane.ID) {
-        guard zoomed == nil, let other = [PaneTree.Side.right, .left, .bottom, .top]
-            .compactMap({ tree.neighbour(of: pane, toward: $0) }).first else { return }
-        tree = tree.swapping(pane, other)
-    }
-
-    /// A pane picked up by its grip lands on `side` of `target`.
-    mutating func move(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
-        guard pane != target, zoomed == nil, let rest = tree.removing(pane) else { return }
-        tree = rest.splitting(target, side: side, with: pane)
-        focus = pane
-    }
-
-    mutating func toggleZoom(_ pane: MacPane.ID) {
-        guard isSplit else { return }
-        zoomed = zoomed == pane ? nil : pane
-        focus = pane
     }
 }

@@ -98,14 +98,16 @@ import XCTest
         defaults.set("paper", forKey: MacAppearance.themeKey)
         let count = TauriSettingsImport.scalars(["theme": "midnight", "accentColor": "teal", "editorFontFamily": "comic",
                                                   "remoteAccessEnabled": true, "visualTheme": "liquid-glass",
+                                                  "savedSearches": [["id": "s1", "query": "#book is:pinned"], ["id": "s2"]],
                                                   "quickCaptureShortcut": "Ctrl-Alt-K"], defaults)
         XCTAssertEqual(defaults.string(forKey: MacAppearance.themeKey), "paper")
         XCTAssertEqual(defaults.string(forKey: MacAppearance.accentKey), "teal")
         XCTAssertNil(defaults.string(forKey: MacAppearance.noteFontKey), "a value Kore Native has no choice for stays out")
         XCTAssertEqual(defaults.object(forKey: RemoteAccess.enabledKey) as? Bool, true)
-        XCTAssertEqual(defaults.object(forKey: MacGlass.key) as? Bool, true)
+        XCTAssertEqual(defaults.string(forKey: MacLook.key), "liquid-glass")
+        XCTAssertEqual(SavedSearches.load(defaults), [SavedSearch(id: "s1", query: "#book is:pinned")], "a damaged entry stays out")
         XCTAssertEqual(defaults.string(forKey: QuickEntry.shortcutKey).flatMap(QuickEntryShortcut.init(stored:))?.label, "⌃⌥K")
-        XCTAssertEqual(count, 4)
+        XCTAssertEqual(count, 5)
         for (settled, hidden) in [(true, []), (false, ["library"])] as [(Bool, [String])] {
             let fresh = try XCTUnwrap(UserDefaults(suiteName: "kore.tests.\(UUID().uuidString)"))
             _ = TauriSettingsImport.scalars(["sidebarNav": ["tasks", "today"], "hiddenSidebarItems": [String](), "libraryShelfDefaulted": settled], fresh)

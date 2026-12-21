@@ -426,7 +426,7 @@ extension MacSession {
         }
         // The Liquid Glass mock: the same pages with glass on, shot from the
         // screen (the desktop behind the window is part of the look).
-        UserDefaults.standard.set(true, forKey: MacGlass.key)
+        UserDefaults.standard.set(MacLook.liquidGlass.rawValue, forKey: MacLook.key)
         // The runner's desktop is flat grey: a colourful wallpaper behind the
         // window, as a real desktop would be, so the glass has something to show.
         let backdrop = Self.backdrop(behind: window)
@@ -459,7 +459,7 @@ extension MacSession {
         shelves.forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.removeObject(forKey: MacAppearance.themeKey)
         MacAppearance.applyTheme()
-        UserDefaults.standard.set(false, forKey: MacGlass.key)
+        UserDefaults.standard.removeObject(forKey: MacLook.key)
         backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         // The motion demo last, recorded from here: a second launch on the

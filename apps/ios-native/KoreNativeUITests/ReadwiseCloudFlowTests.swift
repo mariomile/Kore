@@ -106,7 +106,8 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         app.buttons["readwise-disconnect"].tap()
         p(0.6)
         shot("disconnect-confirm")
-        app.buttons.matching(identifier: "Disconnect").allElementsBoundByIndex.last?.tap()
+        // The dialog's own button, not the row's under it.
+        app.buttons.matching(NSPredicate(format: "label == 'Disconnect' AND identifier != 'readwise-disconnect'")).firstMatch.tap()
         XCTAssertTrue(app.secureTextFields["connector-token"].waitForExistence(timeout: 4), "back to the token form")
         shot("sheet-disconnected")
     }

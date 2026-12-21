@@ -440,6 +440,15 @@ below ([Development workflow](#development-workflow)). These additional gates ar
   image; bump its tag with the `playwright` dependency). Pushes to master also
   run it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
   a real failure to fix, not to skip.
+- **Tauri retirement map.** The lint job runs
+  `python3 scripts/tauri-retirement/inventory.py`: every Tauri command,
+  route, setting, menu command, job, sidecar, deep link, CLI/MCP tool, Worker
+  call and OS hook must sit in a capability of
+  `scripts/tauri-retirement/map.json`, with its Native Mac and iPhone state.
+  A Tauri change that adds one fails until you map it (`--unmapped` prints the
+  lines). `tauri-retirement.yml` checks the cited Native files and tests on
+  the owner branches and probes a Mac without Tauri; Tauri is dropped only
+  when it prints "Tauri can be retired: YES".
 - The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
   type-aware rules peak just past the default heap on a stock runner, and
   without the flag the job dies with "JavaScript heap out of memory" instead of

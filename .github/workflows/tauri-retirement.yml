@@ -1,0 +1,120 @@
+name: Tauri retirement gate
+
+# Everything Tauri does (scripts/tauri-retirement/inventory.py), what replaces
+# it in Kore Native (map.json, checked against the two Native owner branches),
+# and what a Mac that never had Tauri can still do (clean-mac.py). Tauri can be
+# dropped only when this run says "Tauri can be retired: YES". The cheap half,
+# "every Tauri item has a Native answer", also runs in CI's lint job on every PR.
+on:
+  push:
+    branches: [master]
+  schedule:
+    # The Native owner branches move without touching master.
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: tauri-retirement-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAC_BRANCH: claude/project-thread-95ndvb
+  IOS_BRANCH: claude/project-thread-8mb9ds
+
+jobs:
+  clean-mac:
+    name: clean Mac (no Tauri)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Native Mac owner branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.MAC_BRANCH }}
+          path: native
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          package_json_file: native/package.json
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      # The same build the owner branch's own CI makes (macos-native-proto.yml).
+      - name: Build Kore Native for Mac
+        working-directory: native/apps/macos-native
+        run: |
+          set -o pipefail
+          ci/bundle-worker.sh
+          brew install xcodegen
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      # Flows only the UI shows (restore a Tauri backup, its settings and
+      # chats, Kore Cloud sync, connectors). Absent until the Mac branch
+      # writes RetirementFlowUITests; clean-mac.json then lists them as failing.
+      - name: Retirement flows (real app)
+        working-directory: native/apps/macos-native
+        run: |
+          [ -f KoreMacUITests/RetirementFlowUITests.swift ] || { echo "no RetirementFlowUITests yet"; exit 0; }
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests/RetirementFlowUITests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | tee retire-ui.log || true
+          grep -oE '\[retire-ui\] \{.*\}' retire-ui.log | sed 's/^\[retire-ui\] //' > "$GITHUB_WORKSPACE/retire-ui.jsonl" || true
+      - name: Probe the app on a Mac without Tauri
+        run: |
+          app=$(find native/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          python3 scripts/tauri-retirement/clean-mac.py --app "$app" --vault "$RUNNER_TEMP/clean-vault" --out clean-mac.json --ui-results retire-ui.jsonl
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: clean-mac
+          path: clean-mac.json
+
+  gate:
+    name: retirement gate
+    needs: clean-mac
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.MAC_BRANCH }}
+          path: native-mac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.IOS_BRANCH }}
+          path: native-ios
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        continue-on-error: true
+        with:
+          name: clean-mac
+      - name: Inventory, map and evidence
+        run: |
+          python3 scripts/tauri-retirement/inventory.py --mac native-mac --ios native-ios \
+            --clean-mac clean-mac.json --json retirement.json --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: retirement
+          path: retirement.json

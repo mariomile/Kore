@@ -137,7 +137,7 @@ struct TasksPage: View {
             // tick animates: the list loading on open (or a vault change)
             // lands at once, since animating it resolved every row's colours
             // frame by frame (the page's slowest first turn in the bench).
-            .animation(desk.ticking.isEmpty ? nil : MacTokens.snappy, value: store.tasksVersion)
+            .animation(desk.settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

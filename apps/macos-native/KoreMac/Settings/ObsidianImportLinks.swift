@@ -30,9 +30,9 @@ struct ObsidianImportLinks: Sendable {
 
     var isEmpty: Bool { byPath.isEmpty }
 
-    private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\[\]\r\n]+)\]\]"#)
+    private static let wikiPattern = try! NSRegularExpression(pattern: #"\[\[([^\[\]\r\n]+)\]\]"#)
     /// `[text](href rest)` / `![alt](<href> "title")`: prefix, href, suffix.
-    private static let markdown = try! NSRegularExpression(pattern: #"(!?\[[^\]\r\n]*\]\(\s*)(<[^>\r\n]*>|[^\s)]+)([^)\r\n]*\))"#)
+    private static let markdownPattern = try! NSRegularExpression(pattern: #"(!?\[[^\]\r\n]*\]\(\s*)(<[^>\r\n]*>|[^\s)]+)([^)\r\n]*\))"#)
     private static let scheme = try! NSRegularExpression(pattern: #"^[a-z][a-z0-9+.-]*:"#, options: .caseInsensitive)
 
     /// `text` (the note at vault path `note`) with its links rewritten, and
@@ -44,10 +44,10 @@ struct ObsidianImportLinks: Sendable {
         let code = BlockModel.protectedRanges(ns).fences + BlockMoveLinks.codeSpan.matches(in: text, range: all).map(\.range)
         func inCode(_ range: NSRange) -> Bool { code.contains { NSLocationInRange(range.location, $0) } }
         var edits: [(range: NSRange, text: String)] = []
-        for match in Self.wiki.matches(in: text, range: all) where !inCode(match.range) {
+        for match in Self.wikiPattern.matches(in: text, range: all) where !inCode(match.range) {
             if let next = wiki(ns.substring(with: match.range(at: 1))) { edits.append((match.range(at: 1), next)) }
         }
-        for match in Self.markdown.matches(in: text, range: all) where !inCode(match.range) {
+        for match in Self.markdownPattern.matches(in: text, range: all) where !inCode(match.range) {
             if let next = markdown(ns.substring(with: match.range(at: 2)), note: note) { edits.append((match.range(at: 2), next)) }
         }
         guard !edits.isEmpty else { return (text, 0) }
@@ -157,5 +157,61 @@ struct ObsidianImportLinks: Sendable {
     /// A file's name without its folder and extension.
     private static func stem(_ path: String) -> String {
         ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+}
+
+/// The copy's `.obsidian` settings pointed at the folders the conversion
+/// moved things into (`convertObsidianSettings`), so Kore and Obsidian both
+/// find today's note in `daily/` and new attachments in `assets/`.
+enum ObsidianSettingsRewrite {
+    /// The settings files of the copy at `root` that change, with their new contents.
+    static func files(in root: URL, mapping: ObsidianImportMapping) -> [(path: String, contents: Data)] {
+        func repoint(_ value: String) -> String {
+            movePrefix(movePrefix(value, mapping.templates, "templates"), mapping.attachments, "assets")
+        }
+        var writes: [(String, Data)] = []
+        func rewrite(_ path: String, _ change: (inout [String: Any]) -> Void) {
+            guard let data = try? Data(contentsOf: root.appending(path: path)),
+                  let before = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            var after = before
+            change(&after)
+            guard !NSDictionary(dictionary: after).isEqual(to: before),
+                  let out = try? JSONSerialization.data(withJSONObject: after, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return }
+            writes.append((path, out + Data("\n".utf8)))
+        }
+        rewrite(".obsidian/daily-notes.json") { daily in
+            if mapping.daily != nil, mapping.dailyProblem == nil {
+                daily["folder"] = "daily"
+                daily["format"] = "YYYY-MM-DD"
+            }
+            if let template = daily["template"] as? String { daily["template"] = repoint(template) }
+        }
+        rewrite(".obsidian/app.json") { app in
+            for key in ["attachmentFolderPath", "newFileFolderPath"] {
+                if let value = app[key] as? String { app[key] = repoint(value) }
+            }
+            if let filters = app["userIgnoreFilters"] as? [Any] {
+                // The old entry stays beside the repointed one: what Obsidian kept
+                // out of the attachment folder doesn't move with the attachments.
+                var seen = Set<String>()
+                app["userIgnoreFilters"] = filters.flatMap { filter -> [Any] in
+                    guard let text = filter as? String else { return [filter] }
+                    return (repoint(text) == text ? [text] : [repoint(text), text]).filter { seen.insert($0).inserted }
+                }
+            }
+        }
+        rewrite(".obsidian/templates.json") { templates in
+            if let folder = templates["folder"] as? String { templates["folder"] = repoint(folder) }
+        }
+        return writes
+    }
+
+    /// `value` with a leading `from` folder replaced by `to` (`movePrefix`).
+    static func movePrefix(_ value: String, _ from: String?, _ to: String) -> String {
+        guard let from, !from.isEmpty else { return value }
+        var trimmed = Substring(value)
+        while trimmed.hasPrefix("/") { trimmed = trimmed.dropFirst() }
+        if trimmed == from || trimmed == from + "/" { return trimmed.hasSuffix("/") ? to + "/" : to }
+        return trimmed.hasPrefix(from + "/") ? to + "/" + trimmed.dropFirst(from.count + 1) : value
     }
 }

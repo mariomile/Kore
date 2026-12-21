@@ -95,12 +95,12 @@ struct SyncStatusLine: Equatable {
     }
 
     /// In sync, but with notes Kore Cloud refused: they wait here, not lost,
-    /// and each sync sends them again.
+    /// and Kore sends them again. A pause, an error or offline says more.
     func waiting(_ count: Int) -> SyncStatusLine {
-        guard count > 0, kind != .syncing else { return self }
+        guard count > 0, kind == .synced else { return self }
         return SyncStatusLine(.review, "Not uploaded", count == 1
-            ? "Kore Cloud didn’t take a note. It stays on this device and goes up again on the next sync."
-            : "Kore Cloud didn’t take \(count.formatted()) notes. They stay on this device and go up again on the next sync.")
+            ? "Kore Cloud didn’t take a note. It stays on this device, and Kore sends it again."
+            : "Kore Cloud didn’t take \(count.formatted()) notes. They stay on this device, and Kore sends them again.")
     }
 
     private init(_ kind: Kind, _ label: String, _ detail: String?) {

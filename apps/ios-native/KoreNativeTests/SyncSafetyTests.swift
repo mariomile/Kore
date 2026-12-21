@@ -344,6 +344,23 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(vault.markdownPaths().count, 10)
     }
 
+    /// A poll can grow the pause between what the screen showed and the
+    /// yes: the yes covers only the notes on screen, so nothing lands and
+    /// the bigger list is asked again.
+    func testAYesCoversTheNotesOnScreenNotAPauseThatGrewSince() async throws {
+        let cloud = SafeCloud()
+        for n in 1...60 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
+        guard case .incoming(_, _, let onScreen) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        for n in 26...30 { await cloud.put("Note \(n).md", nil) }
+        guard case .incoming(30, _, _) = try await engine(cloud).sync() else { return XCTFail("the poll holds all 30") }
+
+        let after = try await engine(cloud).sync(confirmDeletions: true, shown: Set(onScreen))
+        guard case .incoming(30, _, _) = after else { return XCTFail("asked again for the 30, got \(String(describing: after))") }
+        XCTAssertEqual(vault.markdownPaths().count, 60)
+    }
+
     /// The same yes still lands when what comes in is what was shown.
     func testAYesToTheWipeShownLandsItAfterARelaunch() async throws {
         let cloud = SafeCloud()

@@ -155,12 +155,13 @@ actor CloudFileSyncEngine {
     /// Returns nil when nothing is held back; `.off` callers ignore.
     /// `scan: false` leaves out the look at every file: only those
     /// `localChanged` named go up.
-    func sync(confirmDeletions: Bool = false, scan scanning: Bool = true) async throws -> CloudSyncEngine.Paused? {
+    /// `shown`: the paths on screen at the yes, as in CloudSyncEngine.sync.
+    func sync(confirmDeletions: Bool = false, shown: Set<String>? = nil, scan scanning: Bool = true) async throws -> CloudSyncEngine.Paused? {
         if confirmDeletions {
             switch state.lastPause {
-            case .incoming(_, _, let paths): confirmedIncoming = Set(paths)
+            case .incoming(_, _, let paths): confirmedIncoming = Set(paths).intersection(shown ?? Set(paths))
             case .outgoing(_, _, let paths):
-                confirmedPaths = Set(paths)
+                confirmedPaths = Set(paths).intersection(shown ?? Set(paths))
                 state.holdingDeletions = false
             case nil: break
             }

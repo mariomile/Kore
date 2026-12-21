@@ -20,6 +20,8 @@ interface Bookmark {
 /** X as far as the sync reads it: sign-in, who signed in, bookmarks newest first, folders. */
 function fakeX(bookmarks: Bookmark[], folders: Record<string, string[]> = {}) {
   const calls: string[] = []
+  /** Pagination tokens X answers 503 to, once each. */
+  const failing = new Set<string>()
   const users = {
     k: {
       id: 'k',
@@ -61,6 +63,10 @@ function fakeX(bookmarks: Bookmark[], folders: Record<string, string[]> = {}) {
       return Response.json({ data: ids.map((id) => ({ id })) })
     }
     if (url.pathname === '/2/users/me/bookmarks') {
+      const token = url.searchParams.get('pagination_token')
+      if (token !== null && failing.delete(token)) {
+        return new Response('busy', { status: 503 })
+      }
       const size = Number(url.searchParams.get('max_results'))
       const start = Number(url.searchParams.get('pagination_token') ?? 0)
       const slice = bookmarks.slice(start, start + size)
@@ -101,7 +107,7 @@ function fakeX(bookmarks: Bookmark[], folders: Record<string, string[]> = {}) {
     }
     return new Response('no route', { status: 404 })
   }) as typeof fetch
-  return { fetcher, calls }
+  return { fetcher, calls, failing }
 }
 
 async function setup(bookmarks: Bookmark[], folders?: Record<string, string[]>) {
@@ -211,8 +217,8 @@ describe('X bookmarks', () => {
     expect(karpathy).toContain('raccolta: AI')
     expect(karpathy).toContain('source: bookmark')
     expect(karpathy).toContain('- X')
-    expect(karpathy).toContain('![|40](x-avatar-karpathy.jpg) **Andrej Karpathy**')
-    expect(karpathy).toContain('  > ![](x-100-1.jpg)')
+    expect(karpathy).toContain('![|40](assets/x-avatar-karpathy.jpg) **Andrej Karpathy**')
+    expect(karpathy).toContain('  > ![](assets/x-100-1.jpg)')
     expect(karpathy).not.toContain('t.co')
     expect(karpathy).toContain('## Le mie note')
     expect(bucket.objects.size).toBe(1)
@@ -235,6 +241,39 @@ describe('X bookmarks', () => {
     expect(
       x.calls.slice(before).filter((call) => call.includes('pbs') || call.includes('/media/')),
     ).toEqual([])
+  })
+
+  it('reads on through older bookmarks a stopped top read left unread', async () => {
+    const posts: Bookmark[] = [{ id: '1', text: 'Oldest kept one', author: 'g' }]
+    const { connect, sync, store, x } = await setup(posts)
+    await connect()
+    // 70 new bookmarks: more than the three top pages (60) a read takes at once.
+    for (let id = 2; id <= 71; id += 1) {
+      posts.unshift({ id: String(id), text: `Fresh post number ${id}`, author: 'g' })
+    }
+    // X fails on the fourth page: the run keeps the 60 it read and where it stopped.
+    x.failing.add('60')
+    const failed = await sync()
+    expect(failed.lastError).toContain('503')
+    expect((await store.inFolder('Input/X', 100)).length).toBe(61)
+    // The next run finds the top already kept and goes on from the gap.
+    await sync()
+    expect((await store.inFolder('Input/X', 100)).length).toBe(71)
+  })
+
+  it('names a post by its id when its title and dated title are taken', async () => {
+    const posts: Bookmark[] = [
+      { id: '3', text: 'Same words', author: 'g' },
+      { id: '2', text: 'Same words', author: 'g' },
+      { id: '1', text: 'Same words', author: 'g' },
+    ]
+    const { connect, store } = await setup(posts)
+    await connect()
+    expect((await store.inFolder('Input/X', 10)).map((note) => note.title).sort()).toEqual([
+      'Greg Isenberg, Same words',
+      'Greg Isenberg, Same words (1)',
+      'Greg Isenberg, Same words (24 Feb 2025)',
+    ])
   })
 
   it('keeps a post shared to Input/X already, without a second note', async () => {

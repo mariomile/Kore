@@ -152,6 +152,7 @@ struct KoreNativeApp: App {
                 }
                 // A held tab's recents, over everything (TabHold).
                 .overlay { TabHoldOverlay() }
+                .modifier(BlockActionSheets())
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)

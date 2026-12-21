@@ -115,14 +115,26 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
         case .changed:
-            if strip(point, in: view) { stopEdgeScroll() } else {
+            if strip(point, in: view) {
+                // Headed for a day: a carry, never the block's menu.
+                stopEdgeScroll()
+                travel = max(travel, Tokens.space2)
+                holdMenu?.cancel()
+            } else {
                 follow(y)
                 // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
                 if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
             }
         case .ended:
             Self.holding = false
-            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true { holdMenu?.settle() } else { holdMenu?.cancel() }
+            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true {
+                // Selected now, not when the card has settled: the menu takes
+                // taps from this moment and acts on the selection.
+                heldStill?(units[held].range.location)
+                holdMenu?.settle()
+            } else {
+                holdMenu?.cancel()
+            }
             if overStrip { land(in: view) } else { drop(in: view, commit: true) }
         case .cancelled, .failed:
             Self.holding = false

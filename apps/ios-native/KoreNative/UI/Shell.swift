@@ -154,6 +154,7 @@ struct KoreTabBar: View {
         }
         // One press for the whole bar: a hold slides from tab to tab.
         .gesture(TabHoldPress())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
         .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
         .koreFeedback(.selection, trigger: tab)

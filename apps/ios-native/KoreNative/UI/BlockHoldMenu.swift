@@ -208,7 +208,7 @@ struct BlockHoldMenuView: View {
     /// Opens one of the action bar's sheets over the selected block.
     private func sheet(_ sheet: BlockActionBar.Sheet) {
         close(true)
-        model.sheetRequest = sheet
+        model.sheet = sheet
     }
 
     private func run(_ action: (BlockSelector) -> Void) {

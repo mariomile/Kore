@@ -42,6 +42,8 @@ final class TabHold {
     @ObservationIgnored var frames: [Slot: CGRect] = [:]
     @ObservationIgnored var menus: [Slot: [QuickItem]] = [:]
     @ObservationIgnored var rowFrames: [String: CGRect] = [:]
+    /// The whole bar, both capsules and the gap between them.
+    @ObservationIgnored var bar: CGRect = .null
     /// A hold just happened: the tab's own tap that may follow is not a tap.
     @ObservationIgnored private(set) var swallowTap = false
 
@@ -81,7 +83,7 @@ final class TabHold {
         if let picked {
             close()
             picked.action()
-        } else if slot(at: point) == nil {
+        } else if !onBar(point) {
             // Off the bar and off the menu: nothing picked.
             close()
         }
@@ -123,12 +125,26 @@ final class TabHold {
         items.first { !$0.disabled && rowFrames[$0.id]?.contains(point) == true }
     }
 
+    /// The whole height of the bar counts, and a little above it: a finger
+    /// sliding along rarely stays on the glass.
+    private static func reach(_ frame: CGRect) -> CGRect {
+        frame.insetBy(dx: -Tokens.space1, dy: -Tokens.space3)
+    }
+
+    /// Across the bar or down the iPad's rail alike.
+    private static func distance(_ frame: CGRect, _ point: CGPoint) -> CGFloat {
+        hypot(frame.midX - point.x, frame.midY - point.y)
+    }
+
+    private func onBar(_ point: CGPoint) -> Bool {
+        !bar.isNull && Self.reach(bar).contains(point)
+    }
+
+    /// The tab under the finger: where two reaches overlap, the nearer one.
     private func slot(at point: CGPoint) -> Slot? {
-        // The whole height of the bar counts, and a little above it: a
-        // finger sliding along rarely stays on the glass.
-        frames.first { _, frame in
-            frame.insetBy(dx: -Tokens.space1, dy: -Tokens.space3).contains(point)
-        }?.key
+        frames.filter { Self.reach($0.value).contains(point) }
+            .min { Self.distance($0.value, point) < Self.distance($1.value, point) }?
+            .key
     }
 }
 

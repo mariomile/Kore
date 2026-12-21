@@ -1,0 +1,50 @@
+import XCTest
+
+/// Fails a flow test when an animation loses a frame.
+///
+///     app.launchArguments = [...] + MotionCheck.arguments
+///     ...
+///     assertSmooth("Section folds") { heading.tap() }
+///
+/// Put in the closure only the touches that start the motion: find elements
+/// before it and check the result after it, because a query makes the app
+/// work on its main thread. The app watches from the first touch to 0.7 s
+/// after the last, and every turn of its main thread must fit one frame at
+/// 120 Hz (8.3 ms). The simulator draws at 60 Hz, so this says the app leaves
+/// room for 120, not that a screen showed it; and it cannot see what the
+/// graphics chip pays for blur and shadow. The turn that answers a tap is
+/// reported and not judged: nothing moves yet.
+enum MotionCheck {
+    /// Beside the test vault, which the app and the test both reach.
+    static let path: String = {
+        let env = ProcessInfo.processInfo.environment
+        guard let vault = env["KORE_VAULT"] ?? env["KORE_UITEST_VAULT"] else { return NSTemporaryDirectory() + "motion.jsonl" }
+        return vault + ".motion.jsonl"
+    }()
+
+    static let arguments = ["-KoreMotionProbe", path]
+}
+
+extension XCTestCase {
+    /// `limit`: the longest frame allowed, in ms, for an animation that is
+    /// over one frame today. It only ever goes down.
+    func assertSmooth(_ name: String, limit: Double = MotionLog.frame,
+                      file: StaticString = #filePath, line: UInt = #line, _ touches: () -> Void) {
+        let start = DispatchTime.now().uptimeNanoseconds
+        touches()
+        Thread.sleep(forTimeInterval: MotionLog.settle + 0.3)
+        var logs = MotionLog.read(MotionCheck.path, since: start)
+        for _ in 0..<20 where logs.isEmpty {
+            Thread.sleep(forTimeInterval: 0.25)
+            logs = MotionLog.read(MotionCheck.path, since: start)
+        }
+        guard !logs.isEmpty else {
+            return XCTFail("\(name): the app saw no touch. Launch it with MotionCheck.arguments.", file: file, line: line)
+        }
+        let seen = MotionLog.verdict(logs)
+        let told = String(format: "%@: %d frames lost at 120 Hz, longest %.1f ms (limit %.1f) %.0f ms after the first touch, answer to the tap %.1f ms",
+                          name, seen.lost, seen.longest, limit, seen.longestAt, seen.answer)
+        print("[motion] \(told)")
+        XCTAssertLessThanOrEqual(seen.longest, limit, told, file: file, line: line)
+    }
+}

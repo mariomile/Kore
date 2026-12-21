@@ -18,7 +18,7 @@ on:
   push:
     branches: [claude/project-thread-8mb9ds]
     paths:
-      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', '.github/workflows/ios-native-proto.yml']
+      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', 'scripts/native-motion.mjs', '.github/workflows/ios-native-proto.yml']
   workflow_dispatch:
     inputs:
       flows:
@@ -85,6 +85,10 @@ jobs:
         run: |
           node scripts/gen-tokens.mjs --check
           scripts/ds-ratchet.sh
+      - name: No new motion of a blur, a shadow or a size
+        run: |
+          node --test scripts/native-motion.test.mjs
+          node scripts/native-motion.mjs apps/ios-native/KoreNative
       - name: Pick the tests
         id: tests
         env:

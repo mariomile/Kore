@@ -532,8 +532,9 @@ struct MacMarkdownText: View {
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))
-            } else if line.hasPrefix("- [ ] ") || line.hasPrefix("- [x] ") || line.hasPrefix("+ [ ] ") || line.hasPrefix("+ [x] ") {
-                flush(); blocks.append(.bullet(String(line.dropFirst(6)), indent, line.dropFirst(2).hasPrefix("[x]") ? "✓" : "○"))
+            } else if let task = line.range(of: "^[-*+] " + TaskMarks.box + " ", options: .regularExpression) {
+                let box = line[task].dropFirst(2)
+                flush(); blocks.append(.bullet(String(line[task.upperBound...]), indent, TaskMarks.isDone(box) ? "✓" : TaskMarks.closed(in: box) ? "✕" : "○"))
             } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
                 flush(); blocks.append(.bullet(String(line.dropFirst(2)), indent, "•"))
             } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty, line[line.index(after: dot)...].hasPrefix(" ") {

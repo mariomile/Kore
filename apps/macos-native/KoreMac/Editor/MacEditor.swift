@@ -688,7 +688,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return true
     }
 
-    /// Ticks or unticks the task whose line starts at `lineStart`.
     /// A click on a task's box: an open task (to do, in progress, deferred)
     /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {

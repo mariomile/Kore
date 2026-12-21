@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-21 — 0.237.0
+
+- Shipped #1079 #1080 Granola meetings sync on Kore Cloud (/granola/* + cron), Worker 0.15.0.
+
 ## 2026-12-21 — 0.236.0
 
 - Shipped #1075 Apply to N notes (POST /readwise/apply, /x/apply) + #1076 #1077 fixes, Worker 0.14.0.

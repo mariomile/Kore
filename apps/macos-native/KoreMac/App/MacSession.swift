@@ -445,8 +445,17 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() { tabs[active].goBack() }
-    func goForward() { tabs[active].goForward() }
+    func goBack() {
+        guard let previous = tabs[active].back.last else { return }
+        ActionSignpost.begin(previous.signpost)
+        tabs[active].goBack()
+    }
+
+    func goForward() {
+        guard let next = tabs[active].forward.last else { return }
+        ActionSignpost.begin(next.signpost)
+        tabs[active].goForward()
+    }
 
     /// Opens the focused note's (or day's) similar notes in the split beside it.
     func showSimilar() {
@@ -602,7 +611,7 @@ final class MacSession {
     /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
     func stepTab(_ by: Int) {
         guard !tabs.isEmpty else { return }
-        active = (active + by + tabs.count) % tabs.count
+        select(tabs[(active + by + tabs.count) % tabs.count].id)
     }
 
     func select(_ tab: MacTab.ID) {

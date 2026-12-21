@@ -21,6 +21,8 @@ struct KoreMacApp: App {
         _session = State(initialValue: session)
     }
 
+    init() { SpeedRecorder.shared.launched() }
+
     var body: some Scene {
         WindowGroup("Kore", id: "main") {
             RootView()
@@ -71,6 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
         FrameMeter.shared.install()
+        MainThreadWatch.shared.install()
+        SystemReports.shared.start()
         KoreLinks.claimOnce()
     }
 
@@ -79,7 +83,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SpotlightOpen.handle(userActivity)
     }
 
+    func applicationWillTerminate(_ notification: Notification) { SpeedRecorder.shared.flush() }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// The launch's two times, once each: the first window drawn, and its notes listed.
+@MainActor
+enum LaunchTimes {
+    private static var done: Set<String> = []
+
+    static func window() { record("launch_first_frame") }
+    static func list() { record("launch_to_list") }
+
+    private static func record(_ name: String) {
+        guard done.insert(name).inserted else { return }
+        ActionSignpost.afterCommit { Perf.shared.record(name, ms: Perf.msSinceProcessStart()) }
+    }
 }
 
 /// The Inter cuts ship in the bundle's Fonts folder (the iPhone's own files).
@@ -128,6 +148,8 @@ struct RootView: View {
             }
         }
         .background(MacTokens.surface)
+        .onAppear { LaunchTimes.window() }
+        .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }

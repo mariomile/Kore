@@ -38,7 +38,7 @@ final class TagActionsMenu: NSObject, UIEditMenuInteractionDelegate {
 /// a note's title and the line that replaces it.
 enum TagLineConversion {
     /// A leading list marker (bullet, ordered, or task box) to keep.
-    private static let marker = try! NSRegularExpression(pattern: #"^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?"#)
+    private static let marker = try! NSRegularExpression(pattern: #"^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\#(TaskMarks.box)\s+)?)?"#)
     private static let tagToken = try! NSRegularExpression(pattern: #"(?:^|\s)#(\p{L}[\p{L}\p{N}/_-]*)"#)
     private static let embeddedLink = try! NSRegularExpression(pattern: #"\[\[([^\[\]\n]*)\]\]"#)
 

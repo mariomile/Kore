@@ -192,14 +192,19 @@ final class Routines {
 
     func add(_ routine: Routine) { all.append(routine); save() }
 
-    /// Brings routines made elsewhere (the Kore app's settings) in once;
-    /// ids already here are kept as they are.
-    func adopt(_ routines: [Routine]) {
-        let known = Set(all.map(\.id))
-        let new = routines.filter { !known.contains($0.id) }
-        guard !new.isEmpty else { return }
-        all += new
+    /// Brings routines made elsewhere (the Kore app's settings, a Kore
+    /// backup) in; one this vault already has, by id or by name, is kept as
+    /// it is. Returns how many came in.
+    @discardableResult
+    func adopt(_ routines: [Routine]) -> Int {
+        var added: [Routine] = []
+        for routine in routines where !(all + added).contains(where: { $0.id == routine.id || ($0.vaultRoot == routine.vaultRoot && $0.name == routine.name) }) {
+            added.append(routine)
+        }
+        guard !added.isEmpty else { return 0 }
+        all += added
         save()
+        return added.count
     }
 
     func update(_ id: UUID, _ change: (inout Routine) -> Void) {
@@ -352,6 +357,7 @@ final class Routines {
         }
         drain()
     }
+
     private static func engine(for routine: Routine, vault: Vault) -> ChatEngine? {
         let profile = AgentProfiles.resolve(routine.agentSlug, in: AgentProfiles.list(in: vault))
         let memoryKit = VaultTools(vault: vault, allowPrivate: false).memory != nil

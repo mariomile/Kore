@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 /// The X bookmark sync, which runs on Kore Cloud (Worker 0.10.0,
 /// apps/cloud/src/x-routes.ts): every 15 minutes it reads the bookmarks of
@@ -8,7 +7,7 @@ import Observation
 /// now and disconnects it, with its own device key. Mac and iPhone share it.
 enum XBookmarks {
     /// What `GET /x/status` (and `POST /x/sync`) answer.
-    struct Status: Decodable, Equatable, Sendable {
+    struct Status: ConnectorShapeStatus {
         var connected: Bool
         var username: String?
         /// The old bookmarks are all in.
@@ -21,15 +20,17 @@ enum XBookmarks {
         /// ISO time of the last run, and what went wrong in it.
         var lastRunAt: String?
         var lastError: String?
+        /// Where and how the posts are written, and Apply; only while connected.
+        var settings: ConnectorShape?
+        var offers: ConnectorOffers?
+        var notes: Int?
+        var applying: ApplyProgress?
+        var lastApplied: ApplyResult?
 
         static let off = Status(connected: false)
-
-        var lastRun: Date? {
-            guard let lastRunAt else { return nil }
-            let fractional = ISO8601DateFormatter()
-            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            return fractional.date(from: lastRunAt) ?? ISO8601DateFormatter().date(from: lastRunAt)
-        }
+        static let source = ConnectorSource(label: "X", idKey: "id",
+                                            example: ["title": "Naval - Seek wealth, not money", "author": "Naval", "handle": "naval", "date": "2026-12-20"],
+                                            defaultPattern: "{title}", dailyHeading: "Links")
 
         /// "143 posts saved", or nil before the first.
         var savedLine: String? {
@@ -37,6 +38,17 @@ enum XBookmarks {
             return imported == 1 ? "1 post saved" : "\(imported) posts saved"
         }
     }
+
+    /// What the Worker offers (X_NOTE_SHAPE), for the fixtures and tests.
+    static let offers = ConnectorOffers(
+        patternFields: ["title", "author", "handle", "date"], daily: true,
+        properties: [.init(key: "url", label: "URL"), .init(key: "author", label: "Author"), .init(key: "handle", label: "Handle"),
+                     .init(key: "published", label: "Published"), .init(key: "raccolta", label: "Folder on X"),
+                     .init(key: "source", label: "Saved from"), .init(key: "captured", label: "Saved on")],
+        sections: [.init(id: "card", label: "Post", on: true), .init(id: "own_notes", label: "My notes", on: true)])
+
+    /// The posts Kore Cloud writes when nothing is changed.
+    static let defaults = offers.defaults(folder: "Input/X", pattern: "{title}", type: "X", tags: [], daily: .key("Links"))
 
     struct Problem: LocalizedError {
         let message: String
@@ -48,13 +60,6 @@ enum XBookmarks {
 
     /// The developer portal page where the app and its Client ID live.
     static let developerPortal = URL(string: "https://developer.x.com/en/portal/dashboard")!
-
-    /// Nil on a Worker older than 0.10.0, which has no X sync (404).
-    static func status(_ client: CloudClient) async throws -> Status? {
-        do {
-            return try await client.request("/x/status") as Status
-        } catch CloudError.http(404, _, _) { return nil }
-    }
 
     /// Starts the sign-in: the page to open in the system browser, where the
     /// user allows Kore on X; X then returns to Kore Cloud, never to the app.
@@ -68,99 +73,26 @@ enum XBookmarks {
         guard let url = URL(string: answer.authorizeUrl), url.scheme == "https" else { throw Problem(message: "Kore Cloud sent no X sign-in page. Try again.") }
         return url
     }
-
-    /// Runs the sync now and answers how it went.
-    static func syncNow(_ client: CloudClient) async throws -> Status {
-        try await client.request("/x/sync", method: "POST")
-    }
-
-    /// Forgets the X account on Kore Cloud; the notes already written stay.
-    static func disconnect(_ client: CloudClient) async throws {
-        guard let status = await client.delete("/x/connect", timeout: 15), (200..<300).contains(status) else {
-            throw CloudError.unreachable(client.access.host)
-        }
-    }
 }
 
-/// The X row of Integrations, as Mac and iPhone both draw it: what Kore Cloud
-/// says about the sync and the four things the row can do.
-@MainActor @Observable
-final class XBookmarksModel {
-    /// Nil until Kore Cloud answered; `.off` when it has no X account.
-    private(set) var status: XBookmarks.Status?
-    /// Kore Cloud is too old for X (a Worker before 0.10.0).
-    private(set) var unsupported = false
-    private(set) var busy = false
-    private(set) var problem: String?
+/// The X row of Integrations, as Mac and iPhone both draw it.
+typealias XBookmarksModel = CloudSyncModel<XBookmarks.Status>
 
-    /// This device's Kore Cloud, nil when it is not connected to one.
-    var access: CloudAccess? {
-        #if DEBUG
-        if Self.fixture != nil { return CloudAccess(url: "https://kore-cloud.example.workers.dev", key: "", deviceId: "", deviceName: "") }
-        #endif
-        return CloudAccess.saved
+extension CloudSyncModel where Status == XBookmarks.Status {
+    /// `-KoreXFixture off|connected` draws that state with no Kore Cloud.
+    convenience init() {
+        self.init(route: "/x", fixtureKey: "KoreXFixture") {
+            ["off": .off,
+             "connected": .init(connected: true, username: "mariomiletta", backfilled: true, imported: 143, monthReads: 212,
+                                monthReadCap: 10_000, lastRunAt: Date.now.addingTimeInterval(-6 * 60).formatted(.iso8601), lastError: nil,
+                                settings: XBookmarks.defaults, offers: XBookmarks.offers, notes: 143)]
+        }
     }
-    /// What the row says beside X, on Mac and iPhone; empty until Kore Cloud answers.
-    var summary: String {
-        if access == nil { return "Needs Kore Cloud" }
-        if unsupported { return "Update Kore Cloud" }
-        guard let status else { return problem == nil ? "" : "Can’t check now" }
-        guard status.connected else { return "Not connected" }
-        return status.username.map { "@" + $0 } ?? "Connected"
-    }
+
     var callbackURL: String? { access.map(XBookmarks.callbackURL) }
-
-    #if DEBUG
-    /// A build started with `-KoreXFixture off` or `connected` draws that
-    /// state with no Kore Cloud, for the flow tests and their screenshots.
-    static var fixture: XBookmarks.Status? {
-        switch UserDefaults.standard.string(forKey: "KoreXFixture") {
-        case "off": .off
-        case "connected": .init(connected: true, username: "mariomiletta", backfilled: true, imported: 143, monthReads: 212,
-                                monthReadCap: 10_000, lastRunAt: Date.now.addingTimeInterval(-6 * 60).formatted(.iso8601), lastError: nil)
-        default: nil
-        }
-    }
-    #endif
-
-    func refresh() async {
-        #if DEBUG
-        if let fixture = Self.fixture { status = fixture; return }
-        #endif
-        guard let access else { return }
-        do {
-            let answer = try await XBookmarks.status(CloudClient(access: access))
-            unsupported = answer == nil
-            status = answer ?? .off
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
 
     /// The X page that asks the user to allow Kore, for the system browser.
     func connect(clientId: String, clientSecret: String) async -> URL? {
         await run { try await XBookmarks.connect(CloudClient(access: $0), clientId: clientId, clientSecret: clientSecret) }
-    }
-
-    func syncNow() async {
-        if let answer = await run({ try await XBookmarks.syncNow(CloudClient(access: $0)) }) { status = answer }
-    }
-
-    func disconnect() async {
-        if await run({ try await XBookmarks.disconnect(CloudClient(access: $0)) }) != nil { status = .off }
-    }
-
-    private func run<T>(_ work: (CloudAccess) async throws -> T) async -> T? {
-        guard let access, !busy else { return nil }
-        busy = true
-        problem = nil
-        defer { busy = false }
-        do {
-            return try await work(access)
-        } catch {
-            problem = error.localizedDescription
-            return nil
-        }
     }
 }

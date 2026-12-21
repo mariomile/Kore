@@ -14,23 +14,9 @@ struct XBookmarksGroup: View {
     }
 
     private var row: some View {
-        KoreRow(leading: AnyView(XLogo(size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(model.summary))
+        KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(model.phase.label { $0.username.map { "@" + $0 } ?? "Connected" }))
             .padding(.horizontal, Tokens.rowPadding)
             .accessibilityElement(children: .combine)
-    }
-}
-
-/// X's own mark, the black tile with the white X.
-struct XLogo: View {
-    var size: CGFloat = 32
-
-    var body: some View {
-        Image("LogoX")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
     }
 }
 
@@ -39,66 +25,19 @@ struct XLogo: View {
 /// many posts, the last run, Sync now and Disconnect.
 struct XBookmarksSheet: View {
     let model: XBookmarksModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var clientId = ""
-    @State private var confirmDisconnect = false
     @State private var copied = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if model.access == nil {
-                    note("Connect Kore Cloud first, in Settings, Sync: the bookmarks are read there, also while your iPhone sleeps.")
-                } else if model.unsupported {
-                    note("Your Kore Cloud is older than X bookmarks. Update it from your Mac, in Settings, Sync.")
-                } else if model.status == nil {
-                    checking
-                } else if model.status?.connected == true {
-                    connected
-                } else {
-                    connect
-                }
-            }
-            .font(.kore(.row))
-            .koreList()
-            .navigationTitle("X")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
-                }
-            }
+        CloudSourceSheet(title: "X", model: model, reads: "the bookmarks are read there", feature: "X bookmarks") {
+            connected
+        } connect: {
+            connect
         }
-        .presentationDetents([.large])
-        .task { await model.refresh() }
         // Back from X's page in the browser: the sign-in may be done.
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
-    }
-
-    private func note(_ text: String) -> some View {
-        Section { Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)) }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-    }
-
-    /// Kore Cloud has not said yet whether X is connected: neither the steps
-    /// nor the account, which could be wrong.
-    @ViewBuilder private var checking: some View {
-        if model.problem == nil {
-            ProgressView().frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        } else {
-            Section {
-                problemLine
-                Button { Task { await model.refresh() } } label: {
-                    Text("Try again").foregroundStyle(Color(token: Tokens.accent)).frame(minHeight: KoreLayout.rowSingle)
-                }
-            }
-            .listRowSeparator(.hidden)
-        }
     }
 
     /// X lends its API only to an app of the user's own: four steps, once,
@@ -146,7 +85,7 @@ struct XBookmarksSheet: View {
         }
         .listRowSeparator(.hidden)
         Section {
-            problemLine
+            if let problem = model.problem { ProblemLine(text: problem) }
             let ready = !model.busy && !clientId.trimmingCharacters(in: .whitespaces).isEmpty
             Button(action: start) {
                 Text(model.busy ? "Opening X…" : "Connect X")
@@ -166,59 +105,14 @@ struct XBookmarksSheet: View {
 
     @ViewBuilder private var connected: some View {
         let status = model.status ?? .off
-        Section {
-            KoreRow(leading: AnyView(XLogo(size: KoreLayout.glyphSlot)), title: status.username.map { "@" + $0 } ?? "X account",
+        CloudSyncControls(model: model, source: "X", id: "x", runLine: status.runLine,
+                          disconnectMessage: "Kore Cloud forgets your X account and stops reading bookmarks. Notes already in Input/X stay.",
+                          disconnectFooter: "Removing a bookmark on X leaves its note as it is.") {
+            KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: status.username.map { "@" + $0 } ?? "X account",
                     subtitle: status.savedLine ?? "No posts saved yet")
-            Button { Task { await model.syncNow() } } label: {
-                HStack(spacing: Tokens.space3) {
-                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.accent))
-                    Spacer()
-                    if model.busy { ProgressView() }
-                }
-                .frame(minHeight: KoreLayout.rowSingle)
-                .contentShape(Rectangle())
-            }
-            .disabled(model.busy)
-            .accessibilityIdentifier("x-sync-now")
-        } footer: {
-            Text(runLine(status)).font(.kore(.secondary)).accessibilityIdentifier("x-status")
+        } settings: {
+            ConnectorShapeSections(model: model, id: "x")
         }
-        .listRowSeparator(.hidden)
-        if let error = status.lastError, !error.isEmpty {
-            Section { Text(error).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive)) }
-                .listRowBackground(Color.clear)
-        }
-        Section { problemLine }
-            .listRowBackground(Color.clear)
-        Section {
-            Button(role: .destructive) { confirmDisconnect = true } label: {
-                Text("Disconnect")
-                    .foregroundStyle(Color(token: Tokens.destructive))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }
-            .accessibilityIdentifier("x-disconnect")
-            .confirmationDialog("Disconnect X?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button("Disconnect", role: .destructive) { Task { await model.disconnect() } }
-            } message: {
-                Text("Kore Cloud forgets your X account and stops reading bookmarks. Notes already in Input/X stay.")
-            }
-        } footer: {
-            Text("Removing a bookmark on X leaves its note as it is.").font(.kore(.secondary))
-        }
-        .listRowSeparator(.hidden)
-    }
-
-    @ViewBuilder private var problemLine: some View {
-        if let problem = model.problem {
-            Text(problem).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
-                .listRowBackground(Color.clear)
-        }
-    }
-
-    /// "Every 15 minutes · last run 6 min ago".
-    private func runLine(_ status: XBookmarks.Status) -> String {
-        guard let last = status.lastRun else { return "Kore Cloud checks every 15 minutes." }
-        return "Kore Cloud checks every 15 minutes. Last run \(DatePrefs.dateTime(last))."
     }
 
     private func start() {

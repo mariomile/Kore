@@ -22,7 +22,6 @@ struct KoreNativeApp: App {
     /// What's new, opened from that toast (`since`: the version before the update).
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
-    @State private var fillingSourceNotes = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -494,27 +493,17 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
-    /// What the share sheet could not write itself goes into the vault, then
-    /// what was shared gets its whole content, read here: the sheet saved the
-    /// link alone rather than wait on the network.
     private func fillSourceNotes() {
-        guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
-        fillingSourceNotes = true
         let vault = store.vault
-        Task {
-            await Task.detached(priority: .utility) {
-                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
-                await pending.fill(in: vault) { path in
-                    await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
-                }
-            }.value
-            fillingSourceNotes = false
-        }
+        Task { await ShareArrivals.take(into: vault) }
     }
 
     private func publishShareTargets() {
         let vault = store.vault
-        Task.detached(priority: .utility) { ShareTargetList.publish(from: vault) }
+        Task.detached(priority: .utility) {
+            ShareTargetList.publish(from: vault)
+            ShareWake.publish(cloud: CloudAccess.saved?.url)
+        }
     }
 
     /// The Chat button's long-press menu: the six latest chats.

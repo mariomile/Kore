@@ -59,6 +59,16 @@ final class ShareState: ObservableObject {
 
     var extensionContext: NSExtensionContext?
 
+    /// Kore Native's pace: the form is drawn before the share is read, and
+    /// Save confirms on its own button as the sheet leaves.
+    var quick = false
+    /// How the shared item is read, on any queue.
+    var reader: (NSExtensionContext, @escaping (SharedCapture?, Int) -> Void) -> Void = ShareState.extract
+    /// `capture` only has the share's shape so far: what it holds is still being read.
+    @Published private(set) var reading = false
+    /// Save was tapped while reading: it goes as soon as the share is here.
+    private var saveWaits = false
+
     /// The note list the app last published, read once per share.
     private(set) lazy var targets = ShareTargets.load()
     private let preferences = SharePreferences()
@@ -70,7 +80,10 @@ final class ShareState: ObservableObject {
 
     /// How long the "Saved" confirmation stays up before the sheet dismisses
     /// itself: long enough to read, short enough to keep the flow two-tap.
-    private static let dismissDelay: TimeInterval = 0.7
+    private var dismissDelay: TimeInterval { quick ? 0.2 : 0.7 }
+
+    /// When the whole content comes, as the preview says it.
+    var contentArrives: String { quick ? "in the background" : "when Kore opens" }
 
     /// What the shared link is (nil for plain text).
     var kind: ShareContentKind? {
@@ -193,26 +206,47 @@ final class ShareState: ObservableObject {
         guard let context = extensionContext else {
             return update(.failed(.generic))
         }
-        Self.extract(from: context) { [weak self] capture, leftOut in
+        if quick, let shape = Self.shape(of: context) {
+            reading = true
+            show(shape.capture, leftOut: shape.leftOut)
+        }
+        let offered = destination, offeredTitle = pageTitle
+        reader(context) { [weak self] capture, leftOut in
             DispatchQueue.main.async {
                 guard let self else {
                     return
                 }
                 guard let capture else {
+                    self.reading = false
                     return self.update(.failed(.generic))
                 }
-                self.capture = capture
-                self.filesLeftOut = leftOut
-                if let kind = self.kind {
-                    self.look = self.preferences.look(for: kind)
+                let picked = self.destination
+                self.show(capture, leftOut: leftOut)
+                // A place picked meanwhile stays; a new note takes the real title.
+                if self.hasDestination, picked != offered {
+                    self.destination = picked
+                    if case let .new(title, folder) = picked, title == offeredTitle {
+                        self.destination = .new(title: self.pageTitle, folder: folder)
+                    }
                 }
-                if self.hasDestination {
-                    self.destination = self.preferences.destination(
-                        pageTitle: self.pageTitle, targets: self.targets)
+                self.reading = false
+                if self.saveWaits {
+                    self.save()
                 }
-                self.status = .ready
             }
         }
+    }
+
+    /// Fill the form from `capture`, with the choices the last share left.
+    private func show(_ capture: SharedCapture, leftOut: Int) {
+        self.capture = capture
+        filesLeftOut = leftOut
+        if let kind {
+            look = preferences.look(for: kind)
+        }
+        destination = hasDestination
+            ? preferences.destination(pageTitle: pageTitle, targets: targets) : .daily
+        status = .ready
     }
 
     /// Pick a new note in the remembered folder, named after the page.
@@ -222,6 +256,10 @@ final class ShareState: ObservableObject {
 
     func save() {
         guard status == .ready, !saving, let capture else {
+            return
+        }
+        guard !reading else {
+            saveWaits = true
             return
         }
         saving = true
@@ -253,7 +291,7 @@ final class ShareState: ObservableObject {
                 preferences.remember(destination: destination)
             }
             update(.saved)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.dismissDelay) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + dismissDelay) { [weak self] in
                 self?.dismiss()
             }
         } catch CaptureInboxError.fileTooLarge {
@@ -266,7 +304,9 @@ final class ShareState: ObservableObject {
     }
 
     func dismiss() {
-        SharedFiles.discard(files)
+        if !reading {
+            SharedFiles.discard(files)
+        }
         extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
     }
 
@@ -282,11 +322,44 @@ final class ShareState: ObservableObject {
 
     // MARK: - extraction
 
+    /// What the attachments' types alone tell, before any is read: a page or a
+    /// link, or how many photos and PDFs. Nil for text, which can be either
+    /// words or a link.
+    private static func shape(of context: NSExtensionContext) -> (capture: SharedCapture, leftOut: Int)? {
+        let items = context.inputItems.compactMap { $0 as? NSExtensionItem }
+        let attachments = items.flatMap { $0.attachments ?? [] }
+        let isPage = first(of: attachments, conformingTo: UTType.propertyList.identifier) != nil
+        if !isPage, let providers = fileProviders(in: attachments) {
+            let files = providers.kept.enumerated().compactMap { SharedFiles.expected(from: $1, index: $0) }
+            return files.isEmpty ? nil : (.files(files), providers.leftOut)
+        }
+        let isLink = attachments.contains {
+            SharedFiles.isWebUrl($0) && !$0.hasItemConformingToTypeIdentifier(UTType.text.identifier)
+        }
+        guard isPage || isLink else {
+            return nil
+        }
+        // Safari gives the page's title along with the item.
+        let title = items.lazy.compactMap { $0.attributedContentText?.string }.first ?? ""
+        return (.link(url: "https://", title: title.isEmpty ? "Shared link" : title, selection: nil, metaDescription: nil), 0)
+    }
+
+    /// The photos and PDFs to save, unless the share is really a web link that
+    /// carries a preview image (a link is what the user meant then).
+    private static func fileProviders(in attachments: [NSItemProvider]) -> (kept: [NSItemProvider], leftOut: Int)? {
+        let providers = attachments.filter(SharedFiles.isSharedFile)
+        guard !providers.isEmpty, !attachments.contains(where: SharedFiles.isWebUrl) else {
+            return nil
+        }
+        let kept = Array(providers.prefix(CaptureInbox.maxFiles))
+        return (kept, providers.count - kept.count)
+    }
+
     /// Pull the shared content out of the extension context. Provider load
     /// callbacks arrive on arbitrary queues; `completion` may too.
     /// `completion` also gets how many shared files were left out over
     /// `CaptureInbox.maxFiles` (zero for anything but files).
-    private static func extract(
+    static func extract(
         from context: NSExtensionContext,
         completion: @escaping (SharedCapture?, Int) -> Void
     ) {
@@ -313,13 +386,9 @@ final class ShareState: ObservableObject {
             return
         }
 
-        // Photos and PDFs, unless the share is really a web link that
-        // carries a preview image (a link is what the user meant then).
-        let fileProviders = attachments.filter(SharedFiles.isSharedFile)
-        if !fileProviders.isEmpty, !attachments.contains(where: SharedFiles.isWebUrl) {
-            let kept = Array(fileProviders.prefix(CaptureInbox.maxFiles))
-            return SharedFiles.extract(from: kept) { files in
-                completion(files.isEmpty ? nil : .files(files), fileProviders.count - kept.count)
+        if let providers = fileProviders(in: attachments) {
+            return SharedFiles.extract(from: providers.kept) { files in
+                completion(files.isEmpty ? nil : .files(files), providers.leftOut)
             }
         }
         extractPlain(from: attachments) { completion($0, 0) }

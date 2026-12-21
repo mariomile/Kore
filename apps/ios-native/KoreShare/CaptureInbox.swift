@@ -55,12 +55,13 @@ enum CaptureInbox {
         ShareTiming.mark(.save)
         guard let inbox = ShareInbox.shared else { throw CocoaError(.fileNoSuchFile) }
         try inbox.add(item, files: files)
-        // Only the app knows which vault is open: until it has said so, and
-        // for a vault out of this extension's reach, the share waits for it.
-        guard Vault.shared?.string(forKey: VaultLibrary.pathKey) != nil else { return }
         // Goes on after the sheet closes; what iOS cuts short the app writes.
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Saving to the vault") { expired in
             guard !expired else { return }
+            ShareWake.schedule(for: item.content)
+            // Only the app knows which vault is open: until it has said so, and
+            // for a vault out of this extension's reach, the share waits for it.
+            guard Vault.shared?.string(forKey: VaultLibrary.pathKey) != nil else { return }
             let vault = Vault.resolve()
             let changed = inbox.drain(into: vault)
             for path in changed { VaultChangeSignal.post(path) }

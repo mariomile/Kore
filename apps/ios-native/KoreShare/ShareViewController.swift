@@ -14,10 +14,12 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         timeSteps()
         view.backgroundColor = .systemBackground
-        Task {
-            state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
-            show()
-        }
+        state.extensionContext = extensionContext
+        state.quick = true
+        state.reader = SharedReader.read
+        // Before the view is there, so its first frame is the form.
+        state.load()
+        show()
     }
 
     private func show() {
@@ -36,7 +38,7 @@ final class ShareViewController: UIViewController {
 
     private func timeSteps() {
         ShareTiming.mark(.opened)
-        state.$capture.compactMap { $0 }.first().sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
+        state.$capture.combineLatest(state.$reading).first { $0 != nil && !$1 }.sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
         state.$status.sink { status in
             switch status {
             // On screen once the frame that draws it is committed.
@@ -49,25 +51,10 @@ final class ShareViewController: UIViewController {
     }
 }
 
-/// The share as the sheet reads it, with what it cannot read put plainly: an
-/// X post sent as words around its address, text sent as bytes or styled.
-private final class SharedContext: NSExtensionContext {
-    private let host: NSExtensionContext
-    private let items: [NSExtensionItem]
-
-    private init(host: NSExtensionContext, items: [NSExtensionItem]) {
-        self.host = host
-        self.items = items
-        super.init()
-    }
-
-    override var inputItems: [Any] { items }
-
-    override func completeRequest(returningItems items: [Any]?, completionHandler: ((Bool) -> Void)? = nil) {
-        host.completeRequest(returningItems: items, completionHandler: completionHandler)
-    }
-
-    static func reading(_ context: NSExtensionContext) async -> NSExtensionContext {
+/// Reads what the sheet's own reader cannot: an X post sent as words around
+/// its address, text sent as bytes or styled.
+private enum SharedReader {
+    static func read(_ context: NSExtensionContext, done: @escaping (SharedCapture?, Int) -> Void) {
         let providers = context.inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }
         // A page Safari read, a file, or a web address is read as it is; iOS
         // also calls words that start with a link an address.
@@ -75,15 +62,15 @@ private final class SharedContext: NSExtensionContext {
             provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) || SharedFiles.isSharedFile(provider)
                 || (SharedFiles.isWebUrl(provider) && !provider.hasItemConformingToTypeIdentifier(UTType.text.identifier))
         }
-        guard !plain,
-              let shared = await SharedItems.read(providers) else { return context }
-        let item = NSExtensionItem()
-        // The sheet reads a text that is one address as that link.
-        let words = switch shared {
-        case .link(let url): url.absoluteString
-        case .text(let words): words
+        guard !plain else { return ShareState.extract(from: context, completion: done) }
+        Task {
+            switch await SharedItems.read(providers) {
+            case .link(let url) where CaptureInbox.isHttpUrl(url.absoluteString):
+                done(.link(url: url.absoluteString, title: "", selection: nil, metaDescription: nil), 0)
+            case .link(let url): done(.text(url.absoluteString), 0)
+            case .text(let words): done(.text(words), 0)
+            case nil: ShareState.extract(from: context, completion: done)
+            }
         }
-        item.attachments = [NSItemProvider(item: words as NSString, typeIdentifier: UTType.plainText.identifier)]
-        return SharedContext(host: context, items: [item])
     }
 }

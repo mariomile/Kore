@@ -66,6 +66,17 @@ enum BackgroundSync {
         return fetchResult(result)
     }
 
+    /// After a share, with Kore closed: what was shared goes into the vault
+    /// with its whole content, then up to Kore Cloud.
+    @MainActor static func takeShares() async {
+        guard let session, session.phase == .ready else { return }
+        let finished = await run(limit: timeLimit) {
+            await ShareArrivals.take(into: session.store.vault)
+            return await session.cloud.refreshInBackground()
+        }
+        print("[kore-native] share wake: \(finished ? "synced" : "not synced")")
+    }
+
     /// What iOS is told a wake came to: it weighs future pushes by it.
     static func fetchResult(_ result: KoreCloudSync.WakeResult) -> UIBackgroundFetchResult {
         switch result {

@@ -123,10 +123,13 @@ final class EndToEndTests: XCTestCase {
     }
 
     /// Safari's Share, then Kore Native, on `address`; `choose` picks where.
-    /// Kore is closed, and its vault out of the sheet's reach, until it ends.
-    private func share(_ address: String, as tag: String, choose: () throws -> Void = {}) throws {
-        app.terminate()
-        try reach(false)
+    /// Kore is closed, and its vault out of the sheet's reach, until it ends;
+    /// `again` leaves both as the share before it did.
+    private func share(_ address: String, as tag: String, again: Bool = false, choose: () throws -> Void = {}) throws {
+        if !again {
+            app.terminate()
+            try reach(false)
+        }
         safari.terminate()
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: address)))
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "Safari opens")
@@ -154,8 +157,8 @@ final class EndToEndTests: XCTestCase {
         let save = button("Save to", in: safari)
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
-        wait("the sheet closes") { !save.exists }
-        p(1)
+        // Its button says so before the sheet goes: gone is the whole sheet.
+        wait("the sheet closes") { !safari.staticTexts["Save to Kore"].exists && !save.exists }
         try reach(true)
     }
 
@@ -299,24 +302,25 @@ final class EndToEndTests: XCTestCase {
 
     // MARK: The share sheet
 
+    /// iOS wakes Kore in the background for a share: nobody opens it.
     func test07ALinkSharedFromSafariLandsInToday() throws {
         launch()
         try share("https://example.com/?e2e=link", as: "link")
         XCTAssertFalse(read(today).contains("e2e=link"), "the sheet alone cannot reach the vault here, as on the phone")
+        wait("the link is in today with Kore closed", 30) { read(today).contains("https://example.com/?e2e=link") }
         launch()
-        wait("the link is in today") { read(today).contains("https://example.com/?e2e=link") }
         shot("link-in-today")
     }
 
     func test08AnXPostGoesToTheNotePickedWithItsPhoto() throws {
         launch()
         try share(Self.post, as: "x-post") { pick(note: "Saved posts") }
-        launch()
-        wait("the post's words and photo are in the note picked", 40) {
+        wait("the post's words and photo are in the note picked, with Kore closed", 40) {
             let note = read("Notes/Saved posts.md")
             return note.contains("Four more years") && note.contains("![")
         }
         XCTAssertFalse(read(today).contains("266031293945503744"), "and only there")
+        launch()
         try search("Saved posts", opens: "Saved posts")
         p(3)
         shot("x-post-in-note")
@@ -351,6 +355,15 @@ final class EndToEndTests: XCTestCase {
         wait("with the link") { read("Projects/\(made)").contains("e2e=folder") }
         wait("linked from today") { read(today).contains("[[") }
         shot("new-note-today")
+    }
+
+    /// The second share comes while Kore is still taking the first.
+    func test29TwoSharesInARowAreCompleteWithKoreClosed() throws {
+        launch()
+        try share("https://www.swift.org/about/", as: "first-of-two") { pick(note: "Garden plan 7") }
+        try share(Self.post, as: "second-of-two", again: true) { pick(note: "Garden plan 8") }
+        wait("the link is in the first note") { read("Notes/Garden plan 7.md").contains("https://www.swift.org/about/") }
+        wait("the post's words are in the second", 40) { read("Notes/Garden plan 8.md").contains("Four more years") }
     }
 
     /// The widget cannot read the vault on an iPhone, so the vault is closed

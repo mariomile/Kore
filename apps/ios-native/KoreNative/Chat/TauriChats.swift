@@ -160,7 +160,7 @@ enum TauriChats {
 
     // MARK: Once per vault
 
-    private static let importedKey = "kore.mac.tauriChatsImported"
+    private static let importedKey = "kore.tauriChatsImported"
 
     /// Brings the vault's Tauri chats into the chat history the first time
     /// Native opens it; later opens leave the history alone, so a chat the

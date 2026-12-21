@@ -10,6 +10,8 @@ struct TasksPage: View {
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.mac.tasksView") private var viewName = TaskView.today.rawValue
     @State private var ticking: Set<String> = []
+    /// The task whose editor is open: one dialog for the page, not one per row.
+    @State private var editingTask: TaskItem?
     @State private var searching = false
     @State private var filter = ""
     @State private var adding = false
@@ -90,7 +92,7 @@ struct TasksPage: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     GroupHeader(group: group) { adding = true }
                                     ForEach(group.tasks) { task in
-                                        TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                                        TaskRow(task: task, done: task.checked || ticking.contains(task.id), toggle: { toggle(task) }, edit: { editingTask = task })
                                     }
                                 }
                                 .padding(.horizontal, MacTokens.space3)
@@ -109,7 +111,7 @@ struct TasksPage: View {
                             GroupHeader(group: group) { adding = true }
                                 .padding(.top, MacTokens.space3)
                             ForEach(group.tasks) { task in
-                                TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                                TaskRow(task: task, done: task.checked || ticking.contains(task.id), toggle: { toggle(task) }, edit: { editingTask = task })
                             }
                             .padding(.bottom, 2)
                         }
@@ -128,6 +130,7 @@ struct TasksPage: View {
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .koreDialog(item: $editingTask) { task in TaskEditor(task: task) { editingTask = nil } }
         .task(id: store.revision) { await store.loadTasks() }
         // Ticked tasks load for Done or Show archived only, as on iPhone.
         .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
@@ -349,10 +352,9 @@ struct TaskRow: View {
     let task: TaskItem
     let done: Bool
     let toggle: () -> Void
+    let edit: () -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var hovering = false
-    @State private var editing = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
@@ -395,10 +397,11 @@ struct TaskRow: View {
         .padding(.leading, CGFloat(task.depth) * MacTokens.space6)
         .frame(minHeight: MacTokens.rowSingle)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(count: 2) { editing = true }
-        .contextMenu { TaskMenu(task: task) { editing = true } }
-        .koreDialog(isPresented: $editing) { TaskEditor(task: task) { editing = false } }
+        // No hover tracking (its state drew nothing) and no dialog per row:
+        // each added a tracking area or a presenter to every row the page
+        // opened with.
+        .onTapGesture(count: 2) { edit() }
+        .contextMenu { TaskMenu(task: task) { edit() } }
     }
 
     /// The task's note: a daily note reads as its short date (`Dec 9`).

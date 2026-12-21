@@ -38,6 +38,9 @@ extension MacNoteTextView {
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         guard let current = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return nil }
         let menu = NSMenu(title: "Task")
+        // The box's states alone: no AutoFill or Writing Tools after them.
+        menu.allowsContextMenuPlugIns = false
+        menu.automaticallyInsertsWritingToolsItems = false
         for state in NoteMarks.TaskState.allCases {
             let item = NSMenuItem(title: state.title, action: #selector(taskStateAction(_:)), keyEquivalent: "")
             item.target = self

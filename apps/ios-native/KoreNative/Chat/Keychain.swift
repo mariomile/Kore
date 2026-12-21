@@ -31,9 +31,11 @@ enum Keychain {
     /// alone, which never asks for the password.
     static func exists(_ account: String) -> Bool { live.exists(account) }
 
-    private static let live = SecretVault(
+    /// Built per call: on iPhone the scopes wait for the keychain to tell
+    /// this app's own group, which it cannot before the first unlock.
+    private static var live: SecretVault { SecretVault(
         items: SystemKeychain(), own: Scopes.own, tauri: Scopes.tauri,
-        settled: SettledAccounts(defaults: .standard, key: settledKey))
+        settled: SettledAccounts(defaults: .standard, key: settledKey)) }
 
     #if os(macOS)
     private static let settledKey = "kore.mac.keychainSettled"
@@ -55,9 +57,11 @@ enum Scopes {
     static let own = KeychainScope(service: "kore-native", accessGroup: nil)
     static let tauri: KeychainScope? = KeychainScope(service: "kore", accessGroup: nil)
     #else
-    static let own = KeychainScope(service: "kore", accessGroup: ownGroup)
-    static let tauri: KeychainScope? = tauriGroup(own: ownGroup, bundleID: Bundle.main.bundleIdentifier)
-        .map { KeychainScope(service: "kore", accessGroup: $0) }
+    static var own: KeychainScope { KeychainScope(service: "kore", accessGroup: ownGroup) }
+    static var tauri: KeychainScope? {
+        tauriGroup(own: ownGroup, bundleID: Bundle.main.bundleIdentifier)
+            .map { KeychainScope(service: "kore", accessGroup: $0) }
+    }
 
     /// The bundle id of Kore (Tauri) for iPhone, whose application
     /// identifier is the access group its keychain items sit in.
@@ -65,9 +69,18 @@ enum Scopes {
 
     /// This app's default access group, `<team>.app.kore.native.proto`, as
     /// the keychain reports it on an item filed with no group. Nil where
-    /// the build has no keychain entitlement (an unsigned simulator build):
-    /// there the app has a single group and nothing of Tauri's to read.
-    static let ownGroup: String? = SystemKeychain.defaultAccessGroup()
+    /// the build has no keychain entitlement (an unsigned simulator build),
+    /// and before the first unlock after a restart (a background launch),
+    /// so only an answer is kept and a nil is asked again next time.
+    static var ownGroup: String? {
+        groupLock.lock()
+        defer { groupLock.unlock() }
+        if knownGroup == nil { knownGroup = SystemKeychain.defaultAccessGroup() }
+        return knownGroup
+    }
+
+    private static let groupLock = NSLock()
+    nonisolated(unsafe) private static var knownGroup: String?
 
     /// `<team>.app.kore.ios`, from this app's own `<team>.<bundle id>` (a
     /// simulator build signed with no team has no `<team>.` at all).

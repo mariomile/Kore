@@ -1,17 +1,14 @@
 import UIKit
 
-/// Hold to link (signature interaction 2, bench/spec/signature-2026-12-09/
-/// sig-2.png): while reading, hold a word and it lights up, the page dims,
-/// and a lens lists the notes it could mean with their type and folder.
-/// Slide onto one and let go: the words become a link, no brackets typed.
-/// Sliding along the line first takes in more words, as the text loupe does.
-/// Let go anywhere else and the lens stays open to tap; a tap off it closes it.
-///
-/// The block still moves: a hold in the left margin or past a line's end
-/// lifts it at once (`BlockDrag`), and a hold on a word that then heads
-/// away from the lens (up, to the week strip or an earlier line) closes the
-/// lens and carries the block instead.
-final class HoldLink: NSObject, UIGestureRecognizerDelegate {
+/// Link a held word (signature interaction 2, bench/spec/signature-2026-12-09/
+/// sig-2.png): the block's hold menu (`BlockHoldMenu`) offers the word under
+/// the finger, and its row opens a lens here: the word lights up, the page
+/// dims, and the lens lists the notes it could mean with their type and
+/// folder. Tap one and the words become a link, no brackets typed. A finger
+/// sliding along the line first takes in more words, as the text loupe does;
+/// a tap off the lens closes it.
+@MainActor
+final class HoldLink: NSObject {
     struct Candidate {
         let note: NoteSummary
         let type: NoteType?
@@ -24,114 +21,35 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
     /// Writes the link: a picked note, or nil for a new note named by the words.
     var commit: (NSRange, String, NoteSummary?) -> Void = { _, _, _ in }
 
-    /// Takes over when the finger heads away from the lens.
-    weak var carry: BlockDrag?
-
     private weak var view: UITextView?
-    /// Where the hold started, and the lens sits below the words.
-    private var start: CGPoint = .zero
-    private var below = true
-    /// The hold became a block carry.
-    private var carrying = false
-    private let press = UILongPressGestureRecognizer()
-    /// The word the hold started on, and the words taken in since.
+    /// The word the lens opened on, and the words taken in since.
     private var anchor = NSRange(location: NSNotFound, length: 0)
     private var range = NSRange(location: NSNotFound, length: 0)
-    private var dim: UIView?
-    private var glow: [UIView] = []
+    /// Everything over the page: the dim, with a hole over the words, the
+    /// tone that lights them, and the lens.
+    private var overlay: UIView?
+    private let dimMask = CAShapeLayer()
+    private let glowMask = CAShapeLayer()
     private var lens: Lens?
-    /// The lens stayed open after the finger lifted: rows are tapped.
-    private var resting = false
-    /// A finger is holding a word: pull to search stays out of it, as for a
-    /// held block (sliding down onto the lens is no pull).
-    private(set) static var holding = false
 
     init(view: UITextView) {
         self.view = view
         super.init()
-        press.minimumPressDuration = 0.35
-        press.delegate = self
-        press.addTarget(self, action: #selector(pressed(_:)))
-        view.addGestureRecognizer(press)
     }
 
-    /// A hold here would link a word: `BlockDrag` leaves it alone.
-    func claims(_ point: CGPoint) -> Bool {
-        guard let view, !view.isFirstResponder, point.x > view.textContainerInset.left + 20 else { return false }
-        return word(at: point, in: view) != nil
-    }
-
-    // MARK: Gesture
-
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        guard lens == nil, let view else { return false }
-        return claims(g.location(in: view))
-    }
-
-    /// The text view's own long presses (loupe, selection) wait for this one.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        other is UILongPressGestureRecognizer && other.view === view && other !== press && !(other.delegate is BlockDrag)
-    }
-
-    @objc private func pressed(_ g: UILongPressGestureRecognizer) {
-        guard let view else { return }
-        let point = g.location(in: view)
-        switch g.state {
-        case .began: Self.holding = true
-        case .ended, .cancelled, .failed: Self.holding = false
-        default: break
-        }
-        if carrying {
-            carry?.track(g.state, at: point)
-            if g.state == .ended || g.state == .cancelled || g.state == .failed { carrying = false }
-            return
-        }
-        switch g.state {
-        case .began:
-            guard let found = word(at: point, in: view) else { return }
-            anchor = found
-            range = found
-            start = point
-            open(in: view)
-        case .changed:
-            if leaving(point, in: view) { return handOff(point) }
-            if let lens, let window = lens.superview, lens.frame.contains(g.location(in: window)) {
-                lens.hover(at: g.location(in: lens))
-            } else {
-                lens?.hover(at: nil)
-                extend(to: point, in: view)
-            }
-        case .ended:
-            if let row = lens?.hovered { return pick(row, in: view) }
-            // Let go off the lens: it stays open to tap.
-            resting = true
-            lens?.hover(at: nil)
-        case .cancelled, .failed:
-            close()
-        default: break
-        }
-    }
-
-    /// The finger left the line on the side away from the lens.
-    private func leaving(_ point: CGPoint, in view: UITextView) -> Bool {
-        guard carry != nil, let lens, lens.hovered == nil else { return false }
-        let line = view.font?.lineHeight ?? 22
-        let dy = point.y - start.y
-        return below ? dy < -line : dy > line
-    }
-
-    private func handOff(_ point: CGPoint) {
-        dismiss(animated: false)
-        guard let carry, carry.begin(at: start) else { return }
-        carrying = true
-        carry.track(.changed, at: point)
+    /// The word under `point` for the hold menu's Link row, nil when there is
+    /// none to link. Only while reading: the keyboard leaves the lens no room.
+    func word(at point: CGPoint) -> BlockHoldMenu.Word? {
+        guard let view, !view.isFirstResponder, let found = range(at: point, in: view) else { return nil }
+        let text = (view.textStorage.string as NSString).substring(with: found)
+        return BlockHoldMenu.Word(text: text) { [weak self] in self?.open(on: found, reading: text) }
     }
 
     // MARK: Words
 
     /// The whole word under the point: letters or digits, drawn where the
     /// finger is (not the nearest word past a line's end).
-    private func word(at point: CGPoint, in view: UITextView) -> NSRange? {
+    private func range(at point: CGPoint, in view: UITextView) -> NSRange? {
         guard let position = view.closestPosition(to: point),
               let textRange = view.tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.forward))
                 ?? view.tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.backward)) else { return nil }
@@ -147,8 +65,8 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// Takes in the words between the first one and the finger, on its line.
-    private func extend(to point: CGPoint, in view: UITextView) {
-        guard let reach = word(at: point, in: view) else { return }
+    @objc private func slid(_ g: UIPanGestureRecognizer) {
+        guard let view, let lens, let reach = range(at: g.location(in: view), in: view) else { return }
         let text = view.textStorage.string as NSString
         let start = min(anchor.location, reach.location)
         let end = max(NSMaxRange(anchor), NSMaxRange(reach))
@@ -157,93 +75,94 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
         range = next
         Haptics.selection()
         highlight(in: view)
-        lens?.show(query: text.substring(with: range), candidates: candidates(text.substring(with: range)))
+        let query = text.substring(with: range)
+        lens.show(query: query, candidates: candidates(query))
     }
 
     // MARK: Lens
 
-    private func open(in view: UITextView) {
-        guard let window = view.window else { return }
-        let reduce = UIAccessibility.isReduceMotionEnabled
-        Haptics.impact(.medium)
-
-        // The page dims, the words stay lit.
-        let dim = UIView(frame: window.bounds)
-        dim.backgroundColor = UIColor { Tokens.scrim.withAlphaComponent($0.userInterfaceStyle == .dark ? 0.55 : 0.4) }
-        dim.alpha = 0
-        dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedAway)))
-        window.addSubview(dim)
-        self.dim = dim
-
+    /// Opens on the word at `found`, while it still reads `query`.
+    private func open(on found: NSRange, reading query: String) {
+        guard lens == nil, let view, let window = view.window else { return }
         let text = view.textStorage.string as NSString
-        let query = text.substring(with: range)
+        guard NSMaxRange(found) <= text.length, text.substring(with: found) == query else { return }
+        // The selection the menu ended may have moved the lines.
+        view.layoutIfNeeded()
+        anchor = found
+        range = found
+        let reduce = UIAccessibility.isReduceMotionEnabled
+
+        // The page dims, the words stay lit in the accent's soft tone.
+        let overlay = UIView(frame: window.bounds)
+        overlay.accessibilityViewIsModal = true
+        let dim = UIView(frame: overlay.bounds)
+        dim.backgroundColor = UIColor { Tokens.scrim.withAlphaComponent($0.userInterfaceStyle == .dark ? 0.55 : 0.4) }
+        dim.layer.mask = dimMask
+        dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedAway)))
+        dim.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(slid)))
+        dim.isAccessibilityElement = true
+        dim.accessibilityLabel = "Close link menu"
+        dim.accessibilityTraits = .button
+        let glow = UIView(frame: overlay.bounds)
+        glow.backgroundColor = Tokens.accentSoft
+        glow.alpha = 0.4
+        glow.layer.mask = glowMask
+        glow.isUserInteractionEnabled = false
+        overlay.addSubview(dim)
+        overlay.addSubview(glow)
+        window.addSubview(overlay)
+        self.overlay = overlay
+        let words = highlight(in: view)
+
         let lens = Lens(width: min(window.bounds.width - 2 * Tokens.space4, 420))
         lens.onPick = { [weak self, weak view] row in
             guard let self, let view else { return }
             self.pick(row, in: view)
         }
         lens.show(query: query, candidates: candidates(query))
-        window.addSubview(lens)
+        overlay.addSubview(lens)
         self.lens = lens
-        highlight(in: view)
-        place(lens, in: view, window: window)
+        place(lens, by: words, in: window)
+        UIAccessibility.post(notification: .screenChanged, argument: lens)
 
-        lens.alpha = 0
+        overlay.alpha = 0
         lens.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.96, y: 0.96)
         UIView.animate(springDuration: reduce ? 0.15 : 0.32, bounce: 0.15) {
-            dim.alpha = 1
-            lens.alpha = 1
+            overlay.alpha = 1
             lens.transform = .identity
-            self.glow.forEach { $0.alpha = 1 }
         }
     }
 
     /// Under the words, or over them when the page has no room below.
-    private func place(_ lens: Lens, in view: UITextView, window: UIWindow) {
-        let words = glow.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+    private func place(_ lens: Lens, by words: CGRect, in window: UIWindow) {
         let height = lens.bounds.height
         let below = words.maxY + Tokens.space6
         let room = window.bounds.height - window.safeAreaInsets.bottom - Tokens.space4
-        self.below = below + height <= room
-        let y = self.below ? below : max(window.safeAreaInsets.top + Tokens.space2, words.minY - Tokens.space6 - height)
+        let y = below + height <= room ? below : max(window.safeAreaInsets.top + Tokens.space2, words.minY - Tokens.space6 - height)
         lens.frame.origin = CGPoint(x: (window.bounds.width - lens.bounds.width) / 2, y: y)
     }
 
-    /// The taken words, lit over the dimmed page in the accent's soft tone.
-    private func highlight(in view: UITextView) {
+    /// Lights the taken words, one rounded piece per line: the dim leaves
+    /// them out and the glow covers only them. Returns where they are in the window.
+    @discardableResult
+    private func highlight(in view: UITextView) -> CGRect {
         guard let window = view.window,
               let start = view.position(from: view.beginningOfDocument, offset: range.location),
               let end = view.position(from: start, offset: range.length),
-              let textRange = view.textRange(from: start, to: end) else { return }
-        let rects = view.selectionRects(for: textRange).map(\.rect).filter { !$0.isEmpty && $0.width > 1 }
-        // One rounded piece per line.
+              let textRange = view.textRange(from: start, to: end) else { return .zero }
         var lines: [CGRect] = []
-        for rect in rects {
+        for rect in view.selectionRects(for: textRange).map(\.rect) where !rect.isEmpty && rect.width > 1 {
             if let i = lines.firstIndex(where: { abs($0.midY - rect.midY) < rect.height / 2 }) { lines[i] = lines[i].union(rect) } else { lines.append(rect) }
         }
-        let shown = !glow.isEmpty
-        glow.forEach { $0.removeFromSuperview() }
-        glow = lines.map { line in
+        let words = CGMutablePath()
+        for line in lines {
             let frame = view.convert(line.insetBy(dx: -Tokens.space1, dy: -2), to: window)
-            let lit = UIView(frame: frame)
-            lit.isUserInteractionEnabled = false
-            lit.layer.cornerRadius = min(Tokens.radiusLg, frame.height / 3)
-            lit.layer.cornerCurve = .continuous
-            lit.clipsToBounds = true
-            if let picture = view.resizableSnapshotView(from: line.insetBy(dx: -Tokens.space1, dy: -2), afterScreenUpdates: false, withCapInsets: .zero) {
-                picture.frame = lit.bounds
-                lit.addSubview(picture)
-            }
-            // The accent's soft tone over the words, as a selection reads.
-            let tint = UIView(frame: lit.bounds)
-            tint.backgroundColor = Tokens.accentSoft
-            tint.alpha = 0.4
-            lit.addSubview(tint)
-            lit.backgroundColor = view.backgroundColor
-            lit.alpha = shown ? 1 : 0
-            if let lens { window.insertSubview(lit, belowSubview: lens) } else { window.addSubview(lit) }
-            return lit
+            let radius = min(Tokens.radiusLg, frame.height / 3)
+            words.addPath(UIBezierPath(roundedRect: frame, cornerRadius: radius).cgPath)
         }
+        glowMask.path = words
+        dimMask.path = CGPath(rect: window.bounds, transform: nil).subtracting(words)
+        return words.isEmpty ? .zero : words.boundingBoxOfPath
     }
 
     private func pick(_ row: Int, in view: UITextView) {
@@ -260,35 +179,34 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func tappedAway() { close() }
 
-    private func close() { dismiss(animated: true) }
-
-    private func dismiss(animated: Bool) {
-        let parts: [UIView] = [dim, lens].compactMap { $0 } + glow
-        dim = nil
+    private func close() {
+        let leaving = overlay
+        overlay = nil
         lens = nil
-        glow = []
-        resting = false
-        anchor = NSRange(location: NSNotFound, length: 0)
-        range = anchor
-        guard animated else { return parts.forEach { $0.removeFromSuperview() } }
+        leaving?.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
-            parts.forEach { $0.alpha = 0 }
+            leaving?.alpha = 0
         } completion: { _ in
-            parts.forEach { $0.removeFromSuperview() }
+            leaving?.removeFromSuperview()
         }
     }
 }
 
 /// The lens: "Link “words” to", up to three notes with their type and folder,
-/// and a new note named by the words. The row under the finger is lit.
+/// and a new note named by the words. The row being pressed is lit.
 private final class Lens: UIView {
     var onPick: ((Int) -> Void)?
-    private(set) var hovered: Int?
     private var notes: [NoteSummary?] = []
     private var rows: [UIControl] = []
     private let title = UILabel()
     private let face = UIView()
     private static let rowHeight: CGFloat = 56
+
+    private final class Row: UIControl {
+        override var isHighlighted: Bool {
+            didSet { backgroundColor = isHighlighted ? Tokens.surfaceActive : .clear }
+        }
+    }
 
     init(width: CGFloat) {
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: 0))
@@ -343,29 +261,12 @@ private final class Lens: UIView {
         bounds.size.height = y + pad
         face.frame = bounds
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Tokens.radius2xl).cgPath
-        if let hovered, hovered >= rows.count { self.hovered = nil }
-        paint()
-    }
-
-    /// The row under a point in the lens; nil clears it.
-    func hover(at point: CGPoint?) {
-        let row = point.flatMap { p in rows.firstIndex { $0.frame.insetBy(dx: 0, dy: -2).contains(face.convert(p, from: self)) } }
-        guard row != hovered else { return }
-        hovered = row
-        if row != nil { Haptics.selection() }
-        paint()
-    }
-
-    private func paint() {
-        for (i, row) in rows.enumerated() {
-            row.backgroundColor = i == hovered ? Tokens.surfaceActive : .clear
-        }
     }
 
     @objc private func tapped(_ sender: UIControl) { onPick?(sender.tag) }
 
     private static func row(note: NoteSummary?, type: NoteType?, words: String, width: CGFloat) -> UIControl {
-        let row = UIControl(frame: CGRect(x: 0, y: 0, width: width, height: rowHeight))
+        let row = Row(frame: CGRect(x: 0, y: 0, width: width, height: rowHeight))
         row.layer.cornerRadius = Tokens.radiusXl
         row.layer.cornerCurve = .continuous
         let tile = UIView(frame: CGRect(x: Tokens.space2, y: (rowHeight - 36) / 2, width: 36, height: 36))

@@ -23,12 +23,12 @@ extension NoteTextView {
         let length = textStorage.length
         guard from >= 0, from < to, to <= length else { return (start, end) }
         if leftToRight(at: range.start), let first = ink(.first, in: from..<to, onRowOf: start) {
-            let before = ink(.last, in: 0..<from, onRowOf: start)
+            let before = ink(.last, in: 0..<from, onRowOf: start, ofAWord: true)
             let bar = Self.barCenter(from: first.minX, awayFrom: before?.maxX, side: -1, width: start.width)
             start.origin.x = before == nil ? min(start.minX, bar - start.width / 2) : bar - start.width / 2
         }
         if leftToRight(at: range.end), let last = ink(.last, in: from..<to, onRowOf: end) {
-            let after = ink(.first, in: to..<length, onRowOf: end)
+            let after = ink(.first, in: to..<length, onRowOf: end, ofAWord: true)
             let bar = Self.barCenter(from: last.maxX, awayFrom: after?.minX, side: 1, width: end.width)
             end.origin.x = after == nil ? max(end.minX, bar) : bar
         }
@@ -75,8 +75,10 @@ extension NoteTextView {
     private enum End { case first, last }
 
     /// The ink of the first or last character drawn in `range`, past syntax
-    /// the styler hides, when it stands on the caret's row.
-    private func ink(_ end: End, in range: Range<Int>, onRowOf caret: CGRect) -> CGRect? {
+    /// the styler hides, when it stands on the caret's row. `ofAWord`: only a
+    /// letter or digit. A mark beside the selection (the `**` shown on the
+    /// caret's line, a bracket, a stop) gives way to the selected letter.
+    private func ink(_ end: End, in range: Range<Int>, onRowOf caret: CGRect, ofAWord: Bool = false) -> CGRect? {
         guard !range.isEmpty else { return nil }
         var at: Int?
         // By runs, not characters: a folded section is one hidden run.
@@ -87,6 +89,10 @@ extension NoteTextView {
             guard let font = style[.font] as? UIFont, font.pointSize > 1, style[.foregroundColor] as? UIColor != UIColor.clear else { return }
             at = end == .first ? run.location : NSMaxRange(run) - 1
             stop.pointee = true
+        }
+        if ofAWord, let at {
+            let text = textStorage.string as NSString
+            guard text.substring(with: text.rangeOfComposedCharacterSequence(at: at)).first.map({ $0.isLetter || $0.isNumber }) == true else { return nil }
         }
         guard let at, let ink = inkRect(at: at), caret.midY >= ink.minY, caret.midY <= ink.maxY else { return nil }
         return ink

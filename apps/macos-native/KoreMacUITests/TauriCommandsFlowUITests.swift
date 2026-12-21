@@ -111,6 +111,28 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(composer.value as? String, "Summarize [[Pane flow right]]", "the ask waits in the composer")
     }
 
+    /// On the continuous daily page the day being written is the one named.
+    func testSummarizeNamesTheDayTheCaretIsInOnTheContinuousPage() throws {
+        let app = launch(["-kore.mac.dailyLayout", "stream"])
+        let first = app.textViews.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 30), "the days show")
+        sleep(2)
+        let days = app.textViews.allElementsBoundByIndex.filter { $0.isHittable }
+        try XCTSkipIf(days.count < 2, "only one day fits this window")
+        days[1].click()
+        app.typeText("streamkeys ")
+        sleep(1)
+        quickOpen(app, ">Summarize note")
+        let composer = element(app, "chat.composer")
+        XCTAssertTrue(composer.waitForExistence(timeout: 15), "the chat opens")
+        sleep(1)
+        let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let ask = composer.value as? String ?? ""
+        print("[e2e] stream ask: \(ask)")
+        XCTAssertTrue(ask.hasPrefix("Summarize [["), "the ask names a day")
+        XCTAssertFalse(ask.contains(today), "the one written in, not today")
+    }
+
     func testToggleThemeSwitchesLightAndDark() throws {
         let app = launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
@@ -202,6 +224,7 @@ final class TauriCommandsFlowUITests: KoreFlowTestCase {
         app.buttons["Liquid Glass"].firstMatch.click()
         XCTAssertTrue(words(app, "Glass intensity").waitForExistence(timeout: 5), "glass has its intensity")
         app.buttons["Strong"].firstMatch.click()
+        XCTAssertTrue(app.buttons["Strong"].firstMatch.isSelected, "Strong is the one chosen")
         sleep(1)
         shot(app, "settings-glass")
         app.buttons["Regular"].firstMatch.click()

@@ -90,7 +90,7 @@ struct AppearanceSettings: View {
                 }), label: \.label)
             }
             // Liquid Glass keeps the system's corners (Tauri hides Corners there too).
-            if look != .liquidGlass {
+            if !look.isGlass {
                 LabeledRow("Corners", look == .flat ? "Rounds controls, cards, and dialogs. Workspace panels stay square in Flat."
                                                     : "How round cards, rows and buttons are.") {
                     SegmentedPicker(UICorners.allCases, selected: Binding(get: { corners }, set: {
@@ -99,7 +99,7 @@ struct AppearanceSettings: View {
                     }), label: \.label)
                 }
             }
-            if look == .liquidGlass {
+            if look.isGlass {
                 LabeledRow("Glass intensity", "How much of the desktop shows through the sidebar and the window's ground.") {
                     SegmentedPicker(GlassIntensity.allCases, selected: $glassIntensity, label: \.label)
                 }

@@ -486,19 +486,30 @@ final class PaneBox: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// What had the keys when they left for another pane.
+    /// What had the keys when they left: for another pane, or as the page went out of sight.
     private weak var keys: NSView?
 
-    /// Remembers what has the keys in here, if anything does.
-    func keepKeys() {
-        if let view = window?.firstResponder as? NSView, view.isDescendant(of: self) { keys = view }
+    /// Remembers what has the keys in here; false when nothing does.
+    @discardableResult
+    func keepKeys() -> Bool {
+        guard let view = window?.firstResponder as? NSView, view.isDescendant(of: self) else { return false }
+        keys = view
+        return true
     }
 
-    /// The keys come in: to what last had them here, else to the note's text;
-    /// a page with neither takes them from the pane they were in.
+    /// The keys go back to what had them here; false when nothing did.
+    @discardableResult
+    func returnKeys() -> Bool {
+        defer { keys = nil }
+        guard let keys, keys.isDescendant(of: self) else { return false }
+        window?.makeFirstResponder(keys)
+        return true
+    }
+
+    /// The keys come in: back to what had them, else to the note's text; a
+    /// page with neither takes them from the pane they were in.
     func takeKeys() {
-        let kept = keys.flatMap { $0.isDescendant(of: self) ? $0 : nil }
-        window?.makeFirstResponder(kept ?? MacSession.find(MacNoteTextView.self, in: self))
+        if !returnKeys() { window?.makeFirstResponder(MacSession.find(MacNoteTextView.self, in: self)) }
     }
 
     override var wantsUpdateLayer: Bool { true }

@@ -34,8 +34,7 @@ enum MacLook: String, CaseIterable, Identifiable {
     var gutter: CGFloat { self == .flat ? 0 : MacTokens.space2 }
     /// The page card's corners; Flat's page is square whatever Corners says.
     var pageRadius: CGFloat { self == .flat ? 0 : MacTokens.radiusXl }
-    /// A tab pill's corners; Flat rounds it fully.
-    var tabRadius: CGFloat { self == .flat ? 14 : MacTokens.radiusLg }
+    var isGlass: Bool { self == .liquidGlass }
 }
 
 /// Flat's page surface, from the sidebar's edge to the window's other three:
@@ -44,10 +43,12 @@ enum MacLook: String, CaseIterable, Identifiable {
 struct FlatPage: View {
     /// The room the sidebar column takes, as it opens and closes.
     let side: CGFloat
+    /// How open the sidebar is, 1 to 0: the rail it folds to has no line.
+    let open: CGFloat
 
     var body: some View {
         MacTokens.surface
-            .overlay(alignment: .leading) { MacTokens.border.frame(width: 1) }
+            .overlay(alignment: .leading) { MacTokens.border.frame(width: 1).opacity(open) }
             .padding(.leading, side)
             .allowsHitTesting(false)
     }

@@ -338,6 +338,14 @@ final class MacNoteTextView: NSTextView {
     /// view's height (text + 2 × inset) leaves room for header and footer.
     /// One row of a longer page: showing the caret scrolls that page.
     var embedded = false
+    /// The text took the keys.
+    var onFocus: () -> Void = {}
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus() }
+        return took
+    }
 
     override func scrollRangeToVisible(_ range: NSRange) {
         guard embedded else { return super.scrollRangeToVisible(range) }

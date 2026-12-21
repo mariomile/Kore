@@ -95,7 +95,7 @@ struct SchemePreview: View {
                 let card = RoundedRectangle(cornerRadius: 6, style: .continuous)
                 switch look {
                 case .flat:
-                    ink(.surface).overlay(alignment: .leading) { ink(.text).opacity(0.14).frame(width: 1) }
+                    ink(.surface).overlay(alignment: .leading) { ink(.text).opacity(0.14).frame(width: 1).allowsHitTesting(false) }
                 case .liquidGlass:
                     card.fill(LinearGradient(colors: [ink(.surface).opacity(0.85), ink(.surface).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .overlay(card.strokeBorder(ink(.text).opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
@@ -109,7 +109,7 @@ struct SchemePreview: View {
             .padding(.trailing, look == .flat ? 0 : 6)
         }
         .background {
-            if look == .liquidGlass {
+            if look.isGlass {
                 LinearGradient(colors: [ink(.accentSoft), ink(.surfaceApp)], startPoint: .topLeading, endPoint: .bottomTrailing)
             } else {
                 ink(.surfaceApp)

@@ -1,0 +1,98 @@
+import Foundation
+import WebKit
+
+/// The pages a live web card loads, the same on the iPhone and the Mac: a
+/// Mermaid diagram drawn with Pele (MIT, from Obsidian, the renderer the
+/// Tauri app uses) and a ` ```math ` formula with KaTeX (MIT, what Tauri's
+/// editor uses), both from scripts bundled with the app, so a card needs no
+/// network. Each page posts its content height to `webkit.messageHandlers.size`.
+/// Colours and sizes come in as CSS values: this file knows neither UIKit
+/// nor AppKit, only WebKit.
+enum WebEmbedPage {
+    /// The name of the script handler a page reports its height to.
+    static let sizeHandler = "size"
+
+    /// Pele's script, read once.
+    static let pele: String = script("pele.global")
+    /// KaTeX's script, read once.
+    static let katex: String = script("katex.min")
+
+    private static func script(_ name: String) -> String {
+        Bundle.main.url(forResource: name, withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+
+    /// A JavaScript string literal.
+    static func quoted(_ s: String) -> String {
+        (try? String(data: JSONSerialization.data(withJSONObject: [s], options: [.fragmentsAllowed]), encoding: .utf8))
+            .map { String($0.dropFirst().dropLast()) } ?? "\"\""
+    }
+
+    /// Pele's `--pele-*` variables as one inline style.
+    static func css(_ variables: [String: String]) -> String {
+        variables.map { "\($0.key): \($0.value);" }.sorted().joined(separator: " ")
+    }
+
+    /// The script that recolours a drawn diagram in place (light and dark).
+    static func recolour(_ variables: [String: String]) -> String {
+        "document.documentElement.style.cssText = \(quoted(css(variables)));"
+    }
+
+    /// A diagram: `source` mounted by Pele with links, images and zoom off
+    /// (as Tauri's mermaid-diagram.tsx), `box` the CSS of its host `#d`. A
+    /// diagram Pele cannot read shows its error, muted.
+    static func diagram(_ source: String, variables: [String: String], box: String) -> String {
+        let vars = css(variables)
+        return """
+        <!doctype html><html style="\(vars)"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        html, body { margin: 0; background: transparent; }
+        \(box)
+        html body .pele, html body #d { \(vars) }
+        </style><script>\(pele)</script></head>
+        <body><div id="d"></div><script>
+        var host = document.getElementById('d');
+        try { pele.mount(host, \(quoted(source)), { links: false, images: false, zoom: false }); }
+        catch (e) { host.textContent = String(e && e.message || e); host.style.cssText += 'font: 14px -apple-system; color: var(--pele-muted);'; }
+        \(reportHeight)
+        </script></body></html>
+        """
+    }
+
+    /// A formula as Tauri draws it: KaTeX's MathML, which needs neither its
+    /// stylesheet nor its fonts; a mistake in it shows in `error`.
+    static func formula(_ source: String, padding: CGFloat, fontSize: CGFloat, text: String, error: String) -> String {
+        """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        html, body { margin: 0; background: transparent; }
+        #f { padding: \(padding)px; box-sizing: border-box; overflow-x: auto; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: \(text); }
+        </style><script>\(katex)</script></head>
+        <body><div id="f"></div><script>
+        var host = document.getElementById('f');
+        try { katex.render(\(quoted(source)), host, { displayMode: true, throwOnError: false, output: 'mathml', errorColor: '\(error)' }); }
+        catch (e) { host.textContent = String(e); }
+        \(reportHeight)
+        </script></body></html>
+        """
+    }
+
+    /// Posts `host`'s height now and on every change of it.
+    private static let reportHeight = """
+        function report() { webkit.messageHandlers.\(sizeHandler).postMessage(Math.ceil(host.getBoundingClientRect().height)); }
+        new ResizeObserver(report).observe(host); report();
+        """
+
+    /// Lets a page's script handler reach its card without keeping it alive
+    /// (a user content controller holds its handlers strongly).
+    final class WeakMessages: NSObject, WKScriptMessageHandler {
+        weak var target: WKScriptMessageHandler?
+        init(_ target: WKScriptMessageHandler) { self.target = target }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            target?.userContentController(controller, didReceive: message)
+        }
+    }
+}

@@ -815,11 +815,14 @@ final class NoteTextView: UITextView {
     }
 
     /// The tint and handles of a selection start and end where the caret
-    /// would stand (`SelectionDisplay.onCaretEdges`).
+    /// would stand (`SelectionDisplay.onCaretEdges`), moved off the letters'
+    /// ink (`handleEdges`), and each line between starts at its words
+    /// (`fromFirstLetters`).
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         let rects = super.selectionRects(for: range)
         guard !range.isEmpty else { return rects }
-        return SelectionDisplay.onCaretEdges(rects, start: caretRect(for: range.start), end: caretRect(for: range.end))
+        let (start, end) = handleEdges(for: range, start: caretRect(for: range.start), end: caretRect(for: range.end))
+        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: end), start: start)
     }
 
     /// Where a finger last came down on the text itself, and when.
@@ -1320,7 +1323,7 @@ final class NoteTextView: UITextView {
         let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
         let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
         var indent = ""
-        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\[[ xX]\] )?"#, options: .regularExpression) {
+        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\#(TaskMarks.box) )?"#, options: .regularExpression) {
             let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
             indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
         } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {

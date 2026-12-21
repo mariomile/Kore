@@ -24,7 +24,7 @@ extension NoteEditor.Coordinator {
         PerfBench.lap("read")
         base = disk
         // A private note never asks the web about its links (Kore's note pane).
-        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        readPrivacy(disk)
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
         seedText = stored.isEmpty ? seedProvider?() : nil
@@ -334,7 +334,7 @@ extension NoteEditor.Coordinator {
         let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
         base = disk
         // A private note never asks the web about its links (Kore's note pane).
-        styler.previewsAllowed = !NoteText.isPrivate(disk)
+        readPrivacy(merged)
         guard merged != mine else { return }
         let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
         let shift = (merged as NSString).length - (mine as NSString).length
@@ -365,18 +365,20 @@ extension NoteEditor.Coordinator {
         }
     }
 
-    /// A note made private while it is open (or back) draws its embeds and
-    /// links anew: a shown one leaves the page.
-    private func refreshPrivacy(_ text: String) {
+    /// Whether the note may reach the web. When that turns, its embeds start
+    /// over: a shown one asks again. True when it turned.
+    @discardableResult
+    private func readPrivacy(_ text: String) -> Bool {
         let allowed = !NoteText.isPrivate(text)
-        guard allowed != styler.previewsAllowed else { return }
+        guard allowed != styler.previewsAllowed else { return false }
         styler.previewsAllowed = allowed
         shown = []
-        restyleEmbeds()
+        return true
     }
 
     private func refreshProperties(_ text: String) {
-        refreshPrivacy(text)
+        // Made private while it is open (or back): its embeds and links draw anew.
+        if readPrivacy(text) { restyleEmbeds() }
         guard !hosts.isEmpty else { return }
         let body = NoteText.splitFrontmatter(text).1
         let head = String(text[..<body.startIndex])

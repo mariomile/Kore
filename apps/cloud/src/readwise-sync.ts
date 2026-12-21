@@ -1,10 +1,12 @@
 import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
+import { propertyText } from '@kore/core/connectors/note-shape'
 import {
   fetchReadwisePage,
   READWISE_NOTE_SHAPE,
   READWISE_TYPE_TAG,
+  readwiseCategoryName,
   readwiseConnector,
   readwiseTypePageSource,
   verifyReadwiseToken,
@@ -18,6 +20,7 @@ import {
   type CloudConnectorSpec,
   type ConnectorSettings,
 } from './connector-settings'
+import { applyStatus, handleApplyPost, runApply } from './connector-apply'
 import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -39,7 +42,8 @@ import type { NoteStore, StoredNote } from './store'
  *   over runs. `GET /readwise/status` says how it went; `DELETE
  *   /readwise/connect` forgets the token (the notes stay).
  * - `PUT /readwise/settings` changes the settings (any subset), answering the
- *   status, which carries them.
+ *   status, which carries them; `POST /readwise/apply` brings the notes
+ *   already written in line with them (`./connector-apply`).
  */
 
 /** Who the vault's history names for every write the sync makes. */
@@ -59,10 +63,16 @@ const READWISE_SPEC: CloudConnectorSpec = {
   shape: READWISE_NOTE_SHAPE,
   typePage: readwiseTypePageSource,
   author: READWISE_AUTHOR,
+  table: 'readwise_books',
+  lease: 'readwise:run',
+  fieldsOf: (values, stem) => ({
+    title: stem,
+    category: readwiseCategoryName(propertyText(values.category)),
+    author: propertyText(values.author),
+  }),
 }
 
 const ACCOUNT_KEY = 'readwise:account'
-const LEASE_KEY = 'readwise:run'
 
 /** Documents one run places: well inside a cron's 30 s and CPU allowance. */
 const BOOKS_PER_RUN = 60
@@ -133,6 +143,7 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
     folder: settings.folder,
     settings,
     offers: connectorOffers(READWISE_SPEC),
+    ...(await applyStatus(db, READWISE_SPEC)),
     importing: account.pass !== null && account.since === null,
     created: account.created,
     updated: account.updated,
@@ -287,14 +298,15 @@ export async function syncReadwise(
   store: NoteStore,
   now: Date = new Date(),
 ): Promise<void> {
-  const lease = await takeLease(env.DB, LEASE_KEY, now)
+  const lease = await takeLease(env.DB, READWISE_SPEC.lease, now)
   if (lease === null) {
     return
   }
   try {
+    await runApply(env.DB, store, READWISE_SPEC)
     await runSync(env, store, now)
   } finally {
-    await dropLease(env.DB, LEASE_KEY, lease)
+    await dropLease(env.DB, READWISE_SPEC.lease, lease)
   }
 }
 
@@ -412,6 +424,9 @@ export async function handleReadwise(
     return await handleSettingsPut(request, env.DB, await store(), READWISE_SPEC, () =>
       readwiseStatus(env.DB),
     )
+  }
+  if (url.pathname === '/readwise/apply' && request.method === 'POST') {
+    return await handleApplyPost(env.DB, await store(), READWISE_SPEC, () => readwiseStatus(env.DB))
   }
   if (url.pathname === '/readwise/status' && request.method === 'GET') {
     return Response.json(await readwiseStatus(env.DB))

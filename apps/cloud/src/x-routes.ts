@@ -1,3 +1,4 @@
+import { handleApplyPost } from './connector-apply'
 import { handleSettingsPut } from './connector-settings'
 import { consentPage, escapeHtml } from './consent'
 import type { NoteStore } from './store'
@@ -66,6 +67,9 @@ export async function handleX(
   }
   if (url.pathname === '/x/settings' && request.method === 'PUT') {
     return await handleSettingsPut(request, env.DB, store, X_SPEC, () => xStatus(env.DB))
+  }
+  if (url.pathname === '/x/apply' && request.method === 'POST') {
+    return await handleApplyPost(env.DB, store, X_SPEC, () => xStatus(env.DB))
   }
   if (url.pathname === '/x/status' && request.method === 'GET') {
     return Response.json(await xStatus(env.DB))

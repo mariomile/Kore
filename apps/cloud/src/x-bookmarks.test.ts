@@ -288,6 +288,36 @@ describe('X bookmarks', () => {
     expect((await store.get(`daily/${today}.md`))?.source).toBe(`# ${today}\n`)
   })
 
+  it('applies changed settings to the posts it already saved', async () => {
+    const posts: Bookmark[] = [
+      { id: '100', text: "There's a new kind of coding I call vibe coding", author: 'k' },
+    ]
+    const { connect, store, call } = await setup(posts, { AI: ['100'] })
+    await connect()
+    const [before] = await store.inFolder('Input/X', 10)
+    await call('/x/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        folder: 'Library/Posts',
+        pattern: '{handle}/{title}',
+        type: 'Post',
+        properties: { raccolta: 'collection', captured: false },
+      }),
+    })
+    const applied = (await (await call('/x/apply', { method: 'POST' })).json()) as Record<
+      string,
+      unknown
+    >
+    expect(applied).toMatchObject({ notes: 1, applying: null, lastApplied: { moved: 1 } })
+    expect(await store.get(before?.path ?? '')).toBeNull()
+    const note = await store.get(
+      "Library/Posts/karpathy/Andrej Karpathy, There's a new kind of coding I call vibe coding.md",
+    )
+    expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
+    expect(note?.source).toContain('collection: AI')
+    expect(note?.source).not.toContain('captured:')
+  })
+
   it('reads on through older bookmarks a stopped top read left unread', async () => {
     const posts: Bookmark[] = [{ id: '1', text: 'Oldest kept one', author: 'g' }]
     const { connect, sync, store, x } = await setup(posts)

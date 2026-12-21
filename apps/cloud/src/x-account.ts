@@ -1,3 +1,5 @@
+import { propertyText } from '@kore/core/connectors/note-shape'
+import { xPostDay } from '@kore/core/x/post-card'
 import {
   X_DAILY_SECTION,
   X_NOTE_SHAPE,
@@ -5,6 +7,7 @@ import {
   X_TYPE_TAG,
   xTypePageSource,
 } from '@kore/core/x/post-note'
+import { applyStatus } from './connector-apply'
 import {
   connectorOffers,
   ensureConnectorType,
@@ -46,6 +49,14 @@ export const X_SPEC: CloudConnectorSpec = {
   shape: X_NOTE_SHAPE,
   typePage: xTypePageSource,
   author: X_AUTHOR,
+  table: 'x_posts',
+  lease: 'x:run',
+  fieldsOf: (values, stem) => ({
+    title: stem,
+    author: propertyText(values.author),
+    handle: propertyText(values.handle).replace(/^@/, ''),
+    date: xPostDay(propertyText(values.published)) ?? '',
+  }),
 }
 
 /** A sign-in started on a device must finish within this. */
@@ -273,6 +284,7 @@ export async function xStatus(db: D1Database): Promise<Record<string, unknown>> 
     connected: true,
     settings: await readConnectorSettings(db, X_SPEC),
     offers: connectorOffers(X_SPEC),
+    ...(await applyStatus(db, X_SPEC)),
     username: account.username,
     backfilled: account.backfilled,
     imported: account.imported,

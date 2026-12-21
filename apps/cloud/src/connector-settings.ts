@@ -44,6 +44,17 @@ export interface CloudConnectorSpec {
   typePage(type: string, folder: string): string
   /** Who the vault's history names for the sync's writes. */
   readonly author: string
+  /** The D1 table (`id`, `path`, `at`) naming each note the sync wrote, by the source's id. */
+  readonly table: string
+  /** The run lease the source's sync holds, which "Apply" takes too: one writer at a time. */
+  readonly lease: string
+  /**
+   * The pattern's fields for a note already written, from its property
+   * values (by field, as the note's settings wrote them) and its file name.
+   * A field it can't tell is left out, and a note whose new name needs it
+   * keeps its name.
+   */
+  fieldsOf(values: Readonly<Record<string, unknown>>, stem: string): Record<string, string>
 }
 
 /** The settings, a {@link NoteShape} too: the renderer takes them as they are. */
@@ -64,18 +75,47 @@ function settingsKey(spec: CloudConnectorSpec): string {
   return `${spec.id}:settings`
 }
 
-/** The settings as stored, over the defaults; a malformed shape falls back field by field. */
-export async function readConnectorSettings(
+/** Earlier settings kept, newest first: what "Apply" looks for in notes written before. */
+const MAX_LOOKS = 20
+
+function looksKey(spec: CloudConnectorSpec): string {
+  return `${spec.id}:looks`
+}
+
+/**
+ * Every look the source's notes may have been written with, newest first:
+ * the earlier settings, then the defaults (notes from before any change).
+ */
+export async function connectorLooks(
   db: D1Database,
   spec: CloudConnectorSpec,
-): Promise<ConnectorSettings> {
-  const stored = (await readSetting<Partial<ConnectorSettings>>(db, settingsKey(spec))) ?? {}
+): Promise<ConnectorSettings[]> {
+  const saved = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
+  return [...saved, null].map((look) => connectorSettingsOf(spec, look))
+}
+
+/** Keep `look`, the settings being replaced, first among the earlier ones. */
+async function rememberLook(
+  db: D1Database,
+  spec: CloudConnectorSpec,
+  look: ConnectorSettings,
+): Promise<void> {
+  const saved = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
+  const key = JSON.stringify(look)
+  const looks = [look, ...saved.filter((other) => JSON.stringify(other) !== key)]
+  await saveSetting(db, looksKey(spec), looks.slice(0, MAX_LOOKS))
+}
+
+/** `stored` (settings as saved, or nothing) over the defaults; a malformed part falls back field by field. */
+export function connectorSettingsOf(spec: CloudConnectorSpec, saved: unknown): ConnectorSettings {
+  const stored: Partial<Record<keyof ConnectorSettings, unknown>> =
+    typeof saved === 'object' && saved !== null ? saved : {}
   const shape = defaultNoteShape(spec.shape, stored)
   return {
     folder: typeof stored.folder === 'string' ? stored.folder : spec.defaults.folder,
     pattern: typeof stored.pattern === 'string' ? stored.pattern : spec.defaults.pattern,
     type: typeof stored.type === 'string' ? stored.type : spec.defaults.type,
-    tags: Array.isArray(stored.tags) ? stored.tags : [...spec.defaults.tags],
+    tags: Array.isArray(stored.tags) ? stored.tags.map(String) : [...spec.defaults.tags],
     daily:
       spec.defaults.daily === null
         ? false
@@ -85,6 +125,14 @@ export async function readConnectorSettings(
     properties: shape.properties,
     body: shape.body,
   }
+}
+
+/** The settings as stored, over the defaults. */
+export async function readConnectorSettings(
+  db: D1Database,
+  spec: CloudConnectorSpec,
+): Promise<ConnectorSettings> {
+  return connectorSettingsOf(spec, await readSetting<unknown>(db, settingsKey(spec)))
 }
 
 /** A tag as typed in settings: `#` optional, spaces as dashes; throws when it can't be one. */
@@ -193,7 +241,9 @@ export async function saveConnectorSettings(
   spec: CloudConnectorSpec,
   patch: Record<string, unknown>,
 ): Promise<ConnectorSettings> {
-  const next = applyConnectorSettingsPatch(spec, await readConnectorSettings(db, spec), patch)
+  const current = await readConnectorSettings(db, spec)
+  const next = applyConnectorSettingsPatch(spec, current, patch)
+  await rememberLook(db, spec, current)
   await saveSetting(db, settingsKey(spec), next)
   await ensureConnectorType(store, spec, next)
   return next

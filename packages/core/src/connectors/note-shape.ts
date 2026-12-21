@@ -1,4 +1,7 @@
+import { parse as parseYaml } from 'yaml'
 import { KoreError } from '../errors'
+import { wikilinkTarget } from '../markdown/block-ids'
+import { splitFrontmatter, upsertFrontmatter } from '../markdown/frontmatter'
 
 /**
  * How a connector's notes look, as each user shapes them (Mario,
@@ -203,4 +206,81 @@ export function shapeNoteBody(
       return text ? [text] : []
     })
     .join('\n\n')
+}
+
+/** A property value as a pattern field: text, a `[[link]]` as the name it links to. */
+export function propertyText(value: unknown): string {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return ''
+  }
+  const text = String(value).trim()
+  const link = /^\[\[(.+)\]\]$/.exec(text)?.[1]
+  return link === undefined ? text : (wikilinkTarget(link).split('/').pop() ?? '')
+}
+
+/** How a connector's notes look: the shape, the type tag and the extra tags. */
+export interface NoteLook extends NoteShape {
+  readonly type: string
+  readonly tags: readonly string[]
+}
+
+/** The note's tags with `from`'s type and extra tags swapped for `to`'s, the user's own kept in place. */
+function reshapedTags(tags: readonly string[], from: NoteLook, to: NoteLook): string[] {
+  const dropped = new Set(from.tags.filter((tag) => !to.tags.includes(tag)))
+  const next = tags.flatMap((tag) =>
+    tag === from.type ? [to.type] : dropped.has(tag) ? [] : [tag],
+  )
+  if (!next.includes(to.type)) {
+    next.unshift(to.type)
+  }
+  return [...new Set([...next, ...to.tags])]
+}
+
+/**
+ * A note the connector wrote under `from`, rewritten as `to` would have
+ * written it, for "Apply to N notes" (Mario, 2026-12-21: settings apply to
+ * new notes, and a button updates the old ones, never their text): the type
+ * and extra tags swapped, properties renamed or dropped. The body is never
+ * touched, nor a property the user added. A property `from` didn't write
+ * can't be filled in here (only the source knows it). When a new key is
+ * already taken by something else in the note, or the frontmatter doesn't
+ * read, the note is returned unchanged.
+ */
+export function reshapeNoteFrontmatter(
+  source: string,
+  spec: NoteShapeSpec,
+  from: NoteLook,
+  to: NoteLook,
+): string {
+  const { raw } = splitFrontmatter(source)
+  let data: unknown
+  try {
+    data = raw === null ? {} : parseYaml(raw)
+  } catch {
+    return source
+  }
+  if (!isRecord(data)) {
+    return source
+  }
+  const patch: Record<string, unknown> = {}
+  for (const { key } of spec.properties) {
+    const was = from.properties[key] ?? key
+    const now = to.properties[key] ?? key
+    if (was === now || was === false || !(was in data)) {
+      continue
+    }
+    if (now !== false) {
+      if (now in data) {
+        return source
+      }
+      patch[now] = data[was]
+    }
+    patch[was] = undefined
+  }
+  const tags = Array.isArray(data.tags)
+    ? data.tags.map(String)
+    : typeof data.tags === 'string'
+      ? [data.tags]
+      : []
+  return upsertFrontmatter(source, { tags: reshapedTags(tags, from, to), ...patch })
 }

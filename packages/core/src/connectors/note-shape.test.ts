@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyNoteShapePatch,
   defaultNoteShape,
+  reshapeNoteFrontmatter,
   shapeNoteBody,
   shapeNoteProperties,
   shapedPropertyKey,
@@ -125,5 +126,68 @@ describe('note shape', () => {
         { id: 'highlights', on: true },
       ],
     })
+  })
+})
+
+describe('reshapeNoteFrontmatter', () => {
+  const from = { type: 'Readwise', tags: ['reading'], ...defaultNoteShape(SPEC) }
+  const note = [
+    '---',
+    'tags:',
+    '  - Readwise',
+    '  - reading',
+    '  - stoic',
+    'category: books',
+    'author: "[[A]]"',
+    'url: u',
+    'readwise_id: "7"',
+    '---',
+    '',
+    '## Highlights',
+    '',
+    '- my edited line',
+    '',
+  ].join('\n')
+
+  it('swaps the type and extra tags, renames and drops properties, leaves the body', () => {
+    const to = {
+      type: 'Book',
+      tags: ['library'],
+      ...applyNoteShapePatch(SPEC, from, {
+        properties: { author: 'autore', category: false },
+      }),
+    }
+    const out = reshapeNoteFrontmatter(note, SPEC, from, to)
+    expect(out).toBe(
+      [
+        '---',
+        'tags:',
+        '  - Book',
+        '  - stoic',
+        '  - library',
+        'url: u',
+        'readwise_id: "7"',
+        'autore: "[[A]]"',
+        '---',
+        '',
+        '## Highlights',
+        '',
+        '- my edited line',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('changes nothing when the settings did not change', () => {
+    expect(reshapeNoteFrontmatter(note, SPEC, from, from)).toBe(note)
+  })
+
+  it('never overwrites a key the note already uses for something else', () => {
+    const to = {
+      ...from,
+      ...applyNoteShapePatch(SPEC, from, { properties: { author: 'by' } }),
+    }
+    const taken = note.replace('url: u', 'url: u\nby: me')
+    expect(reshapeNoteFrontmatter(taken, SPEC, from, to)).toBe(taken)
   })
 })

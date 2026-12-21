@@ -1008,12 +1008,25 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A cell's width as it reads: its Markdown syntax left out.
     private static func cellWidth(_ raw: String, header: Bool) -> CGFloat {
         var shown = raw.trimmingCharacters(in: .whitespaces)
+        // A comment is out of sight, a footnote its small number; not in code.
+        var numbers: CGFloat = 0
+        if shown.contains("%%") || shown.contains("[^") {
+            let codes = { code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range) }
+            for r in comments(shown, codes: codes()).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
+            let inCode = codes()
+            for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
+            where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
+                numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
+                    .size(withAttributes: [.font: footnoteFont, .kern: Tokens.trackingSnug * Tokens.bodySize]).width
+                shown = (shown as NSString).replacingCharacters(in: m.range, with: "")
+            }
+        }
         shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
         let size = Tokens.bodySize
-        return ceil((shown as NSString).size(withAttributes: [
+        return ceil(numbers + (shown as NSString).size(withAttributes: [
             .font: Tokens.prose(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
         ]).width)
     }
@@ -1031,7 +1044,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
-    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[("# + NoteMarks.taskMarks + #")\] "#)
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[([ xX/>-])\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
     // Indented too: Obsidian clippings nest quotes inside list items.
@@ -1472,13 +1485,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }
         }
-        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local) : []
-        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local) : []
-        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local) : []
+        // Nothing inside a hidden comment draws or answers a tap.
+        let comments = Self.comments(lineText, codes: codes.map(\.range))
+        let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
+        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
+        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
+        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
-        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local) : []
-        let taken = (wikis + codes + links + urls + plains).map(\.range)
+        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
+        let taken = (wikis + codes + links + urls + plains).map(\.range) + (active ? [] : comments)
         var chips: [DateChip] = []
         // A link in a heading keeps the heading's size and weight (Tauri's
         // `## [[Links]]` reads bold); in body text it reads medium.
@@ -1583,23 +1599,34 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range) - 1, length: 1)), active: active)
         }
-        styleMarks(s, lineText, line, active: active, skip: codes.map(\.range))
+        styleMarks(s, lineText, line, active: active, comments: comments, codes: codes.map(\.range))
         if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
-        styleEmbeds(s, lineText, line, active: active, inCard: inCard)
+        styleEmbeds(s, lineText, line, active: active, inCard: inCard, hidden: active ? [] : comments)
+    }
+
+    /// The line's `%%comments%%`; a `%%` inside code is code.
+    private static func comments(_ lineText: String, codes: [NSRange]) -> [NSRange] {
+        guard lineText.contains("%%") else { return [] }
+        var line = lineText as NSString
+        for r in codes { line = line.replacingCharacters(in: r, with: String(repeating: "`", count: r.length)) as NSString }
+        return NoteMarks.comment.matches(in: line as String, range: NSRange(location: 0, length: line.length)).map(\.range)
     }
 
     /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`
     /// as a small raised number a tap opens. Last, so no other mark's
     /// font brings hidden words back into view.
-    private func styleMarks(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, skip: [NSRange]) {
+    private func styleMarks(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, comments: [NSRange], codes: [NSRange]) {
         let local = NSRange(location: 0, length: line.length)
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
-        let free = { (r: NSRange) in !skip.contains { NSIntersectionRange($0, r).length > 0 } }
-        if lineText.contains("%%") {
-            for m in NoteMarks.comment.matches(in: lineText, range: local) where free(m.range) {
-                if active { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(m.range)) } else { s.addAttributes(hidden, range: at(m.range)) }
-            }
+        for r in comments {
+            if active { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(r)); continue }
+            s.addAttributes(hidden, range: at(r))
+            // Code's or a highlight's ground, a strike: no sliver of them.
+            s.removeAttribute(.backgroundColor, range: at(r))
+            s.removeAttribute(.strikethroughStyle, range: at(r))
         }
+        let skip = codes + (active ? [] : comments)
+        let free = { (r: NSRange) in !skip.contains { NSIntersectionRange($0, r).length > 0 } }
         guard lineText.contains("[^") else { return }
         for m in NoteMarks.footnote.matches(in: lineText, range: local) where free(m.range) {
             let id = m.range(at: 1)
@@ -1613,9 +1640,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A footnote definition's words, a size down from the body.
     static var footnoteSize: CGFloat { Tokens.bodySize - 2 }
 
+    private static var footnoteFont: UIFont { Tokens.prose(Tokens.bodySize * 0.7, .semibold) }
+
     /// A footnote's number: small, raised, in the accent.
     private func footnoteNumber(_ s: NSTextStorage, _ r: NSRange) {
-        s.addAttributes([.font: Tokens.prose(Tokens.bodySize * 0.7, .semibold), .baselineOffset: Tokens.bodySize * 0.35,
+        s.addAttributes([.font: Self.footnoteFont, .baselineOffset: Tokens.bodySize * 0.35,
                          .foregroundColor: Tokens.accent], range: r)
     }
 
@@ -1654,7 +1683,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let bareDate = try! NSRegularExpression(pattern: #"(?<![\w./:@#\[-])\d{4}-\d{2}-\d{2}(?![\w/:@\]-]|\.\w)"#)
     private static let time = try! NSRegularExpression(pattern: #"(?<![\w@])@(\d{1,2}:\d{2})(?!\d)"#)
     private static let repeatRule = try! NSRegularExpression(pattern: #"@repeat\(\s*[^()\s]+\s*\)"#, options: .caseInsensitive)
-    private static let priority = try! NSRegularExpression(pattern: #"^\s*[-*+] \[[ xX]\] (!{1,2})(?= )"#)
+    private static let priority = try! NSRegularExpression(pattern: #"^\s*[-*+] \#(TaskMarks.box) (!{1,2})(?= )"#)
 
     /// Picture embeds. One standing for its own line (or unsized) draws
     /// above the line, in room its paragraph style keeps there; a sized one
@@ -1662,17 +1691,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// room kept by the kerning of its hidden syntax. Away from the caret the
     /// syntax takes no room; on the caret's line it shows small and quiet, as
     /// does an embed with no picture to draw.
-    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
+    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool, hidden comments: [NSRange]) {
         let local = NSRange(location: 0, length: line.length)
         guard lineText.contains("![") else { return }
-        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local)
+        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local).filter { m in
+            !comments.contains { NSIntersectionRange($0, m.range).length > 0 }
+        }
         guard !matches.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ns = lineText as NSString
         // Words beside the embeds, list and quote markers aside.
         var rest = lineText
         for m in matches.reversed() { rest = (rest as NSString).replacingCharacters(in: m.range, with: "") }
-        let alone = rest.replacingOccurrences(of: #"^[\s>]*([-*+] (\[[ xX]\] )?|\d+\. )?"#, with: "", options: .regularExpression)
+        let alone = rest.replacingOccurrences(of: #"^[\s>]*([-*+] (\#(TaskMarks.box) )?|\d+\. )?"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces).isEmpty
         let round = EditorSyntax.isXByline(lineText)
         let room = contentWidth - indent(s, line) - (inCard ? Tokens.space4 : 0)

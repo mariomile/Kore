@@ -15,6 +15,12 @@ final class SearchSnippetTests: XCTestCase {
         XCTAssertEqual(SearchSnippet.bodyWords("…the design of \u{1}Atlas.", title: "Ada Lovelace"), "…the design of Atlas.")
     }
 
+    /// Asset words and properties come after the note's, on lines of their own.
+    func testWordsOnSeveralLinesReadAsOne() {
+        XCTAssertEqual(SearchSnippet.bodyWords("Weekly notes\nstatus \u{1}active", title: "Ada"), "Weekly notes status active")
+        XCTAssertEqual(SearchSnippet.bodyWords("Ada\nstatus  \u{1}active", title: "Ada"), "status active")
+    }
+
     func testAMatchRightAfterTheTitleStaysAMatch() {
         XCTAssertEqual(SearchSnippet.bodyWords("Ada Lovelace\u{1}Ada again", title: "Ada Lovelace"), "Ada again")
     }

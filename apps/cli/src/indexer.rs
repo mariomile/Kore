@@ -383,7 +383,9 @@ impl Host {
             }
             "embed_remove" => {
                 let PathArgs { path } = parse_args(command, args)?;
-                remove_chunks(&self.writer, &path)?;
+                let tx = self.writer.transaction()?;
+                remove_chunks(&tx, &path)?;
+                tx.commit()?;
                 Ok(Value::Null)
             }
             // The vault's shared integration settings (`.kore.json` at the

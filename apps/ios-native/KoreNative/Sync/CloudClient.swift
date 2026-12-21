@@ -287,8 +287,10 @@ struct CloudClient: Sendable {
         return try? await Self.send(request, host: access.host).1.statusCode
     }
 
-    func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
+    /// `timeout` is for a call Kore Cloud answers only when its work is done.
+    func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval? = nil) async throws -> T {
         var request = URLRequest(url: URL(string: access.url + path)!)
+        if let timeout { request.timeoutInterval = timeout }
         request.httpMethod = method
         request.httpBody = body
         request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")

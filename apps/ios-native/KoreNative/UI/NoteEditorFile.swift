@@ -94,7 +94,10 @@ extension NoteEditor.Coordinator {
             let opened = Perf.shared.elapsed("note_open").map { DispatchTime.now().uptimeNanoseconds - UInt64($0 * 1_000_000) }
             Perf.shared.end("note_open")
             if let opened {
-                PerfBench.afterNextFrame { Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000) }
+                PerfBench.afterNextFrame {
+                    Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000, bytes: text.utf8.count)
+                    MotionWatch.shared.watch("note_open_frame")
+                }
             }
             PerfBench.launchMark("launch_first_note")
             PerfBench.afterNextFrame {

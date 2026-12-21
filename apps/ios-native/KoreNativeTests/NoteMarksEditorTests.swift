@@ -55,6 +55,11 @@ import XCTest
         XCTAssertTrue(h.text.contains("%%ask about the budget%%"))
     }
 
+    func testAnEmbeddedNotesCardReadsTheMarks() {
+        XCTAssertEqual(EmbedBlock.excerpt("- [/] Draft %%soon%%\n- [-] Dropped\n%%hidden%%\nShips Friday[^1]\n\n[^1]: Decided.").string,
+                       "◐ Draft\n✕ Dropped\nShips Friday¹\n¹ Decided.")
+    }
+
     func testAFootnoteReadsAsARaisedNumberAndKnowsItsWords() {
         let h = opened("Kore ships in January.[^1]\n\n[^1]: After the beta.\n\nlast")
         defer { h.tearDown() }

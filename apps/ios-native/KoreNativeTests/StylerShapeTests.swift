@@ -74,6 +74,33 @@ final class StylerShapeTests: XCTestCase {
         }
     }
 
+    /// TextKit reports a key typed with the typing attributes as an edit of
+    /// its whole paragraph: the shape still moves, and still as a fresh read finds it.
+    func testAParagraphWideEditStillMovesTheShape() {
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: note)
+        storage.delegate = styler
+        styler.restyleAll(storage)
+        _ = styler.sections(storage.string as NSString)
+        var moved = 0
+        MarkdownStyler.probe = { name, _ in if name == "reshape.plain" { moved += 1 } }
+        defer { MarkdownStyler.probe = nil }
+        for run in 0..<40 {
+            var at = (run * 7919) % (storage.length + 1)
+            for key in 0..<5 {
+                let typed = run % 7 == 0 && key == 3 ? "\n" : ["x", " ", "y"][(run + key) % 3]
+                storage.beginEditing()
+                storage.replaceCharacters(in: NSRange(location: at, length: 0), with: typed)
+                let text = storage.string as NSString
+                storage.edited(.editedAttributes, range: text.paragraphRange(for: NSRange(location: at, length: 0)), changeInLength: 0)
+                storage.endEditing()
+                at += (typed as NSString).length
+                XCTAssertEqual(styler.sections(storage.string as NSString), fresh(storage.string), "run \(run) key \(key): \(storage.string.debugDescription)")
+            }
+        }
+        XCTAssertGreaterThan(moved, 40, "keys in plain lines move the shape")
+    }
+
     func testTypingAboveAFoldedHeadingKeepsItsSectionFolded() {
         let styler = MarkdownStyler()
         styler.folded = ["2:One:0"]

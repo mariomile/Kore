@@ -2,6 +2,8 @@
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
 # vault, once per appearance. Screenshots land in shots/.
 #
+# `all` leaves out TourTests: it films the app for the overview and checks nothing.
+#
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +14,7 @@ schemes="$1"; shift
 own=" CloudSafetyFlowTests RankTests "
 only=(-only-testing:KoreNativeUITests)
 if [ "$1" = all ]; then
-  for name in $own; do only+=("-skip-testing:KoreNativeUITests/$name"); done
+  for name in $own TourTests; do only+=("-skip-testing:KoreNativeUITests/$name"); done
 else
   only=()
   for name in "$@"; do

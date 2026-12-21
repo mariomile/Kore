@@ -52,11 +52,13 @@ extension NoteEditor.Coordinator {
             var at = NSRange(location: range.location, length: 0)
             if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
             if applyTypingRule(TypingRules.atReturn, typing: "", at: at.location, in: textView) { at = textView.selectedRange }
-            if leaveCode(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
+            if leaveCode(in: textView, at: at.location) || leaveCard(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
             // Each Return is its own undo step: UIKit's typing undo ran
             // a burst of them together, so one Undo took them all back.
-            textView.edit(at, "\n")
-            textView.selectedRange = NSRange(location: at.location + 1, length: 0)
+            // Between two blocks it writes the empty line it shows (BlockGaps).
+            let newline = BlockGaps.returnWritesTwo(at: at.location, in: textView.textStorage.string as NSString) ? "\n\n" : "\n"
+            textView.edit(at, newline)
+            textView.selectedRange = NSRange(location: at.location + (newline as NSString).length, length: 0)
             textViewDidChange(textView)
             return false
         }
@@ -259,6 +261,17 @@ extension NoteEditor.Coordinator {
         refreshOutline()
     }
 
+    /// Return at the very end of an X post's card starts the next item under
+    /// the card (BlockGaps), never a new line of the saved post.
+    private func leaveCard(in view: UITextView, at caret: Int) -> Bool {
+        guard let next = BlockGaps.returnLeavingCard(at: caret, in: view.textStorage.string as NSString) else { return false }
+        view.edit(NSRange(location: caret, length: 0), next)
+        view.selectedRange = NSRange(location: caret + (next as NSString).length, length: 0)
+        textViewDidChange(view)
+        revealCaret(in: view)
+        return true
+    }
+
     /// Return in a list item starts the next item; on an empty nested item it
     /// goes up a level, and on an empty top-level item it ends the list.
     private func continueList(in view: UITextView, at range: NSRange) -> Bool {
@@ -314,9 +327,11 @@ extension NoteEditor.Coordinator {
                 // Empty nested item: up a level, as Tauri's lists do.
                 shiftIndent(by: -1, in: view)
             } else if empty {
-                // Empty top-level item or quote line: drop the marker.
-                view.edit(NSRange(location: line.location, length: (marker as NSString).length), "")
-                view.selectedRange = NSRange(location: line.location, length: 0)
+                // Empty top-level item or quote line: drop the marker. Between
+                // two blocks the empty line takes a second newline, so it stays.
+                let keep = BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : ""
+                view.edit(NSRange(location: line.location, length: (marker as NSString).length), keep)
+                view.selectedRange = NSRange(location: line.location + (keep as NSString).length, length: 0)
             } else {
                 let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
                 if range.length == 0, let new = BlockModel.returnAfterFoldedBullet(range.location, in: text) {

@@ -24,11 +24,15 @@ final class TypeFlowUITests: KoreFlowTestCase {
         let title = element(app, "type.column.title")
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the table shows its Title column")
 
-        title.rightClick()
+        // On the header's words, clear of its resize edge.
+        let words = title.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        words.rightClick()
         let freeze = app.menuItems["Freeze up to column"]
-        XCTAssertTrue(freeze.waitForExistence(timeout: 5), "the column menu offers Freeze")
+        let menuShown = freeze.waitForExistence(timeout: 5)
+        if !menuShown { shot(app, "type-column-menu-missing"); print("[e2e] title column \(title.frame) \(title.debugDescription)") }
+        XCTAssertTrue(menuShown, "the column menu offers Freeze")
         freeze.click()
-        title.rightClick()
+        words.rightClick()
         let unfreeze = app.menuItems["Unfreeze columns"]
         XCTAssertTrue(unfreeze.waitForExistence(timeout: 5), "a frozen table offers Unfreeze")
         unfreeze.click()
@@ -67,9 +71,69 @@ final class TypeFlowUITests: KoreFlowTestCase {
         print("[e2e] resize status: \(before) -> \(wide)")
         shot(app, "type-resized")
         XCTAssertGreaterThan(wide, before + 60, "the drag widens the column")
-        edge.doubleClick()
+        // Where a person sees the edge now: the widened column's right end.
+        column.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -3, dy: 0)).doubleClick()
         sleep(1)
         XCTAssertEqual(column.frame.width, before, accuracy: 1, "a double-click puts the default width back")
+    }
+
+    /// ⌘-click two rows, ⇧-click a third: the bulk bar counts them and sets
+    /// a field on all of them at once (all-notes-bulk-bar.tsx).
+    func testRowsSelectWithCommandAndShiftAndTheBarSetsAField() {
+        let app = launch()
+        openProjects(app)
+        let table = element(app, "type.view.all")
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the type has its table view")
+        table.click()
+        let rows = app.descendants(matching: .any).matching(identifier: "type.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "the table has rows")
+        XCTAssertGreaterThanOrEqual(rows.count, 4, "the seeded type has a few projects")
+        // On the title, clear of the select cells that open their own menu.
+        func title(_ index: Int) -> XCUICoordinate { rows.element(boundBy: index).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)) }
+        XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
+        let count = element(app, "bulk.count")
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "a selection shows the bulk bar")
+        XCTAssertTrue(app.staticTexts["2 selected"].firstMatch.waitForExistence(timeout: 3), "two rows are selected")
+        XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }
+        XCTAssertTrue(app.staticTexts["4 selected"].firstMatch.waitForExistence(timeout: 3), "⇧-click takes the run from the last clicked row")
+        shot(app, "bulk-bar")
+
+        // Clear first: proves the bar takes clicks at all.
+        let clearButton = element(app, "bulk.bar").buttons["Clear selection"].firstMatch
+        clearButton.click()
+        let cleared = count.waitForNonExistence(timeout: 5)
+        if !cleared { shot(app, "bulk-clear-missed") }
+        XCTAssertTrue(cleared, "Clear lets the selection go")
+        XCUIElement.perform(withKeyModifiers: .command) { title(0).click(); title(1).click() }
+        XCUIElement.perform(withKeyModifiers: .shift) { title(3).click() }
+        XCTAssertTrue(app.staticTexts["4 selected"].firstMatch.waitForExistence(timeout: 3))
+        // The pill's own words, where a person clicks.
+        let bar = element(app, "bulk.bar")
+        let property = bar.buttons["Set property (4)"].firstMatch
+        let offered = property.waitForExistence(timeout: 5)
+        if !offered { print("[e2e] bulk bar: \(bar.debugDescription)") }
+        XCTAssertTrue(offered, "the bar offers Property")
+        property.click()
+        let opened = element(app, "bulk.property").waitForExistence(timeout: 5)
+        if !opened {
+            shot(app, "bulk-property-missing")
+            print("[e2e] property button \(property.frame) hittable \(property.isHittable); window \(app.windows.firstMatch.frame)")
+            print("[e2e] dialogs: \(app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.contains("propert") })")
+        }
+        XCTAssertTrue(opened, "Property opens its dialog")
+        let sheet = element(app, "bulk.property")
+        sheet.buttons["Status"].firstMatch.click()
+        sheet.buttons["Done"].firstMatch.click()
+        shot(app, "bulk-property")
+        sheet.buttons["Set property"].firstMatch.click()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "the bar goes once the field is set")
+        XCTAssertTrue(app.staticTexts["Set Status on 4 notes"].firstMatch.waitForExistence(timeout: 5), "the change is confirmed")
+        shot(app, "bulk-set")
+
+        XCUIElement.perform(withKeyModifiers: .command) { title(2).click() }
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Clear selection'")).firstMatch.click()
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Clear lets the selection go")
     }
 
     /// The Grid view: every card sits inside the grid, and the cards share
@@ -95,5 +159,45 @@ final class TypeFlowUITests: KoreFlowTestCase {
             XCTAssertGreaterThanOrEqual(frame.minX, grid.frame.minX - 1, "a card starts inside the grid")
             XCTAssertLessThanOrEqual(frame.maxX, grid.frame.maxX + 1, "a card ends inside the grid")
         }
+    }
+    /// Edit type, as Tauri's settings: the icon picker sets an icon, New
+    /// notes has Template and Folder, Views says what is ready, and leaving
+    /// with an edit asks first (the backdrop and Escape too).
+    func testTypeEditorPicksAnIconAndAsksBeforeDiscarding() {
+        let app = launch()
+        openProjects(app)
+        let edit = app.buttons["Edit the type"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 20), "the type page offers Edit the type")
+        edit.click()
+        let editor = element(app, "type-editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "the type editor opens")
+        XCTAssertTrue(element(app, "type-editor-count").waitForExistence(timeout: 10), "the header counts the type's notes")
+        XCTAssertTrue(element(app, "type-template").exists, "New notes has Template")
+        XCTAssertTrue(element(app, "type-folder").exists, "New notes has Folder")
+        XCTAssertTrue(element(app, "type-view-board").exists, "Views lists Board")
+        shot(app, "type-editor")
+
+        element(app, "type-icon").click()
+        let picker = element(app, "type-icon-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "the icon opens the picker")
+        shot(app, "type-icon-picker")
+        // The popover is a window of its own: its cells are the app's, not the anchor's.
+        let cell = app.buttons["layers"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the picker shows the app's symbols")
+        cell.click()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "picking closes the picker")
+
+        element(app, "type-folder").click()
+        XCTAssertTrue(element(app, "type-folder-picker").waitForExistence(timeout: 5), "Folder opens its picker")
+        shot(app, "type-folder-picker")
+        app.typeKey(.escape, modifierFlags: [])
+
+        app.typeKey(.escape, modifierFlags: [])
+        // The question's own button, not its Touch Bar twin.
+        let discard = app.windows.buttons["Discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5), "Escape with an edit asks before discarding")
+        shot(app, "type-discard")
+        discard.click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Discard closes the editor")
     }
 }

@@ -308,6 +308,13 @@ final class ChatHistory {
         Task.detached(priority: .utility) { try? data?.write(to: url, options: .atomic) }
     }
 
+    /// Adds conversations from elsewhere (the Kore app's saved chats, a
+    /// restored backup), keeping the one already here when an id repeats.
+    func adopt(_ found: [Conversation]) {
+        let known = Set(conversations.map(\.id))
+        for conversation in found where !known.contains(conversation.id) { save(conversation) }
+    }
+
     func setPinned(_ pinned: Bool, _ id: UUID) {
         guard var c = conversation(id) else { return }
         c.pinned = pinned

@@ -48,6 +48,9 @@ targets:
       # The shared model, read in place from the iPhone app.
       - path: ../ios-native/KoreNative/Vault
         group: Shared
+      # The speed log of real use.
+      - path: ../ios-native/KoreNative/Speed
+        group: Shared
       # The design tokens, generated from design-system/tokens/*.css.
       - path: ../ios-native/KoreNative/Design
         group: Shared

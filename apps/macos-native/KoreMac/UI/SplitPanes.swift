@@ -760,8 +760,11 @@ struct PaneLauncher: View {
             }.value
             if !Task.isCancelled { results = recent }
         } else {
+            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
-            if !Task.isCancelled { results = Array(found.prefix(Self.shown)) }
+            guard !Task.isCancelled else { return }
+            results = Array(found.prefix(Self.shown))
+            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
         }
     }
 

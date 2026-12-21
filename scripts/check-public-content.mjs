@@ -7,7 +7,6 @@
 // Reads the diff on stdin, so a file already in the repo never fails a PR.
 
 import { readFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
 
 const MEDIA =
   /\.(?:png|jpe?g|gif|webp|avif|hei[cf]|tiff?|bmp|pdf|mp4|m4v|mov|webm|mkv|m4a|mp3|wav|aac|caf|sqlite3?|db|zip|t?gz|tar|7z)$/i
@@ -25,12 +24,8 @@ const PERSONAL = [
   ['a phone number', /(?:\+|\b00)39[ .-]?3(?:[ .-]?\d){8,9}\b/],
 ]
 
-/**
- * What a git diff adds that must not be public, one line per finding.
- * @param {string} diff
- * @returns {string[]}
- */
-export function privateContentIn(diff) {
+/** What a git diff adds that must not be public, one line per finding. */
+function privateContentIn(diff) {
   const findings = new Set()
   let file = ''
   let inHunk = false
@@ -52,13 +47,11 @@ export function privateContentIn(diff) {
   return [...findings]
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const findings = privateContentIn(readFileSync(0, 'utf8'))
-  for (const finding of findings) console.error(`::error::${finding}`)
-  if (findings.length > 0) {
-    console.error(
-      'This repo is public. Captures from a real device or vault never go in it (AGENTS.md).',
-    )
-    process.exit(1)
-  }
+const findings = privateContentIn(readFileSync(0, 'utf8'))
+for (const finding of findings) console.error(`::error::${finding}`)
+if (findings.length > 0) {
+  console.error(
+    'This repo is public. Captures from a real device or vault never go in it (AGENTS.md).',
+  )
+  process.exit(1)
 }

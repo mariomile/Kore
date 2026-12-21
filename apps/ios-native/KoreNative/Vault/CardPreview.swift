@@ -93,8 +93,8 @@ struct CardPreview: Equatable {
                 let text = Self.stripImages(line).trimmingCharacters(in: .whitespaces)
                 if text.isEmpty || text.hasPrefix("![[") { continue }
                 let block: Block
-                if let match = text.range(of: #"^[-*+] \[( |x|X)\] "#, options: .regularExpression) {
-                    block = .task(String(text[match.upperBound...]), done: text[match].lowercased().contains("x"))
+                if let match = text.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+                    block = .task(String(text[match.upperBound...]), done: TaskMarks.closed(in: text[match]))
                 } else if let match = text.range(of: #"^([-*+]|\d+[.)]) "#, options: .regularExpression) {
                     let rest = String(text[match.upperBound...])
                     block = Self.bareURL(rest) ? .link(rest) : .bullet(rest)

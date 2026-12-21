@@ -143,7 +143,7 @@ private struct StatusHero: View {
         case .failed(let why): return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "Kore Cloud answered with an error: \(why)")
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
+            case .incoming(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
             }
         }

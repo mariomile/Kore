@@ -61,9 +61,10 @@ enum KoreCloudSetup {
 
     /// Where CI publishes the newest Worker built from master
     /// (.github/workflows/kore-cloud-worker.yml): `version`, `worker.js` and
-    /// `worker.js.sha256` on the kore-cloud-worker branch. Kore Cloud follows
-    /// master from there, without waiting for a new build of this app.
-    static let publishedWorker = "https://raw.githubusercontent.com/mariomile/Kore/kore-cloud-worker/"
+    /// `worker.js.sha256` on the kore-cloud-worker branch, which getkore.xyz
+    /// forwards to. Kore Cloud follows master from there, without waiting for
+    /// a new build of this app.
+    static let publishedWorker = "https://getkore.xyz/kore-cloud-worker/"
 
     /// A Worker module that can be uploaded, and the version it reports on `/info`.
     struct Worker {

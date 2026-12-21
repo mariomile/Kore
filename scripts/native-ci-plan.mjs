@@ -6,8 +6,7 @@
 //     [--full true] [--ask "<classes or Class/testName>"] [--since <sha>]
 //
 // Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
-// is what a push brought, HEAD against --since; without it, or when a force
-// push dropped it, HEAD against its merge base with the owner branch, which
+// is HEAD against --since; without it, or when a force push dropped it, HEAD against its merge base with the owner branch, which
 // must be fetched.
 
 import { execFileSync } from 'node:child_process'
@@ -59,7 +58,9 @@ function testClasses(folder) {
   )
 }
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+function git(...args) {
+  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+}
 
 function changeBase(since, owner) {
   if (since) {

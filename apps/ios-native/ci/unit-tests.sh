@@ -11,12 +11,17 @@ cd "$(dirname "$0")/.."
 : > unit.log
 
 run() {
+  local red=0
   xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
-    -destination "id=$DEVICE" -derivedDataPath build "$@" > part.log 2>&1 || true
+    -destination "id=$DEVICE" -derivedDataPath build "$@" > part.log 2>&1 || red=1
   cat part.log >> unit.log
   grep -E "error:|Test Case .* (failed|skipped)|Executed|\*\* TEST" part.log || true
-  # A crash ends the bundle early: no closing line for it.
-  grep -qE "Test Suite '(All|Selected) tests' (passed|failed)" part.log || { echo "::error::the tests did not run to the end"; exit 1; }
+  # A crash either ends the bundle early or restarts it past the crashed test,
+  # which then has no "failed" line for the known list to judge.
+  grep -qE "Test Suite '(All|Selected) tests' (passed|failed)" part.log && grep -qE "Executed [1-9]" part.log \
+    || { echo "::error::the tests did not run to the end"; exit 1; }
+  if grep "Restarting after unexpected exit" part.log; then echo "::error::the app crashed under a test"; exit 1; fi
+  if [ $red = 1 ] && ! grep -qE "Test Case .* failed" part.log; then echo "::error::xcodebuild failed outside the tests"; exit 1; fi
 }
 
 if [ "$1" = all ]; then

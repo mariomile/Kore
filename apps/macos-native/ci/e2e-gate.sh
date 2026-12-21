@@ -17,7 +17,7 @@ verdict() {
   [ -n "$runs" ] || { echo none; return; }
   while read -r run status; do
     job=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=50" \
-      --jq '.jobs[] | select(.name == "mac (full)") | .conclusion // "running"') || job=running
+      --jq '.jobs[] | select(.name == "mac (full)") | .conclusion // "running"') || { state=waiting; continue; }
     [ "$job" = success ] && { echo success; return; }
     [ "$status" = completed ] || state=waiting
   done <<< "$runs"

@@ -12,8 +12,8 @@ for xcode in $(ls -d /Applications/Xcode*.app | sort -Vr); do
   runtime=$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
 short = lambda version: ".".join(version.split(".")[:2])
-found = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
-         if r.get("platform") == "iOS" and r["isAvailable"] and short(r["version"]) == short(sys.argv[1])]
+found = [runtime["identifier"] for runtime in json.load(sys.stdin)["runtimes"]
+         if runtime.get("platform") == "iOS" and runtime["isAvailable"] and short(runtime["version"]) == short(sys.argv[1])]
 print(found[-1] if found else "")' "$sdk")
   [ -n "$runtime" ] && break
 done

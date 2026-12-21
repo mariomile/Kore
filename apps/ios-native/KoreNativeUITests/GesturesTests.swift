@@ -114,7 +114,8 @@ final class GesturesTests: XCTestCase {
     func testBlockMenuTurnIntoOpensTheSheet() {
         launch()
         open("Blocks.md")
-        pt(200, row(5)).press(forDuration: 1.0)
+        // Past the line's end: a hold on a word asks for a link (HoldLink).
+        pt(300, row(5)).press(forDuration: 1.0)
         XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "the menu")
         app.buttons["block-menu-Turn into"].firstMatch.tap()
         let todo = app.buttons["To-do"].firstMatch

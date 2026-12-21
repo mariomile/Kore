@@ -86,7 +86,7 @@ jobs:
         working-directory: apps/ios-native
         run: |
           set -o pipefail
-          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative \
+          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -only-testing:KoreNativeTests/TabHoldTests -only-testing:KoreNativeTests/BlockSelectionTests \

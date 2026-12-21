@@ -182,7 +182,7 @@ struct KoreCloudOwnerRows: View {
     /// the kept token, or ask for the token when none was kept.
     private func refresh() async {
         guard let running = await KoreCloudSetup.running(owner),
-              KoreCloudSetup.isOutdated(running.version, latest: await KoreCloudSetup.latestVersion()),
+              KoreCloudSetup.isOutdated(running.version, latest: await KoreCloudSetup.latest()?.version),
               let vault = session.store?.vault else { return }
         guard owner.token?.isEmpty == false else { outdated = true; return }
         updating = true

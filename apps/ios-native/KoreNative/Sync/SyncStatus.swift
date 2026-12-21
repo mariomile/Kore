@@ -152,6 +152,7 @@ enum CloudRefusal {
     static func words(_ reason: String) -> String {
         switch reason {
         case "private notes never enter Kore Cloud": return "Kore Cloud reads it as private, so it stays here."
+        case CloudSyncEngine.notText: return "It isn’t plain text (UTF-8), so Kore Cloud can’t keep it."
         case "missingBlob": return "Its upload didn’t arrive. It goes again on the next sync."
         default:
             if reason.hasPrefix("larger than Kore Cloud stores") {

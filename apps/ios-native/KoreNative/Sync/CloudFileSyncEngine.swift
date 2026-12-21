@@ -17,6 +17,8 @@ final class CloudFileState {
         var files: [String: Synced] = [:]
         /// Writes Kore Cloud refused, by path, with its reason. Optional: older indexes have none.
         var refused: [String: String]?
+        /// The first pull has begun and not ended. Optional: older indexes have none.
+        var joining: Bool?
     }
 
     private let file: URL
@@ -51,12 +53,23 @@ final class CloudFileState {
     /// Writes Kore Cloud refused, with its reason (empty when none).
     var refused: [String: String] { index.refused ?? [:] }
 
-    /// Keeps `reason` for `path`, or lets it go when nil.
     /// Kore Cloud didn't take `path`: it stays listed, with this reason, until a sync sends it.
     func refuse(_ path: String, _ reason: String) { setRefusal(path, reason) }
 
     /// `path` went up, or has nothing left to send: off the list.
     func clearRefusal(_ path: String) { setRefusal(path, nil) }
+
+    /// Whether this device is still on its first pull from this Kore Cloud,
+    /// a closed app included: until it ends, a path with no agreed version
+    /// may be an old copy. After it, that path was born here.
+    var joining: Bool {
+        get { index.joining ?? false }
+        set {
+            guard newValue != joining else { return }
+            index.joining = newValue ? true : nil
+            dirty = true
+        }
+    }
 
     private func setRefusal(_ path: String, _ reason: String?) {
         guard index.refused?[path] != reason else { return }
@@ -114,10 +127,12 @@ extension CloudClient: CloudFileAPI {}
 ///   at that blob with a compare-and-swap write.
 /// - **Never lose a file.** Kore Cloud keeps every blob; a file replaced or
 ///   deleted here goes to the vault's `.trash/` first.
-/// - **The change not yet in Kore Cloud wins.** Changed here and elsewhere:
-///   this iPhone's bytes stay at the path. Deleted here, changed elsewhere:
-///   it comes back. A file this iPhone never agreed on takes Kore Cloud's
-///   bytes (joining), its own copy trashed.
+/// - **Changed here and elsewhere keeps both.** This iPhone's bytes stay at
+///   the path, the other device's go beside them as `name (conflict).ext`:
+///   Kore Cloud keeps no history of a file, so written over they would be
+///   gone from every device. Deleted here, changed elsewhere: it comes back.
+///   While joining, a file never agreed on takes Kore Cloud's bytes, its own
+///   copy trashed.
 /// - **No mass deletions** without the user's yes, as for notes.
 /// - Files over 95 MB stay here. While the Worker has no files (no R2, or
 ///   older than 0.8.0) nothing happens.
@@ -162,7 +177,7 @@ actor CloudFileSyncEngine {
             case .incoming(_, _, let paths): confirmedIncoming = Set(paths).intersection(shown ?? Set(paths))
             case .outgoing(_, _, let paths):
                 confirmedPaths = Set(paths).intersection(shown ?? Set(paths))
-                state.holdingDeletions = false
+                state.holdingDeletions = !confirmedPaths.isSuperset(of: paths)
             case nil: break
             }
         }
@@ -259,15 +274,26 @@ actor CloudFileSyncEngine {
         return readLocal(path)?.hash == base.hash
     }
 
-    /// Puts Kore Cloud's bytes at `path`; a file already there goes to the trash first.
-    private func download(_ path: String, _ hash: String) async throws {
+    private func fetch(_ hash: String) async throws -> Data {
         let bytes = try await cloud.downloadBlob(hash)
         guard CloudFileRules.hash(bytes) == hash else { throw CloudError.http(422, "a file arrived damaged") }
+        return bytes
+    }
+
+    /// Puts Kore Cloud's `bytes` at `path`; a file already there goes to the trash first.
+    private func put(_ bytes: Data, at path: String) throws {
         if stat(path) != nil { try trash(path) }
         let url = vault.url(for: path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bytes.write(to: url, options: .atomic)
         touched.insert(path)
+    }
+
+    /// The other device's `bytes` beside this one's, sent as a file of its own.
+    private func keep(_ bytes: Data, beside path: String) throws {
+        let copy = ConflictCopy.place(for: bytes, beside: path, in: vault.root)
+        if stat(copy) == nil { try put(bytes, at: copy) }
+        pending.insert(copy)
     }
 
     /// To the vault's `.trash/`, keeping the file's name and extension.
@@ -332,7 +358,7 @@ actor CloudFileSyncEngine {
             guard write.hash != nil else {
                 // Deleted here, changed there: their file comes back.
                 if let hash {
-                    try await download(write.path, hash)
+                    try put(await fetch(hash), at: write.path)
                     state.remember(write.path, .init(version: version, hash: hash, size: size, modifiedMs: 0))
                 } else {
                     state.remember(write.path, nil)
@@ -343,13 +369,21 @@ actor CloudFileSyncEngine {
                 state.remember(write.path, .init(version: version, hash: hash!, size: size, modifiedMs: sent.modifiedMs))
                 return nil
             }
-            if let hash, state.synced(write.path) == nil {
-                // Joining: Kore Cloud's file wins; this iPhone's copy goes to the trash.
-                try await download(write.path, hash)
-                state.remember(write.path, .init(version: version, hash: hash, size: size, modifiedMs: 0))
-                return nil
+            let base = state.synced(write.path)
+            if let hash, hash != base?.hash {
+                let bytes = try await fetch(hash)
+                let theirs = CloudFileState.Synced(version: version, hash: hash, size: size, modifiedMs: 0)
+                if base == nil, state.joining {
+                    // Joining: Kore Cloud's file wins; this iPhone's copy goes to the trash.
+                    try put(bytes, at: write.path)
+                    state.remember(write.path, theirs)
+                    return nil
+                }
+                // Changed here and there: theirs go beside, once.
+                try keep(bytes, beside: write.path)
+                state.remember(write.path, theirs)
             }
-            // Changed here and there (or deleted there): this iPhone's bytes win; theirs stay in Kore Cloud.
+            // This iPhone's bytes stay at the path (deleted there: they bring it back).
             var retry = sent
             retry.write.baseVersion = version
             return retry
@@ -430,38 +464,38 @@ actor CloudFileSyncEngine {
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
         if isOwnDeletion(change) { return }
         deletedHere[change.path] = nil
-        let exists = stat(change.path) != nil
-        let joining = base == nil
-        let clean = exists && base.map { untouched(change.path, $0) } == true
+        /// The file here was changed, or born, since this device and Kore
+        /// Cloud last agreed on it: nothing may take its bytes away.
+        func isMine() -> Bool {
+            stat(change.path) != nil && !(base.map { untouched(change.path, $0) } ?? state.joining)
+        }
         guard let hash = change.hash else {
-            if !exists || clean || joining {
-                if exists { try trash(change.path) }
+            if !isMine() {
+                if stat(change.path) != nil { try trash(change.path) }
                 state.remember(change.path, nil)
             } else {
-                // Changed here since: it stays, and the push recreates it there.
+                // It stays, and the push recreates it there.
                 state.remember(change.path, .init(version: change.version, hash: "", size: change.size, modifiedMs: 0))
                 pending.insert(change.path)
             }
             return
         }
         let theirs = CloudFileState.Synced(version: change.version, hash: hash, size: change.size, modifiedMs: 0)
-        if !exists || clean {
-            try await download(change.path, hash)
-            state.remember(change.path, theirs)
-            return
-        }
         if let local = readLocal(change.path), local.hash == hash {
             state.remember(change.path, .init(version: change.version, hash: hash, size: change.size, modifiedMs: local.modifiedMs))
             return
         }
-        if joining {
-            try await download(change.path, hash)
-            state.remember(change.path, theirs)
-            return
+        // Asked again once the bytes are here: the file may have changed
+        // while they were on their way.
+        let bytes = try await fetch(hash)
+        if isMine() {
+            // Changed here too: both stay, and the next push sends both.
+            if hash != base?.hash { try keep(bytes, beside: change.path) }
+            pending.insert(change.path)
+        } else {
+            try put(bytes, at: change.path)
         }
-        // Changed here too: this iPhone's bytes win on the next push.
         state.remember(change.path, theirs)
-        pending.insert(change.path)
     }
 
     private func isOwnDeletion(_ change: CloudFileChange) -> Bool {
@@ -470,11 +504,12 @@ actor CloudFileSyncEngine {
 
     /// False while the Worker has no files.
     private func pullAll() async throws -> Bool {
+        if state.cursor == 0 { state.joining = true }
         var cursor = state.cursor
         // A wipe split over many pages is still one wipe (path-sync.ts): what
-        // leaves this disk adds up over the whole pull, with the files here
-        // Kore Cloud deleted before this device ever agreed on them. As for
-        // notes, it lands last and the saved cursor waits before it.
+        // leaves this disk adds up over the whole pull, with, while joining,
+        // the files here Kore Cloud deleted before this device ever agreed on
+        // them. As for notes, it lands last and the saved cursor waits before it.
         var removals: [CloudFileChange] = []
         var losing = Set<String>()
         var tracked = state.count
@@ -486,7 +521,7 @@ actor CloudFileSyncEngine {
             var updates: [CloudFileChange] = []
             for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) {
                 let isTracked = state.synced(change.path) != nil
-                guard change.hash == nil, !isOwnDeletion(change), isTracked || stat(change.path) != nil else {
+                guard change.hash == nil, !isOwnDeletion(change), isTracked || (state.joining && stat(change.path) != nil) else {
                     updates.append(change)
                     continue
                 }
@@ -513,6 +548,7 @@ actor CloudFileSyncEngine {
         }
         for change in removals { try await apply(change) }
         state.setCursor(cursor)
+        state.joining = false
         state.save()
         return true
     }

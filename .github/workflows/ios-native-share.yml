@@ -1,20 +1,21 @@
-# The Native share sheet beside Tauri's, on a simulator in the cloud: builds
-# Kore Native (with KoreShare) signed to run locally, runs the share unit
-# suites, then the share-compare UI test opens both sheets for an X post, a
-# link, plain text, a photo and a PDF, light and dark, and saves each one.
-# Lives on the share-sheet branch; never merged to master.
+# The Native share sheet, in a simulator in the cloud: the sheet's own tests
+# (Tauri's and Native's), then both sheets side by side for an X post, a link,
+# plain text, a photo and a PDF, light and dark, then shares from Safari with
+# Kore closed. Every Native share is timed by the sheet's signposts; `before`
+# times an older commit on the same machine, to compare. Run by hand:
+#
+#   gh api -X POST repos/mariomile/kore/actions/workflows/ios-native-share.yml/dispatches \
+#     -f ref=<branch> [-f 'inputs[before]=<sha>']
+#
+# Never merged to master.
 name: iOS native share sheet
 
 on:
-  push:
-    branches: [claude/project-thread-1lexds]
-    paths:
-      [
-        'apps/ios-native/**',
-        'apps/desktop/src-tauri/gen/apple/ShareExtension/**',
-        '.github/workflows/ios-native-share.yml',
-      ]
   workflow_dispatch:
+    inputs:
+      before:
+        description: A commit to time first, which must have ShareTiming.swift
+        default: ''
 
 concurrency:
   group: ios-native-share-${{ github.ref }}
@@ -23,125 +24,153 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  SIGN: CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+  SHARES: >-
+    -only-testing:KoreNativeUITests/EndToEndTests/test07ALinkSharedFromSafariLandsInToday
+    -only-testing:KoreNativeUITests/EndToEndTests/test08AnXPostGoesToTheNotePickedWithItsPhoto
+    -only-testing:KoreNativeUITests/EndToEndTests/test09TheSamePostSharedTwiceIsKeptOnce
+    -only-testing:KoreNativeUITests/EndToEndTests/test10ALinkBecomesANewNoteInAFolder
+    -only-testing:KoreNativeUITests/EndToEndTests/test29TwoSharesInARowAreCompleteWithKoreClosed
+
 jobs:
   share:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: xcode-27
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apps/ios-native
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ inputs.before && 0 || 1 }}
+          filter: ${{ inputs.before && 'blob:none' || '' }}
           persist-credentials: false
-      - name: Pick the newest Xcode that has an iPhone simulator runtime
+      - name: The older commit beside this one
+        if: inputs.before
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: git worktree add "$RUNNER_TEMP/before" "$BEFORE"
+      - name: Generate the projects
         run: |
-          xcrun simctl list runtimes
-          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
-            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
-            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
-            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
-          done
-          xcodebuild -version
-      - name: Generate the projects (iOS 26 SDK stand-ins, no widget)
-        working-directory: apps/ios-native
+          ci/generate.sh
+          if [ -d "$RUNNER_TEMP/before" ]; then "$RUNNER_TEMP/before/apps/ios-native/ci/generate.sh"; fi
+          cd bench/patches/share-compare && xcodegen
+      - name: The sheet's own tests
+        run: swift test --package-path ../desktop/src-tauri/gen/apple/ShareExtensionTests
+      - name: Build
         run: |
-          brew install xcodegen
-          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
-          cp ci/IOS26Stubs.swift KoreNative/Intents/
-          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
-          grep -n "iOS:" project.yml
-          python3 - <<'PY'
-          p = 'project.yml'
-          s = open(p).read()
-          s = s.replace("      - target: KoreWidgets\n", "", 1)
-          open(p, 'w').write(s)
-          PY
-          # The simulator needs no iCloud: keep only the App Group, which the
-          # app and the sheet share.
-          for f in KoreNative/KoreNative.entitlements KoreShare/KoreShare.entitlements; do
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-container-identifiers" "$f" || true
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-services" "$f" || true
-            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.ubiquity-container-identifiers" "$f" || true
-            /usr/libexec/PlistBuddy -c "Delete :aps-environment" "$f" || true
-          done
-          xcodegen
-          cd bench/patches/share-compare
-          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
-          grep -n "iOS:" project.yml
-          xcodegen
-      - name: Pick and boot one simulator
-        run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
-          echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          set -o pipefail
+          build() { # <app folder> <scheme>
+            (cd "$1" && xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme "$2" -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 $SIGN \
+              | tee "build-$2.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+              grep -q "TEST BUILD SUCCEEDED" "build-$2.log")
+          }
+          build . KoreNativeUnit
+          build . KoreNative
+          if [ -d "$RUNNER_TEMP/before" ]; then build "$RUNNER_TEMP/before/apps/ios-native" KoreNative; fi
+      - name: Boot one simulator
+        run: ci/boot-simulator.sh
       - name: Share unit suites
-        working-directory: apps/ios-native
+        run: ci/unit-tests.sh ShareInboxTests ShareWakeTests SharedItemsTests SourceNoteTests LinkContentTests FolderTreeTests BackgroundSyncTests
+      - name: A vault of 5,000 notes
         run: |
-          set -o pipefail
-          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
-            -destination "id=$DEVICE" -derivedDataPath build-unit \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/ShareInboxTests \
-            -only-testing:KoreNativeTests/SharedItemsTests \
-            -only-testing:KoreNativeTests/SourceNoteTests \
-            -only-testing:KoreNativeTests/LinkContentTests \
-            -only-testing:KoreNativeTests/FolderTreeTests \
-            | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
-          grep -q "TEST SUCCEEDED" unit.log
-      - name: Build Kore Native and install it
-        working-directory: apps/ios-native
-        run: |
-          set -o pipefail
-          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative \
-            -destination "id=$DEVICE" -derivedDataPath build \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
-          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          xcrun simctl install "$DEVICE" "$app"
           python3 ci/make-vault.py "$PWD/ci-vault"
-          mkdir -p "$PWD/ci-vault/Knowledge"
-          printf '# Reading list\n\n- Dune\n' > "$PWD/ci-vault/Knowledge/Reading list.md"
-          # The app remembers the vault in the App Group, where the sheet reads it.
-          xcrun simctl launch "$DEVICE" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
-          sleep 8
+          mkdir -p ci-vault/Knowledge ci-vault/Archive
+          printf '# Reading list\n\n- Dune\n' > "ci-vault/Knowledge/Reading list.md"
+          for n in $(seq 5000); do printf '# Kept note %s\n\nWords.\n' "$n" > "ci-vault/Archive/Kept note $n.md"; done
+          mkdir -p shots before-shots
+          cat > "$RUNNER_TEMP/timed.sh" <<'SH'
+          #!/bin/bash
+          # timed.sh <name> <command...>: runs it while the sheet's signposts are read.
+          set -uo pipefail
+          name="$1"; shift
+          xcrun simctl spawn "$DEVICE" log stream --signpost --level debug --style ndjson \
+            --predicate 'subsystem == "app.kore.native.share"' > "$GITHUB_WORKSPACE/$name.ndjson" &
+          stream=$!
+          sleep 2
+          "$@"; status=$?
+          sleep 1; kill $stream
+          echo "=== $name"
+          python3 "$GITHUB_WORKSPACE/apps/ios-native/ci/share-timing.py" "$GITHUB_WORKSPACE/$name.ndjson"
+          exit $status
+          SH
+          cat > "$RUNNER_TEMP/open.sh" <<'SH'
+          #!/bin/bash
+          # open.sh <app folder>: installs its app on the vault, which the sheet
+          # then finds in the App Group.
+          set -euo pipefail
+          xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
+          xcrun simctl install "$DEVICE" "$(find "$1/build/Build/Products" -name "Kore Native.app" -maxdepth 3 | head -1)"
+          xcrun simctl launch "$DEVICE" app.kore.native.proto -KoreVaultPath "$GITHUB_WORKSPACE/apps/ios-native/ci-vault"
+          sleep 30
           xcrun simctl terminate "$DEVICE" app.kore.native.proto || true
-          echo "VAULT=$PWD/ci-vault" >> "$GITHUB_ENV"
-      - name: Both sheets, light and dark
-        working-directory: apps/ios-native/bench/patches/share-compare
+          SH
+          cat > "$RUNNER_TEMP/sheets.sh" <<'SH'
+          #!/bin/bash
+          # sheets.sh <light|dark> <shots folder>: opens the sheets on each kind of share.
+          set -euo pipefail
+          xcrun simctl ui "$DEVICE" appearance "$1"
+          cd "$GITHUB_WORKSPACE/apps/ios-native/bench/patches/share-compare"
+          TEST_RUNNER_SHOTS="$2" TEST_RUNNER_SCHEME="$1" TEST_RUNNER_VAULT="$GITHUB_WORKSPACE/apps/ios-native/ci-vault" \
+            xcodebuild test -project TauriShare.xcodeproj -scheme Compare -destination "id=$DEVICE" -derivedDataPath build $SIGN \
+            > "compare-$1.log" 2>&1 || { grep -E "error:|failed" "compare-$1.log" | sort -u | head -40; exit 1; }
+          SH
+          cat > "$RUNNER_TEMP/safari.sh" <<'SH'
+          #!/bin/bash
+          # safari.sh <app folder>: shares from Safari with Kore closed.
+          set -uo pipefail
+          cd "$1"
+          xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
+          xcrun simctl install "$DEVICE" "$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)"
+          TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
+            xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$DEVICE" \
+            -derivedDataPath build $SHARES > shares.log 2>&1
+          status=$?
+          grep -E "error:|Test Case .* (passed|failed)" shares.log
+          exit $status
+          SH
+          chmod +x "$RUNNER_TEMP"/*.sh
+      - name: 'Before: every kind of share, then Safari'
+        if: inputs.before
+        # Its own flows may fail here: only its times are read.
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/shots"
-          for scheme in light dark; do
-            xcrun simctl ui "$DEVICE" appearance $scheme
-            TEST_RUNNER_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_SCHEME=$scheme TEST_RUNNER_VAULT="$VAULT" \
-            xcodebuild test -project TauriShare.xcodeproj -scheme Compare \
-              -destination "id=$DEVICE" -derivedDataPath build \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              | tee "compare-$scheme.log" | grep -E "error:|failed|TEST (SUCCEEDED|FAILED)" || true
-          done
+          old="$RUNNER_TEMP/before/apps/ios-native"
+          mkdir -p "$old/shots"
+          "$RUNNER_TEMP/open.sh" "$old"
+          TEST_RUNNER_SHEETS="Kore Native" "$RUNNER_TEMP/timed.sh" before-kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/before-shots" || true
+          "$RUNNER_TEMP/timed.sh" before-safari "$RUNNER_TEMP/safari.sh" "$old" || true
+      - name: Both sheets, light and dark
+        run: |
+          "$RUNNER_TEMP/open.sh" "$PWD"
+          "$RUNNER_TEMP/timed.sh" kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/shots"
+          "$RUNNER_TEMP/sheets.sh" dark "$PWD/shots"
       - name: What the sheets wrote
         if: always()
         run: |
-          cd "$VAULT" 2>/dev/null || exit 0
-          for f in $(find . -name "*.md" -newer Knowledge -o -name "*.md" -path "*daily*" | head -20); do echo "=== $f"; cat "$f"; done
-          ls -R attachments 2>/dev/null | head -20
-      - name: Screenshots into the log (small JPEGs, base64)
+          cd ci-vault 2>/dev/null || exit 0
+          find . -name "*.md" -newer "Archive/Kept note 5000.md" | head -20 | while read -r note; do echo "=== $note"; cat "$note"; done
+      - name: Shares from Safari with Kore closed
+        if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD"'
+      - name: What woke Kore
         if: always()
         run: |
-          mkdir -p small
-          for f in shots/*.png; do
-            [ -e "$f" ] || continue
-            n=$(basename "$f" .png | tr ' ' '_')
-            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out "small/$n.jpg" >/dev/null
-            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
-          done
+          xcrun simctl spawn "$DEVICE" log show --last 15m --style compact \
+            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR eventMessage CONTAINS "share wake"' 2>/dev/null | cut -c1-260 | tail -60 || true
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: ci/log-shots.sh 900
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: share-shots
-          path: shots
+          name: share
+          path: |
+            apps/ios-native/shots
+            apps/ios-native/before-shots
+            *.ndjson
           if-no-files-found: ignore
       - name: Errors
         if: failure()
-        working-directory: apps/ios-native
-        run: grep -hE "error:" build.log unit.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:" build-*.log unit.log shares.log 2>/dev/null | sort -u | head -100

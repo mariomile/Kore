@@ -108,11 +108,18 @@ struct ChatJumps: ViewModifier {
         withAnimation(.koreSnappy.reduced(reduceMotion)) { proxy.scrollTo(end, anchor: .bottom) }
     }
 
+    /// How long the pill stays once the scrolling up stops. UI tests on a
+    /// loaded simulator pass `-chat.previousLinger` to read it in time.
+    private static var linger: Double {
+        let set = UserDefaults.standard.double(forKey: "chat.previousLinger")
+        return set > 0 ? set : 2.5
+    }
+
     /// The pill leaves a moment after the scrolling up stops.
     private func hideSoon() {
         hide?.cancel()
         hide = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(Self.linger))
             guard !Task.isCancelled else { return }
             showPrevious = false
         }

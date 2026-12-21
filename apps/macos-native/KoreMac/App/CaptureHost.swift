@@ -100,6 +100,7 @@ final class CaptureImport {
     private var again = false
     private var observers: [NSObjectProtocol] = []
     private var registered = false
+    private var takesBrowserCaptures = false
     /// True while the Kore app is open: it drains the same inbox itself.
     var holds: () -> Bool = { false }
 
@@ -107,25 +108,26 @@ final class CaptureImport {
     /// does on every open); false leaves it where the remembered vault set it.
     func attach(_ store: VaultStore, takesBrowserCaptures: Bool) {
         self.store = store
-        registered = !takesBrowserCaptures
+        self.takesBrowserCaptures = takesBrowserCaptures
+        registered = false
         if observers.isEmpty {
-            let center = NotificationCenter.default
-            observers = [
-                center.addObserver(forName: .koreCaptureSpooled, object: nil, queue: .main) { _ in
+            observers = [Notification.Name.koreCaptureSpooled, NSApplication.didBecomeActiveNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                     MainActor.assumeIsolated { CaptureImport.shared.run() }
-                },
-                center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                    MainActor.assumeIsolated { CaptureImport.shared.run() }
-                },
-            ]
+                }
+            }
         }
         run()
     }
 
     func run() {
-        guard let store, !holds() else { return }
-        if !registered {
-            // While the Kore app is open the host is its own; once it quits, this app's.
+        guard let store else { return }
+        guard !holds() else {
+            // The Kore app points the host at itself: take it back once it quits.
+            registered = false
+            return
+        }
+        if takesBrowserCaptures, !registered {
             do { try CaptureHost.register(vaultRoot: store.vault.root) } catch { NSLog("Kore: capture host not registered: %@", "\(error)") }
             registered = true
         }
@@ -134,15 +136,27 @@ final class CaptureImport {
         let vault = store.vault
         let sources = CaptureEnrichment.live()
         Task {
-            let outcome = await Task.detached(priority: .utility) { CaptureInbox.drain(vault) }.value
-            if let stopped = outcome.stopped { NSLog("Kore: capture inbox stopped: %@", stopped) }
-            // Then what the drain saved before its page was read: title, description, AI.
-            let enriched = await Task.detached(priority: .utility) { await CaptureEnrichment.run(vault, sources: sources) }.value
+            let drained = await Task.detached(priority: .utility) { CaptureInbox.drain(vault) }.value
+            if let stopped = drained.stopped { NSLog("Kore: capture inbox stopped: %@", stopped) }
+            // The page shows at once; its title and description follow.
+            announce(Set(drained.changed), in: store)
+            let enriched = await Task.detached(priority: .utility) {
+                await CaptureEnrichment.run(vault, sources: sources) { await CaptureImport.shared.isStale }
+            }.value
+            announce(enriched.changed, in: store)
             running = false
-            for path in Set(outcome.changed).union(enriched.changed) where VaultPath.isNote(path) {
-                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-            }
             if again { again = false; run() }
+        }
+    }
+
+    /// Something newer waits for this pass, or the Kore app took the vault over.
+    private var isStale: Bool { again || holds() }
+
+    private func announce(_ paths: Set<String>, in store: VaultStore) {
+        // Another vault opened meanwhile: these are not its notes.
+        guard self.store === store else { return }
+        for path in paths where VaultPath.isNote(path) {
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }
     }
 }

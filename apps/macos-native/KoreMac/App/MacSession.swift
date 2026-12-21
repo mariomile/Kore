@@ -332,7 +332,7 @@ final class MacSession {
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
         // Pages the extension saved while the Kore app held the inbox.
-        if !koreAppRunning { CaptureImport.shared.run() }
+        CaptureImport.shared.run()
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
         // An older Worker is brought up first, while the Kore app runs too:

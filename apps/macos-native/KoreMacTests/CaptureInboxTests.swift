@@ -72,6 +72,23 @@ final class CaptureInboxTests: XCTestCase {
         XCTAssertEqual(daily, "## [[Links]]\n\n- [[capture-2026-06-12-153022-845-7c9e|Renamed]]\n", "one line, retitled")
     }
 
+    func testAPageSavedAgainNeverWritesOverTheUsersWords() throws {
+        try spool("\(id).json", page())
+        _ = CaptureInbox.drain(vault)
+        let path = "notes/capture-2026-06-12-153022-845-7c9e.md"
+        let edited = try vault.read(path) + "\nMy own words.\n"
+        try edited.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        try spool("\(id).json", page(["title": "Renamed"]))
+        XCTAssertEqual(CaptureInbox.drain(vault).deduped, 1)
+        XCTAssertEqual(try vault.read(path), edited)
+    }
+
+    func testAnAddressTellsItsKind() {
+        XCTAssertEqual(LinkKind.tag(of: "https://example.com/Film.MP4?x=1"), "video")
+        XCTAssertEqual(LinkKind.tag(of: "https://www.github.com/a/b"), "repo")
+        XCTAssertNil(LinkKind.tag(of: "https://example.com/post"))
+    }
+
     func testALineJoinsItsDayAsATaskAndANonEnvelopeIsKept() throws {
         let daily = DailyLayout.load(root: vault.root).path(for: capturedAt.date)
         try FileManager.default.createDirectory(at: vault.url(for: daily).deletingLastPathComponent(), withIntermediateDirectories: true)

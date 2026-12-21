@@ -45,34 +45,66 @@ extension CaptureEnrichment {
             image: download,
             provider: AIStore.shared.defaultProvider,
             hasCredential: { (try? await LLM.credential(for: $0)) != nil },
-            complete: { try await LLM.complete($0, system: $1, prompt: $2) }
+            complete: { provider, system, prompt in
+                // A pass holds the inbox: a provider that hangs lets it go.
+                try await AudioMemos.withTimeout(60) { try await LLM.complete(provider, system: system, prompt: prompt) }
+            }
         )
     }
 
     /// A page's meta tags. X posts, YouTube and LinkedIn (what Tauri asks
-    /// through oEmbed) go through the link cards' own readers.
+    /// through oEmbed) go through the link cards' own readers first; one that
+    /// reads nothing is asked as any page, which tells offline from empty.
     static func scrapePage(_ url: URL) async -> Scrape {
-        if LinkIDs.xPost(url) != nil || LinkIDs.youtube(url.absoluteString) != nil || LinkIDs.isLinkedIn(url) || url.host?.lowercased() == "lnkd.in" {
-            return .page(await LinkPreviews.fetch(url).map(PageMeta.init))
+        if LinkIDs.xPost(url) != nil || LinkIDs.youtube(url.absoluteString) != nil || LinkIDs.isLinkedIn(url) || url.host?.lowercased() == "lnkd.in",
+           let preview = await LinkPreviews.fetch(url) {
+            return .page(PageMeta(preview))
         }
-        guard let (data, response) = await get(url) else { return .unreachable }
-        if response.statusCode == 429 || response.statusCode >= 500 { return .unreachable }
-        guard (200..<300).contains(response.statusCode), response.mimeType?.contains("html") ?? true else { return .page(nil) }
-        let html = String(decoding: data.prefix(512 * 1024), as: UTF8.self)
-        return .page(LinkPreviews.parsePage(html, url: response.url ?? url).map(PageMeta.init))
+        switch await get(url, type: "html", limit: 2 * 1024 * 1024) {
+        case .unreachable: return .unreachable
+        case .refused: return .page(nil)
+        case let .body(data, final, _):
+            return .page(LinkPreviews.parsePage(String(decoding: data, as: UTF8.self), url: final).map(PageMeta.init))
+        }
     }
 
     static func download(_ url: URL) async -> Data? {
-        guard let (data, response) = await get(url), (200..<300).contains(response.statusCode), data.count <= 10 * 1024 * 1024 else { return nil }
+        guard case let .body(data, _, cut) = await get(url, type: "image/", limit: 20 * 1024 * 1024), !cut else { return nil }
         return data
     }
 
-    private static func get(_ url: URL) async -> (Data, HTTPURLResponse)? {
+    private enum Answer {
+        /// The body up to the limit (`cut` when there was more) and where it came from.
+        case body(Data, URL, cut: Bool)
+        /// This address will not give it: a 404, another kind of file.
+        case refused
+        /// Offline, rate limited or down: worth asking again later.
+        case unreachable
+    }
+
+    /// Reads at most `limit` bytes, and none of a file of another kind: a
+    /// captured link can point at a film (`fetch_bounded` in Tauri).
+    private static func get(_ url: URL, type: String, limit: Int) async -> Answer {
         var request = URLRequest(url: url, timeoutInterval: 15)
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
                          forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else { return nil }
-        return (data, http)
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse else { return .refused }
+            if http.statusCode == 429 || http.statusCode >= 500 { return .unreachable }
+            guard (200..<300).contains(http.statusCode), http.mimeType?.lowercased().contains(type) == true else { return .refused }
+            var data = Data()
+            for try await byte in bytes {
+                if data.count == limit { return .body(data, http.url ?? url, cut: true) }
+                data.append(byte)
+            }
+            return .body(data, http.url ?? url, cut: false)
+        } catch let error as URLError where [.appTransportSecurityRequiresSecureConnection, .unsupportedURL, .badURL].contains(error.code) {
+            return .refused
+        } catch {
+            return .unreachable
+        }
     }
 }
 

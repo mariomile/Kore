@@ -63,6 +63,14 @@ final class CaptureEnrichmentTests: XCTestCase {
         XCTAssertEqual(try vault.read(daily), "## [[Links]]\n\n- [[\(base)|Example post]]\n")
     }
 
+    func testAProviderThatRefusesThePageIsNotAskedAgain() async throws {
+        var refused = sources(provider: AIProviderConfig(id: "p1", provider: .anthropic, model: "m", baseURL: nil, keyHint: "abcde"))
+        refused.complete = { _, _, _ in throw LLM.Failure(message: "too long", status: 400) }
+        _ = await CaptureEnrichment.run(vault, sources: refused)
+        XCTAssertEqual(key("captureStatus"), "done")
+        XCTAssertTrue(note.contains("- Description: What the page says.\n"), "the page's own tags stay")
+    }
+
     func testACaptureTheUserEditedIsSkippedUntouched() async throws {
         let edited = note.replacingOccurrences(of: "- Type: #capture", with: "- Type: #capture\n\nMy own words.")
         try edited.write(to: vault.url(for: "notes/\(base).md"), atomically: true, encoding: .utf8)

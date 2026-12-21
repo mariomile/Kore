@@ -59,6 +59,8 @@ enum CaptureEnvelope: Equatable, Sendable {
             guard let string = value as? String else { return nil }
             optional[key] = string
         }
+        // A name that leaves the inbox would stop every pass at this spool.
+        if let shot = optional["screenshotRef"], !CaptureInbox.isSpoolName(shot) { return nil }
         if let look = json["look"] {
             guard let look = look as? String, looks.contains(look) else { return nil }
             return .elsewhere

@@ -15,7 +15,8 @@ struct CaptureNote: Equatable, Sendable {
     /// four characters of its id.
     static func base(capturedAt: Date, id: String) -> String {
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: capturedAt)
-        let ms = min(999, Int((Double(parts.nanosecond ?? 0) / 1_000_000).rounded(.down)))
+        // Rounded: a stamp's .845 is held as .84499999 in a Date.
+        let ms = min(999, Int((Double(parts.nanosecond ?? 0) / 1_000_000).rounded()))
         return String(format: "capture-%04d-%02d-%02d-%02d%02d%02d-%03d-", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
                       parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0, ms) + id.prefix(4).lowercased()
     }
@@ -67,9 +68,12 @@ struct CaptureNote: Equatable, Sendable {
         return parts.joined(separator: "\n\n") + "\n"
     }
 
-    /// The whole note: `body` under the frontmatter `captureNoteSource` sets, in its order.
-    func source(_ link: CaptureEnvelope.Link, hasScreenshot: Bool, status: Status, selectionHash: String?, isPrivate: Bool) -> String {
-        let body = body(link, hasScreenshot: hasScreenshot)
+    /// The whole note: `body` under the frontmatter `captureNoteSource` sets, in
+    /// its order. A page saved again (`existing`) keeps the properties the user
+    /// gave its note, and starts its enrichment over.
+    func source(_ link: CaptureEnvelope.Link, over existing: String? = nil, hasScreenshot: Bool, status: Status,
+                selectionHash: String?, isPrivate: Bool) -> String {
+        let body = self.body(link, hasScreenshot: hasScreenshot)
         let keys: [(String, FrontmatterValue?)] = [
             ("aliases", .list([base])),
             ("private", isPrivate ? .bool(true) : nil),
@@ -80,14 +84,23 @@ struct CaptureNote: Equatable, Sendable {
             ("captureHash", .string(PastedResources.hash(body))),
             ("captureSelectionHash", selectionHash.map(FrontmatterValue.string)),
             ("captureScreenshot", hasScreenshot ? .string(assetPath) : nil),
+            ("captureMetadataStatus", nil), ("captureProvider", nil), ("captureModel", nil),
+            ("captureDailyFromTitle", nil), ("captureFinalizeStatus", nil),
         ]
-        return keys.reduce(body) { text, key in key.1.map { NoteText.settingProperty(text, key: key.0, value: $0) } ?? text }
+        let start = existing.map { Self.replacingBody(of: $0, with: body) } ?? body
+        // The first save set the alias: a refresh leaves the user's own beside it.
+        return keys.dropFirst(existing == nil ? 0 : 1).reduce(start) { NoteText.settingProperty($0, key: $1.0, value: $1.1) }
     }
 
     /// `#capture`, and the tag of what the address points at when it is known (`linkKind`).
     static func typeLine(_ url: String) -> String {
         let tag = LinkKind.tag(of: url)
         return "- Type: #capture" + (tag.map { " #" + $0 } ?? "")
+    }
+
+    /// `source` with another body, its frontmatter kept as written.
+    static func replacingBody(of source: String, with body: String) -> String {
+        String(source[..<NoteText.splitFrontmatter(source).1.startIndex]) + body
     }
 
     static func oneLine(_ text: String) -> String {
@@ -103,11 +116,11 @@ struct CaptureNote: Equatable, Sendable {
 /// What an address points at, from the address alone (core's link-kind.ts):
 /// conservative, so anything it does not know is a plain link.
 enum LinkKind {
-    private static let extensions: [(Regex<Substring>, String)] = [
-        (try! Regex(#"\.(png|jpe?g|gif|webp|avif|svg|bmp|heic)$"#).ignoresCase(), "image"),
-        (try! Regex(#"\.(mp4|webm|mov|m4v|mkv)$"#).ignoresCase(), "video"),
-        (try! Regex(#"\.(mp3|wav|m4a|aac|ogg|flac)$"#).ignoresCase(), "audio"),
-        (try! Regex(#"\.(pdf|epub|docx?|pptx?|xlsx?|csv|rtf)$"#).ignoresCase(), "document"),
+    private static let extensions: [(Set<String>, String)] = [
+        (["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "heic"], "image"),
+        (["mp4", "webm", "mov", "m4v", "mkv"], "video"),
+        (["mp3", "wav", "m4a", "aac", "ogg", "flac"], "audio"),
+        (["pdf", "epub", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "csv", "rtf"], "document"),
     ]
     private static let hosts: [(String, String)] = [
         ("youtube.com", "video"), ("youtu.be", "video"), ("vimeo.com", "video"), ("twitch.tv", "video"),
@@ -128,7 +141,8 @@ enum LinkKind {
               var host = url.host(percentEncoded: false)?.lowercased() else { return nil }
         if host.hasPrefix("www.") { host.removeFirst(4) }
         let path = url.path(percentEncoded: true)
-        if let hit = extensions.first(where: { path.firstMatch(of: $0.0) != nil }) { return hit.1 }
+        let suffix = path.hasSuffix("/") ? "" : (path as NSString).pathExtension.lowercased()
+        if let hit = extensions.first(where: { $0.0.contains(suffix) }) { return hit.1 }
         let matches = { (suffix: String) in host == suffix || host.hasSuffix("." + suffix) }
         if forges.contains(where: matches) {
             let segments = path.split(separator: "/")

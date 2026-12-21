@@ -35,7 +35,10 @@ final class VaultWatcher {
         // FSEvents can drop what changed while the Mac slept (a sync tool or
         // a pull that ran on wake): one full pass squares it (Tauri's wake.rs).
         waking = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { Task { await self?.reconcile(force: true) } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.reconcile(force: true) }
+            }
         }
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in

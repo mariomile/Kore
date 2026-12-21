@@ -86,8 +86,8 @@ enum RoutineScript {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = AgentCLI.searchPath
         environment["PWD"] = cwd
-        let argv = ["/bin/sh", "-c", script].map { strdup($0) } + [nil]
-        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        let argv: [UnsafeMutablePointer<CChar>?] = ["/bin/sh", "-c", script].map { strdup($0) } + [nil]
+        let envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { (argv + envp).forEach { free($0) } }
 
         var pid: pid_t = 0

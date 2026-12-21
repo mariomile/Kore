@@ -189,7 +189,9 @@ targets:
         NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
-            CFBundleURLSchemes: [korenativemac]
+            # kore:// is Kore's own link grammar (agents, MCP, the CLI):
+            # Native answers it as the iPhone app does (App/KoreLinks.swift).
+            CFBundleURLSchemes: [korenativemac, kore]
   # End-to-end flows on the real app (no Native release without them).
   KoreMacUITests:
     type: bundle.ui-testing

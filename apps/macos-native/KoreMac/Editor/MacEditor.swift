@@ -102,6 +102,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
+                if case .note(let embed) = block.kind {
+                    guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
+                    // The line keeps the room the card laid itself out in.
+                    let key = block.key
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { [weak session, weak text] height in
+                        guard let session, let text, let storage = text.textStorage, height > 0 else { return }
+                        MacEmbedBlock.measured[key] = height
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                    return NSHostingView(rootView: card.environment(store).environment(current))
+                }
                 guard case .collection(let fence) = block.kind else {
                     // A diagram or formula: the fence's line grows to what it drew.
                     return MacWebCard(block: block, edit: actions.edit) { key, height in
@@ -153,6 +165,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             NotePeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onSetTask = { start, state in session.setTask(lineStart: start, to: state) }
         text.onReadingOffset = { offset in
             NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
         }
@@ -676,35 +689,44 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.
+    /// A click on a task's box: an open task (to do, in progress, deferred)
+    /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {
+        guard let storage = textView?.textStorage else { return }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
+        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        setTask(lineStart: lineStart, to: state.toggled)
+    }
+
+    /// Writes `state`'s mark in the task's box, one undo step. Completing a
+    /// `@repeat(...)` task appends its next occurrence to the note in the
+    /// same step (Tauri's createRepeatSpawner).
+    func setTask(lineStart: Int, to state: NoteMarks.TaskState) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
-        let line = text.paragraphRange(for: NSRange(location: lineStart, length: 0))
+        let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        for (from, to) in [("[ ]", "[x]"), ("[x]", "[ ]"), ("[X]", "[ ]")] {
-            let r = raw.range(of: from)
-            guard r.location != NSNotFound else { continue }
-            let target = NSRange(location: line.location + r.location, length: 3)
-            // Completing a `@repeat(...)` task appends its next occurrence to
-            // the note, in the same undo step (Tauri's createRepeatSpawner).
-            let task = raw.substring(from: r.location).trimmingCharacters(in: .newlines)
-            let spawned = from == "[ ]" ? TaskRepeats.spawnLine(afterCompleting: task) : nil
-            if from == "[ ]" { MainActor.assumeIsolated { MacAppearance.knock() } }
-            view.undoManager?.beginUndoGrouping()
-            defer { view.undoManager?.endUndoGrouping() }
-            if view.shouldChangeText(in: target, replacementString: to) {
-                storage.replaceCharacters(in: target, with: to)
+        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard r.location != NSNotFound else { return }
+        let target = NSRange(location: line.location + r.location + 1, length: 1)
+        let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
+        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        if view.shouldChangeText(in: target, replacementString: state.mark) {
+            storage.replaceCharacters(in: target, with: state.mark)
+            view.didChangeText()
+        }
+        if let spawned {
+            let end = NSRange(location: storage.length, length: 0)
+            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
+            if view.shouldChangeText(in: end, replacementString: block) {
+                storage.replaceCharacters(in: end, with: block)
                 view.didChangeText()
             }
-            if let spawned {
-                let end = NSRange(location: storage.length, length: 0)
-                let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-                if view.shouldChangeText(in: end, replacementString: block) {
-                    storage.replaceCharacters(in: end, with: block)
-                    view.didChangeText()
-                }
-            }
-            return
         }
     }
 

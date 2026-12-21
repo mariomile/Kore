@@ -504,6 +504,7 @@ struct NoteEditor: UIViewRepresentable {
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags
+        c.taskMenu = TaskStateMenu(view: view)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view else { return nil }
@@ -549,7 +550,8 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
-            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
+            // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
+            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.checkbox(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -747,6 +749,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var linkDoubleTap: UITapGestureRecognizer?
 
         var tagMenu: TagActionsMenu?
+        var taskMenu: TaskStateMenu?
         /// The line the tag menu was opened on, without its newline.
         var taggedLine: NSRange?
 

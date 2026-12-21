@@ -37,6 +37,8 @@ final class ConnectorSync {
         tick = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.retireWhatKoreCloudHolds()
+                // Another vault was attached while Kore Cloud answered.
+                guard !Task.isCancelled else { return }
                 self?.pass()
                 try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
             }

@@ -41,8 +41,8 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
         summary()
         LabeledRow("Last run", model.status?.lastRun.map { "Kore Cloud checks every 15 minutes · \(RelativeDay.recency($0))" } ?? "Kore Cloud checks every 15 minutes.") {
             HStack(spacing: MacTokens.space2) {
-                SettingsButton(title: model.busy ? "Syncing…" : "Sync now", icon: "Refresh", disabled: model.busy) { Task { await model.syncNow() } }
-                SettingsButton(title: "Disconnect", kind: .danger, disabled: model.busy) { Task { await model.disconnect() } }
+                SettingsButton(title: model.syncing ? "Syncing…" : "Sync now", icon: "Refresh", disabled: model.syncing) { Task { await model.syncNow() } }
+                SettingsButton(title: "Disconnect", kind: .danger, disabled: model.syncing) { Task { await model.disconnect() } }
             }
         }
         if let error = model.status?.lastError, !error.isEmpty {
@@ -61,8 +61,8 @@ extension CloudSyncDetail where Settings == EmptyView {
     }
 }
 
-/// A text setting saved when the user is done (return, or leaving the
-/// page), not on every key, so a half-typed folder never goes out.
+/// A text setting saved when the user is done (return, the next field, or
+/// leaving the page), not on every key, so a half-typed folder never goes out.
 struct SettingsCommitField: View {
     let value: String
     let placeholder: String
@@ -72,13 +72,17 @@ struct SettingsCommitField: View {
     var draft: Binding<String?>?
     let commit: (String) -> Void
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         SettingsTextField(placeholder: placeholder, text: $text, mono: mono, width: width)
+            .focused($focused)
             .onSubmit { commit(text) }
             .onAppear { text = value }
-            .onDisappear { if text != value { commit(text) } }
-            .onChange(of: value) { _, new in text = new }
+            // A field whose draft was dropped (its property turned off) has nothing to save.
+            .onDisappear { if text != value, draft == nil || draft?.wrappedValue != nil { commit(text) } }
+            .onChange(of: focused) { _, isFocused in if !isFocused, text != value { commit(text) } }
+            .onChange(of: value) { _, new in text = new; draft?.wrappedValue = nil }
             .onChange(of: text) { _, new in draft?.wrappedValue = new == value ? nil : new }
     }
 }
@@ -149,7 +153,7 @@ struct GranolaCloudDetail: View {
         CloudSyncDetail(title: "Granola", model: model, reads: "your meetings are read there", feature: "Granola sync",
                         footer: "Kore only adds. Meeting notes you edit stay as you left them; Disconnect keeps them in your vault.") {
             if let deviceKey {
-                SettingsNote("This Mac syncs Granola now. Kore Cloud can take over with the same key, folder, names and sections, also while this Mac sleeps; this Mac then stops, so no meeting lands twice.")
+                SettingsNote("This Mac syncs Granola now. Kore Cloud can take over with the same key, folder, names and sections, also while this Mac sleeps, and past meetings this vault doesn’t have come in too; this Mac then stops, so no meeting lands twice.")
                 SettingsButton(title: model.busy ? "Moving…" : "Move Granola to Kore Cloud", kind: .primary, disabled: model.busy) {
                     Task { if await model.connect(token: deviceKey, device: sync.current(.granola)) { self.deviceKey = nil } }
                 }

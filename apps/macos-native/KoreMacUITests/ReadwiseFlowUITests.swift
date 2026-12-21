@@ -46,6 +46,19 @@ final class ReadwiseFlowUITests: KoreFlowTestCase {
             app.typeText("Highlight\r")
             XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "Highlight")).firstMatch.waitForExistence(timeout: 3))
             shot(app, "readwise-detail-settings-\(dark ? "dark" : "light")")
+            // A folder typed and not confirmed: Apply saves it first.
+            let folder = app.textFields.matching(NSPredicate(format: "value == %@", "Input/Readwise")).firstMatch
+            folder.click()
+            app.typeKey("a", modifierFlags: .command)
+            app.typeText("Books")
+            let apply = app.buttons["Apply to 318 notes"].firstMatch
+            XCTAssertTrue(apply.waitForExistence(timeout: 5), "the Apply button")
+            apply.click()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Last update: 318 notes", "Last update: 318 notes"))
+                .firstMatch.waitForExistence(timeout: 5), "the result of Apply")
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "Books/", "Books/"))
+                .firstMatch.exists, "the typed folder was saved")
+            shot(app, "readwise-detail-applied-\(dark ? "dark" : "light")")
             app.buttons["Disconnect"].firstMatch.click()
             let field = app.secureTextFields.matching(NSPredicate(format: "placeholderValue == %@", "Paste your access token")).firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5), "back to the token field")

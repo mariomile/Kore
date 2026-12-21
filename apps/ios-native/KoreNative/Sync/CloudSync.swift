@@ -41,9 +41,13 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     /// Kore Cloud is too old for this source (its Worker answers 404).
     private(set) var unsupported = false
     private(set) var busy = false
+    /// The call under way is Sync now: a settings edit must not read as one.
+    private(set) var syncing = false
     private(set) var problem: String?
-    /// An "Apply to N notes" is asking Kore Cloud for its batches (`applyToNotes`).
-    var applyRunning = false
+    /// The calls waiting for the one under way, first come first served.
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The settings block's edits on their way to Kore Cloud (`ConnectorShape.swift`).
+    var shapeEdits = ShapeEdits()
 
     /// A Debug build started with `-<fixtureKey> <state>` draws `fixtures[state]`
     /// with no Kore Cloud, for the flow tests and their screenshots.
@@ -98,6 +102,9 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         #if DEBUG
         if fixture != nil { return }
         #endif
+        guard !syncing else { return }
+        syncing = true
+        defer { syncing = false }
         let route = route
         if let answer = await run({ try await CloudClient(access: $0).request("\(route)/sync", method: "POST") as Status }) { status = answer }
     }
@@ -117,12 +124,14 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         if done != nil { status = .off }
     }
 
-    /// One call to Kore Cloud at a time; its error shows on the row.
+    /// One call to Kore Cloud at a time, in the order asked: a second edit
+    /// waits for the first, it is never dropped. The error shows on the row.
     func run<T>(_ work: (CloudAccess) async throws -> T) async -> T? {
-        guard let access, !busy else { return nil }
-        busy = true
+        guard let access else { return nil }
+        if busy { await withCheckedContinuation { waiting.append($0) } } else { busy = true }
+        // `busy` stays true while the turn passes to the next in line.
+        defer { if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() } }
         problem = nil
-        defer { busy = false }
         do {
             return try await work(access)
         } catch {
@@ -134,4 +143,5 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     /// For a source's own connect call, which answers the new status or why not.
     func show(_ answer: Status) { status = answer; problem = nil }
     func fail(_ message: String) { problem = message }
+    func clearProblem() { problem = nil }
 }

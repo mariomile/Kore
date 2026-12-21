@@ -45,6 +45,7 @@ struct ConnectedAppsSettings: View {
                 ForEach(ConnectorDef.all, id: \.id) { def in
                     AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
                             status: onCloud(def.id) ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
+                        .accessibilityIdentifier("settings.app.\(def.id.rawValue)")
                 }
                 AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
                         status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }

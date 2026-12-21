@@ -45,11 +45,11 @@ final class ConnectorShapeTests: XCTestCase {
     }
 
     func testAPropertyKeyIsOneYamlTakesAndNoOneElseHas() throws {
-        XCTAssertEqual(try checked(ReadwiseCloud.defaults.renaming(property: "url", to: " source_url ")).properties, ["url": .key("source_url")])
-        XCTAssertThrowsError(try checked(ReadwiseCloud.defaults.renaming(property: "url", to: "source url")), "a space")
-        XCTAssertThrowsError(try checked(ReadwiseCloud.defaults.renaming(property: "url", to: "tags")), "Kore writes tags")
-        XCTAssertThrowsError(try checked(ReadwiseCloud.defaults.renaming(property: "url", to: "readwise_id")), "the id stays the source's")
-        XCTAssertThrowsError(try checked(ReadwiseCloud.defaults.renaming(property: "url", to: "author")), "two fields under one key")
+        XCTAssertEqual(try checked(ShapeField.property("url").change(" source_url ")).properties, ["url": .key("source_url")])
+        XCTAssertThrowsError(try checked(ShapeField.property("url").change("source url")), "a space")
+        XCTAssertThrowsError(try checked(ShapeField.property("url").change("tags")), "Kore writes tags")
+        XCTAssertThrowsError(try checked(ShapeField.property("url").change("readwise_id")), "the id stays the source's")
+        XCTAssertThrowsError(try checked(ShapeField.property("url").change("author")), "two fields under one key")
         XCTAssertThrowsError(try checked(.init(properties: ["isbn": .key("isbn")])), "not a field Readwise writes")
         XCTAssertNoThrow(try checked(ReadwiseCloud.defaults.turning(property: "cover", on: false)))
     }
@@ -107,5 +107,40 @@ final class ConnectorShapeTests: XCTestCase {
         XCTAssertEqual(untouched.folder, ConnectorDef.granola.defaultFolder)
         XCTAssertEqual(untouched.daily, .off, "no daily link on the device, none on Kore Cloud")
         XCTAssertNil(untouched.type, "the Worker's own type, Granola")
+    }
+
+    @MainActor private final class Order { var steps: [String] = [] }
+
+    /// Two edits a moment apart: the second waits its turn, it is not dropped.
+    @MainActor func testCallsToKoreCloudWaitTheirTurn() async {
+        UserDefaults.standard.set("connected", forKey: "KoreReadwiseFixture")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreReadwiseFixture") }
+        let model = ReadwiseCloudModel()
+        let order = Order()
+        let first = Task { await model.run { _ in order.steps.append("first in"); try await Task.sleep(nanoseconds: 50_000_000); order.steps.append("first out") } }
+        await Task.yield()
+        let others = ["second", "third"].map { name in Task { await model.run { _ in order.steps.append(name) } } }
+        _ = await first.value
+        for other in others { let done: Void? = await other.value; XCTAssertNotNil(done) }
+        XCTAssertEqual(order.steps, ["first in", "first out", "second", "third"])
+        XCTAssertFalse(model.busy)
+    }
+
+    @MainActor func testARefusedEditIsSaidInItsCardAndChangesNothing() async {
+        UserDefaults.standard.set("connected", forKey: "KoreReadwiseFixture")
+        defer { UserDefaults.standard.removeObject(forKey: "KoreReadwiseFixture") }
+        let model = ReadwiseCloudModel()
+        await model.refresh()
+        let refused = await model.save(ShapeField.property("url").change("tags"))
+        XCTAssertFalse(refused)
+        XCTAssertNotNil(model.shapeProblem(.properties))
+        XCTAssertNil(model.shapeProblem(.place))
+        XCTAssertNil(model.problem, "not on the source's row, which is off screen")
+        // Apply takes the text still in a field first, and stops when it is refused.
+        await model.applyToNotes(unsaved: [ShapeField.pattern.change("{isbn}")])
+        XCTAssertNil(model.status?.lastApplied, "nothing applied with the old file name")
+        await model.applyToNotes(unsaved: [ShapeField.folder.change("Books")])
+        XCTAssertEqual(model.status?.settings?.folder, "Books")
+        XCTAssertNotNil(model.status?.lastApplied)
     }
 }

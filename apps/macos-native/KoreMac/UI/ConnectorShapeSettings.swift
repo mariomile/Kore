@@ -9,36 +9,49 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
     let model: CloudSyncModel<Status>
     /// Prefixes the elements' identifiers, as `readwise`.
     let id: String
-    @State private var patternDraft: String?
+    /// Text not saved yet, by field: the preview follows it, and Apply saves it first.
+    @State private var drafts: [ShapeField: String] = [:]
 
     var body: some View {
         // A Worker before the settings sends none: nothing to set yet.
         if let status = model.status, let shape = status.settings, let offers = status.offers {
-            SettingsSection("Where notes go") { place(shape, offers) }
-            SettingsSection("What they are") { kind(shape) }
-            SettingsSection("Properties") { properties(shape, offers) }
-            SettingsSection("Note body") { sections(shape, offers) }
-            if offers.daily { SettingsSection("Daily note") { daily(shape) } }
+            SettingsSection("Where notes go") { place(shape, offers); problem(.place) }
+            SettingsSection("What they are") { kind(shape); problem(.kind) }
+            SettingsSection("Properties") { properties(shape, offers); problem(.properties) }
+            SettingsSection("Note body") { sections(shape, offers); problem(.body) }
+            if offers.daily { SettingsSection("Daily note") { daily(shape); problem(.daily) } }
             apply(status)
         }
     }
 
     private func save(_ change: ConnectorShapeChange) { Task { await model.save(change) } }
 
+    private func field(_ field: ShapeField, _ value: String, placeholder: String, mono: Bool = false, width: CGFloat = 240) -> some View {
+        SettingsCommitField(value: value, placeholder: placeholder, mono: mono, width: width,
+                            draft: Binding(get: { drafts[field] }, set: { drafts[field] = $0 })) { save(field.change($0)) }
+    }
+
+    /// Why a card's last edit did not go through, in that card.
+    @ViewBuilder private func problem(_ part: ShapePart) -> some View {
+        if let problem = model.shapeProblem(part) {
+            Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                .padding(.horizontal, MacTokens.space4).padding(.bottom, MacTokens.space3)
+                .accessibilityIdentifier("\(id)-problem")
+        }
+    }
+
     @ViewBuilder private func place(_ shape: ConnectorShape, _ offers: ConnectorOffers) -> some View {
         LabeledRow("Folder", "Where new notes land.") {
-            SettingsCommitField(value: shape.folder, placeholder: "Vault root", mono: true) { save(.init(folder: $0)) }
+            field(.folder, shape.folder, placeholder: "Vault root", mono: true)
         }
-        LabeledRow("File name", ConnectorShapeRules.preview(folder: shape.folder, pattern: patternDraft ?? shape.pattern,
+        LabeledRow("File name", ConnectorShapeRules.preview(folder: drafts[.folder] ?? shape.folder, pattern: drafts[.pattern] ?? shape.pattern,
                                                             source: Status.source, offers: offers)) {
-            SettingsCommitField(value: shape.pattern, placeholder: Status.source.defaultPattern, mono: true, draft: $patternDraft) {
-                save(.init(pattern: $0))
-            }
+            field(.pattern, shape.pattern, placeholder: Status.source.defaultPattern, mono: true)
         }
         HStack(spacing: MacTokens.space2) {
-            Text("Add a field").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            Text("Add a field. A / makes a subfolder").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             ForEach(offers.patternFields, id: \.self) { field in
-                Button { save(shape.addingField(field, to: patternDraft)) } label: {
+                Button { save(shape.addingField(field, to: drafts[.pattern])) } label: {
                     Text(field).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.accentSoftText)
                         .padding(.horizontal, MacTokens.space2).frame(height: MacTokens.space6)
                         .background(Capsule().fill(MacTokens.accentSoft))
@@ -56,10 +69,10 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
 
     @ViewBuilder private func kind(_ shape: ConnectorShape) -> some View {
         LabeledRow("Type", "The notes’ type, and their first tag.") {
-            SettingsCommitField(value: shape.type, placeholder: Status.source.label) { save(.init(type: $0)) }
+            field(.type, shape.type, placeholder: Status.source.label)
         }
         LabeledRow("Tags", "More tags, comma separated.") {
-            SettingsCommitField(value: shape.tags.joined(separator: ", "), placeholder: "None") { save(.init(tags: ConnectorPlacement.parseTags($0))) }
+            field(.tags, shape.tags.joined(separator: ", "), placeholder: "None")
         }
     }
 
@@ -67,13 +80,16 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
         ForEach(offers.properties) { field in
             let key = shape.properties[field.key] ?? .key(field.key)
             HStack(spacing: MacTokens.space3) {
-                SettingsKnob(field.label, isOn: Binding(get: { key != .off }, set: { save(shape.turning(property: field.key, on: $0)) }))
+                SettingsKnob(field.label, isOn: Binding(get: { key != .off }, set: {
+                    drafts[.property(field.key)] = nil
+                    save(shape.turning(property: field.key, on: $0))
+                }))
                     .accessibilityIdentifier("\(id)-property-\(field.key)")
                 Text(field.label).font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(key == .off ? MacTokens.textMuted : MacTokens.text)
                 Spacer(minLength: MacTokens.space4)
                 if let name = key.key {
-                    SettingsCommitField(value: name, placeholder: field.key, mono: true, width: 180) { save(shape.renaming(property: field.key, to: $0)) }
+                    self.field(.property(field.key), name, placeholder: field.key, mono: true, width: 180)
                 }
             }
             .padding(.horizontal, MacTokens.space4)
@@ -108,18 +124,19 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
 
     @ViewBuilder private func daily(_ shape: ConnectorShape) -> some View {
         SettingsSwitch("Link in today’s note", "A new note gets a line in that day’s daily note.",
-                       isOn: Binding(get: { shape.daily != .off }, set: { save(shape.turning(daily: $0, source: Status.source)) }))
+                       isOn: Binding(get: { shape.daily != .off }, set: { drafts[.daily] = nil; save(shape.turning(daily: $0, source: Status.source)) }))
             .accessibilityIdentifier("\(id)-daily")
         if let heading = shape.daily.key {
             LabeledRow("Under", "The heading the line goes under.") {
-                SettingsCommitField(value: heading, placeholder: heading) { save(.init(daily: .key($0))) }
+                field(.daily, heading, placeholder: heading)
             }
         }
     }
 
     @ViewBuilder private func apply(_ status: Status) -> some View {
         let notes = status.notes ?? 0
-        let working = model.applyWorking
+        let working = model.shapeEdits.applying
+        problem(.apply)
         HStack(alignment: .center, spacing: MacTokens.space4) {
             Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.accentSoftText)
@@ -127,12 +144,17 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
                 .accessibilityIdentifier("\(id)-apply-line")
             Spacer(minLength: MacTokens.space4)
             SettingsButton(title: ConnectorShapeRules.applyTitle(notes: notes, working: working), kind: .primary,
-                           disabled: notes == 0 || working || model.busy) { Task { await model.applyToNotes() } }
+                           disabled: notes == 0 || working) {
+                let unsaved = drafts.map { $0.key.change($0.value) }
+                Task { await model.applyToNotes(unsaved: unsaved) }
+            }
                 .accessibilityIdentifier("\(id)-apply")
         }
         .padding(.horizontal, MacTokens.space4)
         .padding(.vertical, MacTokens.space3)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accentSoft))
         .padding(.bottom, MacTokens.space8)
+        // One started before (or on another device) goes on while this is open.
+        .onAppear { if status.applying != nil { Task { await model.applyToNotes() } } }
     }
 }

@@ -227,8 +227,8 @@ enum ConnectorShapeRules {
     /// The Apply line: what the button will do, what it is doing, how it went.
     static func applyLine(notes: Int, applying: ApplyProgress?, last: ApplyResult?) -> String {
         if let applying { return "Updating \(applying.done) of \(applying.total) notes…" }
-        var line = notes == 0 ? "New notes use these settings."
-            : "New notes use these settings; Apply brings the \(count(notes)) already written in line."
+        guard notes > 0 else { return "New notes use these settings." }
+        var line = "New notes use these settings; Apply brings the \(count(notes)) already written in line."
         if let last {
             var parts = ["Last update: \(count(last.done))"]
             if last.moved > 0 { parts.append("\(last.moved) moved") }
@@ -245,38 +245,101 @@ enum ConnectorShapeRules {
     private static func count(_ notes: Int) -> String { notes == 1 ? "1 note" : "\(notes) notes" }
 }
 
-extension CloudSyncModel where Status: ConnectorShapeStatus {
-    /// An Apply is running on Kore Cloud, or this device is asking it for batches.
-    var applyWorking: Bool { status?.applying != nil || applyRunning }
+/// The parts of the block, each with its own card: where a refused edit is said.
+enum ShapePart: Sendable { case place, kind, properties, body, daily, apply }
 
-    /// Checks `change`, sends what it really changes, and shows what Kore Cloud kept.
-    func save(_ change: ConnectorShapeChange) async {
-        guard let status, let current = status.settings, let offers = status.offers else { return }
+/// A setting the user types, and the change its text makes.
+enum ShapeField: Hashable, Sendable {
+    case folder, pattern, type, tags, daily
+    case property(String)
+
+    func change(_ text: String) -> ConnectorShapeChange {
+        switch self {
+        case .folder: .init(folder: text)
+        case .pattern: .init(pattern: text)
+        case .type: .init(type: text)
+        case .tags: .init(tags: ConnectorPlacement.parseTags(text))
+        case .daily: .init(daily: .key(text))
+        case let .property(field): .init(properties: [field: .key(text)])
+        }
+    }
+}
+
+extension ConnectorShapeChange {
+    /// The card the change was made in.
+    var part: ShapePart {
+        if folder != nil || pattern != nil { return .place }
+        if type != nil || tags != nil { return .kind }
+        if properties != nil { return .properties }
+        return body != nil ? .body : .daily
+    }
+}
+
+/// Edits on their way to Kore Cloud. The block shows an edit at once, so the
+/// next one starts from it, and falls back to `kept` when it is refused.
+struct ShapeEdits {
+    /// The settings Kore Cloud last answered with.
+    var kept: ConnectorShape?
+    /// Edits sent and not answered yet.
+    var unanswered = 0
+    /// Why the last edit or Apply did not go through, and in which card.
+    var problem: (part: ShapePart, message: String)?
+    /// This device is asking Kore Cloud for an Apply's batches.
+    var applying = false
+}
+
+extension CloudSyncModel where Status: ConnectorShapeStatus {
+    /// What went wrong in one card of the block, if anything.
+    func shapeProblem(_ part: ShapePart) -> String? {
+        shapeEdits.problem.flatMap { $0.part == part ? $0.message : nil }
+    }
+
+    /// Checks `change`, shows it, sends it, and shows what Kore Cloud kept;
+    /// false when it was refused or never got there.
+    @discardableResult
+    func save(_ change: ConnectorShapeChange) async -> Bool {
+        guard let current = status?.settings, let offers = status?.offers else { return false }
+        shapeEdits.problem = nil
         let checked: ConnectorShapeChange
         do { checked = try ConnectorShapeRules.checked(change, current: current, offers: offers, source: Status.source) }
-        catch { fail(error.localizedDescription); return }
+        catch { shapeEdits.problem = (change.part, error.localizedDescription); return false }
         // A field left as it was (it only lost focus) sends nothing.
-        guard current.applying(checked) != current else { show(status); return }
+        let next = current.applying(checked)
+        guard next != current else { return true }
+        if shapeEdits.unanswered == 0 { shapeEdits.kept = current }
+        showSettings(next)
         #if DEBUG
-        if fixture != nil { var answer = status; answer.settings = current.applying(checked); show(answer); return }
+        if fixture != nil { return true }
         #endif
+        shapeEdits.unanswered += 1
         let route = route
-        if let answer = await run({ access -> Status in
+        let answer = await run { access -> Status in
             do {
                 return try await CloudClient(access: access).request("\(route)/settings", method: "PUT", body: try JSONEncoder().encode(checked))
             } catch CloudError.http(400, let body, _) {
                 throw ConnectorShapeRules.Problem(message: CloudError.reason(body) ?? "Kore Cloud refused that setting")
             }
-        }) { show(answer) }
+        }
+        shapeEdits.unanswered -= 1
+        guard let answer else {
+            moveProblem(to: change.part)
+            if shapeEdits.unanswered == 0, let kept = shapeEdits.kept { showSettings(kept) }
+            return false
+        }
+        shapeEdits.kept = answer.settings
+        take(answer)
+        return true
     }
 
-    /// "Apply to N notes": starts the job on Kore Cloud and keeps asking it
-    /// for the next batch while it says `applying`; the Worker's cron
-    /// finishes it if this page closes first.
-    func applyToNotes() async {
-        guard !applyRunning else { return }
-        applyRunning = true
-        defer { applyRunning = false }
+    /// "Apply to N notes": first the edits still in a field (`unsaved`), then
+    /// the job, asking Kore Cloud for the next batch while it says
+    /// `applying`. The Worker's cron finishes it if the app closes first.
+    func applyToNotes(unsaved: [ConnectorShapeChange] = []) async {
+        guard !shapeEdits.applying else { return }
+        shapeEdits.applying = true
+        defer { shapeEdits.applying = false }
+        shapeEdits.problem = nil
+        for change in unsaved { guard await save(change) else { return } }
         #if DEBUG
         if fixture != nil, var answer = status {
             let total = answer.notes ?? 0
@@ -288,12 +351,33 @@ extension CloudSyncModel where Status: ConnectorShapeStatus {
         #endif
         let route = route
         while true {
-            guard let answer = await run({ try await CloudClient(access: $0).request("\(route)/apply", method: "POST") as Status }) else { return }
-            show(answer)
+            guard let answer = await run({ try await CloudClient(access: $0).request("\(route)/apply", method: "POST") as Status }) else {
+                moveProblem(to: .apply)
+                return
+            }
+            take(answer)
             guard answer.applying != nil else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if Task.isCancelled { return }
         }
+    }
+
+    /// Shows an answer, with the edits it does not know about yet on top.
+    private func take(_ answer: Status) {
+        var answer = answer
+        if shapeEdits.unanswered > 0, let edited = status?.settings { answer.settings = edited }
+        show(answer)
+    }
+
+    private func showSettings(_ settings: ConnectorShape) {
+        guard var next = status else { return }
+        next.settings = settings
+        show(next)
+    }
+
+    /// Says a failed call's reason in the card it came from, not on the source's row.
+    private func moveProblem(to part: ShapePart) {
+        shapeEdits.problem = problem.map { (part: part, message: $0) }
+        clearProblem()
     }
 }
 
@@ -318,11 +402,6 @@ extension ConnectorShape {
     /// A property turned on (under its own key, the field's name) or off.
     func turning(property field: String, on: Bool) -> ConnectorShapeChange {
         ConnectorShapeChange(properties: [field: on ? .key(field) : .off])
-    }
-
-    /// A property written under the key the user typed.
-    func renaming(property field: String, to key: String) -> ConnectorShapeChange {
-        ConnectorShapeChange(properties: [field: .key(key)])
     }
 
     /// A body section turned on or off, the order kept.

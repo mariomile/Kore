@@ -65,7 +65,7 @@ struct GranolaCloudSheet: View {
             }
             .accessibilityIdentifier("granola-move")
         } footer: {
-            Text("Kore Cloud reads Granola every 15 minutes, also while your devices sleep, into the same folder with the same names and sections. This iPhone then stops syncing Granola, so no meeting lands twice.")
+            Text("Kore Cloud reads Granola every 15 minutes, also while your devices sleep, into the same folder with the same names and sections. Past meetings this vault doesn’t have come in too. This iPhone then stops syncing Granola, so no meeting lands twice.")
                 .font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)

@@ -10,8 +10,8 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
     let model: CloudSyncModel<Status>
     /// Prefixes the elements' identifiers, as `readwise`.
     let id: String
-    @State private var folderDraft: String?
-    @State private var patternDraft: String?
+    /// Text still being typed, by field: the preview follows it, and Apply saves it first.
+    @State private var drafts: [ShapeField: String] = [:]
 
     var body: some View {
         // A Worker before the settings sends none: nothing to set yet.
@@ -26,43 +26,68 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
     }
 
     private func save(_ change: ConnectorShapeChange) { Task { await model.save(change) } }
+    private func draft(_ field: ShapeField) -> Binding<String?> {
+        Binding(get: { drafts[field] }, set: { drafts[field] = $0 })
+    }
+
+    private func field(_ field: ShapeField, _ label: String, _ value: String, placeholder: String, plain: Bool = false) -> some View {
+        CommitField(label: label, value: value, placeholder: placeholder, draft: draft(field), plain: plain) { save(field.change($0)) }
+    }
+
+    /// A card's footer: what it does, or why its last edit did not go through.
+    @ViewBuilder private func footer(_ part: ShapePart, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            if let problem = model.shapeProblem(part) {
+                Text(problem).foregroundStyle(Color(token: Tokens.destructive)).accessibilityIdentifier("\(id)-problem")
+            }
+            Text(text)
+        }
+        .font(.kore(.secondary))
+    }
 
     // MARK: Where notes go
 
     @ViewBuilder private func place(_ shape: ConnectorShape, _ offers: ConnectorOffers) -> some View {
         Section {
-            CommitField(label: "Folder", value: shape.folder, placeholder: "Vault root", draft: $folderDraft) { save(.init(folder: $0)) }
-            CommitField(label: "File name", value: shape.pattern, placeholder: Status.source.defaultPattern, draft: $patternDraft, plain: true) {
-                save(.init(pattern: $0))
-            }
+            field(.folder, "Folder", shape.folder, placeholder: "Vault root")
+            field(.pattern, "File name", shape.pattern, placeholder: Status.source.defaultPattern, plain: true)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.space2) {
                     ForEach(offers.patternFields, id: \.self) { field in
-                        KorePill(title: field, kind: .chip(active: true)) { save(shape.addingField(field, to: patternDraft)) }
+                        KorePill(title: field, kind: .chip(active: true)) { add(field, shape) }
                             .accessibilityLabel("Add \(field) to the file name")
                             .accessibilityIdentifier("\(id)-field-\(field)")
                     }
                 }
             }
         } header: { SectionTitle(text: "Where notes go") } footer: {
-            Text(ConnectorShapeRules.preview(folder: folderDraft ?? shape.folder, pattern: patternDraft ?? shape.pattern,
-                                             source: Status.source, offers: offers))
-                .font(.kore(.secondary).monospaced())
-                .accessibilityIdentifier("\(id)-preview")
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                if let problem = model.shapeProblem(.place) {
+                    Text(problem).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive)).accessibilityIdentifier("\(id)-problem")
+                }
+                Text(ConnectorShapeRules.preview(folder: drafts[.folder] ?? shape.folder, pattern: drafts[.pattern] ?? shape.pattern,
+                                                 source: Status.source, offers: offers))
+                    .font(.kore(.secondary).monospaced())
+                    .accessibilityIdentifier("\(id)-preview")
+            }
         }
         .listRowSeparator(.hidden)
+    }
+
+    /// A chip adds to the file name being typed, else to the saved one.
+    private func add(_ field: String, _ shape: ConnectorShape) {
+        let change = shape.addingField(field, to: drafts[.pattern])
+        if drafts[.pattern] != nil { drafts[.pattern] = change.pattern } else { save(change) }
     }
 
     // MARK: What they are
 
     @ViewBuilder private func kind(_ shape: ConnectorShape) -> some View {
         Section {
-            CommitField(label: "Type", value: shape.type, placeholder: Status.source.label, draft: .constant(nil)) { save(.init(type: $0)) }
-            CommitField(label: "Tags", value: shape.tags.joined(separator: ", "), placeholder: "None", draft: .constant(nil), plain: true) {
-                save(.init(tags: ConnectorPlacement.parseTags($0)))
-            }
+            field(.type, "Type", shape.type, placeholder: Status.source.label)
+            field(.tags, "Tags", shape.tags.joined(separator: ", "), placeholder: "None", plain: true)
         } header: { SectionTitle(text: "What they are") } footer: {
-            Text("Every note is a \(shape.type), its first tag; more tags after it, comma separated.").font(.kore(.secondary))
+            footer(.kind, "Every note is a \(shape.type), its first tag; more tags after it, comma separated.")
         }
         .listRowSeparator(.hidden)
     }
@@ -73,11 +98,12 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
         Section {
             ForEach(offers.properties) { field in
                 PropertyRow(label: field.label, key: shape.properties[field.key] ?? .key(field.key), id: "\(id)-property-\(field.key)",
-                            turn: { save(shape.turning(property: field.key, on: $0)) },
-                            rename: { save(shape.renaming(property: field.key, to: $0)) })
+                            draft: draft(.property(field.key)),
+                            turn: { drafts[.property(field.key)] = nil; save(shape.turning(property: field.key, on: $0)) },
+                            rename: { save(ShapeField.property(field.key).change($0)) })
             }
         } header: { SectionTitle(text: "Properties") } footer: {
-            Text("\(Status.source.idKey) is always written, so a note never lands twice.").font(.kore(.secondary))
+            footer(.properties, "\(Status.source.idKey) is always written, so a note never lands twice.")
         }
         .listRowSeparator(.hidden)
     }
@@ -100,7 +126,7 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
             }
             .onMove { from, to in save(shape.moving(sections: from, to: to)) }
         } header: { SectionTitle(text: "Note body") } footer: {
-            Text("Hold a section and drag it to change the order. Notes already written keep their text.").font(.kore(.secondary))
+            footer(.body, "Hold a section and drag it to change the order. Notes already written keep their text.")
         }
         .listRowSeparator(.hidden)
     }
@@ -109,15 +135,15 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
 
     @ViewBuilder private func daily(_ shape: ConnectorShape) -> some View {
         Section {
-            Toggle("Link in today’s note", isOn: Binding(get: { shape.daily != .off }, set: { save(shape.turning(daily: $0, source: Status.source)) }))
+            Toggle("Link in today’s note", isOn: Binding(get: { shape.daily != .off }, set: { drafts[.daily] = nil; save(shape.turning(daily: $0, source: Status.source)) }))
             .tint(Color(token: Tokens.accent))
             .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("\(id)-daily")
             if let heading = shape.daily.key {
-                CommitField(label: "Under", value: heading, placeholder: heading, draft: .constant(nil)) { save(.init(daily: .key($0))) }
+                field(.daily, "Under", heading, placeholder: heading)
             }
         } header: { SectionTitle(text: "Daily note") } footer: {
-            Text("A new note gets a line in that day’s daily note, under this heading.").font(.kore(.secondary))
+            footer(.daily, "A new note gets a line in that day’s daily note, under this heading.")
         }
         .listRowSeparator(.hidden)
     }
@@ -126,15 +152,23 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
 
     @ViewBuilder private func apply(_ status: Status) -> some View {
         let notes = status.notes ?? 0
-        let working = model.applyWorking
+        let working = model.shapeEdits.applying
         Section {
             SheetPrimaryButton(title: ConnectorShapeRules.applyTitle(notes: notes, working: working), working: working,
-                               disabled: notes == 0 || working || model.busy) { Task { await model.applyToNotes() } }
-                .accessibilityIdentifier("\(id)-apply")
+                               disabled: notes == 0 || working) {
+                let unsaved = drafts.map { $0.key.change($0.value) }
+                Task { await model.applyToNotes(unsaved: unsaved) }
+            }
+            .accessibilityIdentifier("\(id)-apply")
+            // One started before (or on another device) goes on while this is open.
+            .onAppear { if status.applying != nil { Task { await model.applyToNotes() } } }
         } footer: {
-            Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
-                .font(.kore(.secondary))
-                .accessibilityIdentifier("\(id)-apply-line")
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                if let problem = model.shapeProblem(.apply) { Text(problem).foregroundStyle(Color(token: Tokens.destructive)) }
+                Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
+                    .accessibilityIdentifier("\(id)-apply-line")
+            }
+            .font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
     }
@@ -145,10 +179,9 @@ private struct PropertyRow: View {
     let label: String
     let key: KeyOrOff
     let id: String
+    @Binding var draft: String?
     let turn: (Bool) -> Void
     let rename: (String) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Tokens.space3) {
@@ -159,25 +192,13 @@ private struct PropertyRow: View {
                 .accessibilityIdentifier(id)
             Text(label).foregroundStyle(Color(token: key == .off ? Tokens.textMuted : Tokens.text))
             Spacer(minLength: Tokens.space2)
-            if key != .off {
-                TextField(label, text: $text)
+            if let name = key.key {
+                CommitTextField(value: name, placeholder: label, draft: $draft, plain: true, commit: rename)
                     .font(.kore(.secondary).monospaced())
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($focused)
                     .frame(maxWidth: 160)
-                    .onSubmit { focused = false }
                     .accessibilityIdentifier("\(id)-key")
             }
         }
         .frame(minHeight: KoreLayout.rowSingle)
-        .onAppear { text = key.key ?? "" }
-        .onChange(of: key) { _, new in if !focused { text = new.key ?? "" } }
-        // Done and a tap elsewhere both end the edit here, once: one rename
-        // per edit. The field shows the saved key when Kore Cloud answers.
-        .onChange(of: focused) { _, isFocused in if !isFocused, text != key.key { rename(text) } }
     }
 }

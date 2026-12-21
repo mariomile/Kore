@@ -315,32 +315,47 @@ struct CommitField: View {
     @Binding var draft: String?
     var plain = false
     let commit: (String) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Tokens.space3) {
             Text(label)
-            TextField(placeholder, text: $text)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .textInputAutocapitalization(plain ? .never : .sentences)
-                .autocorrectionDisabled(plain)
-                .submitLabel(.done)
-                .focused($focused)
-                .onSubmit { done() }
+            CommitTextField(value: value, placeholder: placeholder, draft: $draft, plain: plain, commit: commit)
                 .accessibilityIdentifier("field-\(label)")
         }
         .frame(minHeight: KoreLayout.rowSingle)
-        .onAppear { text = value }
-        .onChange(of: value) { _, new in if !focused { text = new } }
-        .onChange(of: text) { _, new in if focused { draft = new } }
-        .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
+    }
+}
+
+/// The field itself: `commit` when the edit ends (Done, or a tap elsewhere),
+/// `draft` while it is under way. Setting `draft` changes the text being typed.
+struct CommitTextField: View {
+    let value: String
+    let placeholder: String
+    @Binding var draft: String?
+    var plain = false
+    let commit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .textInputAutocapitalization(plain ? .never : .sentences)
+            .autocorrectionDisabled(plain)
+            .submitLabel(.done)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, new in if !focused { text = new } }
+            .onChange(of: text) { _, new in if focused { draft = new } }
+            .onChange(of: draft) { _, new in if let new, new != text { text = new } }
+            // Done ends the edit too, so one edit commits once.
+            .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
     }
 
     private func done() {
         commit(text)
         draft = nil
-        if !focused { text = value }
+        text = value
     }
 }

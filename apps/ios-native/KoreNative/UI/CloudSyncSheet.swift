@@ -131,14 +131,14 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View, Settings: View>
             summary()
             Button { Task { await model.syncNow() } } label: {
                 HStack(spacing: Tokens.space3) {
-                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Text(model.syncing ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
                     Spacer()
-                    if model.busy { ProgressView() }
+                    if model.syncing { ProgressView() }
                 }
                 .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
-            .disabled(model.busy)
+            .disabled(model.syncing)
             .accessibilityIdentifier("\(id)-sync-now")
         } footer: {
             Text(runLine).font(.kore(.secondary)).accessibilityIdentifier("\(id)-status")

@@ -110,3 +110,26 @@ final class McpServers {
         }
     }
 }
+
+/// The vaults whose chat may use the user's own MCP servers and connectors,
+/// the ones set up in Claude Code and Codex themselves (Tauri's
+/// `ownMcpVaults`, by vault root path). Off unless turned on, per vault: a
+/// vault's notes reach those servers only with its owner's consent.
+enum OwnMcp {
+    static let key = "kore.mac.ownMcpVaults"
+    /// Set around an automation's run, which stays on Kore's own tools.
+    @TaskLocal static var strict = false
+
+    static func enabled(_ root: String) -> Bool {
+        !strict && (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
+    }
+
+    static func set(_ root: String, _ on: Bool) {
+        let others = (UserDefaults.standard.stringArray(forKey: key) ?? []).filter { $0 != normal(root) }
+        UserDefaults.standard.set(on ? others + [normal(root)] : others, forKey: key)
+    }
+
+    private static func normal(_ root: String) -> String {
+        URL(fileURLWithPath: root).standardizedFileURL.path
+    }
+}

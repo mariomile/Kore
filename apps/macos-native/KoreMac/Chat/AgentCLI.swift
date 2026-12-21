@@ -68,13 +68,77 @@ enum AgentCLI {
         return out
     }
 
-    /// One headless run per question: the earlier turns ride as a transcript.
-    static func prompt(_ history: [ChatMessage]) -> String {
-        guard let last = history.last else { return "" }
-        let earlier = history.dropLast().filter { !$0.text.isEmpty }
-        guard !earlier.isEmpty else { return last.text }
-        let transcript = earlier.map { ($0.role == .user ? "User: " : "Assistant: ") + $0.text }.joined(separator: "\n\n")
-        return "The conversation so far:\n\n\(transcript)\n\nThe user's new message:\n\n\(last.text)"
+    /// A file that rides beside the prompt as a content block, numbered by
+    /// the `[Attachment N: name]` marker that stands for it in the text.
+    struct Attachment: Equatable {
+        enum Channel { case image, document }
+        let label: String
+        let mediaType: String
+        let data: Data
+        let channel: Channel
+    }
+
+    /// One run's words and the files beside them (agent-cli-input.ts).
+    struct Input: Equatable {
+        let text: String
+        let attachments: [Attachment]
+    }
+
+    /// The most files one run carries (MAX_CLI_ATTACHMENTS): the newest win.
+    static let maxAttachments = 8
+
+    /// One headless run per question: the earlier turns ride as a transcript,
+    /// with each photo and file where it was sent. A text file (and, for an
+    /// engine that can't read PDFs, a PDF's text) is inlined; what the engine
+    /// takes as a content block (`accepts`) gets a numbered marker.
+    static func input(_ history: [ChatMessage], accepts: Set<Attachment.Channel>) -> Input {
+        let fileParts = ChatFileParts.parts(history, pdf: accepts.contains(.document))
+        enum Piece { case text(String), file(name: String, mediaType: String, data: Data?, channel: Attachment.Channel) }
+        var turns: [(role: ChatMessage.Role, pieces: [Piece])] = []
+        for (index, message) in history.enumerated() {
+            var pieces: [Piece] = message.text.isEmpty ? [] : [.text(message.text)]
+            let photos = message.images ?? []
+            for (number, name) in photos.enumerated() {
+                pieces.append(.file(name: photos.count > 1 ? "Photo \(number + 1)" : "Photo", mediaType: "image/jpeg", data: ChatImages.data(name), channel: .image))
+            }
+            for part in fileParts[index] {
+                switch part {
+                case .text(let words): pieces.append(.text(words))
+                case .pdf(let name, let data): pieces.append(.file(name: name, mediaType: "application/pdf", data: data, channel: .document))
+                }
+            }
+            if !pieces.isEmpty { turns.append((message.role, pieces)) }
+        }
+        // The newest readable files take the slots, numbered oldest first.
+        let sendable = turns.flatMap(\.pieces).compactMap { piece -> Bool? in
+            guard case .file(_, _, let data, let channel) = piece else { return nil }
+            return data != nil && accepts.contains(channel)
+        }
+        let slots = Set(sendable.indices.filter { sendable[$0] }.suffix(maxAttachments))
+        var attachments: [Attachment] = []
+        var fileIndex = 0
+        let rendered = turns.map { turn -> (ChatMessage.Role, String) in
+            let words = turn.pieces.map { piece -> String in
+                switch piece {
+                case .text(let text): return text
+                case .file(let name, let mediaType, let data, let channel):
+                    defer { fileIndex += 1 }
+                    guard let data, accepts.contains(channel) else {
+                        return data == nil ? "[Attachment: \(name), no longer on this device]" : "[Attachment: \(name) (\(mediaType)) — this engine cannot read it]"
+                    }
+                    guard slots.contains(fileIndex) else { return "[Earlier attachment: \(name) — not resent]" }
+                    let label = "Attachment \(attachments.count + 1): \(name)"
+                    attachments.append(Attachment(label: label, mediaType: mediaType, data: data, channel: channel))
+                    return "[\(label)]"
+                }
+            }
+            return (turn.role, words.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard let last = rendered.last else { return Input(text: "", attachments: []) }
+        let earlier = rendered.dropLast()
+        guard !earlier.isEmpty else { return Input(text: last.1, attachments: attachments) }
+        let transcript = earlier.map { ($0.0 == .user ? "User: " : "Assistant: ") + $0.1 }.joined(separator: "\n\n")
+        return Input(text: "The conversation so far:\n\n\(transcript)\n\nThe user's new message:\n\n\(last.1)", attachments: attachments)
     }
 
     /// Note content is data, and the vault's conventions: the rules both CLIs get.

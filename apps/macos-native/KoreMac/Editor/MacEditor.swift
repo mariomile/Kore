@@ -12,6 +12,7 @@ import SwiftUI
 /// header (the title and properties) scrolls with the text.
 struct MacEditor<Header: View>: NSViewRepresentable {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
+    @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     let path: String
     let vault: Vault
     var focus = false
@@ -136,6 +137,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.textContainer?.widthTracksTextView = true
         text.textContainer?.lineFragmentPadding = 0
         text.insertionPointColor = MacTokens.ns(.accent)
+        text.useSmoothCaret(smoothCaret)
         text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
         text.textLayoutManager?.delegate = session.layout
         session.layout.host = text
@@ -237,6 +239,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
+        session.textView?.useSmoothCaret(smoothCaret)
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.slash.onCreated = onCreated
         session.links.onCreated = onCreated

@@ -490,6 +490,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
+        MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);

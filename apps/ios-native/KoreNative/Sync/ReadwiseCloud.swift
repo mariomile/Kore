@@ -171,8 +171,9 @@ extension CloudSyncModel where Status == ReadwiseCloud.Status {
     func save(_ change: ReadwiseCloud.SettingsChange) async {
         let checked: ReadwiseCloud.SettingsChange
         do { checked = try ReadwiseCloud.checked(change) } catch { fail(error.localizedDescription); return }
-        // A field left as it was (the field lost focus) sends nothing.
-        guard let current = status?.settings, ReadwiseCloud.changes(checked, current) else { return }
+        // A field left as it was (the field lost focus) sends nothing, unless an
+        // earlier change is still on its way: this may be the one undoing it.
+        guard let current = status?.settings, busy || ReadwiseCloud.changes(checked, current) else { return }
         #if DEBUG
         if fixture != nil, var answer = status {
             var kept = current

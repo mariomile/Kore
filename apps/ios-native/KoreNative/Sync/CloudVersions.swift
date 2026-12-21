@@ -416,7 +416,7 @@ enum NoteVersions {
             let c = chars[i]
             if "-*+".contains(c), i + 1 < chars.count, chars[i + 1] == " " {
                 i += 1; spaces()
-                if i + 2 < chars.count, chars[i] == "[", "xX ".contains(chars[i + 1]), chars[i + 2] == "]" {
+                if i + 2 < chars.count, chars[i] == "[", "xX />-".contains(chars[i + 1]), chars[i + 2] == "]" {
                     i += 3; spaces()
                 }
             } else if c.isNumber {

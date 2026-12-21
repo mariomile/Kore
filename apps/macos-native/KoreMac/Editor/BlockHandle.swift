@@ -175,10 +175,43 @@ extension MacNoteTextView {
         }
     }
 
-    /// The selected-block wash's frame around `block` (the iPhone's
-    /// selection veil), drawn under the text by `blockWash`.
+    /// A selected block's card around `block`, as the iPhone's: one inset
+    /// off the text column on each side, one small step above and below.
     func blockWashFrame(_ block: NSRange) -> NSRect? {
-        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2)
+        guard var frame = blockFrame(block) else { return nil }
+        let text = string as NSString
+        let top = letters(ofLine: text.lineRange(for: NSRange(location: block.location, length: 0)), last: false)?.minY ?? frame.minY
+        let bottom = letters(ofLine: text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)), last: true)?.maxY ?? frame.maxY
+        if bottom > top { frame = NSRect(x: frame.minX, y: top, width: frame.width, height: bottom - top) }
+        return frame.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
+    }
+
+    /// The box of a text line's first or last row, moved so its letters sit
+    /// in its middle (the iPhone's `BlockSelection.rect(of:)`): TextKit puts
+    /// the room between lines on one side of them. Nil for a line that draws
+    /// more than its letters (a callout, a table, a picture): its card keeps
+    /// the whole paragraph.
+    private func letters(ofLine range: NSRange, last: Bool) -> NSRect? {
+        guard let storage = textStorage, range.location < storage.length,
+              let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macEmbed, .macRule]
+        let attributes = storage.attributes(at: range.location, effectiveRange: nil)
+        guard !drawn.contains(where: { attributes[$0] != nil }) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        // Never the empty line TextKit hangs on a note's last paragraph.
+        let rows = fragment.textLineFragments.filter { $0.characterRange.length > 0 }
+        guard let row = last ? rows.last : rows.first else { return nil }
+        var font: NSFont?
+        row.attributedString.enumerateAttribute(.font, in: row.characterRange) { value, _, _ in
+            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        let bounds = row.typographicBounds
+        guard let font, bounds.height > 1, bounds.height < 2 * (font.ascender - font.descender) else { return nil }
+        let middle = bounds.minY + row.glyphOrigin.y - (font.ascender + font.descender) / 2
+        return NSRect(x: 0, y: fragment.layoutFragmentFrame.minY + textContainerOrigin.y + middle - bounds.height / 2,
+                      width: 0, height: bounds.height)
     }
 
     func hideGrip() {
@@ -394,10 +427,10 @@ extension EditorSession {
             }
         })
         // The block reads as selected while its menu is open; the caret stays where it was.
-        view.blockWash = view.blockWashFrame(block)
+        view.blockWashes = view.blockWashFrame(block).map { [$0] } ?? []
         view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        view.blockWash = nil
+        view.blockWashes = []
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

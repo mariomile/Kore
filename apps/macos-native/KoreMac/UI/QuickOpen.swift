@@ -535,6 +535,8 @@ struct NotePreview: View {
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var lines: [String] = []
         var comment: String?
+        // A preview without its saved words is read from the web: never for a private note.
+        let web = !NoteText.isPrivate(text)
         for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
             guard lines.count < 60 else { break }
             var line = String(raw)
@@ -544,7 +546,7 @@ struct NotePreview: View {
                 comment = nil
             }
             if let preview = LinkLooks.preview(line) {
-                lines += Self.readable(preview: preview.url, line: line)
+                lines += web || LinkLooks.snapshot(line) != nil ? Self.readable(preview: preview.url, line: line) : Self.linked(preview.url)
                 continue
             }
             (line, comment) = Self.uncommented(line)
@@ -578,7 +580,11 @@ struct NotePreview: View {
         if let video = VideoSnapshot.of(line: line, url: url), !video.title.isEmpty {
             return ["> ▶ \(video.title)", ""]
         }
-        return ["[\(URL(string: url)?.host() ?? url)](\(url))", ""]
+        return linked(url)
+    }
+
+    nonisolated private static func linked(_ url: String) -> [String] {
+        ["[\(URL(string: url)?.host() ?? url)](\(url))", ""]
     }
 
     /// The body's lines without frontmatter, its title heading or Markdown marks.
@@ -591,9 +597,8 @@ struct NotePreview: View {
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }
             line = line.trimmingCharacters(in: .whitespaces)
-            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
-                line = "• " + line.dropFirst(marker.count)
-                break
+            if let marker = line.range(of: "^[-*+] (" + TaskMarks.box + " )?", options: .regularExpression) {
+                line = "• " + line[marker.upperBound...]
             }
             if !line.isEmpty { out.append(line) }
         }

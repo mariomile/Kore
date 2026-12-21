@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Sums an `xctrace export` time-profile table into where the main thread's
+time went: the heaviest functions by inclusive and by self time.
+
+    python3 time-profile.py tp.xml "Kore Native" [top]
+
+xctrace writes each thread, backtrace and frame once with an `id` and refers
+back to it with `ref`; both are followed here.
+"""
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
+
+
+def main(path, process, top):
+    seen = {}  # id -> element, for refs
+    frames_of = {}  # backtrace id -> [frame names], leaf first
+    inclusive, own = Counter(), Counter()
+    total = 0
+    for _, el in ET.iterparse(path, events=("end",)):
+        if el.get("id"):
+            seen[el.get("id")] = el
+        if el.tag != "row":
+            continue
+        thread = el.find("thread")
+        if thread is not None and thread.get("ref"):
+            thread = seen.get(thread.get("ref"))
+        label = (thread.get("fmt") or "") if thread is not None else ""
+        if process not in label or "Main Thread" not in label:
+            el.clear()
+            continue
+        weight = el.find("weight")
+        if weight is not None and weight.get("ref"):
+            weight = seen.get(weight.get("ref"))
+        ns = int(weight.text) if weight is not None and weight.text else 1_000_000
+        trace = el.find("backtrace")
+        if trace is None:
+            continue
+        key = trace.get("ref") or trace.get("id")
+        names = frames_of.get(key)
+        if names is None:
+            names = []
+            for frame in trace.findall("frame"):
+                if frame.get("ref"):
+                    frame = seen.get(frame.get("ref"), frame)
+                names.append(frame.get("name") or frame.get("addr") or "?")
+            frames_of[key] = names
+        total += ns
+        if names:
+            own[names[0]] += ns
+        for name in set(names):
+            inclusive[name] += ns
+    ms = lambda v: v / 1e6
+    print(f"[time-profile] main thread of {process}: {ms(total):.0f} ms sampled")
+    for title, table in (("inclusive", inclusive), ("self", own)):
+        for name, ns in table.most_common(top):
+            print(f"[time-profile] {title} {ms(ns):8.1f} ms {100 * ns / max(total, 1):5.1f}%  {name[:160]}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60)

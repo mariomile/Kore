@@ -69,7 +69,7 @@ jobs:
       - name: Block model and editor suites
         working-directory: apps/ios-native
         env:
-          SUITES: ${{ inputs.suites || 'BlockModelTests,BlockSelectionTests,EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,EditorFuzzTests,FuzzShrinkTests,TableEditTests' }}
+          SUITES: ${{ inputs.suites || 'BlockModelTests,BlockCardsTests,BlockSelectionTests,EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,EditorFuzzTests,FuzzShrinkTests,TableEditTests' }}
         run: |
           # The editor fuzz runs in its own process: at the baseline its save
           # check stops writing after ~920 sequences, and every suite that ran

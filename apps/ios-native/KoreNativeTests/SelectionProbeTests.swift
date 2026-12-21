@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import CoreText
 @testable import Kore_Native
 
 /// What a text selection looks like next to hidden Markdown: the rects
@@ -54,6 +55,22 @@ final class SelectionProbeTests: XCTestCase {
             let gap = i > 0 ? r.minY - rects[i - 1].maxY : 0
             print(String(format: "[selection-probe] %@ rect x %.1f y %.1f w %.1f h %.1f gap-above %.1f", id, r.minX, r.minY, r.width, r.height, gap))
         }
+        // Where UIKit draws the two handles (their bars) against the carets
+        // at the selection's ends and the ink of the letters beside them.
+        let startCaret = view.caretRect(for: a), endCaret = view.caretRect(for: b)
+        print(String(format: "[selection-probe] %@ caret start x %.2f w %.2f, end x %.2f w %.2f", id, startCaret.minX, startCaret.width, endCaret.minX, endCaret.width))
+        if let display = Self.display(in: view) {
+            for handle in display.handleViews {
+                let f = handle.convert(handle.bounds, to: view)
+                let bars = handle.subviews.map { $0.convert($0.bounds, to: view) }.map { String(format: "(%.2f..%.2f h %.1f)", $0.minX, $0.maxX, $0.height) }.joined(separator: " ")
+                print(String(format: "[selection-probe] %@ handle %.2f..%.2f y %.1f h %.1f bars %@", id, f.minX, f.maxX, f.minY, f.height, bars))
+            }
+        }
+        for (label, offset) in [("start", range.location), ("before-end", NSMaxRange(range) - 1), ("after-end", NSMaxRange(range))] where offset < view.textStorage.length {
+            if let ink = Self.ink(view, at: offset) {
+                print(String(format: "[selection-probe] %@ ink %@ '%@' %.2f..%.2f", id, label, (view.textStorage.string as NSString).substring(with: NSRange(location: offset, length: 1)), ink.minX, ink.maxX))
+            }
+        }
         // Each line's first drawn letter in the selection, against the rect on that line.
         let storage = view.textStorage.string as NSString
         var at = range.location
@@ -77,6 +94,33 @@ final class SelectionProbeTests: XCTestCase {
             }
             at = NSMaxRange(line)
         }
+    }
+
+    private static func display(in view: UIView) -> UITextSelectionDisplayInteraction? {
+        func search(_ node: UIView, depth: Int) -> UITextSelectionDisplayInteraction? {
+            if let found = node.interactions.lazy.compactMap({ $0 as? UITextSelectionDisplayInteraction }).first { return found }
+            guard depth < 3 else { return nil }
+            for sub in node.subviews { if let found = search(sub, depth: depth + 1) { return found } }
+            return nil
+        }
+        return search(view, depth: 0)
+    }
+
+    /// The drawn ink of the character at `offset`, in the view's coordinates:
+    /// its glyph's bounding box set at where TextKit lays the character.
+    private static func ink(_ view: NoteTextView, at offset: Int) -> CGRect? {
+        guard let p = view.position(from: view.beginningOfDocument, offset: offset),
+              let q = view.position(from: p, offset: 1), let one = view.textRange(from: p, to: q),
+              let font = view.textStorage.attribute(.font, at: offset, effectiveRange: nil) as? UIFont else { return nil }
+        let ch = (view.textStorage.string as NSString).substring(with: NSRange(location: offset, length: 1))
+        var chars = Array(ch.utf16), glyphs = [CGGlyph](repeating: 0, count: chars.count)
+        guard CTFontGetGlyphsForCharacters(font as CTFont, &chars, &glyphs, chars.count) else { return nil }
+        let box = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 1)
+        let slot = view.firstRect(for: one)
+        let advance = (ch as NSString).size(withAttributes: [.font: font]).width
+        // firstRect's end less the advance: where the glyph's origin stands.
+        let origin = slot.maxX - advance
+        return CGRect(x: origin + box.minX, y: slot.minY, width: box.width, height: slot.height)
     }
 
     private func shoot(_ name: String, _ window: UIWindow) {

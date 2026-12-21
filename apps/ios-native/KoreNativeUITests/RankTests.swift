@@ -75,7 +75,9 @@ final class RankTests: XCTestCase {
         print("[e2e] almanack rows: \(found.map(\.label))")
         XCTAssertEqual(found.count, 2, "both notes titled The Almanack show")
         // Each row's folder hint reads the two apart (the last folder alone says Books twice).
-        let hint = { (place: String) in self.app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", place)).firstMatch.exists }
+        // The hint sits inside the row's button, which may fold it into its own label: look at every element.
+        let hint = { (place: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", place)).firstMatch.exists }
+        print("[e2e] labels with Books: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Books'")).allElementsBoundByIndex.map(\.label))")
         XCTAssertTrue(hint("Readwise › Books"), "one says Readwise › Books")
         XCTAssertTrue(hint("Input › Books"), "the other says Input › Books")
     }

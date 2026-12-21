@@ -582,11 +582,22 @@ struct GridCardSurface: ViewModifier {
         // won't fit is clipped by the card, never widens it past the column.
         content
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            .background(shape.fill(MacTokens.surface)
-                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
+            // The card's content is clipped to it, its shadow is not: clipped
+            // after the background, the lift never showed outside the card.
             .clipShape(shape)
+            // The resting shadow stays put and the lifted one fades in over
+            // it: only an opacity moves, never a blur radius redrawn per frame.
+            .background {
+                ZStack {
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
+                        .opacity(hovering ? 1 : 0)
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+                }
+                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
+            }
             .contentShape(shape)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
     }
 }
 

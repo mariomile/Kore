@@ -122,9 +122,7 @@ struct ReopenPill: View {
         // Solid, one step up the ramp, with a hairline: it floats over the
         // page's own text, which glass would let read through it. The ramp's
         // steps are tints, so they sit on the opaque page surface.
-        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+        .modifier(FloatingPillSurface())
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .task(id: closed.id) {
@@ -171,12 +169,24 @@ struct NoticePill: View {
         }
         .padding(.horizontal, MacTokens.space4)
         .frame(height: 34)
-        .background(Capsule().fill(MacTokens.surfaceHover).background(Capsule().fill(MacTokens.surface)))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+        .modifier(FloatingPillSurface())
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// The solid floating pill under Reopen and the notices: one step up the
+/// ramp on the opaque page surface, a hairline, and a shadow cast by the
+/// capsule's shape rather than by the pill's pixels, so its slide in and out
+/// redraws no blur from the content on every frame.
+private struct FloatingPillSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(MacTokens.surface)
+                .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                .overlay(Capsule().fill(MacTokens.surfaceHover)))
+            .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
     }
 }

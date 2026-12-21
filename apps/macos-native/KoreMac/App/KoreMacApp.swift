@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
+        FrameMeter.shared.install()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,

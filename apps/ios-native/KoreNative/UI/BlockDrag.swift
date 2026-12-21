@@ -490,7 +490,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
-            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.armed != false { self.heldStill?(self.units[self.held].range.location) }
+            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.dropped != true { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })

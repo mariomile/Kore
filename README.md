@@ -2,15 +2,18 @@
 
 **One memory for you and every AI agent you use.**
 
-Kore is a local-first notes app for Mac and iPhone. Your notes are plain
-Markdown files in a folder you own, called your **vault**. You write in it, and
-Claude, ChatGPT, Codex, Cursor and your other agents read and write the same
-notes.
+Kore is a local-first notes app with **native apps for Mac and iPhone**, written
+in Swift. Your notes are plain Markdown files in a folder you own, called your
+**vault**. You write in it, and Claude, ChatGPT, Codex, Cursor and your other
+agents read and write the same notes.
 
 [Download](https://getkore.xyz) · [All releases](https://github.com/mariomile/Kore/releases) · [How privacy works](#sync-and-privacy) · [Build from source](#build-from-source)
 
 ![A project note beside its tasks in Kore on the Mac, and the daily note in Kore on the iPhone](docs/images/kore-mac-iphone.webp)
 
+- **Native on Mac and iPhone.** Built with SwiftUI and Apple's own text engine,
+  not a web page in a window. The apps feel at home on each device and are made
+  to run at 120 Hz.
 - **Your files stay yours.** No account, no export step. An Obsidian vault opens
   as it is, and any Markdown editor can open a Kore vault.
 - **Agents share one memory.** What one agent learns, the next one can read.
@@ -64,7 +67,7 @@ for Mac is under the `native-mac-v…` tags and Kore is under the `v…` tags. N
 every release has a Windows installer: take the newest one with a file ending in
 `x64-setup.exe`. Windows may warn you because that installer is not signed.
 
-**Why two apps?** Kore Native is written in Swift, and all new work goes there.
+**Why two apps?** Kore Native is the future of Kore, and all new work goes there.
 The first Kore is built with [Tauri](https://tauri.app). It stays the app for
 Windows, and for older Macs until Kore Native does everything it does.
 Both open the same vault, so you can switch between them.

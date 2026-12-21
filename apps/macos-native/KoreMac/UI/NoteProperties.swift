@@ -338,9 +338,11 @@ private struct PropertyValue: View {
             .accessibilityLabel(line.name)
         case "select", "status", "multiselect":
             let multi = line.type == "multiselect"
+            // No fixed size: a long list wraps inside the value column. A
+            // fixed-size row grew past the page and pushed every other row
+            // off its leading edge (an episode's `runs:`).
             Button { picking = true } label: { pills }
                 .buttonStyle(.korePlain)
-                .fixedSize()
                 .accessibilityLabel(line.name)
                 .accessibilityValue(items.joined(separator: ", "))
                 .popover(isPresented: $picking, arrowEdge: .bottom) {
@@ -397,11 +399,11 @@ private struct PropertyValue: View {
 
     @ViewBuilder private var pills: some View {
         let picked = items
-        HStack(spacing: MacTokens.space1) {
+        ChipFlow(spacing: MacTokens.space1) {
             if picked.isEmpty { empty }
-            ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors) }
+            ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors, fits: true) }
         }
-        .frame(minHeight: 28)
+        .propertyChipRow()
         .contentShape(Rectangle())
     }
 
@@ -429,7 +431,7 @@ private struct RelationField: View {
     private var many: Bool { line.type == "relations" || (line.type != "relation" && line.type != "person") || links.count > 1 }
 
     var body: some View {
-        HStack(spacing: MacTokens.space1) {
+        ChipFlow(spacing: MacTokens.space1) {
             ForEach(links, id: \.self) { link in
                 NoteChip(label: NoteField.linkLabel(link), open: { session.openLink(Self.target(link)) }, remove: {
                     let rest = links.filter { $0 != link }
@@ -458,7 +460,7 @@ private struct RelationField: View {
                 }
             }
         }
-        .frame(minHeight: 28)
+        .propertyChipRow()
     }
 
     /// `[[Target|Alias]]` → `Target`.
@@ -557,11 +559,11 @@ private struct TagsValue: View {
     let remove: (String) -> Void
 
     var body: some View {
-        HStack(spacing: MacTokens.space1) {
+        ChipFlow(spacing: MacTokens.space1) {
             ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
             TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, add: add)
         }
-        .frame(minHeight: 28)
+        .propertyChipRow()
     }
 }
 
@@ -780,7 +782,7 @@ struct PropertyDisplay: View {
             chips(items.map { "#" + $0 })
         case .list(let items):
             if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
-                HStack(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
+                ChipFlow(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
             } else {
                 Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
             }
@@ -806,7 +808,7 @@ struct PropertyDisplay: View {
     }
 
     private func chips(_ tags: [String]) -> some View {
-        HStack(spacing: MacTokens.space1) {
+        ChipFlow(spacing: MacTokens.space1) {
             ForEach(tags, id: \.self) { tag in
                 Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
                     .padding(.horizontal, 6).padding(.vertical, 1)

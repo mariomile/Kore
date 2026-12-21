@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// A fence drawn as a live card, as the styler hands it over: a
+/// A block drawn as a live card, as the styler hands it over: a
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
 /// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
-/// its sandboxed frame) or any ` ```embed ` of a private note (a lock row);
-/// the body the fence holds and the room it takes.
+/// its sandboxed frame), any ` ```embed ` of a private note (a lock row), or
+/// a `![[Note]]` line (the note it embeds); the body it holds and the room
+/// it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed) }
 
     let body: String
     let kind: Kind
@@ -23,9 +24,17 @@ final class MacEmbedBlock: NSObject {
         case .math: "x:" + body
         case .html: "h:" + body
         case .locked: "l:" + body
+        case .note: "n:" + body
         }
     }
     var key: String { Self.key(kind, body) }
+
+    /// What each measured card took last, by `key`, kept for every note:
+    /// a card drawn again opens at its own height, not a guess.
+    static var measured: [String: CGFloat] = [:]
+
+    /// A `![[Note]]` card spans one line, not a fence.
+    var isNote: Bool { if case .note = kind { true } else { false } }
 
     /// Rows the card shows before "Open".
     static let preview = 8

@@ -45,6 +45,12 @@ jobs:
           if [ "$EVENT" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi \
             | node scripts/ci-plan.mjs "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
+      - name: Keep captures and personal details out of this public repo
+        if: github.event_name == 'pull_request'
+        run: |
+          set -o pipefail
+          git diff --unified=0 HEAD^1 HEAD | node scripts/check-public-content.mjs
+
   node:
     name: lint
     runs-on: ubuntu-latest

@@ -91,6 +91,12 @@ every app unless a rule names one.
 - **Evidence in every PR.** Put light and dark screenshots of a visual change
   in the PR body (commit them to `.pr-shots/<n>/`, link
   `blob/<sha>/<path>?raw=true`, drop the folder in the next commit).
+- **This repo is public.** Captures from Mario's devices, real vault text, run
+  logs and names of real people never go in it, not even as bug evidence or a
+  test fixture: use the test vaults and invented data, and keep device
+  captures in the project's private files. `scripts/check-public-content.mjs`
+  fails a PR that adds a picture outside the app's assets or a personal
+  contact detail; it cannot read a screenshot, so look at each one.
 - **Merge on green.** Arm auto-merge right after opening a PR
   (`gh api -X PUT repos/mariomile/Kore/pulls/<n>/ccr/auto_merge -f merge_method=squash`):
   it cannot be armed once CI is already green. Mario has standing approval

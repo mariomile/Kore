@@ -814,14 +814,6 @@ final class NoteTextView: UITextView {
         return rect
     }
 
-    /// The tint and handles of a selection start and end where the caret
-    /// would stand (`SelectionDisplay.onCaretEdges`).
-    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        let rects = super.selectionRects(for: range)
-        guard !range.isEmpty else { return rects }
-        return SelectionDisplay.onCaretEdges(rects, start: caretRect(for: range.start), end: caretRect(for: range.end))
-    }
-
     /// Where a finger last came down on the text itself, and when.
     private var touch: (point: CGPoint, time: CFTimeInterval)?
 

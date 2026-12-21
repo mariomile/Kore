@@ -129,7 +129,7 @@ extension SelectionDisplay {
     }
 
     /// A rect of UIKit's selection with its frame moved, the rest kept.
-    private final class EdgeRect: UITextSelectionRect {
+    final class EdgeRect: UITextSelectionRect {
         private let base: UITextSelectionRect
         private let frame: CGRect
         init(_ base: UITextSelectionRect, frame: CGRect) {

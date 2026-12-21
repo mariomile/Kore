@@ -1,5 +1,5 @@
 {
-  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered (code + E2E tests prove it; without tests it shows amber), progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). Edit this file when a capability changes; the gate checks every cited file, symbol and test on the owner branches.",
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered, progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). `native` answers each behaviour item one by one: path#needle, 'gap: why' or 'na: why'. Green = covered, every behaviour answered, no `gaps`, `tests` that a release gate runs, and nothing left in `untested`. Rules: native.py. Edit this file when a capability changes.",
   "capabilities": {
     "vault-open": {
       "title": "Open, create, switch and forget a vault",
@@ -37,7 +37,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
           "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensScrollsToItsEndAndSurvivesADayStep"
-        ]
+        ],
+        "untested": "creating, renaming, deleting a note and keeping both versions of a clash"
       },
       "ios": {
         "status": "covered",
@@ -45,7 +46,8 @@
         "tests": [
           "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test01TodayTakesWhatIsTyped",
           "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test24ANoteMovedRightAfterTypingTakesItsWords"
-        ]
+        ],
+        "untested": "creating and deleting a note"
       },
       "items": [
         "app-command:nav.today",
@@ -76,7 +78,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
           "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
-        ]
+        ],
+        "untested": "creating, renaming and deleting a folder"
       },
       "ios": {
         "status": "covered",
@@ -104,7 +107,8 @@
       "mac": {
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
-        "why": "no Mac flow test drives search yet"
+        "why": "no Mac flow test drives search yet",
+        "gaps": ["Unlinked mentions under a note (unlinked-mentions-panel.tsx): not on the Mac"]
       },
       "ios": {
         "status": "covered",
@@ -153,8 +157,10 @@
       "title": "Search by meaning (local embeddings)",
       "area": "Vault",
       "mac": {
-        "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/MacSemantic.swift"]
+        "status": "progress",
+        "why": "command palette search by meaning works with Apple's model; agents' search by meaning (kore mcp) needs the EmbeddingGemma file that only Tauri downloads",
+        "code": ["apps/macos-native/KoreMac/App/MacSemantic.swift"],
+        "gaps": ["Similar notes beside a note (similar-notes-section.tsx): not on the Mac"]
       },
       "ios": {
         "status": "covered",
@@ -190,9 +196,8 @@
       "title": "Full reconcile after the Mac wakes from sleep",
       "area": "Vault",
       "mac": {
-        "status": "missing",
-        "why": "G9: no didWakeNotification observer; files written while the Mac slept can be missed until relaunch",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/VaultWatcher.swift#didWakeNotification"]
       },
       "ios": {
         "status": "na",
@@ -236,7 +241,8 @@
         "local-storage:kore.cardPictureRatios",
         "os-permission:ios.NSCameraUsageDescription",
         "os-permission:mac.NSCameraUsageDescription",
-        "setting:describeAssets"
+        "setting:describeAssets",
+        "editor-feature:vault-media"
       ]
     },
     "file-pages": {
@@ -356,7 +362,8 @@
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/SidebarFlowUITests.swift#testRecentlyDeletedIsATrashButtonInTheFooter"
-        ]
+        ],
+        "untested": "the test opens the page: restoring a version and a deleted note need a Kore Cloud flow"
       },
       "ios": {
         "status": "covered",
@@ -500,7 +507,10 @@
         "local-storage:kore.agentInk.kept",
         "local-storage:kore.agentInk.ownerLastWrote",
         "route:activity",
-        "setting:editorLineAuthors"
+        "setting:editorLineAuthors",
+        "editor-feature:agent-live",
+        "editor-feature:agent-show",
+        "editor-feature:line-authors"
       ]
     },
     "chrome-capture": {
@@ -564,7 +574,10 @@
         "setting:pasteLinkLookYouTube",
         "setting:pasteSaveLinkText",
         "settings-section:links",
-        "settings-section:pasted-resources"
+        "settings-section:pasted-resources",
+        "editor-feature:link-card",
+        "editor-feature:link-mention",
+        "editor-feature:youtube-moments"
       ]
     },
     "share-sheet": {
@@ -612,7 +625,8 @@
         "code": ["apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry"],
         "tests": [
           "apps/macos-native/KoreMacUITests/QuickEntryShortcutFlowUITests.swift#testTheQuickEntryShortcutRecordsANewChord"
-        ]
+        ],
+        "untested": "the test records a chord: no test presses it from another app and finds the line in today's note"
       },
       "ios": {
         "status": "covered",
@@ -893,7 +907,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/MemoryFlowUITests.swift#testMemoryOffersThePromptsAndTheIdentityFiles",
           "apps/macos-native/KoreMacUITests/MemoryUndoFlowUITests.swift#testUndoAsksThenRunsTheVaultsMemoryScript"
-        ]
+        ],
+        "untested": "the chat's memory tools (remember, forget, loops, decisions) writing the vault's memory"
       },
       "ios": {
         "status": "covered",
@@ -908,7 +923,14 @@
         "command:kit_upgrade",
         "command:proposals_run",
         "route:memory",
-        "settings-section:agent-knowledge"
+        "settings-section:agent-knowledge",
+        "chat-tool:remember",
+        "chat-tool:forget",
+        "chat-tool:open_loop",
+        "chat-tool:update_loop",
+        "chat-tool:close_loop",
+        "chat-tool:record_decision",
+        "chat-tool:log_episode"
       ]
     },
     "routines": {
@@ -1007,7 +1029,22 @@
         "setting:chatTextSize",
         "settings-section:ai-chat",
         "settings-section:ai-personalities",
-        "settings-section:ai-prompts"
+        "settings-section:ai-prompts",
+        "chat-tool:search_notes",
+        "chat-tool:list_recent_notes",
+        "chat-tool:list_daily_notes",
+        "chat-tool:list_collection",
+        "chat-tool:set_note_property",
+        "chat-tool:edit_note",
+        "chat-tool:read_notes",
+        "chat-tool:read_assets",
+        "chat-tool:open_web_page",
+        "chat-tool:read_web_page",
+        "chat-tool:list_tags",
+        "chat-tool:list_tag_icons",
+        "chat-tool:set_tag_icon",
+        "chat-tool:set_note_type",
+        "chat-tool:set_tag_schema"
       ]
     },
     "chat-attachments": {
@@ -1160,7 +1197,8 @@
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
-        ]
+        ],
+        "untested": "filters, layouts, due dates and a reminder that arrives"
       },
       "ios": {
         "status": "covered",
@@ -1236,23 +1274,33 @@
         "setting:editorTextSize",
         "settings-section:editor",
         "slash-items:callout",
-        "slash-items:page"
+        "slash-items:page",
+        "editor-feature:block-id",
+        "editor-feature:block-selection",
+        "editor-feature:block-zoom",
+        "editor-feature:callout",
+        "editor-feature:date-chip",
+        "editor-feature:focus-mode",
+        "editor-feature:heading-fold",
+        "editor-feature:inline-title",
+        "editor-feature:note-fields",
+        "editor-feature:page-block",
+        "editor-feature:title-icon"
       ]
     },
     "embeds": {
-      "title": "```embed fences (link and HTML)",
+      "title": "```embed fences and pasted iframes (link and HTML)",
       "area": "Writing",
       "mac": {
         "status": "progress",
-        "why": "V2: the slash inserts the fence, nothing draws it",
+        "why": "V2: the slash inserts the fence, nothing draws it, nor a pasted iframe",
         "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
       },
       "ios": {
-        "status": "progress",
-        "why": "V2: the slash inserts the fence, nothing draws it",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/MarkdownStyler.swift#EmbedSyntax.embedFence"]
       },
-      "items": ["slash-items:embed"]
+      "items": ["slash-items:embed", "editor-feature:iframe-card", "editor-feature:block-widget"]
     },
     "collections": {
       "title": "Embedded collections, type views, All notes views and sorts",
@@ -1263,7 +1311,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/EmbedFlowUITests.swift#testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote",
           "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote"
-        ]
+        ],
+        "untested": "groups, sorts, saved views, calendar and timeline, CSV"
       },
       "ios": {
         "status": "covered",
@@ -1338,7 +1387,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensItsDayInANewTab",
           "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekOffersToday"
-        ]
+        ],
+        "untested": "date and time formats, the day changing at midnight"
       },
       "ios": {
         "status": "covered",
@@ -1592,7 +1642,8 @@
         "tests": [
           "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testThePalettePreviewReadsAPostAsWords",
           "apps/macos-native/KoreMacUITests/SignatureFlowUITests.swift#testBackSwipeShowsTheLivePreviousPage"
-        ]
+        ],
+        "untested": "running a command, finding a note by its words, the shortcuts sheet, settings"
       },
       "ios": {
         "status": "covered",
@@ -1617,10 +1668,11 @@
       "title": "kore:// links (today, note, search, append, task...)",
       "area": "Pages",
       "mac": {
-        "status": "progress",
-        "why": "G8: Mac registers only korenativemac; kore fixed in 8b32dc46d, not on the owner branch yet (ships 0.2.43)",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
-        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#onOpenURL"]
+        "status": "covered",
+        "code": [
+          "apps/macos-native/project.yml#[korenativemac, kore]",
+          "apps/macos-native/KoreMac/App/MacSession.swift#KoreLink.parse"
+        ]
       },
       "ios": {
         "status": "covered",
@@ -1800,12 +1852,11 @@
       ]
     },
     "windows": {
-      "title": "Kore for Windows",
+      "title": "Kore for Windows (stays on Tauri)",
       "area": "Platforms",
       "mac": {
-        "status": "missing",
-        "why": "Tauri is the only Windows build: Mario decides",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
+        "status": "na",
+        "why": "Mario 2026-12-21: Tauri stays, only for Windows and Linux"
       },
       "ios": {
         "status": "na",
@@ -1814,18 +1865,423 @@
       "items": ["platform:windows"]
     },
     "linux": {
-      "title": "Kore for Linux",
+      "title": "Kore for Linux (stays on Tauri)",
       "area": "Platforms",
       "mac": {
-        "status": "missing",
-        "why": "Tauri bundles a Linux build too: Mario decides together with Windows",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
+        "status": "na",
+        "why": "Mario 2026-12-21: Tauri stays, only for Windows and Linux"
       },
       "ios": {
         "status": "na",
         "why": "desktop platform"
       },
       "items": ["platform:linux"]
+    }
+  },
+  "native": {
+    "mac": {
+      "setting:editorMarkdownSyntax": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#MarkdownMarks",
+      "setting:editorSpellCheck": "apps/macos-native/KoreMac/UI/Appearance.swift#spellCheck",
+      "setting:editorDefaultBullet": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#defaultBullet",
+      "setting:editorBulletAfterHeading": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#bulletAfterHeading",
+      "setting:editorTextSize": "apps/macos-native/KoreMac/UI/Appearance.swift#\"kore.mac.noteTextSize\"",
+      "setting:editorFullWidth": "apps/macos-native/KoreMac/UI/Appearance.swift#fullWidth",
+      "setting:dailyLayout": "apps/macos-native/KoreMac/UI/DailyStream.swift#enum DailyLayoutPref",
+      "setting:editorLineAuthors": "apps/macos-native/KoreMac/Editor/LineAuthors.swift#\"kore.mac.lineAuthors\"",
+      "setting:editorFontFamily": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#enum NoteFont",
+      "setting:editorLineSpacing": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#LineSpacing",
+      "setting:sidebarWidth": "apps/macos-native/KoreMac/App/MacSession.swift#kore.mac.sidebarWidth",
+      "setting:semanticSearchEnabled": "apps/macos-native/KoreMac/UI/SettingsMore.swift#SemanticPrefs.enabled",
+      "setting:describeAssets": "apps/macos-native/KoreMac/App/AssetOCR.swift#kore.mac.describeAssets",
+      "setting:autoInstallUpdates": "apps/macos-native/KoreMac/App/Updates.swift#installsAutomatically",
+      "setting:transcriptionFormat": "apps/macos-native/KoreMac/UI/SettingsAI.swift#transcriptionFormat",
+      "setting:transcriptionModels": "apps/macos-native/KoreMac/UI/SettingsAI.swift#transcriptionModels",
+      "setting:transcriptionLanguage": "na: only the Tauri iPhone app has the spoken language",
+      "setting:contactsEnabled": "apps/macos-native/KoreMac/UI/SettingsMore.swift#ContactSuggestions.key",
+      "setting:theme": "apps/macos-native/KoreMac/UI/Appearance.swift#themeKey",
+      "setting:accentColor": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#accentKey",
+      "setting:customAccentColor": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#customAccentKey",
+      "setting:glassIntensity": "gap: Liquid Glass is on or off, with no intensity",
+      "setting:uiRadius": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#UICorners.key",
+      "setting:uiDensity": "apps/macos-native/KoreMac/UI/AppearanceScale.swift#UIDensity.key",
+      "setting:uiTextSize": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#UITextSize.key",
+      "setting:chatTextSize": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#ChatTextSize.key",
+      "setting:timeFormat": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#DatePrefs.timeFormatKey",
+      "setting:dateFormat": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#dateStyleKey",
+      "setting:weekStartDay": "apps/macos-native/KoreMac/UI/WritingPrefs.swift#enum WeekStart",
+      "setting:allNotesView": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.mac.notesLayout",
+      "setting:allNotesSort": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.mac.notesSort",
+      "setting:backlinksSort": "apps/macos-native/KoreMac/UI/NotePage.swift#kore.mac.backlinks.sort",
+      "setting:folderPagesWithSubfolders": "apps/macos-native/KoreMac/UI/NotesPage.swift#kore.folder.withSubfolders",
+      "setting:collectionSorts": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.sorts",
+      "setting:collectionGroups": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.group",
+      "setting:collectionTableGroups": "apps/macos-native/KoreMac/UI/CollectionPage.swift#view.tableGroup",
+      "setting:collectionColumns": "apps/macos-native/KoreMac/UI/CollectionPage.swift#state.hidden.contains",
+      "setting:collectionViewModes": "apps/macos-native/KoreMac/UI/CollectionPage.swift#SavedView.Layout.allCases",
+      "setting:collectionSavedViews": "apps/macos-native/KoreMac/UI/CollectionPage.swift#vault.savedViews",
+      "setting:collectionActiveViewId": "apps/ios-native/KoreNative/UI/TypeViewState.swift#\"activeView\"",
+      "setting:taskFilters": "apps/macos-native/KoreMac/UI/TasksPage.swift#kore.tasks.filters",
+      "setting:taskView": "apps/macos-native/KoreMac/UI/TasksPage.swift#kore.mac.tasksView",
+      "setting:taskLayout": "apps/macos-native/KoreMac/UI/TasksPage.swift#kore.mac.tasksLayout",
+      "setting:taskReminders": "apps/macos-native/KoreMac/App/KoreMacApp.swift#\"kore.mac.taskReminders\"",
+      "setting:quickCaptureEnabled": "apps/macos-native/KoreMac/UI/WritingSettings.swift#QuickEntry.enabledKey",
+      "setting:remoteAccessEnabled": "apps/macos-native/KoreMac/Settings/RemoteAccess.swift#\"kore.mac.remoteAccessEnabled\"",
+      "setting:remoteAccessReadOnly": "apps/macos-native/KoreMac/Settings/RemoteAccess.swift#readOnlyKey",
+      "setting:quickCaptureShortcut": "apps/macos-native/KoreMac/UI/ShortcutsSheet.swift#QuickEntry.shortcut",
+      "setting:hapticFeedback": "apps/macos-native/KoreMac/UI/AppearanceScale.swift#hapticsKey",
+      "setting:browserSearchEngine": "apps/macos-native/KoreMac/UI/BrowserPage.swift#kore.browserSearchEngine",
+      "setting:browserOpenLinksInApp": "apps/macos-native/KoreMac/UI/BrowserPage.swift#kore.browserOpenLinksInApp",
+      "setting:pasteCollectLinks": "apps/macos-native/KoreMac/App/PastedResources.swift#kore.pasteCollectLinks",
+      "setting:pasteCollectImages": "apps/macos-native/KoreMac/App/PastedResources.swift#kore.pasteCollectImages",
+      "setting:pasteCollectPdfs": "apps/macos-native/KoreMac/App/PastedResources.swift#kore.pasteCollectPdfs",
+      "setting:pasteCollectFiles": "apps/macos-native/KoreMac/App/PastedResources.swift#kore.pasteCollectFiles",
+      "setting:pasteSaveLinkText": "apps/macos-native/KoreMac/App/PastedResources.swift#\"kore.pasteSaveLinkText\"",
+      "setting:pasteLinkLookYouTube": "apps/macos-native/KoreMac/UI/WritingSettings.swift#links.youtube",
+      "setting:pasteLinkLookX": "apps/macos-native/KoreMac/UI/WritingSettings.swift#links.x",
+      "setting:pasteLinkLookOther": "apps/macos-native/KoreMac/UI/WritingSettings.swift#links.other",
+      "setting:calendarEnabled": "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore",
+      "setting:graphColors": "apps/macos-native/KoreMac/UI/VaultMenu.swift#\"kore.mac.vaultColors\"",
+      "setting:sidebarSections": "gap: sidebar sections cannot be reordered",
+      "setting:sidebarTabs": "apps/macos-native/KoreMac/UI/AppearanceSettings.swift#sidebarTabs",
+      "setting:libraryShelfDefaulted": "apps/macos-native/KoreMac/UI/Sidebar.swift#LibraryShelf",
+      "setting:aiProviders": "apps/ios-native/KoreNative/Chat/AIProviders.swift#enum AIProvider",
+      "setting:defaultAiProviderId": "apps/macos-native/KoreMac/UI/SettingsAI.swift#store.defaultProvider",
+      "setting:chatModelSelection": "apps/ios-native/KoreNative/Chat/ChatModels.swift#\"chat.model\"",
+      "setting:chatSystemPrompt": "apps/ios-native/KoreNative/Chat/ChatModels.swift#\"chat.instructions\"",
+      "setting:activeAgentProfile": "apps/ios-native/KoreNative/Chat/AgentProfiles.swift#activeAgentProfile",
+      "setting:agentRoutines": "apps/macos-native/KoreMac/Chat/Routines.swift#kore.mac.routines",
+      "setting:mcpServers": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServers.shared",
+      "setting:ownMcpVaults": "gap: H6: Mac always passes --strict-mcp-config, so the user's own CLI servers never load",
+      "setting:aiPrompts": "apps/macos-native/KoreMac/UI/SettingsAgents.swift#struct PromptsSettings",
+      "setting:connectors": "apps/ios-native/KoreNative/Connectors/ConnectorSettings.swift#enum ConnectorSettingsStore",
+      "setting:editorSmoothCaretAnimation": "gap: the caret never glides and there is no switch for it",
+      "setting:sidebarNav": "gap: the sidebar pages cannot be reordered",
+      "setting:hiddenSidebarItems": "gap: a sidebar page or section cannot be hidden",
+      "setting:contextSidebarWidth": "na: no right sidebar, only splits (Mario 2026-12-18)",
+      "setting:detailsSections": "na: no right sidebar, only splits (Mario 2026-12-18)",
+      "setting:hiddenDetailsSections": "na: no right sidebar, only splits (Mario 2026-12-18)",
+      "setting:visualTheme": "gap: the Flat look is missing (Default and Liquid Glass exist)",
+      "setting:calendarIds": "gap: every calendar shows: choosing them is built in PR 1085, not on the owner branch",
+      "setting:allNotesFileKind": "apps/macos-native/KoreMac/UI/NotesPage.swift#VaultFile.Kind.allCases",
+      "setting:savedSearches": "gap: the palette cannot save a filtered search",
+      "setting:mobileOnboarded": "na: iPhone setting",
+      "setting:mobileStorage": "na: iPhone setting",
+      "setting:mobileGraphName": "na: iPhone setting",
+      "route:today": "apps/macos-native/KoreMac/App/MacSession.swift#case today",
+      "route:daily": "apps/macos-native/KoreMac/App/MacSession.swift#case day(Date)",
+      "route:note": "apps/macos-native/KoreMac/App/MacSession.swift#case note(String)",
+      "route:allNotes": "apps/macos-native/KoreMac/App/MacSession.swift#case allNotes",
+      "route:notes": "apps/macos-native/KoreMac/App/MacSession.swift#case folder(String)",
+      "route:tasks": "apps/macos-native/KoreMac/App/MacSession.swift#case tasks",
+      "route:chat": "apps/macos-native/KoreMac/App/MacSession.swift#case chat",
+      "route:insights": "apps/macos-native/KoreMac/App/MacSession.swift#case insights",
+      "route:memory": "apps/macos-native/KoreMac/App/MacSession.swift#case memory",
+      "route:activity": "apps/macos-native/KoreMac/App/MacSession.swift#case activity",
+      "route:trash": "apps/macos-native/KoreMac/App/MacSession.swift#case trash",
+      "route:graphMap": "apps/macos-native/KoreMac/App/MacSession.swift#case graph",
+      "route:browser": "apps/macos-native/KoreMac/App/MacSession.swift#case browser",
+      "route:base": "apps/macos-native/KoreMac/App/MacSession.swift#case base(String, String?)",
+      "route:canvas": "apps/macos-native/KoreMac/App/MacSession.swift#case canvas(String)",
+      "route:localGraph": "apps/macos-native/KoreMac/App/MacSession.swift#case localGraph(String)",
+      "route:file": "apps/macos-native/KoreMac/App/MacSession.swift#case file(String)",
+      "route:library": "apps/macos-native/KoreMac/App/MacSession.swift#case library(String, String)",
+      "route:launcher": "apps/macos-native/KoreMac/App/MacSession.swift#case launcher",
+      "route:search": "apps/macos-native/KoreMac/UI/QuickOpen.swift#struct QuickOpen",
+      "route:settings": "apps/macos-native/KoreMac/UI/SettingsSheet.swift#struct SettingsSheet",
+      "route:graphs": "apps/macos-native/KoreMac/UI/VaultMenu.swift#RecentVaults",
+      "route:split": "apps/macos-native/KoreMac/App/PaneTree.swift#case split",
+      "app-command:edit.undo": "apps/macos-native/KoreMac/UI/ShortcutsSheet.swift#\"Undo\"",
+      "app-command:edit.redo": "apps/macos-native/KoreMac/UI/ShortcutsSheet.swift#\"Redo\"",
+      "app-command:nav.today": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Today\")",
+      "app-command:nav.allNotes": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"All Notes\")",
+      "app-command:nav.tasks": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Tasks\")",
+      "app-command:note.new": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"New Note\")",
+      "app-command:browser.open": "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage",
+      "app-command:capture.quick": "apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry",
+      "app-command:note.openInNewWindow": "apps/macos-native/KoreMac/UI/NotesPage.swift#openWindow(id: \"note\"",
+      "app-command:note.find": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
+      "app-command:note.findNext": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
+      "app-command:note.findPrevious": "apps/macos-native/KoreMac/Editor/MacEditor.swift#text.usesFindBar = true",
+      "app-command:nav.insights": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Insights\")",
+      "app-command:nav.memory": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Memory\")",
+      "app-command:nav.activity": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Activity\")",
+      "app-command:nav.bases": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Bases\")",
+      "app-command:nav.canvases": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Canvases\")",
+      "app-command:nav.graphMap": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Graph\")",
+      "app-command:nav.agents": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .connectAgents: \"Connect Agents\"",
+      "app-command:nav.vaultCompat": "apps/macos-native/KoreMac/UI/ConvertSettings.swift#VaultCompatReport",
+      "app-command:chat.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Chat\")",
+      "app-command:chat.summarizeNote": "gap: no \"Summarize note with AI\" command",
+      "app-command:chat.new": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"New Chat\")",
+      "app-command:history.back": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Back\")",
+      "app-command:history.forward": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Forward\")",
+      "app-command:palette.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Search…\")",
+      "app-command:template.insert": "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift#insertTemplate(path)",
+      "app-command:template.new": "apps/macos-native/KoreMac/UI/WritingSettings.swift#\"New template\"",
+      "app-command:audioMemo.toggle": "gap: voice memo starts only from its button: no ⇧⌘R, no palette command",
+      "app-command:theme.toggle": "gap: no command switches light and dark",
+      "app-command:sidebar.toggle": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Toggle Sidebar\")",
+      "app-command:sidebar.toggleContext": "na: no right sidebar, only splits (Mario 2026-12-18)",
+      "app-command:view.focusMode": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Focus Mode\"",
+      "app-command:tabs.next": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Show Next Tab\")",
+      "app-command:tabs.previous": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Show Previous Tab\")",
+      "app-command:tabs.close": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Close Tab\"",
+      "app-command:pane.close": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Close Pane\"",
+      "app-command:pane.focusLeft": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
+      "app-command:pane.focusRight": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
+      "app-command:pane.focusUp": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
+      "app-command:pane.focusDown": "gap: no key moves between panes (⌥⌘←/→ are previous and next day)",
+      "app-command:pane.splitRight": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Split Right\")",
+      "app-command:pane.splitDown": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Split Down\")",
+      "app-command:pane.zoom": "apps/macos-native/KoreMac/App/KoreCommands.swift#\"Zoom Pane\"",
+      "app-command:settings.open": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Settings…\")",
+      "app-command:shortcuts.show": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Keyboard Shortcuts\")",
+      "app-command:note.replaceInVault": "apps/macos-native/KoreMac/App/KoreCommands.swift#Button(\"Replace in Vault…\")",
+      "app-command:semantic.enable": "apps/macos-native/KoreMac/UI/SettingsMore.swift#SemanticPrefs.enabled",
+      "app-command:index.rebuild": "apps/macos-native/KoreMac/UI/SettingsMore.swift#\"Rebuild index\"",
+      "app-command:dev.toggleDevtools": "na: webview developer tools",
+      "app-command:help.showLogs": "gap: no way to open the logs",
+      "app-command:note.togglePin": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .pinNote: \"Pin or unpin this note\"",
+      "app-command:note.togglePrivate": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .makePrivate: \"Make this note private or not\"",
+      "app-command:note.moveToFolder": "apps/macos-native/KoreMac/UI/PageMenu.swift#\"Move to…\"",
+      "app-command:note.publishGist": "apps/macos-native/KoreMac/UI/PageMenu.swift#\"Share with private link\"",
+      "app-command:note.attachFile": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .attachFile: \"Attach a file to this note\"",
+      "app-command:note.copyDeepLink": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyDeepLink: \"Copy deep link to this note\"",
+      "app-command:note.copyPath": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .copyPath: \"Copy note path\"",
+      "app-command:note.export": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .exportHTML: \"Export this note as HTML\"",
+      "app-command:note.random": "apps/macos-native/KoreMac/UI/QuickOpen.swift#case .randomNote: \"Open a random note\"",
+      "app-command:note.zoomIn": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#\"Zoom Into Block\"",
+      "app-command:note.copyLineLink": "apps/macos-native/KoreMac/Editor/BlockHandle.swift#\"Copy link\"",
+      "app-command:note.moveBranch": "apps/macos-native/KoreMac/Editor/BlockHandle.swift#\"Move to note…\"",
+      "app-command:note.zoomOut": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#\"Zoom Out\"",
+      "deep-link:today": "apps/macos-native/KoreMac/App/MacSession.swift#case \"today\": go",
+      "deep-link:tasks": "apps/macos-native/KoreMac/App/MacSession.swift#case \"tasks\": go",
+      "deep-link:daily": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"daily\"",
+      "deep-link:search": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"search\"",
+      "deep-link:note": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"note\"",
+      "deep-link:append": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"append\"",
+      "deep-link:checkbox": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"checkbox\"",
+      "deep-link:task": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"task\"",
+      "slash-items:callout": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case callout(String)",
+      "slash-items:collection": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case collection(String, String)",
+      "slash-items:embed": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case .embedLink",
+      "slash-items:page": "gap: /page makes a separate note: Tauri keeps the page inside the note, as a card you zoom into",
+      "slash-items:template": "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift#insertTemplate(path)",
+      "editor-shortcut:AI_MENU_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#case \"j\": onAIMenu",
+      "editor-shortcut:ZOOM_IN_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#onZoom?(event.keyCode == 47)",
+      "editor-shortcut:ZOOM_OUT_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#onZoom?(event.keyCode == 47)",
+      "editor-shortcut:MOVE_BRANCH_BINDING": "gap: moving a block to a note is in the grip menu only, no key",
+      "editor-shortcut:LINK_WORD_BINDING": "apps/macos-native/KoreMac/Editor/MacNoteTextView.swift#case \"k\": insertWikiLink()",
+      "editor-shortcut:PAGE_BINDING": "gap: no page blocks on the Mac",
+      "editor-feature:agent-live": "gap: nothing starts the shared AgentActivityFeed: an agent writing in the open note shows nothing live",
+      "editor-feature:agent-show": "gap: nothing starts the shared AgentActivityFeed: an agent's open_note never opens the note",
+      "editor-feature:block-id": "apps/macos-native/KoreMac/Editor/BlockIdLinks.swift#BlockIds.offset",
+      "editor-feature:block-selection": "apps/macos-native/KoreMac/Editor/BlockSelect.swift#func showBlockSelection",
+      "editor-feature:block-widget": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#MacEmbedBlock",
+      "editor-feature:block-zoom": "apps/macos-native/KoreMac/Editor/BlockZoom.swift#BlockZoomPath",
+      "editor-feature:callout": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#callouts",
+      "editor-feature:date-chip": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#A linked day reads as Tauri's date chip",
+      "editor-feature:focus-mode": "apps/macos-native/KoreMac/Editor/MacEditor.swift#.koreFocusMode",
+      "editor-feature:heading-fold": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#foldedHeadings",
+      "editor-feature:iframe-card": "gap: V2: pasted iframes stay text",
+      "editor-feature:inline-title": "apps/macos-native/KoreMac/UI/NotePage.swift#its file name",
+      "editor-feature:line-authors": "apps/macos-native/KoreMac/Editor/LineAuthors.swift#enum LineAuthors",
+      "editor-feature:link-card": "apps/macos-native/KoreMac/Editor/MacMarkdownStyler.swift#LinkLooks.preview",
+      "editor-feature:link-mention": "apps/macos-native/KoreMac/Editor/MacMention.swift#LinkLooks.favicon",
+      "editor-feature:note-fields": "apps/macos-native/KoreMac/UI/NoteProperties.swift#struct NoteProperties: View",
+      "editor-feature:page-block": "gap: a page inside a note shows as a plain list item, not as a card",
+      "editor-feature:title-icon": "apps/macos-native/KoreMac/UI/NotePage.swift#`icon:` and `cover:`",
+      "editor-feature:vault-media": "gap: video and audio files in a note have no player",
+      "editor-feature:youtube-moments": "gap: a YouTube preview has no saved moments and no player in the note",
+      "chat-tool:search_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"search_notes\"",
+      "chat-tool:list_recent_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_recent_notes\"",
+      "chat-tool:list_daily_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_daily_notes\"",
+      "chat-tool:list_collection": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_collection\"",
+      "chat-tool:set_note_property": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_property\"",
+      "chat-tool:edit_note": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"edit_note\"",
+      "chat-tool:read_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"read_notes\"",
+      "chat-tool:read_assets": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"read_assets\"",
+      "chat-tool:open_web_page": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"open_web_page\"",
+      "chat-tool:read_web_page": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"read_web_page\"",
+      "chat-tool:remember": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"remember\"",
+      "chat-tool:forget": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"forget\"",
+      "chat-tool:open_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"open_loop\"",
+      "chat-tool:update_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"update_loop\"",
+      "chat-tool:close_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"close_loop\"",
+      "chat-tool:record_decision": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"record_decision\"",
+      "chat-tool:log_episode": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"log_episode\"",
+      "chat-tool:list_tags": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_tags\"",
+      "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
+      "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
+      "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
+    },
+    "ios": {
+      "setting:editorMarkdownSyntax": "na: Tauri iPhone has no switch for it",
+      "setting:editorSpellCheck": "apps/ios-native/KoreNative/UI/Theme.swift#\"editor.spellCheck\"",
+      "setting:editorDefaultBullet": "apps/ios-native/KoreNative/UI/Theme.swift#\"editor.defaultBullet\"",
+      "setting:editorBulletAfterHeading": "apps/ios-native/KoreNative/UI/Theme.swift#\"editor.bulletAfterHeading\"",
+      "setting:editorSmoothCaretAnimation": "apps/ios-native/KoreNative/UI/Theme.swift#\"editor.smoothCaret\"",
+      "setting:editorTextSize": "apps/ios-native/KoreNative/UI/Theme.swift#\"editor.textSize\"",
+      "setting:editorFullWidth": "na: the Tauri iPhone app never reads it",
+      "setting:dailyLayout": "na: the Tauri iPhone app never reads it",
+      "setting:editorLineAuthors": "apps/ios-native/KoreNative/UI/NoteChromeActions.swift#\"Show who wrote each line\"",
+      "setting:editorFontFamily": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.font\"",
+      "setting:editorLineSpacing": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.spacing\"",
+      "setting:sidebarWidth": "na: the Tauri iPhone app never reads it",
+      "setting:sidebarSections": "na: the Tauri iPhone app never reads it",
+      "setting:sidebarNav": "na: the Tauri iPhone app never reads it",
+      "setting:hiddenSidebarItems": "na: the Tauri iPhone app never reads it",
+      "setting:sidebarTabs": "na: no tabs on the iPhone",
+      "setting:libraryShelfDefaulted": "na: the Tauri iPhone app never reads it",
+      "setting:contextSidebarWidth": "na: the Tauri iPhone app never reads it",
+      "setting:detailsSections": "na: no sidebar on the iPhone",
+      "setting:hiddenDetailsSections": "na: no sidebar on the iPhone",
+      "setting:semanticSearchEnabled": "apps/ios-native/KoreNative/UI/VaultPage.swift#semantic = SemanticPrefs.enabled",
+      "setting:describeAssets": "na: the Tauri iPhone app never reads it",
+      "setting:autoInstallUpdates": "na: the Tauri iPhone app never reads it",
+      "setting:transcriptionFormat": "apps/ios-native/KoreNative/UI/AIPage.swift#transcriptionFormat",
+      "setting:transcriptionModels": "apps/ios-native/KoreNative/UI/AIPage.swift#transcriptionModel",
+      "setting:transcriptionLanguage": "apps/ios-native/KoreNative/UI/AIPage.swift#transcriptionLanguage",
+      "setting:contactsEnabled": "apps/ios-native/KoreNative/UI/Connectors.swift#ContactSuggestions.key",
+      "setting:mobileOnboarded": "apps/ios-native/KoreNative/UI/Onboarding.swift#struct OnboardingScreen",
+      "setting:mobileStorage": "apps/ios-native/KoreNative/UI/Onboarding.swift#on this iPhone",
+      "setting:mobileGraphName": "apps/ios-native/KoreNative/UI/VaultControls.swift#struct VaultTextField",
+      "setting:theme": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.theme\"",
+      "setting:accentColor": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.accent\"",
+      "setting:customAccentColor": "na: the Tauri iPhone app never reads it",
+      "setting:visualTheme": "na: the Tauri iPhone app never reads it",
+      "setting:glassIntensity": "na: the Tauri iPhone app never reads it",
+      "setting:uiRadius": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.corners\"",
+      "setting:uiDensity": "na: Tauri iPhone has no switch for it",
+      "setting:uiTextSize": "na: the Tauri iPhone app never reads it",
+      "setting:chatTextSize": "na: the Tauri iPhone app never reads it",
+      "setting:timeFormat": "apps/ios-native/KoreNative/Vault/DatePrefs.swift#timeFormatKey",
+      "setting:dateFormat": "apps/ios-native/KoreNative/Vault/DatePrefs.swift#dateFormatKey",
+      "setting:weekStartDay": "apps/ios-native/KoreNative/Vault/DatePrefs.swift#enum WeekStart",
+      "setting:allNotesView": "apps/ios-native/KoreNative/UI/NoteList.swift#\"kore.allNotes.layout\"",
+      "setting:allNotesSort": "apps/ios-native/KoreNative/UI/NoteList.swift#\"kore.allNotes.sort\"",
+      "setting:backlinksSort": "apps/ios-native/KoreNative/UI/BacklinkGroups.swift#\"kore.backlinks.sort\"",
+      "setting:allNotesFileKind": "na: the Tauri iPhone app never reads it",
+      "setting:folderPagesWithSubfolders": "apps/ios-native/KoreNative/UI/NoteList.swift#\"kore.folder.withSubfolders\"",
+      "setting:savedSearches": "na: the Tauri iPhone app never reads it",
+      "setting:collectionSorts": "apps/ios-native/KoreNative/UI/TypeViewState.swift#sorts",
+      "setting:collectionGroups": "apps/ios-native/KoreNative/UI/TypeViewState.swift#group",
+      "setting:collectionTableGroups": "apps/ios-native/KoreNative/UI/TypeViewState.swift#tableGroup",
+      "setting:collectionColumns": "apps/ios-native/KoreNative/UI/TypeViewState.swift#Hidden",
+      "setting:collectionViewModes": "apps/ios-native/KoreNative/UI/TypeViewState.swift#layout",
+      "setting:collectionSavedViews": "apps/ios-native/KoreNative/UI/TypeTable.swift#vault.savedViews",
+      "setting:collectionActiveViewId": "apps/ios-native/KoreNative/UI/TypeViewState.swift#\"activeView\"",
+      "setting:taskFilters": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.filters\"",
+      "setting:taskView": "apps/ios-native/KoreNative/UI/TasksScreen.swift#\"kore.tasks.view\"",
+      "setting:taskLayout": "na: Tauri iPhone shows tasks as a list",
+      "setting:taskReminders": "na: the Tauri iPhone app never reads it",
+      "setting:quickCaptureEnabled": "na: the Tauri iPhone app never reads it",
+      "setting:remoteAccessEnabled": "na: the Tauri iPhone app never reads it",
+      "setting:remoteAccessReadOnly": "na: the Tauri iPhone app never reads it",
+      "setting:quickCaptureShortcut": "na: the Tauri iPhone app never reads it",
+      "setting:hapticFeedback": "apps/ios-native/KoreNative/UI/Appearance.swift#\"appearance.haptics\"",
+      "setting:browserSearchEngine": "na: the Tauri iPhone app never reads it",
+      "setting:browserOpenLinksInApp": "na: no in-app browser on the iPhone (Mario)",
+      "setting:pasteCollectLinks": "na: off by default, with no switch on the Tauri iPhone",
+      "setting:pasteCollectImages": "na: off by default, with no switch on the Tauri iPhone",
+      "setting:pasteCollectPdfs": "na: off by default, with no switch on the Tauri iPhone",
+      "setting:pasteCollectFiles": "na: off by default, with no switch on the Tauri iPhone",
+      "setting:pasteSaveLinkText": "na: off by default, with no switch on the Tauri iPhone",
+      "setting:pasteLinkLookYouTube": "apps/ios-native/KoreNative/UI/LinkLooks.swift#\"links.youtube\"",
+      "setting:pasteLinkLookX": "apps/ios-native/KoreNative/UI/LinkLooks.swift#\"links.x\"",
+      "setting:pasteLinkLookOther": "apps/ios-native/KoreNative/UI/LinkLooks.swift#\"links.other\"",
+      "setting:calendarEnabled": "apps/ios-native/KoreNative/UI/Connectors.swift#\"kore.calendar.enabled\"",
+      "setting:calendarIds": "na: Tauri iPhone has one switch that turns every calendar on, no picker: Native reads every calendar too",
+      "setting:graphColors": "na: Tauri iPhone has no vault colours",
+      "setting:aiProviders": "apps/ios-native/KoreNative/Chat/AIProviders.swift#enum AIProviderID",
+      "setting:defaultAiProviderId": "apps/ios-native/KoreNative/Chat/AIProviders.swift#defaultProviderID",
+      "setting:chatModelSelection": "apps/ios-native/KoreNative/UI/ChatScreen.swift#\"chat-model\"",
+      "setting:chatSystemPrompt": "apps/ios-native/KoreNative/Chat/ChatModels.swift#\"chat.instructions\"",
+      "setting:activeAgentProfile": "apps/ios-native/KoreNative/Chat/AgentProfiles.swift#activeAgentProfile",
+      "setting:agentRoutines": "na: the Tauri iPhone app never reads it",
+      "setting:mcpServers": "na: desktop setting",
+      "setting:ownMcpVaults": "na: desktop setting",
+      "setting:aiPrompts": "apps/ios-native/KoreNative/UI/AIPage.swift#let prompt: AIPrompt?",
+      "setting:connectors": "apps/ios-native/KoreNative/Search/SemanticExclusions.swift#ConnectorSettingsStore",
+      "route:today": "apps/ios-native/KoreNative/UI/TodayScreen.swift#struct TodayScreen",
+      "route:daily": "apps/ios-native/KoreNative/UI/TodayScreen.swift#struct DayPage",
+      "route:note": "apps/ios-native/KoreNative/UI/NoteEditor.swift#struct NoteEditorScreen",
+      "route:allNotes": "apps/ios-native/KoreNative/UI/NoteList.swift#struct NoteListScreen",
+      "route:notes": "apps/ios-native/KoreNative/UI/NotesHome.swift#struct PlaceIcon: View",
+      "route:search": "apps/ios-native/KoreNative/UI/GlobalSearch.swift#struct PullToSearch: View",
+      "route:tasks": "apps/ios-native/KoreNative/UI/TasksScreen.swift#struct TasksScreen",
+      "route:chat": "apps/ios-native/KoreNative/UI/ChatScreen.swift#struct ChatScreen",
+      "route:insights": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:memory": "apps/ios-native/KoreNative/UI/MemoryScreen.swift#struct MemoryScreen",
+      "route:activity": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:trash": "apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift#struct RecentlyDeletedScreen",
+      "route:graphMap": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:settings": "apps/ios-native/KoreNative/UI/TodayScreen.swift#struct SettingsScreen",
+      "route:graphs": "apps/ios-native/KoreNative/UI/VaultsScreen.swift#struct VaultsScreen",
+      "route:browser": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:base": "apps/ios-native/KoreNative/UI/BaseScreen.swift#struct BaseScreen",
+      "route:canvas": "apps/ios-native/KoreNative/UI/CanvasScreen.swift#struct CanvasScreen",
+      "route:localGraph": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:file": "apps/ios-native/KoreNative/UI/FileRoute.swift#FileRoute",
+      "route:library": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:split": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "route:launcher": "na: Tauri iPhone has no such screen (mobile-screen.tsx)",
+      "deep-link:today": "apps/ios-native/KoreNative/App/KoreNativeApp.swift#case \"today\"",
+      "deep-link:tasks": "apps/ios-native/KoreNative/App/KoreNativeApp.swift#case \"tasks\"",
+      "deep-link:daily": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"daily\"",
+      "deep-link:search": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"search\"",
+      "deep-link:note": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"note\"",
+      "deep-link:append": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"append\"",
+      "deep-link:checkbox": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"checkbox\"",
+      "deep-link:task": "apps/ios-native/KoreNative/Vault/KoreLink.swift#\"task\"",
+      "slash-items:callout": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case callout(String)",
+      "slash-items:collection": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case collection(String, String)",
+      "slash-items:embed": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case .embedLink",
+      "slash-items:page": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case .page",
+      "slash-items:template": "apps/ios-native/KoreNative/UI/SlashCommand.swift#case template(String, String)",
+      "editor-feature:heading-fold": "apps/ios-native/KoreNative/UI/HeadingFolds.swift#HeadingFolds",
+      "editor-feature:line-authors": "apps/ios-native/KoreNative/UI/NoteChromeActions.swift#\"Show who wrote each line\"",
+      "editor-feature:youtube-moments": "apps/ios-native/KoreNative/UI/LinkCards.swift#A video preview's saved moments",
+      "editor-feature:note-fields": "apps/ios-native/KoreNative/UI/NoteProperties.swift#struct PropertiesSheet: View",
+      "editor-feature:vault-media": "apps/ios-native/KoreNative/UI/MediaEmbeds.swift#AVPlayerViewController",
+      "editor-feature:link-mention": "apps/ios-native/KoreNative/UI/LinkLooks.swift#Mention",
+      "editor-feature:block-selection": "apps/ios-native/KoreNative/UI/BlockHoldMenu.swift#BlockSelection",
+      "editor-feature:date-chip": "apps/ios-native/KoreNative/UI/EditorSyntax.swift#// MARK: Date chips",
+      "editor-feature:link-card": "apps/ios-native/KoreNative/UI/LinkCards.swift#final class LinkCard",
+      "editor-feature:callout": "apps/ios-native/KoreNative/UI/MarkdownStyler.swift#styleCalloutLine",
+      "editor-feature:page-block": "apps/ios-native/KoreNative/UI/EmbedSyntax.swift#// MARK: Sub pages",
+      "editor-feature:agent-show": "apps/ios-native/KoreNative/UI/AgentLiveMarks.swift#agent-show-plugin.ts",
+      "editor-feature:iframe-card": "apps/ios-native/KoreNative/UI/MarkdownStyler.swift#iframe",
+      "editor-feature:focus-mode": "apps/ios-native/KoreNative/UI/FocusMode.swift#final class FocusMode",
+      "editor-feature:block-id": "apps/ios-native/KoreNative/Vault/BlockIds.swift#enum BlockIds",
+      "editor-feature:title-icon": "apps/ios-native/KoreNative/UI/MarkdownStyler.swift#The note icon at the start of the title line",
+      "editor-feature:inline-title": "apps/ios-native/KoreNative/UI/TitleRename.swift#enum TitleRename",
+      "editor-feature:agent-live": "apps/ios-native/KoreNative/UI/AgentLiveMarks.swift#final class AgentLiveMarks",
+      "editor-feature:block-widget": "apps/ios-native/KoreNative/UI/EmbedBlocks.swift#final class EmbedBlock",
+      "editor-feature:block-zoom": "apps/ios-native/KoreNative/UI/BlockZoomPath.swift#enum BlockZoomPath",
+      "chat-tool:search_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"search_notes\"",
+      "chat-tool:list_recent_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_recent_notes\"",
+      "chat-tool:list_daily_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_daily_notes\"",
+      "chat-tool:list_collection": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_collection\"",
+      "chat-tool:set_note_property": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_property\"",
+      "chat-tool:edit_note": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"edit_note\"",
+      "chat-tool:read_notes": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"read_notes\"",
+      "chat-tool:read_assets": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"read_assets\"",
+      "chat-tool:open_web_page": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"open_web_page\"",
+      "chat-tool:read_web_page": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"read_web_page\"",
+      "chat-tool:remember": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"remember\"",
+      "chat-tool:forget": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"forget\"",
+      "chat-tool:open_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"open_loop\"",
+      "chat-tool:update_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"update_loop\"",
+      "chat-tool:close_loop": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"close_loop\"",
+      "chat-tool:record_decision": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"record_decision\"",
+      "chat-tool:log_episode": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"log_episode\"",
+      "chat-tool:list_tags": "apps/ios-native/KoreNative/Chat/VaultTools.swift#\"list_tags\"",
+      "chat-tool:list_tag_icons": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"list_tag_icons\"",
+      "chat-tool:set_tag_icon": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_icon\"",
+      "chat-tool:set_note_type": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_note_type\"",
+      "chat-tool:set_tag_schema": "apps/ios-native/KoreNative/Chat/VaultToolsMore.swift#\"set_tag_schema\""
     }
   },
   "ui_text_reasons": {

@@ -6,9 +6,9 @@ kept missing pieces (the Worker update, the CLI sidecar), so this reads the
 Tauri code mechanically instead. Each extractor below turns one kind of Tauri
 surface into item ids (`command:note_read`, `setting:dailyLayout`, ...).
 `map.json` assigns every id to a capability, and each capability says, per
-Native app, whether it is covered (with the Swift file and the end-to-end test
-that prove it), in progress (and where), missing, dropped by Mario, or not
-applicable.
+Native app, whether it is covered, in progress (and where), missing, dropped by
+Mario, or not applicable. What a green light takes is in native.py. Windows and
+Linux stay on Tauri (Mario 2026-12-21): "retired" means gone from Mac and iPhone.
 
   python3 scripts/tauri-retirement/inventory.py                    # CI gate
   python3 scripts/tauri-retirement/inventory.py --json out.json    # data for the page
@@ -27,14 +27,20 @@ whose regexes also scan the Tauri iPhone screens against the iPhone app.
 """
 import argparse, collections, importlib.util, json, os, re, sys
 
+from native import PLATFORMS, evaluate, native_text
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 MAP = os.path.join(os.path.dirname(__file__), 'map.json')
 DESKTOP = 'apps/desktop'
 TAURI_RS = f'{DESKTOP}/src-tauri/src'
 APPLE = f'{DESKTOP}/src-tauri/gen/apple'
 
-STATUSES = ('covered', 'progress', 'missing', 'dropped', 'na')
-PLATFORMS = ('mac', 'ios')
+# Every kind an extractor must still find. One that suddenly finds none has lost
+# its anchor in the Tauri code, and would hide a whole surface in silence.
+KINDS = ('app-command', 'chat-tool', 'cli', 'cloudflare-api', 'command', 'deep-link', 'durable-table',
+         'editor-feature', 'editor-shortcut', 'entitlement', 'file', 'ios-extension', 'job', 'keychain',
+         'local-storage', 'mcp-prompt', 'mcp-tool', 'os-permission', 'platform', 'route', 'setting',
+         'settings-section', 'sidecar', 'slash-items', 'tauri-plugin', 'url-scheme', 'worker-endpoint')
 
 
 def read(rel):
@@ -175,16 +181,21 @@ class Inventory:
         for rel in walk(f'{DESKTOP}/src/editor', '.ts'):
             if re.search(r'use-[a-z-]+-slash-items\.ts$', rel):
                 self.add('slash-items', rel.split('/')[-1][4:-15], rel, 1)
-        rel = f'{DESKTOP}/src/lib/native-menu/context-menu.ts'
-        text = read(rel)
-        for m in re.finditer(r"\bid: '([a-zA-Z.-]+)'", text):
-            self.add('context-menu', m.group(1), rel, lineno(text, m.start()))
+        for rel in walk(f'{DESKTOP}/src/editor', '-plugin.ts'):
+            self.add('editor-feature', rel.split('/')[-1][:-len('-plugin.ts')], rel, 1)
 
     def deep_links(self):
         rel = f'{DESKTOP}/src/lib/deep-links/parse.ts'
         text = read(rel)
         for m in re.finditer(r"case '([a-z]+)':", text):
             self.add('deep-link', m.group(1), rel, lineno(text, m.start()))
+
+    def chat_tools(self):
+        """What Kore's own chat can do in the vault."""
+        for rel in walk('packages/core/src/ai/chat', '.ts'):
+            text = read(rel)
+            for m in re.finditer(r'^\s+([a-z_]+): tool\(', text, re.M):
+                self.add('chat-tool', m.group(1), rel, lineno(text, m.start(1)))
 
     def stores(self):
         """App data that lives outside the notes and must reach Native."""
@@ -270,8 +281,11 @@ class Inventory:
 
     def build(self):
         for step in ('commands', 'background', 'bundle', 'files_outside_vault', 'routes', 'settings',
-                     'app_commands', 'deep_links', 'stores', 'cloud', 'cli', 'apple'):
+                     'app_commands', 'deep_links', 'chat_tools', 'stores', 'cloud', 'cli', 'apple'):
             getattr(self, step)()
+        found = {item['kind'] for item in self.items.values()}
+        if found != set(KINDS):
+            raise SystemExit(f'[retire] kinds that moved: {sorted(found ^ set(KINDS))}. Fix the extractor or KINDS.')
         return self.items
 
 
@@ -300,8 +314,10 @@ def ui_text(mac_root, ios_root):
     if scan is None:
         return None
     scan.ROOT = mac_root
-    scan.TAURI = os.path.join(ROOT, DESKTOP, 'src/components')
-    mac = scan.gaps()
+    mac = {}
+    for folder in ('components', 'editor', 'hooks', 'lib', 'providers'):
+        scan.TAURI = os.path.join(ROOT, DESKTOP, 'src', folder)
+        mac.update({t: [f'{folder}/{f}' for f in fs] for t, fs in scan.gaps().items() if t not in mac})
     ios_swift = []
     for dp, _, fs in os.walk(os.path.join(ios_root, 'apps/ios-native/KoreNative')):
         ios_swift += [open(os.path.join(dp, f), errors='ignore').read() for f in fs if f.endswith('.swift')]
@@ -317,56 +333,19 @@ def ui_text(mac_root, ios_root):
     return {'mac': {t: fs[0] for t, fs in mac.items()}, 'ios': {t: sorted(fs)[0] for t, fs in ios.items()}}
 
 
-# -- Native evidence --------------------------------------------------------
-
-def native_text(root, rel):
-    path = os.path.join(root, rel)
-    if not os.path.isfile(path):
-        return None
-    with open(path, errors='ignore') as f:
-        return f.read()
-
-
-def check_ref(root, ref):
-    """`path` or `path#needle`: the file exists on the branch and holds the needle."""
-    rel, _, needle = ref.partition('#')
-    text = native_text(root, rel)
-    if text is None:
-        return f'file not on branch: {rel}'
-    if needle and needle not in text:
-        return f'"{needle}" not in {rel}'
-    return None
-
-
-def evaluate(capabilities, roots):
-    problems, rows = [], []
-    for cid, cap in capabilities.items():
-        row = {'id': cid, 'title': cap['title'], 'area': cap.get('area', ''), 'items': cap.get('items', []),
-               'note': cap.get('note', '')}
-        for platform in PLATFORMS:
-            entry = cap.get(platform)
-            if entry is None:
-                problems.append(f'{cid}: no {platform} entry')
-                continue
-            status = entry.get('status')
-            if status not in STATUSES:
-                problems.append(f'{cid}.{platform}: status {status!r} is not one of {STATUSES}')
-            if status in ('progress', 'missing', 'dropped', 'na') and not entry.get('why'):
-                problems.append(f'{cid}.{platform}: {status} needs a "why" (thread, decision or reason)')
-            if status == 'covered' and not entry.get('code'):
-                problems.append(f'{cid}.{platform}: covered needs the Native code that does it')
-            for ref in [*entry.get('code', []), *entry.get('tests', [])]:
-                err = roots.get(platform) and check_ref(roots[platform], ref)
-                if err:
-                    problems.append(f'{cid}.{platform}: {err}')
-            tested = bool(entry.get('tests'))
-            light = {'covered': 'green' if tested else 'amber', 'progress': 'amber', 'missing': 'red',
-                     'dropped': 'grey', 'na': 'grey'}.get(status, 'red')
-            row[platform] = {**entry, 'light': light}
-        lights = [row[p]['light'] for p in PLATFORMS if p in row]
-        row['light'] = 'red' if 'red' in lights else 'amber' if 'amber' in lights else 'green' if 'green' in lights else 'grey'
-        rows.append(row)
-    return rows, problems
+def open_points(entry):
+    """One capability on one app in words: its status, then everything between it and green."""
+    notes = [entry['why']] if entry.get('why') else []
+    notes += entry['gaps']
+    if entry['unanswered']:
+        notes.append(f'no answer for {", ".join(entry["unanswered"])}')
+    if entry['ungated']:
+        notes.append(f'no release gate runs {", ".join(entry["ungated"])}')
+    if entry.get('untested'):
+        notes.append(f'untested: {entry["untested"]}')
+    if entry['status'] == 'covered' and not entry.get('tests'):
+        notes.append('no end-to-end test')
+    return entry['status'] + (': ' + '; '.join(notes) if notes else '')
 
 
 def write_summary(path, rows, lights, ui_open, probes, ready, unmapped, problems):
@@ -380,8 +359,7 @@ def write_summary(path, rows, lights, ui_open, probes, ready, unmapped, problems
     out += ['', '| | Capability | Mac | iPhone |', '|---|---|---|---|']
     order = {'red': 0, 'amber': 1, 'green': 2, 'grey': 3}
     for row in sorted(rows, key=lambda r: (order[r['light']], r['area'], r['title'])):
-        cell = lambda e: f"{dot[e['light']]} {e['status']}" + (f": {e['why']}" if e.get('why') and e['status'] != 'covered' else '')
-        out.append(f"| {dot[row['light']]} | {row['title']} ({len(row['items'])}) | {cell(row['mac'])} | {cell(row['ios'])} |")
+        out.append(f"| {dot[row['light']]} | {row['title']} ({len(row['items'])}) | {dot[row['mac']['light']]} {open_points(row['mac'])} | {dot[row['ios']['light']]} {open_points(row['ios'])} |")
     for key in unmapped:
         out.append(f'- UNMAPPED `{key}`')
     for p in problems:
@@ -427,7 +405,7 @@ def main():
         return 0
 
     roots = {'mac': args.mac, 'ios': args.ios}
-    rows, evidence = evaluate(capabilities, {k: v for k, v in roots.items() if v})
+    rows, evidence = evaluate(doc, items, {k: v for k, v in roots.items() if v})
     problems += evidence
     text = ui_text(args.mac, args.ios) if args.mac and args.ios else None
     reasons = doc.get('ui_text_reasons', {})
@@ -449,6 +427,8 @@ def main():
 
     print(f'[retire] {len(items)} Tauri items in {len(counts)} kinds: ' + ', '.join(f'{k} {n}' for k, n in sorted(counts.items())))
     print(f'[retire] {len(rows)} capabilities: {lights["green"]} green, {lights["amber"]} amber, {lights["red"]} red, {lights["grey"]} dropped or n/a')
+    gaps = {p: sum(len(r[p]['gaps']) for r in rows) for p in PLATFORMS}
+    print(f'[retire] behaviours with no Native counterpart: Mac {gaps["mac"]}, iPhone {gaps["ios"]}')
     if ui_open is not None:
         print(f'[retire] UI text without a Native counterpart: Mac {len(ui_open["mac"])}, iPhone {len(ui_open["ios"])}')
     for key in unmapped:

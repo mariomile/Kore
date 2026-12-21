@@ -782,6 +782,9 @@ final class MacNoteTextView: NSTextView {
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
     }
 
+    /// Calls off the hover card due for the link under the pointer.
+    func dropHoverCard() { hoverTimer?.invalidate() }
+
     /// The link's glyphs under `point`, in view coordinates.
     func linkRect(at point: NSPoint) -> NSRect {
         let index = characterIndexForInsertion(at: point)
@@ -1012,13 +1015,15 @@ final class MacNoteTextView: NSTextView {
         let isAddress = address?.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil
         if isAddress, let address { onPastedLink?(address) }
         if isAddress, let address {
+            // A private note's addresses never reach the web, not even for a title.
+            let web = !NoteText.isPrivate(storage.string)
             if selection.length == 0 {
                 let line = text.paragraphRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
                 if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
-                    let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
+                    let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: web ? LinkPreviews.shared.preview(address)?.title : nil)
                     type(markdown, in: selection, caret: selection.location + (markdown as NSString).length)
-                    if XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
+                    if web, XPostCard.head(address) == markdown { onPostCardHead?(address, markdown, selection.location) }
                     return true
                 }
                 // In an empty bullet a post's card takes the bullet's place, as deep (iPhone's rule).
@@ -1028,7 +1033,7 @@ final class MacNoteTextView: NSTextView {
                    let indent = XPostCard.indent(ofEmptyBullet: text.substring(with: item)), inFence?(selection.location) != true {
                     let written = indent + head
                     type(written, in: item, caret: item.location + (written as NSString).length)
-                    onPostCardHead?(address, written, item.location)
+                    if web { onPostCardHead?(address, written, item.location) }
                     return true
                 }
             } else {

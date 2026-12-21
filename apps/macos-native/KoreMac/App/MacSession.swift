@@ -141,6 +141,9 @@ final class MacSession {
     /// properties panel reads. It changes only when a property does, so
     /// typing in the body redraws nothing above the text.
     var liveHead = ""
+    /// Nothing written in the open page yet (a week's note says so in words).
+    /// Observed apart from the text: it changes with the first word only.
+    var liveBlank = true
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
@@ -152,6 +155,8 @@ final class MacSession {
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
+        let blank = MacWeekHeader.isBlank(text)
+        if liveBlank != blank { liveBlank = blank }
         if let handle { liveHandle = handle }
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.

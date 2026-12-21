@@ -37,15 +37,34 @@ final class PropertyPanelPrefs {
     }
 
     func setHidden(_ key: String, _ hidden: Bool, in root: URL) {
-        guard let keys = try? HiddenNoteFields.set(key, hidden: hidden, root: root) else { return }
-        hiddenByRoot[root.path] = keys
-        version += 1
+        do {
+            hiddenByRoot[root.path] = try HiddenNoteFields.set(key, hidden: hidden, root: root)
+            version += 1
+        } catch { FileActions.fail(error, doing: hidden ? "hide the field" : "show the field") }
     }
 
     func isFolded(_ path: String) -> Bool { folded.contains(path) }
 
     func toggleFold(_ path: String) {
         if folded.remove(path) == nil { folded.insert(path) }
+        keepFolded()
+    }
+
+    /// A note, or a folder of them, moved: its folded panels stay folded.
+    func moved(from old: String, to new: String) {
+        let next = Self.folded(folded, movedFrom: old, to: new)
+        guard next != folded else { return }
+        folded = next
+        keepFolded()
+    }
+
+    nonisolated static func folded(_ paths: Set<String>, movedFrom old: String, to new: String) -> Set<String> {
+        Set(paths.map { path in
+            path == old ? new : path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
+        })
+    }
+
+    private func keepFolded() {
         UserDefaults.standard.set(folded.sorted(), forKey: Self.foldedKey)
     }
 }

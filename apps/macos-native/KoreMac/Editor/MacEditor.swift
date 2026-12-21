@@ -1060,12 +1060,9 @@ final class ColumnHost<Content: View>: NSHostingView<Content> {
     /// SwiftUI can change what it draws without a new intrinsic size reaching
     /// AppKit (content filled in by a task while the page was off screen):
     /// a frame that no longer fits the content asks for a new layout too.
-    ///
-    /// `fittingSize` measures all the content again, so it is skipped while a
-    /// resize is already on its way (the column measures it then anyway).
     override func layout() {
         super.layout()
-        if !pending, abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
+        if abs(fittingSize.height - frame.height) > 0.5 { resizeSoon() }
     }
 
     private func resizeSoon() {

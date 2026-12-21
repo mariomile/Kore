@@ -15,13 +15,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches:
-      [
-        claude/project-thread-95ndvb,
-        claude/project-thread-6x8yp8,
-        claude/project-thread-6ny9ez,
-        claude/project-thread-yi82l7,
-      ]
+    branches: [claude/project-thread-95ndvb]
     paths:
       [
         'apps/macos-native/**',
@@ -206,30 +200,6 @@ jobs:
                       shutil.copy(src, pathlib.Path("shots") / ("e2e-" + pathlib.Path(name).stem + ".png"))
           PY
           ls shots | grep e2e || true
-      - name: Connected apps evidence (Readwise, X)
-        if: always()
-        working-directory: apps/macos-native
-        run: |
-          [ -f e2e-shots/manifest.json ] || exit 0
-          python3 - <<'PY'
-          import base64, json, pathlib
-          root = pathlib.Path("e2e-shots")
-          for test in json.loads((root / "manifest.json").read_text()):
-              tid = test.get("testIdentifier", "")
-              if "Readwise" not in tid and "XBookmarks" not in tid:
-                  continue
-              for a in test.get("attachments", []):
-                  name = a.get("suggestedHumanReadableName", "")
-                  src = root / a["exportedFileName"]
-                  if name.startswith("App UI hierarchy"):
-                      print(f"::group::{tid} UI hierarchy")
-                      print("\n".join(src.read_text(errors="replace").splitlines()[:400]))
-                      print("::endgroup::")
-                  elif src.suffix.lower() == ".png" and (name.startswith("readwise-") or name.startswith("x-")):
-                      print(f"SHOT-BEGIN {name.split('_')[0]}")
-                      print(base64.b64encode(src.read_bytes()).decode())
-                      print("SHOT-END")
-          PY
       - name: Motion demo (screen recording)
         if: always()
         run: |

@@ -28,7 +28,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var handle: EditorHandle? = nil
     /// The vault's types, for the slash menu's collection views.
     var types: [NoteType] = []
-    /// A note the slash menu's `/page` made.
+    /// A note the `[[` menu made.
     var onCreated: (String) -> Void = { _ in }
     /// One row of a longer page (the continuous daily stream): the editor is
     /// as tall as its text and the page around it scrolls.
@@ -227,7 +227,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onSaved = onSaved
         session.onText = onText
         session.slash.types = types.map { .collection($0.tag, $0.name) }
-        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.slash.title = { [weak text] in
             let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
@@ -251,7 +250,6 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.isContinuousSpellCheckingEnabled = spellCheck
         }
         session.slash.types = types.map { .collection($0.tag, $0.name) }
-        session.slash.onCreated = onCreated
         session.links.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
@@ -327,8 +325,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
     var zoomScroll: CGFloat?
-    /// The caret is put after a hidden `^id` on purpose (Return at its line's end).
-    var idStepOff = false
+    /// The caret goes where it is put, into text the page hides too: after a
+    /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
+    var caretRulesOff = false
+    /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
+    var mayStray = false
     /// Where the block a grip drags lands, while it drags.
     var dropTarget: Int?
 
@@ -447,6 +448,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func reveal(_ offset: Int) {
         guard let view = textView, offset <= (view.string as NSString).length else { return }
         if let zoomed = styler.zoom, !NSLocationInRange(offset, zoomed) { zoom(into: nil) }
+        // Inside a closed page: that page opens, so the line is there to see.
+        let text = view.string as NSString
+        if let page = PageBlocks.hiding(offset, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) {
+            zoom(into: BlockZoomPath.zoomRange(in: text, at: page.line.location) ?? page.block)
+        }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
         // Let TextKit lay out the destination before aligning it. A distant
@@ -524,6 +530,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        if let storage = textView?.textStorage { styler.settlePages(in: storage) }
+        checkForStrays()
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -578,9 +586,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
            tail.location == textView.selectedRange().location {
-            idStepOff = true
+            caretRulesOff = true
             textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0))
-            idStepOff = false
+            caretRulesOff = false
         }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
@@ -591,7 +599,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        snappedToBlocks(stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new))))
+        snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: clampToZoom(pastFrontmatter(new)))))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -860,12 +868,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let was = view.selectedRange()
         keepingZoom {
             guard view.shouldChangeText(in: all, replacementString: new) else { return }
-            let delta = (new as NSString).length - (old as NSString).length
             storage.replaceCharacters(in: all, with: new)
             view.didChangeText()
-            let at = min((new as NSString).length, max(0, was.location + delta))
-            view.setSelectedRange(NSRange(location: at, length: 0))
         }
+        // Once zoomed again: the whole note shows the caret's page as a card.
+        guard storage.string == new else { return }
+        let length = (new as NSString).length
+        view.setSelectedRange(NSRange(location: min(length, max(0, was.location + length - all.length)), length: 0))
         flush()
     }
 

@@ -18,6 +18,12 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 fragment.embed = post
                 return fragment
             }
+            if let card = string.attribute(.macPage, at: 0, effectiveRange: nil) as? MacPageCard {
+                let page = MacPageFragment(textElement: textElement, range: textElement.elementRange)
+                page.card = card
+                page.host = host
+                return page
+            }
             if string.attribute(.macRule, at: 0, effectiveRange: nil) != nil {
                 let rule = MacRuleFragment(textElement: textElement, range: textElement.elementRange)
                 rule.host = host
@@ -365,13 +371,14 @@ final class MacNoteTextView: NSTextView {
         bylineElements = postBylines()
         pictureElements = drawnPictures()
         boxElements = drawnTaskBoxes()
+        pageElements = drawnPages()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
-        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements
+        return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + bylineElements + pictureElements + boxElements + pageElements
     }
     private var bylineElements: [MacPostBylineElement] = []
     private var pictureElements: [NSAccessibilityElement] = []
     private var boxElements: [NSAccessibilityElement] = []
-
+    private var pageElements: [NSAccessibilityElement] = []
 
     /// Each X post's drawn byline, named for VoiceOver ("X post by …"): it
     /// is drawn, not text, so the text view alone would read its Markdown.
@@ -432,8 +439,8 @@ final class MacNoteTextView: NSTextView {
         if owned {
             let point = convert(event.locationInWindow, from: nil)
             // A drawn byline opens its post: the pointing hand, as on a link.
-            // So do a drawn checkbox and a bullet that folds: they act on a click.
-            let acts = postByline(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
+            // So do a page's card, a drawn checkbox and a bullet that folds: they act on a click.
+            let acts = postByline(at: point) != nil || pageCard(at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil
             (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
@@ -528,6 +535,7 @@ final class MacNoteTextView: NSTextView {
     /// Lays each collection card over the line its fence keeps for it.
     private func placeEmbeds() {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return }
+        placeLeafHint()
         var seen = Set<ObjectIdentifier>()
         let padding = textContainer?.lineFragmentPadding ?? 0
         let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
@@ -810,6 +818,12 @@ final class MacNoteTextView: NSTextView {
             if event.clickCount >= 2 { onOpenPicture?(hit.source) } else { setSelectedRange(hit.range) }
             return
         }
+        // A page's card opens when the press ends on it.
+        if let start = pageCard(at: point)?.lineStart {
+            window?.makeFirstResponder(self)
+            pressedPage = start
+            return
+        }
         // A link opens when the press ends as a click: held harder, it peeks instead (`force`).
         forceTaken = false
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) {
@@ -833,6 +847,20 @@ final class MacNoteTextView: NSTextView {
     var pressedLink: String?
     /// This press already peeked or picked: the system's Look Up stays away.
     var forceTaken = false
+
+    // MARK: Pages inside the note (MacPages.swift)
+
+    /// The page whose card is held down (its line's start): it wears the
+    /// pressed tone, and opens on mouse up.
+    var pressedPage: Int? {
+        didSet {
+            guard oldValue != pressedPage else { return }
+            redrawPage(at: oldValue)
+            redrawPage(at: pressedPage)
+        }
+    }
+    /// The words under a zoomed item with nothing in it.
+    var leafHint: LeafHint?
 
     /// The X post whose drawn byline is under `point` (its text is hidden,
     /// so no glyph is there to click): the byline opens the post on X.
@@ -896,7 +924,7 @@ final class MacNoteTextView: NSTextView {
     var inFence: ((Int) -> Bool)?
 
     /// One typed replacement, the caret at `caret` after it.
-    private func type(_ string: String, in range: NSRange, caret: Int) {
+    func type(_ string: String, in range: NSRange, caret: Int) {
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return }
         storage.replaceCharacters(in: range, with: string)
         didChangeText()
@@ -941,6 +969,7 @@ final class MacNoteTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         if !pasteAsKore(NSPasteboard.general) { super.paste(sender) }
+        session?.keepInPage()
     }
 
     /// A copy carries the Markdown (for Kore and Obsidian), HTML for Mail
@@ -948,13 +977,17 @@ final class MacNoteTextView: NSTextView {
     override func copy(_ sender: Any?) {
         let selection = selectedRange()
         guard selection.length > 0, let storage = textStorage else { return super.copy(sender) }
-        RichText.copy((storage.string as NSString).substring(with: selection))
+        let text = storage.string as NSString
+        let markdown = text.substring(with: selection)
+        // Whole blocks copy without their line ids, a page with one of its own (Tauri).
+        RichText.copy(session?.blockMode == true ? PageBlocks.copied(markdown, in: text) : markdown)
     }
 
     override func cut(_ sender: Any?) {
         let selection = selectedRange()
         guard selection.length > 0, isEditable else { return super.cut(sender) }
-        copy(sender)
+        // What is cut keeps its ids: links to it find it where it is pasted.
+        RichText.copy((string as NSString).substring(with: selection))
         type("", in: selection, caret: selection.location)
     }
 
@@ -983,7 +1016,7 @@ final class MacNoteTextView: NSTextView {
             let before = selection.location > 0 ? text.character(at: selection.location - 1) : 10
             let after = NSMaxRange(selection) < text.length ? text.character(at: NSMaxRange(selection)) : 10
             let embed = (before == 10 ? "" : "\n") + links.joined(separator: "\n") + (after == 10 ? "" : "\n")
-            type(embed, in: selection, caret: selection.location + (embed as NSString).length)
+            typePasted(embed, in: selection)
             return true
         }
         let plain = board.string(forType: .string)
@@ -1023,7 +1056,8 @@ final class MacNoteTextView: NSTextView {
         }
         if inFence?(selection.location) == true {
             guard let plain else { return false }
-            type(plain, in: selection, caret: selection.location + (plain as NSString).length)
+            let nested = plain.replacingOccurrences(of: "\n", with: "\n" + shownLine(at: selection.location).nest)
+            type(nested, in: selection, caret: selection.location + (nested as NSString).length)
             return true
         }
         // Kore's own copy (or Obsidian's) brings its Markdown; rich text
@@ -1040,8 +1074,18 @@ final class MacNoteTextView: NSTextView {
             let hang = indent + String(repeating: " ", count: (marker as NSString).length - (indent as NSString).length)
             pasted = pasted.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\n", with: "\n" + hang)
         }
-        type(pasted, in: selection, caret: selection.location + (pasted as NSString).length)
+        typePasted(pasted, in: selection)
         return true
+    }
+
+    /// Pasted lines at `selection`, the caret after them; a hidden `^id`
+    /// stays on the line it names (`ZoomedItem.pasted`).
+    private func typePasted(_ pasted: String, in selection: NSRange) {
+        if let edit = ZoomedItem.pasted(pasted, over: selection, in: string as NSString) {
+            type(edit.replacement, in: edit.range, caret: edit.caret)
+        } else {
+            type(pasted, in: selection, caret: selection.location + (pasted as NSString).length)
+        }
     }
 
     /// The files on a pasteboard: those copied or dragged from Finder (any
@@ -1078,6 +1122,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        defer { session?.keepInPage() }
         if let dropped = performBlockDrop(sender) { return dropped }
         let board = sender.draggingPasteboard
         guard sender.draggingSource as? NSTextView !== self, isEditable,
@@ -1166,21 +1211,21 @@ final class MacNoteTextView: NSTextView {
 
     override func insertNewline(_ sender: Any?) {
         guard let storage = textStorage else { return super.insertNewline(sender) }
-        if openSelectedPicture() { return }
+        if openSelectedPicture() || openSelectedPage() { return }
         // In code, Return is a new line and nothing else.
-        if inFence?(selectedRange().location) == true { return super.insertNewline(sender) }
+        if inFence?(selectedRange().location) == true { return plainNewline(sender, nest: shownLine(at: selectedRange().location).nest) }
         undoableTyping = nil
         stepOutOfClosingLink()
         applyTypingRule(TypingRules.atReturn)
+        // In an open page's title Return starts the page's first line.
+        if splitZoomedTitle() { return }
         let text = storage.string as NSString
         let sel = selectedRange()
-        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
-        let content = MacMarkdownStyler.trimmingNewline(line, text)
-        let raw = text.substring(with: content)
+        let (line, content, raw, nest) = shownLine(at: sel.location)
         // Return at the end of a heading starts a bullet (Settings > Writing).
         if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
            raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
-            insertText("\n- ", replacementRange: sel)
+            insertText("\n" + nest + "- ", replacementRange: sel)
             return
         }
         // At the very end of an X post's card the next item starts under it,
@@ -1191,22 +1236,25 @@ final class MacNoteTextView: NSTextView {
         }
         // An emptied line between two blocks takes a second newline, so the
         // empty line it leaves shows once the caret goes (BlockGaps).
-        let emptied = BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : ""
+        let emptied = (BlockGaps.emptyingLeavesBreak(line, in: text) ? "\n" : "") + nest
+        /// The line emptied of its marker, the caret on what is left.
+        func empty() { type(emptied, in: MacMarkdownStyler.trimmingNewline(line, text), caret: line.location + emptied.utf16.count) }
         // A quote or a callout goes on; an empty quote line ends it.
         if sel.length == 0, let quote = raw.range(of: #"^(> ?)+"#, options: .regularExpression) {
             let marker = String(raw[quote])
             if raw.trimmingCharacters(in: .whitespaces) == marker.trimmingCharacters(in: .whitespaces) {
-                type(emptied, in: content, caret: content.location + emptied.utf16.count)
+                empty()
             } else {
                 let lead = marker.hasSuffix(" ") ? marker : marker + " "
-                insertText("\n" + lead, replacementRange: sel)
+                insertText("\n" + nest + lead, replacementRange: sel)
             }
             return
         }
         guard let item = ListItem.parse(raw) else {
             // Between two blocks Return writes the empty line it shows.
-            if sel.length == 0, BlockGaps.returnWritesTwo(at: sel.location, in: text) { return insertText("\n\n", replacementRange: sel) }
-            return super.insertNewline(sender)
+            let at = sel.location == content.location ? line.location : sel.location
+            if sel.length == 0, BlockGaps.returnWritesTwo(at: at, in: text) { return insertText("\n\n" + nest, replacementRange: sel) }
+            return plainNewline(sender, nest: nest)
         }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {
@@ -1214,7 +1262,7 @@ final class MacNoteTextView: NSTextView {
             if item.depth > 0, let unit = Self.indentUnit(raw) {
                 type("", in: NSRange(location: content.location, length: unit), caret: NSMaxRange(content) - unit)
             } else {
-                type(emptied, in: content, caret: content.location + emptied.utf16.count)
+                empty()
             }
             return
         }
@@ -1239,7 +1287,35 @@ final class MacNoteTextView: NSTextView {
             setSelectedRange(NSRange(location: split.caret, length: 0))
             return
         }
-        insertText("\n" + next, replacementRange: sel)
+        insertText("\n" + nest + next, replacementRange: sel)
+    }
+
+    /// The line at `location` as it reads: `content` and its text `raw` leave
+    /// out the whitespace an open page hides (and the newline); `nest` is that
+    /// whitespace, what a new line on the page starts with.
+    private func shownLine(at location: Int) -> (line: NSRange, content: NSRange, raw: String, nest: String) {
+        let text = string as NSString
+        let line = text.paragraphRange(for: NSRange(location: location, length: 0))
+        let item = styler?.zoomedItem(in: text)
+        let lead = item?.lead(of: line, in: text) ?? 0
+        let whole = MacMarkdownStyler.trimmingNewline(line, text)
+        let content = NSRange(location: whole.location + lead, length: whole.length - lead)
+        let nest = item.map { line.location > $0.root.location ? $0.hang : "" } ?? ""
+        return (line, content, text.substring(with: content), nest)
+    }
+
+    /// A new line with no rule of its own, under the open page's title.
+    private func plainNewline(_ sender: Any?, nest: String) {
+        nest.isEmpty ? super.insertNewline(sender) : insertText("\n" + nest, replacementRange: selectedRange())
+    }
+
+    /// Return with the selection in the zoomed item's own line: what follows
+    /// it becomes the item's first line (ZoomedItem.split).
+    private func splitZoomedTitle() -> Bool {
+        let text = string as NSString
+        guard let edit = styler?.zoomedItem(in: text)?.split(selectedRange(), in: text) else { return false }
+        type(edit.replacement, in: edit.range, caret: edit.caret)
+        return true
     }
 
     /// Return never splits a link that ends its line (BlockGaps.returnCaret).
@@ -1258,18 +1334,16 @@ final class MacNoteTextView: NSTextView {
     /// Shift-Return: a new line in the same block, never U+2028 in the file.
     /// In a list item the line lines up under the item's text.
     override func insertLineBreak(_ sender: Any?) {
-        guard let storage = textStorage else { return }
-        let text = storage.string as NSString
+        if splitZoomedTitle() { return }
         let sel = selectedRange()
-        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
-        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
+        let (_, _, raw, nest) = shownLine(at: sel.location)
         var hang = ""
         if inFence?(sel.location) != true, let item = ListItem.parse(raw) {
             let marker = (raw as NSString).substring(to: item.markerLength)
             let indent = marker.prefix { $0 == " " || $0 == "\t" }
             hang = String(indent) + String(repeating: " ", count: (marker as NSString).length - (String(indent) as NSString).length)
         }
-        insertText("\n" + hang, replacementRange: sel)
+        typePasted("\n" + nest + hang, in: sel)
     }
 
     /// Backspace right after a block's marker (list, task, heading, quote)
@@ -1284,6 +1358,7 @@ final class MacNoteTextView: NSTextView {
             setSelectedRange(atom)
             return
         }
+        if undoableTyping == nil, selectPageBeside(forward: false) { return }
         if let undo = undoableTyping {
             undoableTyping = nil
             if caret == NSMaxRange(undo.range), NSMaxRange(undo.range) <= text.length {
@@ -1291,25 +1366,48 @@ final class MacNoteTextView: NSTextView {
                 return
             }
         }
-        guard caret > 0, inFence?(caret) != true else { return super.deleteBackward(sender) }
-        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
-        let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        let offset = caret - line.location
+        guard caret > 0 else { return super.deleteBackward(sender) }
+        // The zoomed item stays one: nothing goes before its first letter.
+        if let item = styler?.zoomedItem(in: text), caret <= item.title(in: text).location { return }
+        let (line, content, raw, _) = shownLine(at: caret)
+        let offset = caret - content.location
+        let inCode = inFence?(caret) == true
+        if offset == 0, let edit = ZoomedItem.joined(line, lead: content.location - line.location, code: inCode, in: text) {
+            return type(edit.replacement, in: edit.range, caret: edit.caret)
+        }
+        guard !inCode else { return super.deleteBackward(sender) }
         if let item = ListItem.parse(raw), offset == item.markerLength {
             if item.depth > 0, let unit = Self.indentUnit(raw) {
-                type("", in: NSRange(location: line.location, length: unit), caret: caret - unit)
+                type("", in: NSRange(location: content.location, length: unit), caret: caret - unit)
             } else {
                 let indent = (String(raw.prefix { $0 == " " || $0 == "\t" }) as NSString).length
-                type("", in: NSRange(location: line.location + indent, length: item.markerLength - indent), caret: line.location + indent)
+                type("", in: NSRange(location: content.location + indent, length: item.markerLength - indent), caret: content.location + indent)
             }
             return
         }
         if let block = raw.range(of: #"^(#{1,6} |(> ?)+)"#, options: .regularExpression),
            offset == (String(raw[block]) as NSString).length {
-            type("", in: NSRange(location: line.location, length: offset), caret: line.location)
+            type("", in: NSRange(location: content.location, length: offset), caret: content.location)
             return
         }
         super.deleteBackward(sender)
+    }
+
+    /// Delete before a page's card selects it, as Backspace after one; at a
+    /// line's visible end it brings the next line up, past what is hidden.
+    override func deleteForward(_ sender: Any?) {
+        guard selectedRange().length == 0 else { return super.deleteForward(sender) }
+        undoableTyping = nil
+        if selectPageBeside(forward: true) { return }
+        let text = string as NSString
+        let caret = selectedRange().location
+        let (line, content, _, _) = shownLine(at: caret)
+        let end = styler?.hiddenIdTail(at: caret, in: text)?.location ?? NSMaxRange(content)
+        guard caret >= end, NSMaxRange(line) < text.length else { return super.deleteForward(sender) }
+        let next = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
+        guard let edit = ZoomedItem.joined(next, lead: styler?.hiddenLead(of: next, in: text) ?? 0,
+                                          code: inFence?(caret) == true, in: text) else { return super.deleteForward(sender) }
+        type(edit.replacement, in: edit.range, caret: edit.caret)
     }
 
     /// Tab and Shift-Tab nest a list item.
@@ -1325,23 +1423,23 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage else { return false }
         let text = storage.string as NSString
         let sel = selectedRange()
-        let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
-        guard ListItem.parse(text.substring(with: line)) != nil else { return false }
+        let (line, content, raw, _) = shownLine(at: sel.location)
+        guard ListItem.parse(raw) != nil else { return false }
+        // The zoomed item stays where it is, with what is under it.
+        if styler?.zoomedItem(in: text)?.root.location == line.location { return true }
         if step > 0 {
-            let at = NSRange(location: line.location, length: 0)
+            let at = NSRange(location: content.location, length: 0)
             guard shouldChangeText(in: at, replacementString: "\t") else { return true }
             storage.replaceCharacters(in: at, with: "\t")
             didChangeText()
             setSelectedRange(NSRange(location: sel.location + 1, length: sel.length))
         } else {
-            let first = line.length > 0 ? text.character(at: line.location) : 0
-            let remove = first == 9 ? 1 : (text.substring(with: line).hasPrefix("  ") ? 2 : 0)
-            guard remove > 0 else { return true }
-            let r = NSRange(location: line.location, length: remove)
+            guard let remove = Self.indentUnit(raw) else { return true }
+            let r = NSRange(location: content.location, length: remove)
             guard shouldChangeText(in: r, replacementString: "") else { return true }
             storage.replaceCharacters(in: r, with: "")
             didChangeText()
-            setSelectedRange(NSRange(location: max(line.location, sel.location - remove), length: sel.length))
+            setSelectedRange(NSRange(location: max(content.location, sel.location - remove), length: sel.length))
         }
         return true
     }
@@ -1368,6 +1466,7 @@ final class MacNoteTextView: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self, event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
+        defer { session?.keepInPage() }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if let block = BlockKey(event), onBlockKey?(block) == true { return true }
@@ -1384,6 +1483,10 @@ final class MacNoteTextView: NSTextView {
             // ⌥⌘[ folds the heading's section, ⌥⌘] opens it (heading-fold-plugin).
             onFold?(key == "]")
             return true
+        } else if flags == [.command, .option], key == "p" {
+            // ⌥⌘P makes the caret's block a page, or a page a block (page-block-commands).
+            session?.togglePage()
+            return true
         } else if flags == [.command, .shift], event.keyCode == 47 || event.keyCode == 43 {
             // ⌘⇧. zooms into the caret's block, ⌘⇧, back out one level
             // (block-zoom-plugin). By key code: Shift turns the keys into > and <.
@@ -1395,6 +1498,8 @@ final class MacNoteTextView: NSTextView {
             case "h": wrap("=="); return true
             case "j": onAIMenu?(); return onAIMenu != nil
             case "k": insertWikiLink(); return true
+            // ⇧⌘M moves the caret's block to a note (move-branch-picker).
+            case "m": session?.pickNoteToMove(); return true
             // ⌘⇧D duplicates the caret's block (⌘D stays Today).
             case "d": onDuplicateBlock?(); return onDuplicateBlock != nil
             default: break
@@ -1462,6 +1567,7 @@ final class MacNoteTextView: NSTextView {
             return
         }
         super.keyDown(with: event)
+        session?.keepInPage()
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

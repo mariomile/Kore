@@ -1,0 +1,269 @@
+import AppKit
+
+/// Pages inside a note on the Mac (Tauri's page-block-plugin.ts and
+/// page-block-commands.ts): ⌥⌘P or `/page` turns the caret's block into one,
+/// a click on its card zooms into it, and what is written there stays under
+/// it. The rules are the shared `PageBlocks` and `ZoomedItem`; `MacPageCard`
+/// draws the card.
+extension EditorSession {
+    // MARK: Making and opening
+
+    /// Turns the block at `location` (the caret's) into a page, or a page
+    /// back into a block, one undo step. Says why when it can't.
+    func togglePage(at location: Int? = nil) {
+        guard let view = textView, let storage = view.textStorage, view.isEditable else { return }
+        let text = storage.string as NSString
+        let at = location ?? view.selectedRange().location
+        switch PageBlocks.toggled(at: at, in: text) {
+        case .refused(let why):
+            MainActor.assumeIsolated { MacSession.current?.notify(why, failed: true) }
+        case .edit(let range, let replacement):
+            guard editStaysInZoom(range) else { NSSound.beep(); return }
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            guard replace(range, with: replacement) else { return }
+            renumber(around: range.location)
+            let line = BlockModel.line(at: range.location, in: storage.string as NSString)
+            if let card = styler.pages.first(where: { $0.line == line }), NSMaxRange(card.block) == storage.length, !storage.string.hasSuffix("\n") {
+                // A page that ends the note leaves a line to go on writing on.
+                replace(NSRange(location: storage.length, length: 0), with: "\n")
+            }
+            placeCaret(NSMaxRange(MacMarkdownStyler.trimmingNewline(line, storage.string as NSString)))
+        }
+    }
+
+    /// Shows the closed page at `location` alone, its title ready to type at.
+    func openPage(at location: Int) {
+        guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.block) }) else { return }
+        zoom(into: BlockZoomPath.zoomRange(in: view.string as NSString, at: page.line.location) ?? page.block)
+        let text = view.string as NSString
+        guard let item = styler.zoomedItem(in: text) else { return }
+        view.setSelectedRange(NSRange(location: NSMaxRange(item.title(in: text)), length: 0))
+    }
+
+    /// The page on `line` made an ordinary bullet, for a change of kind that
+    /// a page cannot carry. The line as it is after.
+    func unmarkPage(_ line: NSRange) -> NSRange {
+        guard let text = textView?.string as NSString?, EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil,
+              case .edit(let range, let replacement) = PageBlocks.toggled(at: line.location, in: text), replace(range, with: replacement) else { return line }
+        return BlockModel.line(at: line.location, in: (textView?.string ?? "") as NSString)
+    }
+
+    /// Whether `line` is the title of the page being read: it stays one.
+    func isOpenPageTitle(_ line: NSRange, in text: NSString) -> Bool {
+        styler.zoomedItem(in: text)?.root.location == line.location
+            && EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
+    }
+
+    // MARK: The caret
+
+    /// What the editor shows of `text`: the zoom, else all after the frontmatter.
+    private func shown(of text: NSString) -> NSRange {
+        let start = styler.frontmatter.map(NSMaxRange) ?? 0
+        return styler.zoom ?? NSRange(location: start, length: max(0, text.length - start))
+    }
+
+    /// The caret at `location`, or past the card that hides it.
+    func placeCaret(_ location: Int) {
+        guard let view = textView else { return }
+        let text = view.string as NSString
+        view.setSelectedRange(aroundPages(from: NSRange(), to: NSRange(location: min(location, text.length), length: 0)))
+    }
+
+    /// Where a selection moving from `old` to `new` ends up: a caret steps
+    /// over a card and over the whitespace an open page hides, a selection
+    /// takes every card it touches whole.
+    func aroundPages(from old: NSRange, to new: NSRange) -> NSRange {
+        guard !caretRulesOff, let view = textView, !styler.pages.isEmpty || styler.zoom != nil else { return new }
+        let text = view.string as NSString
+        guard new.length == 0 else {
+            // In an open page's title a selection holds its words, never what makes it a page.
+            if let item = styler.zoomedItem(in: text), new.location >= item.root.location, NSMaxRange(new) <= NSMaxRange(item.root) {
+                let title = item.title(in: text), end = NSMaxRange(title)
+                // A step right from the title's last letter goes on under it.
+                if new.location == old.location, NSMaxRange(old) == end, NSMaxRange(new) == end + 1, NSMaxRange(item.root) < NSMaxRange(item.zoom) {
+                    let next = BlockModel.line(at: NSMaxRange(item.root), in: text)
+                    return NSRange(location: new.location, length: next.location + item.lead(of: next, in: text) - new.location)
+                }
+                let start = min(max(new.location, title.location), end)
+                return NSRange(location: start, length: max(start, min(NSMaxRange(new), end)) - start)
+            }
+            return PageBlocks.widened(new, over: styler.pages)
+        }
+        var at = new.location
+        let here = BlockModel.line(at: at, in: text)
+        let words = here.location + styler.hiddenLead(of: here, in: text)
+        // A step left from a line's first letter goes to the line above.
+        if words > here.location, old.length == 0, old.location == words, at == words - 1 { at = here.location - 1 }
+        at = PageBlocks.stepped(at, from: old.location, over: styler.pages, within: shown(of: text), in: text)
+        let line = BlockModel.line(at: at, in: text)
+        let first = styler.zoomedItem(in: text).map { $0.root == line ? $0.title(in: text).location : line.location + $0.lead(of: line, in: text) }
+        return NSRange(location: max(at, first ?? at), length: 0)
+    }
+
+    // MARK: Writing in an open page
+
+    /// Puts every line written at the margin of the zoomed item back under
+    /// it (`ZoomedItem.strays`), as part of the edit that wrote it. Undo and
+    /// redo restore the lines as they were, so they are left alone.
+    func keepInPage() {
+        guard mayStray, let view = textView, let storage = view.textStorage, !view.hasMarkedText() else { return }
+        mayStray = false
+        guard view.undoManager?.isUndoing != true, view.undoManager?.isRedoing != true,
+              let item = styler.zoomedItem(in: storage.string as NSString) else { return }
+        let edits = item.strays(in: storage.string as NSString, fences: styler.fences)
+        guard !edits.isEmpty else { return }
+        let title = NSMaxRange(item.root)
+        var start = view.selectedRange().location, end = NSMaxRange(view.selectedRange())
+        for edit in edits.reversed() where replace(edit.range, with: edit.replacement) {
+            // The caret stays before a space put back in the title, and after a line's new whitespace.
+            let from = edit.range.location + (edit.range.location < title ? 1 : 0)
+            let grown = { (at: Int) in (edit.replacement as NSString).length - min(edit.range.length, at - edit.range.location) }
+            let caret = start == end
+            if start >= from { start += grown(start) }
+            if caret { end = start } else if end > from { end += grown(end) }
+        }
+        view.setSelectedRange(NSRange(location: start, length: end - start))
+    }
+
+    /// An edit may have left a line at the margin of the zoomed item: checked
+    /// at the end of the key, command or menu that made it, else this turn.
+    func checkForStrays() {
+        guard styler.zoom != nil, !mayStray, textView?.undoManager?.isUndoing != true, textView?.undoManager?.isRedoing != true else { return }
+        mayStray = true
+        DispatchQueue.main.async { [weak self] in self?.keepInPage() }
+    }
+}
+
+// MARK: The cards in the text view
+
+extension MacNoteTextView {
+    var styler: MacMarkdownStyler? { textStorage?.delegate as? MacMarkdownStyler }
+    var session: EditorSession? { delegate as? EditorSession }
+
+    /// The page card drawn under `point`.
+    func pageCard(at point: NSPoint) -> MacPageFragment? {
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard styler?.pages.isEmpty == false, let fragment = textLayoutManager?.textLayoutFragment(for: local) as? MacPageFragment,
+              let box = fragment.box?.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY),
+              box.contains(local) else { return nil }
+        return fragment
+    }
+
+    /// Draws the card whose page starts at `start` again (its pressed tone).
+    func redrawPage(at start: Int?) {
+        guard let start, let storage = textStorage, start < storage.length,
+              let rect = firstRectForLine((storage.string as NSString).lineRange(for: NSRange(location: start, length: 0))) else { return }
+        setNeedsDisplay(NSRect(x: 0, y: rect.minY, width: bounds.width, height: rect.height))
+    }
+
+    /// Backspace after a card, or Delete before one, selects it; a second
+    /// press deletes it like any selected block. True when it did.
+    func selectPageBeside(forward: Bool) -> Bool {
+        guard let session, let styler, selectedRange().length == 0,
+              let page = PageBlocks.beside(selectedRange().location, forward: forward, among: styler.pages, in: string as NSString),
+              session.editStaysInZoom(page.block) else { return false }
+        setSelectedRange(page.block)
+        return true
+    }
+
+    // By word or to the line's edge, a delete in an open page's title stops
+    // at the title's words: it stays a page.
+    override func deleteWordBackward(_ sender: Any?) {
+        if !deleteInTitle({ moveWordBackwardAndModifySelection(sender) }) { super.deleteWordBackward(sender) }
+    }
+
+    override func deleteWordForward(_ sender: Any?) {
+        if !deleteInTitle({ moveWordForwardAndModifySelection(sender) }) { super.deleteWordForward(sender) }
+    }
+
+    override func deleteToBeginningOfLine(_ sender: Any?) {
+        if !deleteInTitle({ moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
+    }
+
+    override func deleteToEndOfParagraph(_ sender: Any?) {
+        if !deleteInTitle({ moveToEndOfParagraphAndModifySelection(sender) }) { super.deleteToEndOfParagraph(sender) }
+    }
+
+    override func deleteToEndOfLine(_ sender: Any?) {
+        if !deleteInTitle({ moveToEndOfLineAndModifySelection(sender) }) { super.deleteToEndOfLine(sender) }
+    }
+
+    /// Deletes what `select` takes of the title from the caret in it; false
+    /// when the caret is anywhere else.
+    private func deleteInTitle(_ select: () -> Void) -> Bool {
+        let caret = selectedRange()
+        guard caret.length == 0, let item = styler?.zoomedItem(in: string as NSString), NSLocationInRange(caret.location, item.root) else { return false }
+        select()
+        let gone = NSIntersectionRange(selectedRange(), item.title(in: string as NSString))
+        setSelectedRange(caret)
+        if gone.length > 0 { type("", in: gone, caret: gone.location) }
+        return true
+    }
+
+    /// Return on a selected card opens it, as on a selected picture.
+    func openSelectedPage() -> Bool {
+        guard let page = styler?.pages.first(where: { $0.block == selectedRange() }) else { return false }
+        session?.openPage(at: page.line.location)
+        return true
+    }
+
+    /// Each page card on screen, a link named by its title and valued by what
+    /// it says, for VoiceOver and UI tests: it is drawn, not text.
+    func drawnPages() -> [NSAccessibilityElement] {
+        guard let styler, !styler.pages.isEmpty, let manager = textLayoutManager, let window,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
+        let text = string as NSString
+        var found: [NSAccessibilityElement] = []
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard let drawn = fragment as? MacPageFragment, let card = drawn.card, let box = drawn.box, let start = drawn.lineStart,
+                  let page = styler.pages.first(where: { $0.line.location == start }) else { return true }
+            let origin = fragment.layoutFragmentFrame.origin
+            let rect = box.offsetBy(dx: origin.x + self.textContainerOrigin.x, dy: origin.y + self.textContainerOrigin.y)
+            let element = MacPageElement()
+            element.open = { [weak self] in self?.session?.openPage(at: start) }
+            element.setAccessibilityRole(.link)
+            element.setAccessibilityLabel("Open " + card.title)
+            element.setAccessibilityValue(PageBlocks.preview(of: page, in: text))
+            element.setAccessibilityFrame(window.convertToScreen(self.convert(rect, to: nil)))
+            element.setAccessibilityParent(self)
+            element.setAccessibilityIdentifier("editor.page")
+            found.append(element)
+            return true
+        }
+        return found
+    }
+
+    /// Under a zoomed item with nothing in it: how to start (block-zoom's leaf hint).
+    func placeLeafHint() {
+        let text = string as NSString
+        guard let item = styler?.zoomedItem(in: text), NSMaxRange(item.root) >= NSMaxRange(item.zoom),
+              let rect = firstRectForLine(item.root) else {
+            leafHint?.removeFromSuperview()
+            return
+        }
+        let hint = leafHint ?? LeafHint(labelWithString: "Press Enter at the end of the line to add a sub-item")
+        leafHint = hint
+        hint.font = MacAppearance.noteFont(MacTokens.textXs)
+        hint.textColor = MacTokens.ns(.textMuted)
+        hint.sizeToFit()
+        hint.setFrameOrigin(NSPoint(x: textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0), y: (rect.maxY + MacTokens.space1).rounded()))
+        if hint.superview == nil { addSubview(hint) }
+    }
+}
+
+/// Muted words over the page that never take a click from it.
+final class LeafHint: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A drawn page card for VoiceOver and UI tests: pressing it opens the page.
+final class MacPageElement: NSAccessibilityElement {
+    var open: (() -> Void)?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool {
+        open?()
+        return open != nil
+    }
+}

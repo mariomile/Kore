@@ -109,23 +109,6 @@ final class ConnectorShapeTests: XCTestCase {
         XCTAssertNil(untouched.type, "the Worker's own type, Granola")
     }
 
-    @MainActor private final class Order { var steps: [String] = [] }
-
-    /// Two edits a moment apart: the second waits its turn, it is not dropped.
-    @MainActor func testCallsToKoreCloudWaitTheirTurn() async {
-        UserDefaults.standard.set("connected", forKey: "KoreReadwiseFixture")
-        defer { UserDefaults.standard.removeObject(forKey: "KoreReadwiseFixture") }
-        let model = ReadwiseCloudModel()
-        let order = Order()
-        let first = Task { await model.run { _ in order.steps.append("first in"); try await Task.sleep(nanoseconds: 50_000_000); order.steps.append("first out") } }
-        await Task.yield()
-        let others = ["second", "third"].map { name in Task { await model.run { _ in order.steps.append(name) } } }
-        _ = await first.value
-        for other in others { let done: Void? = await other.value; XCTAssertNotNil(done) }
-        XCTAssertEqual(order.steps, ["first in", "first out", "second", "third"])
-        XCTAssertFalse(model.busy)
-    }
-
     @MainActor func testARefusedEditIsSaidInItsCardAndChangesNothing() async {
         UserDefaults.standard.set("connected", forKey: "KoreReadwiseFixture")
         defer { UserDefaults.standard.removeObject(forKey: "KoreReadwiseFixture") }

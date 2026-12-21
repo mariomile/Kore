@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The notes that rode along with a question, as one quiet pill above the
@@ -86,7 +85,7 @@ struct ChatContextNoteRow: View {
         let title = store.note(at: path)?.displayTitle ?? store.vault.summary(of: path)?.displayTitle ?? NoteNaming.stem(path)
         let crumb = NotePlace.crumbs(path).joined(separator: " › ")
         Button {
-            if NSEvent.modifierFlags.contains(.command) { session.split(.right, route: .note(path)) } else { session.go(.note(path)) }
+            session.open(.note(path))
         } label: {
             HStack(spacing: 10) {
                 MiniPage(width: 20)

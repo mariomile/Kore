@@ -106,12 +106,24 @@ actor SemanticIndex {
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
+        await closest(to: query, limit: limit) ?? []
+    }
+
+    /// The notes closest in meaning to `note` as it reads now, best first,
+    /// never itself nor one of `hidden`. It is embedded from the same words
+    /// the index keeps for every note, so the two compare. Nil while no
+    /// vector is ready.
+    func neighbours(of note: NoteSummary, hiding hidden: Set<String>, limit: Int) async -> [String]? {
+        await closest(to: Self.text(of: note), limit: limit, hiding: hidden.union([note.path]))
+    }
+
+    private func closest(to query: String, limit: Int, hiding hidden: Set<String> = []) async -> [String]? {
         // Queries line up on this actor while someone types: one a newer
         // keystroke replaced is skipped instead of embedded.
         guard !Task.isCancelled, SemanticPrefs.enabled, !cache.notes.isEmpty, let model = await prepare(),
-              !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
+              !Task.isCancelled, let q = Self.embed(query, model) else { return nil }
         var best = Self.Best(limit: limit)
-        for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size {
+        for (path, entry) in cache.notes where entry.vector.count == q.count * MemoryLayout<Float>.size && !hidden.contains(path) {
             var dot: Float = 0
             entry.vector.withUnsafeBytes { bytes in
                 guard let v = bytes.assumingMemoryBound(to: Float.self).baseAddress else { return }

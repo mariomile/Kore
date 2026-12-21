@@ -140,7 +140,7 @@ enum BlockOps {
         let range = NSRange(location: line.location, length: (content as NSString).length)
         let indent = String(content.prefix { $0 == " " || $0 == "\t" })
         var rest = String(content.dropFirst(indent.count))
-        if rest.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) == nil {
+        if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) == nil {
             if let marker = rest.range(of: #"^([-*+] |\d+\. |> ?|#{1,6} )"#, options: .regularExpression) { rest.removeSubrange(marker) }
             rest = "- [ ] " + rest
         }
@@ -177,7 +177,7 @@ enum BlockOps {
     // MARK: Turn into
 
     /// A line's marker (`# `, `- [ ] `, `- `, `1. `, `> `) after its indent.
-    static let markerPattern = #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#
+    static let markerPattern = #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#
 
     /// The edit that gives `line` the marker `prefix` in place of the one it
     /// had, keeping its text; a list keeps its depth, a heading, quote or

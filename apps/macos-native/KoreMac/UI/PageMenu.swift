@@ -116,7 +116,7 @@ private struct PageMenu: View {
             // Keep the credential itself out of view state.
             async let metadata: Void = readFoot(path)
             if !MacSession.isPreviewRun, !NoteText.isPrivate(text) {
-                let available = await Task.detached(priority: .utility) { GitBackup.token() != nil }.value
+                let available = await Task.detached(priority: .utility) { GitHubAuth.saved != nil }.value
                 if !Task.isCancelled { shareablePath = available ? path : nil }
             }
             await metadata
@@ -260,7 +260,8 @@ private struct PageMenu: View {
         Task {
             defer { session.sharingNotes.remove(path) }
             do {
-                let token = await Task.detached(priority: .userInitiated) { GitBackup.token() }.value
+                // Renewed first when the app token is near expiry (GitHubAuth).
+                let token = try await GitHubAuth.shared.token()
                 if let gist {
                     try await NoteGist.unpublish(gist, token: token)
                     FileActions.edit(path, store: store, session: session) { NoteGist.setting(nil, in: $0) }

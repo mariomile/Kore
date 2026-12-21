@@ -1,16 +1,20 @@
-import AppKit
 import SwiftUI
 
 /// ••• > Similar notes, ⌥⌘S (similar-notes-section.tsx as a page, Mario
 /// 2026-12-21: in a split of its own beside the note, like the chat): the
 /// notes closest in meaning to what a note or a day says, each with its
 /// folder. Search by meaning is Apple's own model on this Mac; the page says
-/// so when it is off. Neighbours are found again after each save.
+/// so when it is off. Private notes never show as a neighbour (core
+/// retrieve.ts relatedNotes). Neighbours are found again after each save.
 struct SimilarNotesPage: View {
     let path: String
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    /// Observed, so turning the switch on in Settings fills an open page.
+    @AppStorage(SemanticPrefs.key) private var semantic = true
     @State private var found: [NoteSummary]?
+    /// No vector is ready yet: the vault's first read takes minutes.
+    @State private var reading = false
     static let limit = 8
 
     var body: some View {
@@ -27,11 +31,11 @@ struct SimilarNotesPage: View {
         .padding(.trailing, MacTokens.space6)
         .padding(.top, MacTokens.space3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: "\(path)-\(store.revision)") { await load() }
+        .task(id: "\(path)-\(semantic)-\(store.revision)") { await load() }
     }
 
     @ViewBuilder private var content: some View {
-        if !SemanticPrefs.enabled {
+        if !semantic {
             EmptyState(icon: "Search", title: "Search by meaning is off",
                        detail: "Turn on Semantic search in Settings → Search to see notes close to this one.")
             SettingsButton(title: "Open Settings", kind: .link) { session.showsSettings = true }
@@ -49,22 +53,39 @@ struct SimilarNotesPage: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("similar.content")
             }
+        } else if reading {
+            EmptyState(icon: "Search", title: "Reading your notes",
+                       detail: "The first time takes a few minutes. Close notes show up here on their own.")
         }
     }
 
-    /// The note's words as the query, the note itself left out of the answer.
+    /// What the index knows at once, then again once it has read the notes
+    /// changed since: it is otherwise only brought up to date at launch.
     private func load() async {
-        guard SemanticPrefs.enabled else { return }
-        let path = path, vault = store.vault
-        let words = await Task.detached(priority: .utility) { () -> String in
-            guard let text = try? vault.read(path) else { return "" }
-            return String(LatestDecision.plainInline(String(NoteText.splitFrontmatter(text).1)).prefix(600))
-        }.value
+        guard semantic else { return }
+        await find()
+        await MacSemantic.update(store).value
+        await find()
+        while !Task.isCancelled, await SemanticIndex.shared.status().building {
+            try? await Task.sleep(for: .seconds(2))
+            await find()
+        }
+        if !Task.isCancelled, found == nil { found = [] }
+    }
+
+    private func find() async {
+        // A note with no words yet, as a new day, is close to nothing.
+        guard let note = store.note(at: path), !note.preview.isEmpty else {
+            if !Task.isCancelled { found = [] }
+            return
+        }
+        let vault = store.vault
+        guard let hidden = await Task.detached(priority: .utility, operation: { vault.privatePaths() }).value else { return }
+        let paths = await SemanticIndex.shared.neighbours(of: note, hiding: hidden, limit: Self.limit)
         guard !Task.isCancelled else { return }
-        guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { found = []; return }
-        let paths = await SemanticIndex.shared.search(words, limit: Self.limit + 1)
-        guard !Task.isCancelled else { return }
-        found = paths.filter { $0 != path }.prefix(Self.limit).compactMap { store.note(at: $0) }
+        guard let paths else { reading = true; return }
+        let next = paths.compactMap { store.note(at: $0) }
+        if next != found { found = next }
     }
 }
 
@@ -77,7 +98,7 @@ private struct SimilarNoteRow: View {
 
     var body: some View {
         Button {
-            if NSEvent.modifierFlags.contains(.command) { session.split(.right, route: .note(note.path)) } else { session.go(.note(note.path)) }
+            session.open(.note(note.path))
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.displayTitle)

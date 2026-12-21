@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -40,13 +41,55 @@ enum KoreCloudSetup {
     static let defaultWorkerName = "kore-cloud"
     static let compatibilityDate = "2026-10-01"
     static let liveMigrationTag = "live-v1"
+    /// The Worker's cron (`WORKER_SCHEDULES`): every 15 minutes it runs the
+    /// Kore Cloud connectors (X, Readwise, Granola). Set on every deploy, so
+    /// an older Worker gains it.
+    static let workerSchedules: [[String: String]] = [["cron": "*/15 * * * *"]]
 
-    /// The Worker this build ships (built from apps/cloud by CI) and its version.
+    /// The Worker this build ships (built from master's apps/cloud by
+    /// ci/bundle-worker.sh) and its version: the fallback when the published
+    /// one cannot be read.
     static var bundledWorker: URL? { Bundle.main.url(forResource: "kore-cloud-worker", withExtension: "js") }
     static var bundledVersion: String? {
         Bundle.main.url(forResource: "kore-cloud-worker", withExtension: "version")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Where CI publishes the newest Worker built from master
+    /// (.github/workflows/kore-cloud-worker.yml): `version`, `worker.js` and
+    /// `worker.js.sha256` on the kore-cloud-worker branch. Kore Cloud follows
+    /// master from there, without waiting for a new build of this app.
+    static let publishedWorker = "https://raw.githubusercontent.com/mariomile/Kore/kore-cloud-worker/"
+
+    /// A Worker module that can be uploaded, and the version it reports on `/info`.
+    struct Worker {
+        let version: String
+        let code: () async -> Data?
+    }
+
+    /// The newest Worker this app can install: the published one when it is
+    /// newer than the one this build ships, else the shipped one. A published
+    /// module that does not arrive whole (its SHA-256 differs) falls back to
+    /// the shipped one.
+    static func latest() async -> Worker? {
+        let shipped = bundledVersion.map { version in Worker(version: version) { bundledWorker.flatMap { try? Data(contentsOf: $0) } } }
+        guard let version = await published("version", timeout: 10).map({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }),
+              !version.isEmpty, shipped.map({ older($0.version, than: version) }) ?? true else { return shipped }
+        return Worker(version: version) {
+            if let code = await published("worker.js", timeout: 60), let sum = await published("worker.js.sha256", timeout: 10),
+               String(decoding: sum, as: UTF8.self).prefix(64) == SHA256.hash(data: code).map({ String(format: "%02x", $0) }).joined() {
+                return code
+            }
+            return await shipped?.code()
+        }
+    }
+
+    private static func published(_ file: String, timeout: TimeInterval) async -> Data? {
+        guard let url = URL(string: publishedWorker + file),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
     }
 
     /// Cloudflare's page that makes an account token with exactly the
@@ -89,7 +132,7 @@ enum KoreCloudSetup {
         return made
     }
 
-    /// Upload this build's Worker over the running one with the kept token
+    /// Upload the latest Worker (`latest()`) over the running one with the kept token
     /// (`updateKoreCloudWorker`): same account, name, owner key and data.
     static func update(_ owner: KoreAppCloud.Owner, token: String? = nil, vault: Vault) async throws {
         guard let token = (token ?? owner.token)?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
@@ -101,22 +144,24 @@ enum KoreCloudSetup {
         kept.token = token
         KoreAppCloud.save(kept)
         try await waitForWorker(owner.url)
+        await LayoutPublisher.shared.workerReplaced()
     }
 
     /// Tauri's refreshKoreCloudWorker + refreshKoreCloudPlan at sync start,
     /// on the Mac that set Kore Cloud up with the Cloudflare token kept: when
-    /// this vault's Worker is older than the one this build ships, upload
-    /// this build's; then, on a current Worker, store the account's plan so
-    /// the space meter's cap follows an upgrade. Once a launch per Worker; a
-    /// failed update waits for Settings > Sync, which asks.
+    /// this vault's Worker is older than the latest one, upload it; then, on
+    /// a current Worker, store the account's plan so the space meter's cap
+    /// follows an upgrade. Once per Worker and latest version; a failed
+    /// update waits for Settings > Sync, which asks.
     @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
-        guard let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root),
-              !refreshed.contains(owner.url) else { return }
-        refreshed.insert(owner.url)
+        guard let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root) else { return }
+        let latest = await latest()?.version, tried = "\(owner.url) \(latest ?? "")"
+        guard !refreshed.contains(tried) else { return }
+        refreshed.insert(tried)
         let running = await running(owner)
-        print("[kore-mac] worker running \(running?.version ?? "?") shipped \(bundledVersion ?? "?")")
+        print("[kore-mac] worker running \(running?.version ?? "?") latest \(latest ?? "?") shipped \(bundledVersion ?? "?")")
         guard let running, let token = owner.token, !token.isEmpty else { return }
-        if isOutdated(running.version) {
+        if isOutdated(running.version, latest: latest) {
             do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)"); return }
         }
         guard let plan = await accountPlan(Cloudflare(token: token), accountId: owner.accountId) else { return }
@@ -133,10 +178,10 @@ enum KoreCloudSetup {
     }
     @MainActor private static var refreshed: Set<String> = []
 
-    /// The running Worker is older than the one this build ships.
-    static func isOutdated(_ running: String?) -> Bool {
-        guard let shipped = bundledVersion else { return false }
-        return running.map { older($0, than: shipped) } ?? true
+    /// The running Worker is older than the latest one (`latest()`).
+    static func isOutdated(_ running: String?, latest: String?) -> Bool {
+        guard let latest else { return false }
+        return running.map { older($0, than: latest) } ?? true
     }
 
     static func older(_ a: String, than b: String) -> Bool {
@@ -182,7 +227,7 @@ enum KoreCloudSetup {
 
     static func provision(_ cf: Cloudflare, accountId: String?, workerName: String, layout: String, ownerKey: String,
                           replaceKey: Bool, step: @escaping @MainActor (Step) -> Void) async throws -> Provisioned {
-        guard let bundleURL = bundledWorker, let bundle = try? Data(contentsOf: bundleURL) else {
+        guard let bundle = await latest()?.code() else {
             throw Failure(message: "This build of Kore Native does not include Kore Cloud.")
         }
         await step(.connecting)
@@ -203,6 +248,8 @@ enum KoreCloudSetup {
                                   ownerKey: created || replaceKey ? ownerKey : nil, bucket: bucket,
                                   createLive: deployed?.migration_tag != liveMigrationTag)
         let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)", body: upload.body, type: upload.type)
+        let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)/schedules",
+                                                      body: try JSONSerialization.data(withJSONObject: workerSchedules), type: "application/json")
         await step(.worker(created: created))
         let subdomain = try await ensureSubdomain(cf, account.id, fallback: "kore-\(account.id.prefix(8))")
         let _: Cloudflare.Ignored = try await cf.call("POST", "/accounts/\(account.id)/workers/scripts/\(workerName)/subdomain",

@@ -71,6 +71,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         if let next, let moved { XCTAssertLessThan(next.lowerBound, moved.lowerBound, "under Next") }
         XCTAssertFalse(source.contains("moveflowbox"), "the task left its note")
         shot(app, "task-moved")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForFile("Moveflow errands.md") { $0.contains("moveflowbox") }.contains("moveflowbox"), "⌘Z brings the task back")
+        XCTAssertFalse(waitForFile("Moveflow/Moveflow.md") { !$0.contains("moveflowbox") }.contains("moveflowbox"), "and takes it out of the project")
     }
 
     /// A reply that read the note beside the chat shows "1 note" over it,

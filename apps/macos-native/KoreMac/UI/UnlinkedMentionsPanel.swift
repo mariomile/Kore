@@ -79,7 +79,7 @@ private struct MentionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: MacTokens.space2) {
-                Button(mention.note.displayTitle) { session.go(.note(mention.note.path)) }
+                Button(mention.note.displayTitle) { session.open(.note(mention.note.path)) }
                     .buttonStyle(.korePlain)
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.text)

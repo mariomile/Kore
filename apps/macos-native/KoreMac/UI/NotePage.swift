@@ -13,7 +13,6 @@ struct NotePage: View {
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
     @State private var mentions: [UnlinkedMention] = []
-    @State private var embeds: [EmbedSyntax.NoteEmbed] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
     /// This pane's text, for its outline: a split's other note keeps its own.
@@ -33,7 +32,6 @@ struct NotePage: View {
                     .environment(session)
                     .environment(store),
                   footer: AnyView(VStack(alignment: .leading, spacing: 0) {
-                      NoteEmbeds(embeds: embeds, path: path)
                       IncomingBacklinks(links: backlinks)
                       UnlinkedMentionsPanel(mentions: mentions)
                   }
@@ -55,8 +53,6 @@ struct NotePage: View {
                       // whole note copied the text on every key.
                       let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
-                      let found = EmbedSyntax.noteEmbeds(in: text)
-                      if found != embeds { embeds = found }
                   },
                   handle: handle,
                   types: store.types,
@@ -105,7 +101,6 @@ struct NotePage: View {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
                 opensWithTitle = NotePage.opensWithHeading(text)
-                embeds = EmbedSyntax.noteEmbeds(in: text)
             }
     }
 

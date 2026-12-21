@@ -21,32 +21,27 @@ enum TaskMove {
     }
 
     /// The task's item at `offset` (its `[ ]`), cut out with the items nested
-    /// under it; the lines come back dedented to column 0.
+    /// under it (`BlockModel`'s block, as the editor moves it); the lines
+    /// come back dedented to column 0.
     static func cut(_ source: String, at offset: Int) -> (source: String, lines: [String]) {
         let raw = source as NSString
-        let first = raw.lineRange(for: NSRange(location: offset, length: 0))
-        let indent = indentWidth(raw.substring(with: first))
-        var end = NSMaxRange(first)
-        var cursor = end
-        // A deeper line, or blank lines followed by one, belongs to the item.
+        var ranges: [NSRange] = []
+        var cursor = offset
         while cursor < raw.length {
-            let line = raw.lineRange(for: NSRange(location: cursor, length: 0))
-            let text = raw.substring(with: line)
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { cursor = NSMaxRange(line); continue }
-            guard indentWidth(text) > indent else { break }
-            cursor = NSMaxRange(line)
-            end = cursor
+            ranges.append(raw.lineRange(for: NSRange(location: cursor, length: 0)))
+            cursor = NSMaxRange(ranges[ranges.count - 1])
         }
-        let block = raw.substring(with: NSRange(location: first.location, length: end - first.location))
-        var lines = block.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        if lines.last == "" { lines.removeLast() }
-        lines = lines.map { line in
+        guard let first = ranges.first else { return (source, []) }
+        let rest = ranges.map(raw.substring)
+        let block = rest[..<BlockModel.subtreeEnd(rest, 0)]
+        let indent = block[0].prefix { $0 == " " || $0 == "\t" }.count
+        let lines = block.map { line in
+            let line = line.trimmingCharacters(in: .newlines)
             let lead = line.prefix(indent)
-            return lead.allSatisfy({ $0 == " " || $0 == "\t" }) ? String(line.dropFirst(min(indent, line.count))) : String(line.drop { $0 == " " || $0 == "\t" })
+            return String(line.dropFirst(lead.allSatisfy { $0 == " " || $0 == "\t" } ? indent : lead.prefix { $0 == " " || $0 == "\t" }.count))
         }
-        while lines.count > 1, lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
-        let rest = raw.replacingCharacters(in: NSRange(location: first.location, length: end - first.location), with: "")
-        return (rest, lines)
+        let end = NSMaxRange(ranges[block.count - 1])
+        return (raw.replacingCharacters(in: NSRange(location: first.location, length: end - first.location), with: ""), lines)
     }
 
     /// The headings a task can move under: top-level, level 2 or deeper, in
@@ -83,43 +78,10 @@ enum TaskMove {
         String(text[..<(text.lastIndex { !$0.isWhitespace }.map(text.index(after:)) ?? text.startIndex)])
     }
 
-    private struct Heading { let level: Int; let text: String; let from: Int }
-
-    /// ATX headings outside frontmatter and fenced code, at the top level
-    /// (not in a list or quote), with their UTF-16 offsets.
-    private static func headings(in source: String) -> [Heading] {
-        let raw = source as NSString
-        var out: [Heading] = []
-        var fence: Character?
-        var cursor = 0
-        var first = true
-        var inFrontmatter = false
-        while cursor < raw.length {
-            let range = raw.lineRange(for: NSRange(location: cursor, length: 0))
-            let line = raw.substring(with: range).trimmingCharacters(in: .newlines)
-            defer { cursor = NSMaxRange(range); first = false }
-            if first, line == "---" { inFrontmatter = true; continue }
-            if inFrontmatter { if line == "---" || line == "..." { inFrontmatter = false }; continue }
-            let trimmed = line.drop { $0 == " " }
-            if line.count - trimmed.count <= 3, let mark = trimmed.first, mark == "`" || mark == "~", trimmed.prefix(3).allSatisfy({ $0 == mark }) {
-                if fence == nil { fence = mark } else if fence == mark { fence = nil }
-                continue
-            }
-            guard fence == nil, line.count - trimmed.count <= 3 else { continue }
-            let hashes = trimmed.prefix { $0 == "#" }.count
-            guard (1...6).contains(hashes) else { continue }
-            let after = trimmed.dropFirst(hashes)
-            guard after.isEmpty || after.first == " " || after.first == "\t" else { continue }
-            var text = after.trimmingCharacters(in: .whitespaces)
-            // A closing run of #s is not part of the text.
-            if let closing = text.range(of: #"\s+#+$"#, options: .regularExpression) { text.removeSubrange(closing) } else if text.allSatisfy({ $0 == "#" }) { text = "" }
-            out.append(Heading(level: hashes, text: text, from: range.location))
-        }
-        return out
-    }
-
-    private static func indentWidth(_ line: String) -> Int {
-        line.prefix { $0 == " " || $0 == "\t" }.count
+    /// The note's top-level headings as the index reads them (never in
+    /// frontmatter, code, a list or a quote), with their UTF-16 offsets.
+    private static func headings(in source: String) -> [IndexedNote.Heading] {
+        IndexedNote(path: "", source: source, layout: .standard).headings.filter(\.isTopLevel)
     }
 }
 
@@ -137,7 +99,7 @@ extension Vault {
             _ = try save(after, to: task.notePath, base: source)
             return [TaskMove.Rewrite(path: task.notePath, before: source, after: after)]
         }
-        let targetBefore = (try? read(target.notePath)) ?? ""
+        let targetBefore = try read(target.notePath)
         let targetAfter = TaskMove.paste(cut.lines, into: targetBefore, section: target.section)
         _ = try save(targetAfter, to: target.notePath, base: targetBefore)
         let added = TaskMove.Rewrite(path: target.notePath, before: targetBefore, after: targetAfter)
@@ -150,14 +112,16 @@ extension Vault {
         return [added, TaskMove.Rewrite(path: task.notePath, before: source, after: cut.source)]
     }
 
-    /// Undoes moves, newest write first; a note edited since keeps its text
-    /// (`TaskError.stale`), nothing is lost.
+    /// Undoes a move, newest write first. A note edited since keeps its text
+    /// and the whole undo is refused (`TaskError.stale`): taking back one
+    /// half would leave the task in both notes.
     func undoTaskMove(_ rewrites: [TaskMove.Rewrite]) throws {
+        guard try rewrites.allSatisfy({ try read($0.path) == $0.after }) else { throw TaskError.stale }
         for rewrite in rewrites.reversed() { try restore(rewrite) }
     }
 
     private func restore(_ rewrite: TaskMove.Rewrite) throws {
-        guard ((try? read(rewrite.path)) ?? "") == rewrite.after else { throw TaskError.stale }
+        guard try read(rewrite.path) == rewrite.after else { throw TaskError.stale }
         _ = try save(rewrite.before, to: rewrite.path, base: rewrite.after)
     }
 }

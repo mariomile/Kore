@@ -20,7 +20,10 @@ function plan(overrides) {
 }
 
 test('a branch that touched no test runs the smoke ones', () => {
-  assert.deepEqual(plan({ changed: ['App/Unrelated.swift', ''] }), { full: false, tests: ['DailyFlowUITests'] })
+  assert.deepEqual(plan({ changed: ['App/Unrelated.swift', ''] }), {
+    full: false,
+    tests: ['DailyFlowUITests'],
+  })
 })
 
 test('a changed test file brings all its classes, a changed source its namesake', () => {
@@ -39,7 +42,9 @@ test('the full pass comes from the caller or from [full] in the commit', () => {
 })
 
 test('a test asked by name joins the plan, and one that does not exist fails it', () => {
-  assert.ok(plan({ asked: ['PickerFlowUITests/testPick'] }).tests.includes('PickerFlowUITests/testPick'))
+  assert.ok(
+    plan({ asked: ['PickerFlowUITests/testPick'] }).tests.includes('PickerFlowUITests/testPick'),
+  )
   assert.throws(() => plan({ asked: ['PikerFlowUITests'] }), /PikerFlowUITests/)
   assert.throws(() => plan({ asked: ['PickerFlowUITests/testPik'] }), /testPik/)
   assert.throws(() => plan({ asked: ['PickerFlowUITests/testAway'] }), /testAway/)

@@ -62,29 +62,27 @@ enum KoreCloudSetup {
     /// master from there, without waiting for a new build of this app.
     static let publishedWorker = "https://raw.githubusercontent.com/mariomile/Kore/kore-cloud-worker/"
 
-    /// The newest Worker version this app can install: the published one, or
-    /// the one this build ships when that is newer or nothing was published.
-    static func latestVersion() async -> String? {
-        newer(await publishedVersion(), bundledVersion)
+    /// A Worker module that can be uploaded, and the version it reports on `/info`.
+    struct Worker {
+        let version: String
+        let code: () async -> Data?
     }
 
-    /// The Worker module to upload: the published one when it is newer than
-    /// the one this build ships and arrives whole (its SHA-256 matches),
-    /// else the shipped one.
-    static func latestBundle() async throws -> Data {
-        let shipped = bundledWorker.flatMap { try? Data(contentsOf: $0) }
-        if let version = await publishedVersion(), shipped == nil || bundledVersion.map({ older($0, than: version) }) ?? true,
-           let code = await published("worker.js", timeout: 60), let sum = await published("worker.js.sha256", timeout: 10),
-           String(decoding: sum, as: UTF8.self).prefix(64) == SHA256.hash(data: code).map({ String(format: "%02x", $0) }).joined() {
-            return code
+    /// The newest Worker this app can install: the published one when it is
+    /// newer than the one this build ships, else the shipped one. A published
+    /// module that does not arrive whole (its SHA-256 differs) falls back to
+    /// the shipped one.
+    static func latest() async -> Worker? {
+        let shipped = bundledVersion.map { version in Worker(version: version) { bundledWorker.flatMap { try? Data(contentsOf: $0) } } }
+        guard let version = await published("version", timeout: 10).map({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }),
+              !version.isEmpty, shipped.map({ older($0.version, than: version) }) ?? true else { return shipped }
+        return Worker(version: version) {
+            if let code = await published("worker.js", timeout: 60), let sum = await published("worker.js.sha256", timeout: 10),
+               String(decoding: sum, as: UTF8.self).prefix(64) == SHA256.hash(data: code).map({ String(format: "%02x", $0) }).joined() {
+                return code
+            }
+            return await shipped?.code()
         }
-        guard let shipped else { throw Failure(message: "This build of Kore Native does not include Kore Cloud.") }
-        return shipped
-    }
-
-    private static func publishedVersion() async -> String? {
-        (await published("version", timeout: 10)).map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private static func published(_ file: String, timeout: TimeInterval) async -> Data? {
@@ -92,13 +90,6 @@ enum KoreCloudSetup {
               let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
-    }
-
-    /// The newer of two versions; either may be missing.
-    static func newer(_ a: String?, _ b: String?) -> String? {
-        guard let a else { return b }
-        guard let b else { return a }
-        return older(a, than: b) ? b : a
     }
 
     /// Cloudflare's page that makes an account token with exactly the
@@ -141,7 +132,7 @@ enum KoreCloudSetup {
         return made
     }
 
-    /// Upload the latest Worker (`latestBundle`) over the running one with the kept token
+    /// Upload the latest Worker (`latest()`) over the running one with the kept token
     /// (`updateKoreCloudWorker`): same account, name, owner key and data.
     static func update(_ owner: KoreAppCloud.Owner, token: String? = nil, vault: Vault) async throws {
         guard let token = (token ?? owner.token)?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
@@ -161,7 +152,7 @@ enum KoreCloudSetup {
     /// version; a failure waits for Settings > Sync, which asks.
     @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
         guard let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root) else { return }
-        let latest = await latestVersion(), tried = "\(owner.url) \(latest ?? "")"
+        let latest = await latest()?.version, tried = "\(owner.url) \(latest ?? "")"
         guard !refreshed.contains(tried) else { return }
         refreshed.insert(tried)
         let running = await running(owner)
@@ -171,7 +162,7 @@ enum KoreCloudSetup {
     }
     @MainActor private static var refreshed: Set<String> = []
 
-    /// The running Worker is older than the latest one (`latestVersion`).
+    /// The running Worker is older than the latest one (`latest()`).
     static func isOutdated(_ running: String?, latest: String?) -> Bool {
         guard let latest else { return false }
         return running.map { older($0, than: latest) } ?? true
@@ -220,7 +211,9 @@ enum KoreCloudSetup {
 
     static func provision(_ cf: Cloudflare, accountId: String?, workerName: String, layout: String, ownerKey: String,
                           replaceKey: Bool, step: @escaping @MainActor (Step) -> Void) async throws -> Provisioned {
-        let bundle = try await latestBundle()
+        guard let bundle = await latest()?.code() else {
+            throw Failure(message: "This build of Kore Native does not include Kore Cloud.")
+        }
         await step(.connecting)
         let account = try await pickAccount(cf, accountId)
         await step(.account(account.name))

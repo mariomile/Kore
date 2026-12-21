@@ -45,10 +45,7 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertFalse(KoreCloudSetup.older("1.0.0", than: "0.9.9"))
     }
 
-    func testLatestIsTheNewerOfPublishedAndShipped() {
-        XCTAssertEqual(KoreCloudSetup.newer("0.15.0", "0.12.0"), "0.15.0")
-        XCTAssertEqual(KoreCloudSetup.newer("0.12.0", "0.15.0"), "0.15.0")
-        XCTAssertEqual(KoreCloudSetup.newer(nil, "0.12.0"), "0.12.0")
+    func testOutdatedAgainstTheLatestWorker() {
         XCTAssertTrue(KoreCloudSetup.isOutdated("0.12.0", latest: "0.15.0"))
         XCTAssertFalse(KoreCloudSetup.isOutdated("0.15.0", latest: "0.15.0"))
         XCTAssertFalse(KoreCloudSetup.isOutdated("0.12.0", latest: nil))

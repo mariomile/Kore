@@ -153,6 +153,7 @@ final class XPostNoteTests: XCTestCase {
         let note = "# Kept, Try it now\n\n- Try it\n\n## Le mie note\n\nAgain\n"
         XCTAssertTrue(XPostShare.holds("Again", in: note))
         XCTAssertFalse(XPostShare.holds("Try it", in: note), "the card's words are not the thought")
+        XCTAssertTrue(XPostShare.holds("One\n\nTwo", in: note + "\nOne\n\n\nTwo\n"), "a thought of several paragraphs")
     }
 
     func testANoteQuotingThePostDoesNotKeepIt() async throws {

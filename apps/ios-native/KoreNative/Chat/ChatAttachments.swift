@@ -61,6 +61,16 @@ enum ChatImages {
         return name
     }
 
+    /// Stores a photo's bytes as they are (one restored from a backup or
+    /// brought over from the Kore app) and returns its file name.
+    static func store(_ data: Data, ext: String) -> String? {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let clean = ext.filter { $0.isLetter || $0.isNumber }
+        let name = UUID().uuidString + "." + (clean.isEmpty ? "jpg" : clean)
+        guard (try? data.write(to: folder.appendingPathComponent(name), options: .atomic)) != nil else { return nil }
+        return name
+    }
+
     static func data(_ name: String) -> Data? {
         // A name is ours (a UUID): never a path that climbs out of the folder.
         guard !name.contains("/") else { return nil }

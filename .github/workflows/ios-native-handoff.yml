@@ -20,7 +20,7 @@ permissions:
 jobs:
   iphone:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +59,7 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
       - name: Build Kore Native (Debug)
         working-directory: apps/ios-native
         run: |
@@ -76,10 +77,35 @@ jobs:
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
             -destination "id=$DEVICE" -derivedDataPath build \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            -only-testing:KoreNativeTests/TauriKeychainTests -only-testing:KoreNativeTests/TauriSecretFormatsTests \
+            -only-testing:KoreNativeTests/TauriKeychainTests -only-testing:KoreNativeTests/TauriSecretFormatsTests -only-testing:KoreNativeTests/TauriMoveTests \
             | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" unit.log
+      - name: The move by hand, in a fresh app, light and dark
+        working-directory: apps/ios-native
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/shots"
+          red=0
+          for scheme in light dark; do
+            xcrun simctl ui "$DEVICE" appearance $scheme
+            xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
+            TEST_RUNNER_KORE_MOVE_SEED=1 xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+              -destination "id=$DEVICE" -derivedDataPath build \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              -only-testing:KoreNativeTests/TauriMoveSeed > "seed-$scheme.log" 2>&1 || { red=1; grep -E "error:" "seed-$scheme.log" | head; }
+            TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+            xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative \
+              -destination "id=$DEVICE" -derivedDataPath build-ui \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              -only-testing:KoreNativeUITests/TauriMoveFlowTests > "flow-$scheme.log" 2>&1 || { red=1; grep -E "error:|failed" "flow-$scheme.log" | head -20; }
+          done
+          exit $red
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: move-shots
+          path: shots
+          if-no-files-found: ignore
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:|XCTAssert|failed" build.log unit.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:|XCTAssert|failed" build.log unit.log seed-*.log flow-*.log 2>/dev/null | sort -u | head -100

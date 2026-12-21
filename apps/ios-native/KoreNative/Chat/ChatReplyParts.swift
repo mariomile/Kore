@@ -16,6 +16,12 @@ struct ChatThinking: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case text, durationMs }
 
+    /// A finished stretch, as a saved reply keeps it: no clock running.
+    init(text: String, durationMs: Int) {
+        self.text = text
+        self.durationMs = durationMs
+    }
+
     /// Starts the clock: the reply is being worked on.
     init(startedAt: Date) { since = startedAt }
 

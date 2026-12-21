@@ -78,7 +78,7 @@ enum LinkLooks {
     /// `[words](https://…)`, not a picture.
     static let mention = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)"#, options: .caseInsensitive)
     /// A list or quote marker in front of a line's words.
-    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:[-*+] (?:\[[ xX]\] )?|\d+\. |> )?"#)
+    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:[-*+] (?:\#(TaskMarks.box) )?|\d+\. |> )?"#)
 
     /// The link at `offset` (or just before it), and how it reads.
     static func spot(in text: NSString, at offset: Int) -> LinkSpot? {

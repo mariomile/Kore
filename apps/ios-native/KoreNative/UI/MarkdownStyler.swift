@@ -772,6 +772,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if BlockGaps.isBlank(text, line) {
                 if !active, BlockGaps.isBreak(line, in: text) { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
+            } else if !active, content.length > 4, text.character(at: content.location) == 0x25,
+                      NoteMarks.isCommentLine(text.substring(with: content)) {
+                // A line that is only a `%%comment%%` folds away (Obsidian
+                // keeps it out of sight); the caret on it shows it, muted.
+                collapse(storage, line)
             } else {
                 styleLine(storage, text, content, active: active)
                 hideBlockId(storage, text, content, active: active)
@@ -1003,12 +1008,25 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A cell's width as it reads: its Markdown syntax left out.
     private static func cellWidth(_ raw: String, header: Bool) -> CGFloat {
         var shown = raw.trimmingCharacters(in: .whitespaces)
+        // A comment is out of sight, a footnote its small number; not in code.
+        var numbers: CGFloat = 0
+        if shown.contains("%%") || shown.contains("[^") {
+            let codes = { code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range) }
+            for r in comments(shown, codes: codes()).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
+            let inCode = codes()
+            for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
+            where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
+                numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
+                    .size(withAttributes: [.font: footnoteFont, .kern: Tokens.trackingSnug * Tokens.bodySize]).width
+                shown = (shown as NSString).replacingCharacters(in: m.range, with: "")
+            }
+        }
         shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
         let size = Tokens.bodySize
-        return ceil((shown as NSString).size(withAttributes: [
+        return ceil(numbers + (shown as NSString).size(withAttributes: [
             .font: Tokens.prose(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
         ]).width)
     }
@@ -1026,7 +1044,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
-    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[( |x|X)\] "#)
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[([ xX/>-])\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
     // Indented too: Obsidian clippings nest quotes inside list items.
@@ -1104,6 +1122,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let local = NSRange(location: 0, length: line.length)
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
 
+        // A footnote's definition, `[^1]: words`: its number small, its words
+        // a size down and quieter, so the notes read as a list at the foot.
+        if let note = NoteMarks.definition(lineText) {
+            let small = Tokens.prose(Self.footnoteSize)
+            s.addAttributes([.font: small, .foregroundColor: Tokens.textSecondary], range: line)
+            marker(s, at(NSRange(location: 0, length: note.label.location)), active: active)
+            marker(s, at(NSRange(location: NSMaxRange(note.label), length: note.words - NSMaxRange(note.label))), active: active)
+            if !active {
+                footnoteNumber(s, at(note.label))
+                // A breath between the number and its words.
+                s.addAttribute(.kern, value: Tokens.space1, range: at(NSRange(location: NSMaxRange(note.label) - 1, length: 1)))
+            }
+            styleInline(s, lineText, line, active: active)
+            return
+        }
+
         if let m = Self.heading.firstMatch(in: lineText, range: local) {
             let level = m.range(at: 1).length
             if plainHeadings {
@@ -1138,19 +1172,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.task.firstMatch(in: lineText, range: local) {
             let depth = Self.depth(lineText, m.range(at: 1))
-            let done = (lineText as NSString).substring(with: m.range(at: 3)).lowercased() == "x"
+            let state = NoteMarks.TaskState(mark: (lineText as NSString).substring(with: m.range(at: 3))) ?? .todo
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(Self.afterIndent(m)))
             s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line, walks: walks)), range: line)
-            s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
+            s.addAttribute(.koreMarker, value: ListMarker(kind: .task(state), hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
-            if done {
+            if state.isClosed {
                 // After the inline pass, so a link in a done task reads done
                 // too. Its strike is drawn by `MarkerFragment`, which can sweep it.
                 s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: rest)
             }
+            // A dropped task is struck through, as Obsidian draws `[-]`.
+            if state == .cancelled { s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: rest) }
             return
         }
 
@@ -1449,13 +1485,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }
         }
-        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local) : []
-        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local) : []
-        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local) : []
+        // Nothing inside a hidden comment draws or answers a tap.
+        let comments = Self.comments(lineText, codes: codes.map(\.range))
+        let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
+        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
+        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
+        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
-        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local) : []
-        let taken = (wikis + codes + links + urls + plains).map(\.range)
+        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
+        let taken = (wikis + codes + links + urls + plains).map(\.range) + (active ? [] : comments)
         var chips: [DateChip] = []
         // A link in a heading keeps the heading's size and weight (Tauri's
         // `## [[Links]]` reads bold); in body text it reads medium.
@@ -1560,8 +1599,53 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range) - 1, length: 1)), active: active)
         }
+        styleMarks(s, lineText, line, active: active, comments: comments, codes: codes.map(\.range))
         if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
-        styleEmbeds(s, lineText, line, active: active, inCard: inCard)
+        styleEmbeds(s, lineText, line, active: active, inCard: inCard, hidden: active ? [] : comments)
+    }
+
+    /// The line's `%%comments%%`; a `%%` inside code is code.
+    private static func comments(_ lineText: String, codes: [NSRange]) -> [NSRange] {
+        guard lineText.contains("%%") else { return [] }
+        var line = lineText as NSString
+        for r in codes { line = line.replacingCharacters(in: r, with: String(repeating: "`", count: r.length)) as NSString }
+        return NoteMarks.comment.matches(in: line as String, range: NSRange(location: 0, length: line.length)).map(\.range)
+    }
+
+    /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`
+    /// as a small raised number a tap opens. Last, so no other mark's
+    /// font brings hidden words back into view.
+    private func styleMarks(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, comments: [NSRange], codes: [NSRange]) {
+        let local = NSRange(location: 0, length: line.length)
+        let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
+        for r in comments {
+            if active { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(r)); continue }
+            s.addAttributes(hidden, range: at(r))
+            // Code's or a highlight's ground, a strike: no sliver of them.
+            s.removeAttribute(.backgroundColor, range: at(r))
+            s.removeAttribute(.strikethroughStyle, range: at(r))
+        }
+        let skip = codes + (active ? [] : comments)
+        let free = { (r: NSRange) in !skip.contains { NSIntersectionRange($0, r).length > 0 } }
+        guard lineText.contains("[^") else { return }
+        for m in NoteMarks.footnote.matches(in: lineText, range: local) where free(m.range) {
+            let id = m.range(at: 1)
+            marker(s, at(NSRange(location: m.range.location, length: id.location - m.range.location)), active: active)
+            marker(s, at(NSRange(location: NSMaxRange(id), length: NSMaxRange(m.range) - NSMaxRange(id))), active: active)
+            s.addAttribute(.koreFootnote, value: (lineText as NSString).substring(with: id), range: at(m.range))
+            if !active { footnoteNumber(s, at(id)) }
+        }
+    }
+
+    /// A footnote definition's words, a size down from the body.
+    static var footnoteSize: CGFloat { Tokens.bodySize - 2 }
+
+    private static var footnoteFont: UIFont { Tokens.prose(Tokens.bodySize * 0.7, .semibold) }
+
+    /// A footnote's number: small, raised, in the accent.
+    private func footnoteNumber(_ s: NSTextStorage, _ r: NSRange) {
+        s.addAttributes([.font: Self.footnoteFont, .baselineOffset: Tokens.bodySize * 0.35,
+                         .foregroundColor: Tokens.accent], range: r)
     }
 
     /// A task's metadata away from the caret reads as chips, as in the task
@@ -1599,7 +1683,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let bareDate = try! NSRegularExpression(pattern: #"(?<![\w./:@#\[-])\d{4}-\d{2}-\d{2}(?![\w/:@\]-]|\.\w)"#)
     private static let time = try! NSRegularExpression(pattern: #"(?<![\w@])@(\d{1,2}:\d{2})(?!\d)"#)
     private static let repeatRule = try! NSRegularExpression(pattern: #"@repeat\(\s*[^()\s]+\s*\)"#, options: .caseInsensitive)
-    private static let priority = try! NSRegularExpression(pattern: #"^\s*[-*+] \[[ xX]\] (!{1,2})(?= )"#)
+    private static let priority = try! NSRegularExpression(pattern: #"^\s*[-*+] \#(TaskMarks.box) (!{1,2})(?= )"#)
 
     /// Picture embeds. One standing for its own line (or unsized) draws
     /// above the line, in room its paragraph style keeps there; a sized one
@@ -1607,17 +1691,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// room kept by the kerning of its hidden syntax. Away from the caret the
     /// syntax takes no room; on the caret's line it shows small and quiet, as
     /// does an embed with no picture to draw.
-    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
+    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool, hidden comments: [NSRange]) {
         let local = NSRange(location: 0, length: line.length)
         guard lineText.contains("![") else { return }
-        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local)
+        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local).filter { m in
+            !comments.contains { NSIntersectionRange($0, m.range).length > 0 }
+        }
         guard !matches.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ns = lineText as NSString
         // Words beside the embeds, list and quote markers aside.
         var rest = lineText
         for m in matches.reversed() { rest = (rest as NSString).replacingCharacters(in: m.range, with: "") }
-        let alone = rest.replacingOccurrences(of: #"^[\s>]*([-*+] (\[[ xX]\] )?|\d+\. )?"#, with: "", options: .regularExpression)
+        let alone = rest.replacingOccurrences(of: #"^[\s>]*([-*+] (\#(TaskMarks.box) )?|\d+\. )?"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces).isEmpty
         let round = EditorSyntax.isXByline(lineText)
         let room = contentWidth - indent(s, line) - (inCard ? Tokens.space4 : 0)
@@ -1930,6 +2016,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 extension NSAttributedString.Key {
     /// On a list paragraph whose Markdown marker is hidden: what to draw in its gutter.
     static let koreMarker = NSAttributedString.Key("app.kore.marker")
+    /// A footnote reference: its id, for the tap that shows its words.
+    static let koreFootnote = NSAttributedString.Key("app.kore.footnote")
     /// On a `[[wiki link]]`: its target as written (before `|` and any `#heading`).
     static let koreLink = NSAttributedString.Key("app.kore.link")
     /// On a paragraph holding picture embeds: the pictures drawn above it.
@@ -2064,7 +2152,11 @@ final class CardPart: NSObject {
 }
 
 final class ListMarker: NSObject {
-    enum Kind { case todo, done, bullet }
+    /// A bullet's dot, or a task's box in its state (`NoteMarks`).
+    enum Kind: Equatable {
+        case task(NoteMarks.TaskState)
+        case bullet
+    }
     let kind: Kind
     /// Hidden marker characters at the start of the line (`- [ ] `, `- `).
     let hiddenLength: Int
@@ -2160,6 +2252,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         if let foldFrame { bounds = bounds.union(foldFrame) }
         if byline != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        // An open task's pill sits after its words, wherever they end.
+        if case .task(let state) = marker?.kind, state.pill != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         return bounds
     }
 
@@ -2375,13 +2469,13 @@ final class MarkerFragment: NSTextLayoutFragment {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
         switch marker.kind {
-        case .todo, .done:
-            let done = marker.kind == .done
+        case .task(let state):
             let age = (host as? NoteTextView)?.tickAge(at: rangeInElement.location)
             // Squeezed at the tap, a touch over, then still.
             let size = Self.box * (age.map { 1 - 0.3 * exp(-7 * $0) * cos(12 * $0) } ?? 1)
             let frame = CGRect(x: textX - column / 2 - size / 2, y: centerY - size / 2, width: size, height: size)
-            if done {
+            switch state {
+            case .done:
                 // Tauri's ticked box: a filled accent circle with a check, the text muted, no strike.
                 context.setFillColor(Tokens.accentFill.resolvedColor(with: traits).withAlphaComponent(0.6).cgColor)
                 context.fillEllipse(in: frame)
@@ -2389,10 +2483,16 @@ final class MarkerFragment: NSTextLayoutFragment {
                 UIImage.kore("Check", size: check)?
                     .withTintColor(Tokens.textOnAccent.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
                     .draw(in: CGRect(x: frame.midX - check / 2, y: frame.midY - check / 2, width: check, height: check))
-            } else {
+            case .todo:
                 UIImage.kore("Circle", size: Self.box)?
                     .withTintColor(Tokens.textMuted.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
                     .draw(in: frame)
+            default:
+                // In progress, dropped, deferred: drawn the same on the Mac.
+                TaskGlyph.draw(state, in: frame, accent: Tokens.accent.resolvedColor(with: traits).cgColor,
+                               muted: Tokens.textMuted.resolvedColor(with: traits).cgColor,
+                               warning: Tokens.warning.resolvedColor(with: traits).cgColor, context: context)
+                drawPill(state, at: point, traits: traits)
             }
         case .bullet:
             // Tauri's 5px dot, centred in the one-line marker column; folded,
@@ -2407,6 +2507,29 @@ final class MarkerFragment: NSTextLayoutFragment {
             context.setFillColor((marker.folded ? Tokens.accent : Tokens.textMuted).resolvedColor(with: traits).cgColor)
             context.fillEllipse(in: CGRect(x: x - d / 2, y: centerY - d / 2, width: d, height: d))
         }
+    }
+
+    /// What an open task's box alone can't say (`in progress`, `deferred`),
+    /// as a small pill after its last word, when the line has room for it.
+    private func drawPill(_ state: NoteMarks.TaskState, at point: CGPoint, traits: UITraitCollection) {
+        guard let words = state.pill, let line = textLineFragments.last, line.characterRange.length > 0,
+              let string = (textElement as? NSTextParagraph)?.attributedString.string as NSString? else { return }
+        // The paragraph's newline ends the line: the pill follows the last word.
+        var last = line.characterRange.upperBound
+        if last - 1 < string.length, string.character(at: last - 1) == 10 { last -= 1 }
+        let end = line.locationForCharacter(at: last)
+        let label = NSAttributedString(string: words, attributes: [.font: Tokens.inter(12, .medium),
+                                                                   .foregroundColor: Tokens.textMuted.resolvedColor(with: traits)])
+        let size = label.size()
+        let x = line.typographicBounds.minX + end.x + Tokens.space2
+        let width = size.width + Tokens.space2 * 2
+        guard x + width <= columnLeft + textWidth else { return }
+        let height = size.height + 2
+        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - Tokens.prose(Tokens.bodySize).xHeight / 2
+        let box = CGRect(x: point.x + x, y: point.y + centerY - height / 2, width: width, height: height)
+        Tokens.surfaceActive.resolvedColor(with: traits).setFill()
+        UIBezierPath(roundedRect: box, cornerRadius: height / 2).fill()
+        label.draw(at: CGPoint(x: box.minX + Tokens.space2, y: box.minY + 1))
     }
 
     /// `top` laid over the opaque `base`, as one solid colour.

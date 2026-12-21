@@ -72,9 +72,12 @@ final class BlockGapTests: XCTestCase {
     }
 
     func testReturnAtTheCardsEndStartsTheNextItem() {
-        // The note's end is the card's words' end.
-        tap(380, titleRow)
+        // The note's end is the card's words' end. A tap on the bullet
+        // gives the keyboard (a first tap on the title may not), then the
+        // caret goes to the end.
+        tap(380, firstRow)
         app.typeKey(.downArrow, modifierFlags: .command)
+        p(0.5)
         app.typeText("\n")
         XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- ") }, "the next item, not a new quote line: \(file.debugDescription)")
         app.typeText("Next link")

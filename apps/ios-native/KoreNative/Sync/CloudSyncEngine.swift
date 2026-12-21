@@ -269,7 +269,7 @@ actor CloudSyncEngine {
                 state.forget(write.path)
                 deletedHere[write.path] = version
             }
-            state.refuse(write.path, nil)
+            state.clearRefusal(write.path)
             return nil
         case .rejected(let reason):
             if reason == CloudClient.massDeletion {
@@ -356,7 +356,7 @@ actor CloudSyncEngine {
         for (path, entry) in entries {
             switch outgoing(path, entry) {
             case .send(let write): writes.append(write)
-            case .nothing: state.refuse(path, nil) // nothing left to send: no longer waiting
+            case .nothing: state.clearRefusal(path) // nothing left to send: no longer waiting
             case .kept(let reason): state.refuse(path, reason)
             case .undecided: break
             }
@@ -685,8 +685,6 @@ actor CloudSyncEngine {
         for path in state.refused.keys where pending[path] == nil { pending[path] = .local }
     }
 
-    /// A note whose state here can't be told now (not downloaded, not
-    /// UTF-8): what is known about it stays as it is.
     // MARK: Rules shared with the Mac
 
     /// A relative `.md` path outside hidden folders (note-rules.ts `isNotePath`).

@@ -7,6 +7,22 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.44 (2026-12-22)
+
+### New
+- Slide along the tab bar and the page changes with your finger, on Tasks too.
+- Search puts first the notes that hold your words one after the other, and opens on the sentence it found.
+- Notes with the same name show as many folders as it takes to tell them apart.
+
+### Fixed
+- A file changed on two devices keeps both versions, the second one as "name (conflict)".
+- A new note is no longer removed because another device deleted one with the same name.
+- When sync asks about many deletions, your yes removes only the notes it showed you.
+- A note made private locks its embeds at once, and its earlier versions ask nothing of the web.
+- Holding a block and pressing Delete never takes the one next to it.
+- A selection's handles stay off the last letter, on bold text, links and emoji too.
+- Previous message in a chat shows as soon as you scroll up.
+
 ## 0.3.43 (2026-12-21)
 
 ### New

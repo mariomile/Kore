@@ -7,7 +7,8 @@ name: Native sync safety
 on:
   push:
     branches: [claude/project-thread-73deja]
-    paths: ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-sync-safety.yml']
+    paths:
+      ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-sync-safety.yml']
   workflow_dispatch:
 
 concurrency:

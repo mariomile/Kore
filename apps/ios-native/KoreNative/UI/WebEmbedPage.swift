@@ -86,15 +86,21 @@ enum WebEmbedPage {
     /// it runs in an opaque origin that reaches nothing of the app's.
     static func html(_ markup: String, fontSize: CGFloat, text: String) -> String {
         """
-        <!doctype html><html><head><meta charset="utf-8">
+        <!doctype html><html style="\(inkVariable): \(text);"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
         :root { color-scheme: light dark; }
-        body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: \(text); background: transparent; }
+        body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: var(\(inkVariable)); background: transparent; }
         iframe { border: 0; max-width: 100%; }
         </style></head><body>\(markup)</body></html>
         """
     }
+
+    /// The script that gives an HTML embed the theme's ink in place (light and dark).
+    static func ink(_ text: String) -> String {
+        "document.documentElement.style.setProperty(\(quoted(inkVariable)), \(quoted(text)));"
+    }
+    private static let inkVariable = "--kore-text"
 
     /// Posts `host`'s height now and on every change of it.
     private static let reportHeight = """

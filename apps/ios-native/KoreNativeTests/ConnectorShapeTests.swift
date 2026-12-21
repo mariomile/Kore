@@ -62,8 +62,10 @@ final class ConnectorShapeTests: XCTestCase {
 
     func testDraggedSectionsLandWhereTheyWereDropped() {
         let body = ReadwiseCloud.defaults.body
-        XCTAssertEqual(ConnectorShapeRules.moved(body, from: [2], to: 0).map(\.id), ["summary", "cover", "highlights"])
-        XCTAssertEqual(ConnectorShapeRules.moved(body, from: [0], to: 3).map(\.id), ["highlights", "summary", "cover"])
+        let shape = ReadwiseCloud.defaults
+        XCTAssertEqual(body.map(\.id), ["cover", "highlights", "summary"])
+        XCTAssertEqual(shape.moving(sections: [2], to: 0).body?.map(\.id), ["summary", "cover", "highlights"])
+        XCTAssertEqual(shape.moving(sections: [0], to: 3).body?.map(\.id), ["highlights", "summary", "cover"])
         XCTAssertEqual(ReadwiseCloud.defaults.moving(section: "cover", onto: "summary")?.body?.map(\.id), ["highlights", "summary", "cover"])
         XCTAssertEqual(ReadwiseCloud.defaults.moving(section: "summary", onto: "cover")?.body?.map(\.id), ["summary", "cover", "highlights"])
         XCTAssertNil(ReadwiseCloud.defaults.moving(section: "cover", onto: "cover"))
@@ -75,11 +77,12 @@ final class ConnectorShapeTests: XCTestCase {
     }
 
     func testTheApplyLineSaysWhatTheButtonDoes() {
-        XCTAssertEqual(ConnectorShapeRules.applyLine(notes: 698, applying: nil, last: nil),
-                       "New notes use these settings. 698 notes already in your vault keep the old ones until you apply.")
+        XCTAssertTrue(ConnectorShapeRules.applyLine(notes: 698, applying: nil, last: nil)
+                       .hasPrefix("New notes use these settings. 698 notes already in your vault keep the old ones until you apply."))
+        XCTAssertEqual(ConnectorShapeRules.applyTitle(notes: 1, working: false), "Apply to 1 note")
         XCTAssertEqual(ConnectorShapeRules.applyLine(notes: 698, applying: .init(done: 60, total: 698), last: nil), "Updating 60 of 698 notes…")
         let last = ApplyResult(done: 698, moved: 12, failed: 1, linksLeft: 0, at: "2026-12-21T14:00:00Z")
-        XCTAssertTrue(ConnectorShapeRules.applyLine(notes: 698, applying: nil, last: last).hasSuffix("Last update: 698 notes, 12 moved, 1 left as they were."))
+        XCTAssertTrue(ConnectorShapeRules.applyLine(notes: 698, applying: nil, last: last).contains("Last update: 698 notes, 12 moved, 1 left as they were."))
     }
 
     func testApplyProgressReadsFromTheStatus() throws {

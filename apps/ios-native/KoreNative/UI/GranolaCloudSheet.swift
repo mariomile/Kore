@@ -11,18 +11,17 @@ struct GranolaRow: View {
     var body: some View {
         SheetRow {
             KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoGranola", size: KoreLayout.glyphSlot)), title: "Granola",
-                    accessory: .valueChevron(onCloud ? GranolaCloud.rowValue(status: model.status) : deviceValue))
+                    accessory: .valueChevron(model.reachable ? GranolaCloud.rowValue(status: model.status) : deviceValue))
                 .padding(.horizontal, Tokens.rowPadding)
                 .accessibilityElement(children: .combine)
         } sheet: {
-            if onCloud { GranolaCloudSheet(model: model) } else { ConnectorSheet(id: .granola) }
+            if model.reachable { GranolaCloudSheet(model: model) } else { ConnectorSheet(id: .granola) }
         }
         .buttonStyle(KorePressStyle())
         .accessibilityIdentifier("connector-granola")
         .task { await model.refresh() }
     }
 
-    private var onCloud: Bool { model.access != nil && !model.unsupported }
 
     private var deviceValue: String {
         guard sync.connected.contains(.granola) else { return "Not connected" }
@@ -45,7 +44,7 @@ struct GranolaCloudSheet: View {
                               disconnectMessage: "Kore Cloud forgets the API key and stops reading Granola. Meeting notes already in your vault stay.",
                               disconnectFooter: "Kore only adds. Meeting notes you edit stay as you left them.") {
                 KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoGranola", size: KoreLayout.glyphSlot)),
-                        title: "Every 15 minutes · \(status.settings?.folder ?? ConnectorDef.granola.defaultFolder)",
+                        title: status.scheduleLine,
                         subtitle: status.notesLine ?? "No meetings yet")
             } settings: {
                 ConnectorShapeSections(model: model, id: "granola")

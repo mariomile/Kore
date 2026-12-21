@@ -28,7 +28,7 @@ struct ConnectedAppsSettings: View {
                 }
                 switch open {
                 case .connector(let id):
-                    if id == .granola, onCloud(granola) { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
+                    if id == .granola, granola.reachable { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
                 case .readwise: ReadwiseCloudDetail(model: readwise)
                 case .x: XBookmarksDetail(model: x)
                 case .calendar: CalendarDetail()
@@ -40,7 +40,7 @@ struct ConnectedAppsSettings: View {
                       alignment: .leading, spacing: MacTokens.space3) {
                 ForEach(ConnectorDef.all, id: \.id) { def in
                     AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
-                            status: def.id == .granola && onCloud(granola) ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
+                            status: def.id == .granola && granola.reachable ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
                 }
                 AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
                         status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }
@@ -59,9 +59,6 @@ struct ConnectedAppsSettings: View {
             }
         }
     }
-
-    /// Granola runs on Kore Cloud whenever there is one new enough for it.
-    private func onCloud(_ model: GranolaCloudModel) -> Bool { model.access != nil && !model.unsupported }
 
     private func show(_ card: Card) { withAnimation(MacTokens.smooth) { open = card } }
 

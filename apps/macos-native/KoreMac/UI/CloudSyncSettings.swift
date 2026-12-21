@@ -32,7 +32,7 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
                 }
             }
             // The source's own cards, under its card, once it is connected.
-            if model.access != nil, !model.unsupported, model.status?.connected == true { settings() }
+            if model.reachable, model.status?.connected == true { settings() }
         }
         .task { await model.refresh() }
     }
@@ -169,7 +169,7 @@ struct GranolaCloudDetail: View {
             }
         } summary: {
             let status = model.status ?? .off
-            LabeledRow("Every 15 minutes · \(status.settings?.folder ?? ConnectorDef.granola.defaultFolder)", status.notesLine ?? "No meetings yet") {
+            LabeledRow(status.scheduleLine, status.notesLine ?? "No meetings yet") {
                 SettingsPill(text: status.importing == true ? "Importing" : "Connected", icon: status.importing == true ? nil : "Check")
             }
         } settings: {

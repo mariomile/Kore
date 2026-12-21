@@ -224,33 +224,31 @@ enum ConnectorShapeRules {
         ConnectorPlacement.preview(patternSpec(source, offers), folder: shape.folder, pattern: shape.pattern)
     }
 
-    /// The sections at `from` moved to `to` in the body order (a drag), the rest kept.
-    static func moved(_ body: [NoteSection], from: IndexSet, to: Int) -> [NoteSection] {
-        var next = body
-        let picked = from.sorted().map { next[$0] }
-        for index in from.sorted(by: >) { next.remove(at: index) }
-        let landing = to - from.filter { $0 < to }.count
-        next.insert(contentsOf: picked, at: min(max(landing, 0), next.count))
-        return next
-    }
-
     /// The Apply line: what the button will do, what it is doing, how it went.
     static func applyLine(notes: Int, applying: ApplyProgress?, last: ApplyResult?) -> String {
         if let applying { return "Updating \(applying.done) of \(applying.total) notes…" }
-        let older = notes == 1 ? "1 note" : "\(notes) notes"
-        var line = notes == 0 ? "New notes use these settings." : "New notes use these settings. \(older) already in your vault keep the old ones until you apply."
+        var line = notes == 0 ? "New notes use these settings."
+            : "New notes use these settings. \(count(notes)) already in your vault keep the old ones until you apply."
         if let last {
-            var parts = ["Last update: \(last.done == 1 ? "1 note" : "\(last.done) notes")"]
+            var parts = ["Last update: \(count(last.done))"]
             if last.moved > 0 { parts.append("\(last.moved) moved") }
             if last.failed > 0 { parts.append("\(last.failed) left as they were") }
             if last.linksLeft > 0 { parts.append("\(last.linksLeft) links still name the old place") }
             line += " " + parts.joined(separator: ", ") + "."
         }
-        return line
+        return line + " Apply moves, renames and retypes them; it never changes their text."
     }
+
+    /// The Apply button's title.
+    static func applyTitle(notes: Int, working: Bool) -> String { working ? "Updating…" : "Apply to \(count(notes))" }
+
+    private static func count(_ notes: Int) -> String { notes == 1 ? "1 note" : "\(notes) notes" }
 }
 
 extension CloudSyncModel where Status: ConnectorShapeStatus {
+    /// An Apply is running on Kore Cloud, or this device is asking it for batches.
+    var applyWorking: Bool { status?.applying != nil || applyRunning }
+
     /// Checks `change`, sends what it really changes, and shows what Kore Cloud kept.
     func save(_ change: ConnectorShapeChange) async {
         guard let status, let current = status.settings, let offers = status.offers else { return }
@@ -332,9 +330,19 @@ extension ConnectorShape {
         ConnectorShapeChange(body: body.map { $0.id == id ? NoteSection(id: id, on: on) : $0 })
     }
 
-    /// The body sections in a dragged order.
+    /// The body sections at `from` moved to the offset `to` (a drag, as `onMove` reports it), the rest kept.
     func moving(sections from: IndexSet, to: Int) -> ConnectorShapeChange {
-        ConnectorShapeChange(body: ConnectorShapeRules.moved(body, from: from, to: to))
+        var next = body
+        let picked = from.sorted().map { next[$0] }
+        for index in from.sorted(by: >) { next.remove(at: index) }
+        let landing = to - from.filter { $0 < to }.count
+        next.insert(contentsOf: picked, at: min(max(landing, 0), next.count))
+        return ConnectorShapeChange(body: next)
+    }
+
+    /// The daily link turned on (under the source's own heading) or off.
+    func turning(daily on: Bool, source: ConnectorSource) -> ConnectorShapeChange {
+        ConnectorShapeChange(daily: on ? .key(source.dailyHeading ?? "Links") : .off)
     }
 
     /// The section `id` dropped where `target` is (a drag onto a row, on the Mac).

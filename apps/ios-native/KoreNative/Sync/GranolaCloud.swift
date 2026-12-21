@@ -35,6 +35,9 @@ enum GranolaCloud {
             if importing == true { return created == 0 ? "Importing…" : "Importing… \(meetings)" }
             return created > 0 ? meetings : nil
         }
+
+        /// "Every 15 minutes · Granola", the folder new meeting notes go to.
+        var scheduleLine: String { "Every 15 minutes · \(settings?.folder ?? ConnectorDef.granola.defaultFolder)" }
     }
 
     /// What the Worker offers (GRANOLA_NOTE_SHAPE), for the fixtures and tests.

@@ -2,15 +2,19 @@ import XCTest
 
 /// Closing a tab from the sidebar's Tabs shelf (Mario 2026-12-20: "lag
 /// ovunque, pure nelle microanimazioni di quando chiudo un tab"): the row
-/// leaves, Reopen slides in over the page, the page left in front still
-/// shows, and Reopen Closed Tab brings the tab back. The springs now belong to the pill
+/// leaves, Reopen slides in over the page, the tab left in front stays, and
+/// Reopen Closed Tab brings the tab back. The springs now belong to the pill
 /// alone, so the page swap of the same turn is never animated with it.
 final class TabCloseFlowUITests: KoreFlowTestCase {
     func testClosingATabInTheSidebarShowsReopenAndKeepsThePage() {
         let app = launch(["-kore.mac.sidebarTabs", "YES"])
         let page = app.scrollViews["page.scroll"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 30), "the day's page shows")
+        // Tabs that went somewhere: closing the last untouched Today is a
+        // no-op, and reopening over one replaces it instead of adding a row.
+        menu(app, "All Notes")
         menu(app, "New Tab")
+        menu(app, "Tasks")
         let rows = app.staticTexts.matching(identifier: "tabs.row.title")
         let front = app.buttons["tabs.close.front"].firstMatch
         XCTAssertTrue(front.waitForExistence(timeout: 10), "the tab in front shows its ×")
@@ -24,7 +28,8 @@ final class TabCloseFlowUITests: KoreFlowTestCase {
         // The row fades out on the snappy spring, then leaves the shelf.
         expectation(for: NSPredicate(format: "count == \(before - 1)"), evaluatedWith: rows)
         waitForExpectations(timeout: 5)
-        XCTAssertTrue(page.exists, "the page left in front still shows")
+        let left = app.staticTexts.matching(NSPredicate(format: "identifier == 'tabs.row.title' AND label == 'All notes'")).firstMatch
+        XCTAssertTrue(left.exists, "the tab left in front is still in the shelf")
         // The pill leaves on its own after 6 s, which a slow runner's queries
         // can outlast: the menu's Reopen Closed Tab runs the same action.
         menu(app, "Reopen Closed Tab")

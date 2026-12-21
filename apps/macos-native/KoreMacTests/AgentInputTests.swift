@@ -53,4 +53,15 @@ final class AgentInputTests: XCTestCase {
         XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root), "a sibling folder is outside")
         XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root), "no shell")
     }
+
+    func testCursorReadsButNeverWritesOrOpensAPrivateNote() throws {
+        let json = CursorEngine.permissions(privatePaths: ["Journal/Secret.md"])
+        let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: [String: [String]]]
+        let deny = try XCTUnwrap(object?["permissions"]?["deny"])
+        XCTAssertEqual(object?["permissions"]?["allow"], ["Read(**)", "Ls(**)"])
+        for rule in ["Read(Journal/Secret.md)", "Write(**)", "Delete(**)", "Shell(*)", "Mcp(:)", "Read(.kore/**)"] {
+            XCTAssertTrue(deny.contains(rule), "denied: \(rule)")
+        }
+        XCTAssertFalse(CursorEngine.host.canEdit, "Cursor never runs an automation")
+    }
 }

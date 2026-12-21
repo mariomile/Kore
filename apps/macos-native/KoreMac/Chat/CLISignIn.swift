@@ -104,9 +104,7 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = arguments
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = AgentCLI.searchPath
-        process.environment = env
+        process.environment = AgentCLI.environment()
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
@@ -115,16 +113,7 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
             try await Task.detached {
                 do { try process.run() } catch { throw Failure(message: "Could not start \(name).") }
                 var lines: [String] = []
-                var buffer = Data()
-                for try await byte in output.fileHandleForReading.bytes {
-                    if byte != 0x0A { buffer.append(byte); continue }
-                    let line = String(decoding: buffer, as: UTF8.self)
-                    buffer.removeAll(keepingCapacity: true)
-                    lines.append(line)
-                    onLine(line)
-                }
-                if !buffer.isEmpty {
-                    let line = String(decoding: buffer, as: UTF8.self)
+                for try await line in output.fileHandleForReading.bytes.lines {
                     lines.append(line)
                     onLine(line)
                 }

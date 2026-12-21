@@ -111,13 +111,19 @@ struct NoteNaming: Sendable {
         var hints: [String: String] = [:]
         for same in Dictionary(grouping: notes, by: { fold($0.title) }).values where same.count > 1 {
             let folders = same.map { (path: $0.path, crumbs: $0.path.split(separator: "/").dropLast().map(String.init)) }
-            let deepest = folders.map(\.crumbs.count).max() ?? 0
-            // The shortest tail no other note of that name ends with, else the whole path.
-            let depth = (1...max(deepest, 1)).first { depth in
-                Set(folders.map { $0.crumbs.suffix(depth) }).count == folders.count
-            } ?? deepest
+            // Each folder's shortest tail that no other one ends with. Notes
+            // in one folder share its hint: no path tells them apart.
+            var tails: [[String]: ArraySlice<String>] = [:]
+            var pending = Set(folders.map(\.crumbs)), depth = 1
+            while !pending.isEmpty {
+                for (tail, alike) in Dictionary(grouping: pending, by: { $0.suffix(depth) }) where alike.count == 1 {
+                    tails[alike[0]] = tail
+                    pending.remove(alike[0])
+                }
+                depth += 1
+            }
             for folder in folders where !folder.crumbs.isEmpty {
-                hints[folder.path] = folder.crumbs.suffix(depth).joined(separator: " › ")
+                hints[folder.path] = tails[folder.crumbs]?.joined(separator: " › ")
             }
         }
         return hints

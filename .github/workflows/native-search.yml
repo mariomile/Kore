@@ -71,7 +71,7 @@ jobs:
         if: matrix.side == 'after'
         working-directory: apps/ios-native
         env:
-          SUITES: VaultIndexTests,VaultIndexParityTests,SearchQueryTests,NoteNamingTests
+          SUITES: VaultIndexTests,VaultIndexParityTests,SearchQueryTests,SearchSnippetTests,NoteNamingTests
         run: |
           ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \

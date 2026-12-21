@@ -51,6 +51,11 @@ final class RankTests: XCTestCase {
             .filter { $0.exists && $0.isHittable }.sorted { $0.frame.minY < $1.frame.minY }
     }
 
+    /// Whether any element says `words`: a row's button may fold its texts into its own label.
+    private func shows(_ words: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists
+    }
+
     /// A quote from the long note puts that note above every short note
     /// that merely holds the same words.
     func testAQuoteFindsTheNoteThatSaysItFirst() {
@@ -63,6 +68,8 @@ final class RankTests: XCTestCase {
             if let top = found.first?.frame.minY, let firstDay = days.map(\.frame.minY).min() {
                 XCTAssertLessThan(top, firstDay, "“\(query)” ranks the note that says it above the scattered ones")
             }
+            let words = String(query.dropFirst()) // the note's own capital: "health" finds "Health"
+            XCTAssertTrue(shows("…" + query.prefix(1).uppercased() + words), "the row opens on “\(query)”")
             if n == 0 { shot("quote") }
         }
     }
@@ -75,10 +82,8 @@ final class RankTests: XCTestCase {
         print("[e2e] almanack rows: \(found.map(\.label))")
         XCTAssertEqual(found.count, 2, "both notes titled The Almanack show")
         // Each row's folder hint reads the two apart (the last folder alone says Books twice).
-        // The hint sits inside the row's button, which may fold it into its own label: look at every element.
-        let hint = { (place: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", place)).firstMatch.exists }
         print("[e2e] labels with Books: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Books'")).allElementsBoundByIndex.map(\.label))")
-        XCTAssertTrue(hint("Readwise › Books"), "one says Readwise › Books")
-        XCTAssertTrue(hint("Input › Books"), "the other says Input › Books")
+        XCTAssertTrue(shows("Readwise › Books"), "one says Readwise › Books")
+        XCTAssertTrue(shows("Input › Books"), "the other says Input › Books")
     }
 }

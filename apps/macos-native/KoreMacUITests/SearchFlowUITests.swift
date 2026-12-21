@@ -48,6 +48,6 @@ final class SearchFlowUITests: KoreFlowTestCase {
         let places = app.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }.filter { $0.contains("Books") }
         print("[e2e] places: \(places)")
         XCTAssertTrue(places.contains { $0.contains("Readwise") }, "one row says Readwise")
-        XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says Books alone")
+        XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says another folder")
     }
 }

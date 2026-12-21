@@ -1,4 +1,16 @@
-import { X_TYPE_PATH, xTypePageSource } from '@kore/core/x/post-note'
+import {
+  X_DAILY_SECTION,
+  X_NOTE_SHAPE,
+  X_POSTS_FOLDER,
+  X_TYPE_TAG,
+  xTypePageSource,
+} from '@kore/core/x/post-note'
+import {
+  connectorOffers,
+  ensureConnectorType,
+  readConnectorSettings,
+  type CloudConnectorSpec,
+} from './connector-settings'
 import { deleteSetting, readSetting, saveSetting } from './settings-row'
 import type { NoteStore } from './store'
 import type { XUser } from './x-tweet'
@@ -15,6 +27,26 @@ const SCOPES = 'tweet.read users.read bookmark.read offline.access'
 
 /** Who the vault's history names for every write the sync makes. */
 export const X_AUTHOR = 'X bookmarks'
+
+/**
+ * The X block of connector settings. A post's file name may use `{title}`
+ * (who wrote it and its first words), `{author}`, `{handle}` and `{date}`
+ * (the day it was posted). The defaults are the notes written before.
+ */
+export const X_SPEC: CloudConnectorSpec = {
+  id: 'x',
+  connector: { label: 'X', patternFields: ['title', 'author', 'handle', 'date'] },
+  defaults: {
+    folder: X_POSTS_FOLDER,
+    pattern: '{title}',
+    type: X_TYPE_TAG,
+    tags: [],
+    daily: X_DAILY_SECTION,
+  },
+  shape: X_NOTE_SHAPE,
+  typePage: xTypePageSource,
+  author: X_AUTHOR,
+}
 
 /** A sign-in started on a device must finish within this. */
 const STATE_TTL_SECONDS = 600
@@ -223,12 +255,7 @@ export async function finishConnect(
     connectedAt: Date.now(),
   }
   await saveAccount(env.DB, account)
-  await store.write({
-    path: X_TYPE_PATH,
-    source: xTypePageSource(),
-    baseVersion: 0,
-    author: X_AUTHOR,
-  })
+  await ensureConnectorType(store, X_SPEC, await readConnectorSettings(env.DB, X_SPEC))
   return account
 }
 
@@ -244,6 +271,8 @@ export async function xStatus(db: D1Database): Promise<Record<string, unknown>> 
   }
   return {
     connected: true,
+    settings: await readConnectorSettings(db, X_SPEC),
+    offers: connectorOffers(X_SPEC),
     username: account.username,
     backfilled: account.backfilled,
     imported: account.imported,

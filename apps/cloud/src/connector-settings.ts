@@ -33,6 +33,11 @@ export interface CloudConnectorSpec {
     readonly pattern: string
     readonly type: string
     readonly tags: readonly string[]
+    /**
+     * The daily-note heading new notes are linked under, `false` for no
+     * link; `null` when the source never links the daily (the apps hide it).
+     */
+    readonly daily: string | false | null
   }
   readonly shape: NoteShapeSpec
   /** The type's page `tags/<type>.md`, written when the vault has none. */
@@ -51,6 +56,8 @@ export interface ConnectorSettings extends NoteShape {
   type: string
   /** Extra tags every new note carries after the type. */
   tags: string[]
+  /** The daily-note heading a new note's link goes under, or `false` for none. */
+  daily: string | false
 }
 
 function settingsKey(spec: CloudConnectorSpec): string {
@@ -69,6 +76,12 @@ export async function readConnectorSettings(
     pattern: typeof stored.pattern === 'string' ? stored.pattern : spec.defaults.pattern,
     type: typeof stored.type === 'string' ? stored.type : spec.defaults.type,
     tags: Array.isArray(stored.tags) ? stored.tags : [...spec.defaults.tags],
+    daily:
+      spec.defaults.daily === null
+        ? false
+        : stored.daily === false || typeof stored.daily === 'string'
+          ? stored.daily
+          : spec.defaults.daily,
     properties: shape.properties,
     body: shape.body,
   }
@@ -82,6 +95,21 @@ function tagName(value: unknown, what: string): string {
     throw new KoreError('parse', `${what} "${String(value)}" can’t be a tag`)
   }
   return tag
+}
+
+/** A daily heading as typed (`## Links` or `Links`), or `false`; throws when it can't be one. */
+function dailyHeading(spec: CloudConnectorSpec, value: unknown): string | false {
+  if (spec.defaults.daily === null) {
+    throw new KoreError('parse', `${spec.connector.label} doesn’t link notes in the daily note`)
+  }
+  if (value === false) {
+    return false
+  }
+  const heading = typeof value === 'string' ? value.trim().replace(/^#+\s*/, '') : ''
+  if (heading === '' || heading.includes('\n')) {
+    throw new KoreError('parse', 'The daily heading needs a name, or false for no link')
+  }
+  return heading
 }
 
 /**
@@ -114,6 +142,9 @@ export function applyConnectorSettingsPatch(
     }
     next.tags = Array.from(new Set(patch.tags.map((tag) => tagName(tag, 'The tag'))))
   }
+  if (patch.daily !== undefined) {
+    next.daily = dailyHeading(spec, patch.daily)
+  }
   const shape = applyNoteShapePatch(spec.shape, next, patch)
   return { ...next, properties: shape.properties, body: shape.body }
 }
@@ -129,11 +160,13 @@ export function noteTags(settings: ConnectorSettings): string[] {
  */
 export function connectorOffers(spec: CloudConnectorSpec): {
   patternFields: readonly string[]
+  daily: boolean
   properties: NoteShapeSpec['properties']
   sections: NoteShapeSpec['sections']
 } {
   return {
     patternFields: spec.connector.patternFields,
+    daily: spec.defaults.daily !== null,
     properties: spec.shape.properties,
     sections: spec.shape.sections,
   }
@@ -164,4 +197,30 @@ export async function saveConnectorSettings(
   await saveSetting(db, settingsKey(spec), next)
   await ensureConnectorType(store, spec, next)
   return next
+}
+
+/**
+ * `PUT /<source>/settings`: save the change and answer the source's status,
+ * which carries the settings; 400 with the reason on a bad value.
+ */
+export async function handleSettingsPut(
+  request: Request,
+  db: D1Database,
+  store: NoteStore,
+  spec: CloudConnectorSpec,
+  status: () => Promise<Record<string, unknown>>,
+): Promise<Response> {
+  const body: unknown = await request.json().catch(() => null)
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return Response.json({ error: 'a settings object is required' }, { status: 400 })
+  }
+  try {
+    await saveConnectorSettings(db, store, spec, body as Record<string, unknown>)
+  } catch (cause) {
+    if (cause instanceof KoreError && cause.kind === 'parse') {
+      return Response.json({ error: cause.message }, { status: 400 })
+    }
+    throw cause
+  }
+  return Response.json(await status())
 }

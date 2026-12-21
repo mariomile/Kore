@@ -243,6 +243,51 @@ describe('X bookmarks', () => {
     ).toEqual([])
   })
 
+  it('writes bookmarks as the connector settings say, and refuses bad ones', async () => {
+    const posts: Bookmark[] = [
+      { id: '100', text: "There's a new kind of coding I call vibe coding", author: 'k' },
+    ]
+    const { connect, sync, store, call } = await setup(posts, { AI: ['100'] })
+    const put = async (settings: unknown) =>
+      await call('/x/settings', { method: 'PUT', body: JSON.stringify(settings) })
+    expect((await put({ pattern: '{nope}' })).status).toBe(400)
+    expect((await put({ properties: { url: 'id' } })).status).toBe(400)
+    expect((await put({ daily: '' })).status).toBe(400)
+    const saved = await put({
+      folder: 'Library/Posts',
+      pattern: '{handle}/{title}',
+      type: 'Post',
+      properties: { raccolta: 'collection', captured: false },
+      body: [{ id: 'own_notes', on: false }],
+      daily: false,
+    })
+    expect(saved.status).toBe(200)
+    await connect()
+    const status = (await sync()) as {
+      settings: Record<string, unknown>
+      offers: { patternFields: string[]; daily: boolean }
+    }
+    expect(status.settings).toMatchObject({ folder: 'Library/Posts', type: 'Post', daily: false })
+    expect(status.offers).toMatchObject({ daily: true })
+    expect(status.offers.patternFields).toContain('handle')
+    const [note] = await store.inFolder('Library/Posts', 10)
+    expect(note?.path).toBe(
+      "Library/Posts/karpathy/Andrej Karpathy, There's a new kind of coding I call vibe coding.md",
+    )
+    expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
+    expect(note?.source).toContain('collection: AI')
+    expect(note?.source).not.toContain('captured:')
+    expect(note?.source).not.toContain('## Le mie note')
+    expect((await store.get('tags/post.md'))?.source).toContain('folder: Library/Posts')
+
+    // A new bookmark with the daily link off leaves today's daily alone.
+    posts.unshift({ id: '300', text: 'Agents will change who buys software', author: 'g' })
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+    await store.write({ path: `daily/${today}.md`, source: `# ${today}\n`, baseVersion: 0 })
+    await sync()
+    expect((await store.get(`daily/${today}.md`))?.source).toBe(`# ${today}\n`)
+  })
+
   it('reads on through older bookmarks a stopped top read left unread', async () => {
     const posts: Bookmark[] = [{ id: '1', text: 'Oldest kept one', author: 'g' }]
     const { connect, sync, store, x } = await setup(posts)

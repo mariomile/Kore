@@ -1,5 +1,4 @@
 import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
-import { KoreError } from '@kore/core/errors'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import {
@@ -15,7 +14,7 @@ import {
   ensureConnectorType,
   noteTags,
   readConnectorSettings,
-  saveConnectorSettings,
+  handleSettingsPut,
   type CloudConnectorSpec,
   type ConnectorSettings,
 } from './connector-settings'
@@ -55,6 +54,7 @@ const READWISE_SPEC: CloudConnectorSpec = {
     pattern: '{category}/{title}',
     type: READWISE_TYPE_TAG,
     tags: [],
+    daily: null,
   },
   shape: READWISE_NOTE_SHAPE,
   typePage: readwiseTypePageSource,
@@ -409,24 +409,9 @@ export async function handleReadwise(
     return new Response(null, { status: 204 })
   }
   if (url.pathname === '/readwise/settings' && request.method === 'PUT') {
-    const body: unknown = await request.json().catch(() => null)
-    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-      return Response.json({ error: 'a settings object is required' }, { status: 400 })
-    }
-    try {
-      await saveConnectorSettings(
-        env.DB,
-        await store(),
-        READWISE_SPEC,
-        body as Record<string, unknown>,
-      )
-    } catch (cause) {
-      if (cause instanceof KoreError && cause.kind === 'parse') {
-        return Response.json({ error: cause.message }, { status: 400 })
-      }
-      throw cause
-    }
-    return Response.json(await readwiseStatus(env.DB))
+    return await handleSettingsPut(request, env.DB, await store(), READWISE_SPEC, () =>
+      readwiseStatus(env.DB),
+    )
   }
   if (url.pathname === '/readwise/status' && request.method === 'GET') {
     return Response.json(await readwiseStatus(env.DB))

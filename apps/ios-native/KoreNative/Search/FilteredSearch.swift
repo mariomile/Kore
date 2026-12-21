@@ -82,21 +82,23 @@ private struct VaultSearch {
             """, values) { (note: NoteSummary($0), id: $0.int(6)) }
 
         // The words around the match, for the rows shown alone: asked of
-        // every match, it would read each of their notes whole.
-        let ids = found.map(\.id).filter { $0 != 0 }
-        guard !ids.isEmpty else { return found.map(\.note) }
-        func snippets(_ match: String) throws -> [Int64: String] {
-            Dictionary(uniqueKeysWithValues: try db.rows("""
+        // every match, it would read each of their notes whole. A note that
+        // says them as typed shows where it does, and is read once.
+        var words: [Int64: String] = [:]
+        for (match, cut) in [(asTyped.map { "body : \($0)" }, true), (match, false)] {
+            let left = found.filter { $0.id != 0 && words[$0.id] == nil }
+            guard let match, !left.isEmpty else { continue }
+            let titles = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.note.title) })
+            let snippets = try db.rows("""
                 SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
-                WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
-                """, [.text(match)]) { ($0.int(0), $0.text(1)) })
+                WHERE search_fts MATCH ? AND +rowid IN (\(titles.keys.map(String.init).joined(separator: ",")))
+                """, [.text(match)]) { (id: $0.int(0), text: $0.text(1)) }
+            for (id, text) in snippets {
+                words[id] = SearchSnippet.bodyWords(cut ? SearchSnippet.fromMatch(text) : text, title: titles[id] ?? "")
+            }
         }
-        let scattered = try snippets(match)
-        // A note that says them as typed shows where it does.
-        let inARow = try asTyped.map { try snippets("body : \($0)").mapValues(SearchSnippet.fromMatch) } ?? [:]
         return found.map { note, id in
-            let words = [inARow[id], scattered[id]].lazy.compactMap { $0 }.compactMap { SearchSnippet.bodyWords($0, title: note.title) }
-            guard let snippet = words.first else { return note }
+            guard let snippet = words[id] else { return note }
             var note = note
             note.preview = snippet
             return note

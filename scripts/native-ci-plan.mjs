@@ -103,7 +103,15 @@ function main() {
   const plan = planTests({
     full: values.full === 'true',
     message: git('log', '-1', '--format=%B'),
-    changed: git('diff', '--name-only', base, 'HEAD', '--', ...words(values.app), values.tests).split('\n'),
+    changed: git(
+      'diff',
+      '--name-only',
+      base,
+      'HEAD',
+      '--',
+      ...words(values.app),
+      values.tests,
+    ).split('\n'),
     asked: words(values.ask),
     smoke: words(values.smoke),
     files: testFiles(values.tests),

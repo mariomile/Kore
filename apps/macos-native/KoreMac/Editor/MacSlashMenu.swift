@@ -14,8 +14,6 @@ final class MacSlashController {
     var types: [SlashCommand] = []
     /// The note's title, for a template's `{{title}}`.
     var title: () -> String = { "" }
-    /// A note `/page` made, so the vault's lists learn of it.
-    var onCreated: (String) -> Void = { _ in }
 
     private var current: (range: NSRange, query: String)?
     private var closedAt: Int?
@@ -142,7 +140,7 @@ final class MacSlashController {
         case .table:
             insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n|  |  |", caret: 2, gap: true)
             view.setSelectedRange(NSRange(location: view.selectedRange().location, length: 8))
-        case .page: insertPage()
+        case .page: session?.togglePage()
         case .embedLink: insertBlock(EmbedSyntax.urlFence, caret: 17, gap: true)
         case .embedHTML: insertBlock(EmbedSyntax.htmlFence, caret: 22, gap: true)
         case .template(let path, _): insertTemplate(path)
@@ -150,8 +148,11 @@ final class MacSlashController {
             let block = CollectionFence(selection: .tag(tag)).block + "\n"
             insertBlock(block, caret: (block as NSString).length, gap: true)
         }
+        session?.keepInPage()
         view.scrollRangeToVisible(view.selectedRange())
     }
+
+    private var session: EditorSession? { textView?.delegate as? EditorSession }
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -184,6 +185,8 @@ final class MacSlashController {
     /// marker it had, keeping its indent and its text.
     private func setBlockPrefix(_ prefix: String) {
         let caret = caret
+        // The title of an open page stays a page's.
+        if session?.isOpenPageTitle(caretLine(), in: text) == true { return NSSound.beep() }
         let edit = BlockOps.retyped(caretLine(), prefix: prefix, in: text)
         self.edit(edit.range, edit.replacement)
         let delta = (edit.replacement as NSString).length - edit.range.length
@@ -221,25 +224,6 @@ final class MacSlashController {
         let at = caret
         edit(NSRange(location: at, length: 0), string)
         select(at + (caretAfter ?? (string as NSString).length))
-    }
-
-    /// `/page`: a new note linked from here, named by the words before the
-    /// slash on this line (else "Untitled"); the words become the link.
-    private func insertPage() {
-        let text = text, caret = caret, line = caretLine()
-        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] "# + TaskMarks.box + #" |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
-            .map { (String(before[$0]) as NSString).length } ?? 0
-        let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
-        let title = words.isEmpty ? "Untitled" : words
-        guard let path = try? vault.createLinkedNote(titled: title) else { NSSound.beep(); return }
-        onCreated(path)
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
-        let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
-        let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
-        edit(replaced, link)
-        select(replaced.location + (link as NSString).length)
     }
 
     /// `/template`: its body at the caret, placeholders expanded, its

@@ -7,6 +7,18 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.44 (2026-12-22)
+
+> Pages inside your notes, as cards you open in place
+
+### New
+- **[Note] Pages inside a note:** `/page` or ⌥⌘P turns a line and what is under it into a page. It stays in the note as a card; click it to open it in place, and what you write there stays in it.
+- **[FolderMove] Move to a note:** ⇧⌘M sends the line, section or list item you are on to another note.
+
+### Fixed
+- `/page` no longer makes a separate note.
+- Delete at the end of a line brings the next list item up without its marker.
+
 ## 0.2.43 (2026-12-21)
 
 > Tasks with more than two states, and selected blocks as cards

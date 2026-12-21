@@ -44,6 +44,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// lines show, its first reading as the page's title. A view state: the
     /// Markdown never changes. Moves with edits.
     private(set) var zoom: NSRange?
+    /// The pages inside the note drawn as one card each (page-block-plugin):
+    /// every one but the page the zoom is in. Kept in step with edits.
+    private(set) var pages: [PageBlocks.Page] = []
+    /// Off where a page's lines must show, as in an earlier version's text.
+    var cardsPages = true
+    /// Cards that came, went or changed with an edit: `settlePages` lays
+    /// their lines out again once the edit is done.
+    private var movedPages: NSRange?
+    /// The list item the zoom shows, while lines are styled: its lines drop
+    /// the whitespace that nests them (block-zoom.css `.kore-zoom-root`).
+    private var zoomed: ZoomedItem?
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
@@ -191,7 +202,42 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if touched.contains("|"), let table = EditorSyntax.table(text, text.lineRange(for: NSRange(location: lines.location, length: 0))) {
             range = NSUnionRange(range, table.block)
         }
+        if let moved = repaged(around: lines, touched: touched, in: text) {
+            range = NSUnionRange(range, moved)
+            movedPages = movedPages.map { NSUnionRange($0, moved) } ?? moved
+        }
         style(textStorage, in: range)
+    }
+
+    // MARK: Pages inside the note
+
+    /// The cards worked out again after an edit on `lines`; the lines of
+    /// every card that came, went, or holds the edit, or nil.
+    private func repaged(around lines: NSRange, touched: String, in text: NSString) -> NSRange? {
+        guard !pages.isEmpty || touched.contains("^page-") else { return nil }
+        let old = pages
+        pages = closedPages(in: text)
+        let changed = old.filter { !pages.contains($0) && NSMaxRange($0.block) <= text.length }
+            + pages.filter { !old.contains($0) || NSIntersectionRange($0.block, lines).length > 0 }
+        guard let first = changed.first else { return nil }
+        return text.paragraphRange(for: changed.dropFirst().reduce(first.block) { NSUnionRange($0, $1.block) })
+    }
+
+    private func closedPages(in text: NSString) -> [PageBlocks.Page] {
+        guard cardsPages else { return [] }
+        return PageBlocks.closed(PageBlocks.all(in: text, skipping: (frontmatter, fences)), zoom: zoom)
+    }
+
+    /// Lines hidden or shown by an edit elsewhere (a card's own lines) take
+    /// their new height only in an edit of their own, as `refold`.
+    func settlePages(in storage: NSTextStorage) {
+        guard let moved = movedPages else { return }
+        movedPages = nil
+        let range = NSIntersectionRange(moved, NSRange(location: 0, length: storage.length))
+        guard range.length > 0 else { return }
+        storage.beginEditing()
+        style(storage, in: range)
+        storage.endEditing()
     }
 
     /// True while the text view holds marked (composing) text.
@@ -231,7 +277,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         columnWidth = width
         let text = storage.string as NSString
         var lines = IndexSet()
-        for key in [NSAttributedString.Key.macTable, .macImage, .macPost] {
+        for key in [NSAttributedString.Key.macTable, .macImage, .macPost, .macPage] {
             storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                 if value != nil, let span = Range(text.paragraphRange(for: range)) { lines.insert(integersIn: span) }
             }
@@ -268,6 +314,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         readPrivacy(text)
         fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
         foldRanges = Self.foldRanges(text, folded: foldedHeadings, fences: fences)
+        pages = closedPages(in: text)
+        movedPages = nil
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
         tailRun += 1
@@ -342,6 +390,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         fences = fences.map(shift)
         foldRanges = foldRanges.map(shift)
+        pages = pages.map { PageBlocks.Page(line: shift($0.line), block: shift($0.block)) }
+        movedPages = movedPages.map(shift)
         // Typing at the zoom's very end (its last line may have no newline) grows it.
         if let z = zoom {
             zoom = NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
@@ -644,11 +694,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         s.setAttributes(baseAttributes, range: whole)
         s.removeAttribute(.macMarker, range: whole)
         xWalks = LazyWalks()
+        zoomed = zoomedItem(in: text)
         var table = EditorSyntax.TableLayout()
         var i = whole.location
         while i < NSMaxRange(whole) {
             let line = text.paragraphRange(for: NSRange(location: i, length: 0))
             styleLine(s, text, line, table: &table)
+            hideLead(s, text, line)
             if zoom?.location == line.location { styleZoomTitle(s, text, line) }
             hideBlockId(s, text, line)
             i = NSMaxRange(line)
@@ -684,11 +736,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if active {
                 s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: content)
             } else {
-                var hide = Self.hidden
-                let collapsed = NSMutableParagraphStyle()
-                collapsed.minimumLineHeight = 0.01; collapsed.maximumLineHeight = 0.01; collapsed.paragraphSpacing = 0
-                hide[.paragraphStyle] = collapsed
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -763,12 +811,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let showsFences = editing || bodyEnd <= NSMaxRange(opener)
         let isFence = line.location == opener.location || line.location == closer?.location
         if isFence, !showsFences {
-            var hide = Self.hidden
-            let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-            hide[.paragraphStyle] = p
-            s.addAttributes(hide, range: line)
-            return
+            return hideLine(s, line)
         }
         let first = line.location == (showsFences ? opener.location : NSMaxRange(opener))
         let last = showsFences && closer != nil ? line.location == closer?.location : NSMaxRange(line) >= bodyEnd
@@ -803,20 +846,49 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the end of a line, or a whole line when the id stands alone.
     private func hideBlockId(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
         guard line.length > 4 else { return }
-        var content = text.substring(with: line)
-        if content.hasSuffix("\n") { content.removeLast() }
-        guard content.contains("^"), let tail = BlockIds.hiddenTail(content),
+        let content = Self.trimmingNewline(line, text)
+        let raw = text.substring(with: content)
+        guard raw.contains("^"), let hidden = BlockIds.hiddenTail(raw),
               !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return }
-        if tail.idOnly {
-            var hide = Self.hidden
-            let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-            hide[.paragraphStyle] = p
-            s.addAttributes(hide, range: line)
-        } else {
-            let start = line.location + tail.start
-            s.addAttributes(Self.hidden, range: NSRange(location: start, length: line.location + (content as NSString).length - start))
+        if let tail = BlockIds.tail(of: raw) {
+            s.addAttributes(Self.hidden, range: NSRange(location: content.location + tail.location, length: tail.length))
+        } else if hidden.idOnly {
+            hideLine(s, line)
         }
+    }
+
+    /// A line kept in the file and out of sight.
+    private func hideLine(_ s: NSTextStorage, _ line: NSRange) {
+        var hide = Self.hidden
+        let p = NSMutableParagraphStyle()
+        p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+        hide[.paragraphStyle] = p
+        s.addAttributes(hide, range: line)
+    }
+
+    /// The whitespace that nests a line under the zoomed item takes no room:
+    /// the line was styled as if at the margin, so its paragraph (its shape,
+    /// its card) starts on the first of it.
+    private func hideLead(_ s: NSTextStorage, _ text: NSString, _ line: NSRange) {
+        guard let zoomed else { return }
+        let lead = zoomed.lead(of: line, in: text)
+        guard lead > 0, line.location + lead < NSMaxRange(line) else { return }
+        var attributes = s.attributes(at: line.location + lead, effectiveRange: nil)
+        attributes.merge(Self.hidden) { _, hidden in hidden }
+        attributes[.macChip] = nil
+        attributes[.macTask] = nil
+        s.setAttributes(attributes, range: NSRange(location: line.location, length: lead))
+    }
+
+    /// The list item the zoom shows, or nil.
+    func zoomedItem(in text: NSString) -> ZoomedItem? { ZoomedItem(zoom, in: text) }
+
+    /// Whether `line` is the zoomed item's own: the title of what is shown.
+    func isZoomedTitle(_ line: NSRange, in text: NSString) -> Bool { zoomedItem(in: text)?.root.location == line.location }
+
+    /// The whitespace at the start of `line` the zoom hides.
+    func hiddenLead(of line: NSRange, in text: NSString) -> Int {
+        zoomedItem(in: text)?.lead(of: line, in: text) ?? 0
     }
 
     /// The hidden `^id` at the end of the line holding `location`: from the
@@ -824,11 +896,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     func hiddenIdTail(at location: Int, in text: NSString) -> NSRange? {
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        var content = text.substring(with: line)
-        if content.hasSuffix("\n") { content.removeLast() }
-        guard content.contains("^"), let tail = BlockIds.hiddenTail(content), !tail.idOnly,
+        let content = Self.trimmingNewline(line, text)
+        let raw = text.substring(with: content)
+        guard raw.contains("^"), let tail = BlockIds.tail(of: raw),
               !fences.contains(where: { NSLocationInRange(line.location, $0) }) else { return nil }
-        return NSRange(location: line.location + tail.start, length: (content as NSString).length - tail.start)
+        return NSRange(location: content.location + tail.location, length: tail.length)
     }
 
     /// The zoomed block's own line reads as the page's title, whatever it is
@@ -908,11 +980,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func picturesLine(_ text: NSString, _ content: NSRange, raw: String) -> (embed: MacImageEmbed, paragraph: NSParagraphStyle)? {
         guard raw.contains("!["), let atoms = ImageAtoms.pictureLine(content, in: text) else { return nil }
         let indent = Self.leadingIndent(raw) * listStep
+        let start = text.paragraphRange(for: NSRange(location: content.location, length: 0)).location
         var pictures: [MacImageEmbed.Picture] = []
         for atom in atoms {
             guard let url = imageURL?(atom.source), let natural = MacImages.shared.size(url) else { return nil }
             let size = MacImages.fitted(natural, width: atom.width, column: max(1, columnWidth - indent))
-            pictures.append(.init(url: url, size: size, offset: atom.range.location - content.location, length: atom.range.length, source: atom.source))
+            pictures.append(.init(url: url, size: size, offset: atom.range.location - start, length: atom.range.length, source: atom.source))
         }
         let embed = MacImageEmbed(stacked: pictures, indent: indent)
         let p = NSMutableParagraphStyle()
@@ -926,7 +999,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         currentText = text
         let active = isActive(line)
         editingLine = hasCaret(line)
-        let content = Self.trimmingNewline(line, text)
+        var content = Self.trimmingNewline(line, text)
+        // Inside a zoomed item its lines read from the margin (`hideLead`).
+        if let zoomed {
+            let lead = min(zoomed.lead(of: line, in: text), content.length)
+            content = NSRange(location: content.location + lead, length: content.length - lead)
+        }
         let raw = text.substring(with: content)
 
         // Frontmatter: the properties live in the inspector; here it folds
@@ -936,35 +1014,33 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if inside {
                 s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 0, spacing: 4)], range: line)
             } else {
-                var hide = Self.hidden
-                let p = NSMutableParagraphStyle()
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
 
         // Outside the zoomed block: in the file, out of sight.
-        if let zoom, !NSLocationInRange(line.location, zoom) {
-            var hide = Self.hidden
-            let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-            hide[.paragraphStyle] = p
-            s.addAttributes(hide, range: line)
-            return
-        }
+        if let zoom, !NSLocationInRange(line.location, zoom) { return hideLine(s, line) }
 
         // Under a folded heading or bullet: the section stays in the file,
         // out of sight. Zoomed into a folded bullet, what is under it shows:
         // the zoom is that bullet's page (block-zoom.css).
         let zoomRoot = zoom.map { NSMaxRange(text.paragraphRange(for: NSRange(location: $0.location, length: 0))) }
-        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location && $0.location != zoomRoot }) {
-            var hide = Self.hidden
+        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location && $0.location != zoomRoot }) { return hideLine(s, line) }
+
+        // A page inside the note is one card, whatever the syntax setting:
+        // its lines are read by opening it (page-block-plugin).
+        if let page = pages.first(where: { NSLocationInRange(line.location, $0.block) }) {
+            guard line.location == page.line.location else { return hideLine(s, line) }
+            let card = MacPageCard(page: page, in: text, fences: fences, column: columnWidth,
+                                   indent: Self.leadingIndent(raw) * listStep, listStep: listStep)
             let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-            hide[.paragraphStyle] = p
-            s.addAttributes(hide, range: line)
+            p.minimumLineHeight = card.height; p.maximumLineHeight = card.height
+            p.firstLineHeadIndent = card.indent; p.headIndent = card.indent
+            var shape = Self.hidden
+            shape[.paragraphStyle] = p
+            shape[.macPage] = card
+            s.addAttributes(shape, range: line)
             return
         }
 
@@ -990,10 +1066,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 attrs[.paragraphStyle] = p
                 s.addAttributes(attrs, range: line)
             } else {
-                var hide = Self.hidden
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -1004,11 +1077,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if editingLine {
                 s.addAttributes(muted, range: content)
             } else {
-                var hide = Self.hidden
-                let p = NSMutableParagraphStyle()
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -1670,6 +1739,8 @@ extension NSAttributedString.Key {
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
     /// A Preview line's post or video (`MacPostEmbed`).
     static let macPost = NSAttributedString.Key("app.kore.mac.post")
+    /// A page inside the note, drawn as its card (`MacPageCard`).
+    static let macPage = NSAttributedString.Key("app.kore.mac.page")
     /// An image embed on a line that is only that embed.
     static let macImage = NSAttributedString.Key("app.kore.mac.image")
     /// A collection fence's first line: the card the text view lays over it.

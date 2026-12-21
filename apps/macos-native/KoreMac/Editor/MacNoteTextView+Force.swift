@@ -7,6 +7,11 @@ import AppKit
 /// > Peek Note opens the same peek from any trackpad or mouse.
 extension MacNoteTextView {
     override func mouseUp(with event: NSEvent) {
+        if let page = pressedPage {
+            pressedPage = nil
+            if pageCard(at: convert(event.locationInWindow, from: nil))?.lineStart == page { session?.openPage(at: page) }
+            return
+        }
         if let target = pressedLink {
             pressedLink = nil
             if !forceTaken { onLink?(target) }

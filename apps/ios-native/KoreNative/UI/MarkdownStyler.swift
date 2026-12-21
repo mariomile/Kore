@@ -1773,6 +1773,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         s.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
     }
 
+    /// Fences with the same text are cards of their own: "" for the first,
+    /// then "#1", "#2" (the Mac's `twin(of:in:)`).
+    private func twinSuffix(_ widget: Widget, in text: NSString) -> String {
+        // The note's last fence may end without its newline.
+        let above = blocks.widgets.filter { $0.range.location < widget.range.location && abs($0.range.length - widget.range.length) <= 2 }
+        guard !above.isEmpty else { return "" }
+        func typed(_ range: NSRange) -> String { text.substring(with: range).trimmingCharacters(in: .newlines) }
+        let own = typed(widget.range)
+        let count = above.filter { typed($0.range) == own }.count
+        return count == 0 ? "" : "#\(count)"
+    }
+
     /// A line of a fence or a page that stands as a card: the card on its
     /// first line, every line folded away until the caret goes in (a page
     /// reads as its list while zoomed into it). False when the lines read as
@@ -1780,6 +1792,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleWidget(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ widget: Widget) -> Bool {
         let caretInside = caret.map { NSLocationInRange($0, widget.range) || $0 == NSMaxRange(widget.range) } ?? false
         let first = line.location == widget.range.location
+        lazy var twin = twinSuffix(widget, in: text)
         var block: EmbedBlock?
         var linkCard: LinkCard?
         switch widget.kind {
@@ -1791,19 +1804,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 block = EmbedBlock(.page(title: EmbedSyntax.pageTitle(lines.first ?? ""), preview: EmbedSyntax.pagePreview(Array(lines.dropFirst()))), width: contentWidth)
             }
         case .mermaid(let source):
-            let key = "m:\(source.hashValue)"
+            let key = "m:\(source.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
         case .math(let source):
             // Only its source while it is written: a web view a key would follow.
             if caretInside { return false }
-            let key = "x:\(source.hashValue)"
+            let key = "x:\(source.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .math(source), height: embeds.height(key) ?? 80)), width: contentWidth) }
         case .collection(let fence):
-            let key = "c:\(fence.body.hashValue)"
+            let key = "c:\(fence.body.hashValue)" + twin
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
         case .embed where !previewsAllowed:
             // A private note sends nothing out (embedded-media.tsx): a lock row.
-            if first { block = EmbedBlock(.placeholder(icon: "Lock", title: "Private note", caption: "Remote embeds are disabled for private notes.", key: nil), width: contentWidth) }
+            if first { block = EmbedBlock(.placeholder(icon: "Lock", title: "Private note", caption: "Remote embeds are disabled for private notes.", tap: nil), width: contentWidth) }
         case .embed(.url(let url, let layout)):
             // The page's card; until its preview arrives (or when it never
             // does) a compact row naming the address, as Tauri's.
@@ -1811,15 +1824,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if let preview = LinkPreviews.shared.preview(url) {
                     linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout)
                 } else {
-                    block = EmbedBlock(.placeholder(icon: "Globe", title: LinkLooks.readable(url), caption: "Link", key: nil), width: contentWidth)
+                    block = EmbedBlock(.placeholder(icon: "Globe", title: LinkLooks.readable(url), caption: "Link", tap: .web(url)), width: contentWidth)
                 }
             }
         case .embed(.html(let html)):
-            let key = "h:\(html.hashValue)"
+            let key = "h:\(html.hashValue)" + twin
             if first {
                 block = embeds.isShown(key)
-                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 320)), width: contentWidth)
-                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", key: key), width: contentWidth)
+                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 384)), width: contentWidth)
+                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", tap: .show(key)), width: contentWidth)
             }
         }
         if caretInside {
@@ -1872,7 +1885,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if embeds.isShown(key) {
                 block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height ?? (contentWidth * 9 / 16).rounded())), width: contentWidth)
             } else {
-                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", key: key), width: contentWidth)
+                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", tap: .show(key)), width: contentWidth)
             }
         } else {
             return false

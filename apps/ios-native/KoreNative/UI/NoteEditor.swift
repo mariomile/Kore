@@ -50,7 +50,7 @@ struct NoteEditorScreen: View {
             }
             .overlay {
                 if let versionPreview {
-                    NoteVersionOverlay(path: note.path, preview: versionPreview) {
+                    NoteVersionOverlay(path: note.path, preview: versionPreview, isPrivate: chrome.link.isPrivate) {
                         withAnimation(.snappy) { self.versionPreview = nil }
                     } restore: { source in
                         chrome.restoreVersion(source)

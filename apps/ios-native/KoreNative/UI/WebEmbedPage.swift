@@ -96,6 +96,14 @@ enum WebEmbedPage {
         """
     }
 
+    /// The address of a link pressed in a card, to open in the browser; nil
+    /// for what the page loads itself, which stays in its frame.
+    @MainActor static func pressedLink(_ action: WKNavigationAction) -> URL? {
+        guard action.navigationType == .linkActivated, let url = action.request.url,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
+    }
+
     /// The script that gives an HTML embed the theme's ink in place (light and dark).
     static func ink(_ text: String) -> String {
         "document.documentElement.style.setProperty(\(quoted(inkVariable)), \(quoted(text)));"

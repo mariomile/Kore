@@ -26,7 +26,7 @@ final class WebEmbeds: NSObject {
     private var cards: [String: any LiveCard] = [:]
     /// The live cards of the text on screen and around it (`searched`),
     /// found again when the text changes or the page scrolls past them.
-    private var specs: [(location: Int, key: String, block: EmbedBlock)] = []
+    private var specs: [(location: Int, block: EmbedBlock)] = []
     private var searched: NSRange?
 
     func textChanged() { searched = nil }
@@ -44,18 +44,13 @@ final class WebEmbeds: NSObject {
         if near != searched {
             searched = near
             specs = []
-            var twins: [String: Int] = [:]
             host.textStorage.enumerateAttribute(.koreBlock, in: near) { value, range, _ in
-                guard let block = value as? EmbedBlock, let key = block.web?.key else { return }
-                // Two blocks with the same text are two cards.
-                let twin = twins[key, default: 0]
-                twins[key] = twin + 1
-                self.specs.append((range.location, twin == 0 ? key : "\(key)#\(twin)", block))
+                if let block = value as? EmbedBlock, block.web != nil { self.specs.append((range.location, block)) }
             }
         }
         var live: Set<String> = []
         let visible = CGRect(x: 0, y: host.contentOffset.y - host.bounds.height, width: host.bounds.width, height: host.bounds.height * 3)
-        for (location, key, block) in specs {
+        for (location, block) in specs {
             guard let spec = block.web,
                   let start = content.location(content.documentRange.location, offsetBy: location),
                   let fragment = layout.textLayoutFragment(for: start) else { continue }
@@ -65,16 +60,30 @@ final class WebEmbeds: NSObject {
                 y: host.textContainerInset.top + origin.y + Tokens.space1,
                 width: block.size.width, height: block.size.height)
             guard frame.intersects(visible) else { continue }
-            live.insert(key)
-            let card = cards[key] ?? makeCard(spec, for: key)
+            live.insert(spec.key)
+            let card = cards[spec.key] ?? makeCard(spec)
             if card.superview == nil { host.addSubview(card) }
             if card.frame != frame { card.frame = frame }
+            if card.isHidden { card.isHidden = false }
         }
         for (key, card) in cards where !live.contains(key) {
+            // A running HTML embed scrolled away keeps what it holds, out of sight.
+            if (card as? WebCard)?.holdsState == true, holds(key, in: host.textStorage) { card.isHidden = true; continue }
             card.removeFromSuperview()
             card.stop()
             cards[key] = nil
         }
+    }
+
+    /// True while a line anywhere in the note stands for the card.
+    private func holds(_ key: String, in storage: NSTextStorage) -> Bool {
+        var found = false
+        storage.enumerateAttribute(.koreBlock, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+            guard (value as? EmbedBlock)?.web?.key == key else { return }
+            found = true
+            stop.pointee = true
+        }
+        return found
     }
 
     func tearDown() {
@@ -82,7 +91,7 @@ final class WebEmbeds: NSObject {
         cards = [:]
     }
 
-    private func makeCard(_ spec: WebSpec, for id: String) -> any LiveCard {
+    private func makeCard(_ spec: WebSpec) -> any LiveCard {
         let measured: (String, CGFloat) -> Void = { [weak self] key, height in
             guard Self.heights[key] != height else { return }
             Self.heights[key] = height
@@ -100,7 +109,7 @@ final class WebEmbeds: NSObject {
             web.onHeight = measured
             card = web
         }
-        cards[id] = card
+        cards[spec.key] = card
         return card
     }
 }
@@ -116,6 +125,8 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     let spec: WebSpec
     var onHeight: ((String, CGFloat) -> Void)?
     private let web: WKWebView
+    /// Markup the person chose to run: a reload would start it over.
+    var holdsState: Bool { if case .html = spec.source { true } else { false } }
 
     init(spec: WebSpec) {
         self.spec = spec
@@ -215,7 +226,7 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
 
     /// A tapped link leaves for the browser; the page's own scripts stay in the card.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+        if let url = WebEmbedPage.pressedLink(action) {
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
         } else {

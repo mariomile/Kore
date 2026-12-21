@@ -9,6 +9,8 @@ struct KoreNativeApp: App {
     @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
+    /// What the old iPhone app left for this one, on offer until it is in.
+    @State private var oldKore: TauriMove?
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
     @State private var allPath = NavigationPath()
     /// Heterogeneous: Settings pushes onto Daily beside its notes.
@@ -23,6 +25,8 @@ struct KoreNativeApp: App {
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
     @State private var fillingSourceNotes = false
+    /// Asked for again while one pass ran: a share may have landed since it looked.
+    @State private var fillSourceNotesAgain = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -247,6 +251,13 @@ struct KoreNativeApp: App {
                 .sheet(item: $pairLink) { link in
                     NavigationStack { SyncPage(link: link.url) }
                         .environment(\.closeSettings, { pairLink = nil })
+                }
+                .sheet(item: $oldKore, onDismiss: loadRecentChats) { move in
+                    TauriMoveSheet(move: move).environment(session)
+                }
+                .task {
+                    TauriHandoff.tidy()
+                    offerOldKore()
                 }
                 .tint(Color(token: Tokens.accent))
                 .environment(store)
@@ -495,21 +506,32 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
-    /// What the share sheet could not write itself goes into the vault, then
-    /// what was shared gets its whole content, read here: the sheet saved the
-    /// link alone rather than wait on the network.
+    /// What the share sheet could not write itself goes into the vault (an
+    /// X post for the X type always: its note is named once the post is
+    /// read), then what was shared gets its whole content, read here: the
+    /// sheet saved the link alone rather than wait on the network.
     private func fillSourceNotes() {
-        guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
+        guard let pending = PendingSourceNotes.shared else { return }
+        guard !fillingSourceNotes else { fillSourceNotesAgain = true; return }
         fillingSourceNotes = true
         let vault = store.vault
         Task {
             await Task.detached(priority: .utility) {
-                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
+                // First what needs no network: a slow read of a post never holds it back.
+                if let inbox = ShareInbox.shared {
+                    for path in inbox.drain(into: vault) { VaultChangeSignal.post(path) }
+                    // The index, not the list on screen: that one may not be loaded, nor have the shares just written.
+                    for path in await XPostShare.drain(inbox, into: vault, titles: Set(vault.indexedNotes().map { TextRules.fold($0.title) })) { VaultChangeSignal.post(path) }
+                }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
                 }
             }.value
             fillingSourceNotes = false
+            if fillSourceNotesAgain {
+                fillSourceNotesAgain = false
+                fillSourceNotes()
+            }
         }
     }
 
@@ -666,6 +688,26 @@ struct KoreNativeApp: App {
         allPath = NavigationPath([note])
     }
 
+    /// Offers what the old iPhone app handed over, when there is any and it
+    /// is not on offer already.
+    private func offerOldKore() {
+        guard let handoff = TauriHandoff.waiting(), oldKore?.handoff.manifest != handoff.manifest else { return }
+        presentAlone { oldKore = TauriMove(handoff) }
+    }
+
+    /// A sheet never shows over an open one: takes down whatever is presented
+    /// (a note's sheets, Settings, Chat) first, but never a move under way.
+    private func presentAlone(_ present: @escaping () -> Void) {
+        guard oldKore?.phase != .running else { return }
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        if let root, root.presentedViewController != nil {
+            root.dismiss(animated: true, completion: present)
+        } else {
+            present()
+        }
+    }
+
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
     /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
@@ -707,15 +749,10 @@ struct KoreNativeApp: App {
             // whose one-time code is already spent.
             let link = PairLink(url: url.absoluteString)
             guard pairLink?.id != link.id else { return }
-            // A sheet never shows over an open one: take down whatever is
-            // presented (a note's sheets, Settings, Chat), then open Kore Cloud.
-            let root = UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-            if let root, root.presentedViewController != nil {
-                root.dismiss(animated: true) { pairLink = link }
-            } else {
-                pairLink = link
-            }
+            presentAlone { pairLink = link }
+        case "import":
+            // The old iPhone app opens this once its handoff is ready.
+            offerOldKore()
         case "capture":
             inbox.captureTask = true
         case "new":

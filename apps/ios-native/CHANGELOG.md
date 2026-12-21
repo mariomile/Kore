@@ -7,6 +7,17 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.45 (2026-12-22)
+
+### New
+- Share an X post and it becomes a note in Input/X, with a raccolta if you pick one.
+- X, Readwise and Granola sync through Kore Cloud, from Connected apps in Settings.
+- One set of choices for all three: folder, file name, type, tags, properties and sections, applied to the notes you already have too.
+- Notes, settings and chats from the old Kore app move in, once that app has handed them over.
+
+### Fixed
+- Undoing an agent keeps what you wrote since, and says how many lines stayed.
+
 ## 0.3.44 (2026-12-22)
 
 ### New

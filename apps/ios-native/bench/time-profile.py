@@ -17,6 +17,7 @@ def main(path, process, top):
     frames_of = {}  # backtrace id -> [frame names], leaf first
     inclusive, own = Counter(), Counter()
     labels = Counter()
+    missing = Counter()  # rows of the main thread with no backtrace, by their columns
     total = 0
     for _, el in ET.iterparse(path, events=("end",)):
         if el.get("id"):
@@ -37,14 +38,24 @@ def main(path, process, top):
         if weight is not None and weight.get("ref"):
             weight = seen.get(weight.get("ref"))
         ns = int(weight.text) if weight is not None and weight.text else 1_000_000
-        trace = el.find("backtrace")
+        trace = next((c for c in el if c.tag in ("backtrace", "tagged-backtrace", "kperf-bt")), None)
+        if trace is not None and trace.get("ref"):
+            trace = seen.get(trace.get("ref"), trace)
+        if trace is not None and trace.tag != "backtrace":
+            inner = trace.find("backtrace")
+            if inner is not None and inner.get("ref"):
+                inner = seen.get(inner.get("ref"), inner)
+            trace = inner if inner is not None else trace
         if trace is None:
+            if not missing:
+                print("[time-profile] a row without a backtrace:", ET.tostring(el)[:1500])
+            missing[",".join(c.tag for c in el)] += 1
             continue
-        key = trace.get("ref") or trace.get("id")
+        key = trace.get("id") or str(id(trace))
         names = frames_of.get(key)
         if names is None:
             names = []
-            for frame in trace.findall("frame"):
+            for frame in trace.iter("frame"):
                 if frame.get("ref"):
                     frame = seen.get(frame.get("ref"), frame)
                 names.append(frame.get("name") or frame.get("addr") or "?")
@@ -57,6 +68,8 @@ def main(path, process, top):
     ms = lambda v: v / 1e6
     for label, count in labels.most_common(8):
         print(f"[time-profile] thread {count} samples: {label[:160]}")
+    for columns, count in missing.most_common(3):
+        print(f"[time-profile] {count} rows without a backtrace: {columns}")
     print(f"[time-profile] main thread of {process}: {ms(total):.0f} ms sampled")
     for title, table in (("inclusive", inclusive), ("self", own)):
         for name, ns in table.most_common(top):

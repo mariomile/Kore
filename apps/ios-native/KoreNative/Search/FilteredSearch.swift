@@ -213,12 +213,18 @@ enum SearchSnippet {
     static func bodyWords(_ snippet: String, title: String) -> String? {
         var text = Substring(snippet.trimmingCharacters(in: .whitespacesAndNewlines))
         // The body opens with the title's heading: step over its characters.
-        if !title.isEmpty, let prefix = ["# " + title, title].first(where: { plain(text).hasPrefix($0) }) {
+        let whole = plain(text)
+        if !title.isEmpty, let prefix = ["# " + title, title].first(where: whole.hasPrefix) {
             var left = prefix.count
             while left > 0, let first = text.first {
                 if first != mark { left -= 1 }
                 text = text.dropFirst()
             }
+        }
+        // Most rows hold no filing: nothing to go through word by word.
+        guard text.utf8.contains(UInt8(ascii: "#")) || whole.contains("http") else {
+            guard text.utf8.contains(1) else { return nil }
+            return plain(text).trimmingCharacters(in: .whitespaces)
         }
         var kept: [Substring] = []
         for word in text.split(whereSeparator: \.isWhitespace) {
@@ -232,7 +238,7 @@ enum SearchSnippet {
     }
 
     private static let mark: Character = "\u{1}"
-    private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
+    private static func plain(_ text: Substring) -> String { String(decoding: text.utf8.filter { $0 != 1 }, as: UTF8.self) }
 
     /// A tag or a bare link, maybe followed by a comma.
     private static func isFiling(_ word: String) -> Bool {

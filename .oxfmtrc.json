@@ -8,13 +8,8 @@
     "crates/vendor/**",
     "**/*.xcassets/**",
     "apps/ios-native/KoreNative/Web/**",
-<<<<<<< HEAD
-    "apps/ios-native/bench/**",
-    "apps/ios-native/KoreNativeTests/Fixtures/**"
-=======
     "apps/ios-native/KoreNativeTests/Fixtures/**",
     "apps/ios-native/bench/**"
->>>>>>> origin/claude/project-thread-8mb9ds
   ],
   "singleQuote": true,
   "semi": false

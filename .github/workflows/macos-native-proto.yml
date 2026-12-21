@@ -20,10 +20,7 @@ on:
       [
         'apps/macos-native/**',
         'apps/ios-native/KoreNative/**',
-<<<<<<< HEAD
         'scripts/native-ci-plan.mjs',
-=======
->>>>>>> origin/claude/project-thread-8mb9ds
         '.github/workflows/macos-native-proto.yml',
       ]
   workflow_dispatch:

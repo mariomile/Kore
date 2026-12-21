@@ -83,6 +83,6 @@ struct ReleaseStory: Identifiable, Equatable {
         Bundle.main.url(forResource: version, withExtension: "jpg", subdirectory: "WhatsNew").flatMap(NSImage.init(contentsOf:))
     }
 
-    /// Every Kore Native for Mac release on GitHub.
-    static let allReleases = URL(string: "https://github.com/mariomile/Kore/releases?q=native-mac&expanded=true")!
+    /// Every Kore Native for Mac release (getkore.xyz forwards to where they live).
+    static let allReleases = URL(string: "https://getkore.xyz/native-mac/releases")!
 }

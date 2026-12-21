@@ -1,14 +1,9 @@
 import { appendBlockUnderBacklinkedHeading } from '@kore/core/markdown/edit'
-import { collisionStem, dailyPath, noteFileStemForTitle } from '@kore/core/graph/paths'
+import { renderNotePlacement } from '@kore/core/connectors/pattern'
+import { collisionStem, dailyPath } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
-import {
-  X_DAILY_SECTION,
-  X_POSTS_FOLDER,
-  xDailyLine,
-  xPostNoteSource,
-  xPostTitle,
-  xPostTitles,
-} from '@kore/core/x/post-note'
+import { xDailyLine, xPostNoteSource, xPostTitle, xPostTitles } from '@kore/core/x/post-note'
+import { noteTags, readConnectorSettings, type ConnectorSettings } from './connector-settings'
 import type { FileStore } from './files'
 import { dropLease, takeLease } from './settings-row'
 import type { NoteStore } from './store'
@@ -18,6 +13,7 @@ import {
   XError,
   type XAccount,
   type XEnv,
+  X_SPEC,
   monthOf,
   readAccount,
   updateAccount,
@@ -102,19 +98,20 @@ async function remember(db: D1Database, id: string, path: string): Promise<void>
 }
 
 /**
- * A note in `Input/X` for this post written by someone else (the share sheet,
- * the copy of the dailies' posts): found by `status/<id>` in its `url:` or
- * its card, through the two full-text indexes.
+ * A note in the X folder for this post written by someone else (the share
+ * sheet, the copy of the dailies' posts): found by `status/<id>` in its
+ * `url:` or its card, through the two full-text indexes.
  */
-async function existingNote(store: NoteStore, id: string): Promise<string | null> {
+async function existingNote(store: NoteStore, folder: string, id: string): Promise<string | null> {
   if (!/^\d+$/.test(id)) {
     return null
   }
   const status = new RegExp(String.raw`/status/${id}(?!\d)`)
   const hits = await store.containing(`status ${id}`, 10)
   return (
-    hits.find((hit) => hit.path.startsWith(`${X_POSTS_FOLDER}/`) && status.test(hit.source))
-      ?.path ?? null
+    hits.find(
+      (hit) => (folder === '' || hit.path.startsWith(`${folder}/`)) && status.test(hit.source),
+    )?.path ?? null
   )
 }
 
@@ -123,6 +120,8 @@ interface SyncContext {
   store: NoteStore
   files: FileStore | null
   account: XAccount
+  /** How the notes are written: the connector's settings. */
+  settings: ConnectorSettings
   budget: Budget
   /** Post id to the name of the bookmark folder it sits in. */
   folders: Map<string, string> | null
@@ -184,7 +183,7 @@ async function writePost(
   if (context.budget.left < fetchesFor(tweet)) {
     return false
   }
-  const { store, account } = context
+  const { store, account, settings } = context
   const { card, url, name, handle, words, createdAt } = await cardOf(context, tweet, page)
   const day = xPostDay(createdAt)
   const captured = localDay(new Date(), account.timeZone)
@@ -193,20 +192,29 @@ async function writePost(
     if ((await store.byTitle(title)) !== null) {
       continue
     }
-    const source = xPostNoteSource({
+    const source = xPostNoteSource(
+      {
+        title,
+        card,
+        url,
+        name,
+        handle,
+        published: createdAt === '' ? null : createdAt.slice(0, 10),
+        collection: context.folders?.get(tweet.id) ?? null,
+        origin: 'bookmark',
+        captured,
+      },
+      { tags: noteTags(settings), shape: settings },
+    )
+    const { dir, stem } = renderNotePlacement(
+      settings.pattern,
+      { title, author: name, handle, date: day ?? '' },
       title,
-      card,
-      url,
-      name,
-      handle,
-      published: createdAt === '' ? null : createdAt.slice(0, 10),
-      collection: context.folders?.get(tweet.id) ?? null,
-      origin: 'bookmark',
-      captured,
-    })
-    const stem = noteFileStemForTitle(title)
+    )
     for (let ordinal = 1; ordinal <= 5 && written === null; ordinal += 1) {
-      const path = `${X_POSTS_FOLDER}/${collisionStem(stem, ordinal)}.md`
+      const path = [settings.folder, dir, `${collisionStem(stem, ordinal)}.md`]
+        .filter((part) => part !== '')
+        .join('/')
       const outcome = await store.write({ path, source, baseVersion: 0, author: X_AUTHOR })
       if (outcome.status === 'ok') {
         written = { path, title }
@@ -221,7 +229,7 @@ async function writePost(
   }
   await remember(context.env.DB, tweet.id, written.path)
   account.imported += 1
-  if (fresh) {
+  if (fresh && settings.daily !== false) {
     account.pendingDaily.push({ date: captured, line: xDailyLine(written.title) })
   }
   return true
@@ -252,7 +260,7 @@ async function handlePage(
   const last = tweets.at(-1)
   const sawKnown = last !== undefined && known.has(last.id)
   for (const tweet of unknown) {
-    const elsewhere = await existingNote(context.store, tweet.id)
+    const elsewhere = await existingNote(context.store, context.settings.folder, tweet.id)
     if (elsewhere !== null) {
       await remember(context.env.DB, tweet.id, elsewhere)
       continue
@@ -294,8 +302,20 @@ async function refreshIfDue(env: XEnv, account: XAccount, budget: Budget): Promi
   await updateAccount(env.DB, account)
 }
 
-/** Put waiting lines into their daily notes once those exist; lines older than yesterday go. */
-async function placeDailyLines(store: NoteStore, account: XAccount): Promise<void> {
+/**
+ * Put waiting lines into their daily notes, under `heading`, once those
+ * exist; lines older than yesterday go.
+ */
+async function placeDailyLines(
+  store: NoteStore,
+  account: XAccount,
+  heading: string | false,
+): Promise<void> {
+  if (heading === false) {
+    // The link was turned off: lines still waiting from before go too.
+    account.pendingDaily = []
+    return
+  }
   const today = localDay(new Date(), account.timeZone)
   const yesterday = localDay(new Date(Date.now() - 86_400_000), account.timeZone)
   const waiting: XAccount['pendingDaily'] = []
@@ -316,11 +336,7 @@ async function placeDailyLines(store: NoteStore, account: XAccount): Promise<voi
     if (fresh.length === 0) {
       continue
     }
-    const source = appendBlockUnderBacklinkedHeading(
-      daily.source,
-      X_DAILY_SECTION,
-      fresh.join('\n'),
-    )
+    const source = appendBlockUnderBacklinkedHeading(daily.source, heading, fresh.join('\n'))
     const outcome = await store.write({
       path: daily.path,
       source,
@@ -375,6 +391,7 @@ async function runSync(
     store,
     files,
     account,
+    settings: await readConnectorSettings(env.DB, X_SPEC),
     budget: new Budget(FETCH_BUDGET),
     folders: null,
   }
@@ -391,7 +408,7 @@ async function runSync(
       await readTop(context)
       await readGaps(context)
     }
-    await placeDailyLines(store, account)
+    await placeDailyLines(store, account, context.settings.daily)
     account.lastError = null
   } catch (cause) {
     account.lastError = cause instanceof Error ? cause.message : String(cause)

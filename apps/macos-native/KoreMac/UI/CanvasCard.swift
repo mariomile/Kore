@@ -166,3 +166,35 @@ private struct GroupNameField: View {
         commit(keep && draft != name ? draft : nil)
     }
 }
+
+/// A text card's outline (canvas-card.tsx ShapeOutline): the rounded
+/// rectangle, pill and circle as round boxes, diamond and parallelogram as polygons.
+struct CanvasShapeOutline: Shape {
+    let shape: CanvasDocument.Shape?
+    var corner: CGFloat = MacTokens.radius
+
+    static func name(_ shape: CanvasDocument.Shape?) -> String {
+        shape.map { $0.rawValue.prefix(1).uppercased() + $0.rawValue.dropFirst() } ?? "Rectangle"
+    }
+
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + rect.width * x / 100, y: rect.minY + rect.height * y / 100) }
+        switch shape {
+        case nil: return Path(roundedRect: rect, cornerRadius: corner, style: .continuous)
+        case .pill, .circle: return Capsule(style: .continuous).path(in: rect)
+        case .diamond: return Path { $0.addLines([at(50, 1), at(99, 50), at(50, 99), at(1, 50)]); $0.closeSubpath() }
+        case .parallelogram: return Path { $0.addLines([at(16, 1), at(99, 1), at(84, 99), at(1, 99)]); $0.closeSubpath() }
+        }
+    }
+
+    /// The inset that keeps a shaped card's text inside its outline (SHAPE_CONTENT_CLASS).
+    static func inset(_ shape: CanvasDocument.Shape?, _ size: CGSize) -> EdgeInsets {
+        switch shape {
+        case nil: EdgeInsets(top: MacTokens.space3, leading: MacTokens.space4, bottom: MacTokens.space3, trailing: MacTokens.space4)
+        case .pill: EdgeInsets(top: MacTokens.space3, leading: MacTokens.space8, bottom: MacTokens.space3, trailing: MacTokens.space8)
+        case .circle: EdgeInsets(top: size.height * 0.16, leading: size.width * 0.16, bottom: size.height * 0.16, trailing: size.width * 0.16)
+        case .diamond: EdgeInsets(top: size.height * 0.22, leading: size.width * 0.24, bottom: size.height * 0.22, trailing: size.width * 0.24)
+        case .parallelogram: EdgeInsets(top: MacTokens.space3, leading: size.width * 0.18, bottom: MacTokens.space3, trailing: size.width * 0.18)
+        }
+    }
+}

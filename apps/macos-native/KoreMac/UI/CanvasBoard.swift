@@ -219,7 +219,8 @@ struct CanvasPage: View {
         if let selected, let node = drawn.nodes.first(where: { $0.id == selected }) {
             CanvasNodeSelection(node: node, viewport: viewport,
                                 resize: { resize(selected, by: $0) },
-                                connect: { connect(from: selected, side: $0, to: $1, ended: $2, in: file) },
+                                pull: { pending = (selected, $0, $1) },
+                                drop: { connect(from: selected, side: $0, droppedAt: $1, in: file) },
                                 actions: actions(for: selected))
         } else if let selected, let layout = drawn.edgeLayouts.first(where: { $0.id == selected }) {
             CanvasEdgeSelection(layout: layout, viewport: viewport, actions: actions(for: selected))
@@ -269,10 +270,9 @@ struct CanvasPage: View {
         live = [:]
     }
 
-    /// Follows a connector dot's drag; on release over another node, draws
-    /// the arrow to the side of it nearest the pointer.
-    private func connect(from id: String, side: CanvasDocument.Side, to point: CGPoint, ended: Bool, in file: CanvasDocument) {
-        guard ended else { pending = (id, side, point); return }
+    /// A connector dot let go over another node draws the arrow to the side
+    /// of it nearest the pointer.
+    private func connect(from id: String, side: CanvasDocument.Side, droppedAt point: CGPoint, in file: CanvasDocument) {
         pending = nil
         let dropped = viewport.canvas(point)
         guard let target = file.node(at: dropped), target.id != id else { return }

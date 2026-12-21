@@ -200,7 +200,7 @@ private struct CanvasThumbnail: View {
 enum CanvasColors {
     static let presets: [String: UInt32] = ["1": 0xEF4444, "2": 0xF97316, "3": 0xEAB308, "4": 0x22C55E, "5": 0x06B6D4, "6": 0xA855F7]
     /// The presets in menu order (CANVAS_COLOR_PRESETS).
-    static let presetKeys: [String?] = ["1", "2", "3", "4", "5", "6"]
+    static let presetKeys: [String] = ["1", "2", "3", "4", "5", "6"]
 
     static func color(_ value: String?) -> Color? {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }

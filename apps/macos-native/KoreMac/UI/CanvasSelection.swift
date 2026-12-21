@@ -31,8 +31,10 @@ struct CanvasNodeSelection: View {
     let viewport: CanvasViewport
     /// The resize so far, in pane points; nil when the drag ends.
     let resize: (CGSize?) -> Void
-    /// The arrow's loose end in pane points while it is pulled; `ended` on release.
-    let connect: (_ side: CanvasDocument.Side, _ to: CGPoint, _ ended: Bool) -> Void
+    /// An arrow pulled out of a side, its loose end in pane points.
+    let pull: (_ side: CanvasDocument.Side, _ to: CGPoint) -> Void
+    /// The arrow let go there.
+    let drop: (_ side: CanvasDocument.Side, _ at: CGPoint) -> Void
     let actions: CanvasSelectionActions
 
     var body: some View {
@@ -56,8 +58,8 @@ struct CanvasNodeSelection: View {
                 CanvasHandle()
                     .pointerStyle(.rectSelection)
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(canvasPaneSpace))
-                        .onChanged { connect(side, $0.location, false) }
-                        .onEnded { connect(side, $0.location, true) })
+                        .onChanged { pull(side, $0.location) }
+                        .onEnded { drop(side, $0.location) })
                     .accessibilityElement()
                     .accessibilityLabel("Connect from the \(side.rawValue)")
                     .accessibilityIdentifier("canvas.connect.\(side.rawValue)")
@@ -126,7 +128,7 @@ private struct CanvasSelectionMenu: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach([nil] + CanvasColors.presetKeys, id: \.self) { preset in
+            ForEach([nil] + CanvasColors.presetKeys.map(Optional.some), id: \.self) { preset in
                 MenuToggle(label: preset.map { "Color \($0)" } ?? "No color", on: preset == color) { actions.color(preset) } glyph: {
                     Circle()
                         .fill(CanvasColors.color(preset) ?? MacTokens.surface)
@@ -187,38 +189,6 @@ private struct CanvasHandle: View {
             .overlay(Circle().strokeBorder(MacTokens.surface, lineWidth: 2).allowsHitTesting(false))
             .frame(width: 12, height: 12)
             .contentShape(Circle().inset(by: -4))
-    }
-}
-
-/// A text card's outline (canvas-card.tsx ShapeOutline): the rounded
-/// rectangle, pill and circle as round boxes, diamond and parallelogram as polygons.
-struct CanvasShapeOutline: Shape {
-    let shape: CanvasDocument.Shape?
-    var corner: CGFloat = MacTokens.radius
-
-    static func name(_ shape: CanvasDocument.Shape?) -> String {
-        shape.map { $0.rawValue.prefix(1).uppercased() + $0.rawValue.dropFirst() } ?? "Rectangle"
-    }
-
-    func path(in rect: CGRect) -> Path {
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + rect.width * x / 100, y: rect.minY + rect.height * y / 100) }
-        switch shape {
-        case nil: return Path(roundedRect: rect, cornerRadius: corner, style: .continuous)
-        case .pill, .circle: return Capsule(style: .continuous).path(in: rect)
-        case .diamond: return Path { $0.addLines([at(50, 1), at(99, 50), at(50, 99), at(1, 50)]); $0.closeSubpath() }
-        case .parallelogram: return Path { $0.addLines([at(16, 1), at(99, 1), at(84, 99), at(1, 99)]); $0.closeSubpath() }
-        }
-    }
-
-    /// The inset that keeps a shaped card's text inside its outline (SHAPE_CONTENT_CLASS).
-    static func inset(_ shape: CanvasDocument.Shape?, _ size: CGSize) -> EdgeInsets {
-        switch shape {
-        case nil: EdgeInsets(top: MacTokens.space3, leading: MacTokens.space4, bottom: MacTokens.space3, trailing: MacTokens.space4)
-        case .pill: EdgeInsets(top: MacTokens.space3, leading: MacTokens.space8, bottom: MacTokens.space3, trailing: MacTokens.space8)
-        case .circle: EdgeInsets(top: size.height * 0.16, leading: size.width * 0.16, bottom: size.height * 0.16, trailing: size.width * 0.16)
-        case .diamond: EdgeInsets(top: size.height * 0.22, leading: size.width * 0.24, bottom: size.height * 0.22, trailing: size.width * 0.24)
-        case .parallelogram: EdgeInsets(top: MacTokens.space3, leading: size.width * 0.18, bottom: MacTokens.space3, trailing: size.width * 0.18)
-        }
     }
 }
 

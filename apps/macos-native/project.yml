@@ -191,10 +191,8 @@ targets:
             UTTypeDescription: Kore note
             UTTypeConformsTo: [public.data]
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
-        # workflow, so only signed DMGs update themselves. The feed's address is
-        # Kore's own domain, which forwards to wherever the DMG workflow
-        # publishes: builds can move without leaving installed apps behind.
-        SUFeedURL: https://getkore.xyz/native-mac/appcast.xml
+        # workflow, so only signed DMGs update themselves.
+        SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: true
         SUScheduledCheckInterval: 3600

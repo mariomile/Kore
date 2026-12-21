@@ -6,7 +6,15 @@ Kore is an offline-first, Markdown-backed note-taking and personal knowledge wor
 
 **Tag**:
 A `#tag` assigned to a note to classify it. Every tag starts as a lightweight label and can optionally carry an icon, properties, a template, a default folder, explicit inheritance (`extends`), and saved views.
-_Avoid_: Type, supertag, category, label
+_Avoid_: Supertag, category, label
+
+**Type**:
+A tag under `type/` (such as `type/project`) that says what a note is. It carries the schema: properties, template, default folder and saved views. The UI lists types in the sidebar and as a table. Folders say where a note lives; types say what it is.
+_Avoid_: Class, kind, supertag
+
+**Vault**:
+The folder of Markdown files Kore opens: the user's notes, plus the rebuildable `.kore/` directory. Always "vault" in the UI; "Graph" names only the visual view.
+_Avoid_: Graph (for the folder), workspace, library
 
 **Sub-tag**:
 A tag nested under a parent tag with `/` (such as `#book/sci-fi`). A note carrying a sub-tag belongs to every ancestor tag and inherits their properties automatically.

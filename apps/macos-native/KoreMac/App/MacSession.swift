@@ -276,7 +276,8 @@ final class MacSession {
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        // A test's vault never becomes the one `kore mcp` serves.
+        if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
@@ -310,7 +311,7 @@ final class MacSession {
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
                 AgentIndex.shared.attach(store)
-                AgentLinks.refresh(vault: store.vault.root)
+                if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
@@ -324,6 +325,10 @@ final class MacSession {
     static let isPreviewRun = ProcessInfo.processInfo.arguments.contains {
         $0 == "-KoreSnapshot" || $0 == "-KoreBench"
     }
+
+    /// A run a test or a script started on a vault of its own: it leaves what
+    /// this Mac's agents use as it is.
+    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
 
     static let koreAppID = "app.kore.desktop"
 

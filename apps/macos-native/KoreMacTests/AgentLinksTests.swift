@@ -25,6 +25,13 @@ final class AgentLinksTests: XCTestCase {
         XCTAssertNil(AgentLinks.repointed(#"{"mcpServers":{"kore":{"command":"/usr/local/bin/kore","args":["mcp"]}}}"#, to: cli))
     }
 
+    func testOnlyAnInstalledCopyRepointsTheAgents() {
+        XCTAssertTrue(AgentLinks.isInstalled(cli))
+        XCTAssertTrue(AgentLinks.isInstalled(NSHomeDirectory() + cli))
+        XCTAssertFalse(AgentLinks.isInstalled("/Volumes/Kore Native/Kore Native.app/Contents/MacOS/kore"))
+        XCTAssertFalse(AgentLinks.isInstalled("/private/var/folders/x/AppTranslocation/Y/d/Kore Native.app/Contents/MacOS/kore"))
+    }
+
     func testRecordsTheVaultInTheListTheKoreAppAndKoreMcpRead() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }

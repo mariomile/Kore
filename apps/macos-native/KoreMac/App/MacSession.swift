@@ -318,8 +318,8 @@ final class MacSession {
             await checked.value
             watcher.start()
             await watcher.reconcile()
-            // Granola and Readwise, the shared runner; the Kore app writes
-            // them itself while it is open.
+            // Granola, the shared runner (Readwise runs on Kore Cloud); the
+            // Kore app writes it itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.announce = { [weak self] text, failed in self?.notify(text, failed: failed) }

@@ -103,18 +103,33 @@ enum KoreCloudSetup {
         try await waitForWorker(owner.url)
     }
 
-    /// Tauri's refreshKoreCloudWorker at sync start: when this vault's
-    /// Worker is older than the one this build ships and the Cloudflare
-    /// token was kept at setup, upload this build's Worker. Once a launch
-    /// per Worker; a failure waits for Settings > Sync, which asks.
+    /// Tauri's refreshKoreCloudWorker + refreshKoreCloudPlan at sync start,
+    /// on the Mac that set Kore Cloud up with the Cloudflare token kept: when
+    /// this vault's Worker is older than the one this build ships, upload
+    /// this build's; then, on a current Worker, store the account's plan so
+    /// the space meter's cap follows an upgrade. Once a launch per Worker; a
+    /// failed update waits for Settings > Sync, which asks.
     @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
         guard let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root),
               !refreshed.contains(owner.url) else { return }
         refreshed.insert(owner.url)
         let running = await running(owner)
         print("[kore-mac] worker running \(running?.version ?? "?") shipped \(bundledVersion ?? "?")")
-        guard let running, isOutdated(running.version), owner.token?.isEmpty == false else { return }
-        do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)") }
+        guard let running, let token = owner.token, !token.isEmpty else { return }
+        if isOutdated(running.version) {
+            do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)"); return }
+        }
+        guard let plan = await accountPlan(Cloudflare(token: token), accountId: owner.accountId) else { return }
+        do { try await KoreAppCloud.setPlan(plan, owner) } catch { print("[kore-mac] Kore Cloud plan unavailable: \(error)") }
+    }
+
+    /// The account's Workers plan, which sets D1's cap per database
+    /// (cloudflare.ts accountPlan): paid with an active Workers Paid
+    /// subscription, free otherwise; nil when the token cannot read billing
+    /// (tokens made before Kore asked for it) or Cloudflare does not answer.
+    static func accountPlan(_ cf: Cloudflare, accountId: String) async -> CloudPlan? {
+        guard let subscriptions: [CloudflareSubscription] = try? await cf.call("GET", "/accounts/\(accountId)/subscriptions") else { return nil }
+        return CloudPlan(subscriptions: subscriptions)
     }
     @MainActor private static var refreshed: Set<String> = []
 
@@ -365,5 +380,24 @@ struct Cloudflare: Sendable {
             throw KoreCloudSetup.Failure(message: "\(method) \(path): Cloudflare sent no result.")
         }
         return result
+    }
+}
+
+/// A Cloudflare subscription as `/accounts/<id>/subscriptions` lists it.
+struct CloudflareSubscription: Decodable {
+    struct RatePlan: Decodable { let id: String? }
+    let state: String?
+    let rate_plan: RatePlan?
+}
+
+/// The Workers plan Kore Cloud's space meter caps by (core storage-plan.ts).
+enum CloudPlan: String, Sendable {
+    case free, paid
+
+    /// Subscription states that mean the plan is on (or about to be).
+    private static let active: Set<String> = ["Trial", "Provisioned", "Paid", "AwaitingPayment"]
+
+    init(subscriptions: [CloudflareSubscription]) {
+        self = subscriptions.contains { $0.rate_plan?.id == "workers_paid" && Self.active.contains($0.state ?? "") } ? .paid : .free
     }
 }

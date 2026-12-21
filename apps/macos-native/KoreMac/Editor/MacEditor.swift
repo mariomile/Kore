@@ -103,9 +103,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
                 // The line grows to the room its card asks for.
-                let grow: (String, CGFloat) -> Void = { [weak session, weak text] key, height in
-                    guard let session, let text, let storage = text.textStorage else { return }
-                    session.styler.embedMeasured(key, height: height, in: storage)
+                let grow: (CGFloat) -> Void = { [weak session, weak text, weak block] height in
+                    guard let block, let session, let text, let storage = text.textStorage else { return }
+                    session.styler.embedMeasured(block, height: height, in: storage)
                     text.placeEmbedsSoon(updateTitle: false)
                 }
                 switch block.kind {
@@ -119,7 +119,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { height in
                         guard height > 0 else { return }
                         MacEmbedBlock.measured[key] = height
-                        grow(key, height)
+                        grow(height)
                     }
                     return NSHostingView(rootView: card.environment(store).environment(current))
                 case .diagram, .math:
@@ -490,8 +490,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
-        // A private note's links never ask the web for their site icons.
-        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.

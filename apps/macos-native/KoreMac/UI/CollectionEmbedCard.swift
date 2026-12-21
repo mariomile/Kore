@@ -14,6 +14,8 @@ final class MacEmbedBlock: NSObject {
     /// A collection's room is its rows; a web card's is what it measured,
     /// so it grows in place when the drawing reports its height.
     var height: CGFloat
+    /// An HTML embed whose Show was pressed: its frame stands for the row.
+    var shown = false
     init(body: String, kind: Kind, height: CGFloat) { self.body = body; self.kind = kind; self.height = height }
 
     /// The cache key of a card: its kind and its body.

@@ -14,11 +14,11 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
     static let formulaHeight: CGFloat = 80
     private let block: MacEmbedBlock
     private let edit: () -> Void
-    /// Main thread: the drawing reported a new height (the key, the height).
-    private let onHeight: (String, CGFloat) -> Void
+    /// Main thread: the drawing reported a new height.
+    private let onHeight: (CGFloat) -> Void
     private let web: WKWebView
 
-    init(block: MacEmbedBlock, edit: @escaping () -> Void, onHeight: @escaping (String, CGFloat) -> Void) {
+    init(block: MacEmbedBlock, edit: @escaping () -> Void, onHeight: @escaping (CGFloat) -> Void) {
         self.block = block
         self.edit = edit
         self.onHeight = onHeight
@@ -103,9 +103,10 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let reported = message.body as? Double, reported > 0 else { return }
         let height = CGFloat(reported)
-        guard MacEmbedBlock.measured[block.key] != height else { return }
         MacEmbedBlock.measured[block.key] = height
-        onHeight(block.key, height)
+        // Against its own room: a twin with the same text may have measured first.
+        guard block.height != height else { return }
+        onHeight(height)
     }
 }
 

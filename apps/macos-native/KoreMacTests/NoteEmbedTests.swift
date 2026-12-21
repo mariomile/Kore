@@ -76,7 +76,7 @@ final class NoteEmbedTests: XCTestCase {
     func testAMeasuredCardGrowsItsLineKeepingItsCard() throws {
         let (styler, storage) = styled(note)
         let card = try XCTUnwrap(block(storage, at: "![[Ada"))
-        styler.embedMeasured(card.key, height: 187, in: storage)
+        styler.embedMeasured(card, height: 187, in: storage)
         XCTAssertTrue(try XCTUnwrap(block(storage, at: "![[Ada")) === card, "the card on screen stays")
         let style = try XCTUnwrap(storage.attribute(.paragraphStyle, at: at(storage, "![[Ada"), effectiveRange: nil) as? NSParagraphStyle)
         XCTAssertEqual(style.minimumLineHeight, 187)

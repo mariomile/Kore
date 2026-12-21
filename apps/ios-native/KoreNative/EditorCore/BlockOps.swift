@@ -130,6 +130,19 @@ enum BlockOps {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// `block` as it lands at the end of another note (Tauri's appendBlock):
+    /// at the margin, whatever it was nested under, and a blank line after
+    /// what is there, so it joins no paragraph, list or page.
+    static func landing(_ block: String, after target: String) -> String {
+        let root = block.prefix { $0 == " " || $0 == "\t" }
+        let lines = block.trimmingCharacters(in: .newlines).components(separatedBy: "\n").map { line in
+            line.hasPrefix(root) ? String(line.dropFirst(root.count)) : line
+        }
+        let isBlank = target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let gap = isBlank || target.range(of: #"\n[ \t]*\n[ \t]*$"#, options: .regularExpression) != nil ? "" : "\n"
+        return gap + lines.joined(separator: "\n") + "\n"
+    }
+
     // MARK: Date
 
     /// Date (block-action "Date"): the line becomes a to-do due `day`

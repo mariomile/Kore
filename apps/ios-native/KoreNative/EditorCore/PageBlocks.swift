@@ -23,6 +23,8 @@ enum PageBlocks {
         case refused(String)
     }
 
+    /// A line that only draws a rule.
+    private static let rule = #"^\s*([-*_])( *\1){2,}\s*$"#
     static let notAPage = "This block cannot be a page."
     static let linkedLine = "Other notes link to this line, so it stays a block."
 
@@ -56,6 +58,7 @@ enum PageBlocks {
         guard protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) != true,
               BlockModel.atom(at: line, in: text, fences: protected.fences) == nil else { return .refused(notAPage) }
         guard BlockIds.id(of: raw) == nil else { return .refused(linkedLine) }
+        guard raw.range(of: rule, options: .regularExpression) == nil else { return .refused(notAPage) }
         let indent = String(raw.prefix { $0 == " " || $0 == "\t" })
         let rest = String(raw.dropFirst(indent.count))
         let mark = rest.range(of: BlockOps.markerPattern, options: .regularExpression)
@@ -67,13 +70,7 @@ enum PageBlocks {
 
     /// The space and `^page-…` that make a line a page's; nil on any other line.
     private static func marker(in raw: String) -> NSRange? {
-        guard EmbedSyntax.pageId(raw) != nil else { return nil }
-        let whole = raw as NSString
-        let found = whole.range(of: #"[ \t]\^page-[A-Za-z0-9-]+[ \t]*$"#, options: .regularExpression)
-        guard found.location != NSNotFound else { return nil }
-        // An empty page keeps the space of its `- `.
-        let empty = whole.substring(to: found.location + 1).range(of: "^\\s*([-*+]|\\d+\\.) $", options: .regularExpression) != nil
-        return empty ? NSRange(location: found.location + 1, length: found.length - 1) : found
+        EmbedSyntax.pageId(raw) == nil ? nil : BlockIds.tail(of: raw)
     }
 
     /// A page id `text` does not use yet.
@@ -264,7 +261,7 @@ enum PageBlocks {
             kind = .quote
         }
         // A rule, or an empty quote line, has nothing to say.
-        guard !words.isEmpty, words.range(of: #"^([-*_])( *\1){2,}$"#, options: .regularExpression) == nil else { return nil }
+        guard !words.isEmpty, words.range(of: rule, options: .regularExpression) == nil else { return nil }
         if EmbedSyntax.pageId(words) != nil {
             kind = .page
         } else if words.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil {

@@ -13,36 +13,36 @@ final class MacPageCard: NSObject {
 
     private let rows: [PageBlocks.Row]
     private let width: CGFloat
-    private let line: CGFloat
+    private let listStep: CGFloat
     private let heading: NSAttributedString
     private let headingHeight: CGFloat
 
     /// The margins (`0.125rem … 0.25rem`), the bleed on both sides, the padding.
-    private static let above: CGFloat = 2, below: CGFloat = 4, bleed: CGFloat = 8, gap: CGFloat = 8
+    private static let above: CGFloat = 2, below: CGFloat = 4, bleed = MacTokens.space2, gap = MacTokens.space2
     static let inset: CGFloat = 6
     /// One line of the title.
     static var titleHeight: CGFloat { MacMarkdownStyler.bodySize * 1.3 }
 
-    /// `lineHeight` is a list level's width: the miniature fills the bullet column.
-    init(page: PageBlocks.Page, in text: NSString, fences: [NSRange], column: CGFloat, indent: CGFloat, lineHeight: CGFloat) {
+    /// `listStep` is a list level's width: the miniature fills the bullet column.
+    init(page: PageBlocks.Page, in text: NSString, fences: [NSRange], column: CGFloat, indent: CGFloat, listStep: CGFloat) {
         let name = EmbedSyntax.pageTitle(text.substring(with: ImageAtoms.content(of: page.line, in: text)))
         title = name.isEmpty ? "Untitled page" : name
         rows = PageBlocks.rows(of: page, in: text, fences: fences)
         self.indent = indent
-        line = lineHeight
-        width = max(0, column - indent - lineHeight - Self.gap)
+        self.listStep = listStep
+        width = max(0, column - indent - listStep - Self.gap)
         heading = Self.words(title, MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold), .text, lineHeight: Self.titleHeight, wraps: true)
         let wrapped = heading.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
         headingHeight = min(2, max(1, (wrapped.height / Self.titleHeight).rounded())) * Self.titleHeight
         let excerpt = CGFloat(min(max(rows.count, 1), PageBlocks.excerptRows)) * (Self.rowHeight + 1) - 1
         let body = headingHeight + 2 + excerpt
-        height = ceil(Self.above + Self.inset + max(2 + lineHeight * 1.4, body) + Self.inset + Self.below)
+        height = ceil(Self.above + Self.inset + max(2 + listStep * 1.4, body) + Self.inset + Self.below)
     }
 
     /// The card's box: the note's column with the bleed on each side.
     func box(at origin: CGPoint) -> CGRect {
         CGRect(x: origin.x + indent - Self.bleed, y: origin.y + Self.above,
-               width: line + Self.gap + width + 2 * Self.bleed, height: height - Self.above - Self.below)
+               width: listStep + Self.gap + width + 2 * Self.bleed, height: height - Self.above - Self.below)
     }
 
     // MARK: Type
@@ -68,12 +68,12 @@ final class MacPageCard: NSObject {
     func draw(at origin: CGPoint, pressed: Bool) {
         let box = box(at: origin)
         if pressed {
-            Self.ink(0.06).setFill()
-            NSBezierPath(roundedRect: box, xRadius: 12, yRadius: 12).fill()
+            MacTokens.ns(.surfaceActive).setFill()
+            NSBezierPath(roundedRect: box, xRadius: MacTokens.radiusXl, yRadius: MacTokens.radiusXl).fill()
         }
         let top = box.minY + Self.inset
-        drawSheet(in: CGRect(x: origin.x + indent, y: top + 2, width: line, height: line * 1.4))
-        let left = origin.x + indent + line + Self.gap
+        drawSheet(in: CGRect(x: origin.x + indent, y: top + 2, width: listStep, height: listStep * 1.4))
+        let left = origin.x + indent + listStep + Self.gap
         heading.draw(with: CGRect(x: left, y: top, width: width, height: headingHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         drawExcerpt(at: CGPoint(x: left, y: top + headingHeight + 2))
     }

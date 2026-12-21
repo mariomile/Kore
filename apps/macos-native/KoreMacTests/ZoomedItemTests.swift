@@ -105,6 +105,16 @@ final class ZoomedItemTests: XCTestCase {
         XCTAssertEqual(joined("- Trip\n  - One\n  - [ ] Two\n", "  - [ ] Two", lead: 2), "- Trip\n  - One|Two\n")
     }
 
+    func testReplacingTheWholeItemKeepsIt() throws {
+        let note = "- Trip ^page-ab12cd\n  - One\n\nAfter\n" as NSString
+        let item = try XCTUnwrap(ZoomedItem(NSRange(location: 0, length: 28), in: note))
+        func over(_ range: NSRange, _ typed: String) -> String? { item.replaced(range, with: typed, in: note).map { apply($0, note) } }
+        XCTAssertEqual(over(NSRange(location: 0, length: 28), ""), "- |^page-ab12cd\n\nAfter\n", "⌘A, Delete")
+        XCTAssertEqual(over(NSRange(location: 0, length: 27), "New"), "- New| ^page-ab12cd\n\nAfter\n")
+        XCTAssertEqual(over(NSRange(location: 0, length: 28), "New\n- a\n"), "- New ^page-ab12cd\n- a|\n\nAfter\n")
+        XCTAssertNil(over(NSRange(location: 2, length: 4), ""), "words of the title")
+    }
+
     func testCodeLinesJoinAsTheyAreWritten() {
         XCTAssertEqual(joined("- Trip\n  ```\n  a:\n  - b\n  ```\n", "  - b", lead: 2, code: true), "- Trip\n  ```\n  a:|- b\n  ```\n")
         XCTAssertNil(joined("```\na:\n- b\n```\n", "- b", lead: 0, code: true), "the key's own delete does it")

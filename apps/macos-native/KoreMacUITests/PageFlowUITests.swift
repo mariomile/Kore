@@ -85,6 +85,49 @@ final class PageFlowUITests: KoreFlowTestCase {
         holds(editor, #"- Keyflow idea\n\t- Keyflow detail"#, "⌥⌘P took the page back")
     }
 
+    /// Nothing typed or deleted around a page reaches the lines it hides.
+    func testDeletesAroundAPageLeaveItsLinesAlone() {
+        let (app, editor) = open("Page guard flow")
+        let page = card(app, "Guard page")
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        let whole = #"- Guard page \^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n"#
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey(.upArrow, modifierFlags: .option)
+        // ⌥⌫ at the start of the line under the card selects the card, it takes no word from it.
+        app.typeKey(.delete, modifierFlags: .option)
+        sleep(1)
+        holds(editor, whole, "the page's last word is still there")
+
+        // → from the title goes to the first line's words, and a letter lands in them.
+        click(page)
+        XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10))
+        app.typeKey(.rightArrow, modifierFlags: [])
+        app.typeKey(.delete, modifierFlags: .option)
+        sleep(1)
+        holds(editor, #"- Guard page[^\n]* \^page-gu4rd1\n"#, "the title is still a page's")
+        app.typeKey("z", modifierFlags: .command)
+
+        // ⌘A and Delete empty the page, which stays one.
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeText("Emptied")
+        holds(editor, #"- Emptied \^page-gu4rd1\n\nAfter the card\."#, "the page is empty, and a page")
+        shot(app, "page-emptied")
+    }
+
+    func testFindOpensThePageThatHoldsTheMatch() {
+        let (app, editor) = open("Page find flow")
+        editor.click()
+        XCTAssertTrue(card(app, "Found page").waitForExistence(timeout: 10))
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the find bar is open")
+        field.typeText("tangerine\r")
+        XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10), "the page opened on the match")
+        shot(app, "page-found")
+    }
+
     func testMoveToNoteFromTheKeyboard() {
         let (app, editor) = open("Page key flow")
         editor.click()

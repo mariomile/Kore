@@ -35,10 +35,14 @@ extension EditorSession {
     /// Shows the closed page at `location` alone, its title ready to type at.
     func openPage(at location: Int) {
         guard let view = textView, let page = styler.pages.first(where: { NSLocationInRange(location, $0.block) }) else { return }
-        zoom(into: BlockZoomPath.zoomRange(in: view.string as NSString, at: page.line.location) ?? page.block)
+        zoom(into: page)
         let text = view.string as NSString
         guard let item = styler.zoomedItem(in: text) else { return }
         view.setSelectedRange(NSRange(location: NSMaxRange(item.title(in: text)), length: 0))
+    }
+
+    func zoom(into page: PageBlocks.Page, focus: Bool = true) {
+        zoom(into: BlockZoomPath.zoomRange(in: (textView?.string ?? "") as NSString, at: page.line.location) ?? page.block, focus: focus)
     }
 
     /// The page on `line` made an ordinary bullet, for a change of kind that
@@ -51,7 +55,7 @@ extension EditorSession {
 
     /// Whether `line` is the title of the page being read: it stays one.
     func isOpenPageTitle(_ line: NSRange, in text: NSString) -> Bool {
-        styler.zoomedItem(in: text)?.root.location == line.location
+        styler.isZoomedTitle(line, in: text)
             && EmbedSyntax.pageId(text.substring(with: ImageAtoms.content(of: line, in: text))) != nil
     }
 
@@ -77,6 +81,7 @@ extension EditorSession {
         guard !caretRulesOff, let view = textView, !styler.pages.isEmpty || styler.zoom != nil else { return new }
         let text = view.string as NSString
         guard new.length == 0 else {
+            if showFound(new, in: text) { return new }
             // In an open page's title a selection holds its words, never what makes it a page.
             if let item = styler.zoomedItem(in: text), new.location >= item.root.location, NSMaxRange(new) <= NSMaxRange(item.root) {
                 let title = item.title(in: text), end = NSMaxRange(title)
@@ -101,7 +106,32 @@ extension EditorSession {
         return NSRange(location: max(at, first ?? at), length: 0)
     }
 
+    /// Find selected words a closed page hides: the page opens on them.
+    /// Only Find selects there while the keyboard is in its field.
+    private func showFound(_ range: NSRange, in text: NSString) -> Bool {
+        guard let view = textView, view.isFinding,
+              let page = PageBlocks.hiding(range.location, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom),
+              range.length < page.block.length, NSMaxRange(range) <= NSMaxRange(page.block) else { return false }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let view = self.textView, view.selectedRange() == range else { return }
+            self.zoom(into: page, focus: false)
+            view.setSelectedRange(range)
+            view.scrollRangeToVisible(range)
+        }
+        return true
+    }
+
     // MARK: Writing in an open page
+
+    /// Typing or deleting over all of the zoomed item keeps the item, and a
+    /// page a page (`ZoomedItem.replaced`). True when it made that edit instead.
+    func keepsZoomedItem(_ range: NSRange, _ string: String?) -> Bool {
+        guard !caretRulesOff, let string, let view = textView, view.undoManager?.isUndoing != true, view.undoManager?.isRedoing != true,
+              let edit = styler.zoomedItem(in: view.string as NSString)?.replaced(range, with: string, in: view.string as NSString) else { return false }
+        blockMode = false
+        if replace(edit.range, with: edit.replacement) { view.setSelectedRange(NSRange(location: edit.caret, length: 0)) }
+        return true
+    }
 
     /// Puts every line written at the margin of the zoomed item back under
     /// it (`ZoomedItem.strays`), as part of the edit that wrote it. Undo and
@@ -167,38 +197,53 @@ extension MacNoteTextView {
         return true
     }
 
-    // By word or to the line's edge, a delete in an open page's title stops
-    // at the title's words: it stays a page.
+    // By word or to the line's edge, a delete stops at what the page hides: a
+    // card's lines, an open page's `^id`, the whitespace that nests a line.
     override func deleteWordBackward(_ sender: Any?) {
-        if !deleteInTitle({ moveWordBackwardAndModifySelection(sender) }) { super.deleteWordBackward(sender) }
+        if !deleteShown(forward: false, { moveWordBackwardAndModifySelection(sender) }) { super.deleteWordBackward(sender) }
     }
 
     override func deleteWordForward(_ sender: Any?) {
-        if !deleteInTitle({ moveWordForwardAndModifySelection(sender) }) { super.deleteWordForward(sender) }
+        if !deleteShown(forward: true, { moveWordForwardAndModifySelection(sender) }) { super.deleteWordForward(sender) }
     }
 
     override func deleteToBeginningOfLine(_ sender: Any?) {
-        if !deleteInTitle({ moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
+        if !deleteShown(forward: false, { moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
     }
 
     override func deleteToEndOfParagraph(_ sender: Any?) {
-        if !deleteInTitle({ moveToEndOfParagraphAndModifySelection(sender) }) { super.deleteToEndOfParagraph(sender) }
+        if !deleteShown(forward: true, { moveToEndOfParagraphAndModifySelection(sender) }) { super.deleteToEndOfParagraph(sender) }
     }
 
     override func deleteToEndOfLine(_ sender: Any?) {
-        if !deleteInTitle({ moveToEndOfLineAndModifySelection(sender) }) { super.deleteToEndOfLine(sender) }
+        if !deleteShown(forward: true, { moveToEndOfLineAndModifySelection(sender) }) { super.deleteToEndOfLine(sender) }
     }
 
-    /// Deletes what `select` takes of the title from the caret in it; false
-    /// when the caret is anywhere else.
-    private func deleteInTitle(_ select: () -> Void) -> Bool {
-        let caret = selectedRange()
-        guard caret.length == 0, let item = styler?.zoomedItem(in: string as NSString), NSLocationInRange(caret.location, item.root) else { return false }
+    /// Deletes what `select` takes from the caret within its own line's
+    /// words; with none of them on that side, it is a plain Backspace or
+    /// Delete, which know how lines, cards and pages join. False in a note
+    /// that hides nothing, where the system's own delete is right.
+    private func deleteShown(forward: Bool, _ select: () -> Void) -> Bool {
+        guard let styler, !styler.pages.isEmpty || styler.zoom != nil, selectedRange().length == 0 else { return false }
+        let caret = selectedRange(), text = string as NSString
+        let line = BlockModel.line(at: caret.location, in: text)
+        var words = ImageAtoms.content(of: line, in: text)
+        if let item = styler.zoomedItem(in: text) {
+            let start = item.root == line ? item.title(in: text).location : line.location + item.lead(of: line, in: text)
+            words = NSRange(location: start, length: max(0, NSMaxRange(words) - start))
+        }
+        if let id = styler.hiddenIdTail(at: caret.location, in: text) { words.length = max(0, id.location - words.location) }
         select()
-        let gone = NSIntersectionRange(selectedRange(), item.title(in: string as NSString))
+        let gone = NSIntersectionRange(selectedRange(), words)
         setSelectedRange(caret)
-        if gone.length > 0 { type("", in: gone, caret: gone.location) }
+        if gone.length > 0 { type("", in: gone, caret: gone.location) } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true
+    }
+
+    /// The find bar has the keyboard: a selection made now is its match.
+    var isFinding: Bool {
+        guard let window, window.isKeyWindow, let held = window.firstResponder as? NSView, held !== self else { return false }
+        return enclosingScrollView?.findBarView.map { held.isDescendant(of: $0) } ?? false
     }
 
     /// Return on a selected card opens it, as on a selected picture.

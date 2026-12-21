@@ -56,10 +56,10 @@ extension EditorSession {
         if let append = link.append {
             let end = NSRange(location: append.at, length: 0)
             guard view.shouldChangeText(in: end, replacementString: append.text) else { return }
-            caretRulesOff = true
-            storage.replaceCharacters(in: end, with: append.text)
-            view.didChangeText()
-            caretRulesOff = false
+            withoutCaretRules {
+                storage.replaceCharacters(in: end, with: append.text)
+                view.didChangeText()
+            }
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(link.link, forType: .string)

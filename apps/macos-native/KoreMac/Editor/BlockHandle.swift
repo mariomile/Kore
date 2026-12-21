@@ -285,7 +285,7 @@ extension EditorSession {
         guard let view = textView, let line = view.lineLevel(with: point) else { return nil }
         let text = view.string as NSString
         // An open page is not a block of its own page: its title has no grip.
-        guard styler.zoomedItem(in: text)?.root.location != line.location,
+        guard !styler.isZoomedTitle(line, in: text),
               let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }
         // A fence or a quote has one grip, on its first line.
         return text.lineRange(for: NSRange(location: block.location, length: 0))
@@ -294,8 +294,10 @@ extension EditorSession {
     /// One undoable replacement; false when the view refused it.
     @discardableResult
     func replace(_ range: NSRange, with string: String) -> Bool {
-        guard let view = textView, let storage = view.textStorage,
-              view.shouldChangeText(in: range, replacementString: string) else { return false }
+        guard let view = textView, let storage = view.textStorage else { return false }
+        var allowed = false
+        withoutCaretRules { allowed = view.shouldChangeText(in: range, replacementString: string) }
+        guard allowed else { return false }
         storage.replaceCharacters(in: range, with: string)
         view.didChangeText()
         return true
@@ -315,10 +317,10 @@ extension EditorSession {
         guard let view = textView else { return }
         view.window?.makeFirstResponder(view)
         view.undoManager?.beginUndoGrouping()
-        caretRulesOff = true
-        view.setSelectedRange(NSRange(location: line.location, length: 0))
-        change(view, view.string as NSString)
-        caretRulesOff = false
+        withoutCaretRules {
+            view.setSelectedRange(NSRange(location: line.location, length: 0))
+            change(view, view.string as NSString)
+        }
         keepInPage()
         if view.selectedRange().length == 0 { placeCaret(view.selectedRange().location) }
         view.undoManager?.endUndoGrouping()

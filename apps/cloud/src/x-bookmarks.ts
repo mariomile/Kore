@@ -1,6 +1,4 @@
-import { appendBlockUnderBacklinkedHeading } from '@kore/core/markdown/edit'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
-import { dailyPath } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
 import {
   X_POSTS_FOLDER,
@@ -26,8 +24,8 @@ import {
   updateAccount,
   tokenRequest,
   xGet,
-  localDay,
 } from './x-account'
+import { localDay, placeDailyLines } from './daily-lines'
 import { cardOf, fetchesFor } from './x-card'
 import type { XPage, XTweet } from './x-tweet'
 
@@ -311,54 +309,6 @@ async function refreshIfDue(env: XEnv, account: XAccount, budget: Budget): Promi
 }
 
 /**
- * Put waiting lines into their daily notes, under `heading`, once those
- * exist; lines older than yesterday go.
- */
-async function placeDailyLines(
-  store: NoteStore,
-  account: XAccount,
-  heading: string | false,
-): Promise<void> {
-  if (heading === false) {
-    // The link was turned off: lines still waiting from before go too.
-    account.pendingDaily = []
-    return
-  }
-  const today = localDay(new Date(), account.timeZone)
-  const yesterday = localDay(new Date(Date.now() - 86_400_000), account.timeZone)
-  const waiting: XAccount['pendingDaily'] = []
-  const byDate = new Map<string, string[]>()
-  for (const entry of account.pendingDaily) {
-    if (entry.date !== today && entry.date !== yesterday) {
-      continue
-    }
-    byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry.line])
-  }
-  for (const [date, lines] of byDate) {
-    const daily = (await store.byDaily(date)) ?? (await store.get(dailyPath(date)))
-    if (daily === null) {
-      waiting.push(...lines.map((line) => ({ date, line })))
-      continue
-    }
-    const fresh = lines.filter((line) => !daily.source.includes(line))
-    if (fresh.length === 0) {
-      continue
-    }
-    const source = appendBlockUnderBacklinkedHeading(daily.source, heading, fresh.join('\n'))
-    const outcome = await store.write({
-      path: daily.path,
-      source,
-      baseVersion: daily.version,
-      author: X_AUTHOR,
-    })
-    if (outcome.status !== 'ok') {
-      waiting.push(...lines.map((line) => ({ date, line })))
-    }
-  }
-  account.pendingDaily = waiting
-}
-
-/**
  * One run: the rest of the first full read if it is not done, else the top
  * of the list until the first post already kept. Never throws: the error is
  * kept for `/x/status` and the next run tries again.
@@ -417,7 +367,13 @@ async function runSync(
       await readTop(context)
       await readGaps(context)
     }
-    await placeDailyLines(store, account, context.settings.daily)
+    account.pendingDaily = await placeDailyLines(
+      store,
+      account.pendingDaily,
+      context.settings.daily,
+      account.timeZone,
+      X_AUTHOR,
+    )
     account.lastError = null
   } catch (cause) {
     account.lastError = cause instanceof Error ? cause.message : String(cause)

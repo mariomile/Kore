@@ -21,6 +21,7 @@ import {
   type ConnectorSettings,
 } from './connector-settings'
 import { applyStatus, handleApplyPost, runApply } from './connector-apply'
+import { knownNotePath, rememberNotePath } from './connector-notes'
 import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -152,25 +153,6 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
   }
 }
 
-/** The documents the sync has a note for, by Readwise book id. */
-async function knownPath(db: D1Database, id: string): Promise<string | null> {
-  const row = await db
-    .prepare('SELECT path FROM readwise_books WHERE id = ?1')
-    .bind(id)
-    .first<{ path: string }>()
-  return row?.path ?? null
-}
-
-async function remember(db: D1Database, id: string, path: string): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO readwise_books(id, path, at) VALUES (?1, ?2, ?3)
-       ON CONFLICT(id) DO UPDATE SET path = excluded.path, at = excluded.at`,
-    )
-    .bind(id, path, new Date().toISOString())
-    .run()
-}
-
 function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
   const { dir, stem } = renderNotePlacement(
     settings.pattern,
@@ -204,7 +186,7 @@ async function existingNote(
   settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<StoredNote | null> {
-  const recorded = await knownPath(env.DB, note.sourceId)
+  const recorded = await knownNotePath(env.DB, READWISE_SPEC, note.sourceId)
   const stored = recorded === null ? null : await store.get(recorded)
   if (isNoteOf(note, stored)) {
     return stored
@@ -243,7 +225,7 @@ async function mergeInto(
   stored: StoredNote,
   note: ConnectorNote,
 ): Promise<Placement> {
-  await remember(env.DB, note.sourceId, stored.path)
+  await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, stored.path)
   const merged = note.merge(stored.source)
   if (merged === null || merged === stored.source) {
     return 'unchanged'
@@ -281,7 +263,7 @@ async function place(
       author: READWISE_AUTHOR,
     })
     if (outcome.status === 'ok') {
-      await remember(env.DB, note.sourceId, path)
+      await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, path)
       return 'created'
     }
   }

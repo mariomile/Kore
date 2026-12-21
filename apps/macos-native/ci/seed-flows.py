@@ -148,6 +148,10 @@ moment = "- [%s](https://youtu.be/aircAruvnKk?t=%d) %s\n"
 (root / "Video flow.md").write_text("# Video flow\n\n" + video + "\n\n" + moment % ("1:30", 90, "What a neuron is") + moment % ("5:12", 312, "Weights and biases") + "\n" + "\n\n".join(f"Notes on the talk, paragraph {n}." for n in range(1, 60)) + "\n")
 # Agents live (AgentLiveFlowUITests): the notes ci/flow-agent.py writes and shows.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-agent.py", "seed", root], check=True)
+# Search ranking (SearchFlowUITests): a vault of its own, so nothing else matches the quote.
+rank = root.parent / "rank-vault"
+subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
+flow_env("KORE_UITEST_RANK_VAULT", rank)
 # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a new note takes the old name.
 def git(*args):
     subprocess.run(["git", "-C", str(root), "-c", "user.name=Kore", "-c", "user.email=kore@example.invalid", *args], check=True)

@@ -12,8 +12,13 @@ private actor SafeCloud: CloudNotesAPI {
     var purged: [String] = []
     /// Changes per feed page (the engine asks for 200).
     var pageSize = Int.max
+    /// Writes the Worker refuses, by path, with its reason (sync.ts `rejectWrite`).
+    var refusals: [String: String] = [:]
 
     func setPageSize(_ size: Int) { pageSize = size }
+    func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
+    /// Deletions other devices made in the guard's window.
+    func deletedElsewhere(_ count: Int) { deleted += (0..<count).map { "elsewhere \($0).md" } }
 
     func put(_ path: String, _ source: String?) {
         seq += 1
@@ -34,6 +39,10 @@ private actor SafeCloud: CloudNotesAPI {
         var results: [CloudWriteResult] = []
         var held = 0
         for write in writes {
+            if let reason = refusals[write.path] {
+                results.append(.rejected(reason: reason))
+                continue
+            }
             pushed[write.path] = write.source
             if write.purge { purged.append(write.path) }
             let row = rows[write.path]
@@ -164,7 +173,7 @@ final class SyncSafetyTests: XCTestCase {
         for n in 1...30 { try write("Old \(n).md", "# Old \(n)\n\nStill wanted here.\n") }
 
         let paused = try await engine(cloud).sync()
-        guard case .incoming(let deleted, _) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
+        guard case .incoming(let deleted, _, _) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
         XCTAssertEqual(deleted, 30)
         XCTAssertEqual(files(prefix: "Old ").count, 30)
         let none = await cloud.deleted
@@ -235,9 +244,10 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.setPageSize(10)
 
         let paused = try await engine(cloud).sync()
-        guard case .incoming(let deleted, let tracked) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
-        XCTAssertEqual(deleted, 20)
+        guard case .incoming(let deleted, let tracked, let paths) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
+        XCTAssertEqual(deleted, 30, "the whole wipe, not the page that crossed the line")
         XCTAssertEqual(tracked, 40)
+        XCTAssertEqual(Set(paths), Set((1...30).map { "Note \($0).md" }), "every note it would take is listed")
         XCTAssertEqual(vault.markdownPaths().count, 40, "not one lands before the yes")
     }
 
@@ -252,8 +262,8 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.setPageSize(10)
         for _ in 0..<3 {
             let paused = try await engine(cloud).sync()
-            guard case .incoming(let deleted, _) = paused else { return XCTFail("expected the wipe held, got \(String(describing: paused))") }
-            XCTAssertGreaterThanOrEqual(deleted, 20)
+            guard case .incoming(let deleted, _, _) = paused else { return XCTFail("expected the wipe held, got \(String(describing: paused))") }
+            XCTAssertEqual(deleted, 25)
             XCTAssertEqual(read("Early.md"), "# Early\n")
             XCTAssertEqual(vault.markdownPaths().count, 41)
         }
@@ -307,6 +317,102 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(read("Draft.md"), "# Draft\n")
         let back = await cloud.text("Draft.md")
         XCTAssertEqual(back, "# Draft\n")
+    }
+
+    // MARK: A yes covers what was shown; a refusal is never dropped
+
+    /// A yes to an incoming wipe is a yes to the notes listed, no more: more
+    /// deletions that arrive before it pause again, with the new list, and
+    /// nothing lands until that one is answered too.
+    func testAYesToAnIncomingWipeTakesOnlyTheNotesShown() async throws {
+        let cloud = SafeCloud()
+        for n in 1...60 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...25 { await cloud.put("Note \(n).md", nil) }
+        guard case .incoming(_, _, let shown) = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        XCTAssertEqual(Set(shown), Set((1...25).map { "Note \($0).md" }))
+
+        for n in 26...50 { await cloud.put("Note \(n).md", nil) }
+        let again = try await engine(cloud).sync(confirmDeletions: true)
+        guard case .incoming(let deleted, _, let listed) = again else { return XCTFail("25 more than shown: asked again, got \(String(describing: again))") }
+        XCTAssertEqual(deleted, 50)
+        XCTAssertEqual(Set(listed), Set((1...50).map { "Note \($0).md" }))
+        XCTAssertEqual(vault.markdownPaths().count, 60, "nothing lands on a yes to fewer notes")
+
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual(vault.markdownPaths().count, 10)
+    }
+
+    /// The same yes still lands when what comes in is what was shown.
+    func testAYesToTheWipeShownLandsItAfterARelaunch() async throws {
+        let cloud = SafeCloud()
+        for n in 1...30 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...20 { await cloud.put("Note \(n).md", nil) }
+        guard case .incoming = try await engine(cloud).sync() else { return XCTFail("the wipe is held") }
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        XCTAssertEqual(vault.markdownPaths().count, 10)
+    }
+
+    /// Kore Cloud holding deletions batch after batch: the pause lists every
+    /// note it held, so the yes covers all of them in one go.
+    func testAnOutgoingPauseListsEveryNoteKoreCloudHeld() async throws {
+        let cloud = SafeCloud()
+        for n in 1...40 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        await cloud.deletedElsewhere(15)
+        for n in 1...12 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
+        let paused = try await engine(cloud).sync()
+        guard case .outgoing(_, _, let held) = paused else { return XCTFail("Kore Cloud holds the rest, got \(String(describing: paused))") }
+        let gone = await cloud.deleted.filter { $0.hasPrefix("Note ") }
+        XCTAssertEqual(Set(held), Set((1...12).map { "Note \($0).md" }).subtracting(gone), "every held note, not the last batch's")
+        XCTAssertGreaterThan(held.count, CloudClient.pushBatch)
+
+        let done = try await engine(cloud).sync(confirmDeletions: true)
+        XCTAssertNil(done)
+        let all = await cloud.deleted.filter { $0.hasPrefix("Note ") }
+        XCTAssertEqual(Set(all), Set((1...12).map { "Note \($0).md" }))
+    }
+
+    /// Kore Cloud refusing a note (its own reason) leaves it waiting here,
+    /// listed with the reason, after a relaunch too, and the next full sync
+    /// sends it again: once Kore Cloud takes it, the list is empty.
+    func testANoteKoreCloudRefusesStaysListedAndGoesUpLater() async throws {
+        let cloud = SafeCloud()
+        try write("Kept.md", "# Kept\n")
+        try write("Big.md", "# Big\n")
+        await cloud.refuse("Big.md", "larger than Kore Cloud stores (1 MB)")
+        _ = try await engine(cloud).sync()
+        let none = await cloud.text("Big.md")
+        XCTAssertNil(none)
+        let kept = await cloud.text("Kept.md")
+        XCTAssertEqual(kept, "# Kept\n")
+        let relaunched = engine(cloud)
+        let refused = await relaunched.refused
+        XCTAssertEqual(refused, ["Big.md": "larger than Kore Cloud stores (1 MB)"])
+
+        await cloud.refuse("Big.md", nil)
+        _ = try await relaunched.sync()
+        let up = await cloud.text("Big.md")
+        XCTAssertEqual(up, "# Big\n")
+        let cleared = await relaunched.refused
+        XCTAssertEqual(cleared, [:])
+    }
+
+    /// A refused note that is then deleted here, before it ever went up,
+    /// leaves the list: there is nothing left to send.
+    func testARefusedNoteDeletedHereLeavesTheList() async throws {
+        let cloud = SafeCloud()
+        try write("Odd.md", "# Odd\n")
+        await cloud.refuse("Odd.md", "private notes never enter Kore Cloud")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        try FileManager.default.removeItem(at: vault.url(for: "Odd.md"))
+        _ = try await engine.sync()
+        let refused = await engine.refused
+        XCTAssertEqual(refused, [:])
     }
 
     func testKoreCloudHearsWhichAppSyncs() {

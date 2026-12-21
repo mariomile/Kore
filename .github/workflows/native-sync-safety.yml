@@ -1,0 +1,127 @@
+# Kore Native sync never loses an edit (gap G1-G2, 2026-12-21): the Kore
+# Cloud scenario suites on an iPhone simulator, the iPhone app built, and the
+# Mac app built and tested (it compiles the shared Sync/ code and owns Git
+# backup). Lives on the feature branch only; never merged to master.
+name: Native sync safety
+
+on:
+  push:
+    branches: [claude/project-thread-73deja]
+    paths: ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-sync-safety.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: native-sync-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode that has an iPhone simulator runtime
+        run: |
+          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
+            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
+            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
+            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
+          done
+          xcodebuild -version
+      - name: Generate the project (iOS 26 SDK stand-ins, no widget, no iCloud)
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
+          python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
+          open(p, 'w').write(s)
+          PY
+          for f in KoreNative/KoreNative.entitlements KoreShare/KoreShare.entitlements; do
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-container-identifiers" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-services" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.ubiquity-container-identifiers" "$f" || true
+          done
+          xcodegen
+      - name: Pick and boot one simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Sync scenario suites
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -only-testing:KoreNativeTests/SyncSafetyTests \
+            -only-testing:KoreNativeTests/CloudFileSyncTests \
+            -only-testing:KoreNativeTests/MoveSyncTests \
+            -only-testing:KoreNativeTests/DeletionHoldTests \
+            -only-testing:KoreNativeTests/PushSyncTests \
+            -only-testing:KoreNativeTests/PairingFlowTests \
+            -only-testing:KoreNativeTests/BackgroundSyncTests \
+            -only-testing:KoreNativeTests/SyncSpeedTests \
+            | tee unit.log | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" unit.log
+      - name: Build Kore Native (Debug)
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Errors
+        if: failure()
+        working-directory: apps/ios-native
+        run: grep -hE "error:|failed" build.log unit.log 2>/dev/null | sort -u | head -100
+
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
+        run: apps/macos-native/ci/bundle-worker.sh
+      - name: Build and test the Mac app
+        working-directory: apps/macos-native
+        run: |
+          brew install xcodegen
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -only-testing:KoreMacTests \
+            | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" test.log
+      - name: Errors
+        if: failure()
+        working-directory: apps/macos-native
+        run: grep -hE "error:|failed" test.log 2>/dev/null | sort -u | head -100

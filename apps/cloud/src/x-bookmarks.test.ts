@@ -261,6 +261,19 @@ describe('X bookmarks', () => {
     expect((await store.inFolder('Input/X', 100)).length).toBe(71)
   })
 
+  it('keeps syncing an account saved before runs matched on the sign-in', async () => {
+    const posts: Bookmark[] = [{ id: '1', text: 'First one', author: 'g' }]
+    const { connect, sync, store, env } = await setup(posts)
+    await connect()
+    // As Worker 0.10.0 saved it: no connectedAt.
+    await env.DB.prepare(
+      "UPDATE settings SET value = json_remove(value, '$.connectedAt') WHERE name = 'x:account'",
+    ).run()
+    posts.unshift({ id: '2', text: 'Second one', author: 'g' })
+    expect(await sync()).toMatchObject({ imported: 2, lastError: null })
+    expect((await store.inFolder('Input/X', 10)).length).toBe(2)
+  })
+
   it('names a post by its id when its title and dated title are taken', async () => {
     const posts: Bookmark[] = [
       { id: '3', text: 'Same words', author: 'g' },

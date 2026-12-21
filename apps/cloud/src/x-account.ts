@@ -73,8 +73,17 @@ export async function readAccount(db: D1Database): Promise<XAccount | null> {
   if (row === null) {
     return null
   }
-  const account = JSON.parse(row.value) as XAccount
-  return { ...account, gaps: account.gaps ?? [] }
+  const stored = JSON.parse(row.value) as Partial<XAccount> & Omit<XAccount, 'gaps' | 'connectedAt'>
+  const account: XAccount = {
+    ...stored,
+    gaps: stored.gaps ?? [],
+    connectedAt: stored.connectedAt ?? 0,
+  }
+  if (stored.connectedAt === undefined) {
+    // Saved by Worker 0.10.0, before runs matched on the sign-in: stamp it once.
+    await saveAccount(db, account)
+  }
+  return account
 }
 
 export async function saveAccount(db: D1Database, account: XAccount): Promise<void> {

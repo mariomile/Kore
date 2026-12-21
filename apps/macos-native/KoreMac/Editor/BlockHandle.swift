@@ -140,6 +140,21 @@ extension MacMarkdownStyler {
         }
         return quote
     }
+
+    /// The blocks `range` covers, top to bottom. A line that is no block (a
+    /// blank one between two paragraphs, the title) is stepped over.
+    func gripBlocks(in range: NSRange, of text: NSString) -> [NSRange] {
+        let end = min(NSMaxRange(range), text.length)
+        var blocks: [NSRange] = []
+        var at = range.location
+        while at < end {
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            let block = gripBlock(at: line, in: text)
+            if let block { blocks.append(block) }
+            at = max(NSMaxRange(line), block.map(NSMaxRange) ?? 0)
+        }
+        return blocks
+    }
 }
 
 // MARK: The grip in the text view
@@ -178,7 +193,40 @@ extension MacNoteTextView {
     /// A selected block's card around `block`, as the iPhone's: one inset
     /// off the text column on each side, one small step above and below.
     func blockWashFrame(_ block: NSRange) -> NSRect? {
-        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
+        guard var frame = blockFrame(block) else { return nil }
+        let text = string as NSString
+        let top = letters(ofLine: text.lineRange(for: NSRange(location: block.location, length: 0)), last: false)?.minY ?? frame.minY
+        let bottom = letters(ofLine: text.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)), last: true)?.maxY ?? frame.maxY
+        if bottom > top { frame = NSRect(x: frame.minX, y: top, width: frame.width, height: bottom - top) }
+        return frame.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
+    }
+
+    /// The box of a text line's first or last row, moved so its letters sit
+    /// in its middle (the iPhone's `BlockSelection.rect(of:)`): TextKit puts
+    /// the room between lines on one side of them. Nil for a line that draws
+    /// more than its letters (a callout, a table, a picture): its card keeps
+    /// the whole paragraph.
+    private func letters(ofLine range: NSRange, last: Bool) -> NSRect? {
+        guard let storage = textStorage, range.location < storage.length,
+              let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        let drawn: [NSAttributedString.Key] = [.macBlock, .macTable, .macImage, .macEmbed, .macRule]
+        let attributes = storage.attributes(at: range.location, effectiveRange: nil)
+        guard !drawn.contains(where: { attributes[$0] != nil }) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        // Never the empty line TextKit hangs on a note's last paragraph.
+        let rows = fragment.textLineFragments.filter { $0.characterRange.length > 0 }
+        guard let row = last ? rows.last : rows.first else { return nil }
+        var font: NSFont?
+        row.attributedString.enumerateAttribute(.font, in: row.characterRange) { value, _, _ in
+            if let value = value as? NSFont, value.pointSize > font?.pointSize ?? 1 { font = value }
+        }
+        let bounds = row.typographicBounds
+        guard let font, bounds.height > 1, bounds.height < 2 * (font.ascender - font.descender) else { return nil }
+        let middle = bounds.minY + row.glyphOrigin.y - (font.ascender + font.descender) / 2
+        return NSRect(x: 0, y: fragment.layoutFragmentFrame.minY + textContainerOrigin.y + middle - bounds.height / 2,
+                      width: 0, height: bounds.height)
     }
 
     func hideGrip() {

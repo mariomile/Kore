@@ -76,9 +76,7 @@ final class LinkPeek {
     /// A line as a reader sees it: no list, quote or heading markers, links by their label.
     static func plain(_ line: String) -> String {
         var s = line
-        for marker in ["- [ ] ", "- [x] ", "- ", "* ", "+ ", "> "] where s.hasPrefix(marker) {
-            s.removeFirst(marker.count); break
-        }
+        if let marker = s.range(of: "^([-*+] (" + TaskMarks.box + " )?|> )", options: .regularExpression) { s.removeSubrange(marker) }
         while s.hasPrefix("#"), let space = s.firstIndex(of: " "), s[..<space].allSatisfy({ $0 == "#" }) {
             s = String(s[s.index(after: space)...])
         }

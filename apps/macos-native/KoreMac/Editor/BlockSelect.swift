@@ -107,15 +107,7 @@ extension EditorSession {
     /// The whole blocks a block-mode selection covers, top to bottom.
     func selectedBlocks() -> [NSRange] {
         guard blockMode, let view = textView else { return [] }
-        let text = view.string as NSString
-        let sel = view.selectedRange()
-        var blocks: [NSRange] = []
-        var at = sel.location
-        while at < NSMaxRange(sel), let next = block(at: at, in: text), NSMaxRange(next) > at {
-            blocks.append(next)
-            at = NSMaxRange(next)
-        }
-        return blocks
+        return styler.gripBlocks(in: view.selectedRange(), of: view.string as NSString)
     }
 }
 

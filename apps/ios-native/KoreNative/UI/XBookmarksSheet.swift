@@ -46,43 +46,29 @@ struct XBookmarksSheet: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
     }
 
+    /// X lends its API only to an app of the user's own: four steps, once,
+    /// each with what it needs right under it.
     @ViewBuilder private var connect: some View {
-        if model.asksForClientId {
-            ownApp
-        } else {
-            SheetNote(text: "Each post you bookmark on X becomes a note in Input/X. X asks you once, in Safari, to allow Kore.")
-        }
         Section {
-            if let problem = model.problem { ProblemLine(text: problem) }
-            let ready = !model.busy && (!model.asksForClientId || !clientId.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button(action: start) {
-                Text(model.busy ? "Opening X…" : "Connect X")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
+            Button { openURL(XBookmarks.developerPortal) } label: {
+                XStep(number: 1, title: "Create an app on X’s developer portal", detail: "developer.x.com, signed in with your X account.", link: true)
             }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!ready)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("x-connect")
-            if model.asksForClientId {
-                Button { openURL(XBookmarks.developerPortal) } label: {
-                    Text("Open X’s developer portal")
-                        .font(.kore(.control))
-                        .foregroundStyle(Color(token: Tokens.accent))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+            .accessibilityIdentifier("x-step-portal")
+            XStep(number: 2, title: "Make it a Native App and add this callback URL",
+                  detail: "User authentication settings: type Native App (a public client), read permission, and the address below.")
+            if let callback = model.callbackURL {
+                Button {
+                    UIPasteboard.general.string = callback
+                    copied = true
+                } label: {
+                    KoreRow(title: "Callback URL", subtitle: callback, trailingView: AnyView(
+                        KoreIcon(name: copied ? "Check" : "Copy", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    ))
                 }
-                .listRowBackground(Color.clear)
+                .accessibilityIdentifier("x-callback")
             }
-        }
-        .listRowSeparator(.hidden)
-    }
-
-    /// The user's own X app: its Client ID, and the callback URL to give it.
-    @ViewBuilder private var ownApp: some View {
-        Section {
+            XStep(number: 3, title: "Add credits and set a spending cap", detail: "X charges for each post it reads. A cap keeps the bill where you want it.")
+            XStep(number: 4, title: "Paste the app’s Client ID", detail: "Keys and tokens, OAuth 2.0 Client ID.")
             HStack(spacing: Tokens.space3) {
                 Text("Client ID")
                 TextField("Paste here", text: $clientId)
@@ -95,20 +81,28 @@ struct XBookmarksSheet: View {
                     .accessibilityIdentifier("x-client-id")
             }
             .frame(minHeight: KoreLayout.rowSingle)
-            if let callback = model.callbackURL {
-                Button {
-                    UIPasteboard.general.string = callback
-                    copied = true
-                } label: {
-                    KoreRow(title: "Callback URL", subtitle: callback, trailingView: AnyView(
-                        KoreIcon(name: copied ? "Check" : "Copy", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    ))
-                }
-                .accessibilityIdentifier("x-callback")
-            }
+        } header: {
+            Text("Four steps, once").font(.kore(.secondary))
         } footer: {
-            Text("Make an app on X’s developer portal, add the callback URL to it, then paste its Client ID here. X asks you once to allow Kore.")
+            Text("Then X asks you once, in Safari, to allow Kore. Kore Cloud reads your bookmarks every 15 minutes.")
                 .font(.kore(.secondary))
+        }
+        .listRowSeparator(.hidden)
+        Section {
+            if let problem = model.problem { ProblemLine(text: problem) }
+            let ready = !model.busy && !clientId.trimmingCharacters(in: .whitespaces).isEmpty
+            Button(action: start) {
+                Text(model.busy ? "Opening X…" : "Connect X")
+                    .font(.kore(.control, .medium))
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(!ready)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
+            .accessibilityIdentifier("x-connect")
         }
         .listRowSeparator(.hidden)
     }
@@ -125,5 +119,32 @@ struct XBookmarksSheet: View {
 
     private func start() {
         Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { openURL(page) } }
+    }
+}
+
+/// One step of connecting X: its number in a round tile, what to do, and where.
+private struct XStep: View {
+    let number: Int
+    let title: String
+    let detail: String
+    var link = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Tokens.space3) {
+            Text("\(number)")
+                .font(.kore(.secondary, .semibold))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .frame(width: KoreLayout.glyphSlot, height: KoreLayout.glyphSlot)
+                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Color(token: link ? Tokens.accent : Tokens.text))
+                Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, Tokens.space2)
+        .frame(minHeight: KoreLayout.rowSingle)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

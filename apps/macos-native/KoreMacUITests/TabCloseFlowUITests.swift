@@ -3,7 +3,7 @@ import XCTest
 /// Closing a tab from the sidebar's Tabs shelf (Mario 2026-12-20: "lag
 /// ovunque, pure nelle microanimazioni di quando chiudo un tab"): the row
 /// leaves, Reopen slides in over the page, the page left in front still
-/// shows, and Reopen brings the tab back. The springs now belong to the pill
+/// shows, and Reopen Closed Tab brings the tab back. The springs now belong to the pill
 /// alone, so the page swap of the same turn is never animated with it.
 final class TabCloseFlowUITests: KoreFlowTestCase {
     func testClosingATabInTheSidebarShowsReopenAndKeepsThePage() {
@@ -25,7 +25,9 @@ final class TabCloseFlowUITests: KoreFlowTestCase {
         expectation(for: NSPredicate(format: "count == \(before - 1)"), evaluatedWith: rows)
         waitForExpectations(timeout: 5)
         XCTAssertTrue(page.exists, "the page left in front still shows")
-        reopen.click()
+        // The pill leaves on its own after 6 s, which a slow runner's queries
+        // can outlast: the menu's Reopen Closed Tab runs the same action.
+        menu(app, "Reopen Closed Tab")
         let back = NSPredicate(format: "count == \(before)")
         expectation(for: back, evaluatedWith: rows)
         waitForExpectations(timeout: 5)

@@ -48,6 +48,15 @@ jobs:
           cache: pnpm
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          key: native-mac-cli
+      - name: The kore CLI and capture host from master (what the agents run)
+        run: apps/macos-native/ci/bundle-cli.sh
       - name: Generate the project (macOS 26 SDK on the runner)
         working-directory: apps/macos-native
         run: |

@@ -82,6 +82,15 @@ jobs:
           cache: pnpm
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          key: native-mac-cli
+      - name: The kore CLI and capture host from master (what the agents run)
+        run: apps/macos-native/ci/bundle-cli.sh
       - name: Signing keychain
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -164,9 +173,10 @@ jobs:
           </dict></plist>
           PLIST
           # Nested code first, deepest first (Sparkle's XPC services, its
-          # Updater.app and Autoupdate, then the frameworks), then the app.
+          # Updater.app and Autoupdate, then the frameworks, and the `kore`
+          # CLI and capture host beside the executable), then the app.
           find "$APP/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.xpc" \
-            -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0 |
+            -o -name "*.app" -o \( -name Autoupdate -type f \) -o \( -path "$APP/Contents/MacOS/kore*" -type f \) \) -print0 |
             xargs -0 -I{} codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
               --keychain "$KC" --sign "$IDENTITY" {}
           codesign --force --timestamp --options runtime --entitlements "$RUNNER_TEMP/app.entitlements" \

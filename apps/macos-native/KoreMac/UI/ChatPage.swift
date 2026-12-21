@@ -425,8 +425,14 @@ struct MacMarkdownText: View {
     let markdown: String
     /// The body size: the chat's setting, or a preview's own.
     var size = MacAppearance.chatSize
+    /// Off where a press on the words belongs to what they sit on (a canvas card).
+    var selectable = true
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             let blocks = Self.blocks(markdown)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
@@ -434,7 +440,6 @@ struct MacMarkdownText: View {
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
             }
         }
-        .textSelection(.enabled)
         .tint(MacTokens.accent)
     }
 

@@ -2,13 +2,17 @@ import SwiftUI
 
 /// One node (canvas-card.tsx): a group's outline and name, a text card's
 /// Markdown in its shape, a note's title and first lines, a link's host.
-struct CanvasCardView: View {
+struct CanvasCardView: View, Equatable {
     let node: CanvasDocument.Node
     let editing: Bool
+    /// Ends editing: the new text, or nil when it is unchanged.
     let commit: (String?) -> Void
+    /// Hands the keys back to the board, once Esc or Return ended it.
+    let resume: () -> Void
     @Environment(VaultStore.self) private var store
-    @State private var draft = ""
     @State private var noteText: String?
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.node == b.node && a.editing == b.editing }
 
     var body: some View {
         shaped
@@ -49,29 +53,24 @@ struct CanvasCardView: View {
         switch node.kind {
         case .text(let text):
             if editing {
-                TextEditor(text: $draft)
-                    .accessibilityIdentifier("canvas.textEditor")
-                    .accessibilityLabel("Card text")
-                    .font(MacTokens.row)
-                    .scrollContentBackground(.hidden)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .overlay(alignment: .topLeading) {
-                        if draft.isEmpty {
-                            Text("Write in Markdown").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
-                                .padding(.horizontal, MacTokens.space4).padding(.vertical, 10).allowsHitTesting(false)
+                CanvasTextEntry(text: text, commit: commit, resume: resume) { draft, end, leave in
+                    CardTextArea(text: draft, end: end, leave: leave)
+                        .overlay(alignment: .topLeading) {
+                            if draft.wrappedValue.isEmpty {
+                                Text("Write in Markdown").font(MacTokens.row).foregroundStyle(MacTokens.textMuted).allowsHitTesting(false)
+                            }
                         }
-                    }
-                    .onAppear { draft = text }
-                    .onSubmit { commit(draft == text ? nil : draft) }
-                    .onKeyPress(.escape) { commit(draft == text ? nil : draft); return .handled }
-                    .onDisappear { if draft != text { commit(draft) } }
+                }
+                .padding(.horizontal, MacTokens.space4)
+                .padding(.vertical, MacTokens.space3)
             } else {
                 GeometryReader { geo in
-                    MacMarkdownText(markdown: text)
+                    // Not selectable: a press on the words selects or drags the card.
+                    MacMarkdownText(markdown: text, selectable: false)
                         .multilineTextAlignment(node.shape == nil ? .leading : .center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: node.shape == nil ? .topLeading : .center)
+                        .clipped()
                         .padding(CanvasShapeOutline.inset(node.shape, geo.size))
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: node.shape == nil ? .topLeading : .center)
                 }
             }
         case .file(let file, _):
@@ -127,7 +126,13 @@ struct CanvasCardView: View {
     /// A group's name over its top-left corner; a text field while it is edited.
     @ViewBuilder private func groupName(_ label: String?) -> some View {
         if editing {
-            GroupNameField(name: label ?? "", commit: commit)
+            CanvasTextEntry(text: label ?? "", commit: commit, resume: resume) { draft, end, leave in
+                KeyField(text: draft, placeholder: "Group", size: MacTokens.textLg, accessibilityLabel: "Group name",
+                         submit: end, cancel: end, leave: leave)
+            }
+            .frame(width: 240, height: 24)
+            .padding(.horizontal, MacTokens.space2)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surface))
         } else if let label {
             Text(label)
                 .font(MacTokens.font(MacTokens.textLg, .medium))
@@ -137,33 +142,115 @@ struct CanvasCardView: View {
     }
 }
 
-/// The group's name, open for typing (an AppKit field: a SwiftUI focus set on
-/// appear is dropped inside kept pages). Return or leaving keeps it, Esc puts it back.
-private struct GroupNameField: View {
-    let name: String
+/// A card's text or a group's name, open for typing. Esc, Return, leaving
+/// the field and closing it all keep what was typed, as Tauri's do; only the
+/// first of them counts.
+private struct CanvasTextEntry<Field: View>: View {
+    let text: String
     let commit: (String?) -> Void
+    let resume: () -> Void
+    @ViewBuilder let field: (_ draft: Binding<String>, _ end: @escaping () -> Void, _ leave: @escaping () -> Void) -> Field
     @State private var draft: String
-    /// Return, Esc and leaving the field each end it; only the first counts.
     @State private var done = false
 
-    init(name: String, commit: @escaping (String?) -> Void) {
-        self.name = name
+    init(text: String, commit: @escaping (String?) -> Void, resume: @escaping () -> Void,
+         @ViewBuilder field: @escaping (Binding<String>, @escaping () -> Void, @escaping () -> Void) -> Field) {
+        self.text = text
         self.commit = commit
-        _draft = State(initialValue: name)
+        self.resume = resume
+        self.field = field
+        _draft = State(initialValue: text)
     }
 
     var body: some View {
-        KeyField(text: $draft, placeholder: "Group", size: MacTokens.textLg, accessibilityLabel: "Group name",
-                 submit: { finish(keep: true) }, cancel: { finish(keep: false) }, leave: { finish(keep: true) })
-            .frame(width: 280, height: 24)
-            .padding(.horizontal, MacTokens.space2)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surface))
+        field($draft, { finish(); resume() }, finish)
+            .onDisappear(perform: finish)
     }
 
-    private func finish(keep: Bool) {
+    private func finish() {
         guard !done else { return }
         done = true
-        commit(keep && draft != name ? draft : nil)
+        commit(draft == text ? nil : draft)
+    }
+}
+
+/// A text card's Markdown, typed in place. AppKit's own text view, because a
+/// SwiftUI focus set on appear is dropped inside kept pages (see `KeyField`):
+/// without the keys here, Delete would go to the board and remove the card.
+private struct CardTextArea: NSViewRepresentable {
+    @Binding var text: String
+    /// Esc or ⌘↩.
+    let end: () -> Void
+    let leave: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = Area(frame: .zero)
+        view.isRichText = false
+        view.allowsUndo = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.autoresizingMask = [.width]
+        view.font = MacTokens.inter((MacTokens.textXs * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero))
+        view.textColor = MacTokens.ns(.text)
+        view.insertionPointColor = MacTokens.ns(.accent)
+        view.string = text
+        view.delegate = context.coordinator
+        view.setAccessibilityLabel("Card text")
+        view.setAccessibilityIdentifier("canvas.textEditor")
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = view
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.parent = self }
+
+    final class Area: NSTextView {
+        private var asked = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard !asked, let window else { return }
+            asked = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window === window else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.command), event.specialKey == .carriageReturn || event.specialKey == .enter {
+                (delegate as? Coordinator)?.parent.end()
+            } else {
+                super.keyDown(with: event)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: CardTextArea
+
+        init(_ parent: CardTextArea) { self.parent = parent }
+
+        func textDidChange(_ note: Notification) {
+            if let view = note.object as? NSTextView { parent.text = view.string }
+        }
+
+        func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            parent.end()
+            return true
+        }
+
+        func textDidEndEditing(_ note: Notification) { parent.leave() }
     }
 }
 

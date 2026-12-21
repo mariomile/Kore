@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A canvas (canvas-board.tsx): the board pans with the trackpad and zooms
-/// with a pinch or ⌘-scroll; groups behind, edges, then cards. A click
+/// with a pinch or ⌘-scroll (arrows, + − and 0 do it from the keyboard); groups behind, edges, then cards. A click
 /// selects a card or an arrow: its menu colours it, shapes a text card and
 /// deletes it, its corner resizes it and its side dots pull an arrow onto
 /// another card. Drag a card to move it (a group takes the cards inside
@@ -15,8 +15,10 @@ struct CanvasPage: View {
     @Environment(MacSession.self) private var session
     @State private var document: CanvasDocument?
     @State private var failed = false
-    @State private var offset: CGSize = .zero
-    @State private var zoom: CGFloat = 1
+    /// Where the board sits between gestures; `viewport` adds the pan under way.
+    @State private var resting = CanvasViewport(zoom: 1, offset: .zero)
+    /// The view a pinch started from.
+    @State private var pinchFrom: CanvasViewport?
     @State private var fitted = false
     /// The rects a live move or resize gives nodes, drawn over the file's until release.
     @State private var live: [String: CGRect] = [:]
@@ -27,14 +29,13 @@ struct CanvasPage: View {
     /// An arrow being pulled out of a node's side, its loose end in pane points.
     @State private var pending: (from: String, side: CanvasDocument.Side, to: CGPoint)?
     @State private var pickingNote = false
-    /// The file before each of this board's edits, newest last.
-    @State private var history: [Data] = []
+    /// The file before and after each of this board's edits, newest last.
+    @State private var history: [(before: Data, after: Data)] = []
     @State private var keys = CanvasKeyFocus()
-    @GestureState private var pinch: CGFloat = 1
     @GestureState private var pan: CGSize = .zero
 
     private var viewport: CanvasViewport {
-        CanvasViewport(zoom: zoom * pinch, offset: CGSize(width: offset.width + pan.width, height: offset.height + pan.height))
+        resting.moved(by: pan)
     }
 
     var body: some View {
@@ -48,7 +49,7 @@ struct CanvasPage: View {
                     board(drawn)
                         .scaleEffect(viewport.zoom, anchor: .topLeading)
                         .offset(viewport.offset)
-                    selection(drawn, in: document)
+                    selection(drawn, in: document, pane: geo.size)
                 } else if failed {
                     EmptyState(icon: "AlertTriangle", title: "Can't read this canvas", detail: "The file isn't JSON Canvas.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -60,12 +61,23 @@ struct CanvasPage: View {
             .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2).updating($pan) { value, state, _ in state = value.translation }
-                .onEnded { value in offset.width += value.translation.width; offset.height += value.translation.height })
-            .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                .onEnded { value in zoom(by: value.magnification, around: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)) })
+                .onEnded { resting = resting.moved(by: $0.translation) })
+            .simultaneousGesture(MagnifyGesture()
+                .onChanged { pinch in
+                    let from = pinchFrom ?? resting
+                    pinchFrom = from
+                    resting = from.zoomed(by: pinch.magnification, about: pinch.startLocation)
+                }
+                .onEnded { _ in pinchFrom = nil })
+            // Two fingers pan, ⌘ with the wheel zooms about the pointer (canvas-board.tsx onWheel).
+            .background(ScrollWheel { delta, at, zooms in
+                resting = zooms ? resting.zoomed(by: exp(delta.height * 0.01), about: at) : resting.moved(by: delta)
+            })
             .overlay(alignment: .bottomTrailing) { zoomBox(geo.size).padding(MacTokens.space3) }
             .overlay(alignment: .bottomLeading) { if document != nil { addBox(geo.size).padding(MacTokens.space3) } }
-            .background(CanvasKeys(focus: keys, remove: removeSelected, escape: { select(nil) }, undo: history.isEmpty ? nil : undo))
+            .background(CanvasKeys(focus: keys, remove: { if editing == nil { removeSelected() } }, escape: { select(nil) },
+                                   pan: { resting = resting.moved(by: $0) }, zoom: { zoom(by: $0, in: geo.size) },
+                                   fit: { fit(geo.size) }, undo: history.isEmpty ? nil : undo))
             .onAppear { fit(geo.size, readable: true) }
             .onChange(of: document) { if !fitted { fit(geo.size, readable: true) } }
         }
@@ -75,19 +87,19 @@ struct CanvasPage: View {
 
     private func zoomBox(_ size: CGSize) -> some View {
         HStack(spacing: 0) {
-            Button { zoom(by: 1 / 1.2, around: CGPoint(x: size.width / 2, y: size.height / 2)) } label: {
+            Button { zoom(by: 1 / 1.2, in: size) } label: {
                 Text("−").font(MacTokens.font(MacTokens.textBase)).foregroundStyle(MacTokens.textSecondary)
                     .frame(width: 28, height: 28).contentShape(Circle())
             }
             .buttonStyle(.korePlain)
             .iconHelp("Zoom out")
-            Text("\(Int((zoom * 100).rounded()))%")
+            Text("\(Int((resting.zoom * 100).rounded()))%")
                 .font(MacTokens.font(MacTokens.textXs))
                 .foregroundStyle(MacTokens.textMuted)
                 .monospacedDigit()
                 .frame(width: 44)
-            StripButton(icon: "Plus", help: "Zoom in") { zoom(by: 1.2, around: CGPoint(x: size.width / 2, y: size.height / 2)) }
-            StripButton(icon: "Locate", help: "Fit canvas") { fitted = false; fit(size) }
+            StripButton(icon: "Plus", help: "Zoom in") { zoom(by: 1.2, in: size) }
+            StripButton(icon: "Locate", help: "Fit canvas") { fit(size) }
         }
         .padding(2)
         .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1))
@@ -151,7 +163,7 @@ struct CanvasPage: View {
                 // A click on (or near) the curve selects the arrow.
                 Color.clear
                     .frame(width: extent.width, height: extent.height)
-                    .contentShape(CanvasEdgeHit(layout: layout, origin: origin, width: 14 / max(zoom, 0.1)))
+                    .contentShape(CanvasEdgeHit(layout: layout, origin: origin, width: 14 / resting.zoom))
                     .onTapGesture { select(layout.id) }
                     .accessibilityElement()
                     .accessibilityLabel(layout.edge.label.map { "Arrow \($0)" } ?? "Arrow")
@@ -190,15 +202,18 @@ struct CanvasPage: View {
     }
 
     private func card(_ node: CanvasDocument.Node, _ origin: CGPoint) -> some View {
-        CanvasCardView(node: node, editing: editing == node.id) { text in
-            editing = nil
-            // The keys come back to the board, so Delete and Undo work on after typing.
-            if selected != nil { keys.claim() }
+        CanvasCardView(node: node, editing: editing == node.id, commit: { text in
+            // Another card may be open by now: only this one closes.
+            if editing == node.id { editing = nil }
             if let text { write { CanvasEdit.setText(&$0, id: node.id, text: text) } }
-        }
+        }, resume: { keys.claim() })
+        // A drag or a pan redraws only the cards it changes.
+        .equatable()
         .frame(width: node.frame.width, height: node.frame.height)
         .offset(x: node.frame.minX - origin.x, y: node.frame.minY - origin.y)
-        .gesture(DragGesture(minimumDistance: 3)
+        // Measured in the pane, not the card: dragging the board's outermost
+        // card moves its origin, and the card's own space with it.
+        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(canvasPaneSpace))
             .onChanged { move(node.id, by: $0.translation) }
             .onEnded { _ in place() })
         .onTapGesture(count: 2) {
@@ -212,18 +227,18 @@ struct CanvasPage: View {
     }
 
     /// The selection's outline, handles and menu, or the arrow being pulled, over the board.
-    @ViewBuilder private func selection(_ drawn: CanvasDocument, in file: CanvasDocument) -> some View {
+    @ViewBuilder private func selection(_ drawn: CanvasDocument, in file: CanvasDocument, pane: CGSize) -> some View {
         if let pending, let from = drawn.nodes.first(where: { $0.id == pending.from }) {
             CanvasPendingEdge(from: from.frame, side: pending.side, to: pending.to, viewport: viewport)
         }
         if let selected, let node = drawn.nodes.first(where: { $0.id == selected }) {
-            CanvasNodeSelection(node: node, viewport: viewport,
+            CanvasNodeSelection(node: node, viewport: viewport, pane: pane,
                                 resize: { resize(selected, by: $0) },
                                 pull: { pending = (selected, $0, $1) },
                                 drop: { connect(from: selected, side: $0, droppedAt: $1, in: file) },
                                 actions: actions(for: selected))
         } else if let selected, let layout = drawn.edgeLayouts.first(where: { $0.id == selected }) {
-            CanvasEdgeSelection(layout: layout, viewport: viewport, actions: actions(for: selected))
+            CanvasEdgeSelection(layout: layout, viewport: viewport, pane: pane, actions: actions(for: selected))
         }
     }
 
@@ -239,15 +254,15 @@ struct CanvasPage: View {
         if editing != nil, editing != id { editing = nil }
         selected = id
         // Not while a card's text is open: its editor keeps the keys.
-        if id != nil, editing == nil { keys.claim() }
+        if editing == nil { keys.claim() }
     }
 
-    /// A card follows the drag; a group takes the cards inside it. The travel
+    /// A card follows the drag, in pane points; a group takes the cards inside it. The travel
     /// snaps to the grid (not each card), so a group's cards keep their spacing.
     private func move(_ id: String, by translation: CGSize) {
         guard let document, let node = document.nodes.first(where: { $0.id == id }) else { return }
         if live.isEmpty { select(id); editing = nil }
-        let dx = CanvasEdit.snap(translation.width), dy = CanvasEdit.snap(translation.height)
+        let dx = CanvasEdit.snap(translation.width / viewport.zoom), dy = CanvasEdit.snap(translation.height / viewport.zoom)
         let ids = [id] + (node.isGroup ? document.ids(inside: node) : [])
         live = Dictionary(document.nodes.filter { ids.contains($0.id) }.map { ($0.id, $0.frame.offsetBy(dx: dx, dy: dy)) },
                           uniquingKeysWith: { first, _ in first })
@@ -305,20 +320,17 @@ struct CanvasPage: View {
         let margin: CGFloat = 48
         let padded = bounds.insetBy(dx: -margin, dy: -margin)
         let whole = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
-        zoom = readable ? max(whole, Self.readableZoom) : whole
+        let zoom = readable ? max(whole, Self.readableZoom) : whole
         func place(_ room: CGFloat, _ length: CGFloat, _ start: CGFloat) -> CGFloat {
             room >= length * zoom ? (room - length * zoom) / 2 - start * zoom : margin - start * zoom
         }
-        offset = CGSize(width: place(size.width, bounds.width, bounds.minX),
-                        height: place(size.height, bounds.height, bounds.minY))
+        resting = CanvasViewport(zoom: zoom, offset: CGSize(width: place(size.width, bounds.width, bounds.minX),
+                                                           height: place(size.height, bounds.height, bounds.minY)))
     }
     static let readableZoom: CGFloat = 0.9
 
-    private func zoom(by factor: CGFloat, around center: CGPoint) {
-        let next = min(2.5, max(0.1, zoom * factor))
-        let scale = next / zoom
-        offset = CGSize(width: center.x - (center.x - offset.width) * scale, height: center.y - (center.y - offset.height) * scale)
-        zoom = next
+    private func zoom(by factor: CGFloat, in size: CGSize) {
+        resting = resting.zoomed(by: factor, about: CGPoint(x: size.width / 2, y: size.height / 2))
     }
 
     // MARK: The file
@@ -329,31 +341,38 @@ struct CanvasPage: View {
         if let parsed = try? CanvasDocument.parse(text) { if parsed != document { document = parsed } } else { failed = true }
     }
 
-    /// Changes the file's JSON in place: every key Kore doesn't touch is
-    /// kept. The file as it was goes on the undo history.
+    /// Changes the file's JSON as it is on disk now: every key Kore doesn't
+    /// touch, and a change made elsewhere meanwhile, is kept.
     private func write(_ change: (inout [String: Any]) -> Void) {
-        let url = store.vault.url(for: path)
-        guard let data = try? Data(contentsOf: url),
-              var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-        change(&root)
-        guard let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes]),
-              out != data, (try? out.write(to: url, options: .atomic)) != nil else { return }
-        history = Array((history + [data]).suffix(Self.undoDepth))
-        Vault.wrote(url)
-        load()
+        guard let before = try? Data(contentsOf: store.vault.url(for: path)) else { saveFailed(); return }
+        do {
+            guard let after = try CanvasEdit.apply(change, to: before) else { return }
+            if save(after) { history = Array((history + [(before, after)]).suffix(Self.undoDepth)) }
+        } catch { saveFailed() }
     }
     static let undoDepth = 50
 
-    /// Puts the file back as it was before this board's last edit.
+    /// Puts the file back as it was before this board's last edit, unless
+    /// someone else changed it since: that would throw their change away.
     private func undo() {
-        guard let previous = history.popLast() else { return }
+        guard let last = history.popLast() else { return }
+        guard (try? Data(contentsOf: store.vault.url(for: path))) == last.after else {
+            history = []
+            session.notify("This canvas changed elsewhere, so there’s nothing to undo")
+            return
+        }
+        if save(last.before) { select(nil) }
+    }
+
+    private func save(_ data: Data) -> Bool {
         let url = store.vault.url(for: path)
-        guard (try? previous.write(to: url, options: .atomic)) != nil else { return }
-        select(nil)
-        editing = nil
+        guard (try? data.write(to: url, options: .atomic)) != nil else { saveFailed(); return false }
         Vault.wrote(url)
         load()
+        return true
     }
+
+    private func saveFailed() { session.notify("Couldn’t save the canvas", failed: true) }
 }
 
 /// An arrow's click target: its curve, widened to `width` either side.

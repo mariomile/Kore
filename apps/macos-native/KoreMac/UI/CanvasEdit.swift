@@ -47,6 +47,21 @@ enum CanvasEdit {
 
     // MARK: Edits
 
+    struct NotCanvas: Error {}
+
+    /// The file's bytes with `change` made, or nil when it changes nothing.
+    /// Empty text is an empty board, as it reads. Keys are sorted, so an edit
+    /// touches its own lines and not the order of the whole file.
+    static func apply(_ change: (inout [String: Any]) -> Void, to data: Data) throws -> Data? {
+        let blank = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let object: Any = try blank ? [String: Any]() : JSONSerialization.jsonObject(with: data)
+        guard let source = object as? [String: Any] else { throw NotCanvas() }
+        var root = source
+        change(&root)
+        guard !(root as NSDictionary).isEqual(to: source) else { return nil }
+        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])
+    }
+
     static func place(_ root: inout [String: Any], _ rects: [String: CGRect]) {
         update(&root, "nodes") { node in
             guard let id = node["id"] as? String, let rect = rects[id] else { return }

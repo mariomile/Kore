@@ -69,5 +69,14 @@ final class CanvasEditFlowUITests: KoreFlowTestCase {
 
         menu(app, "Undo")
         XCTAssertTrue(element(app, "canvas.node.g1").staticTexts["Launch"].waitForExistence(timeout: 10), "Undo puts the old name back")
+
+        // The group is the board's outermost node: its own origin moves with it.
+        let group = element(app, "canvas.node.g1"), start = group.frame.minX
+        let grip = group.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.86))
+        grip.press(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: 100, dy: 0)))
+        let moved = NSPredicate { _, _ in abs(group.frame.minX - start - 100) <= 20 }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 10), .completed,
+                       "the group follows the pointer (\(start) → \(group.frame.minX))")
+        shot(app, "canvas-group-moved")
     }
 }

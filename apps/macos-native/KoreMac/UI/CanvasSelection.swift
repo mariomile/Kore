@@ -7,6 +7,17 @@ struct CanvasViewport: Equatable {
     var zoom: CGFloat
     var offset: CGSize
 
+    func moved(by delta: CGSize) -> CanvasViewport {
+        CanvasViewport(zoom: zoom, offset: CGSize(width: offset.width + delta.width, height: offset.height + delta.height))
+    }
+
+    /// Zoomed with the board's point under `at` held still.
+    func zoomed(by factor: CGFloat, about at: CGPoint) -> CanvasViewport {
+        let next = min(2.5, max(0.1, zoom * factor)), scale = next / zoom
+        return CanvasViewport(zoom: next, offset: CGSize(width: at.x - (at.x - offset.width) * scale,
+                                                         height: at.y - (at.y - offset.height) * scale))
+    }
+
     func screen(_ point: CGPoint) -> CGPoint {
         CGPoint(x: point.x * zoom + offset.width, y: point.y * zoom + offset.height)
     }
@@ -29,6 +40,7 @@ let canvasPaneSpace = "canvas.pane"
 struct CanvasNodeSelection: View {
     let node: CanvasDocument.Node
     let viewport: CanvasViewport
+    let pane: CGSize
     /// The resize so far, in pane points; nil when the drag ends.
     let resize: (CGSize?) -> Void
     /// An arrow pulled out of a side, its loose end in pane points.
@@ -66,7 +78,7 @@ struct CanvasNodeSelection: View {
                     .position(CanvasDocument.anchor(rect, side))
             }
             CanvasSelectionMenu(color: node.color, shape: node.shape, shapes: node.isTextCard, actions: actions)
-                .position(CanvasSelectionMenu.above(CGPoint(x: rect.midX, y: rect.minY)))
+                .position(CanvasSelectionMenu.above(CGPoint(x: rect.midX, y: rect.minY), in: pane, shapes: node.isTextCard))
         }
     }
 }
@@ -75,11 +87,12 @@ struct CanvasNodeSelection: View {
 struct CanvasEdgeSelection: View {
     let layout: CanvasDocument.EdgeLayout
     let viewport: CanvasViewport
+    let pane: CGSize
     let actions: CanvasSelectionActions
 
     var body: some View {
         CanvasSelectionMenu(color: layout.edge.color, shape: nil, shapes: false, actions: actions)
-            .position(CanvasSelectionMenu.above(viewport.screen(layout.middle)))
+            .position(CanvasSelectionMenu.above(viewport.screen(layout.middle), in: pane, shapes: false))
     }
 }
 
@@ -121,9 +134,11 @@ private struct CanvasSelectionMenu: View {
     static let height: CGFloat = 32
     static let gap: CGFloat = 12
 
-    /// Centred over `anchor`, a gap above it, and never above the pane.
-    static func above(_ anchor: CGPoint) -> CGPoint {
-        CGPoint(x: anchor.x, y: max(height / 2 + MacTokens.space2, anchor.y - gap - height / 2))
+    /// Centred over `anchor`, a gap above it, and kept inside the pane.
+    static func above(_ anchor: CGPoint, in pane: CGSize, shapes: Bool) -> CGPoint {
+        let buttons = CanvasColors.presetKeys.count + 2 + (shapes ? CanvasDocument.Shape.allCases.count + 1 : 0)
+        let left = CGFloat(buttons) * 28 / 2 + 2 + MacTokens.space2, top = height / 2 + MacTokens.space2
+        return CGPoint(x: max(left, min(pane.width - left, anchor.x)), y: max(top, anchor.y - gap - height / 2))
     }
 
     var body: some View {
@@ -192,53 +207,72 @@ private struct CanvasHandle: View {
     }
 }
 
-/// The board's keys while a card or arrow is selected: Delete removes it,
-/// Esc lets go, Edit > Undo takes the board's last edit back. The selection
-/// makes this view first responder, so the keys never reach a hidden editor.
+/// The board's keys (canvas-board.tsx onKeyDown): Delete removes the
+/// selection, Esc lets go, the arrows pan, + and − zoom, 0 fits, Edit > Undo
+/// takes the board's last edit back. A click on the board makes this view
+/// first responder, so the keys never reach a hidden editor.
 struct CanvasKeys: NSViewRepresentable {
     let focus: CanvasKeyFocus
     let remove: () -> Void
     let escape: () -> Void
+    let pan: (CGSize) -> Void
+    let zoom: (CGFloat) -> Void
+    let fit: () -> Void
     let undo: (() -> Void)?
+
+    /// How far an arrow key pans (KEY_PAN_STEP).
+    private static let step: CGFloat = 80
 
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView()
-        focus.view = view
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: KeyView, context: Context) {
-        view.remove = remove
-        view.escape = escape
-        view.undoEdit = undo
+        view.keys = self
         focus.view = view
     }
 
+    /// Whether the key was the board's.
+    fileprivate func handle(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+        switch event.keyCode {
+        case 51, 117: remove()
+        case 53: escape()
+        case 123: pan(CGSize(width: Self.step, height: 0))
+        case 124: pan(CGSize(width: -Self.step, height: 0))
+        case 125: pan(CGSize(width: 0, height: -Self.step))
+        case 126: pan(CGSize(width: 0, height: Self.step))
+        default:
+            switch event.characters ?? "" {
+            case "+", "=": zoom(1.2)
+            case "-": zoom(1 / 1.2)
+            case "0": fit()
+            default: return false
+            }
+        }
+        return true
+    }
+
     final class KeyView: NSView, NSMenuItemValidation {
-        var remove: () -> Void = {}
-        var escape: () -> Void = {}
-        var undoEdit: (() -> Void)?
+        var keys: CanvasKeys?
 
         override var acceptsFirstResponder: Bool { true }
 
         override func keyDown(with event: NSEvent) {
-            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            switch event.keyCode {
-            case 51 where flags.isEmpty, 117 where flags.isEmpty: remove()
-            case 53: escape()
-            default: super.keyDown(with: event)
-            }
+            if keys?.handle(event) != true { super.keyDown(with: event) }
         }
 
-        @objc func undo(_ sender: Any?) { undoEdit?() }
+        @objc func undo(_ sender: Any?) { keys?.undo?() }
 
         func validateMenuItem(_ item: NSMenuItem) -> Bool {
-            item.action == #selector(undo(_:)) ? undoEdit != nil : true
+            item.action == #selector(undo(_:)) ? keys?.undo != nil : true
         }
     }
 }
 
-/// Lets the board hand its keys to `CanvasKeys` when something is selected.
+/// Lets the board hand its keys to `CanvasKeys`.
 final class CanvasKeyFocus {
     weak var view: NSView?
 

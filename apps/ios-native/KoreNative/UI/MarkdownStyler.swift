@@ -680,7 +680,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
         Self.timed("styled") { onStyled?(range) }
-        let sections = Self.timed("sections") { sections(text) }
+        let sections = Self.timed("sections") { self.sections(text) }
         let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         // A folded section folds away, unless the caret went into it.

@@ -4,6 +4,15 @@ import SwiftUI
 /// scrolling back up through a reply brings a "Previous message" pill that
 /// jumps to the top of the message on screen, then to the one before it;
 /// away from the end, a round ↓ goes back to the latest line.
+enum ChatTrace {
+    nonisolated(unsafe) static var text = ""
+    static func add(_ line: String) {
+        text += String(format: "%.2f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + line + "\n"
+        guard let vault = UserDefaults.standard.string(forKey: "KoreVaultPath") else { return }
+        try? text.write(toFile: vault + "/chat-trace.txt", atomically: true, encoding: .utf8)
+    }
+}
+
 struct ChatJumps: ViewModifier {
     /// The transcript's messages, top to bottom.
     let ids: [UUID]
@@ -42,6 +51,7 @@ struct ChatJumps: ViewModifier {
                 // phase reads as interacting.
                 byFinger = phase == .tracking || phase == .interacting || phase == .decelerating
                 if !byFinger { run = 0 }
+                ChatTrace.add("phase \(phase) finger \(byFinger)")
                 // Read on by hand: the next jump starts from the message on screen.
                 if phase == .interacting { lastJump = nil }
             }
@@ -55,6 +65,7 @@ struct ChatJumps: ViewModifier {
                 // Going up, away from the end and the start: the pill offers
                 // the way back to where the message began.
                 let step = new.fromEnd - old.fromEnd
+                ChatTrace.add("o \(Int(new.offset)) e \(Int(new.fromEnd)) s \(Int(step)) r \(Int(run)) f \(byFinger) p \(showPrevious)")
                 guard byFinger, step != 0 else { return }
                 run = (step > 0) == (run > 0) ? run + step : step
                 if run > Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {
@@ -136,6 +147,7 @@ struct ChatJumps: ViewModifier {
         hide = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.linger))
             guard !Task.isCancelled else { return }
+            ChatTrace.add("linger over")
             showPrevious = false
         }
     }

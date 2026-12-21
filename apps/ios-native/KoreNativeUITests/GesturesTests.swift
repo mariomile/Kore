@@ -55,6 +55,14 @@ final class GesturesTests: XCTestCase {
         return predicate(read(path))
     }
 
+    /// A finger sliding a row left, as a person does: down, then sideways.
+    private func slideLeft(_ row: XCUIElement) {
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        let to = row.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1)
+        p(0.6)
+    }
+
     private func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     /// The rows of Blocks.md on an iPhone 17 Pro (BlockTests' defaults).
@@ -139,7 +147,7 @@ final class GesturesTests: XCTestCase {
             return XCTFail("no Garden row on screen: \(gardens.debugDescription)")
         }
         p(1.5) // the list's scroll settles, or it takes the swipe
-        garden.swipeLeft()
+        slideLeft(garden)
         XCTAssertTrue(app.buttons["Pin"].firstMatch.waitForExistence(timeout: 5), "Pin")
         XCTAssertTrue(app.buttons["Move"].firstMatch.exists, "Move")
         XCTAssertTrue(app.buttons["Delete"].firstMatch.exists, "Delete")
@@ -148,7 +156,7 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(waitFor("Projects/Garden.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Garden.md"))")
         p(1)
         // Put it back for the next run on this vault (pinned, the row moved).
-        gardens.allElementsBoundByIndex.first(where: { $0.isHittable })?.swipeLeft()
+        if let row = gardens.allElementsBoundByIndex.first(where: { $0.isHittable }) { slideLeft(row) }
         p(0.8)
         if app.buttons["Unpin"].firstMatch.exists { app.buttons["Unpin"].firstMatch.tap() }
         XCTAssertTrue(waitFor("Projects/Garden.md") { !$0.contains("pinned: true") }, "Unpin")

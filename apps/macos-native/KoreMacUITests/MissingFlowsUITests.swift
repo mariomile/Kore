@@ -28,9 +28,11 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let scroll = app.scrollViews["page.scroll"].firstMatch
         for _ in 0..<6 where !header.isHittable { scroll.scroll(byDeltaX: 0, deltaY: -800) }
         shot(app, "unlinked-mentions")
+        let row = element(app, "unlinked.row")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the mention's row shows")
+        row.hover()
         let link = element(app, "unlinked.link")
-        XCTAssertTrue(link.waitForExistence(timeout: 10), "the row has its Link button")
-        link.hover()
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "hovering the row shows its Link button")
         link.click()
         let text = waitForFile("Harbor flow.md") { $0.contains("[[Lighthouseflow") }
         print("[e2e] harbor after link: \(text)")
@@ -42,7 +44,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
     /// A task in Moveflow errands moves to the Moveflow project's Next
     /// section from its menu: out of its note, into the section.
     func testATaskMovesToAProjectSection() {
-        let app = launch()
+        let app = launch(["-kore.mac.tasksView", "all"])
         menu(app, "Tasks")
         let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'moveflowbox' OR label CONTAINS 'moveflowbox'")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")

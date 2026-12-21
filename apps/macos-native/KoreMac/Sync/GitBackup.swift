@@ -160,14 +160,13 @@ final class GitBackup {
         }
         guard !stages.isEmpty else { return false }
         let newer: NoteMerge.Newer = commitTime("@{u}", in: root) > commitTime("HEAD", in: root) ? .theirs : .ours
-        var marked = false
         for (path, sides) in stages.sorted(by: { $0.key < $1.key }) {
             switch (sides[2], sides[3]) {
             case (let ours?, let theirs?):
                 guard let mine = blob(ours, in: root), let other = blob(theirs, in: root) else { return false }
                 if isBinary(mine) || isBinary(other) {
                     // Markers would break the bytes: this Mac's file stays, the other sits beside it.
-                    let copy = conflictCopyPath(path)
+                    let copy = freeConflictCopyPath(path, in: root)
                     guard put(mine, at: path, in: root), put(other, at: copy, in: root),
                           git(["add", "--", path, copy], in: root)?.code == 0 else { return false }
                     continue
@@ -175,12 +174,11 @@ final class GitBackup {
                 let base = sides[1].flatMap { blob($0, in: root) } ?? Data()
                 let text = { (data: Data) in String(decoding: data, as: UTF8.self) }
                 let settled: Data
-                if path.hasSuffix(".md"), let merged = NoteMerge.merge(base: text(base), ours: text(mine), theirs: text(other), newer: newer) {
+                if CloudSyncEngine.isNotePath(path), let merged = NoteMerge.merge(base: text(base), ours: text(mine), theirs: text(other), newer: newer) {
                     settled = Data(merged.utf8)
                 } else {
                     guard let withMarkers = markers(base: base, ours: mine, theirs: other) else { return false }
                     settled = withMarkers
-                    marked = true
                 }
                 guard put(settled, at: path, in: root), git(["add", "--", path], in: root)?.code == 0 else { return false }
             case (let kept?, nil), (nil, let kept?):
@@ -191,8 +189,8 @@ final class GitBackup {
                 guard git(["rm", "-q", "--cached", "--ignore-unmatch", "--", path], in: root)?.code == 0 else { return false }
             }
         }
-        let message = marked ? "Merge changes from other devices (conflicts to review)" : "Merge changes from other devices"
-        return git(identity + ["commit", "-q", "--no-edit", "-m", message], in: root)?.code == 0
+        // Tauri's words for any merge that had to settle a clash.
+        return git(identity + ["commit", "-q", "--no-edit", "-m", "Merge changes from other devices (conflicts to review)"], in: root)?.code == 0
     }
 
     /// Both sides in one file with git's markers, labelled for people.
@@ -212,13 +210,23 @@ final class GitBackup {
         return merged.out
     }
 
-    /// `name (conflict).ext` beside `path` (Tauri's conflict_copy_path).
-    nonisolated static func conflictCopyPath(_ path: String) -> String {
+    /// `name (conflict).ext` beside `path` (Tauri's conflict_copy_path);
+    /// from the second, `name (conflict 2).ext`.
+    nonisolated static func conflictCopyPath(_ path: String, number: Int = 1) -> String {
         let folder = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        let copy = ext.isEmpty || stem.isEmpty ? "\(name) (conflict)" : "\(stem) (conflict).\(ext)"
+        let mark = number == 1 ? "(conflict)" : "(conflict \(number))"
+        let copy = ext.isEmpty || stem.isEmpty ? "\(name) \(mark)" : "\(stem) \(mark).\(ext)"
         return folder.isEmpty ? copy : folder + "/" + copy
+    }
+
+    /// `conflictCopyPath`, or `name (conflict 2).ext` and on while one is
+    /// already there: an earlier clash's copy is never written over.
+    nonisolated private static func freeConflictCopyPath(_ path: String, in root: URL) -> String {
+        var number = 1
+        while FileManager.default.fileExists(atPath: root.appending(path: conflictCopyPath(path, number: number)).path) { number += 1 }
+        return conflictCopyPath(path, number: number)
     }
 
     /// Git's own test: a NUL byte in the first 8,000 bytes.

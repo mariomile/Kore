@@ -17,7 +17,6 @@ Automation gate script | agents/new-routine-dialog.tsx
 Automation name | agents/new-routine-dialog.tsx
 Automation prompt | agents/new-routine-dialog.tsx
 Name — e.g. Morning brief | agents/new-routine-dialog.tsx
-When a note of a type changes | agents/new-routine-dialog.tsx
 More options… | all-notes/add-property-popover.tsx
 Keep empty to clear | all-notes/all-notes-bulk-bar.tsx
 Notes that belong here show up as soon as they exist. | all-notes/all-notes-grid.tsx

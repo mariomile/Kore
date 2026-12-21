@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-21 — 0.233.0
+
+- Shipped #1068 Readwise highlights sync on Kore Cloud (15-min cron, /readwise/connect|status|sync), Worker 0.11.0.
+
 ## 2026-12-21 — 0.232.0
 
 - Shipped #1064 + #1065 X bookmarks sync on Kore Cloud (15-min cron), Worker 0.10.1. No app UI yet.

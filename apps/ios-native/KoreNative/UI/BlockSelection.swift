@@ -26,7 +26,7 @@ enum BlockKind: Hashable {
 
     static func of(_ line: String) -> BlockKind {
         let rest = line.drop { $0 == " " || $0 == "\t" }
-        if rest.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) != nil { return .task }
+        if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
         if rest.hasPrefix(">") { return .quote }
@@ -265,7 +265,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         let line = text.lineRange(for: NSRange(location: location, length: 0))
         let lineText = text.substring(with: line)
-        if let box = lineText.range(of: #"^\s*[-*+] \[([ xX])\] "#, options: .regularExpression) {
+        if let box = lineText.range(of: #"^\s*[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = editor.setDone(mark, in: view)
@@ -385,7 +385,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func holdStep() {
-        guard let view, let held, CACurrentMediaTime() < holdUntil else {
+        // A finger scrolling the page wins: the hold never pulls it back.
+        guard let view, let held, CACurrentMediaTime() < holdUntil, !view.isDragging, !view.isDecelerating else {
             holdLink?.invalidate()
             holdLink = nil
             held = nil
@@ -690,7 +691,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let indent = lineText.prefix { $0 == " " || $0 == "\t" }
             let rest = lineText.dropFirst(indent.count)
             var marker = 0
-            if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+            if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
                 marker = (String(rest[m]) as NSString).length
             }
             // A heading or a quote stands at the left margin; a list keeps its depth.

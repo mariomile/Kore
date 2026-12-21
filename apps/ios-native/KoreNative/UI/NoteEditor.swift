@@ -551,7 +551,7 @@ struct NoteEditor: UIViewRepresentable {
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.checkbox(at: point, in: view) != nil
+            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -750,6 +750,8 @@ struct NoteEditor: UIViewRepresentable {
 
         var tagMenu: TagActionsMenu?
         var taskMenu: TaskStateMenu?
+        /// The states a hold on a box offers when it lifts, read when it began.
+        var heldTask: (() -> Void)?
         /// The line the tag menu was opened on, without its newline.
         var taggedLine: NSRange?
 

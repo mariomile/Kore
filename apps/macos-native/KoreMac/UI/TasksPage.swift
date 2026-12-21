@@ -10,6 +10,10 @@ struct TasksPage: View {
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.mac.tasksView") private var viewName = TaskView.today.rawValue
     @State private var ticking: Set<String> = []
+    /// Ticks whose row has not left yet. Kept apart from `ticking`, which
+    /// empties in the same update that brings the new list: read there, the
+    /// last tick would find nothing to animate for.
+    @State private var settling = 0
     @State private var searching = false
     @State private var filter = ""
     @State private var adding = false
@@ -124,7 +128,7 @@ struct TasksPage: View {
             // tick animates: the list loading on open (or a vault change)
             // lands at once, since animating it resolved every row's colours
             // frame by frame (the page's slowest first turn in the bench).
-            .animation(ticking.isEmpty ? nil : MacTokens.snappy, value: store.tasksVersion)
+            .animation(settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -279,11 +283,14 @@ struct TasksPage: View {
     private func toggle(_ task: TaskItem) {
         if !task.checked { MacAppearance.knock() }
         withAnimation(MacTokens.bouncy) { _ = ticking.insert(task.id) }
+        settling += 1
         Task {
             _ = await store.toggle(task)
             try? await Task.sleep(for: .milliseconds(450))
             await store.loadTasks()
             ticking.remove(task.id)
+            try? await Task.sleep(for: .milliseconds(400))
+            settling -= 1
         }
     }
 }

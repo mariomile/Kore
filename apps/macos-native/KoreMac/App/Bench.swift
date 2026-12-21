@@ -74,6 +74,13 @@ struct Bench {
     }
 
     private mutating func run() async {
+        // `-KoreBenchFocus YES`: only the key actions and the media note
+        // (backlinks), for ci/ab-compare.mjs's runs of two builds side by side.
+        if UserDefaults.standard.bool(forKey: "KoreBenchFocus") {
+            await actions()
+            await media()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }

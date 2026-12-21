@@ -67,9 +67,9 @@ final class SelectionBar {
         let notes = MainActor.assumeIsolated { MacSession.current?.store?.notes ?? [] }
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: selected, notes: notes) { [weak self, weak popover] link in
+        popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: selected, notes: notes, creates: true) { [weak self, weak popover] link in
             popover?.close()
-            guard let self, let view = self.view, let link else { return }
+            guard let self, let view = self.view, let link = link.flatMap({ t in MainActor.assumeIsolated { Self.made(t) } }) else { return }
             let markdown = Self.markdown(link, text: selected)
             view.insertText(markdown, replacementRange: range)
             view.setSelectedRange(NSRange(location: range.location + (markdown as NSString).length, length: 0))
@@ -81,7 +81,16 @@ final class SelectionBar {
         return true
     }
 
-    enum Target { case note(NoteSummary), url(String) }
+    /// A pick: a note, a web address, or the title of a note to make (Tauri's
+    /// "New note “…”" row).
+    enum Target { case note(NoteSummary), url(String), create(String) }
+
+    /// A `.create` pick made into its note (in the vault's new-note folder,
+    /// titled as typed); nil when the vault would not take it.
+    @MainActor static func made(_ target: Target) -> Target? {
+        guard case .create(let title) = target else { return target }
+        return MacSession.current?.store?.createLinkedNote(title).map(Target.note)
+    }
 
     /// `[[Note|text]]` (`[[Note]]` when the text is the note's name), or
     /// `[text](url)`, as Tauri's link-selection.ts writes them.
@@ -92,6 +101,8 @@ final class SelectionBar {
             return text == stem ? "[[\(stem)]]" : "[[\(stem)|\(text)]]"
         case .url(let url):
             return "[\(text)](\(url))"
+        case .create(let title):
+            return text == title ? "[[\(title)]]" : "[[\(title)|\(text)]]"
         }
     }
 
@@ -122,7 +133,7 @@ struct SelectionPill: View {
         }
         .padding(4)
         .background(Capsule().fill(MacTokens.surface))
-        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .padding(12)
         .fixedSize()
@@ -158,17 +169,21 @@ struct LinkPicker: View {
     /// The field's placeholder; Move to note asks for a note only.
     var prompt = "Link to a note, or paste a link"
     var webLinks = true
+    /// A last row makes a note titled as typed when none has that name.
+    var creates = false
     let pick: (SelectionBar.Target?) -> Void
     @State private var query: String
     @State private var lit = 0
     @FocusState private var focused: Bool
 
-    init(selected: String, notes: [NoteSummary], prompt: String? = nil, webLinks: Bool = true, pick: @escaping (SelectionBar.Target?) -> Void) {
+    init(selected: String, notes: [NoteSummary], prompt: String? = nil, webLinks: Bool = true, creates: Bool = false,
+         pick: @escaping (SelectionBar.Target?) -> Void) {
         self.selected = selected
         self.notes = notes
         self.pick = pick
         if let prompt { self.prompt = prompt }
         self.webLinks = webLinks
+        self.creates = creates
         let plain = selected.trimmingCharacters(in: .whitespacesAndNewlines)
         _query = State(initialValue: plain.count <= 60 ? plain : "")
     }
@@ -192,7 +207,19 @@ struct LinkPicker: View {
         return Array(list.prefix(8))
     }
 
-    private var rows: [SelectionBar.Target] { (url.map { [.url($0)] } ?? []) + matches.map { .note($0) } }
+    /// The title a new note would take: what is typed, when it is no web
+    /// address and no note already goes by it.
+    private var newTitle: String? {
+        let title = query.trimmingCharacters(in: .whitespaces)
+        guard creates, !title.isEmpty, url == nil else { return nil }
+        let folded = title.lowercased()
+        let taken = notes.contains { $0.displayTitle.lowercased() == folded || $0.aliases.contains { $0.lowercased() == folded } }
+        return taken ? nil : title
+    }
+
+    private var rows: [SelectionBar.Target] {
+        (url.map { [.url($0)] } ?? []) + matches.map { .note($0) } + (newTitle.map { [.create($0)] } ?? [])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -239,6 +266,9 @@ struct LinkPicker: View {
             case .url(let url):
                 KoreIcon(name: "Link", size: 14).foregroundStyle(MacTokens.textSecondary)
                 Text("Link to \(url)").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+            case .create(let title):
+                KoreIcon(name: "NotePlus", size: 14).foregroundStyle(MacTokens.textSecondary)
+                Text("New note “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             case .note(let note):
                 KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textSecondary)
                 Text(note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)

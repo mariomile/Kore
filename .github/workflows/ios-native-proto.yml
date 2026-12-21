@@ -1,6 +1,7 @@
 # The tests of Kore Native for iPhone (apps/ios-native): the cheap checks on
 # Linux, then one Mac job that builds the app once and runs unit suites and
-# flows on it, in a simulator. Unsigned, no secrets. Never merged to master.
+# flows on it, in a simulator. A full pass is three such jobs, because its
+# flows alone take hours: unit suites and screens, flows in light, in dark. Unsigned, no secrets. Never merged to master.
 #
 # Every thread uses this one workflow, never a copy of it. A feature branch
 # asks for a run by hand and gets the smoke tests plus the ones it changed
@@ -42,8 +43,9 @@ on:
 
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. On a feature branch only the newest run matters.
+# Full passes queue apart, or a push would replace the nightly one that waits.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -112,10 +114,14 @@ jobs:
           pick suites KoreNativeTests "$SMOKE_SUITES" "$SUITES"
 
   iphone:
-    name: iphone (${{ needs.plan.outputs.scope }})
+    name: iphone (${{ matrix.part }})
     needs: plan
     runs-on: xcode-27
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 180 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || '["scoped"]') }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -142,22 +148,21 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
+        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
-        if: '!cancelled()'
+        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
           FLOWS: ${{ needs.plan.outputs.flows }}
-          DARK: ${{ inputs.dark }}
+          SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          schemes=light
-          if [ "$FULL" = true ] || [ "$DARK" = true ]; then schemes="light dark"; fi
-          if [ "$FULL" = true ]; then ci/flows.sh "$schemes" all; else ci/flows.sh "$schemes" $FLOWS; fi
+          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEMES" all; else ci/flows.sh "$SCHEMES" $FLOWS; fi
       - name: Screens, light and dark
-        if: needs.plan.outputs.full == 'true' || inputs.shots
+        if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
@@ -165,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: shots
+          name: shots (${{ matrix.part }})
           path: apps/ios-native/shots
           if-no-files-found: ignore
       - name: Errors

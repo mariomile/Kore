@@ -215,6 +215,29 @@ export class FileStore {
     })
   }
 
+  /** Whether a live file is at `path`. */
+  async has(path: string): Promise<boolean> {
+    const row = (await this.#rows([path])).get(path)
+    return row !== undefined && row.deleted !== 1
+  }
+
+  /**
+   * Keep `bytes` at `path` as the Worker's own write (the bookmark sync's
+   * pictures): the blob into R2 under its hash, then the path pointed at it,
+   * so every device pulls it like a file a device uploaded. A path already
+   * holding a file is left as it is.
+   */
+  async keep(bucket: R2Bucket, path: string, bytes: ArrayBuffer, author: string): Promise<void> {
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+    if ((await bucket.head(blobKey(hash))) === null) {
+      await bucket.put(blobKey(hash), bytes, { sha256: hash })
+    }
+    await this.addBlob(hash, bytes.byteLength)
+    await this.writeMany([{ path, hash, size: bytes.byteLength, baseVersion: 0, author }])
+  }
+
   async #rows(paths: readonly string[]): Promise<Map<string, FileRow>> {
     const placeholders = paths.map((_, index) => `?${index + 1}`).join(', ')
     const { results } = await this.#db

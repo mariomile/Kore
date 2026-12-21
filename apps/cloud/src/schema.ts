@@ -122,6 +122,8 @@ export const SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS cache (name TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)`,
   // Vault settings a Mac publishes for the phones (see `layout.ts`).
   `CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  // X posts the bookmark sync has a note for, by post id (see `x-bookmarks.ts`).
+  `CREATE TABLE IF NOT EXISTS x_posts (id TEXT PRIMARY KEY, path TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS blobs (
     hash TEXT PRIMARY KEY,
     size INTEGER NOT NULL,

@@ -54,6 +54,8 @@ final class NotePeek: NSObject, NSPopoverDelegate {
         watchKeys()
     }
 
+    var isOpen: Bool { popover?.isShown == true }
+
     func close() { popover?.performClose(nil) }
 
     /// ⌘↩: the peeked note in a split beside the page (or the pane already showing it).
@@ -95,6 +97,8 @@ final class NotePeek: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        // The peek this one took the place of closes after it has opened.
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
         if let keys { NSEvent.removeMonitor(keys) }
         keys = nil
         shown = nil

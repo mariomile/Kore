@@ -591,9 +591,8 @@ struct NotePreview: View {
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }
             line = line.trimmingCharacters(in: .whitespaces)
-            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
-                line = "• " + line.dropFirst(marker.count)
-                break
+            if let marker = line.range(of: "^[-*+] (" + TaskMarks.box + " )?", options: .regularExpression) {
+                line = "• " + line[marker.upperBound...]
             }
             if !line.isEmpty { out.append(line) }
         }

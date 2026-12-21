@@ -39,6 +39,13 @@ final class ReadwiseFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(app.staticTexts["318 notes · 12 updated"].firstMatch.exists)
             XCTAssertTrue(app.buttons["Sync now"].firstMatch.exists && app.buttons["Disconnect"].firstMatch.exists)
             shot(app, "readwise-detail-connected-\(dark ? "dark" : "light")")
+            // A type of its own for new notes, saved on Return.
+            let type = app.textFields.matching(NSPredicate(format: "value == %@", "Readwise")).firstMatch
+            XCTAssertTrue(type.waitForExistence(timeout: 5), "the Type field")
+            type.doubleClick()
+            app.typeText("Highlight\r")
+            XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "Highlight")).firstMatch.waitForExistence(timeout: 3))
+            shot(app, "readwise-detail-settings-\(dark ? "dark" : "light")")
             app.buttons["Disconnect"].firstMatch.click()
             let field = app.secureTextFields.matching(NSPredicate(format: "placeholderValue == %@", "Paste your access token")).firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5), "back to the token field")

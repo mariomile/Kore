@@ -238,7 +238,7 @@ private struct ConnectedGroups: View {
             }
             CommitField(label: "File name", value: pattern, placeholder: def.defaultPattern, draft: $patternDraft, plain: true) { text in
                 do {
-                    let normalized = try ConnectorPlacement.normalizePattern(text, for: def)
+                    let normalized = try ConnectorPlacement.normalizePattern(text, for: def.patternSpec)
                     sync.update(id) { $0.pattern = normalized == def.defaultPattern ? nil : normalized }
                     problem = nil
                 } catch { problem = error.localizedDescription }
@@ -248,7 +248,7 @@ private struct ConnectedGroups: View {
                 sync.update(id) { $0.tags = parsed.isEmpty ? nil : parsed }
             }
         } header: { SectionTitle(text: "Destination") } footer: {
-            Text(ConnectorPlacement.preview(def, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
+            Text(ConnectorPlacement.preview(def.patternSpec, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
                 .font(.kore(.secondary))
                 .accessibilityIdentifier("connector-preview")
         }
@@ -326,7 +326,7 @@ private struct ConnectedGroups: View {
 /// A labelled text field in a settings list that saves when the user is done
 /// (return, or leaving the field), not on every key, so a half-typed folder
 /// is never saved. `draft` follows the typing, for a live preview.
-private struct CommitField: View {
+struct CommitField: View {
     let label: String
     let value: String
     let placeholder: String

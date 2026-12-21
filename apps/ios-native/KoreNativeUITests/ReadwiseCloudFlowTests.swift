@@ -85,6 +85,24 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["318 notes · 12 updated"].exists)
         XCTAssertTrue(app.staticTexts["readwise-status"].label.contains("Last run"))
         shot("sheet-connected")
+        // New notes: a type of its own, saved when the field is done.
+        let type = app.textFields["field-Type"]
+        for _ in 0..<4 where !(type.exists && type.isHittable) { app.swipeUp(); p(0.3) }
+        XCTAssertTrue(type.waitForExistence(timeout: 4), "the Type field")
+        XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("Input/Readwise/Books/Atomic Habits.md"))
+        type.tap()
+        type.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Readwise".count) + "Highlight\n")
+        p(0.6)
+        XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("type Highlight"), app.staticTexts["readwise-preview"].label)
+        shot("sheet-settings")
+        let bad = app.textFields["field-File name"]
+        bad.tap()
+        bad.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "{isbn}\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'isn’t a Readwise field'")).firstMatch.waitForExistence(timeout: 3),
+                      "a bad pattern is refused before any call")
+        shot("sheet-settings-refused")
+        let disconnect = app.buttons["readwise-disconnect"]
+        for _ in 0..<4 where !(disconnect.exists && disconnect.isHittable) { app.swipeUp(); p(0.3) }
         app.buttons["readwise-disconnect"].tap()
         p(0.6)
         shot("disconnect-confirm")

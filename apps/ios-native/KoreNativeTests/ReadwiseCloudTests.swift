@@ -51,4 +51,41 @@ final class ReadwiseCloudTests: XCTestCase {
         let down = CloudError.unreachable("kore.example.workers.dev")
         XCTAssertEqual(ReadwiseCloud.connectProblem(down), down.localizedDescription)
     }
+
+    // MARK: Settings (PUT /readwise/settings)
+
+    func testStatusCarriesTheSettingsWhileConnected() throws {
+        let s = try status(#"{"connected":true,"folder":"Input/Readwise","importing":false,"created":3,"updated":0,"lastRunAt":null,"lastError":null,"settings":{"folder":"Input/Readwise","pattern":"{category}/{title}","type":"Readwise","tags":["readwise"]}}"#)
+        XCTAssertEqual(s.settings, .defaults)
+        XCTAssertNil(try status(#"{"connected":false}"#).settings, "a Worker before the settings, or nothing connected")
+    }
+
+    func testPreviewShowsWhereABookLands() {
+        XCTAssertEqual(ReadwiseCloud.preview(.defaults), "Input/Readwise/Books/Atomic Habits.md")
+        var flat = ReadwiseCloud.Settings.defaults
+        flat.pattern = "{author} - {title}"
+        flat.folder = "Library/Highlights"
+        XCTAssertEqual(ReadwiseCloud.preview(flat), "Library/Highlights/James Clear - Atomic Habits.md")
+    }
+
+    func testAChangeIsCheckedWithTheWorkersRules() throws {
+        let tidy = try ReadwiseCloud.checked(.init(folder: " /Library/Highlights/ ", pattern: "{title}", type: " Highlight "))
+        XCTAssertEqual(tidy, .init(folder: "Library/Highlights", pattern: "{title}", type: "Highlight"))
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(folder: ".obsidian/readwise")), "a hidden folder")
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(pattern: "{isbn}")), "not a Readwise field")
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(pattern: "Highlights")), "every note would share one name")
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "Books/Readwise")))
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "#Readwise")))
+        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "  ")))
+        XCTAssertEqual(try ReadwiseCloud.checked(.init(tags: [])).tags, [], "no extra tags is allowed")
+    }
+
+    func testOnlyARealChangeIsSent() throws {
+        XCTAssertFalse(ReadwiseCloud.changes(.init(folder: "Input/Readwise", type: "Readwise"), .defaults), "a field that lost focus unchanged")
+        XCTAssertTrue(ReadwiseCloud.changes(.init(type: "Highlight"), .defaults))
+        XCTAssertTrue(ReadwiseCloud.changes(.init(tags: []), .defaults))
+        // Only what was set goes out: the Worker keeps the rest.
+        let body = String(decoding: try JSONEncoder().encode(ReadwiseCloud.SettingsChange(type: "Highlight")), as: UTF8.self)
+        XCTAssertEqual(body, #"{"type":"Highlight"}"#)
+    }
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createNoteIfAbsent, readNote, writeNote } from '../graph/commands'
-import { normalizeConnectorFolder, syncConnector } from './sync'
+import { normalizeConnectorFolder } from './pattern'
+import { syncConnector } from './sync'
 import type { Connector, ConnectorNote } from './types'
 
 const indexedRows = vi.hoisted(() => new Map<string, string>())

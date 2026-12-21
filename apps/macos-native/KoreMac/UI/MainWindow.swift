@@ -34,25 +34,33 @@ private struct Columns: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // A tab just closed: Reopen, over the foot of the page it left.
                 .overlay(alignment: .bottom) {
-                    if let closed = session.justClosed {
-                        ReopenPill(closed: closed)
-                            .padding(.bottom, MacTokens.space5)
-                            .id(closed.id)
-                    } else if let bar = session.actionBar {
-                        bar.view
-                            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-                            .padding(.bottom, MacTokens.space5)
-                            .id(bar.id)
-                            .transition(.opacity.combined(with: .offset(y: 8)))
-                    } else if let notice = session.notice {
-                        NoticePill(notice: notice)
-                            .padding(.bottom, MacTokens.space5)
-                            .id(notice.id)
+                    // The springs belong to the pill alone: on the page they
+                    // would animate whatever else the same change moves (a
+                    // tab closed sets Reopen and swaps the page in one turn).
+                    ZStack {
+                        if let closed = session.justClosed {
+                            ReopenPill(closed: closed)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(closed.id)
+                        } else if let bar = session.actionBar {
+                            bar.view
+                                .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(bar.id)
+                                .transition(.opacity.combined(with: .offset(y: 8)))
+                        } else if let notice = session.notice {
+                            NoticePill(notice: notice)
+                                .padding(.bottom, MacTokens.space5)
+                                .id(notice.id)
+                        }
                     }
+                    .animation(MacTokens.snappy, value: session.justClosed)
+                    .animation(MacTokens.snappy, value: session.notice)
+                    .animation(MacTokens.snappy, value: session.actionBar?.id)
+                    // A notice can slide in with no input behind it (a save, a
+                    // sync): the pace is held for its spring too.
+                    .onChange(of: session.notice) { FrameMeter.shared.hold(for: FrameMeter.afterInput) }
                 }
-                .animation(MacTokens.snappy, value: session.justClosed)
-                .animation(MacTokens.snappy, value: session.notice)
-                .animation(MacTokens.snappy, value: session.actionBar?.id)
                 .modifier(CardLift())
                 .padding(.leading, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)

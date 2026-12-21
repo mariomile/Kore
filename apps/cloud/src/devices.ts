@@ -10,6 +10,7 @@
  */
 
 import { digest } from './consent'
+import { hex } from './hex'
 import { FileStore, filesUsage } from './files'
 import { PushRegistry, cleanPushToken, cleanPushTopic, isPushEnv } from './push'
 import { readStorage } from './storage'
@@ -32,10 +33,6 @@ export interface Device {
 }
 
 const MAX_DEVICE_NAME = 60
-
-function hex(bytes: Uint8Array): string {
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
 
 function randomSecret(bytes: number): string {
   return hex(crypto.getRandomValues(new Uint8Array(bytes)))

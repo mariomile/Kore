@@ -1,14 +1,151 @@
 ### Purpose
 
-This document helps AI agents and automated systems interact with the Kore repo safely and effectively. It summarizes setup, workflows, CI parity, testing, directories, and environment variables.
+This is the one guide for every agent working in the Kore repo (Claude Code
+imports it from `CLAUDE.md`; Codex and others read it directly). Rules live
+here and nowhere else in the repo: edit this file, never a copy.
+
+Start every session with these four reads:
+
+1. **[Where Kore is today](#where-kore-is-today)** below: which app you are
+   working on, which branch holds it, and how it ships.
+2. **[Team rules](#team-rules)**: Mario's standing rules. They win over any
+   generic guidance further down.
+3. **[Development process](#development-process)**: the Matt Pocock skills
+   flow every change follows.
+4. The section for the area you touch (layering, design system, CI gates,
+   release, tests).
+
+### Where Kore is today
+
+Kore is Mario's local-first notes app and the memory vault for all his
+agents: plain Markdown in a folder he owns, openable in Obsidian, Notion-level
+UX. Four products share the vault format:
+
+| Product | Code | Branch | Ships as |
+| --- | --- | --- | --- |
+| **Kore Native for iPhone** (SwiftUI, TextKit 2) | `apps/ios-native/` | `claude/project-thread-8mb9ds` | TestFlight app `app.kore.native.proto` via `apps/ios-native/scripts/testflight.sh <version>` |
+| **Kore Native for Mac** (SwiftUI + AppKit/TextKit 2, macOS 27) | `apps/macos-native/` (compiles the iPhone app's `Vault/`, `Search/`, `Sync/` in place, see its `project.yml`) | `claude/project-thread-95ndvb` | DMG from `.github/workflows/macos-native-dmg.yml` on a push whose commit message holds `[dmg]` |
+| **Kore (Tauri)** Mac, iPhone, Windows | `apps/desktop/`, `packages/`, `crates/` | `master` | bump via `release/dmg` and `release/testflight` (below) |
+| **Kore Cloud** (Cloudflare Worker: D1, R2, MCP, OAuth, sync) | `apps/cloud/` | `master` | deployed into Mario's own Cloudflare by the app's setup |
+
+What that means for your work:
+
+- **Native is the product; Tauri is the spec.** Since 2026-12-18 all effort
+  goes to the two Native apps, which must replace Tauri. The Tauri app gets
+  no new features, only the bug fixes Mario asks for. Its behaviour is the
+  executable spec Native copies flow by flow (sync included); the UX is
+  renewed only where native does better.
+- **The Native apps are not on `master`.** They live on their owner branches
+  above, together with their workflows (`.github/workflows/ios-native-*.yml`,
+  `macos-native-*.yml`, `native-chat.yml`). Read them with
+  `git fetch origin <branch>` and `git show FETCH_HEAD:<path>`. Each app's
+  `README.md`, `CHANGELOG.md` and `bench/` hold its own run and gate notes.
+- **Owner branches merge and release; features get their own branch.** A
+  big Native feature is cut from the owner branch, runs cloud CI on its own
+  branch, and hands its sha to the owner branch. Kore Cloud, the `kore` CLI
+  and `kore mcp` stay on `master` and serve every app.
+- **Kore Cloud is the sync hub** for Mac, iPhone and remote agents (`/mcp`).
+  With Kore Cloud on, neither app uses iCloud; GitHub is a backup only.
+- **Look up live state instead of trusting a number here:** the Tauri version
+  is `apps/desktop/package.json`, the Native versions are the top of each
+  app's `CHANGELOG.md` on its branch, the release history is
+  `docs/STATE.md` (newest first) and `gh api repos/mariomile/Kore/releases`.
+
+### Team rules
+
+Mario's standing rules for this repo, each from his own words. They apply to
+every app unless a rule names one.
+
+- **Speed first.** Keystroke under 16 ms, save under 50 ms, tab switch under
+  50 ms, note open under 100 ms, no main-thread task over 50 ms. Native runs
+  at 120 Hz with no dropped frame (8.3 ms budget). Perf budgets only go down.
+- **Design at the top 0.01%.** Kore's design system and tokens on every
+  pixel (see [Design system](#design-system-always-no-exceptions)), Craft as
+  the visual reference, real brand logos, nothing that looks AI-made.
+  Editor interactions hold Craft-level precision: selection starts at the
+  first letter, highlights run as whole contiguous lines, nothing spills out
+  of a block selection.
+- **Mac and iPhone together.** Every change lands on both, in the same
+  language. Native keeps a flow-level parity list against Tauri; a Native
+  build ships with no Tauri flow missing or untested.
+- **Grill before building.** A new feature or solution starts with the
+  questions Mario has to answer, one at a time, each with options and a
+  recommendation; then a mock with before and after, light and dark, which
+  you critique yourself before showing; then code. Bug fixes and parity
+  copies of Tauri skip the grill.
+- **Prove it on the real app.** No Native DMG or TestFlight build ships
+  without end-to-end flow tests on the real, signed app (simulator for
+  iPhone): `apps/ios-native/scripts/testflight.sh` refuses to upload until
+  `e2e-gate.sh` and `release-gate.sh` (or `quick-gate.sh` within 24 h of a
+  full pass) passed on the exact code it ships.
+- **Structural fixes only.** Pick the solution that is right for the long
+  term, at the root cause. Reuse the canonical helper rather than duplicate
+  code.
+- **Review before every PR.** Run the
+  `anthropic-skills:thermo-nuclear-code-quality-review` skill on the diff and
+  apply its findings before opening the PR, then `/code-review` (see
+  [Development process](#development-process)).
+- **Evidence in every PR.** Put light and dark screenshots of a visual change
+  in the PR body (commit them to `.pr-shots/<n>/`, link
+  `blob/<sha>/<path>?raw=true`, drop the folder in the next commit).
+- **Merge on green.** Arm auto-merge right after opening a PR
+  (`gh api -X PUT repos/mariomile/Kore/pulls/<n>/ccr/auto_merge -f merge_method=squash`):
+  it cannot be armed once CI is already green. Mario has standing approval
+  for merging and releasing green, reviewed work, Native builds included.
+- **Wording.** The user-facing word is "vault", never "graph" (Graph is only
+  the visual view); the app's only name is Kore (see [Naming](#naming)).
+  Release notes are English.
+- **No feature for what the AI chat already does.**
+
+### Development process
+
+Development follows Matt Pocock's skills (`mattpocock-skills`, Mario
+2026-12-21), on top of the team rules above. When you are unsure which skill
+fits, run `/ask-matt`: it routes to the flow. The main flow for an idea:
+
+1. **`/grill-with-docs`** sharpens the idea and records terms in
+   `GLOSSARY.md` and decisions in `docs/decisions/`. This is the
+   grill-before-building rule.
+2. **`/prototype`** when a question needs a runnable answer (state, a UI to
+   look at).
+3. A multi-session build goes **`/to-spec`** then **`/to-tickets`**, then
+   **`/implement`** per ticket; a small one goes straight to **`/implement`**.
+   Code is built with **`/tdd`**, one red-green slice at a time, and closes
+   with **`/code-review`**. **`/pr`** shapes the PR body.
+4. **`/retro`** after the build, especially one that went sideways: its
+   fixes land in this file, in CI checks or in tooling.
+
+Other entries: **`/diagnosing-bugs`** for a hard bug or a regression (a red
+loop first), **`/triage`** for incoming issues, **`/wayfinder`** for an
+effort too big for one session, **`/improve-codebase-architecture`** for
+upkeep. **`/writing-for-agents`** is the reference when you edit this file.
+
+### Agent skills
+
+#### Issue tracker
+
+GitHub Issues on `mariomile/Kore`, a public repo, through `gh api` (REST).
+See `docs/agents/issue-tracker.md`.
+
+#### Triage labels
+
+The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+#### Domain docs
+
+Single-context: `GLOSSARY.md` at the root, decisions in `docs/decisions/`.
+See `docs/agents/domain.md`.
+
+
+### Execution discipline
 
 Finish the current task with the minimum sufficient approach. Do not add
 engineering, abstractions, tests, or process that the requested outcome does not
 need. Planning can be rigorous, but execution should stay lean. If the clean
 design requires a broader change, stop and explain why instead of quietly
-expanding scope.
-
-### Execution discipline
+expanding scope. Minimum scope never means a shortcut: inside the scope,
+pick the structurally right fix (see [Team rules](#team-rules)).
 
 #### Workflow
 
@@ -201,25 +338,149 @@ Drawn from the product docs — read these for deeper context:
 
 
 - **Daily notes first.** The app opens to today's note. All capture flows into the daily note by default.
-- **Association over hierarchy.** `[[Wiki Links]]` replace folders. The note graph is the organizing model; there are no folders.
+- **Folders and types organize.** A folder is where a note lives; a type (a `type/…` tag with its properties and views) is what it is. `[[Wiki Links]]` connect notes across both. Only tags and folders organize: `up:` is hidden.
 - **Markdown is the source of truth.** Notes are `.md` files (`daily/YYYY-MM-DD.md`, `notes/`). SQLite under `.kore/` is a rebuildable projection of the notes — with one durable exception: the `chat_*` tables hold AI chat history, which is not derivable from markdown. Index wipes and rebuilds must leave them untouched.
-- **No Kore-hosted APIs.** LLM calls go directly to user-approved providers (OpenAI, Anthropic, etc.). Sync goes to GitHub/iCloud/Git, or to Kore Cloud running in the user's own Cloudflare account (Plan 34). Never proxy through Kore infrastructure.
+- **No Kore-hosted APIs.** LLM calls go directly to user-approved providers (OpenAI, Anthropic, etc.). Sync goes to Kore Cloud running in the user's own Cloudflare account (Plan 34), with GitHub/Git as a backup; with Kore Cloud on, the apps use no iCloud. Never proxy through Kore infrastructure.
 - **BYOK AI.** AI features use user-supplied keys. Never assume Kore operates AI infrastructure.
 - **`private: true` is a hard block.** Notes with this frontmatter flag must never have their content sent to any external service — AI, transcription, or otherwise. Enforce at every call site.
 - **Keyboard-native UX.** Every core workflow must be reachable from the keyboard. This is product identity, not polish.
 - **Minimal UI.** Do less, and do it well. Don't add surfaces that compete with the editor.
 - **Secrets in the OS keychain.** API keys and credentials never go in markdown, Git, or `.kore/`.
 - **Portable data.** Full export (JSON, markdown, HTML) must work from day one.
-- **No Electron.** Desktop shell is Tauri.
+- **Native first.** The products are the SwiftUI apps; the Tauri shell is kept for its users and as the behaviour spec. No Electron.
 - **MIT open-source core.** Write as if the code is public and will be critiqued.
+
+### Layering rules
+
+From [CONTRIBUTING.md](CONTRIBUTING.md) — these decide *where* code goes, and
+getting them wrong is the most common way a change is rejected in review:
+
+- **Business logic lives in `packages/core`.** No file, DB, or AI logic in React
+  components, hooks, or Tauri command handlers. Components call typed
+  `@kore/core` bindings; `#[tauri::command]` handlers are thin wrappers over
+  native primitives. Tiny dependency-free helpers shared across packages go in
+  `@kore/utils`.
+- **Rust owns capabilities, TypeScript owns policy.** A Rust command never
+  encodes a product rule beyond the primitive it exposes — the watcher emits
+  events; *what* to reindex is decided in core.
+- **`@kore/core` and `@kore/db` never import `@tauri-apps/*`.** A host
+  installs a transport at startup via `setBridge`
+  (`packages/core/src/ipc/bridge.ts`): the desktop app adapts Tauri
+  (`apps/desktop/src/lib/tauri-bridge.ts`), plain-browser dev installs the
+  in-memory dev bridge (`apps/desktop/src/dev/`), and tests install fakes rather
+  than mocking modules. Components and hooks never touch the bridge directly —
+  they call a typed per-domain binding that funnels through `call` in
+  `packages/core/src/ipc/invoke.ts`, where every response is zod-validated.
+
+### Design system: always, no exceptions
+
+Every pixel follows Kore's design system and
+[docs/design.md](docs/design.md) (principles, tokens, states, motion). A
+change that looks right but invents its own shape is rejected (Mario,
+2026-11-24: "dobbiamo essere sempre fedeli al nostro design system e design
+principles").
+
+- **Tokens only.** Colors, type, spacing, radius, and motion come from
+  `design-system/tokens/` through their Tailwind names (`bg-surface-hover`,
+  `text-text-muted`, `bg-accent`, `bg-destructive`…). No hex values, no
+  one-off sizes when a token exists. `pnpm lint:colors` enforces it (raw
+  colors outside the tokens, WCAG AA for every theme and accent); a solid
+  accent block is `bg-accent-fill text-text-on-brand`, a scrim `bg-scrim/NN`.
+- **Primitives before custom UI.** Use `apps/desktop/src/components/ui/`
+  and the icons in `apps/desktop/src/components/icons/`. Search fields:
+  `ui/search-pill.tsx` on Mac, `mobile/search-input.tsx` on iPhone. Toggles:
+  `ui/switch`. List/grid: `mobile/layout-toggle.tsx`. Folder rows on iPhone:
+  `mobile/folder-row.tsx`. Never native inputs or checkboxes.
+- **No new shapes.** Reuse the shapes the app already has: round icon
+  buttons, pills, rounded cards, rounded list rows. Nothing square,
+  full-bleed, or slab-like (a swipe action is a round button, not a coloured
+  block). No divider lines between rows; separate with space or surface tone
+  (Craft is the visual reference).
+- **One accent, state as tone.** Only the accent and the status inks carry
+  colour; hover, pressed, and selected are steps in the surface ramp.
+- **Mac and iPhone stay coherent.** A UI change lands on both, in the same
+  language.
+- **Check before you show it.** Screenshot light and dark, check alignment,
+  44pt touch targets, and every state (pressed, selected, disabled, empty),
+  and compare with the screens around it. Third-party tools get their real
+  logos, never initials.
+
+### Checks CI runs that the daily loop doesn't
+
+`pnpm check` (typecheck + lint) plus targeted tests is the daily loop described
+below ([Development workflow](#development-workflow)). These additional gates are what actually turn CI red:
+
+- **Generated DB types.** After changing the SQLite schema
+  (`crates/index-schema/`), run `pnpm --filter @kore/db db:codegen` and commit
+  `packages/db/src/schema.gen.ts`. CI fails when it is stale.
+- **Rust is `fmt` + `clippy` + `test`.** `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, then
+  `cargo test --workspace`. Warnings are errors. Stage the sidecars once per
+  checkout first (`pnpm --filter @kore/desktop sidecar`) or anything that
+  compiles the desktop crate fails inside tauri-build.
+- **iOS bindings.** Rust touching `apps/desktop/src-tauri` must also pass
+  `cargo check -p kore-open --lib --target aarch64-apple-ios --no-default-features`.
+  The TestFlight workflow is the only full iOS build and it never runs on PRs.
+- **Both browser engines.** The `browser` Vitest project runs on Chromium *and*
+  WebKit (the production Tauri webview engine) on every PR. Verify a `.test.tsx`
+  on both:
+  `KORE_TEST_BROWSER=webkit pnpm exec vitest run --project browser <path>`.
+- **Performance gate.** The `performance gate` job (`pnpm --filter @kore/desktop perf`,
+  `apps/desktop/e2e/perf-gate.mjs`) times note open, tab switch, typing, the
+  save and daily scrolling on the `?seed=obsidian` vault at 4x CPU and fails
+  when a median exceeds `apps/desktop/e2e/perf-budgets.json`. Run it locally
+  when touching the editor, daily stream, indexing or startup. Budgets only go
+  down: lower one when a change makes Kore faster, never raise one to get green.
+- **PR jobs are path-scoped.** The `detect changes` job in `ci.yml` (`scripts/ci-plan.mjs`) skips the
+  three Rust jobs when a PR touches no Rust (or a file Rust reads, such as the
+  parity fixtures), and skips tests and the perf gate on docs-only PRs. When a
+  crate starts reading a file outside its folder (`include_str!`, a fixture),
+  add that path to its `RUST` pattern or its tests stop running on PRs.
+- **WebKit runs on Linux for PRs** (`test webkit`, inside the Playwright
+  image; bump its tag with the `playwright` dependency). Pushes to master also
+  run it on macOS (`test webkit macOS`). A WebKit failure only on Linux is still
+  a real failure to fix, not to skip.
+- **Tauri retirement map.** The lint job runs
+  `python3 scripts/tauri-retirement/inventory.py`: every Tauri command,
+  route, setting, menu command, job, sidecar, deep link, CLI/MCP tool, Worker
+  call and OS hook must sit in a capability of
+  `scripts/tauri-retirement/map.json`, with its Native Mac and iPhone state.
+  A Tauri change that adds one fails until you map it (`--unmapped` prints the
+  lines). `tauri-retirement.yml` checks the cited Native files and tests on
+  the owner branches and probes a Mac without Tauri; Tauri is dropped only
+  when it prints "Tauri can be retired: YES".
+- The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
+  type-aware rules peak just past the default heap on a stock runner, and
+  without the flag the job dies with "JavaScript heap out of memory" instead of
+  reporting a lint error. Keep the flag when touching those scripts.
+
+### Guides for common changes
+
+- Native command, the full Rust → bridge → zod → React path:
+  [docs/contributing/adding-a-command.md](docs/contributing/adding-a-command.md)
+- User setting (no Rust involved):
+  [docs/contributing/adding-a-setting.md](docs/contributing/adding-a-setting.md)
+- Editor session/adapter split and the save loop:
+  [docs/contributing/editor-architecture.md](docs/contributing/editor-architecture.md)
+- Test projects, the `.test.ts` vs `.test.tsx` routing rule, and the
+  console-failure allowlist: [docs/contributing/testing.md](docs/contributing/testing.md)
+- A code comment citing "Plan NN" points at that plan's design rationale in
+  [docs/plans/](docs/plans/) — start at
+  [docs/plans/00-overview.md](docs/plans/00-overview.md).
+- Editor behavior (markdown round-tripping, keybindings, slash menus, wiki
+  links, paste/drop) often bottoms out in Meowdown, a third-party editor
+  (prosekit/meowdown) consumed as `@meowdown/core` / `@meowdown/react`. Kore
+  does not own it and its maintainers won't change it for us (Mario,
+  2026-11-08): build editor features as Kore ProseMirror plugins (like
+  `apps/desktop/src/editor/link-card-plugin.ts`), and patch it in `patches/`
+  only when no plugin can do the job.
 
 ### Agent workflow
 
-- **Track program work in [docs/STATE.md](docs/STATE.md).** Read it before
-  starting or resuming work on the Personal OS program, and update it in the
-  same session as the work it records: tick what became true (with how it was
-  verified), set the next step, refresh the date. Work recorded only in a chat
-  summary is lost.
+- **[docs/STATE.md](docs/STATE.md) is the release log**, newest first: one
+  entry per Tauri release with what shipped. The release step writes it;
+  feature PRs leave it alone. Its older half keeps the Personal OS program
+  history (Plans 25/26) for context.
 - **Verify before answering.** When answering factual questions about what the code
   does, read the relevant source first and trace behavior to the final output. If
   you have not verified something, say so instead of guessing.
@@ -237,9 +498,9 @@ Drawn from the product docs — read these for deeper context:
 - **Verify locally.** Run typecheck, lint, and targeted tests for the code you
   touched. If a required check cannot run, report the reason and the residual risk.
 - **Publish completed work.** When a requested implementation is complete and
-  verified, create or use an appropriate branch, commit the intended changes, push,
-  open a normal ready-for-review PR, and wait for CI/checks, Bugbot, review
-  comments, merge conflicts, and other blockers to settle.
+  verified, commit on your branch, push, open the PR, arm auto-merge (see
+  [Team rules](#team-rules)), and follow CI and review comments until it
+  merges.
 
 ### Heavy jobs on a Mac
 
@@ -466,13 +727,18 @@ Kore/
 │   ├── cloud/              # @kore/cloud — Kore Cloud, the always-on Worker (D1 + MCP + OAuth +
 │   │                       #   app sync) that setup deploys to the user's own Cloudflare (Plan 34)
 │   ├── extension/          # @kore/extension — Chrome MV3 capture extension (WXT; see its README)
-│   └── native-host/        # `kore-capture-host` — native-messaging spooler sidecar (Plan 11)
+│   ├── native-host/        # `kore-capture-host` — native-messaging spooler sidecar (Plan 11)
+│   ├── ios-native/         # Kore Native for iPhone: only on claude/project-thread-8mb9ds
+│   └── macos-native/       # Kore Native for Mac: only on claude/project-thread-95ndvb
 ├── packages/
 │   ├── core/               # @kore/core — the TS business logic (markdown/, indexing/, graph/,
 │   │                       #   embeddings/, ai/, settings/, tags/, sync/, actions/, ipc/, …)
 │   ├── db/                 # @kore/db — generated Kysely schema + the IPC dialect
 │   └── utils/              # @kore/utils — small dependency-free helpers (ISO date math)
 ├── crates/
+│   ├── embed/              # The local embedding model: pinned spec, download, llama.cpp inference
+│   ├── kit-script/         # The vault's memory kit (cyber-brain, Plan 35): detection, script trust
+│   ├── vendor/             # Vendored crates.io sources with a minimal fix ([patch.crates-io])
 │   ├── index-schema/       # Shared SQLite migrations for <graph>/.kore/index.sqlite
 │   │                       #   (one schema for the desktop writer + CLI reader)
 │   ├── index-store/        # The index write path + read guard, shared by the desktop
@@ -489,7 +755,7 @@ Kore/
 ├── docs/                   # Product/architecture docs + plans/, decisions/, contributing/, porting/
 ├── Cargo.toml              # Root Cargo workspace: kore-open, kore-cli, kore-capture-host,
 │                           #   kore-index-schema, kore-index-store, kore-graph-paths,
-│                           #   kore-note-policy, and
+│                           #   kore-note-policy, kore-embed, kore-kit-script, and
 │                           #   the two Tauri plugins
 └── turbo.json, pnpm-workspace.yaml
 ```
@@ -508,9 +774,9 @@ Kore/
   patch in `patches/` only when no plugin can do it, and offer an upstream PR
   for real Meowdown bugs without depending on it landing.
 
-**Design system**
+**Design system resources**
 
-All UI work should follow the design system. Note that
+The rules are in [Design system](#design-system-always-no-exceptions) above. Note that
 `design-system/` carries the design **tokens** and the Inter webfont, and
 nothing else: UI primitives are the shadcn components in
 `apps/desktop/src/components/ui/`, and icons come from
@@ -526,7 +792,7 @@ nothing else: UI primitives are the shadcn components in
 **Frontend ↔ Rust bridge**
 
 - Define commands in `apps/desktop/src-tauri/src/` (registered in `lib.rs`'s `invoke_handler`) with `#[tauri::command]`.
-- Call commands from the frontend with `invoke` from `@tauri-apps/api/core`.
+- Call them from the frontend through a typed `@kore/core` binding that funnels through `call` in `packages/core/src/ipc/invoke.ts` (see [Layering rules](#layering-rules) and `docs/contributing/adding-a-command.md`); components never `invoke` directly.
 - Add Tauri plugins in `apps/desktop/src-tauri/Cargo.toml` (Rust) and grant permissions in `apps/desktop/src-tauri/capabilities/`.
 
 **Common commands** (run from the repo root)

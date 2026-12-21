@@ -222,7 +222,8 @@ final class ShareStateTests: XCTestCase {
     }
 
     func testAQuickFormKnowsItsFilesByTheirTypes() {
-        let photo = NSItemProvider(item: nil, typeIdentifier: UTType.heic.identifier)
+        let photo = NSItemProvider()
+        photo.registerDataRepresentation(forTypeIdentifier: UTType.heic.identifier, visibility: .all) { _ in nil }
         photo.suggestedName = "IMG_0042"
         let (state, _) = stateReading([photo], quick: true)
         XCTAssertEqual(state.files.map(\.name), ["IMG_0042.jpeg"])

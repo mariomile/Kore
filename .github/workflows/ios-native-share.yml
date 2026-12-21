@@ -56,9 +56,11 @@ jobs:
           ci/generate.sh
           if [ -d "$RUNNER_TEMP/before" ]; then "$RUNNER_TEMP/before/apps/ios-native/ci/generate.sh"; fi
           cd bench/patches/share-compare && xcodegen
+      # A red step never stops the next: one wait for a Mac tells everything.
       - name: The sheet's own tests
         run: swift test --package-path ../desktop/src-tauri/gen/apple/ShareExtensionTests
       - name: Build
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           build() { # <app folder> <scheme>
@@ -71,10 +73,13 @@ jobs:
           build . KoreNative
           if [ -d "$RUNNER_TEMP/before" ]; then build "$RUNNER_TEMP/before/apps/ios-native" KoreNative; fi
       - name: Boot one simulator
+        if: ${{ !cancelled() }}
         run: ci/boot-simulator.sh
       - name: Share unit suites
+        if: ${{ !cancelled() }}
         run: ci/unit-tests.sh ShareInboxTests ShareWakeTests SharedItemsTests SourceNoteTests LinkContentTests FolderTreeTests BackgroundSyncTests
       - name: A vault of 5,000 notes
+        if: ${{ !cancelled() }}
         run: |
           python3 ci/make-vault.py "$PWD/ci-vault"
           mkdir -p ci-vault/Knowledge ci-vault/Archive
@@ -133,7 +138,7 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP"/*.sh
       - name: 'Before: every kind of share, then Safari'
-        if: inputs.before
+        if: ${{ !cancelled() && inputs.before }}
         # Its own flows may fail here: only its times are read.
         run: |
           old="$RUNNER_TEMP/before/apps/ios-native"
@@ -142,6 +147,7 @@ jobs:
           TEST_RUNNER_SHEETS="Kore Native" "$RUNNER_TEMP/timed.sh" before-kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/before-shots" || true
           "$RUNNER_TEMP/timed.sh" before-safari "$RUNNER_TEMP/safari.sh" "$old" || true
       - name: Both sheets, light and dark
+        if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/open.sh" "$PWD"
           "$RUNNER_TEMP/timed.sh" kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/shots"

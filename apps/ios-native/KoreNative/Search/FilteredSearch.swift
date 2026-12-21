@@ -224,7 +224,7 @@ enum SearchSnippet {
         // Most rows hold no filing: nothing to go through word by word.
         guard text.utf8.contains(UInt8(ascii: "#")) || whole.contains("http") else {
             guard text.utf8.contains(1) else { return nil }
-            return plain(text).trimmingCharacters(in: .whitespaces)
+            return plain(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         }
         var kept: [Substring] = []
         for word in text.split(whereSeparator: \.isWhitespace) {

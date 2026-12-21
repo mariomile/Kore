@@ -4,17 +4,21 @@ import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import {
   fetchReadwisePage,
+  READWISE_NOTE_SHAPE,
+  READWISE_TYPE_TAG,
   readwiseConnector,
+  readwiseTypePageSource,
   verifyReadwiseToken,
 } from '@kore/core/connectors/readwise'
 import {
-  ensureReadwiseType,
+  connectorOffers,
+  ensureConnectorType,
   noteTags,
-  READWISE_AUTHOR,
-  readReadwiseSettings,
-  saveReadwiseSettings,
-  type ReadwiseSettings,
-} from './readwise-settings'
+  readConnectorSettings,
+  saveConnectorSettings,
+  type CloudConnectorSpec,
+  type ConnectorSettings,
+} from './connector-settings'
 import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -25,7 +29,7 @@ import type { NoteStore, StoredNote } from './store'
  * connector's (`@kore/core/connectors/readwise`): one note of the Readwise
  * type per document, by default in `Input/Readwise/<Category>/<Title>.md`
  * (the folder, pattern, type and tags are the connector's settings, see
- * `./readwise-settings`), new highlights added to its list, a file the
+ * `./connector-settings`), new highlights added to its list, a file the
  * Obsidian plugin wrote adopted instead of copied.
  *
  * - `POST /readwise/connect` with `{ token }` (owner or a paired device)
@@ -38,6 +42,24 @@ import type { NoteStore, StoredNote } from './store'
  * - `PUT /readwise/settings` changes the settings (any subset), answering the
  *   status, which carries them.
  */
+
+/** Who the vault's history names for every write the sync makes. */
+const READWISE_AUTHOR = 'Readwise'
+
+/** The Readwise block of connector settings: the plugin's notes when nothing is chosen. */
+const READWISE_SPEC: CloudConnectorSpec = {
+  id: 'readwise',
+  connector: readwiseConnector,
+  defaults: {
+    folder: 'Input/Readwise',
+    pattern: '{category}/{title}',
+    type: READWISE_TYPE_TAG,
+    tags: [],
+  },
+  shape: READWISE_NOTE_SHAPE,
+  typePage: readwiseTypePageSource,
+  author: READWISE_AUTHOR,
+}
 
 const ACCOUNT_KEY = 'readwise:account'
 const LEASE_KEY = 'readwise:run'
@@ -105,11 +127,12 @@ export async function readwiseStatus(db: D1Database): Promise<Record<string, unk
   if (account === null) {
     return { connected: false }
   }
-  const settings = await readReadwiseSettings(db)
+  const settings = await readConnectorSettings(db, READWISE_SPEC)
   return {
     connected: true,
     folder: settings.folder,
     settings,
+    offers: connectorOffers(READWISE_SPEC),
     importing: account.pass !== null && account.since === null,
     created: account.created,
     updated: account.updated,
@@ -137,7 +160,7 @@ async function remember(db: D1Database, id: string, path: string): Promise<void>
     .run()
 }
 
-function candidatePath(settings: ReadwiseSettings, note: ConnectorNote, ordinal: number): string {
+function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
   const { dir, stem } = renderNotePlacement(
     settings.pattern,
     note.fields,
@@ -167,7 +190,7 @@ function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is Sto
 async function existingNote(
   env: ReadwiseEnv,
   store: NoteStore,
-  settings: ReadwiseSettings,
+  settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<StoredNote | null> {
   const recorded = await knownPath(env.DB, note.sourceId)
@@ -230,7 +253,7 @@ async function mergeInto(
 async function place(
   env: ReadwiseEnv,
   store: NoteStore,
-  settings: ReadwiseSettings,
+  settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<Placement> {
   const existing = await existingNote(env, store, settings, note)
@@ -286,7 +309,7 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
     account.since === null
       ? null
       : new Date(new Date(account.since).getTime() - readwiseConnector.overlapMs)
-  const settings = await readReadwiseSettings(env.DB)
+  const settings = await readConnectorSettings(env.DB, READWISE_SPEC)
   let books = 0
   try {
     for (let pages = 0; pages < PAGES_PER_RUN && books < BOOKS_PER_RUN; pages += 1) {
@@ -294,6 +317,7 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
         fetchFn: readwiseFetch(env),
         token: account.token,
         tags: noteTags(settings),
+        shape: settings,
         since,
         cursor: pass.cursor,
       })
@@ -372,7 +396,11 @@ export async function handleReadwise(
       const message = cause instanceof Error ? cause.message : 'Readwise refused the token'
       return Response.json({ error: message }, { status: 400 })
     }
-    await ensureReadwiseType(await store(), await readReadwiseSettings(env.DB))
+    await ensureConnectorType(
+      await store(),
+      READWISE_SPEC,
+      await readConnectorSettings(env.DB, READWISE_SPEC),
+    )
     ctx.waitUntil(sync().catch((cause: unknown) => console.warn('Readwise:', cause)))
     return Response.json(await readwiseStatus(env.DB))
   }
@@ -386,7 +414,12 @@ export async function handleReadwise(
       return Response.json({ error: 'a settings object is required' }, { status: 400 })
     }
     try {
-      await saveReadwiseSettings(env.DB, await store(), body as Record<string, unknown>)
+      await saveConnectorSettings(
+        env.DB,
+        await store(),
+        READWISE_SPEC,
+        body as Record<string, unknown>,
+      )
     } catch (cause) {
       if (cause instanceof KoreError && cause.kind === 'parse') {
         return Response.json({ error: cause.message }, { status: 400 })

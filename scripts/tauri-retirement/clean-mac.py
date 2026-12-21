@@ -71,9 +71,14 @@ def mcp_session(kore, args, calls, timeout=20):
     return [replies[i + 1] for i in range(len(calls))]
 
 
+def app_info(app):
+    with open(os.path.join(app, 'Contents/Info.plist'), 'rb') as f:
+        return plistlib.load(f)
+
+
 def launch(app, vault, seconds):
-    exe = glob.glob(os.path.join(app, 'Contents/MacOS/*'))
-    exe = [e for e in exe if os.path.basename(e) != 'kore' and os.access(e, os.X_OK)][0]
+    # A debug build keeps its code in an executable-bit .dylib beside the app's own binary.
+    exe = os.path.join(app, 'Contents/MacOS', app_info(app)['CFBundleExecutable'])
     proc = subprocess.Popen([exe, '-KoreVaultPath', vault, '-ApplePersistenceIgnoreState', 'YES'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(seconds)
@@ -127,8 +132,7 @@ def index_fresh(app, vault):
 
 @probe('deep-links', 'the app registers kore://')
 def url_scheme(app):
-    info = plistlib.load(open(os.path.join(app, 'Contents/Info.plist'), 'rb'))
-    schemes = [s for t in info.get('CFBundleURLTypes', []) for s in t.get('CFBundleURLSchemes', [])]
+    schemes = [s for t in app_info(app).get('CFBundleURLTypes', []) for s in t.get('CFBundleURLSchemes', [])]
     if 'kore' not in schemes:
         raise RuntimeError(f'schemes: {schemes}')
 

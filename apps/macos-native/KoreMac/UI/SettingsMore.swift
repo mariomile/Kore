@@ -9,7 +9,7 @@ import SwiftUI
 /// source, two to a row, each with its logo, what it brings and whether it
 /// is on. A card opens its own settings in place, with a way back.
 struct ConnectedAppsSettings: View {
-    enum Card: Hashable { case connector(ConnectorID), x, calendar }
+    enum Card: Hashable { case connector(ConnectorID), readwise, x, calendar }
 
     @Environment(MacSession.self) private var session
     @State private var open: Card?
@@ -17,6 +17,7 @@ struct ConnectedAppsSettings: View {
     private let calendar = MacDayEvents.shared
     @AppStorage(ContactSuggestions.key) private var contactsOn = false
     @State private var x = XBookmarksModel()
+    @State private var readwise = ReadwiseCloudModel()
 
     var body: some View {
         if let open {
@@ -26,6 +27,7 @@ struct ConnectedAppsSettings: View {
                 }
                 switch open {
                 case .connector(let id): ConnectorDetail(id: id)
+                case .readwise: ReadwiseCloudDetail(model: readwise)
                 case .x: XBookmarksDetail(model: x)
                 case .calendar: CalendarDetail()
                 }
@@ -35,25 +37,24 @@ struct ConnectedAppsSettings: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: MacTokens.space3), GridItem(.flexible(), spacing: MacTokens.space3)],
                       alignment: .leading, spacing: MacTokens.space3) {
                 ForEach(ConnectorDef.all, id: \.id) { def in
-                    AppCard(logo: Image(def.id == .granola ? "LogoGranola" : "LogoReadwise"), title: def.label, detail: def.detail,
+                    AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
                             status: status(def.id)) { show(.connector(def.id)) }
                 }
+                AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
+                        status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }
+                    .accessibilityIdentifier("settings.app.readwise")
                 AppCard(logo: Image("LogoX"), title: "X", detail: "Every post you bookmark on X, as a note in Input/X.",
-                        status: xStatus) { show(.x) }
+                        status: cloudCardStatus(x, connected: x.status?.username.map { "@" + $0 } ?? "Connected")) { show(.x) }
                     .accessibilityIdentifier("settings.app.x")
                 AppCard(logo: nil, title: "Calendar & contacts", detail: "Your Mac’s contacts and calendars, read where they live.",
                         status: calendar.status == .fullAccess || contactsOn ? "On" : "Off") { show(.calendar) }
             }
             .transition(.opacity)
-            .task { await x.refresh() }
+            .task {
+                await readwise.refresh()
+                await x.refresh()
+            }
         }
-    }
-
-    private var xStatus: String {
-        guard x.access != nil else { return "Needs Kore Cloud" }
-        guard let status = x.status, status.connected else { return "Not connected" }
-        if let last = status.lastRun { return "Synced \(RelativeDay.recency(last))" }
-        return status.username.map { "@" + $0 } ?? "Connected"
     }
 
     private func show(_ card: Card) { withAnimation(MacTokens.smooth) { open = card } }
@@ -198,7 +199,7 @@ private struct ConnectorDetail: View {
 /// X bookmarks, which Kore Cloud brings in every 15 minutes: the Client ID
 /// of the user's X developer app and the callback URL to give it, then, once
 /// X said yes in the browser, who, how many posts, the last run, Sync now
-/// and Disconnect. The same model as the iPhone's sheet.
+/// and Disconnect.
 private struct XBookmarksDetail: View {
     let model: XBookmarksModel
     @Environment(\.scenePhase) private var scenePhase
@@ -206,18 +207,15 @@ private struct XBookmarksDetail: View {
     @State private var copied = false
 
     var body: some View {
-        SettingsSection("X") {
-            if model.access == nil {
-                SettingsNote("Connect Kore Cloud first, in Settings, Sync: your bookmarks are read there, also while this Mac sleeps.")
-            } else if model.unsupported {
-                SettingsNote("Your Kore Cloud is older than X bookmarks. Update it in Settings, Sync.")
-            } else if model.status?.connected == true {
-                connected
-            } else {
-                connect
+        CloudSyncDetail(title: "X", model: model, reads: "your bookmarks are read there", feature: "X bookmarks",
+                        footer: "Removing a bookmark on X leaves its note as it is. Disconnect keeps the notes in Input/X.") {
+            connect
+        } summary: {
+            let status = model.status ?? .off
+            LabeledRow(status.username.map { "@" + $0 } ?? "X account", status.savedLine ?? "No posts saved yet") {
+                SettingsPill(text: "Connected")
             }
         }
-        .task { await model.refresh() }
         // Back from X's page in the browser: the sign-in may be done.
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
     }
@@ -242,42 +240,12 @@ private struct XBookmarksDetail: View {
                 }
             }
         }
-        HStack(spacing: MacTokens.space2) {
-            SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
-                           disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
-                Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
-            }
-            problemLine
+        SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
+                       disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
+            Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
         }
         .padding(.horizontal, MacTokens.space4)
-        .padding(.bottom, 14)
-    }
-
-    @ViewBuilder private var connected: some View {
-        let status = model.status ?? .off
-        LabeledRow(status.username.map { "@" + $0 } ?? "X account", status.savedLine ?? "No posts saved yet") {
-            SettingsPill(text: "Connected")
-        }
-        LabeledRow("Last run", status.lastRun.map { "Kore Cloud checks every 15 minutes · \(RelativeDay.recency($0))" } ?? "Kore Cloud checks every 15 minutes.") {
-            HStack(spacing: MacTokens.space2) {
-                SettingsButton(title: model.busy ? "Syncing…" : "Sync now", icon: "Refresh", disabled: model.busy) { Task { await model.syncNow() } }
-                SettingsButton(title: "Disconnect", kind: .danger, disabled: model.busy) { Task { await model.disconnect() } }
-            }
-        }
-        if let error = status.lastError, !error.isEmpty {
-            Text(error).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-                .padding(.horizontal, MacTokens.space4)
-        }
-        if model.problem != nil {
-            problemLine.padding(.horizontal, MacTokens.space4)
-        }
-        SettingsNote("Removing a bookmark on X leaves its note as it is. Disconnect keeps the notes in Input/X.")
-    }
-
-    @ViewBuilder private var problemLine: some View {
-        if let problem = model.problem {
-            Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
-        }
+        .padding(.bottom, MacTokens.space2)
     }
 }
 

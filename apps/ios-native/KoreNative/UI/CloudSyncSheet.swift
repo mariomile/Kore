@@ -1,0 +1,214 @@
+import SwiftUI
+
+// The pieces every source sheet of Connected apps shares: the access-token
+// form (Granola on this device, Readwise on Kore Cloud) and the connected
+// half of a source that Kore Cloud syncs (X, Readwise).
+
+/// The sheet of a source Kore Cloud syncs: a note while there is no Kore
+/// Cloud (or one too old for it, which answers 404), else `connected` or
+/// `connect` as Kore Cloud says. `reads` and `feature` word the notes.
+struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>: View {
+    let title: String
+    let model: CloudSyncModel<Status>
+    let reads: String
+    let feature: String
+    @ViewBuilder var connected: () -> Connected
+    @ViewBuilder var connect: () -> Connect
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.access == nil {
+                    SheetNote(text: "Connect Kore Cloud first, in Settings, Sync: \(reads), also while your iPhone sleeps.")
+                } else if model.unsupported {
+                    SheetNote(text: "Your Kore Cloud is older than \(feature). Update it from your Mac, in Settings, Sync.")
+                } else if model.status?.connected == true {
+                    connected()
+                } else {
+                    connect()
+                }
+            }
+            .font(.kore(.row))
+            .koreList()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .task { await model.refresh() }
+    }
+}
+
+/// Paste a token, Connect, and a way to get one. `extra` sits between the
+/// field and the button (Granola's "Import past items"). `connect` answers
+/// whether it worked; the field empties when it did.
+struct TokenConnectForm<Extra: View>: View {
+    let source: String
+    let tokenLabel: String
+    let tokenNoun: String
+    let tokenURL: URL
+    let footer: String
+    let busy: Bool
+    let problem: String?
+    let connect: (String) async -> Bool
+    @ViewBuilder var extra: () -> Extra
+    @State private var token = ""
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            HStack(spacing: Tokens.space3) {
+                Text(tokenLabel)
+                SecureField("Paste here", text: $token)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit(start)
+                    .accessibilityIdentifier("connector-token")
+                    .accessibilityLabel("\(source) \(tokenLabel)")
+            }
+            .frame(minHeight: KoreLayout.rowSingle)
+        } footer: {
+            Text(footer).font(.kore(.secondary))
+        }
+        .listRowSeparator(.hidden)
+        extra()
+        Section {
+            if let problem { ProblemLine(text: problem) }
+            let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
+            Button(action: start) {
+                Text(busy ? "Checking…" : "Connect")
+                    .font(.kore(.control, .medium))
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(!ready)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
+            .accessibilityIdentifier("connector-connect")
+            Button { openURL(tokenURL) } label: {
+                Text("Get \(tokenNoun)")
+                    .font(.kore(.control))
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .listRowBackground(Color.clear)
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    private func start() {
+        guard !busy, !token.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Task { if await connect(token) { token = "" } }
+    }
+}
+
+extension TokenConnectForm where Extra == EmptyView {
+    init(source: String, tokenLabel: String, tokenNoun: String, tokenURL: URL, footer: String, busy: Bool, problem: String?,
+         connect: @escaping (String) async -> Bool) {
+        self.init(source: source, tokenLabel: tokenLabel, tokenNoun: tokenNoun, tokenURL: tokenURL, footer: footer,
+                  busy: busy, problem: problem, connect: connect) { EmptyView() }
+    }
+}
+
+/// A source Kore Cloud syncs, once connected: `summary` (the account, what
+/// came in), Sync now with how the last run went, the run's error, and
+/// Disconnect with its confirmation. `id` prefixes the elements' identifiers.
+struct CloudSyncControls<Status: CloudSyncStatus, Summary: View>: View {
+    let model: CloudSyncModel<Status>
+    let source: String
+    let id: String
+    let runLine: String
+    let disconnectMessage: String
+    let disconnectFooter: String
+    @ViewBuilder var summary: () -> Summary
+    @State private var confirmDisconnect = false
+
+    var body: some View {
+        Section {
+            summary()
+            Button { Task { await model.syncNow() } } label: {
+                HStack(spacing: Tokens.space3) {
+                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Spacer()
+                    if model.busy { ProgressView() }
+                }
+                .frame(minHeight: KoreLayout.rowSingle)
+                .contentShape(Rectangle())
+            }
+            .disabled(model.busy)
+            .accessibilityIdentifier("\(id)-sync-now")
+        } footer: {
+            Text(runLine).font(.kore(.secondary)).accessibilityIdentifier("\(id)-status")
+        }
+        .listRowSeparator(.hidden)
+        if let error = model.status?.lastError, !error.isEmpty {
+            Section { ProblemLine(text: error) }
+        }
+        if let problem = model.problem {
+            Section { ProblemLine(text: problem) }
+        }
+        Section {
+            Button(role: .destructive) { confirmDisconnect = true } label: {
+                Text("Disconnect")
+                    .foregroundStyle(Color(token: Tokens.destructive))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("\(id)-disconnect")
+            .confirmationDialog("Disconnect \(source)?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+                Button("Disconnect", role: .destructive) { Task { await model.disconnect() } }
+            } message: {
+                Text(disconnectMessage)
+            }
+        } footer: {
+            Text(disconnectFooter).font(.kore(.secondary))
+        }
+        .listRowSeparator(.hidden)
+    }
+}
+
+/// What went wrong, in the status ink, on the list's own background.
+struct ProblemLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
+            .listRowBackground(Color.clear)
+    }
+}
+
+/// A sheet's line when its source can't be reached yet (no Kore Cloud, an old one).
+struct SheetNote: View {
+    let text: String
+
+    var body: some View {
+        Section { Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)) }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+/// A source's real logo, in a round tile.
+struct ConnectorLogo: View {
+    let asset: String
+    var size: CGFloat = 32
+
+    var body: some View {
+        Image(asset)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}

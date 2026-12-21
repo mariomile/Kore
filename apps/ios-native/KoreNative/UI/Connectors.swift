@@ -83,7 +83,8 @@ struct CalendarGroup: View {
     }
 }
 
-/// Readwise, Granola and the other sources (the `connectors` search section).
+/// Granola, synced by this device, and Readwise, synced by Kore Cloud (the
+/// `connectors` search section).
 struct ConnectorsGroup: View {
     private let sync = ConnectorSync.shared
 
@@ -94,11 +95,12 @@ struct ConnectorsGroup: View {
                     .buttonStyle(KorePressStyle())
                     .accessibilityIdentifier("connector-\(def.id.rawValue)")
             }
+            ReadwiseCloudRow()
         }
     }
 
     private func row(_ def: ConnectorDef) -> some View {
-        KoreRow(leading: AnyView(ConnectorLogo(id: def.id, size: KoreLayout.glyphSlot)), title: def.label, accessory: .valueChevron(value(def.id)))
+        KoreRow(leading: AnyView(ConnectorLogo(asset: def.logo, size: KoreLayout.glyphSlot)), title: def.label, accessory: .valueChevron(value(def.id)))
             .padding(.horizontal, Tokens.rowPadding)
             .accessibilityElement(children: .combine)
     }
@@ -107,21 +109,6 @@ struct ConnectorsGroup: View {
         guard sync.connected.contains(id) else { return "Not connected" }
         let s = sync.current(id)
         return s.enabled ? s.syncEvery.label : "Off"
-    }
-}
-
-/// The real logo of a source, in a round tile.
-struct ConnectorLogo: View {
-    let id: ConnectorID
-    var size: CGFloat = 32
-
-    var body: some View {
-        Image(id == .granola ? "LogoGranola" : "LogoReadwise")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
     }
 }
 
@@ -163,80 +150,36 @@ struct ConnectorSheet: View {
 
 private struct ConnectForm: View {
     let id: ConnectorID
-    @State private var token = ""
     @State private var importPast = false
     @State private var busy = false
     @State private var error: String?
-    @Environment(\.openURL) private var openURL
     private var def: ConnectorDef { ConnectorDef.of(id) }
 
     var body: some View {
-        Section {
-            HStack(spacing: Tokens.space3) {
-                Text(def.tokenLabel)
-                SecureField("Paste here", text: $token)
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .onSubmit(connect)
-                    .accessibilityIdentifier("connector-token")
-                    .accessibilityLabel("\(def.label) \(def.tokenLabel)")
+        TokenConnectForm(source: def.label, tokenLabel: def.tokenLabel, tokenNoun: def.tokenNoun, tokenURL: def.tokenURL,
+                         footer: def.tokenHint ?? def.detail, busy: busy, problem: error, connect: connect) {
+            Section {
+                Toggle("Import past items", isOn: $importPast)
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: KoreLayout.rowSingle)
+                    .accessibilityIdentifier("connector-import")
+            } footer: {
+                Text("Leave off if another app already wrote them into this vault.").font(.kore(.secondary))
             }
-            .frame(minHeight: KoreLayout.rowSingle)
-        } footer: {
-            Text(def.tokenHint ?? def.detail).font(.kore(.secondary))
+            .listRowSeparator(.hidden)
         }
-        .listRowSeparator(.hidden)
-        Section {
-            Toggle("Import past items", isOn: $importPast)
-                .tint(Color(token: Tokens.accent))
-                .frame(minHeight: KoreLayout.rowSingle)
-                .accessibilityIdentifier("connector-import")
-        } footer: {
-            Text("Leave off if another app already wrote them into this vault.").font(.kore(.secondary))
-        }
-        .listRowSeparator(.hidden)
-        Section {
-            if let error {
-                Text(error).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
-                    .listRowBackground(Color.clear)
-            }
-            let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
-            Button(action: connect) {
-                Text(busy ? "Checking…" : "Connect")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!ready)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("connector-connect")
-            Button { openURL(def.tokenURL) } label: {
-                Text("Get \(def.tokenNoun)")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .listRowBackground(Color.clear)
-        }
-        .listRowSeparator(.hidden)
     }
 
-    private func connect() {
-        guard !busy, !token.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    private func connect(_ token: String) async -> Bool {
         busy = true
         error = nil
-        Task {
-            do {
-                try await ConnectorSync.shared.connect(id, token: token, importPast: importPast)
-                token = ""
-            } catch { self.error = error.localizedDescription }
-            busy = false
+        defer { busy = false }
+        do {
+            try await ConnectorSync.shared.connect(id, token: token, importPast: importPast)
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
         }
     }
 }

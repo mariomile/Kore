@@ -7,7 +7,7 @@ import SwiftUI
 /// are glass tinted with Kore's surface, and the pages stay solid
 /// cards, so reading never sits on glass. Tokens, radii and Inter as ever.
 enum MacGlass {
-    static var on: Bool { MacLook.current == .liquidGlass }
+    static var on: Bool { MacLook.current.isGlass }
 }
 
 /// Settings > Appearance > Glass intensity (Tauri's `data-glass-level`):
@@ -42,10 +42,9 @@ private struct KoreGlass<S: Shape>: ViewModifier {
     let tint: Color?
     let interactive: Bool
     @AppStorage(MacLook.key) private var look = MacLook.standard
-    private var on: Bool { look == .liquidGlass }
 
     func body(content: Content) -> some View {
-        if on {
+        if look.isGlass {
             content.glassEffect(glass, in: shape)
         } else {
             content
@@ -63,12 +62,11 @@ private struct KoreGlass<S: Shape>: ViewModifier {
 /// blurred behind the window under that same tone.
 struct WindowGround: View {
     @AppStorage(MacLook.key) private var look = MacLook.standard
-    private var on: Bool { look == .liquidGlass }
     @AppStorage(GlassIntensity.key) private var intensity = GlassIntensity.regular.rawValue
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if on {
+        if look.isGlass {
             ZStack {
                 BehindWindow()
                 // The ground stays a step below the page card: in dark a
@@ -97,9 +95,8 @@ private struct BehindWindow: NSViewRepresentable {
 /// A card floating on glass gets a soft lift; on the solid ground it needs none.
 struct CardLift: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
-    private var on: Bool { look == .liquidGlass }
 
     func body(content: Content) -> some View {
-        content.shadow(color: .black.opacity(on ? 0.10 : 0), radius: on ? 14 : 0, y: on ? 3 : 0)
+        content.shadow(color: .black.opacity(look.isGlass ? 0.10 : 0), radius: look.isGlass ? 14 : 0, y: look.isGlass ? 3 : 0)
     }
 }

@@ -4,8 +4,9 @@ import AppKit
 /// `kore.<date>.log` in `~/Library/Logs/<bundle id>/`, the last seven kept,
 /// for a person to attach to a bug report. Nothing leaves the Mac.
 ///
-/// Lines may name note files, which are their titles, and web addresses; they
-/// never carry a note's words, chat text or credentials.
+/// Lines may name note files, which are their titles, web addresses and the
+/// start of a server's error. Never print a note's words, chat text or a
+/// credential on a `[kore-…]` line: it lands here.
 final class AppLog: @unchecked Sendable {
     static let shared = AppLog(folder: FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Logs/\(Bundle.main.bundleIdentifier ?? "app.kore.native.mac")", isDirectory: true))

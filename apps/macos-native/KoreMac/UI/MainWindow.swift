@@ -111,7 +111,7 @@ private struct Columns: View {
         }
         .background {
             if look == .flat {
-                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen)
+                FlatPage(side: CollapsedRail.width + (session.sidebarWidth - CollapsedRail.width) * sideOpen, open: sideOpen)
             }
         }
         .background(WindowGround())
@@ -285,8 +285,6 @@ private struct KeptPages: NSViewRepresentable {
         final class Host {
             let box: PaneBox
             let visibility: PageVisibility
-            /// What had the keys when the page went out of sight.
-            weak var focus: NSView?
             init(box: PaneBox, visibility: PageVisibility) {
                 self.box = box
                 self.visibility = visibility
@@ -370,10 +368,7 @@ private struct KeptPages: NSViewRepresentable {
         // Keys never go on into a page that is out of sight; the page keeps
         // what had them for when it comes back.
         for (key, host) in hosts.hosts where !shown.contains(key) && host.box.superview != nil && !hosts.stage.holds(host.box) {
-            if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: host.box) {
-                host.focus = responder
-                window?.makeFirstResponder(nil)
-            }
+            if host.box.keepKeys() { window?.makeFirstResponder(nil) }
             host.box.removeFromSuperview()
             host.visibility.front = false
         }
@@ -393,11 +388,7 @@ private struct KeptPages: NSViewRepresentable {
         container.place(boxes, tree: tree, focus: focus)
         let arrived = hosts.front != front
         hosts.front = front
-        if arrived, let key = front.first(where: { $0.pane == focus }), let host = hosts.hosts[key],
-           let saved = host.focus, saved.isDescendant(of: host.box) {
-            window?.makeFirstResponder(saved)
-            host.focus = nil
-        }
+        if arrived, let key = front.first(where: { $0.pane == focus }) { hosts.hosts[key]?.box.returnKeys() }
     }
 
     private func root(_ page: KeptPage, _ visibility: PageVisibility) -> AnyView {

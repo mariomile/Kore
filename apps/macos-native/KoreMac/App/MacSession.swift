@@ -613,6 +613,7 @@ final class MacSession {
     private(set) var notice: Notice?
 
     func notify(_ text: String, failed: Bool = false) {
+        if failed { print("[kore-mac] notice \(text)") }
         let notice = Notice(text: text, failed: failed)
         self.notice = notice
         Task { @MainActor [weak self] in
@@ -801,6 +802,10 @@ final class MacSession {
         go(Calendar.current.isDateInToday(next) ? .today : .day(next))
     }
 
+    /// On the continuous daily page, the day the caret was last in: the page
+    /// is one route whichever day is being written.
+    @ObservationIgnored var streamPath: String?
+
     /// Help > Show Logs: the folder a person takes a file from for a bug report.
     func showLogs() {
         if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
@@ -810,7 +815,12 @@ final class MacSession {
     /// send, naming the note in front. A private note's never does; its text is
     /// read now, not from the index, which can lag a `private: true` just typed.
     func summarizeNote() {
-        guard let path = notePath(of: route) else { return }
+        // The continuous page only: any other route is its own note.
+        let writing: String? = switch route {
+        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
+        default: nil
+        }
+        guard let path = writing ?? notePath(of: route) else { return }
         guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
         guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
         chatDraft = "Summarize [[\(linkName(of: path))]]"

@@ -135,7 +135,11 @@ private struct TabPill: View {
     @State private var hovering = false
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: look.tabRadius, style: .continuous) }
+    /// A pill on Flat, Kore's rounded tab otherwise.
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: look == .flat ? Self.height / 2 : MacTokens.radiusLg, style: .continuous)
+    }
+    private static let height: CGFloat = 28
 
     private var title: String {
         tab.tree.leaves.compactMap { tab.pane($0) }.map { session.title(of: $0.route) }.joined(separator: " · ")
@@ -165,9 +169,9 @@ private struct TabPill: View {
         }
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
-        .frame(width: tab.isSplit ? 200 : 128, height: 28)
+        .frame(width: tab.isSplit ? 200 : 128, height: Self.height)
         .background {
-            if look == .liquidGlass {
+            if look.isGlass {
                 Color.clear
             } else if active {
                 shape.fill(MacTokens.surface)
@@ -199,7 +203,7 @@ private struct TabPill: View {
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .lineLimit(1)
                 .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
+                .frame(height: Self.height)
                 .background(shape.fill(MacTokens.surface))
         }
         .dropDestination(for: TabDrag.self) { drags, _ in
@@ -227,7 +231,7 @@ private struct TabGlass: ViewModifier {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     func body(content: Content) -> some View {
-        if look == .liquidGlass && active {
+        if look.isGlass && active {
             content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
                 .glassEffectID("front", in: front)
         } else {

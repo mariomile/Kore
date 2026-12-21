@@ -163,6 +163,10 @@ jobs:
           # Properties panel + drawn title (NoteFieldsFlowUITests): no `# ` line, three fields, one empty.
           (root / "Fields flow.md").write_text("---\nowner: Mario\nlanguage: it\nrelated:\n---\nBody of the fields flow.\n")
           (root / "Title flow.md").write_text("---\nowner: Mario\n---\nBody of the title flow.\n")
+          # An episode as the memory writes it (NoteFieldsFlowUITests): a long `runs:` list
+          # once pushed every other field off the page (Mario 2026-12-21).
+          runs = "".join(f"  - \"2026-12-21T04:09:{10 + i:02d}Z claude set_properties #{i % 3 + 1}\"\n" for i in range(12))
+          (root / "Episode flow.md").write_text("---\ntype: episode\nagent: claude\ndate: 2026-12-21\nduration_min: 1\nby: user\nruns:\n" + runs + "---\n# Episode flow\n\nEpisode flow body.\n")
           # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
           (root / "Dragflow Target.md").write_text("# Dragflow Target\n\nLanding spot.\n")
           (root / "Dragflow Source.md").write_text("# Dragflow Source\n\n- Dragflow block ^dragf1\n\nSee [[#^dragf1]] and [[#^stays1]].\n\nStays here ^stays1\n")

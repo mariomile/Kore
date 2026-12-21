@@ -27,9 +27,14 @@ final class SelectionHandleTests: XCTestCase {
             let view = h.view
             guard let display = GlyphInk.selectionDisplay(in: view) else { return XCTFail("\(id): no selection display") }
             // Each handle's bar: its thin, full-height part.
-            let bars = display.handleViews.compactMap { handle in
-                handle.subviews.map { $0.convert($0.bounds, to: view) }.filter { $0.width <= 3 && $0.height > 10 }.first
-            }.sorted { $0.minY < $1.minY }
+            var bars: [CGRect] = []
+            for handle in display.handleViews {
+                for part in handle.subviews {
+                    let frame: CGRect = part.convert(part.bounds, to: view)
+                    if frame.width <= 3, frame.height > 10 { bars.append(frame); break }
+                }
+            }
+            bars.sort { $0.minY < $1.minY }
             guard bars.count == 2, let first = GlyphInk.rect(view, at: start), let last = GlyphInk.rect(view, at: end - 1) else {
                 return XCTFail("\(id): bars \(bars)")
             }

@@ -64,11 +64,10 @@ final class ReadwiseCloudTests: XCTestCase {
 
     func testPreviewShowsWhereABookLands() {
         let source = ReadwiseCloud.Status.source
-        XCTAssertEqual(ConnectorShapeRules.preview(ReadwiseCloud.defaults, source: source, offers: ReadwiseCloud.offers),
+        XCTAssertEqual(ConnectorShapeRules.preview(folder: ReadwiseCloud.defaults.folder, pattern: ReadwiseCloud.defaults.pattern,
+                                                    source: source, offers: ReadwiseCloud.offers),
                        "Input/Readwise/Books/Atomic Habits.md")
-        var flat = ReadwiseCloud.defaults
-        flat.pattern = "{author} - {title}"
-        flat.folder = "Library/Highlights"
-        XCTAssertEqual(ConnectorShapeRules.preview(flat, source: source, offers: ReadwiseCloud.offers), "Library/Highlights/James Clear - Atomic Habits.md")
+        XCTAssertEqual(ConnectorShapeRules.preview(folder: "Library/Highlights", pattern: "{author} - {title}", source: source, offers: ReadwiseCloud.offers),
+                       "Library/Highlights/James Clear - Atomic Habits.md")
     }
 }

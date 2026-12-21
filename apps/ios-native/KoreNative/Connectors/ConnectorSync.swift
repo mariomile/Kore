@@ -35,12 +35,10 @@ final class ConnectorSync {
         sessionStart = Date()
         tick?.cancel()
         tick = Task { [weak self] in
-            // A source Kore Cloud holds runs there, not here: ask before the first pass.
-            if await GranolaCloud.held(CloudAccess.saved) == true { self?.retire(.granola) }
-            self?.pass()
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+                await self?.retireWhatKoreCloudHolds()
                 self?.pass()
+                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
             }
         }
     }
@@ -102,6 +100,14 @@ final class ConnectorSync {
             $0.lastSyncedAt = nil
             $0.importFrom = nil
         }
+    }
+
+    /// Before every automatic pass: a source another device moved to Kore
+    /// Cloud stops here too. Asked only while this device still runs Granola;
+    /// when Kore Cloud can't say, the device goes on.
+    private func retireWhatKoreCloudHolds() async {
+        guard connected.contains(.granola), await GranolaCloud.held(CloudAccess.saved) == true else { return }
+        retire(.granola)
     }
 
     /// Kore Cloud writes this source's notes now: this device forgets its

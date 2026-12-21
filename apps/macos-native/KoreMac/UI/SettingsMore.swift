@@ -20,6 +20,10 @@ struct ConnectedAppsSettings: View {
     @State private var readwise = ReadwiseCloudModel()
     @State private var granola = GranolaCloudModel()
 
+    /// A device connector whose source Kore Cloud answers for (Granola):
+    /// its card and detail are Kore Cloud's.
+    private func onCloud(_ id: ConnectorID) -> Bool { id == .granola && granola.answered }
+
     var body: some View {
         if let open {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
@@ -28,7 +32,7 @@ struct ConnectedAppsSettings: View {
                 }
                 switch open {
                 case .connector(let id):
-                    if id == .granola, granola.reachable { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
+                    if onCloud(id) { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
                 case .readwise: ReadwiseCloudDetail(model: readwise)
                 case .x: XBookmarksDetail(model: x)
                 case .calendar: CalendarDetail()
@@ -40,7 +44,7 @@ struct ConnectedAppsSettings: View {
                       alignment: .leading, spacing: MacTokens.space3) {
                 ForEach(ConnectorDef.all, id: \.id) { def in
                     AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
-                            status: def.id == .granola && granola.reachable ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
+                            status: onCloud(def.id) ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
                 }
                 AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
                         status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }

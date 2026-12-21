@@ -52,13 +52,16 @@ enum GranolaCloud {
                                           type: "Granola", tags: ConnectorDef.granola.defaultTags, daily: .key(ConnectorDef.granola.dailyHeading))
 
     /// This device's Granola settings (the vault's `.kore.json`), sent with
-    /// the key so Kore Cloud keeps the vault's layout: folder, file name, tags
-    /// and the daily link. The Worker checks them; a bad one connects nothing.
+    /// the key so Kore Cloud keeps the vault's layout: folder, file name, tags,
+    /// the daily link, and whether My notes and the transcript join the
+    /// summary. The Worker checks them; a bad one connects nothing.
     static func layout(_ device: ConnectorSettings) -> ConnectorShapeChange {
         let def = ConnectorDef.granola
+        let on = ["summary": true, "my_notes": device.options["privateNotes"] == true, "transcript": device.options["transcript"] == true]
         return ConnectorShapeChange(folder: device.folder ?? def.defaultFolder, pattern: device.pattern ?? def.defaultPattern,
                                     tags: device.tags ?? def.defaultTags,
-                                    daily: device.dailyLink ? .key(device.dailyHeading ?? def.dailyHeading) : .off)
+                                    daily: device.dailyLink ? .key(device.dailyHeading ?? def.dailyHeading) : .off,
+                                    body: offers.sections.map { NoteSection(id: $0.id, on: on[$0.id] ?? $0.on) })
     }
 
     struct ConnectBody: Encodable {

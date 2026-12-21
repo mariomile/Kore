@@ -78,7 +78,7 @@ final class ConnectorShapeTests: XCTestCase {
 
     func testTheApplyLineSaysWhatTheButtonDoes() {
         XCTAssertTrue(ConnectorShapeRules.applyLine(notes: 698, applying: nil, last: nil)
-                       .hasPrefix("New notes use these settings. 698 notes already in your vault keep the old ones until you apply."))
+                       .hasPrefix("New notes use these settings; Apply brings the 698 notes already written in line."))
         XCTAssertEqual(ConnectorShapeRules.applyTitle(notes: 1, working: false), "Apply to 1 note")
         XCTAssertEqual(ConnectorShapeRules.applyLine(notes: 698, applying: .init(done: 60, total: 698), last: nil), "Updating 60 of 698 notes…")
         let last = ApplyResult(done: 698, moved: 12, failed: 1, linksLeft: 0, at: "2026-12-21T14:00:00Z")
@@ -98,8 +98,11 @@ final class ConnectorShapeTests: XCTestCase {
         device.pattern = "{year}/{date} {title}"
         device.tags = ["meeting", "work"]
         device.dailyLink = true
+        device.options = ["transcript": true]
         XCTAssertEqual(GranolaCloud.layout(device), .init(folder: "Meetings/Granola", pattern: "{year}/{date} {title}", tags: ["meeting", "work"],
-                                                          daily: .key("Meetings")))
+                                                          daily: .key("Meetings"),
+                                                          body: [.init(id: "summary", on: true), .init(id: "my_notes", on: false),
+                                                                 .init(id: "transcript", on: true)]))
         let untouched = GranolaCloud.layout(ConnectorSettings())
         XCTAssertEqual(untouched.folder, ConnectorDef.granola.defaultFolder)
         XCTAssertEqual(untouched.daily, .off, "no daily link on the device, none on Kore Cloud")

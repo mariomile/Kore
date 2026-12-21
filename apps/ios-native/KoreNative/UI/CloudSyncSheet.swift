@@ -83,19 +83,9 @@ struct TokenConnectForm<Extra: View>: View {
         extra()
         Section {
             if let problem { ProblemLine(text: problem) }
-            let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
-            Button(action: start) {
-                Text(busy ? "Checking…" : "Connect")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!ready)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("connector-connect")
+            SheetPrimaryButton(title: busy ? "Checking…" : "Connect",
+                               disabled: busy || token.trimmingCharacters(in: .whitespaces).isEmpty, action: start)
+                .accessibilityIdentifier("connector-connect")
             Button { openURL(tokenURL) } label: {
                 Text("Get \(tokenNoun)")
                     .font(.kore(.control))
@@ -221,5 +211,31 @@ struct ConnectorLogo: View {
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+/// A sheet's one accent pill on a clear row, full width: Connect, Move to
+/// Kore Cloud, Apply. A spinner leads the title while `working`.
+struct SheetPrimaryButton: View {
+    let title: String
+    var working = false
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space2) {
+                if working { ProgressView().tint(Color(token: Tokens.textOnAccent)) }
+                Text(title)
+            }
+            .font(.kore(.control, .medium))
+            .foregroundStyle(Color(token: Tokens.textOnAccent))
+            .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+            .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(disabled ? 0.4 : 1))
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(disabled)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
     }
 }

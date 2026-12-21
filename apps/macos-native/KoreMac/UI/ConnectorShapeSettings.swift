@@ -9,10 +9,11 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
     let model: CloudSyncModel<Status>
     /// Prefixes the elements' identifiers, as `readwise`.
     let id: String
+    @State private var patternDraft: String?
 
     var body: some View {
         // A Worker before the settings sends none: nothing to set yet.
-        if let status = model.status, status.connected, let shape = status.settings, let offers = status.offers {
+        if let status = model.status, let shape = status.settings, let offers = status.offers {
             SettingsSection("Where notes go") { place(shape, offers) }
             SettingsSection("What they are") { kind(shape) }
             SettingsSection("Properties") { properties(shape, offers) }
@@ -28,15 +29,18 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
         LabeledRow("Folder", "Where new notes land.") {
             SettingsCommitField(value: shape.folder, placeholder: "Vault root", mono: true) { save(.init(folder: $0)) }
         }
-        LabeledRow("File name", ConnectorShapeRules.preview(shape, source: Status.source, offers: offers)) {
-            SettingsCommitField(value: shape.pattern, placeholder: Status.source.defaultPattern, mono: true) { save(.init(pattern: $0)) }
+        LabeledRow("File name", ConnectorShapeRules.preview(folder: shape.folder, pattern: patternDraft ?? shape.pattern,
+                                                            source: Status.source, offers: offers)) {
+            SettingsCommitField(value: shape.pattern, placeholder: Status.source.defaultPattern, mono: true, draft: $patternDraft) {
+                save(.init(pattern: $0))
+            }
         }
         HStack(spacing: MacTokens.space2) {
             Text("Add a field").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             ForEach(offers.patternFields, id: \.self) { field in
-                Button { save(shape.addingField(field)) } label: {
+                Button { save(shape.addingField(field, to: patternDraft)) } label: {
                     Text(field).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.accentSoftText)
-                        .padding(.horizontal, 8).frame(height: 24)
+                        .padding(.horizontal, MacTokens.space2).frame(height: MacTokens.space6)
                         .background(Capsule().fill(MacTokens.accentSoft))
                         .contentShape(Capsule())
                 }
@@ -47,7 +51,7 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, MacTokens.space4)
-        .padding(.bottom, 14)
+        .padding(.bottom, MacTokens.space3)
     }
 
     @ViewBuilder private func kind(_ shape: ConnectorShape) -> some View {
@@ -63,8 +67,7 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
         ForEach(offers.properties) { field in
             let key = shape.properties[field.key] ?? .key(field.key)
             HStack(spacing: MacTokens.space3) {
-                Toggle(field.label, isOn: Binding(get: { key != .off }, set: { save(shape.turning(property: field.key, on: $0)) }))
-                    .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                SettingsKnob(field.label, isOn: Binding(get: { key != .off }, set: { save(shape.turning(property: field.key, on: $0)) }))
                     .accessibilityIdentifier("\(id)-property-\(field.key)")
                 Text(field.label).font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(key == .off ? MacTokens.textMuted : MacTokens.text)
@@ -74,24 +77,24 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
                 }
             }
             .padding(.horizontal, MacTokens.space4)
-            .padding(.vertical, 8)
+            .padding(.vertical, MacTokens.space2)
         }
         SettingsNote("\(Status.source.idKey) is always written, so a note never lands twice.")
     }
 
     @ViewBuilder private func sections(_ shape: ConnectorShape, _ offers: ConnectorOffers) -> some View {
         ForEach(shape.body) { section in
+            let label = offers.sections.first { $0.id == section.id }?.label ?? section.id
             HStack(spacing: MacTokens.space3) {
                 KoreIcon(name: "SortVertical", size: 13).foregroundStyle(MacTokens.textMuted)
-                Text(offers.sections.first { $0.id == section.id }?.label ?? section.id).font(MacTokens.font(MacTokens.textSm, .medium))
+                Text(label).font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(section.on ? MacTokens.text : MacTokens.textMuted)
                 Spacer(minLength: MacTokens.space4)
-                Toggle(section.id, isOn: Binding(get: { section.on }, set: { save(shape.turning(section: section.id, on: $0)) }))
-                    .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                SettingsKnob(label, isOn: Binding(get: { section.on }, set: { save(shape.turning(section: section.id, on: $0)) }))
                     .accessibilityIdentifier("\(id)-section-\(section.id)")
             }
             .padding(.horizontal, MacTokens.space4)
-            .padding(.vertical, 8)
+            .padding(.vertical, MacTokens.space2)
             .contentShape(Rectangle())
             .draggable(section.id)
             .dropDestination(for: String.self) { dropped, _ in
@@ -128,8 +131,8 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
                 .accessibilityIdentifier("\(id)-apply")
         }
         .padding(.horizontal, MacTokens.space4)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.accentSoft))
+        .padding(.vertical, MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accentSoft))
         .padding(.bottom, MacTokens.space8)
     }
 }

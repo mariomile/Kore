@@ -26,6 +26,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// note. Read from the note's own frontmatter on every whole restyle, so
     /// a note made private while it is open stops at once.
     private(set) var previewsAllowed = true
+    /// The text belongs to a private note but comes without its frontmatter
+    /// (an earlier version).
+    var isPrivateExcerpt = false
+    /// Blocks stand as live cards; false where no view lays them (an earlier
+    /// version), so they read as typed.
+    var drawsCards = true
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     /// The cards of the note's blocks, by `MacEmbedBlock.key` and which of
@@ -270,9 +276,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// Private or not, as `NoteText` reads it. A note that turns private (or
     /// back) starts its embeds over: a shown one asks again.
     private func readPrivacy(_ text: NSString) {
-        let allowed = !(text.hasPrefix("---") && NoteText.isPrivate(text as String))
+        let allowed = !isPrivateExcerpt && !(text.hasPrefix("---") && NoteText.isPrivate(text as String))
         guard allowed != previewsAllowed else { return }
         previewsAllowed = allowed
+        embeds.values.forEach { $0.withdraw() }
         embeds = [:]
     }
 
@@ -481,14 +488,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// (embedded-media.tsx). nil for other code. A web card keeps the height
     /// it measured last.
     private func face(_ fence: NSRange, _ text: NSString) -> FenceFace? {
-        guard NSMaxRange(fence) <= text.length else { return nil }
+        guard drawsCards, NSMaxRange(fence) <= text.length else { return nil }
         var lines = text.substring(with: fence).components(separatedBy: "\n")
         guard let opener = lines.first?.trimmingCharacters(in: .whitespaces) else { return nil }
         lines.removeFirst()
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
         if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") || last.hasPrefix("~~~") { lines.removeLast() } else { return nil }
         let body = lines.joined(separator: "\n")
-        let twin = self.twin(of: fence, in: text)
+        lazy var twin = self.twin(of: fence, in: text)
         if opener == "```collection" || opener == "~~~collection" {
             guard let parsed = CollectionFence.parse(body) else { return nil }
             let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
@@ -1001,7 +1008,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // place (the iPhone's styleEmbedLine; Tauri lists them under the
         // editor). The caret on it shows the line as typed, small and muted,
         // over the card.
-        if marks != .show, let block = noteEmbed(raw) {
+        if marks != .show, drawsCards, let block = noteEmbed(raw) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
             if editingLine {

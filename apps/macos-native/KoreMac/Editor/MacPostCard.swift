@@ -40,12 +40,12 @@ final class MacPostEmbed: NSObject {
 
     /// The Preview a line is, or nil when it is not one (or there is
     /// nothing to show yet: the fetch is on its way).
-    static func make(_ raw: String, column: CGFloat, indent: CGFloat, remote: Bool = true) -> MacPostEmbed? {
+    static func make(_ raw: String, column: CGFloat, indent: CGFloat, remote: Bool) -> MacPostEmbed? {
         guard let found = LinkLooks.preview(raw) else { return nil }
-        if let video = VideoSnapshot.of(line: raw, url: found.url) {
+        if let video = VideoSnapshot.of(line: raw, url: found.url, remote: remote) {
             return MacPostEmbed(url: found.url, content: .video(video), column: column, indent: indent, remote: remote)
         }
-        guard let post = PostSnapshot.of(line: raw, url: found.url) else { return nil }
+        guard let post = PostSnapshot.of(line: raw, url: found.url, remote: remote) else { return nil }
         return MacPostEmbed(url: found.url, content: .post(post), column: column, indent: indent, remote: remote)
     }
 

@@ -12,11 +12,12 @@ struct MacEmbedNotice: View {
     let caption: String
     var show: (() -> Void)? = nil
     let edit: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: MacTokens.space3) {
             KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textMuted)
-                .frame(width: 32, height: 32)
+                .frame(width: MacTokens.space8, height: MacTokens.space8)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.surface))
             VStack(alignment: .leading, spacing: 0) {
                 if let eyebrow {
@@ -28,9 +29,11 @@ struct MacEmbedNotice: View {
             if let show {
                 Button(action: show) {
                     Text("Show").font(MacTokens.control.weight(.medium)).foregroundStyle(MacTokens.text)
-                        .padding(.horizontal, MacTokens.space3).frame(height: 28).contentShape(Capsule())
+                        .padding(.horizontal, MacTokens.space3).frame(height: MacTokens.rowSingle)
+                        .background(Capsule().fill(hovering ? MacTokens.surfaceActive : .clear)).contentShape(Capsule())
                 }
                 .buttonStyle(.korePlain)
+                .onHover { hovering = $0 }
             }
         }
         .padding(.horizontal, MacTokens.space3)
@@ -66,12 +69,17 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
         self.onShow = onShow
         super.init(frame: .zero)
         if block.shown { showFrame() } else { showRow() }
+        // The note turned private: the page goes at once, in a hidden tab too.
+        block.onWithdraw = { [weak self] in self?.showRow() }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+
+    /// The markup is running: scrolled away, the card hides rather than goes.
+    var isShowing: Bool { block.shown }
 
     override func layout() {
         super.layout()
@@ -95,7 +103,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
     }
 
     private func show() {
-        block.shown = true
+        block.show()
         showFrame()
         onShow(MacEmbedBlock.htmlFrameHeight)
     }
@@ -130,7 +138,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ink(webView) }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+        if let url = WebEmbedPage.pressedLink(action) {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
         } else {

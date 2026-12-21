@@ -18,6 +18,11 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 - The handles of a selection no longer cut into its first and last letters.
+- Return on a finished link moves on to a new line, without changing or splitting the link.
+- A private note looks up nothing on the web when you paste a link, change how one looks or see its card in All notes.
+- Pasting an X post on an empty line keeps the page with the caret when the card arrives.
+- Undoing a repeating task's tick in Tasks also removes the next one it had added.
+- An embedded page shows its address while its preview loads, and stays locked in private notes.
 
 ## 0.3.42 (2026-12-21)
 

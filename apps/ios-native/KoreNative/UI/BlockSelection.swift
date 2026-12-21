@@ -86,20 +86,23 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
-    /// A sheet asked for from outside the bar (the block's hold menu): the
-    /// bar opens it once it stands, and clears the ask.
-    var sheetRequest: BlockActionBar.Sheet?
+    /// The sheet open over the selection (Turn into, Move, Date, More), from
+    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
+    /// ends with the selection, so the next one never opens on a sheet.
+    var sheet: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
+        if owner == nil { sheet = nil }
         withAnimation(.smooth(duration: 0.3)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
+        sheet = nil
         withAnimation(.smooth(duration: 0.3)) { state = State() }
     }
 }
@@ -893,7 +896,6 @@ final class BlockMark: UIView {
 /// A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
-    @State private var sheet: Sheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
@@ -932,9 +934,9 @@ struct BlockActionBar: View {
                 HStack(spacing: 0) {
                     // The same verbs in the same order as the Mac's block menu;
                     // More holds the rest of that list.
-                    button("Turn into", icon: "Replace") { sheet = .turn }
-                    button("Move", icon: "FolderMove") { sheet = .move }
-                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
+                    button("Turn into", icon: "Replace") { model.sheet = .turn }
+                    button("Move", icon: "FolderMove") { model.sheet = .move }
+                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { model.sheet = .date }
                     // Zoom opens one block as its page: with more selected it
                     // says so instead of doing nothing.
                     button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", dimmed: state.count != 1,
@@ -942,7 +944,7 @@ struct BlockActionBar: View {
                         if state.count == 1 { model.owner?.zoom() } else { IntentInbox.shared.notice = "Zoom opens one block. Select only one to zoom into it." }
                     }
                     button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
-                    button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
+                    button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -954,22 +956,6 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
-        .onAppear { takeSheetRequest() }
-        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .turn: TurnIntoSheet(model: model)
-            case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
-            case .more: BlockMoreSheet(model: model)
-            }
-        }
-    }
-
-    private func takeSheetRequest() {
-        guard let asked = model.sheetRequest else { return }
-        model.sheetRequest = nil
-        sheet = asked
     }
 
     /// `dimmed` reads as unavailable and still answers a tap (with why).
@@ -1298,5 +1284,23 @@ struct MoveBlockSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// The selection's sheets, at the app's root so they open on every layout
+/// (the bar stands only on iPhone; the hold menu asks for them too). They
+/// close with the selection, as they did when the bar held them.
+struct BlockActionSheets: ViewModifier {
+    @State private var model = BlockSelectionModel.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .turn: TurnIntoSheet(model: model)
+            case .date: BlockDateSheet(model: model)
+            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
+            case .more: BlockMoreSheet(model: model)
+            }
+        }
     }
 }

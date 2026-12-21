@@ -593,6 +593,14 @@ struct AboutSettings: View {
                     }
                 }
             }
+            if let file = SpeedRecorder.shared.file {
+                LabeledRow("Speed data", "How long opening, typing, searching and saving took on this Mac. Only numbers: no titles, no text, nothing you searched for. It stays here until you share it.") {
+                    SettingsButton(title: "Show in Finder", icon: "Folder") {
+                        SpeedRecorder.shared.flush()
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
+                    }
+                }
+            }
             SettingsField("Memory", "What this app holds right now. Kore Native has no web view, so this is all of it.") {
                 VStack(spacing: 6) {
                     row("Footprint", memory.footprint)

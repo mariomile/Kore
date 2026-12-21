@@ -1681,8 +1681,13 @@ final class MacNoteTextView: NSTextView {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return
         }
+        // A key that changes the text is timed until its change is drawn.
+        let (started, length) = (DispatchTime.now().uptimeNanoseconds, textStorage?.length)
         super.keyDown(with: event)
         session?.keepInPage()
+        guard textStorage?.length != length else { return }
+        SpeedRecorder.shared.began("keystroke")
+        ActionSignpost.afterCommit { Perf.shared.record("keystroke", ms: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

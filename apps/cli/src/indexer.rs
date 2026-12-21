@@ -107,6 +107,9 @@ pub struct Host {
     reader: Connection,
     stats: IndexStats,
     session: Session,
+    /// The embedding model file this run may load; loaded into `embedder`
+    /// only once the core has something to embed.
+    model: Option<PathBuf>,
     embedder: Option<Embedder>,
 }
 
@@ -223,15 +226,27 @@ impl Host {
             reader,
             stats: IndexStats::default(),
             session: Session::Index,
+            model: None,
             embedder: None,
         })
     }
 
-    /// Serve the embedding runtime with `embedder`, so the core's embedding
-    /// pass can run (`kore index --embed`).
-    pub fn with_embedder(mut self, embedder: Embedder) -> Self {
-        self.embedder = Some(embedder);
+    /// Serve the embedding runtime from the model file at `model`, so the
+    /// core's embedding pass can run (`kore index --embed`).
+    pub fn with_model(mut self, model: PathBuf) -> Self {
+        self.model = Some(model);
         self
+    }
+
+    /// The embedding runtime's state, as the app reports it.
+    fn embed_status(&self) -> Value {
+        if self.embedder.is_some() {
+            json!({ "status": "ready", "model": MODEL_ID })
+        } else if self.model.is_some() {
+            json!({ "status": "unloaded", "model": MODEL_ID })
+        } else {
+            json!({ "status": "uninitialized" })
+        }
     }
 
     /// Make this a `kore sources` session: it may write notes, and serves
@@ -351,18 +366,24 @@ impl Host {
                 let scan = scan_reconcile(&self.writer, &files, now_ms)?;
                 Ok(serde_json::to_value(scan).map_err(|err| HostError::io(err.to_string()))?)
             }
-            // The embedding runtime: ready only with a loaded model, so the
-            // core never starts a pass this run cannot finish.
-            "embed_status" => Ok(match self.embedder {
-                Some(_) => json!({ "status": "ready", "model": MODEL_ID }),
-                None => json!({ "status": "uninitialized" }),
-            }),
+            "embed_status" => Ok(self.embed_status()),
+            "embed_ensure" => {
+                if let (None, Some(model)) = (&self.embedder, &self.model) {
+                    match Embedder::load(model) {
+                        Ok(embedder) => self.embedder = Some(embedder),
+                        Err(message) => {
+                            return Ok(json!({ "status": "failed", "message": message }))
+                        }
+                    }
+                }
+                Ok(self.embed_status())
+            }
             "embed_texts" => {
                 let EmbedTextsArgs { texts, purpose } = parse_args(command, args)?;
                 let embedder = self
                     .embedder
                     .as_ref()
-                    .ok_or_else(|| HostError::io("this run has no embedding model"))?;
+                    .ok_or_else(|| HostError::io("this run has no embedding model loaded"))?;
                 let vectors = texts
                     .iter()
                     .map(|text| match purpose {

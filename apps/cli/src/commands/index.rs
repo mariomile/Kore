@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::commands::output::print_json;
 use crate::commands::warn;
-use crate::embed::{self, Embedder};
+use crate::embed;
 use crate::error::CliError;
 use crate::indexer::{serve, Host, INDEXER_SCRIPT};
 
@@ -74,21 +74,14 @@ pub(crate) fn run_script(host: &mut Host, args: &[&str]) -> Result<Option<i32>, 
     Ok(status.code())
 }
 
-/// The embedding model for `kore index --embed`, or why the pass is skipped.
-fn embedder() -> Result<Embedder, String> {
-    let model = embed::locate_model()
-        .ok_or("the embedding model isn't on this machine (the Kore app downloads it)")?;
-    Embedder::load(&model)
-}
-
 /// Run one headless index pass over `root` and print what it wrote. With
-/// `embed`, the pass also refreshes the semantic vectors when the model loads.
+/// `embed`, the pass also refreshes the semantic vectors when the model is here.
 pub fn run(root: &Path, json: bool, rebuild: bool, embed: bool) -> Result<(), CliError> {
     let mut host = Host::open(root)?;
     if embed {
-        match embedder() {
-            Ok(embedder) => host = host.with_embedder(embedder),
-            Err(why) => warn(format!("semantic vectors left as they are: {why}")),
+        match embed::locate_model() {
+            Some(model) => host = host.with_model(model),
+            None => warn("semantic vectors left as they are: the embedding model isn't on this machine (the Kore app downloads it)"),
         }
     }
     let started = Instant::now();

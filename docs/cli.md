@@ -528,11 +528,13 @@ and index writes with the same Rust code the app uses
   `Contents/Resources` beside `Contents/MacOS/kore`), or its path in
   `KORE_INDEXER`. Build it with `pnpm --filter @kore/core build:indexer`
   (it lands in `packages/core/dist/`).
-- `--embed` also brings semantic search's vectors up to date: the app's own
-  incremental embedding pass (changed chunks only, the vault's
+- `--embed` also brings semantic search's vectors up to date with the app's
+  own embedding pass (changed chunks only, the vault's
   `semantic.excludeFolders` kept out), run with the model the app downloaded
-  (`$KORE_MODEL_DIR` elsewhere). Without the model the vectors are left as
-  they are, with a warning. Kore Native for Mac runs it after vault changes.
+  (`$KORE_MODEL_DIR` elsewhere). A run embeds the notes it re-indexed and
+  loads the model only when there are some; the first run of a day checks
+  every note. Without the model the vectors are left as they are, with a
+  warning. Kore Native for Mac runs it after vault changes.
 - Do not run it on a graph the app has open: both would write the same file.
 - Exits `0` when the index is current, `1` on failure. Notes that fail to
   read or parse are named on stderr and the run still exits `0`; the next

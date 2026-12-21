@@ -401,6 +401,28 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(cleared, [:])
     }
 
+    /// A note past Kore Cloud's 1 MB never leaves this iPhone, and it is
+    /// listed with the Worker's own reason, not skipped in silence. Cut
+    /// back under the cap, it goes up and leaves the list.
+    func testANoteTooBigForKoreCloudIsListedThenGoesUpWhenSmaller() async throws {
+        let cloud = SafeCloud()
+        try write("Huge.md", "# Huge\n" + String(repeating: "a", count: CloudSyncEngine.maxSourceBytes))
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let none = await cloud.text("Huge.md")
+        XCTAssertNil(none)
+        let listed = await engine.refused
+        XCTAssertEqual(listed, ["Huge.md": "larger than Kore Cloud stores (1 MB)"])
+
+        try write("Huge.md", "# Huge\n")
+        await engine.localChanged(["Huge.md"])
+        _ = try await engine.sync()
+        let up = await cloud.text("Huge.md")
+        XCTAssertEqual(up, "# Huge\n")
+        let cleared = await engine.refused
+        XCTAssertEqual(cleared, [:])
+    }
+
     /// A refused note that is then deleted here, before it ever went up,
     /// leaves the list: there is nothing left to send.
     func testARefusedNoteDeletedHereLeavesTheList() async throws {

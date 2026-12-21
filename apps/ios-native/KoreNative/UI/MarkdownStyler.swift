@@ -228,6 +228,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func scan(_ text: NSString) -> NoteScan {
         if let scanned { return scanned }
+        Self.probe?("scan.build", 1)
         let scan = NoteScan(text)
         scanned = scan
         return scan
@@ -330,12 +331,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func reshape(_ text: NSString, _ edited: NSRange, _ delta: Int, _ lines: NSRange) -> Reshape {
-        guard let last = editedLine else { return .unknown }
+        func unknown(_ why: String) -> Reshape { Self.probe?("reshape." + why, 1); return .unknown }
+        guard let last = editedLine else { return unknown("first") }
         let replaced = edited.length - delta
-        guard edited.location >= last.range.location, edited.location + replaced <= last.wordsEnd,
-              lines.location == last.range.location, lines.length == last.range.length + delta,
-              text.substring(with: edited).rangeOfCharacter(from: .newlines) == nil,
-              LineShape(text, lines) == last.shape else { return .unknown }
+        guard edited.location >= last.range.location, edited.location + replaced <= last.wordsEnd else { return unknown("outside") }
+        guard lines.location == last.range.location, lines.length == last.range.length + delta else { return unknown("lines") }
+        guard text.substring(with: edited).rangeOfCharacter(from: .newlines) == nil else { return unknown("newline") }
+        guard LineShape(text, lines) == last.shape else { return unknown("shape") }
+        Self.probe?(last.shape.plain ? "reshape.plain" : "reshape.words", 1)
         return last.shape.plain ? .plain : .words
     }
 

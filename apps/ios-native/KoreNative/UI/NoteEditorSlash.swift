@@ -178,7 +178,8 @@ extension NoteEditor.Coordinator {
     /// The line holding `caret`; an empty range at the end on the empty
     /// last line after a final newline (lineRange would give the line above).
     func caretLine(_ text: NSString, _ caret: Int) -> NSRange {
-        if caret >= text.length, text.length == 0 || text.hasSuffix("\n") { return NSRange(location: text.length, length: 0) }
+        // The last character read alone: `hasSuffix` copied a long note's text on every key.
+        if caret >= text.length, text.length == 0 || text.character(at: text.length - 1) == 10 { return NSRange(location: text.length, length: 0) }
         return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
     }
 

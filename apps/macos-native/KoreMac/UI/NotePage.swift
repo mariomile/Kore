@@ -12,6 +12,7 @@ struct NotePage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
+    @State private var embeds: [EmbedSyntax.NoteEmbed] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
     /// This pane's text, for its outline: a split's other note keeps its own.
@@ -28,7 +29,10 @@ struct NotePage: View {
                                      })
                     .environment(session)
                     .environment(store),
-                  footer: AnyView(IncomingBacklinks(links: backlinks)
+                  footer: AnyView(VStack(alignment: .leading, spacing: 0) {
+                      NoteEmbeds(embeds: embeds, path: path)
+                      IncomingBacklinks(links: backlinks)
+                  }
                   .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
                   // properties sit between that heading and the body.
@@ -47,6 +51,8 @@ struct NotePage: View {
                       // whole note copied the text on every key.
                       let look = NoteAppearance(session.liveHead)
                       if look != appearance { appearance = look }
+                      let found = EmbedSyntax.noteEmbeds(in: text)
+                      if found != embeds { embeds = found }
                   },
                   handle: handle,
                   types: store.types,
@@ -92,6 +98,7 @@ struct NotePage: View {
                 guard let text = try? store.vault.read(path) else { return }
                 appearance = NoteAppearance(text)
                 opensWithTitle = NotePage.opensWithHeading(text)
+                embeds = EmbedSyntax.noteEmbeds(in: text)
             }
     }
 

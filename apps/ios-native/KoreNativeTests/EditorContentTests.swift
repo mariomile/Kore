@@ -781,6 +781,19 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreLinkCard, at: at(h, "```embed\nhttps"), effectiveRange: nil), "SYN-31: no page card")
     }
 
+    /// Pasting an address, or an X post, into a private note sends nothing out.
+    func testAPrivateNoteAsksTheWebNothingAboutAPastedAddress() {
+        for (yaml, asks) in [("private: true", false), ("tags: x", true)] {
+            let address = "https://nowhere.invalid/\(UUID().uuidString)"
+            let h = opened("---\n\(yaml)\n---\nWords\n\n")
+            defer { h.tearDown() }
+            h.caret((h.text as NSString).length)
+            h.paste(address)
+            XCTAssertTrue(h.text.contains(address), h.text.debugDescription)
+            XCTAssertEqual(LinkPreviews.shared.asked(address), asks, yaml)
+        }
+    }
+
     /// Tauri's EmbeddedLinkCard: until the page's preview arrives (or when it
     /// never does) the link fence is a compact row naming the address, never code.
     func testSYN32_aLinkFenceWithoutItsPreviewIsACompactRow() {

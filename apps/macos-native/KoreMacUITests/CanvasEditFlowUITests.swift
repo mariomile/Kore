@@ -27,10 +27,10 @@ final class CanvasEditFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(arrows(app), 2, "the seeded board has two arrows")
 
         risks.click()
-        let menu = element(app, "canvas.selectionMenu")
-        XCTAssertTrue(menu.waitForExistence(timeout: 10), "a click selects the card and shows its menu")
-        menu.buttons["Color 5"].click()
-        menu.buttons["Diamond"].click()
+        let selectionMenu = element(app, "canvas.selectionMenu")
+        XCTAssertTrue(selectionMenu.waitForExistence(timeout: 10), "a click selects the card and shows its menu")
+        selectionMenu.buttons["Color 5"].click()
+        selectionMenu.buttons["Diamond"].click()
         let diamond = element(app, "canvas.selectionMenu").buttons["Diamond"]
         XCTAssertTrue(diamond.waitForExistence(timeout: 10))
         XCTAssertTrue(diamond.isSelected, "the card takes the diamond")

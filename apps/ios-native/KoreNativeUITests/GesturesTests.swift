@@ -276,7 +276,6 @@ final class GesturesTests: XCTestCase {
         let latest = app.buttons["chat-scroll-to-end"].firstMatch
         // The pill fades once the scroll stops (8 s here, 2.5 s in the app).
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "going up, the Previous message pill shows")
-        XCTFail("TRACE now \(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) " + String(read("chat-trace.txt").suffix(24000)).replacingOccurrences(of: "\n", with: " | "))
         XCTAssertTrue(latest.exists, "away from the end, ↓ shows")
         shot("g-chat-jumps")
         // The pill fades a moment after the scroll stops: bring it back.

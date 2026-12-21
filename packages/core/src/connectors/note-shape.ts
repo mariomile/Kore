@@ -186,6 +186,20 @@ export function shapedPropertyKey(shape: NoteShape, field: string): string | nul
   return key === false ? null : key
 }
 
+/**
+ * A type page's columns (or sorts) as the user shaped the notes: a field
+ * turned off loses its column, a renamed one is listed under its new key.
+ */
+export function shapeTypeColumns<Column extends { readonly key: string }>(
+  shape: NoteShape,
+  columns: readonly Column[],
+): Column[] {
+  return columns.flatMap((column) => {
+    const key = shapedPropertyKey(shape, column.key)
+    return key === null ? [] : [{ ...column, key }]
+  })
+}
+
 /** Whether the section `id` is in the user's notes. */
 export function shapeHasSection(shape: NoteShape, id: string): boolean {
   return shape.body.some((section) => section.id === id && section.on)

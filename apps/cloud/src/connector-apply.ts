@@ -1,5 +1,6 @@
 import { reshapeNoteFrontmatter } from '@kore/core/connectors/note-shape'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
+import { collisionStem } from '@kore/core/graph/paths'
 import { parseFrontmatter, splitFrontmatter } from '@kore/core/markdown/frontmatter'
 import type { Caller } from './caller'
 import {
@@ -126,11 +127,11 @@ function targetPath(
   return [to.folder, dir, `${renamed}.md`].filter((part) => part !== '').join('/')
 }
 
-/** `path`, or its first free same-name sibling (`Name 2.md`…); null when none is free. */
+/** `path`, or its first free same-name sibling in the vault's spelling; null when none is free. */
 async function freePath(store: NoteStore, path: string): Promise<string | null> {
   const stem = path.replace(/\.md$/i, '')
   for (let ordinal = 1; ordinal <= MAX_ORDINAL; ordinal += 1) {
-    const candidate = ordinal === 1 ? path : `${stem} ${ordinal}.md`
+    const candidate = `${collisionStem(stem, ordinal)}.md`
     if ((await store.get(candidate)) === null) {
       return candidate
     }

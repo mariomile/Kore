@@ -3,6 +3,7 @@ import {
   defaultNoteShape,
   shapeNoteBody,
   shapeNoteProperties,
+  shapeTypeColumns,
   type NoteShape,
   type NoteShapeSpec,
 } from '../connectors/note-shape'
@@ -173,10 +174,11 @@ export const X_TYPE_PATH = tagDefinitionPath(X_TYPE_TAG)
 export function xTypePageSource(
   type: string = X_TYPE_TAG,
   folder: string = X_POSTS_FOLDER,
+  shape: NoteShape = DEFAULT_LOOK.shape,
 ): string {
   const frontmatter = upsertFrontmatter('', {
     ...TAG_DEFINITION_MARKER,
-    properties: [
+    properties: shapeTypeColumns(shape, [
       { name: 'Autore', key: 'author', type: 'text' },
       { name: 'Handle', key: 'handle', type: 'text' },
       { name: 'Pubblicato', key: 'published', type: 'date' },
@@ -184,13 +186,13 @@ export function xTypePageSource(
       { name: 'Link', key: 'url', type: 'url' },
       { name: 'Origine', key: 'source', type: 'select', options: ['bookmark', 'share'] },
       { name: 'Salvato', key: 'captured', type: 'date' },
-    ],
+    ]),
     views: [
       {
         id: '6f0e2b9c-4d1a-4c8e-9b7f-1a2d3c4e5f60',
         name: 'Tabella',
         view: 'table',
-        sorts: [{ key: 'captured', direction: 'desc' }],
+        sorts: shapeTypeColumns(shape, [{ key: 'captured', direction: 'desc' }]),
       },
     ],
     ...(folder === '' ? {} : { folder }),

@@ -329,6 +329,18 @@ describe('Readwise highlights', () => {
     expect((await store.get(path))?.source).toContain('Health, love')
   })
 
+  it('finds a differently named plugin note by its first highlight with Highlights off', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant (Eric Jorgenson).md'
+    await store.write({ path, source: pluginNote([NAVAL.highlights[0]!.text]), baseVersion: 0 })
+    await call('/readwise/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ body: [{ id: 'highlights', on: false }] }),
+    })
+    await connect()
+    expect(await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md')).toBeNull()
+  })
+
   it('never writes into an unrelated note at the same name', async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'

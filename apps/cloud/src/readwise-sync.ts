@@ -183,7 +183,7 @@ function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal
 
 /** The text of the document's first highlight: what finds a plugin file named differently. */
 function firstHighlight(note: ConnectorNote): string | null {
-  const text = /^- (.+?) \(\[View highlight\]/im.exec(note.source)?.[1]?.trim() ?? ''
+  const text = note.passage?.split('\n')[0]?.trim() ?? ''
   return text.split(/\s+/).length < 4 ? null : text
 }
 

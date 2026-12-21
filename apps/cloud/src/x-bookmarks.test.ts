@@ -272,7 +272,7 @@ describe('X bookmarks', () => {
     expect(status.offers.patternFields).toContain('handle')
     const [note] = await store.inFolder('Library/Posts', 10)
     expect(note?.path).toBe(
-      "Library/Posts/karpathy/Andrej Karpathy, There's a new kind of coding I call vibe coding.md",
+      'Library/Posts/karpathy/andrej-karpathy-theres-a-new-kind-of-coding-i-call-vibe-codi.md',
     )
     expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
     expect(note?.source).toContain('collection: AI')
@@ -311,7 +311,7 @@ describe('X bookmarks', () => {
     expect(applied).toMatchObject({ notes: 1, applying: null, lastApplied: { moved: 1 } })
     expect(await store.get(before?.path ?? '')).toBeNull()
     const note = await store.get(
-      "Library/Posts/karpathy/Andrej Karpathy, There's a new kind of coding I call vibe coding.md",
+      'Library/Posts/karpathy/andrej-karpathy-theres-a-new-kind-of-coding-i-call-vibe-codi.md',
     )
     expect(note?.source).toMatch(/\ntags:\n {2}- Post\n/)
     expect(note?.source).toContain('collection: AI')
@@ -376,6 +376,18 @@ describe('X bookmarks', () => {
     expect((await store.inFolder('Input/X', 10)).map((note) => note.path)).toEqual([
       'Input/X/greg-hello.md',
     ])
+  })
+
+  it('still finds a shared post in Input/X after the X folder changed', async () => {
+    const { connect, store, call } = await setup([{ id: '555', text: 'Hello there', author: 'g' }])
+    await store.write({
+      path: 'Input/X/greg-hello.md',
+      source: '---\ntags:\n  - X\nurl: https://x.com/gregisenberg/status/555\n---\n# Greg, Hello\n',
+      baseVersion: 0,
+    })
+    await call('/x/settings', { method: 'PUT', body: JSON.stringify({ folder: 'Library/Posts' }) })
+    await connect()
+    expect(await store.inFolder('Library/Posts', 10)).toEqual([])
   })
 
   it('reports disconnect and leaves the notes', async () => {

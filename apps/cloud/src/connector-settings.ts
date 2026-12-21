@@ -40,8 +40,8 @@ export interface CloudConnectorSpec {
     readonly daily: string | false | null
   }
   readonly shape: NoteShapeSpec
-  /** The type's page `tags/<type>.md`, written when the vault has none. */
-  typePage(type: string, folder: string): string
+  /** The type's page `tags/<type>.md`, written when the vault has none, columns as `shape` says. */
+  typePage(type: string, folder: string, shape: NoteShape): string
   /** Who the vault's history names for the sync's writes. */
   readonly author: string
   /** The D1 table (`id`, `path`, `at`) naming each note the sync wrote, by the source's id. */
@@ -228,7 +228,7 @@ export async function ensureConnectorType(
 ): Promise<void> {
   await store.write({
     path: tagDefinitionPath(settings.type),
-    source: spec.typePage(settings.type, settings.folder),
+    source: spec.typePage(settings.type, settings.folder, settings),
     baseVersion: 0,
     author: spec.author,
   })

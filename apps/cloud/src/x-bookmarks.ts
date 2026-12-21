@@ -1,8 +1,14 @@
 import { appendBlockUnderBacklinkedHeading } from '@kore/core/markdown/edit'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
-import { collisionStem, dailyPath } from '@kore/core/graph/paths'
+import { collisionStem, dailyPath, noteFileStemForTitle } from '@kore/core/graph/paths'
 import { xPostDay } from '@kore/core/x/post-card'
-import { xDailyLine, xPostNoteSource, xPostTitle, xPostTitles } from '@kore/core/x/post-note'
+import {
+  X_POSTS_FOLDER,
+  xDailyLine,
+  xPostNoteSource,
+  xPostTitle,
+  xPostTitles,
+} from '@kore/core/x/post-note'
 import { noteTags, readConnectorSettings, type ConnectorSettings } from './connector-settings'
 import { runApply } from './connector-apply'
 import type { FileStore } from './files'
@@ -97,19 +103,22 @@ async function remember(db: D1Database, id: string, path: string): Promise<void>
 }
 
 /**
- * A note in the X folder for this post written by someone else (the share
- * sheet, the copy of the dailies' posts): found by `status/<id>` in its
- * `url:` or its card, through the two full-text indexes.
+ * A note for this post written by someone else (the share sheet, which
+ * keeps writing to `Input/X`, or the copy of the dailies' posts), in that
+ * folder or the one the settings chose: found by `status/<id>` in its
+ * `url:` or its card, through the two full-text indexes. A vault-root
+ * folder adds nothing, so a note that only links the post is never taken.
  */
 async function existingNote(store: NoteStore, folder: string, id: string): Promise<string | null> {
   if (!/^\d+$/.test(id)) {
     return null
   }
+  const folders = [X_POSTS_FOLDER, folder].filter((name) => name !== '')
   const status = new RegExp(String.raw`/status/${id}(?!\d)`)
   const hits = await store.containing(`status ${id}`, 10)
   return (
     hits.find(
-      (hit) => (folder === '' || hit.path.startsWith(`${folder}/`)) && status.test(hit.source),
+      (hit) => folders.some((name) => hit.path.startsWith(`${name}/`)) && status.test(hit.source),
     )?.path ?? null
   )
 }
@@ -211,7 +220,11 @@ async function writePost(
       title,
     )
     for (let ordinal = 1; ordinal <= 5 && written === null; ordinal += 1) {
-      const path = [settings.folder, dir, `${collisionStem(stem, ordinal)}.md`]
+      const path = [
+        settings.folder,
+        dir,
+        `${collisionStem(noteFileStemForTitle(stem), ordinal)}.md`,
+      ]
         .filter((part) => part !== '')
         .join('/')
       const outcome = await store.write({ path, source, baseVersion: 0, author: X_AUTHOR })

@@ -18,7 +18,9 @@
 - 0.3.41 (202612210041, b68c47c18) in Public beta on 2026-12-21 at 10:10, waiting for Beta App Review: the new iPhone chat, search snippets without property lines, the outline handle inset.
 - 0.3.42 (202612211213, a5612ec3e) on TestFlight on 2026-12-21 at 13:23: faster typing in long notes, the hold menu on blocks, hold a tab, swipes on note rows, empty lines between blocks, the crash on deleting over a line of tags alone (8252513e6). Full gate green at 11:14 on d7042a51e (1173 unit tests, fuzz, screens, speed), then 28 flows and the gesture, selection and block flows in light and dark, so a quick gate can lean on it until 11:00 on 2026-12-22.
 - The simulator can decide a hardware keyboard is attached and keep the on-screen one away: `test22ThePageGoesOnBehindTheKeyboard` then fails on a missing keyboard edge. Set `AutomaticMinimizationEnabled` and `HardwareKeyboardLastSeen` to NO in the simulator's `com.apple.keyboard.preferences` before the flows.
-- 0.3.43 next: a selection lit from each line's text column (`UI/SelectionRects.swift`, one `selectionRects` override in `UI/NoteChrome.swift`), a lighter search snippet, and the selection handle from claude/project-thread-sxwqdu.
+- Beta App Review takes only two builds a day: 0.3.42 was refused at 13:40 on 2026-12-21 and is retried every hour.
+- Search is as fast in 0.3.40, 0.3.41 and 0.3.43 (41.8, 41.7 and 42.0 ms, 48 searches each, interleaved in the simulator): the 35 to 40 ms differences between gates are the Mac, not the app. The index lookup is about a third of it.
+- 0.3.43 next: a selection lit from each line's text column (`UI/SelectionRects.swift`, one `selectionRects` override in `UI/NoteChrome.swift`), and the selection handle from claude/project-thread-sxwqdu.
 - 0.3.38 passed the full gate on 2026-12-20 at 16:31 (1141 unit tests, fuzz, screens, speed, 25 end-to-end flows in light and dark), so a quick gate can lean on it until 16:00 on 2026-12-21. Two speeds were over budget and passed on the 5% rule against 0.3.37: search 35.2 ms (budget 30) and Kore's part of a later tap 0.7 ms (budget 0.6).
 - In 0.3.38: `NoteEditor.Coordinator` is split by subject (`UI/NoteEditor*.swift`), and every rename, move and delete of a note or folder goes through `VaultStore.taking`, which waits for queued saves (`Vault/NoteWrites.swift`) off the main thread; a note open in another tab follows its file. The Mac shares the store but its editor does not report its saves there yet.
 - The editor stays on TextKit 2 (Mario, 2026-12-20). The editor thread (claude/project-thread-sxwqdu) removes the TextKit 1 engine on top of 0.3.38; its bench is not needed any more.
@@ -130,6 +132,17 @@
 - Drag any block to a day (header reads "Move to Fri, Dec 11"), hold a word to link it (lens with type and folder; carry up still moves the block), agent ink from the Kore Cloud feed (away card on today, marks with Keep, Undo, Why, See changes), per docs/agent-attribution.md "On a client without git".
 - Verified: DayDropTests, HoldLinkTests (4), AgentInkTests (2) green in light and dark; FormatTests.testFindAndReplaceSaves fails identically on 0.3.3 (simulator keyboard focus).
 - TestFlight upload blocked: Xcode needs Mario's App Store Connect sign-in again.
+## 2026-12-21 — 0.233.0
+
+- Shipped #1068 Readwise highlights sync on Kore Cloud (15-min cron, /readwise/connect|status|sync), Worker 0.11.0.
+
+## 2026-12-21 — 0.232.0
+
+- Shipped #1064 + #1065 X bookmarks sync on Kore Cloud (15-min cron), Worker 0.10.1. No app UI yet.
+
+## 2026-12-19 — 0.231.0
+
+- Shipped #1051 vault layout via Kore Cloud (GET/PUT /sync/layout), Worker 0.9.6.
 
 ## 2026-12-18 — 0.230.0
 

@@ -19,4 +19,6 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "kore-files" }],
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "VaultLive" }] },
   "migrations": [{ "tag": "live-v1", "new_sqlite_classes": ["VaultLive"] }],
+  // The X bookmark sync (`src/x-bookmarks.ts`); setup installs the same cron.
+  "triggers": { "crons": ["*/15 * * * *"] },
 }

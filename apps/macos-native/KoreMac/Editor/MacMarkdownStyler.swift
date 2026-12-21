@@ -154,9 +154,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
-        // An equal `![[Note]]` typed or pasted above another shifts which is which.
-        let twinned = touched.contains("![[") && touched.components(separatedBy: "\n").contains {
-            EmbedSyntax.noteEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
+        // An equal embed typed or pasted above another shifts which is which.
+        let twinned = touched.contains("![") && touched.components(separatedBy: "\n").contains {
+            LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
         let whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         if !whole {
@@ -529,24 +529,69 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         case link(String)
     }
 
-    /// How many lines before `end` are `embed`: each `![[Note]]` has its own card.
-    private func twins(of embed: EmbedSyntax.NoteEmbed, before end: Int, in text: NSString) -> Int {
+    /// A line that is one embed and nothing else, by what it shows: two
+    /// lines showing the same thing are equal, and each has a card of its own.
+    private enum LineEmbed: Equatable {
+        case note(EmbedSyntax.NoteEmbed)
+        /// A video or audio file in the vault, as its line names it.
+        case media(String, VaultMedia.Kind)
+        /// A YouTube Preview, by the video's id.
+        case video(String)
+
+        init?(_ raw: String) {
+            guard raw.contains("![") else { return nil }
+            if let embed = EmbedSyntax.noteEmbed(raw) {
+                self = .note(embed)
+            } else if let file = EmbedSyntax.fileEmbed(raw), let kind = VaultMedia.kind(file), kind != .pdf {
+                self = .media(file, kind)
+            } else if let url = LinkLooks.preview(raw)?.url, let id = LinkIDs.youtube(url) {
+                self = .video(id)
+            } else {
+                return nil
+            }
+        }
+    }
+
+    /// How many lines before `end` are `embed`.
+    private func twins(of embed: LineEmbed, before end: Int, in text: NSString) -> Int {
         var count = 0, from = 0
         while from < end {
-            let found = text.range(of: "![[", options: .literal, range: NSRange(location: from, length: end - from))
+            let found = text.range(of: "![", options: .literal, range: NSRange(location: from, length: end - from))
             guard found.location != NSNotFound else { break }
             let line = text.paragraphRange(for: found)
-            if EmbedSyntax.noteEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
+            if LineEmbed(text.substring(with: Self.trimmingNewline(line, text))) == embed { count += 1 }
             from = NSMaxRange(line)
         }
         return count
     }
 
-    /// The card a line that is one `![[Note]]` (no picture, file or base)
-    /// stands for, at the height it measured last.
-    private func noteEmbed(_ raw: String, at line: NSRange, in text: NSString) -> MacEmbedBlock? {
-        guard raw.contains("![["), let embed = EmbedSyntax.noteEmbed(raw) else { return nil }
-        return card(.note(embed), embed.target + "#" + (embed.heading ?? ""), twin: twins(of: embed, before: line.location, in: text)) { MacNoteEmbedCard.startHeight }
+    /// The card a line that is one embed stands for, at the height it
+    /// measured last. nil for any other line, a file that is not in the
+    /// vault and a video with nothing to show yet.
+    private func lineCard(_ raw: String, at line: NSRange, in text: NSString) -> MacEmbedBlock? {
+        guard let embed = LineEmbed(raw) else { return nil }
+        lazy var twin = twins(of: embed, before: line.location, in: text)
+        switch embed {
+        case .note(let note):
+            guard marks != .show else { return nil }
+            return card(.note(note), note.target + "#" + (note.heading ?? ""), twin: twin) { MacNoteEmbedCard.startHeight }
+        case .media(let file, let kind):
+            guard marks != .show, let url = imageURL?(file) else { return nil }
+            return card(.media(url, kind), file, twin: twin) { MacMediaCard.startHeight(kind, width: columnWidth) }
+        case .video(let id):
+            guard let url = LinkLooks.preview(raw)?.url, let video = VideoSnapshot.of(line: raw, url: url, remote: previewsAllowed) else { return nil }
+            let source = MacVideoPreview.Source(url: url, video: video, indent: Self.leadingIndent(raw) * listStep, remote: previewsAllowed)
+            let block = card(.video(MacVideoPreview(source)), id, twin: twin) { MacVideoCard.startHeight(width: columnWidth - source.indent) }
+            block.video?.read(source, moments: LinkLooks.moments(in: text as String, id: id))
+            return block
+        }
+    }
+
+    /// Words typed on a saved moment show on its video's chip a beat later.
+    func refreshMoments(in storage: NSTextStorage) {
+        for preview in embeds.values.compactMap(\.video) {
+            preview.read(preview.source, moments: LinkLooks.moments(in: storage.string, id: preview.id))
+        }
     }
 
     /// How many fences above `fence` hold the same text: each has its own card.
@@ -576,11 +621,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard abs(block.height - height) >= 0.5 else { return }
         block.height = height
         let text = storage.string as NSString
-        // The lines holding the card: a fence's whole block, a note embed's line.
+        // The lines holding the card: a fence's whole block, or its one line.
         var held: [NSRange] = []
         storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             guard (value as? MacEmbedBlock) === block else { return }
-            held.append(block.isNote ? text.paragraphRange(for: range) : fences.first { NSLocationInRange(range.location, $0) } ?? range)
+            held.append(block.isLine ? text.paragraphRange(for: range) : fences.first { NSLocationInRange(range.location, $0) } ?? range)
         }
         guard !held.isEmpty else { return }
         storage.beginEditing()
@@ -1021,14 +1066,21 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
-        // A line that is one `![[Note]]` reads as the note it embeds, in
-        // place (the iPhone's styleEmbedLine; Tauri lists them under the
-        // editor). The caret on it shows the line as typed, small and muted,
-        // over the card.
-        if marks != .show, drawsCards, let block = noteEmbed(raw, at: line, in: text) {
+        // A code block is one card (Tauri's `pre`): the code on a tinted,
+        // rounded block; its fence lines show only while the caret is in it.
+        if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
+            styleCodeLine(s, text, line, raw: raw, fence: fence)
+            return
+        }
+
+        // A line that is one embed reads as its card, in place: the note it
+        // names, a video or audio file's player, a YouTube video that plays
+        // in the note. The caret on it (or the syntax always shown) shows
+        // the line as typed, small and muted, over the card.
+        if drawsCards, let block = lineCard(raw, at: line, in: text) {
             let p = NSMutableParagraphStyle()
             p.paragraphSpacingBefore = blockGap
-            if editingLine {
+            if editingLine || marks == .show {
                 p.paragraphSpacing = MacTokens.space2 + block.height + blockGap
                 s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted), .paragraphStyle: p, .macEmbed: block], range: line)
             } else {
@@ -1039,13 +1091,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 hide[.macEmbed] = block
                 s.addAttributes(hide, range: line)
             }
-            return
-        }
-
-        // A code block is one card (Tauri's `pre`): the code on a tinted,
-        // rounded block; its fence lines show only while the caret is in it.
-        if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
-            styleCodeLine(s, text, line, raw: raw, fence: fence)
             return
         }
 
@@ -1093,6 +1138,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // `![](url)` of an X post or a YouTube video is the real thing
         // (Tauri's Preview look), drawn from the snapshot Tauri saved after
         // it; the caret on it shows the line as typed, the snapshot muted.
+        // (A video in the editor itself is a card that plays, above.)
         if let preview = LinkLooks.preview(raw) {
             if !active, let post = MacPostEmbed.make(raw, column: columnWidth, indent: Self.leadingIndent(raw) * listStep, remote: previewsAllowed) {
                 var attrs = Self.hidden

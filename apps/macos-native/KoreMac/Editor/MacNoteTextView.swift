@@ -543,20 +543,10 @@ final class MacNoteTextView: NSTextView {
             guard let fragment = manager.textLayoutFragment(for: location) else { return }
             let lineTop = fragment.textLineFragments.first?.typographicBounds.minY ?? 0
             let id = ObjectIdentifier(block)
-            let card: NSView
-            if let made = embedViews[id] { card = made } else {
-                let actions = EmbedActions(
-                    edit: { [weak self, weak block] in if let block { self?.editEmbed(block) } },
-                    change: { [weak self, weak block] next in if let block { self?.rewriteEmbed(block, with: next) } },
-                    remove: { [weak self, weak block] in if let block { self?.rewriteEmbed(block, with: nil) } })
-                guard let made = makeEmbed?(block, actions) else { return }
-                addSubview(made)
-                embedViews[id] = made
-                card = made
-            }
-            // A note embed under the caret shows its line as typed: the card sits under that line.
+            guard let card = embedView(for: block) else { return }
+            // A line under the caret shows as typed: its card sits under it.
             let first = fragment.textLineFragments.first?.typographicBounds
-            let under = block.isNote && (first?.height ?? block.height) < block.height - 1
+            let under = block.isLine && (first?.height ?? block.height) < block.height - 1
             let top = under ? (fragment.textLineFragments.last?.typographicBounds.maxY ?? 0) + MacTokens.space2 : lineTop
             let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
                                width: width, height: block.height)
@@ -564,22 +554,65 @@ final class MacNoteTextView: NSTextView {
             if card.isHidden { card.isHidden = false }
         }
         for (id, view) in embedViews where !seen.contains(id) {
-            // A running HTML embed scrolled away keeps what it holds, out of sight.
-            if (view as? MacHTMLEmbedCard)?.isShowing == true, holds(id, in: storage) { view.isHidden = true; continue }
+            // A running card scrolled away keeps what it holds, out of sight.
+            if (view as? MacRunningCard)?.isRunning == true, start(where: { ObjectIdentifier($0) == id }) != nil { view.isHidden = true; continue }
             view.removeFromSuperview()
             embedViews[id] = nil
         }
     }
 
-    /// True while a line anywhere in the note stands for the card.
-    private func holds(_ id: ObjectIdentifier, in storage: NSTextStorage) -> Bool {
-        var found = false
-        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
-            guard let block = value as? MacEmbedBlock, ObjectIdentifier(block) == id else { return }
-            found = true
+    /// The card laid over the lines `block` stands for, made the first time it is asked for.
+    private func embedView(for block: MacEmbedBlock) -> NSView? {
+        let id = ObjectIdentifier(block)
+        if let made = embedViews[id] { return made }
+        let actions = EmbedActions(
+            edit: { [weak self, weak block] in if let block { self?.editEmbed(block) } },
+            change: { [weak self, weak block] next in if let block { self?.rewriteEmbed(block, with: next) } },
+            remove: { [weak self, weak block] in if let block { self?.rewriteEmbed(block, with: nil) } })
+        guard let made = makeEmbed?(block, actions) else { return nil }
+        addSubview(made)
+        embedViews[id] = made
+        return made
+    }
+
+    /// Where the lines of the first card that `matches` start, anywhere in the note.
+    private func start(where matches: (MacEmbedBlock) -> Bool) -> (block: MacEmbedBlock, at: Int)? {
+        guard let storage = textStorage else { return nil }
+        var found: (MacEmbedBlock, Int)?
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            guard let block = value as? MacEmbedBlock, matches(block) else { return }
+            found = (block, range.location)
             stop.pointee = true
         }
         return found
+    }
+
+    // MARK: Videos
+
+    /// Writes the moment `seconds` of the video `block` plays under it, the
+    /// caret after it, ready for a few words.
+    func saveMoment(_ seconds: Int, of block: MacEmbedBlock) {
+        guard isEditable, let id = block.video?.id, let start = start(where: { $0 === block })?.at else { return }
+        let text = string as NSString
+        let line = text.paragraphRange(for: NSRange(location: start, length: 0))
+        let landing = LinkLooks.momentInsertion(in: text, after: line, id: id)
+        let moment = landing.prefix + LinkLooks.momentLine(id: id, seconds: seconds)
+        window?.makeFirstResponder(self)
+        type(moment, in: NSRange(location: landing.at, length: 0), caret: landing.at + (moment as NSString).length)
+        scrollRangeToVisible(selectedRange())
+    }
+
+    /// Plays the video a pressed link names from its second, when the note
+    /// shows that video; the one already playing seeks. False opens the link.
+    private func playMoment(_ url: URL) -> Bool {
+        let address = url.absoluteString
+        guard let id = LinkIDs.youtube(address) else { return false }
+        let playing = embedViews.values.lazy.compactMap { $0 as? MacVideoCard }.first { $0.isRunning && $0.id == id }
+        guard let card = playing ?? start(where: { $0.video?.id == id }).flatMap({ embedView(for: $0.block) as? MacVideoCard }) else { return false }
+        // Not laid over its line yet: it starts out of sight, docked.
+        if card.frame.isEmpty { card.isHidden = true }
+        card.play(from: LinkLooks.moment(address)?.seconds ?? 0)
+        return true
     }
 
     /// Puts the properties under the title heading, and asks the title for
@@ -609,17 +642,12 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The whole source a card stands for: a fence's opener to its closing
-    /// line, a note embed's own line.
+    /// line, or its one line.
     private func fenceRange(of block: MacEmbedBlock) -> NSRange? {
-        guard let storage = textStorage, let viewport = embedRange else { return nil }
-        var start: Int?
-        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
-            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
-        }
-        guard let start else { return nil }
+        guard let start = start(where: { $0 === block })?.at else { return nil }
         let text = string as NSString
         var line = text.paragraphRange(for: NSRange(location: start, length: 0))
-        if block.isNote { return line }
+        if block.isLine { return line }
         while NSMaxRange(line) < text.length {
             line = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
             let raw = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -643,17 +671,12 @@ final class MacNoteTextView: NSTextView {
 
     /// Puts the caret on the fence's first field, which shows it as typed.
     private func editEmbed(_ block: MacEmbedBlock) {
-        guard let storage = textStorage, let viewport = embedRange else { return }
-        var start: Int?
-        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
-            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
-        }
-        guard let start else { return }
+        guard let start = start(where: { $0 === block })?.at else { return }
         let text = string as NSString
         let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
         // A fence's caret goes inside it, on the line after its opener; a
-        // note embed's to the end of its own line.
-        let at = block.isNote ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
+        // line's own to its end.
+        let at = block.isLine ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
         window?.makeFirstResponder(self)
         setSelectedRange(NSRange(location: min(at, text.length), length: 0))
     }
@@ -832,6 +855,7 @@ final class MacNoteTextView: NSTextView {
         }
         if let u = postByline(at: point) ?? embeddedLink(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
+            if !flip, playMoment(u) { return }
             if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
             return
         }

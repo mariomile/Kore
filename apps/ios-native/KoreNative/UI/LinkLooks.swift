@@ -217,10 +217,11 @@ enum LinkLooks {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
-    /// The moments saved in `text` for the video `id`, in order: their time and words.
+    /// The moments saved in `text` for the video `id`, in order: their time
+    /// and words. A moment is a bullet or a plain line (core's MOMENT_LINE).
     static func moments(in text: String, id: String) -> [(seconds: Int, label: String)] {
         guard text.contains(id) else { return [] }
-        let pattern = try! NSRegularExpression(pattern: #"(?m)^\s*[-*+] \[[\d:]+\]\(https://youtu\.be/"# + NSRegularExpression.escapedPattern(for: id) + #"\?t=(\d+)\)[ \t]*(.*)$"#)
+        let pattern = try! NSRegularExpression(pattern: #"(?m)^[ \t]*(?:[-*+] )?\[[\d:]+\]\(https://youtu\.be/"# + NSRegularExpression.escapedPattern(for: id) + #"\?t=(\d+)\)[ \t]*(.*)$"#)
         let ns = text as NSString
         return pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
             guard let seconds = Int(ns.substring(with: m.range(at: 1))) else { return nil }
@@ -228,7 +229,6 @@ enum LinkLooks {
         }
     }
 
-    /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=N`) link names.
     /// A link whose words are its own address (`[kore.app](https://kore.app)`)
     /// says nothing a pill could add: it reads as a plain link.
     static func namesItself(_ words: String, _ url: String) -> Bool {
@@ -283,10 +283,18 @@ enum LinkLooks {
         return (at, prefix)
     }
 
+    /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=1m30s`)
+    /// link names; nil when it names no second.
     static func moment(_ url: String) -> (id: String, seconds: Int)? {
         guard let id = LinkIDs.youtube(url), let parts = URLComponents(string: url),
-              let t = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
-        let digits = t.hasSuffix("s") ? String(t.dropLast()) : t
-        return Int(digits).map { (id, $0) }
+              let time = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
+        return startSeconds(time).map { (id, $0) }
+    }
+
+    /// `90`, `90s`, `1m30s` or `1h2m3s` as whole seconds (core's `startSeconds`).
+    private static func startSeconds(_ time: String) -> Int? {
+        if let seconds = Int(time) { return seconds >= 0 ? seconds : nil }
+        guard let match = time.wholeMatch(of: #/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/#), !time.isEmpty else { return nil }
+        return [(match.1, 3600), (match.2, 60), (match.3, 1)].reduce(0) { $0 + (Int($1.0 ?? "0") ?? 0) * $1.1 }
     }
 }

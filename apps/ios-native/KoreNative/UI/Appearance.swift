@@ -137,10 +137,10 @@ final class AppearanceSignal {
 // MARK: - Palette
 
 enum ColorToken {
-    case surface, surfaceApp, surfaceHover, surfaceActive
-    case text, textSecondary, textMuted
+    case surface, surfaceApp, surfaceHover, surfaceActive, surfaceInverse
+    case text, textSecondary, textMuted, textOnInverse
     case accent, accentFill, accentSoft, accentSoftText, textOnAccent
-    case border, rule, danger, warning, success
+    case border, rule, danger, dangerSoft, warning, success
 }
 
 /// The colours, read from the generated tokens (KoreTokensGen, design-system/tokens/colors.css).
@@ -164,9 +164,11 @@ enum Palette {
         case .surfaceApp: value = p.surfaceApp
         case .surfaceHover: value = p.surfaceHover
         case .surfaceActive: value = p.surfaceActive
+        case .surfaceInverse: value = p.surfaceInverse
         case .text: value = p.text
         case .textSecondary: value = p.textSecondary
         case .textMuted: value = p.textMuted
+        case .textOnInverse: value = p.textOnInverse
         case .accent: value = p.accent
         case .accentFill: value = p.accentFill
         case .accentSoft: value = p.accentSoft
@@ -175,6 +177,7 @@ enum Palette {
         case .border: value = p.border
         case .rule: value = p.rule
         case .danger: value = p.danger
+        case .dangerSoft: value = p.dangerSoft
         case .warning: value = p.warning
         case .success: value = p.success
         }

@@ -88,6 +88,12 @@ final class NoteChromeModel {
     var onThisDayYear: Int { Calendar.current.component(.year, from: onThisDayDate) }
     /// The page has scrolled past the title: the bar shows it instead.
     var pastTitle = false
+    /// How far the title has gone into the bar as the page scrolls, 0 (on
+    /// the page) to 1 (in the bar), in tenths: the bar's title fades in with
+    /// the finger, not at a threshold.
+    var titleCollapse: CGFloat = 0
+    /// The page is scrolled at all: its top edge fades under the bar.
+    var scrolled = false
     /// The note has sections to jump between: the bar offers its outline.
     var hasOutline = false
     /// The note's name, drawn above a leading `#` line that says something

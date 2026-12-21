@@ -194,7 +194,7 @@ struct AutomationsSettings: View {
             }
             .padding(.horizontal, MacTokens.space4).padding(.vertical, 10)
             if let editing {
-                RoutineEditor(routine: editing, profiles: profiles) { saved in
+                RoutineEditor(routine: editing, profiles: profiles, types: store.types.map(\.tag)) { saved in
                     if let saved {
                         if routines.all.contains(where: { $0.id == saved.id }) { routines.update(saved.id) { $0 = saved } }
                         else { routines.add(saved) }
@@ -255,7 +255,7 @@ private struct RoutineRow: View {
                 }
                 Spacer(minLength: MacTokens.space2)
                 if !routine.runs.isEmpty { icon("History", "Run history", toggleHistory) }
-                icon("Pencil", "Edit", edit)
+                icon("Pencil", "Edit", edit).accessibilityIdentifier("automation.edit.\(routine.name)")
                 if running {
                     icon("Stop", "Stop") { Routines.shared.stop() }
                 } else {
@@ -265,16 +265,16 @@ private struct RoutineRow: View {
                     Routines.shared.update(routine.id) { $0.enabled = on; if on { $0.failures = 0; $0.retryAt = nil } }
                 }))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
-                icon("Trash", "Delete") { Routines.shared.remove(routine.id) }
+                icon("Trash", "Delete") { Routines.shared.remove(routine.id) }.accessibilityIdentifier("automation.delete.\(routine.name)")
             }
             if showsHistory {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     ForEach(routine.runs, id: \.started) { run in
                         HStack(spacing: MacTokens.space2) {
-                            Circle().fill(run.ok ? MacTokens.success : MacTokens.destructive).frame(width: 6, height: 6)
+                            Circle().fill(run.skipped == true ? MacTokens.textMuted : run.ok ? MacTokens.success : MacTokens.destructive).frame(width: 6, height: 6)
                             Text(run.started.formatted(date: .abbreviated, time: .shortened))
                                 .font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
-                            Text(run.error ?? (run.changed.isEmpty ? "No notes changed" : run.changed.joined(separator: ", ")))
+                            Text(run.error ?? (run.skipped == true ? "Skipped: the gate script found nothing to do" : run.changed.isEmpty ? "No notes changed" : run.changed.joined(separator: ", ")))
                                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(run.ok ? MacTokens.textMuted : MacTokens.destructive)
                                 .lineLimit(2)
                         }
@@ -298,50 +298,65 @@ private struct RoutineRow: View {
     }
 }
 
-/// New or edit: name, prompt, who runs it, when.
+/// New or edit: name, prompt, who runs it, when, and its gate script
+/// (Tauri's new-routine-dialog.tsx).
 private struct RoutineEditor: View {
     @State var routine: Routine
     let profiles: [AgentProfile]
+    /// The vault's types, for "When a note of a type changes".
+    let types: [String]
     let done: (Routine?) -> Void
-    @State private var weekly = false
+    @State private var kind = "daily"
     @State private var weekday = 0
     @State private var time = "08:00"
+    @State private var event = Routine.Event.rowCreated
+    @State private var tag = ""
+    @State private var script = ""
+
+    private var canSave: Bool {
+        !routine.name.trimmingCharacters(in: .whitespaces).isEmpty
+            && !routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty
+            && (kind != "event" || !tag.isEmpty)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             SettingsTextField(placeholder: "Name, like Morning brief", text: $routine.name, width: 320)
-            TextEditor(text: $routine.prompt)
-                .font(MacTokens.font(MacTokens.textSm))
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .frame(height: 120)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceApp))
-                .overlay(alignment: .topLeading) {
-                    if routine.prompt.isEmpty {
-                        Text("What should the agent do on each run?")
-                            .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
-                            .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
-                    }
-                }
+            field($routine.prompt, placeholder: "What should the agent do on each run?", height: 120)
             HStack(spacing: MacTokens.space2) {
                 SettingsMenu(selection: Binding(get: { routine.agentSlug ?? "" }, set: { routine.agentSlug = $0.isEmpty ? nil : $0 }),
                              options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 180)
-                SettingsMenu(selection: Binding(get: { weekly ? "weekly" : "daily" }, set: { weekly = $0 == "weekly" }),
-                             options: [("daily", "Daily"), ("weekly", "Weekly")], width: 110)
-                if weekly {
+                SettingsMenu(selection: $kind,
+                             options: [("daily", "Daily"), ("weekly", "Weekly"), ("event", "When a note of a type changes")], width: kind == "event" ? 230 : 110)
+                if kind == "weekly" {
                     SettingsMenu(selection: Binding(get: { String(weekday) }, set: { weekday = Int($0) ?? 0 }),
                                  options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, width: 130)
                 }
-                SettingsMenu(selection: $time, options: Self.times.map { ($0, $0) }, width: 90)
+                if kind == "event" {
+                    SettingsMenu(selection: Binding(get: { event.rawValue }, set: { event = Routine.Event(rawValue: $0) ?? .rowCreated }),
+                                 options: [(Routine.Event.rowCreated.rawValue, "Note created"), (Routine.Event.rowUpdated.rawValue, "Note updated")], width: 130)
+                    SettingsMenu(selection: $tag, options: [("", "Type")] + typeOptions.map { ($0, "#" + $0) }, width: 140)
+                } else {
+                    SettingsMenu(selection: $time, options: Self.times.map { ($0, $0) }, width: 90)
+                }
                 Spacer()
             }
+            field($script, placeholder: "Gate script (optional), like git log --since=yesterday --oneline", height: 44, mono: true)
+            Text("Runs through Claude Code, Codex or your provider with the chosen agent’s soul and memory. Clock schedules need Kore Native open at (or after) the time; type events fire while it is open, when a note of that type arrives from another app or device, new or changed. With a gate script, each run starts with the script in the vault folder: no output means nothing to do, so the run is skipped and no AI runs, while output wakes the agent with it as context.")
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MacTokens.space2) {
                 Spacer()
                 SettingsButton(title: "Cancel", kind: .link) { done(nil) }
-                SettingsButton(title: "Save", kind: .primary,
-                               disabled: routine.name.trimmingCharacters(in: .whitespaces).isEmpty || routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty) {
-                    routine.schedule = weekly ? .weekly(weekday: weekday, time: time) : .daily(time: time)
+                SettingsButton(title: "Save", kind: .primary, disabled: !canSave) {
+                    routine.schedule = switch kind {
+                    case "weekly": .weekly(weekday: weekday, time: time)
+                    case "event": .event(event, tag: tag)
+                    default: .daily(time: time)
+                    }
                     routine.name = routine.name.trimmingCharacters(in: .whitespaces)
+                    let gate = script.trimmingCharacters(in: .whitespacesAndNewlines)
+                    routine.script = gate.isEmpty ? nil : gate
                     done(routine)
                 }
             }
@@ -350,11 +365,35 @@ private struct RoutineEditor: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surface))
         .padding(.horizontal, MacTokens.space2).padding(.bottom, MacTokens.space2)
         .onAppear {
+            script = routine.script ?? ""
             switch routine.schedule {
-            case .daily(let t): weekly = false; time = t
-            case .weekly(let d, let t): weekly = true; weekday = d; time = t
+            case .daily(let t): kind = "daily"; time = t
+            case .weekly(let d, let t): kind = "weekly"; weekday = d; time = t
+            case .event(let e, let t): kind = "event"; event = e; tag = t
             }
         }
+    }
+
+    /// The vault's types, plus one an imported routine names that is not a type here.
+    private var typeOptions: [String] {
+        let known = types.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return tag.isEmpty || known.contains(tag) ? known : [tag] + known
+    }
+
+    private func field(_ text: Binding<String>, placeholder: String, height: CGFloat, mono: Bool = false) -> some View {
+        TextEditor(text: text)
+            .font(mono ? Font(MacTokens.mono(MacTokens.textXs)) : MacTokens.font(MacTokens.textSm))
+            .scrollContentBackground(.hidden)
+            .padding(8)
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceApp))
+            .overlay(alignment: .topLeading) {
+                if text.wrappedValue.isEmpty {
+                    Text(placeholder)
+                        .font(mono ? Font(MacTokens.mono(MacTokens.textXs)) : MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                        .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
+                }
+            }
     }
 
     /// Every half hour, as a menu.

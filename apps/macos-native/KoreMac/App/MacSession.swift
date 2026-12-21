@@ -284,7 +284,11 @@ final class MacSession {
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
+            Routines.shared.events.localChange()
         }
+        // A note Kore Cloud writes came from another device: automations
+        // watching its type may run, as for any other app's write.
+        Routines.shared.events.fromCloud = { [weak cloud] in cloud?.applying ?? false }
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
@@ -604,11 +608,12 @@ final class MacSession {
 
     private(set) var notice: Notice?
 
-    func notify(_ text: String, failed: Bool = false) {
+    /// `seconds`: how long it stays; a failure's 5 and a result's 2.5 by default.
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil) {
         let notice = Notice(text: text, failed: failed)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(seconds ?? (failed ? 5 : 2.5)))
             if self?.notice?.id == notice.id { self?.notice = nil }
         }
     }

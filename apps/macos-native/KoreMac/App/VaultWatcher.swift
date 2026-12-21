@@ -102,7 +102,8 @@ final class VaultWatcher {
     private func announce(changed: Set<String>, removed: Set<String>) async {
         for path in removed { store.noteRemovedOnDisk(path) }
         for (i, path) in changed.sorted().enumerated() {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            // Another app wrote it: automations watching its type may run.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: [RoutineEvents.arrivedKey: true])
             if i % 8 == 7 { await Task.yield() }
         }
     }

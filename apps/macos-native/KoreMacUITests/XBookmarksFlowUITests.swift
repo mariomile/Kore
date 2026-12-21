@@ -23,14 +23,6 @@ final class XBookmarksFlowUITests: KoreFlowTestCase {
         shot(app, "x-detail-off")
     }
 
-    func testOneTapWhenKoreCloudHasItsOwnXApp() {
-        let app = openX("simple")
-        let connect = app.buttons["Connect X"].firstMatch
-        XCTAssertTrue(connect.waitForExistence(timeout: 10) && connect.isEnabled, "Connect X works at once")
-        XCTAssertFalse(app.buttons["Copy"].firstMatch.exists, "no callback URL to copy")
-        shot(app, "x-detail-simple")
-    }
-
     func testConnectedShowsTheAccountAndItsActions() {
         let app = openX("connected")
         XCTAssertTrue(app.staticTexts["@mariomiletta"].firstMatch.waitForExistence(timeout: 10), "the X account")

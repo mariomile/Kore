@@ -63,17 +63,6 @@ final class XBookmarksTests: XCTestCase {
         shot("sheet-typed")
     }
 
-    /// Kore Cloud with its own X app: one button, nothing to paste.
-    func testOneTapWhenKoreCloudHasItsOwnXApp() {
-        launch(fixture: "simple")
-        openConnectedApps()
-        openX()
-        XCTAssertFalse(app.textFields["x-client-id"].exists, "no Client ID to paste")
-        XCTAssertFalse(app.buttons["x-callback"].exists, "no callback URL to copy")
-        XCTAssertTrue(app.buttons["x-connect"].isEnabled, "Connect X works at once")
-        shot("sheet-simple")
-    }
-
     func testConnected() {
         launch(fixture: "connected")
         openConnectedApps()

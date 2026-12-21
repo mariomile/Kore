@@ -1,0 +1,102 @@
+import XCTest
+
+/// The Tauri flows Native Mac lacked (gap report 2026-12-21, rows V3 to V5):
+/// an unlinked mention linked from the note's foot, a task moved to a
+/// project's section, and the notes a chat reply read.
+final class MissingFlowsUITests: KoreFlowTestCase {
+    private var vault: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "") }
+
+    /// Waits until the note on disk passes `check` (the app writes, the runner reads).
+    private func waitForFile(_ rel: String, timeout: TimeInterval = 15, _ check: (String) -> Bool) -> String {
+        let end = Date().addingTimeInterval(timeout)
+        var text = ""
+        repeat {
+            text = (try? String(contentsOf: vault.appendingPathComponent(rel), encoding: .utf8)) ?? ""
+            if check(text) { return text }
+            usleep(300_000)
+        } while Date() < end
+        return text
+    }
+
+    /// Lighthouseflow is named in Harbor flow's prose: the row shows under the
+    /// backlinks, Link writes `[[Lighthouseflow|lighthouseflow]]` and the row goes.
+    func testAnUnlinkedMentionLinksFromTheNotesFoot() {
+        let app = launch()
+        quickOpen(app, "Lighthouseflow")
+        let header = element(app, "unlinked.header")
+        XCTAssertTrue(header.waitForExistence(timeout: 30), "the note lists its unlinked mention")
+        let scroll = app.scrollViews["page.scroll"].firstMatch
+        for _ in 0..<6 where !header.isHittable { scroll.scroll(byDeltaX: 0, deltaY: -800) }
+        shot(app, "unlinked-mentions")
+        let link = element(app, "unlinked.link")
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "the row has its Link button")
+        link.hover()
+        link.click()
+        let text = waitForFile("Harbor flow.md") { $0.contains("[[Lighthouseflow") }
+        print("[e2e] harbor after link: \(text)")
+        XCTAssertTrue(text.contains("[[Lighthouseflow|lighthouseflow]]"), "the mention became a link, its words kept")
+        XCTAssertTrue(header.waitForNonExistence(timeout: 10), "the linked mention left the list")
+        shot(app, "unlinked-mentions-linked")
+    }
+
+    /// A task in Moveflow errands moves to the Moveflow project's Next
+    /// section from its menu: out of its note, into the section.
+    func testATaskMovesToAProjectSection() {
+        let app = launch()
+        menu(app, "Tasks")
+        let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'moveflowbox' OR label CONTAINS 'moveflowbox'")).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")
+        task.rightClick()
+        let move = app.menuItems["Move to…"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 10), "the task menu offers Move to…")
+        move.click()
+        let rows = app.descendants(matching: .any).matching(identifier: "picker.row")
+        let project = rows.matching(NSPredicate(format: "label == 'Moveflow'")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 10), "the picker lists the Moveflow project")
+        shot(app, "task-move-projects")
+        project.click()
+        let section = rows.matching(NSPredicate(format: "label == 'Next'")).firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 10), "the project's sections follow")
+        shot(app, "task-move-sections")
+        section.click()
+        let target = waitForFile("Moveflow/Moveflow.md") { $0.contains("moveflowbox") }
+        let source = waitForFile("Moveflow errands.md") { !$0.contains("moveflowbox") }
+        print("[e2e] moveflow after move: \(target) | errands: \(source)")
+        let next = target.range(of: "## Next")
+        let moved = target.range(of: "- [ ] Pack the moveflowbox")
+        XCTAssertNotNil(next, "the section is still there")
+        XCTAssertNotNil(moved, "the task landed in the project")
+        if let next, let moved { XCTAssertLessThan(next.lowerBound, moved.lowerBound, "under Next") }
+        XCTAssertFalse(source.contains("moveflowbox"), "the task left its note")
+        shot(app, "task-moved")
+    }
+
+    /// A reply that read the note beside the chat shows "1 note" over it,
+    /// opens to the note, and the header's Notes in this chat lists it.
+    func testAChatReplyShowsTheNotesItRead() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        quickOpen(app, "Project Atlas")
+        sleep(1)
+        menu(app, "Split Right")
+        sleep(1)
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("What's still open?\r")
+        let pill = element(app, "chat.sources")
+        XCTAssertTrue(pill.waitForExistence(timeout: 20), "the reply shows the notes it read")
+        print("[e2e] sources pill: \(pill.label)")
+        pill.click()
+        let row = element(app, "chat.source")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the pill opens to the notes")
+        shot(app, "chat-sources")
+        let button = element(app, "chat.notesButton")
+        XCTAssertTrue(button.exists, "the header has Notes in this chat")
+        button.click()
+        let overview = element(app, "chat.notesOverview")
+        XCTAssertTrue(overview.waitForExistence(timeout: 5), "Notes in this chat opens")
+        XCTAssertTrue(overview.descendants(matching: .any).matching(identifier: "chat.source").firstMatch.exists, "it lists the note")
+        shot(app, "chat-notes-overview")
+    }
+}

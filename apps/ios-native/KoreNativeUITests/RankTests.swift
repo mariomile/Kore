@@ -29,12 +29,15 @@ final class RankTests: XCTestCase {
     private var field: XCUIElement { app.textFields["Search anything…"] }
 
     private func search(_ query: String) {
-        if !field.exists {
+        // Daily keeps a pull-to-search field out of reach: All notes' is the one to type in.
+        if !(field.exists && field.isHittable) {
             app.buttons["Notes"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 0.8)
             let all = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
             if all.waitForExistence(timeout: 3) { all.tap() }
+            Thread.sleep(forTimeInterval: 0.8)
         }
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "All notes has its search field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5) && field.isHittable, "All notes has its search field")
         let clear = app.buttons["Clear search"].firstMatch
         if clear.exists { clear.tap() }
         field.tap()

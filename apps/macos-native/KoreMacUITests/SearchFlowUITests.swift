@@ -7,11 +7,16 @@ import XCTest
 final class SearchFlowUITests: KoreFlowTestCase {
     private func search(_ app: XCUIApplication, _ query: String) {
         app.typeKey(.escape, modifierFlags: [])
-        app.typeKey("k", modifierFlags: .command)
+        // The menu's own item, as a person picks it: ⌘K needs the window to have the keys.
+        let item = app.menuItems["Search…"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu offers Search…")
+        item.click()
         sleep(1)
         app.typeKey("a", modifierFlags: .command)
         app.typeText(query)
         sleep(2)
+        let shown = app.staticTexts.allElementsBoundByIndex.prefix(40).map { ($0.value as? String) ?? $0.label }
+        print("[e2e] “\(query)” on screen: \(shown)")
     }
 
     /// The titles on screen named `title`, top to bottom.
@@ -24,6 +29,7 @@ final class SearchFlowUITests: KoreFlowTestCase {
         let app = launch()
         for (n, query) in ["Health, love, and your mission", "Nothing else matters", "health, love"].enumerated() {
             search(app, query)
+            if n == 0 { shot(app, "search-quote") }
             let found = titles(app, "The Almanack")
             XCTAssertFalse(found.isEmpty, "“\(query)” finds the highlights note")
             let days = (1...6).flatMap { titles(app, "Day \($0)") }.map(\.frame.minY)
@@ -31,18 +37,17 @@ final class SearchFlowUITests: KoreFlowTestCase {
             if let top = found.first?.frame.minY, let firstDay = days.min() {
                 XCTAssertLessThan(top, firstDay, "“\(query)” ranks the note that says it above the scattered ones")
             }
-            if n == 0 { shot(app, "search-quote") }
         }
     }
 
     func testSameTitleNotesBothShowWithTheirFolders() {
         let app = launch()
         search(app, "almanack")
+        shot(app, "search-same-title")
         XCTAssertEqual(titles(app, "The Almanack").count, 2, "both notes titled The Almanack show")
         let places = app.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }.filter { $0.contains("Books") }
         print("[e2e] places: \(places)")
         XCTAssertTrue(places.contains { $0.contains("Readwise") }, "one row says Readwise")
         XCTAssertTrue(places.contains { !$0.contains("Readwise") }, "the other says Books alone")
-        shot(app, "search-same-title")
     }
 }

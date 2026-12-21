@@ -57,7 +57,9 @@ final class NoteMarksFlowTests: XCTestCase {
         // A hold on the in-progress box: its states, then Deferred.
         pt(boxX, row(1)).press(forDuration: 0.7)
         let deferred = app.menuItems["Deferred"].firstMatch
-        XCTAssertTrue(deferred.waitForExistence(timeout: 3), "a hold on a box shows its states")
+        let shown = deferred.waitForExistence(timeout: 3)
+        if !shown { shot("marks-hold"); print(app.debugDescription) }
+        XCTAssertTrue(shown, "a hold on a box shows its states")
         shot("marks-menu")
         deferred.tap()
         XCTAssertTrue(waitForFile { $0.contains("- [>] Write the landing") }, "the picked state is written: \(file)")

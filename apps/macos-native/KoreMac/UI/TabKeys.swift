@@ -101,18 +101,7 @@ struct ReopenPill: View {
                 .foregroundStyle(MacTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Button { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } } label: {
-                HStack(spacing: MacTokens.space1) {
-                    Text("Reopen").font(MacTokens.font(MacTokens.textSm, .medium))
-                    Text("⇧⌘T").font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
-                }
-                .foregroundStyle(MacTokens.text)
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 26)
-                .background(Capsule().fill(MacTokens.surfaceActive))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(KorePress())
+            PillButton(title: "Reopen", key: "⇧⌘T") { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } }
             .accessibilityLabel("Reopen tab")
             .accessibilityIdentifier("tabs.reopen")
         }
@@ -152,28 +141,59 @@ struct ReopenPill: View {
     }
 }
 
+/// The action at the end of a floating pill, with the key that does it too.
+private struct PillButton: View {
+    let title: String
+    let key: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MacTokens.space1) {
+                Text(title).font(MacTokens.font(MacTokens.textSm, .medium))
+                Text(key).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+            }
+            .foregroundStyle(MacTokens.text)
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: 26)
+            .background(Capsule().fill(MacTokens.surfaceActive))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(KorePress())
+    }
+}
+
 /// A session notice, in the Reopen pill's shape: a check or an alert, then
-/// the words. It reads the same over every page and stays out of the way.
+/// the words, and Undo when it can be taken back. It reads the same over every page and stays out of the way.
 struct NoticePill: View {
     let notice: MacSession.Notice
+    @Environment(MacSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: MacTokens.space2) {
-            KoreIcon(name: notice.failed ? "AlertTriangle" : "Check", size: 14)
-                .foregroundStyle(notice.failed ? MacTokens.destructive : MacTokens.accent)
-            Text(notice.text)
-                .font(MacTokens.font(MacTokens.textSm))
-                .foregroundStyle(MacTokens.textSecondary)
-                .lineLimit(1)
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: notice.failed ? "AlertTriangle" : "Check", size: 14)
+                    .foregroundStyle(notice.failed ? MacTokens.destructive : MacTokens.accent)
+                Text(notice.text)
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.updatesFrequently)
+            if notice.undo != nil {
+                PillButton(title: "Undo", key: "⌘Z") { withAnimation(MacTokens.snappy) { session.undoNotice() } }
+                    .accessibilityLabel("Undo")
+                    .accessibilityIdentifier("notice.undo")
+            }
         }
-        .padding(.horizontal, MacTokens.space4)
+        .padding(.leading, MacTokens.space4)
+        .padding(.trailing, notice.undo == nil ? MacTokens.space4 : MacTokens.space1 + 2)
         .frame(height: 34)
         .modifier(FloatingPillSurface())
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

@@ -184,6 +184,7 @@ jobs:
           (root / "Moveflow").mkdir(exist_ok=True)
           (root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned\n\n## Later\n\nSomeday.\n")
           (root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
+          (root / "Keyflow errands.md").write_text("# Keyflow errands\n\n- [ ] Fold the keyflowmap\n- [ ] Charge the keyflowlamp\n- [ ] Water the keyflowplant\n")
           PY
           # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
           # new note takes the old name.

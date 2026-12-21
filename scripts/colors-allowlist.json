@@ -94,5 +94,9 @@
   "packages/core/src/settings/schema-appearance.ts": {
     "count": 17,
     "reason": "Accent picker swatch hexes and the default custom accent: settings data the picker draws; theme-tokens.test.ts keeps them distinct and matched to their scopes."
+  },
+  "apps/ios-native/scripts/generate-icons.mjs": {
+    "count": 4,
+    "reason": "Icons are written as template images: iOS keeps only their shape and tints it with the token of the place, so the ink is plain black."
   }
 }

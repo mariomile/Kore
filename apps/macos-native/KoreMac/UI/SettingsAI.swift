@@ -42,7 +42,7 @@ struct AISettings: View {
                     .padding(8)
                     .frame(height: 110)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                     .overlay(alignment: .topLeading) {
                         if instructions.isEmpty {
                             Text("Be concise. Challenge my assumptions and ask clarifying questions.")
@@ -208,7 +208,7 @@ private struct AddProvider: View {
                         .font(MacTokens.font(MacTokens.textSm))
                         .padding(.horizontal, 10).frame(width: 300, height: 32)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                     SettingsButton(title: "Add", kind: .primary, disabled: AICatalog.requiresKey(id) && key.trimmingCharacters(in: .whitespaces).isEmpty) {
                         _ = store.add(provider: id, model: model.isEmpty ? (AICatalog.info(id).models.first?.id ?? "") : model,
                                       baseURL: id == .openAICompatible ? baseURL : nil, apiKey: key, makeDefault: store.providers.isEmpty)

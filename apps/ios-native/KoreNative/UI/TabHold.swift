@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
-/// app): the tab's recents menu comes up over it and follows the finger from
-/// tab to tab, a pill over the bar names the tab under it, and letting go on
-/// a row opens it. Let go on the bar and the menu stays for a tap; a tap
+/// app): the page switches to the tab under the finger as it goes (Mario
+/// 2026-12-21, Tasks too), its recents menu comes up over it, a pill over the
+/// bar names it, and letting go on a row opens it. Let go on the bar and the menu stays for a tap; a tap
 /// anywhere else closes it.
 @MainActor @Observable
 final class TabHold {
@@ -44,6 +44,8 @@ final class TabHold {
     @ObservationIgnored var rowFrames: [String: CGRect] = [:]
     /// The whole bar, both capsules and the gap between them.
     @ObservationIgnored var bar: CGRect = .null
+    /// Switches the page to a tab the finger slid onto (the bar sets it).
+    @ObservationIgnored var onTab: ((AppTab) -> Void)?
     /// A hold just happened: the tab's own tap that may follow is not a tap.
     @ObservationIgnored private(set) var swallowTap = false
 
@@ -63,7 +65,8 @@ final class TabHold {
         guard pressing else { return }
         if let slot = slot(at: point), slot != self.slot {
             show(slot)
-            Haptics.selection()
+            // A tab's own switch ticks (the bar's feedback); Chat only opens its menu.
+            if slot == .chat { Haptics.selection() }
         }
         let under = row(at: point)?.id
         if under != hovered {
@@ -83,8 +86,9 @@ final class TabHold {
         if let picked {
             close()
             picked.action()
-        } else if !onBar(point) {
-            // Off the bar and off the menu: nothing picked.
+        } else if !onBar(point) || items.isEmpty {
+            // Off the bar and off the menu, or a tab with nothing to offer:
+            // the page it slid to is the pick.
             close()
         }
         // On the bar: the menu stays, for a tap.
@@ -112,6 +116,7 @@ final class TabHold {
     }
 
     private func show(_ slot: Slot) {
+        if pressing, case .tab(let tab) = slot { onTab?(tab) }
         let items = menus[slot] ?? []
         withAnimation(.koreSnappy) {
             self.slot = slot
@@ -190,20 +195,6 @@ extension View {
     }
 }
 
-/// A tab with shortcuts takes part in the hold; one without (Tasks) does not.
-struct TabHoldSlotIf: ViewModifier {
-    let slot: TabHold.Slot
-    let items: [QuickItem]
-
-    func body(content: Content) -> some View {
-        if items.isEmpty {
-            content.onAppear { TabHold.shared.frames[slot] = nil }
-        } else {
-            content.tabHoldSlot(slot, items: items)
-        }
-    }
-}
-
 /// The held tab's menu and the pill naming the tab, drawn over the whole
 /// screen (the app's root) so a tap off the menu closes it.
 struct TabHoldOverlay: View {
@@ -231,12 +222,15 @@ struct TabHoldOverlay: View {
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
-                    menu(slot)
-                        .padding(.leading, x)
-                        .padding(.bottom, aboveTab + (hold.pressing ? Self.pillGap : 0))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .id(slot)
-                        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: .bottom)))
+                    // Tasks has no recents: the pill alone names it.
+                    if !hold.items.isEmpty || slot == .chat {
+                        menu(slot)
+                            .padding(.leading, x)
+                            .padding(.bottom, aboveTab + (hold.pressing ? Self.pillGap : 0))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                            .id(slot)
+                            .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: .bottom)))
+                    }
                     if hold.pressing {
                         // A zero-width frame centres the pill on the tab.
                         pill(slot)
@@ -263,7 +257,7 @@ struct TabHoldOverlay: View {
                 .padding(.horizontal, Tokens.space3)
                 .padding(.vertical, Tokens.space2)
             if hold.items.isEmpty {
-                Text(slot == .chat ? "No past chats" : "Nothing yet")
+                Text("No past chats")
                     .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, Tokens.space3)

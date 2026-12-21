@@ -189,6 +189,15 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(daily.isSelected, "and opens it: Daily is the tab now")
         shot("g-tab-slide-opened")
 
+        // Slide onto Tasks: the page switches as the finger goes (Mario
+        // 2026-12-21), and with no recents there is no menu to keep.
+        let tasks = app.buttons["Tasks"].firstMatch
+        notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
+        p(0.8)
+        XCTAssertTrue(tasks.isSelected, "sliding onto Tasks opens Tasks")
+        XCTAssertFalse(menu.exists, "Tasks has no menu to leave open")
+        shot("g-tab-slide-tasks")
+
         // Chat's menu has its own heading.
         app.buttons["Chat"].firstMatch.press(forDuration: 0.8)
         p(0.6)

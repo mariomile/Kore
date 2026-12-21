@@ -35,7 +35,9 @@ struct ChatJumps: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollPhaseChange { _, phase in
-                byFinger = phase == .interacting || phase == .decelerating
+                // Tracking too: a slow drag can move the page before the
+                // phase reads as interacting.
+                byFinger = phase == .tracking || phase == .interacting || phase == .decelerating
                 if !byFinger { run = 0 }
                 // Read on by hand: the next jump starts from the message on screen.
                 if phase == .interacting { lastJump = nil }

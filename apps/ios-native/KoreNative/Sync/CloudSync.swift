@@ -86,9 +86,12 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     private(set) var unsupported = false
     private(set) var busy = false
     private(set) var problem: String?
-    /// Counts the calls that change something, so a refresh that was already
-    /// under way never puts an older answer over theirs.
-    @ObservationIgnored private var calls = 0
+    /// Refreshes are numbered as they are asked; an answer older than the last
+    /// one shown, or than the last call that changed something, is dropped.
+    @ObservationIgnored private var asked = 0
+    @ObservationIgnored private var shown = 0
+    /// Calls waiting for the one under way, first come first served.
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// A Debug build started with `-<fixtureKey> <state>` draws `fixtures[state]`
     /// with no Kore Cloud, for the flow tests and their screenshots.
@@ -128,20 +131,23 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         guard let access, !busy else { return }
         // Asking again after no answer: back to checking.
         if status == nil { problem = nil }
-        let before = calls
+        asked += 1
+        let turn = asked
         do {
             let answer: Status = try await CloudClient(access: access).request("\(route)/status")
-            guard calls == before else { return }
+            guard turn > shown else { return }
+            shown = turn
             unsupported = false
             status = answer
             problem = nil
         } catch CloudError.http(404, _, _) {
-            guard calls == before else { return }
+            guard turn > shown else { return }
+            shown = turn
             unsupported = true
             status = .off
         } catch {
             // The page closed before the answer: nothing went wrong.
-            guard !Task.isCancelled, calls == before else { return }
+            guard !Task.isCancelled, turn > shown else { return }
             problem = error.localizedDescription
         }
     }
@@ -182,13 +188,16 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         if done != nil { status = .off }
     }
 
-    /// One call to Kore Cloud at a time; its error shows on the row.
+    /// One call to Kore Cloud at a time: a setting saved during a sync waits
+    /// for it and then goes out. Its error shows on the row.
     func run<T>(_ work: (CloudAccess) async throws -> T) async -> T? {
-        guard let access, !busy else { return nil }
+        guard let access else { return nil }
+        if busy { await withCheckedContinuation { waiting.append($0) } }
         busy = true
-        calls += 1
+        shown = asked
         problem = nil
-        defer { busy = false }
+        // `busy` stays true when the turn passes to a waiting call, so nothing gets in between.
+        defer { if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() } }
         do {
             return try await work(access)
         } catch {

@@ -69,9 +69,6 @@ History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
 Choose files | chat/chat-context-menu.tsx
 Upload files | chat/chat-context-menu.tsx
-Notes in this chat | chat/chat-context-overview.tsx
-Notes this chat reads show up here. | chat/chat-context-overview.tsx
-Notes used for this reply | chat/chat-context-sources.tsx
 Chat message | chat/chat-input.tsx
 This agent’s soul and memories ride into every message. Click to manage agents. | chat/chat-input.tsx
 Toggle external tools | chat/chat-input.tsx
@@ -318,7 +315,6 @@ Turn on Kore Cloud to keep deleted notes | trash/trash-list.tsx
 With Kore Cloud on, a note deleted on any device stays here for 12 months. | trash/trash-list.tsx
 Search for a command to run... | ui/command.tsx
 Close toast | ui/toast.tsx
-Unlinked mentions | unlinked-mentions-panel.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx

@@ -296,6 +296,39 @@ final class VaultStore {
         return await write(task) { _ = try vault.convertTaskToBullet(task) }
     }
 
+    /// The projects a task can move to (task-move-picker.tsx): the vault's
+    /// folder notes, named by their folder.
+    func taskMoveProjects() -> [TaskProject] {
+        let folderNotes = notes.map(\.path).filter(TaskProjects.isFolderNote)
+        let projects = TaskProjects(notes: Set(folderNotes), linked: [:])
+        return folderNotes.map { projects.project(forNote: $0, title: $0) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// A project's headings a task can land under, read when it is picked.
+    func taskSections(of path: String) async -> [String] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { (try? vault.read(path)).map(TaskMove.sections) ?? [] }.value
+    }
+
+    /// Moves a task (with its subtasks) to a project or section; the
+    /// rewrites come back for the undo, nil when the line moved under us.
+    func moveTask(_ task: TaskItem, to target: TaskMove.Target) async -> [TaskMove.Rewrite]? {
+        let vault = self.vault
+        let done = await Task.detached(priority: .userInitiated) { try? vault.moveTask(task, to: target) }.value
+        guard let done else { await loadTasks(); return nil }
+        for path in Set(done.map(\.path)) { wrote(path) }
+        return done
+    }
+
+    /// Takes a move back; false when a note was edited since.
+    func undoTaskMove(_ rewrites: [TaskMove.Rewrite]) async -> Bool {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undoTaskMove(rewrites)) != nil }.value
+        for path in Set(rewrites.map(\.path)) { wrote(path) }
+        return ok
+    }
+
     func removeTask(_ task: TaskItem) async -> Bool {
         let vault = self.vault
         return await write(task) { _ = try vault.removeTask(task) }

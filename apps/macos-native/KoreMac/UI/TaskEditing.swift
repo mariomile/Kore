@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Quick Add's words read as Tauri's task-quick-add reads them: a day
@@ -94,6 +95,7 @@ struct PriorityFlag: View {
 struct TaskMenu: View {
     let task: TaskItem
     let edit: () -> Void
+    let move: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
 
@@ -113,6 +115,7 @@ struct TaskMenu: View {
                 Toggle(name, isOn: Binding(get: { task.priority == level }, set: { _ in write(priority: level) }))
             }
         }
+        Button("Move to…", action: move)
         Divider()
         Button("Open note") { session.go(.note(task.notePath)) }
         Button("Convert to bullet") { Task { _ = await store.convertTaskToBullet(task); await store.loadTasks() } }
@@ -212,6 +215,75 @@ enum TaskFilter {
         case "dated": return task.due != nil
         case "undated": return task.due == nil
         default: return true
+        }
+    }
+}
+
+/// "Move to…" (task-move-picker.tsx, Todoist's `m`): pick a project, then,
+/// when its note has headings, one of its sections. A project without
+/// headings takes the task at once, at the end of its note. ⌘Z takes the
+/// move back while nothing edited the notes since.
+struct TaskMovePicker: View {
+    let task: TaskItem
+    let close: () -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @Environment(\.undoManager) private var undoManager
+    @State private var project: TaskProject?
+    @State private var sections: [String] = []
+
+    var body: some View {
+        ChoicePicker(prompt: project.map { "Section in \($0.title)…" } ?? "Move to project…",
+                     empty: project == nil ? "No projects" : "No sections",
+                     rows: rows, close: close, width: 280)
+            .id(project?.path ?? "projects")
+            .accessibilityLabel("Choose the project or section to move the selected tasks to")
+    }
+
+    private func rows(_ query: String) -> [PickerChoice] {
+        let q = query.lowercased()
+        guard let project else {
+            return store.taskMoveProjects()
+                .filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.path.lowercased().contains(q) }
+                .map { candidate in
+                    PickerChoice(id: candidate.path, title: candidate.title, face: .icon("Folder"),
+                                 trailing: candidate.path == task.notePath ? "Here" : nil, keepsOpen: true) { pick(candidate) }
+                }
+        }
+        let none = PickerChoice(id: "(no section)", section: project.title, title: "No section", face: .icon("Folder")) { finish(project, nil) }
+        let named = sections.filter { q.isEmpty || $0.lowercased().contains(q) }.map { name in
+            PickerChoice(id: "§" + name, section: project.title, title: name, face: .icon("Hash")) { finish(project, name) }
+        }
+        return (q.isEmpty || "no section".contains(q) ? [none] : []) + named
+    }
+
+    private func pick(_ candidate: TaskProject) {
+        Task {
+            let names = await store.taskSections(of: candidate.path)
+            if names.isEmpty { finish(candidate, nil) } else { sections = names; project = candidate }
+        }
+    }
+
+    private func finish(_ target: TaskProject, _ section: String?) {
+        close()
+        let label = section.map { "\(target.title) / \($0)" } ?? target.title
+        // The window's: the popover's own manager goes when it closes.
+        let undo = NSApp.mainWindow?.undoManager ?? undoManager
+        Task {
+            guard let rewrites = await store.moveTask(task, to: TaskMove.Target(notePath: target.path, section: section)) else {
+                session.notify("Couldn’t move the task. Try again.", failed: true)
+                return
+            }
+            await store.loadTasks()
+            session.notify("Moved to \(label)")
+            undo?.registerUndo(withTarget: store) { store in
+                Task { @MainActor in
+                    let ok = await store.undoTaskMove(rewrites)
+                    await store.loadTasks()
+                    if !ok { MacSession.current?.notify("The note changed after the move, so it can’t be undone.", failed: true) }
+                }
+            }
+            undo?.setActionName("Move Task")
         }
     }
 }

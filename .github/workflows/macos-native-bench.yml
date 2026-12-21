@@ -72,16 +72,11 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      - name: Pick the newest Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
+      - name: Generate the project
+        run: apps/macos-native/ci/generate.sh
       - name: Build (Release, as shipped)
         working-directory: apps/macos-native
         run: |
-          brew install xcodegen
-          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
-          xcodegen
           set -o pipefail
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \

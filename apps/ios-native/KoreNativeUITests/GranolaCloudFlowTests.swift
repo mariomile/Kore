@@ -55,8 +55,12 @@ final class GranolaCloudFlowTests: XCTestCase {
         token.typeText("bad-token")
         app.buttons["connector-connect"].tap()
         XCTAssertTrue(app.staticTexts["Granola rejected the API key"].waitForExistence(timeout: 5), "a refused key is reported")
+        // A fresh sheet starts with an empty field: a secure field can't be retyped reliably.
+        app.closeSheet()
+        app.buttons["connector-granola"].firstMatch.tap()
+        XCTAssertTrue(token.waitForExistence(timeout: 4))
         token.tap()
-        token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "bad-token".count) + "good-token")
+        token.typeText("good-token")
         app.buttons["connector-connect"].tap()
         XCTAssertTrue(app.buttons["granola-sync-now"].waitForExistence(timeout: 5), "connected")
         shot("sheet-just-connected")

@@ -69,17 +69,17 @@ final class XBookmarksTests: XCTestCase {
         openConnectedApps()
         openX()
         XCTAssertTrue(app.staticTexts["@mariomiletta"].exists)
-        XCTAssertTrue(app.buttons["x-sync-now"].exists && app.buttons["x-disconnect"].exists)
+        XCTAssertTrue(app.buttons["x-sync-now"].exists)
         shot("sheet-connected")
         // The same settings block as Readwise, with the daily link X writes.
         XCTAssertTrue(app.staticTexts["x-preview"].label.hasPrefix("Input/X/"), app.staticTexts["x-preview"].label)
         let daily = app.switches["x-daily"]
-        for _ in 0..<8 where !(daily.exists && daily.isHittable) { app.swipeUp(); p(0.3) }
+        app.reveal(daily)
         XCTAssertEqual(daily.value as? String, "1", "new posts link in the daily note")
         XCTAssertTrue(app.textFields["field-Under"].exists, "under the Links heading")
         shot("sheet-settings")
         let disconnect = app.buttons["x-disconnect"]
-        for _ in 0..<4 where !(disconnect.exists && disconnect.isHittable) { app.swipeUp(); p(0.3) }
+        app.reveal(disconnect)
         disconnect.tap()
         p(0.6)
         shot("disconnect-confirm")

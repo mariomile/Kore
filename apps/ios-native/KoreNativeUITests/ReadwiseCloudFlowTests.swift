@@ -66,9 +66,13 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         app.buttons["connector-connect"].tap()
         XCTAssertTrue(app.staticTexts["Readwise rejected the access token"].waitForExistence(timeout: 5), "a refused token is reported")
         shot("sheet-refused")
-        // A good one connects and the first import starts.
+        // A good one connects and the first import starts. A fresh sheet
+        // starts with an empty field: a secure field can't be retyped reliably.
+        app.closeSheet()
+        app.buttons["connector-readwise"].firstMatch.tap()
+        XCTAssertTrue(token.waitForExistence(timeout: 4))
         token.tap()
-        token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "bad-token".count) + "good-token")
+        token.typeText("good-token")
         app.buttons["connector-connect"].tap()
         XCTAssertTrue(app.buttons["readwise-sync-now"].waitForExistence(timeout: 5), "connected")
         XCTAssertTrue(app.staticTexts["Importing…"].exists, "the first import is under way")
@@ -124,14 +128,16 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         shot("sheet-shape")
         // Apply to the notes already written.
         let apply = app.buttons["readwise-apply"]
-        for _ in 0..<4 where !(apply.exists && apply.isHittable) { app.swipeUp(); p(0.3) }
+        app.reveal(apply)
         XCTAssertTrue(apply.label.contains("Apply to 318 notes"), apply.label)
         apply.tap()
-        XCTAssertTrue(staticText(containing: "Last update: 318 notes").waitForExistence(timeout: 4), "the result of Apply")
+        let result = app.staticTexts["readwise-apply-line"]
+        app.reveal(result)
+        XCTAssertTrue(result.label.contains("Last update: 318 notes"), "the result of Apply: \(result.label)")
         shot("sheet-applied")
         let disconnect = app.buttons["readwise-disconnect"]
-        for _ in 0..<4 where !(disconnect.exists && disconnect.isHittable) { app.swipeUp(); p(0.3) }
-        app.buttons["readwise-disconnect"].tap()
+        app.reveal(disconnect)
+        disconnect.tap()
         p(0.6)
         shot("disconnect-confirm")
         app.buttons.matching(identifier: "Disconnect").allElementsBoundByIndex.last?.tap()

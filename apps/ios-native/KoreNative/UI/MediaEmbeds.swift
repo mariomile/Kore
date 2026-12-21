@@ -108,12 +108,7 @@ final class MediaCard: UIView, LiveCard {
         play.accessibilityLabel = playing ? "Pause" : "Play"
         guard let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return }
         if !scrubber.isTracking { scrubber.value = Float(now.seconds / duration) }
-        time.text = Self.clock(playing || now.seconds > 0 ? now.seconds : duration)
-    }
-
-    private static func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded()))
-        return "\(total / 60):" + String(format: "%02d", total % 60)
+        time.text = LinkLooks.clock(Int((playing || now.seconds > 0 ? now.seconds : duration).rounded()))
     }
 
     @available(*, unavailable)

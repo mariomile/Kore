@@ -37,6 +37,8 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
     init(id: String, start: Int) {
         state = MacVideoState(seconds: start)
         let config = WKWebViewConfiguration()
+        // YouTube's own script sets cookies; none outlives the player.
+        config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         web = MacPageWebView(frame: .zero, configuration: config)
@@ -52,8 +54,7 @@ final class MacVideoStage: NSView, WKNavigationDelegate, WKUIDelegate {
         close = NSHostingView(rootView: MacVideoClose { [weak self] in self?.onClose() })
         close.isHidden = true
         [web, bar, close].forEach(addSubview)
-        // YouTube's no-cookie player, as Tauri's.
-        web.loadHTMLString(WebEmbedPage.video(id: id, start: start, host: "https://www.youtube-nocookie.com"), baseURL: WebEmbedPage.videoOrigin)
+        web.loadHTMLString(WebEmbedPage.video(id: id, start: start), baseURL: WebEmbedPage.videoOrigin)
         let clock = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(clock, forMode: .common)
         self.clock = clock
@@ -132,7 +133,7 @@ private struct MacVideoClose: View {
 
     var body: some View {
         Button(action: close) {
-            KoreIcon(name: "Close", size: 16).foregroundStyle(.white)
+            KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.onScrim)
                 .frame(width: MacTokens.space8, height: MacTokens.space8)
                 .background(Circle().fill(MacTokens.scrim.opacity(0.55))).contentShape(Circle())
         }

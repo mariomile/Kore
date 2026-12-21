@@ -1862,8 +1862,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
-        } else if let file = EmbedSyntax.fileEmbed(lineText) {
-            let name = (file as NSString).lastPathComponent
+        } else if let embed = EmbedSyntax.fileEmbed(lineText) {
+            let file = embed.path, name = embed.name
             switch VaultMedia.kind(file) {
             case .video?, .audio?:
                 let video = VaultMedia.kind(file) == .video

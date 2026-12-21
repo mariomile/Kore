@@ -34,24 +34,40 @@ enum EmbedSyntax {
         return NoteEmbed(target: target, heading: heading)
     }
 
-    /// The file a paragraph embeds when it is one `![[x.pdf]]`, or one
-    /// `![name](assets/x.pdf)` of a file in the vault (an attachment that is
-    /// no picture, never an address on the web).
-    static func fileEmbed(_ line: String) -> String? {
-        if let inner = wikiEmbedInner(line), case let (target, _) = split(inner), wikiKind(target) == .file { return target }
+    /// A file in the vault embedded on its own line, and what it is called:
+    /// the words its author gave it, else its own name.
+    struct FileEmbed: Equatable {
+        let path: String
+        let name: String
+
+        init(path: String, words: String?) {
+            self.path = path
+            let given = words?.trimmingCharacters(in: .whitespaces) ?? ""
+            name = given.isEmpty ? (path as NSString).lastPathComponent : given
+        }
+    }
+
+    /// The file a paragraph embeds when it is one `![[x.pdf|Paper]]`, or one
+    /// `![Paper](assets/x.pdf)` (an attachment that is no picture, never an
+    /// address on the web).
+    static func fileEmbed(_ line: String) -> FileEmbed? {
+        if let inner = wikiEmbedInner(line), case let (target, _) = split(inner), wikiKind(target) == .file {
+            let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            return FileEmbed(path: target, words: parts.count > 1 ? String(parts[1]) : nil)
+        }
         return markdownFile(line)
     }
 
-    private static let markdownEmbed = try! NSRegularExpression(pattern: #"^!\[[^\]\n]*\]\((?:<([^<>\n]+)>|([^()\s<>]+))\)$"#)
+    private static let markdownEmbed = try! NSRegularExpression(pattern: #"^!\[([^\]\n]*)\]\((?:<([^<>\n]+)>|([^()\s<>]+))\)$"#)
 
-    private static func markdownFile(_ line: String) -> String? {
+    private static func markdownFile(_ line: String) -> FileEmbed? {
         guard line.contains("](") else { return nil }
         let text = line.trimmingCharacters(in: .whitespaces) as NSString
         guard let match = markdownEmbed.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)) else { return nil }
-        let typed = text.substring(with: match.range(at: match.range(at: 1).location == NSNotFound ? 2 : 1))
+        let typed = text.substring(with: match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2))
         let path = typed.removingPercentEncoding ?? typed
         guard path.range(of: #"^([A-Za-z][A-Za-z0-9+.-]*:|//)"#, options: .regularExpression) == nil, wikiKind(path) == .file else { return nil }
-        return path
+        return FileEmbed(path: path, words: text.substring(with: match.range(at: 1)))
     }
 
     /// `![[Projects.base#View]]`: the base and the view it names.

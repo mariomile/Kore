@@ -87,7 +87,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         guard let marker, let line = textLineFragments.first else { return nil }
         let bounds = line.typographicBounds
         let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
-        let centerY = bounds.minY + line.glyphOrigin.y - cap / 2
+        let centerY = bounds.minY + (marker.top ?? line.glyphOrigin.y - cap / 2)
         let x = -layoutFragmentFrame.minX + padding + marker.center
         let size: CGFloat = marker.kind == .bullet ? 5 : Self.box
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
@@ -548,21 +548,25 @@ final class MacNoteTextView: NSTextView {
             let first = fragment.textLineFragments.first?.typographicBounds
             let under = block.isLine && (first?.height ?? block.height) < block.height - 1
             let top = under ? (fragment.textLineFragments.last?.typographicBounds.maxY ?? 0) + MacTokens.space2 : lineTop
-            let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
-                               width: width, height: block.height)
+            let frame = NSRect(x: textContainerOrigin.x + padding + block.indent, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + top,
+                               width: max(0, width - block.indent), height: block.height)
             if card.frame != frame { card.frame = frame }
             if card.isHidden { card.isHidden = false }
         }
+        lazy var inNote = embedsInNote()
         for (id, view) in embedViews where !seen.contains(id) {
-            // A running card scrolled away keeps what it holds, out of sight.
-            if (view as? MacRunningCard)?.isRunning == true, start(where: { ObjectIdentifier($0) == id }) != nil { view.isHidden = true; continue }
+            // A kept card scrolled away holds on to what it has, out of sight.
+            if (view as? MacKeptCard)?.isKept == true, inNote.contains(id) {
+                if !view.isHidden { view.isHidden = true }
+                continue
+            }
             view.removeFromSuperview()
             embedViews[id] = nil
         }
     }
 
     /// The card laid over the lines `block` stands for, made the first time it is asked for.
-    private func embedView(for block: MacEmbedBlock) -> NSView? {
+    func embedView(for block: MacEmbedBlock) -> NSView? {
         let id = ObjectIdentifier(block)
         if let made = embedViews[id] { return made }
         let actions = EmbedActions(
@@ -575,8 +579,17 @@ final class MacNoteTextView: NSTextView {
         return made
     }
 
+    private func embedsInNote() -> Set<ObjectIdentifier> {
+        guard let storage = textStorage else { return [] }
+        var found = Set<ObjectIdentifier>()
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let block = value as? MacEmbedBlock { found.insert(ObjectIdentifier(block)) }
+        }
+        return found
+    }
+
     /// Where the lines of the first card that `matches` start, anywhere in the note.
-    private func start(where matches: (MacEmbedBlock) -> Bool) -> (block: MacEmbedBlock, at: Int)? {
+    func start(where matches: (MacEmbedBlock) -> Bool) -> (block: MacEmbedBlock, at: Int)? {
         guard let storage = textStorage else { return nil }
         var found: (MacEmbedBlock, Int)?
         storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
@@ -585,34 +598,6 @@ final class MacNoteTextView: NSTextView {
             stop.pointee = true
         }
         return found
-    }
-
-    // MARK: Videos
-
-    /// Writes the moment `seconds` of the video `block` plays under it, the
-    /// caret after it, ready for a few words.
-    func saveMoment(_ seconds: Int, of block: MacEmbedBlock) {
-        guard isEditable, let id = block.video?.id, let start = start(where: { $0 === block })?.at else { return }
-        let text = string as NSString
-        let line = text.paragraphRange(for: NSRange(location: start, length: 0))
-        let landing = LinkLooks.momentInsertion(in: text, after: line, id: id)
-        let moment = landing.prefix + LinkLooks.momentLine(id: id, seconds: seconds)
-        window?.makeFirstResponder(self)
-        type(moment, in: NSRange(location: landing.at, length: 0), caret: landing.at + (moment as NSString).length)
-        scrollRangeToVisible(selectedRange())
-    }
-
-    /// Plays the video a pressed link names from its second, when the note
-    /// shows that video; the one already playing seeks. False opens the link.
-    private func playMoment(_ url: URL) -> Bool {
-        let address = url.absoluteString
-        guard let id = LinkIDs.youtube(address) else { return false }
-        let playing = embedViews.values.lazy.compactMap { $0 as? MacVideoCard }.first { $0.isRunning && $0.id == id }
-        guard let card = playing ?? start(where: { $0.video?.id == id }).flatMap({ embedView(for: $0.block) as? MacVideoCard }) else { return false }
-        // Not laid over its line yet: it starts out of sight, docked.
-        if card.frame.isEmpty { card.isHidden = true }
-        card.play(from: LinkLooks.moment(address)?.seconds ?? 0)
-        return true
     }
 
     /// Puts the properties under the title heading, and asks the title for
@@ -944,7 +929,7 @@ final class MacNoteTextView: NSTextView {
     var inFence: ((Int) -> Bool)?
 
     /// One typed replacement, the caret at `caret` after it.
-    private func type(_ string: String, in range: NSRange, caret: Int) {
+    func type(_ string: String, in range: NSRange, caret: Int) {
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: string) else { return }
         storage.replaceCharacters(in: range, with: string)
         didChangeText()

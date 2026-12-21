@@ -25,14 +25,29 @@ import XCTest
 
     func testAFileOnItsOwnLinePlaysInTheNote() throws {
         let (_, storage) = styled("# Files\n\n![[clip.mp4]]\n\n![Call](assets/memo.m4a)\n\n![[gone.mp4]]\n\nSee ![[inline.mp4]] here.\n\n![[paper.pdf]]\n\n```\n![[code.mp4]]\n```\n")
-        guard case .media(let clip, .video) = try XCTUnwrap(block(storage, at: "![[clip")).kind else { return XCTFail("a video card") }
+        guard case .media(let clip, .video, _) = try XCTUnwrap(block(storage, at: "![[clip")).kind else { return XCTFail("a video card") }
         XCTAssertEqual(clip.path, "/vault/clip.mp4")
-        guard case .media(let memo, .audio) = try XCTUnwrap(block(storage, at: "![Call")).kind else { return XCTFail("an audio card") }
+        guard case .media(let memo, .audio, let name) = try XCTUnwrap(block(storage, at: "![Call")).kind else { return XCTFail("an audio card") }
         XCTAssertEqual(memo.path, "/vault/assets/memo.m4a")
+        XCTAssertEqual(name, "Call", "the words its line gives it")
         XCTAssertNil(block(storage, at: "![[gone"), "a file the vault does not hold stays as typed")
         XCTAssertNil(block(storage, at: "![[inline"), "a file inside a sentence stays text")
         XCTAssertNil(block(storage, at: "![[paper"), "a PDF does not play")
         XCTAssertNil(block(storage, at: "![[code"), "code stays code")
+    }
+
+    /// Tauri draws a player in every block: a bullet's, a task's, a quote's,
+    /// and with the syntax always shown.
+    func testAPlayerSitsInAListItem() throws {
+        let (_, storage) = styled("# List\n\n- ![[clip.mp4]]\n- [ ] ![[memo.m4a|Call]]\n\n> ![A talk](https://youtu.be/\(id))<!-- {\"snapshot\":{\"kind\":\"youtube-video\",\"data\":{\"title\":\"Networks\"}}} -->\n\n> [!note] Aside\n> ![[quoted.mp4]]\n")
+        XCTAssertGreaterThan(try XCTUnwrap(block(storage, at: "![[clip")).indent, 0, "under the item's words")
+        XCTAssertNotNil(block(storage, at: "![[memo"))
+        XCTAssertNotNil(block(storage, at: "![A talk")?.video)
+        XCTAssertNil(block(storage, at: "![[quoted"), "a callout is one card already")
+        let text = storage.string as NSString
+        let task = text.range(of: "- [ ]").location
+        XCTAssertNotNil(storage.attribute(.macMarker, at: task, effectiveRange: nil), "the task keeps its box")
+        XCTAssertNotNil(storage.attribute(.macTask, at: task, effectiveRange: nil))
     }
 
     func testAVideoPreviewShowsItsSavedMoments() throws {

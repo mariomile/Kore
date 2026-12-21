@@ -72,7 +72,10 @@ jobs:
           token=$(openssl rand -hex 24)
           echo "KORE_OWNER_KEY=$token" > .dev.vars
           WRANGLER_SEND_METRICS=false nohup pnpm exec wrangler dev --port 8787 --ip 127.0.0.1 > "$RUNNER_TEMP/wrangler.log" 2>&1 &
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          up=no
+          for i in $(seq 1 60); do curl -sS -o /dev/null http://127.0.0.1:8787/ && { up=yes; break; }; sleep 2; done
+          # No Worker: export nothing, so the sync flow reports itself as failing.
+          if [ "$up" = no ]; then echo "::warning::local Kore Cloud never answered"; tail -50 "$RUNNER_TEMP/wrangler.log"; exit 0; fi
           echo "TEST_RUNNER_KORE_CLOUD_URL=http://127.0.0.1:8787" >> "$GITHUB_ENV"
           echo "::add-mask::$token"
           echo "TEST_RUNNER_KORE_CLOUD_TOKEN=$token" >> "$GITHUB_ENV"

@@ -140,21 +140,6 @@ extension MacMarkdownStyler {
         }
         return quote
     }
-
-    /// The blocks `range` covers, top to bottom. A line that is no block (a
-    /// blank one between two paragraphs, the title) is stepped over.
-    func gripBlocks(in range: NSRange, of text: NSString) -> [NSRange] {
-        let end = min(NSMaxRange(range), text.length)
-        var blocks: [NSRange] = []
-        var at = range.location
-        while at < end {
-            let line = text.lineRange(for: NSRange(location: at, length: 0))
-            let block = gripBlock(at: line, in: text)
-            if let block { blocks.append(block) }
-            at = max(NSMaxRange(line), block.map(NSMaxRange) ?? 0)
-        }
-        return blocks
-    }
 }
 
 // MARK: The grip in the text view

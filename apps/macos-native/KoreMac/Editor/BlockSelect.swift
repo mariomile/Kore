@@ -19,7 +19,9 @@ extension EditorSession {
         guard let view = textView, new.length > 0 else { blockMode = false; return new }
         let text = view.string as NSString
         guard let first = block(at: new.location, in: text), let last = block(at: NSMaxRange(new) - 1, in: text) else {
-            blockMode = false
+            // An arrow resting on an empty line on its way to the next block
+            // keeps the blocks picked so far in their cards.
+            blockMode = blockMode && holdsWholeBlocks(new, in: text)
             return new
         }
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
@@ -29,6 +31,20 @@ extension EditorSession {
         }
         blockMode = true
         return NSUnionRange(first, last)
+    }
+
+    /// Whether `range` is whole blocks and empty lines, nothing else at its
+    /// ends: no part of a block, no title, no frontmatter.
+    private func holdsWholeBlocks(_ range: NSRange, in text: NSString) -> Bool {
+        let endsClean = [range.location, NSMaxRange(range) - 1].allSatisfy { end in
+            block(at: end, in: text) != nil || BlockModel.isBlank(text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))))
+        }
+        let covered = blocks(in: range, of: text)
+        return endsClean && !covered.isEmpty && covered.allSatisfy { NSIntersectionRange($0, range) == $0 }
+    }
+
+    private func blocks(in range: NSRange, of text: NSString) -> [NSRange] {
+        BlockModel.blocks(in: range, of: text) { styler.gripBlock(at: $0, in: text) }
     }
 
     /// Esc, Tab and ⇧Tab while blocks are selected (or Esc on a caret).
@@ -107,7 +123,7 @@ extension EditorSession {
     /// The whole blocks a block-mode selection covers, top to bottom.
     func selectedBlocks() -> [NSRange] {
         guard blockMode, let view = textView else { return [] }
-        return styler.gripBlocks(in: view.selectedRange(), of: view.string as NSString)
+        return blocks(in: view.selectedRange(), of: view.string as NSString)
     }
 }
 

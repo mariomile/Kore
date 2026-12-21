@@ -39,7 +39,7 @@ import XCTest
         let styler = MacMarkdownStyler()
         styler.titleFromFirstHeading = false
         let text = "One.\n\nTwo.\n\n- a\n\t- b\n\nThree.\n" as NSString
-        let blocks = styler.gripBlocks(in: NSRange(location: 0, length: text.length), of: text)
+        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { styler.gripBlock(at: $0, in: text) }
         XCTAssertEqual(blocks.map { text.substring(with: $0) }, ["One.\n", "Two.\n", "- a\n\t- b\n", "Three.\n"])
     }
 

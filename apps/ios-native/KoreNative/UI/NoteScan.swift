@@ -45,6 +45,9 @@ struct NoteScan {
         }
     }
 
+    /// The same lines after an edit that added or took none of them.
+    mutating func move(_ moved: (NSRange) -> NSRange) { lines = lines.map(moved) }
+
     private static func run(_ c: UnsafeMutablePointer<unichar>, _ length: Int, _ i: Int) -> Bool {
         i + 2 < length && c[i + 1] == c[i] && c[i + 2] == c[i]
     }

@@ -26,7 +26,7 @@ enum BlockKind: Hashable {
 
     static func of(_ line: String) -> BlockKind {
         let rest = line.drop { $0 == " " || $0 == "\t" }
-        if rest.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) != nil { return .task }
+        if rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) != nil { return .task }
         if rest.range(of: #"^([-*+]|\d+\.) "#, options: .regularExpression) != nil { return .bullet }
         if rest.range(of: #"^#{1,6} "#, options: .regularExpression) != nil { return .heading }
         if rest.hasPrefix(">") { return .quote }
@@ -86,6 +86,9 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
+    /// A sheet asked for from outside the bar (the block's hold menu): the
+    /// bar opens it once it stands, and clears the ask.
+    var sheetRequest: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
@@ -252,7 +255,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         let line = text.lineRange(for: NSRange(location: location, length: 0))
         let lineText = text.substring(with: line)
-        if let box = lineText.range(of: #"^\s*[-*+] \[([ xX])\] "#, options: .regularExpression) {
+        if let box = lineText.range(of: #"^\s*[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = editor.setDone(mark, in: view)
@@ -633,7 +636,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let indent = lineText.prefix { $0 == " " || $0 == "\t" }
             let rest = lineText.dropFirst(indent.count)
             var marker = 0
-            if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+            if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
                 marker = (String(rest[m]) as NSString).length
             }
             // A heading or a quote stands at the left margin; a list keeps its depth.
@@ -951,6 +954,8 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
+        .onAppear { takeSheetRequest() }
+        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .turn: TurnIntoSheet(model: model)
@@ -959,6 +964,12 @@ struct BlockActionBar: View {
             case .more: BlockMoreSheet(model: model)
             }
         }
+    }
+
+    private func takeSheetRequest() {
+        guard let asked = model.sheetRequest else { return }
+        model.sheetRequest = nil
+        sheet = asked
     }
 
     /// `dimmed` reads as unavailable and still answers a tap (with why).

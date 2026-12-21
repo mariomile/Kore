@@ -150,6 +150,8 @@ struct KoreNativeApp: App {
                         .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
+                // A held tab's recents, over everything (TabHold).
+                .overlay { TabHoldOverlay() }
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)
@@ -439,7 +441,7 @@ struct KoreNativeApp: App {
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
         KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
+                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
@@ -455,7 +457,7 @@ struct KoreNativeApp: App {
             return (0..<6).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.map { day in
                 let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
                     : DatePrefs.mobileDayTitle(day)
-                return QuickItem(title: title, icon: "CalendarDays") {
+                return QuickItem(id: day.ISO8601Format(), title: title, icon: "CalendarDays") {
                     tab = .daily
                     dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
@@ -466,9 +468,9 @@ struct KoreNativeApp: App {
             let notes = store.opens.sorted { $0.value > $1.value }
                 .compactMap { open in open.key.hasSuffix(".md") ? store.note(at: open.key) : nil }
                 .prefix(6)
-            guard !notes.isEmpty else { return [QuickItem(title: "No notes opened yet", icon: "Note", disabled: true) {}] }
+            guard !notes.isEmpty else { return [QuickItem(id: "", title: "No notes opened yet", icon: "Note", disabled: true) {}] }
             return notes.map { note in
-                QuickItem(title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
+                QuickItem(id: note.path, title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
             }
         case .tasks:
             return []

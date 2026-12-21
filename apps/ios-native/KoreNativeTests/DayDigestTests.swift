@@ -17,7 +17,7 @@ final class DayDigestTests: XCTestCase {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: url, atomically: true, encoding: .utf8)
         }
-        try write(layout.path(for: today), "Coffee with Ada.\n\n- [x] Budget\n- [ ] Brief\n")
+        try write(layout.path(for: today), "Coffee with Ada.\n\n- [x] Budget\n- [ ] Brief\n- [-] Launch\n")
         try write("Projects/Atlas.md", "---\ncreated: \(iso.string(from: today))T09:00\n---\n# Atlas\n")
         try write("Projects/Old.md", "---\ndate: 2001-01-01\n---\n# Old\n")
         let due = TaskItem(notePath: "Projects/Atlas.md", offset: 0, raw: "- [ ] Ship [[\(iso.string(from: tomorrow))]]", text: "Ship", noteTitle: "Atlas", noteModified: .now)
@@ -25,7 +25,7 @@ final class DayDigestTests: XCTestCase {
                      NoteSummary(path: "Projects/Old.md", title: "Old", preview: "", modified: .now, folder: "Projects"),
                      NoteSummary(path: layout.path(for: today), title: "Today", preview: "", modified: .now, folder: "")]
         let d = vault.dayDigests([today, tomorrow], layout: layout, openTasks: [due], notes: notes)
-        XCTAssertEqual(d[today]?.preview, "Coffee with Ada. Budget Brief")
+        XCTAssertEqual(d[today]?.preview, "Coffee with Ada. Budget Brief Launch")
         XCTAssertEqual(d[today]?.tasksDone, 1)
         XCTAssertEqual(d[today]?.tasksTotal, 2)
         XCTAssertEqual(d[today]?.notesMade, 1, "a daily note is not a note made")

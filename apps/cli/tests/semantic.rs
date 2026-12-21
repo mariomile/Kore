@@ -45,8 +45,10 @@ fn fixture_with_vectors() -> Fixture {
 fn model_reports_whether_it_is_here_and_a_failed_download_says_why() {
     let fixture = graph();
     let models = tempfile::tempdir().unwrap();
-    let env: [(&str, &std::path::Path); 3] = [
+    let env: [(&str, &std::path::Path); 5] = [
         ("HOME", models.path()),
+        ("XDG_DATA_HOME", models.path()),
+        ("APPDATA", models.path()),
         ("KORE_MODEL_DIR", models.path()),
         ("HF_ENDPOINT", std::path::Path::new("http://127.0.0.1:9")),
     ];

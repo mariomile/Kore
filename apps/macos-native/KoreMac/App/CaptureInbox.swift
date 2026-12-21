@@ -189,7 +189,7 @@ extension CaptureInbox {
             if let existing, existing.title != title {
                 // The refresh retitled the note: its line in the day follows,
                 // unless the user wrote their own words there.
-                next = next.replacingOccurrences(of: "[[\(note.base)|\(existing.title)]]", with: "[[\(note.base)|\(title)]]")
+                next = CaptureNote.retitled(next, base: note.base, from: existing.title, to: title)
             }
             if !next.contains("[[\(note.base)") {
                 next = NoteBlocks.appending(listItem: "[[\(note.base)|\(title)]]", underSection: CaptureInbox.linksTitle, in: next)

@@ -87,9 +87,10 @@ enum CaptureHost {
     }
 }
 
-/// Runs the capture inbox for the open vault: once on open (pages saved
-/// while Kore was closed), when the host spools one, and when Kore comes to
-/// the front. One pass at a time; a request during a pass runs once after it.
+/// Runs the capture inbox for the open vault, then enriches what it saved:
+/// once on open (pages saved while Kore was closed), when the host spools
+/// one, and when Kore comes to the front. One pass at a time; a request
+/// during a pass runs once after it.
 @MainActor
 final class CaptureImport {
     static let shared = CaptureImport()
@@ -102,9 +103,11 @@ final class CaptureImport {
     /// True while the Kore app is open: it drains the same inbox itself.
     var holds: () -> Bool = { false }
 
-    func attach(_ store: VaultStore) {
+    /// `takesBrowserCaptures`: point the capture host at this vault (Tauri
+    /// does on every open); false leaves it where the remembered vault set it.
+    func attach(_ store: VaultStore, takesBrowserCaptures: Bool) {
         self.store = store
-        registered = false
+        registered = !takesBrowserCaptures
         if observers.isEmpty {
             let center = NotificationCenter.default
             observers = [
@@ -129,11 +132,14 @@ final class CaptureImport {
         guard !running else { again = true; return }
         running = true
         let vault = store.vault
+        let sources = CaptureEnrichment.live()
         Task {
             let outcome = await Task.detached(priority: .utility) { CaptureInbox.drain(vault) }.value
-            running = false
             if let stopped = outcome.stopped { NSLog("Kore: capture inbox stopped: %@", stopped) }
-            for path in Set(outcome.changed) where VaultPath.isNote(path) {
+            // Then what the drain saved before its page was read: title, description, AI.
+            let enriched = await Task.detached(priority: .utility) { await CaptureEnrichment.run(vault, sources: sources) }.value
+            running = false
+            for path in Set(outcome.changed).union(enriched.changed) where VaultPath.isNote(path) {
                 NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
             }
             if again { again = false; run() }

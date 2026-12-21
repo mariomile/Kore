@@ -40,11 +40,13 @@ struct CaptureNote: Equatable, Sendable {
     enum Status: String, Sendable { case pending, done, skipped }
 
     /// The page title as a link can carry it, else the address's host.
-    static func displayTitle(_ link: CaptureEnvelope.Link) -> String {
-        let title = PastedResources.wikiLinkSafe(link.title)
+    static func displayTitle(_ link: CaptureEnvelope.Link) -> String { displayTitle(title: link.title, url: link.url) }
+
+    static func displayTitle(title: String, url address: String) -> String {
+        let title = PastedResources.wikiLinkSafe(title)
         guard title.isEmpty else { return title }
         // `new URL(url).host`: the host with its port.
-        guard let url = URL(string: link.url), let host = url.host(percentEncoded: false) else { return link.url }
+        guard let url = URL(string: address), let host = url.host(percentEncoded: false) else { return address }
         return url.port.map { "\(host):\($0)" } ?? host
     }
 
@@ -133,5 +135,111 @@ enum LinkKind {
             return segments.count == 2 && !forgeSections.contains(segments[0].lowercased()) ? "repo" : nil
         }
         return hosts.first { matches($0.0) }?.1
+    }
+}
+
+// MARK: - Enriching the body
+
+/// The edits enrichment makes to a capture's drain-written body, as
+/// capture-note.ts makes them: the caller has checked the body is unedited
+/// (its hash), so a missing title or Type line is a bug, never user text.
+extension CaptureNote {
+    static let descriptionPrefix = "- Description: "
+    private static let titleClip = 100
+    private static let metaClip = 500
+
+    /// The metadata lines: everything above the first `## ` section.
+    private static func metadataEnd(_ body: String) -> String.Index {
+        var index = body.startIndex
+        for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("## ") { return index }
+            index = body.index(line.endIndex, offsetBy: 1, limitedBy: body.endIndex) ?? body.endIndex
+        }
+        return body.endIndex
+    }
+
+    /// The `- Description:` the body carries, nil when none (or empty).
+    static func description(in body: String) -> String? {
+        let head = body[..<metadataEnd(body)]
+        guard let line = head.split(separator: "\n").first(where: { $0.hasPrefix(descriptionPrefix) }) else { return nil }
+        let text = oneLine(String(line.dropFirst(descriptionPrefix.count)))
+        return text.isEmpty ? nil : text
+    }
+
+    static func hasDescription(_ body: String) -> Bool {
+        body[..<metadataEnd(body)].split(separator: "\n").contains { $0.hasPrefix(descriptionPrefix) }
+    }
+
+    /// The page text between the drain's markers, nil when the capture has none.
+    static func pageText(in body: String) -> String? {
+        let marker = "\n## Page Text\n\n\(pageTextStart)\n"
+        guard let start = body.range(of: marker)?.upperBound,
+              let end = body.range(of: pageTextEnd, range: start..<body.endIndex)?.lowerBound else { return nil }
+        let text = body[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// The body with its `- Description:` set, right below the Type line when new.
+    static func withDescription(_ body: String, _ description: String) -> String {
+        let end = metadataEnd(body)
+        var lines = body[..<end].components(separatedBy: "\n")
+        let line = descriptionPrefix + oneLine(description)
+        if let index = lines.firstIndex(where: { $0.hasPrefix(descriptionPrefix) }) {
+            lines[index] = line
+        } else if let type = lines.firstIndex(where: { $0.hasPrefix("- Type: #capture") || $0.hasPrefix("- Type: #link") }) {
+            lines.insert(line, at: type + 1)
+        } else {
+            return body
+        }
+        return lines.joined(separator: "\n") + body[end...]
+    }
+
+    /// The body under a new H1, its screenshot's alt text following.
+    static func withTitle(_ body: String, _ title: String) -> String {
+        guard body.hasPrefix("# ") else { return body }
+        let lineEnd = body.firstIndex(of: "\n") ?? body.endIndex
+        let old = String(body[body.index(body.startIndex, offsetBy: 2)..<lineEnd])
+        guard old != title else { return body }
+        var retitled = "# \(title)" + body[lineEnd...]
+        let alt = "## Screenshot\n\n![\(old)]("
+        if let range = retitled.range(of: alt, options: .backwards) {
+            retitled.replaceSubrange(range, with: "## Screenshot\n\n![\(title)](")
+        }
+        return retitled
+    }
+
+    /// The body with a picture section at its end.
+    static func withScreenshot(_ body: String, title: String, path: String) -> String {
+        body + (body.hasSuffix("\n") ? "\n" : "\n\n") + "## Screenshot\n\n![\(title)](\(path))\n"
+    }
+
+    /// A page or model title as a capture shows it (`normalizedPageTitle`):
+    /// link safe, cut at a word within 100 characters; nil when nothing is left.
+    static func pageTitle(_ candidate: String) -> String? {
+        let safe = clip(PastedResources.wikiLinkSafe(candidate), titleClip)
+        return safe.isEmpty ? nil : safe
+    }
+
+    /// A scraped meta value: one line, at most 500 characters (`meta-scrape.ts`).
+    static func metaValue(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let text = String(oneLine(raw).prefix(metaClip))
+        return text.isEmpty ? nil : text
+    }
+
+    /// `clipAtWordBoundary`: the trailing partial word dropped, a hard cut
+    /// when the first word alone is too long.
+    static func clip(_ text: String, _ max: Int) -> String {
+        guard text.count > max else { return text }
+        let cut = String(text.prefix(max))
+        let words = cut.replacing(/\s+\S*$/, with: "").trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? cut.trimmingCharacters(in: .whitespaces) : words
+    }
+
+    /// `[[base|from]]` in a day's note becomes `[[base|to]]`, only while the
+    /// line still reads what Kore wrote (the user's own words win).
+    static func retitled(_ daily: String, base: String, from: String, to: String) -> String {
+        guard from != to, let range = daily.range(of: "[[\(base)|\(from)]]") else { return daily }
+        return daily.replacingCharacters(in: range, with: "[[\(base)|\(to)]]")
     }
 }

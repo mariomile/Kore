@@ -462,7 +462,7 @@ extension EditorSession {
         view.blockWashes = view.blockWashFrame(block).map { [$0] } ?? []
         view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        view.blockWashes = []
+        view.placeBlockCards()
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

@@ -6,7 +6,7 @@ import Foundation
 /// answers on one vault, so a rule changed there has to change here.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
-    static let projection = 1
+    static let projection = 2
 
     enum Kind: String, Sendable { case daily, note, template, tag }
 

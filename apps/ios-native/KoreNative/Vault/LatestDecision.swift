@@ -10,7 +10,7 @@ enum LatestDecision {
     private static let decisionHeading = try! NSRegularExpression(pattern: #"^#{1,6}\s+(?:.*\b)?(?:decisions?|decisioni|decisione|decided)\b"#, options: .caseInsensitive)
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s"#)
     private static let fence = try! NSRegularExpression(pattern: #"^\s*(?:```|~~~)"#)
-    private static let listItem = try! NSRegularExpression(pattern: #"^(\s*)(?:[-+*]|\d+[.)])\s+(?:\[[ x]\]\s+)?(.*)$"#, options: .caseInsensitive)
+    private static let listItem = try! NSRegularExpression(pattern: #"^(\s*)(?:[-+*]|\d+[.)])\s+(?:\#(TaskMarks.box)\s+)?(.*)$"#, options: .caseInsensitive)
 
     /// Longest decision the sheet quotes; the note itself holds the rest.
     static let maxLength = 220

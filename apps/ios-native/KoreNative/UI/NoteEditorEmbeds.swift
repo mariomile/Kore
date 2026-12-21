@@ -245,11 +245,14 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
         // A hold on a task's box: its states (Obsidian's marks), shown once
         // the finger lifts, so the lift's own touch can't dismiss the menu.
-        if g.state == .began, let view = textView { heldBox = boxHeld(at: g.location(in: view), in: view) }
-        if let box = heldBox, let view = textView {
-            if g.state == .began { Haptics.impact(.medium) }
-            if g.state == .ended { showTaskMenu(box, at: g.location(in: view), in: view) }
-            if [.ended, .cancelled, .failed].contains(g.state) { heldBox = nil }
+        if g.state == .began, let view = textView {
+            let point = g.location(in: view)
+            heldTask = boxHeld(at: point, in: view).map { taskMenu($0, at: point, in: view) }
+            if heldTask != nil { Haptics.impact(.medium) }
+        }
+        if let show = heldTask {
+            if g.state == .ended { show() }
+            if [.ended, .cancelled, .failed].contains(g.state) { heldTask = nil }
             return
         }
         guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),

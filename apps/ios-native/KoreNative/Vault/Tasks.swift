@@ -7,6 +7,9 @@ enum TaskMarks {
     /// A box with any of them, for a line's pattern (no capture).
     static let box = #"\[[ xX/>-]\]"#
 
+    /// A ticked box, not a cancelled one.
+    static func isDone(_ box: some StringProtocol) -> Bool { box.hasPrefix("[x]") || box.hasPrefix("[X]") }
+
     static func isClosed(_ mark: String) -> Bool { ["x", "X", "-"].contains(mark) }
 
     /// Whether the box in a line's marker (`- [x] `) is closed.
@@ -159,10 +162,12 @@ extension Vault {
         let marker = NSRange(location: offset, length: 3)
         let open = !TaskMarks.closed(in: ns.substring(with: marker))
         if onlyComplete, !open { return source }
-        // Undoing a tick gives the task back the open state it had.
-        let next = open ? "[x]" : TaskMarks.closed(in: task.raw.prefix(3)) ? "[ ]" : String(task.raw.prefix(3))
+        // The row's own box when it is on the other side: undoing a tick, or
+        // a reopened cancelled task, gives the state it had.
+        let had = String(task.raw.prefix(3))
+        let next = !onlyComplete && TaskMarks.closed(in: had) == open ? had : open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
-        if open, let added = TaskRepeats.occurrences(from: source, to: text) {
+        if TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
             text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)

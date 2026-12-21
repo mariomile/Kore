@@ -29,15 +29,16 @@ extension NoteEditor.Coordinator {
     /// beside a nested task still lifts it. None while blocks are selected.
     func boxHeld(at point: CGPoint, in view: UITextView) -> NSRange? {
         guard blockSelector?.active != true, let box = checkbox(at: point, in: view),
-              let words = view.position(from: view.beginningOfDocument, offset: box.location + 3) else { return nil }
-        // The marker's column is one line wide, left of the words.
-        let start = view.caretRect(for: words)
-        return point.x >= start.minX - start.height - Tokens.space2 ? box : nil
+              let style = view.textStorage.attribute(.paragraphStyle, at: box.location, effectiveRange: nil) as? NSParagraphStyle else { return nil }
+        // Where `MarkerFragment` draws it: one line wide, left of the text column.
+        let words = view.textContainerInset.left + view.textContainer.lineFragmentPadding + style.firstLineHeadIndent
+        return point.x >= words - style.minimumLineHeight - Tokens.space2 && point.x < words + 2 ? box : nil
     }
 
-    /// A hold on a box: its states, the current one ticked.
-    func showTaskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) {
-        taskMenu?.show(current: taskState(box, in: view), at: point, pick: taskPick(box, in: view))
+    /// A hold on a box: opens its states as the box is now.
+    func taskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) -> () -> Void {
+        let state = taskState(box, in: view), pick = taskPick(box, in: view)
+        return { [weak self] in self?.taskMenu?.show(current: state, at: point, pick: pick) }
     }
 
     /// Writes a state picked later for the box as it is now, only while its

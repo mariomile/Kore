@@ -106,7 +106,7 @@ import XCTest
         XCTAssertEqual(defaults.object(forKey: MacGlass.key) as? Bool, true)
         XCTAssertEqual(defaults.string(forKey: QuickEntry.shortcutKey).flatMap(QuickEntryShortcut.init(stored:))?.label, "⌃⌥K")
         XCTAssertEqual(count, 4)
-        for (settled, hidden) in [(true, []), (false, ["library"])] {
+        for (settled, hidden) in [(true, []), (false, ["library"])] as [(Bool, [String])] {
             let fresh = try XCTUnwrap(UserDefaults(suiteName: "kore.tests.\(UUID().uuidString)"))
             _ = TauriSettingsImport.scalars(["sidebarNav": ["tasks", "today"], "hiddenSidebarItems": [String](), "libraryShelfDefaulted": settled], fresh)
             XCTAssertEqual(fresh.stringArray(forKey: "kore.mac.sidebarNav"), ["tasks", "today"])

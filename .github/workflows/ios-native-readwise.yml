@@ -80,11 +80,13 @@ jobs:
         working-directory: apps/ios-native
         run: |
           set -o pipefail
-          python3 ci/make-vault.py "$PWD/ci-vault"
           mkdir -p "$GITHUB_WORKSPACE/shots"
           for scheme in light dark; do
             xcrun simctl ui "$DEVICE" appearance $scheme
-            # Each pass starts like a fresh install: no connector kept from the last one.
+            # Each pass starts like a fresh install: no connector, note or
+            # vault setting kept from the last one.
+            rm -rf "$PWD/ci-vault"
+            python3 ci/make-vault.py "$PWD/ci-vault"
             xcrun simctl uninstall "$DEVICE" app.kore.native.proto 2>/dev/null || true
             xcrun simctl keychain "$DEVICE" reset 2>/dev/null || true
             TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
@@ -118,4 +120,4 @@ jobs:
       - name: Errors
         if: failure()
         working-directory: apps/ios-native
-        run: grep -hE "error:" unit.log ui-light.log 2>/dev/null | sort -u | head -100
+        run: grep -hE "error:" unit.log ui-light.log ui-dark.log 2>/dev/null | sort -u | head -100

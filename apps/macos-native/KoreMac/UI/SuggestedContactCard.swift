@@ -12,9 +12,7 @@ struct SuggestedContactCard: View {
     /// The card is settled: hide it now, before the note's next read.
     let settled: () -> Void
 
-    var body: some View { card(contact) }
-
-    private func card(_ contact: ContactSuggestions.Match) -> some View {
+    var body: some View {
         let details = [contact.emails.first, contact.phones.first].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: MacTokens.space3) {
             KoreIcon(name: "User", size: 16).foregroundStyle(MacTokens.textMuted)
@@ -23,9 +21,9 @@ struct SuggestedContactCard: View {
                 Text(details).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }
             Spacer(minLength: MacTokens.space2)
-            SettingsButton(title: "Ignore", kind: .link) { settle(contact) { ContactSuggestions.ignoring(contact, in: $0) } }
+            SettingsButton(title: "Ignore", kind: .link) { settle { ContactSuggestions.ignoring(contact, in: $0) } }
                 .accessibilityIdentifier("contact.ignore")
-            SettingsButton(title: "Add", kind: .primary) { settle(contact) { ContactSuggestions.adding(contact, to: $0) } }
+            SettingsButton(title: "Add", kind: .primary) { settle { ContactSuggestions.adding(contact, to: $0) } }
                 .accessibilityIdentifier("contact.add")
         }
         .padding(.horizontal, MacTokens.space3)
@@ -37,7 +35,7 @@ struct SuggestedContactCard: View {
     }
 
     /// One write through the editor; the card hides at once.
-    private func settle(_ contact: ContactSuggestions.Match, _ change: @escaping (String) -> String) {
+    private func settle(_ change: @escaping (String) -> String) {
         settled()
         rewrite(change)
     }

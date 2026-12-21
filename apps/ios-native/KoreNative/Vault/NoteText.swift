@@ -127,7 +127,7 @@ enum NoteText {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") { inFence.toggle(); continue }
             if inFence || line.isEmpty || line.hasPrefix("#") { continue }
-            if line.range(of: #"^(?:[-*+]|\d+[.)])\s+\[[ xX]\]"#, options: .regularExpression) != nil { continue }
+            if line.range(of: #"^(?:[-*+]|\d+[.)])\s+\#(TaskMarks.box)"#, options: .regularExpression) != nil { continue }
             let words = plain(line)
             guard !words.isEmpty else { continue }
             parts.append(words)
@@ -140,7 +140,7 @@ enum NoteText {
 
     private static func plain(_ line: String) -> String {
         var s = line
-        for prefix in ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "> "] where s.hasPrefix(prefix) {
+        for prefix in ["- ", "* ", "> "] where s.hasPrefix(prefix) {
             s.removeFirst(prefix.count)
             break
         }

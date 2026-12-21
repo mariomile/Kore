@@ -248,7 +248,7 @@ enum EditorSyntax {
 
     /// The byline of a post saved from X (`placed-capture.ts`): a bullet, never
     /// a task, at any depth, linking the post's status page.
-    static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\[[ xX]\] ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
+    static let xByline = try! NSRegularExpression(pattern: #"^[ \t]*[-*+] (?!\#(TaskMarks.box) ).*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
     private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
 
     /// A byline's parts, read from the line Kore writes (placed-capture.ts):

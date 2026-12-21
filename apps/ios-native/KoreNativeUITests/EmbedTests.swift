@@ -70,7 +70,7 @@ final class EmbedTests: XCTestCase {
     }
 
     func testVideoAndLinks() {
-        start(with: "Videos.md", "# Videos\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\nText below.\n")
+        start(with: "Videos.md", "# Videos\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\n```math\n\\int_0^1 x^2 dx = \\frac{1}{3}\n```\n\nText below.\n")
         p(3.0)
         shot("video")
     }
@@ -87,7 +87,7 @@ final class EmbedTests: XCTestCase {
         zoomOrOpen.tap()
         p(1.5)
         shot("pages-zoomed")
-        let back = app.buttons["Back out of the zoom"].firstMatch
+        let back = app.buttons["Back to Pages"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 3), "zooming shows the Back pill")
         back.tap()
         p(1.0)

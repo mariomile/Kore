@@ -69,6 +69,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
@@ -77,6 +79,11 @@ targets:
       - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
+        group: Shared
+      # Task states, comments and footnotes, read the same on both apps.
+      - path: ../ios-native/KoreNative/UI/NoteMarks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TaskGlyph.swift
         group: Shared
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
@@ -111,7 +118,7 @@ targets:
         type: folder
         buildPhase: resources
       # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
-      - path: ../desktop/src-tauri/skills
+      - path: ../../skills
         group: Shared
         type: folder
         buildPhase: resources
@@ -187,7 +194,9 @@ targets:
         NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
-            CFBundleURLSchemes: [korenativemac]
+            # kore:// is Kore's own link grammar (agents, MCP, the CLI):
+            # Native answers it as the iPhone app does (App/KoreLinks.swift).
+            CFBundleURLSchemes: [korenativemac, kore]
   # End-to-end flows on the real app (no Native release without them).
   KoreMacUITests:
     type: bundle.ui-testing

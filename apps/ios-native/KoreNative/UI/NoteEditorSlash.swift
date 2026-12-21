@@ -166,7 +166,7 @@ extension NoteEditor.Coordinator {
         let indentLength = (indent as NSString).length
         let rest = (lineText as NSString).substring(from: indentLength)
         var marker = 0
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
             marker = (String(rest[m]) as NSString).length
         }
         let old = NSRange(location: line.location + indentLength, length: marker)
@@ -227,7 +227,7 @@ extension NoteEditor.Coordinator {
         let caret = view.selectedRange.location
         let line = caretLine(text, caret)
         let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
+        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
             .map { (String(before[$0]) as NSString).length } ?? 0
         let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
         let title = words.isEmpty ? "Untitled" : words

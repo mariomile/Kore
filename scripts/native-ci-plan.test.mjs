@@ -1,46 +1,46 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { planFlows } from './native-ci-plan.mjs'
-
-const ALL = ['BlockFlowUITests', 'DailyFlowUITests', 'PickerFlowUITests', 'AwayCardFlowUITests', 'TypingFlowUITests']
-const FILES = {
-  'PickerFlowUITests.swift': ['PickerFlowUITests', 'AwayCardFlowUITests'],
-  'DailyFlowUITests.swift': ['DailyFlowUITests'],
-}
-const SMOKE = ['BlockFlowUITests', 'DailyFlowUITests', 'TypingFlowUITests']
+import { planTests } from './native-ci-plan.mjs'
 
 function plan(overrides) {
-  return planFlows({
-    owner: false,
+  return planTests({
     full: false,
     message: 'fix: something',
     changed: [],
-    asked: '',
-    classesIn: (file) => FILES[file.split('/').pop()] ?? [],
-    known: ALL,
-    smoke: SMOKE,
+    asked: [],
+    smoke: ['DailyFlowUITests'],
+    classes: {
+      'DailyFlowUITests.swift': ['DailyFlowUITests'],
+      'PickerFlowUITests.swift': ['PickerFlowUITests', 'AwayCardFlowUITests'],
+      'TagTreeTests.swift': ['TagTreeTests'],
+    },
     ...overrides,
   })
 }
 
-test('an owner branch always runs the full pass, whatever else it is told', () => {
-  assert.deepEqual(plan({ owner: true, asked: 'PickerFlowUITests' }), { full: true, flows: [] })
+test('a branch that touched no test runs the smoke ones', () => {
+  assert.deepEqual(plan({ changed: ['App/Unrelated.swift', ''] }), { full: false, tests: ['DailyFlowUITests'] })
 })
 
-test('a feature branch runs the smoke flows and the flows it changed', () => {
-  assert.deepEqual(plan({ changed: ['a/KoreMacUITests/PickerFlowUITests.swift', 'a/App.swift'] }), {
-    full: false,
-    flows: ['AwayCardFlowUITests', 'BlockFlowUITests', 'DailyFlowUITests', 'PickerFlowUITests', 'TypingFlowUITests'],
-  })
+test('a changed test file brings all its classes, a changed source its namesake', () => {
+  const changed = ['x/KoreMacUITests/PickerFlowUITests.swift', 'x/Vault/TagTree.swift']
+  assert.deepEqual(plan({ changed }).tests, [
+    'AwayCardFlowUITests',
+    'DailyFlowUITests',
+    'PickerFlowUITests',
+    'TagTreeTests',
+  ])
 })
 
-test('a feature branch gets the full pass by input or by [full] in the commit', () => {
-  assert.equal(plan({ full: true }).full, true)
+test('the full pass comes from the caller or from [full] in the commit', () => {
+  assert.deepEqual(plan({ full: true, asked: ['PickerFlowUITests'] }), { full: true, tests: [] })
   assert.equal(plan({ message: 'fix: all of it [full]' }).full, true)
 })
 
-test('a flow asked by name joins the plan, and a misspelt one fails it', () => {
-  assert.ok(plan({ asked: 'PickerFlowUITests' }).flows.includes('PickerFlowUITests'))
-  assert.throws(() => plan({ asked: 'PikerFlowUITests' }), /PikerFlowUITests/)
+test('a test asked by name joins the plan, and one that does not exist fails it', () => {
+  assert.ok(plan({ asked: ['PickerFlowUITests/testPick'] }).tests.includes('PickerFlowUITests/testPick'))
+  assert.throws(() => plan({ asked: ['PikerFlowUITests'] }), /PikerFlowUITests/)
+  assert.throws(() => plan({ asked: ['PickerFlowUITests;rm'] }), /no such test/)
+  assert.throws(() => plan({ full: true, asked: ['PikerFlowUITests'] }), /PikerFlowUITests/)
 })

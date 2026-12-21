@@ -80,13 +80,15 @@ jobs:
       - name: Pick the flows
         id: flows
         env:
-          FULL: ${{ inputs.full }}
-          FLOWS: ${{ inputs.flows }}
+          # The owner branch, which ships, always owes every flow.
+          FULL: ${{ inputs.full || github.ref_name == env.OWNER_BRANCH }}
+          ASK: ${{ inputs.flows }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
-          node scripts/native-ci-plan.mjs --tests apps/macos-native/KoreMacUITests \
-            --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" --full "$FULL" --flows "$FLOWS" \
+          node scripts/native-ci-plan.mjs --name flows \
+            --app "apps/macos-native/KoreMac apps/ios-native/KoreNative" --tests apps/macos-native/KoreMacUITests \
+            --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" --full "$FULL" --ask "$ASK" \
             | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh

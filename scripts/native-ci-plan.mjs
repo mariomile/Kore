@@ -1,68 +1,87 @@
-// Decides which end-to-end flows a Native build runs, so a feature branch
-// waits only for the flows its change can break and the owner branch, which
-// ships, always runs every one.
+// Decides which tests a Native build runs, so a feature branch waits only for
+// the ones its change can break.
 //
-//   node scripts/native-ci-plan.mjs --tests <UI test folder> --owner <branch> \
-//     --smoke "<classes>" [--full true] [--flows "<classes>"]
+//   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
+//     --tests <test folder> --owner <branch> --smoke "<classes>" \
+//     [--full true] [--ask "<classes or Class/testName>"]
 //
-// Reads the branch from GITHUB_REF_NAME and the changes from Git (HEAD against
-// its merge base with the owner branch, which must be fetched). Prints `full=`,
-// `scope=` and `flows=` lines for $GITHUB_OUTPUT.
+// Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
+// is HEAD against its merge base with the owner branch, which must be fetched.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-const TEST_CLASS = /^(?:final )?class (\w+)\s*:\s*(?:XCTestCase|Kore\w*TestCase)\b/gm
+const TEST_CLASS = /^(?:@MainActor )?(?:final )?class (\w+)\s*:\s*\w*TestCase\b/gm
+const TEST_NAME = /^\w+(?:\/\w+)?$/
 
 /**
- * The flows one run owes. `full` means every flow, with `flows` empty.
- * Throws on an asked flow that does not exist: xcodebuild would run nothing
- * for it and still pass.
+ * The tests one run owes: the smoke classes, the ones asked for, every class
+ * of a test file that changed, and `FooTests`/`FooFlowUITests` for a changed
+ * `Foo.swift`. A full run owes everything, with `tests` empty.
+ *
+ * `classes` maps each test file's name to the classes in it. Throws on a class
+ * that does not exist: xcodebuild would run nothing for it and still pass.
  */
-export function planFlows({ owner, full, message, changed, asked, classesIn, known, smoke }) {
-  const named = [...smoke, ...asked.split(/[\s,]+/).filter(Boolean)]
-  const unknown = named.filter((name) => !known.includes(name))
-  if (unknown.length > 0) throw new Error(`no such flow: ${unknown.join(', ')}`)
-  if (owner || full || message.includes('[full]')) return { full: true, flows: [] }
-  const touched = changed.flatMap(classesIn).filter((name) => known.includes(name))
-  return { full: false, flows: [...new Set([...named, ...touched])].sort() }
+export function planTests({ full, message, changed, asked, smoke, classes }) {
+  const known = new Set(Object.values(classes).flat())
+  const named = [...smoke, ...asked]
+  const unknown = named.filter((name) => !TEST_NAME.test(name) || !known.has(name.split('/')[0]))
+  if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
+  if (full || message.includes('[full]')) return { full: true, tests: [] }
+  const touched = changed
+    .filter((path) => path.endsWith('.swift'))
+    .map((path) => basename(path))
+    .flatMap((file) => {
+      const stem = basename(file, '.swift')
+      return [...(classes[file] ?? []), `${stem}Tests`, `${stem}FlowUITests`]
+    })
+    .filter((name) => known.has(name))
+  return { full: false, tests: [...new Set([...named, ...touched])].sort() }
 }
 
-function testClasses(source) {
-  return [...source.matchAll(TEST_CLASS)].map((match) => match[1]).filter((name) => !name.endsWith('TestCase'))
+function words(text) {
+  return text.split(/[\s,]+/).filter(Boolean)
+}
+
+function testClasses(folder) {
+  const files = readdirSync(folder).filter((file) => file.endsWith('.swift'))
+  return Object.fromEntries(
+    files.map((file) => {
+      const source = readFileSync(join(folder, file), 'utf8')
+      const names = [...source.matchAll(TEST_CLASS)].map((match) => match[1])
+      return [file, names.filter((name) => !name.endsWith('TestCase'))]
+    }),
+  )
 }
 
 function main() {
   const { values } = parseArgs({
     options: {
+      name: { type: 'string' },
+      app: { type: 'string' },
       tests: { type: 'string' },
       owner: { type: 'string' },
       smoke: { type: 'string' },
       full: { type: 'string', default: '' },
-      flows: { type: 'string', default: '' },
+      ask: { type: 'string', default: '' },
     },
   })
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
-  const classesIn = (path) => (existsSync(path) ? testClasses(readFileSync(path, 'utf8')) : [])
   const base = git('merge-base', `origin/${values.owner}`, 'HEAD')
-  const plan = planFlows({
-    owner: process.env.GITHUB_REF_NAME === values.owner,
+  const plan = planTests({
     full: values.full === 'true',
     message: git('log', '-1', '--format=%B'),
-    changed: git('diff', '--name-only', base, 'HEAD', '--', values.tests).split('\n').filter(Boolean),
-    asked: values.flows,
-    classesIn,
-    known: readdirSync(values.tests)
-      .filter((file) => file.endsWith('.swift'))
-      .flatMap((file) => classesIn(join(values.tests, basename(file)))),
-    smoke: values.smoke.split(/\s+/).filter(Boolean),
+    changed: git('diff', '--name-only', base, 'HEAD', '--', ...words(values.app), values.tests).split('\n'),
+    asked: words(values.ask),
+    smoke: words(values.smoke),
+    classes: testClasses(values.tests),
   })
   console.log(`full=${plan.full}`)
   console.log(`scope=${plan.full ? 'full' : 'scoped'}`)
-  console.log(`flows=${plan.flows.join(' ')}`)
+  console.log(`${values.name}=${plan.tests.join(' ')}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()

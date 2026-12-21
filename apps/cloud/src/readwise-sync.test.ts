@@ -222,6 +222,45 @@ describe('Readwise highlights', () => {
     expect((await store.get('tags/book.md'))?.source).toContain('folder: Library/Highlights')
   })
 
+  it('shapes new notes: properties on, off or renamed, sections in the chosen order', async () => {
+    const { connect, call, store } = await setup([NAVAL])
+    const put = async (settings: unknown) =>
+      await call('/readwise/settings', { method: 'PUT', body: JSON.stringify(settings) })
+    expect((await put({ properties: { nope: false } })).status).toBe(400)
+    expect((await put({ properties: { author: 'readwise_id' } })).status).toBe(400)
+    expect((await put({ body: [{ id: 'nope', on: true }] })).status).toBe(400)
+    const saved = await put({
+      properties: { category: false, author: 'autore' },
+      body: [
+        { id: 'highlights', on: true },
+        { id: 'cover', on: false },
+      ],
+    })
+    expect(saved.status).toBe(200)
+    await connect()
+    const status = (await (await call('/readwise/status', { method: 'GET' })).json()) as {
+      settings: { properties: Record<string, unknown>; body: unknown[] }
+      offers: { properties: unknown[]; sections: unknown[]; patternFields: string[] }
+    }
+    expect(status.settings.properties).toMatchObject({
+      category: false,
+      author: 'autore',
+      url: 'url',
+    })
+    expect(status.settings.body).toEqual([
+      { id: 'highlights', on: true },
+      { id: 'cover', on: false },
+      { id: 'summary', on: false },
+    ])
+    expect(status.offers.properties).toContainEqual({ key: 'author', label: 'Author' })
+    expect(status.offers.sections).toContainEqual({ id: 'summary', label: 'Summary', on: false })
+    expect(status.offers.patternFields).toEqual(['title', 'category', 'author'])
+    const note = (await store.get('Input/Readwise/Books/The Almanack of Naval Ravikant.md'))?.source
+    expect(note).toContain('autore: "[[Eric Jorgenson]]"')
+    expect(note).not.toContain('category:')
+    expect(note).not.toContain('rw-book-cover')
+  })
+
   it("merges into the Obsidian plugin's note, adding only what it lacks", async () => {
     const { connect, store } = await setup([NAVAL])
     const path = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'

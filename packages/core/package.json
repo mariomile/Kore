@@ -21,6 +21,7 @@
     "./x/post-card": "./src/x/post-card.ts",
     "./connectors/readwise": "./src/connectors/readwise.ts",
     "./connectors/owns": "./src/connectors/owns.ts",
+    "./connectors/note-shape": "./src/connectors/note-shape.ts",
     "./connectors/pattern": "./src/connectors/pattern.ts",
     "./connectors/types": "./src/connectors/types.ts",
     "./errors": "./src/errors.ts",

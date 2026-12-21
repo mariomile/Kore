@@ -1,0 +1,206 @@
+import { KoreError } from '../errors'
+
+/**
+ * How a connector's notes look, as each user shapes them (Mario,
+ * 2026-12-21: "impostazioni che permettono di modificare e plasmare come
+ * vogliamo gestire tutti i connettori"): which of the source's fields become
+ * properties and under which key, and which body sections the note holds in
+ * which order. The connector says what it offers ({@link NoteShapeSpec});
+ * the user's choice is a {@link NoteShape}. The defaults are the notes the
+ * connector wrote before there was a choice, so a user who changes nothing
+ * gets exactly those.
+ */
+
+/** What one connector offers to shape. */
+export interface NoteShapeSpec {
+  /**
+   * The frontmatter key of the source's id. Always written and never
+   * renamed: it is how a later run finds the note again.
+   */
+  readonly idKey: string
+  /** The fields that may become properties, in the order they are written. */
+  readonly properties: readonly { readonly key: string; readonly label: string }[]
+  /** The body's sections, in their default order, and whether each is on by default. */
+  readonly sections: readonly {
+    readonly id: string
+    readonly label: string
+    readonly on: boolean
+  }[]
+}
+
+/** One body section in the user's order. */
+export interface NoteShapeSection {
+  readonly id: string
+  readonly on: boolean
+}
+
+/** The user's choice: plain JSON, stored with the connector's settings. */
+export interface NoteShape {
+  /** Each field's property key, or `false` when it is not written; every spec field is here. */
+  readonly properties: Readonly<Record<string, string | false>>
+  /** Every spec section, in the user's order. */
+  readonly body: readonly NoteShapeSection[]
+}
+
+/** Keys the engine writes itself, which no field may take. */
+const RESERVED_KEYS = new Set(['tags', 'title', 'aliases'])
+
+/** A property key a user may type: what YAML and Kore's property panel take without quoting. */
+const KEY_RE = /^[a-z_][\w-]*$/i
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The sections in `order` first (known ones, once each), then the rest in spec order. */
+function orderedBody(spec: NoteShapeSpec, order: readonly NoteShapeSection[]): NoteShapeSection[] {
+  const known = new Set(spec.sections.map((section) => section.id))
+  const seen = new Set<string>()
+  const body: NoteShapeSection[] = []
+  for (const section of order) {
+    if (known.has(section.id) && !seen.has(section.id)) {
+      seen.add(section.id)
+      body.push({ id: section.id, on: section.on })
+    }
+  }
+  for (const section of spec.sections) {
+    if (!seen.has(section.id)) {
+      body.push({ id: section.id, on: section.on })
+    }
+  }
+  return body
+}
+
+/**
+ * The connector's default shape, with `stored` (a shape saved earlier, as
+ * read back from storage) laid over it: fields and sections the connector no
+ * longer offers are dropped, new ones join with their defaults. Malformed
+ * parts of `stored` are ignored.
+ */
+export function defaultNoteShape(spec: NoteShapeSpec, stored?: unknown): NoteShape {
+  const saved = isRecord(stored) ? stored : {}
+  const savedProperties = isRecord(saved.properties) ? saved.properties : {}
+  const properties: Record<string, string | false> = {}
+  for (const { key } of spec.properties) {
+    const value = savedProperties[key]
+    properties[key] =
+      value === false || (typeof value === 'string' && KEY_RE.test(value)) ? value : key
+  }
+  const savedBody = Array.isArray(saved.body)
+    ? saved.body.flatMap((section: unknown) =>
+        isRecord(section) && typeof section.id === 'string' && typeof section.on === 'boolean'
+          ? [{ id: section.id, on: section.on }]
+          : [],
+      )
+    : []
+  return { properties, body: orderedBody(spec, savedBody) }
+}
+
+/**
+ * `patch` (`{ properties?: { field: key | false }, body?: [{ id, on }] }`, as
+ * the apps send it) laid over `current`. Throws a `parse` error naming the
+ * first value it can't take: an unknown field or section, a key YAML would
+ * need quoting for, one the engine keeps for itself, or two fields under one
+ * key.
+ */
+export function applyNoteShapePatch(
+  spec: NoteShapeSpec,
+  current: NoteShape,
+  patch: Record<string, unknown>,
+): NoteShape {
+  const properties = { ...current.properties }
+  if (patch.properties !== undefined) {
+    if (!isRecord(patch.properties)) {
+      throw new KoreError('parse', 'properties must be an object')
+    }
+    for (const [field, value] of Object.entries(patch.properties)) {
+      if (!(field in properties)) {
+        throw new KoreError('parse', `"${field}" is not a field this app writes`)
+      }
+      if (value !== false && (typeof value !== 'string' || !KEY_RE.test(value.trim()))) {
+        throw new KoreError('parse', `"${String(value)}" can’t be a property name`)
+      }
+      properties[field] = value === false ? false : value.trim()
+    }
+  }
+  const keys = Object.values(properties).filter((key): key is string => key !== false)
+  for (const key of keys) {
+    if (RESERVED_KEYS.has(key) || key === spec.idKey) {
+      throw new KoreError('parse', `"${key}" is kept by Kore and can’t be a property name here`)
+    }
+  }
+  if (new Set(keys).size !== keys.length) {
+    throw new KoreError('parse', 'Two properties can’t share one name')
+  }
+  let body = current.body
+  if (patch.body !== undefined) {
+    if (!Array.isArray(patch.body)) {
+      throw new KoreError('parse', 'body must be a list of sections')
+    }
+    const known = new Set(spec.sections.map((section) => section.id))
+    const seen = new Set<string>()
+    const order = patch.body.map((section: unknown) => {
+      if (!isRecord(section) || typeof section.id !== 'string' || typeof section.on !== 'boolean') {
+        throw new KoreError('parse', 'Each body section needs an id and on')
+      }
+      if (!known.has(section.id)) {
+        throw new KoreError('parse', `"${section.id}" is not a section this app writes`)
+      }
+      if (seen.has(section.id)) {
+        throw new KoreError('parse', `The section "${section.id}" is listed twice`)
+      }
+      seen.add(section.id)
+      return { id: section.id, on: section.on }
+    })
+    body = orderedBody(spec, order)
+  }
+  return { properties, body }
+}
+
+/**
+ * The note's properties from the source's `values`: each field under the
+ * user's key, in spec order, fields turned off left out. A value that is
+ * `undefined` stays `undefined` (the frontmatter writer drops it).
+ */
+export function shapeNoteProperties(
+  spec: NoteShapeSpec,
+  shape: NoteShape,
+  values: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const { key } of spec.properties) {
+    const target = shape.properties[key] ?? key
+    if (target !== false) {
+      out[target] = values[key]
+    }
+  }
+  return out
+}
+
+/** The key `field` is written under, or `null` when the user turned it off. */
+export function shapedPropertyKey(shape: NoteShape, field: string): string | null {
+  const key = shape.properties[field] ?? field
+  return key === false ? null : key
+}
+
+/** Whether the section `id` is in the user's notes. */
+export function shapeHasSection(shape: NoteShape, id: string): boolean {
+  return shape.body.some((section) => section.id === id && section.on)
+}
+
+/**
+ * The body from the source's rendered `parts`, by section id: the sections
+ * that are on, in the user's order, blank-line separated. A section with no
+ * text (no cover for this book) is skipped.
+ */
+export function shapeNoteBody(
+  shape: NoteShape,
+  parts: Readonly<Record<string, string | undefined>>,
+): string {
+  return shape.body
+    .flatMap((section) => {
+      const text = section.on ? parts[section.id]?.trim() : undefined
+      return text ? [text] : []
+    })
+    .join('\n\n')
+}

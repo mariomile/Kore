@@ -18,6 +18,8 @@ final class LinkPeek {
         // Leaving the link doesn't close the card at once: the pointer may be
         // on its way to it. The watch below closes it once it is on neither.
         guard let target else { return }
+        // Another popover over the page would take the open peek down with it.
+        guard !NotePeek.shared.isOpen else { return }
         guard let session = MacSession.current, let store = session.store,
               let note = session.linkedNote(target) else { return }
         let body = (try? store.vault.read(note.path)).map(Self.opening) ?? note.preview

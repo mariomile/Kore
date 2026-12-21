@@ -4,54 +4,35 @@ import UIKit
 /// draws it: a list item's or quote's line inside a selection lit from the
 /// page's edge spilled over the bullet, the checkbox and the quote bar.
 extension NoteTextView {
-    /// Off only for the selection probe's before pictures.
-    static var selectionStartsAtWords = true
-
-    /// The lines `rects` light, each from its first letter.
-    func fromFirstLetters(_ rects: [UITextSelectionRect]) -> [UITextSelectionRect] {
-        guard Self.selectionStartsAtWords, textStorage.length > 0 else { return rects }
+    /// The lines `rects` light, each from its text's column. The line the
+    /// selection starts on is lit from the `start` caret when that stands
+    /// before the column (a number, which is text).
+    func fromFirstLetters(_ rects: [UITextSelectionRect], start: CGRect) -> [UITextSelectionRect] {
         let edge = textContainerInset.left + textContainer.lineFragmentPadding
         return rects.map { rect in
-            // Only a line lit from the edge (or from the caret's own left
-            // side there): a selection that starts inside a line already
-            // starts at its letter.
-            guard rect.rect.width > 0.5, abs(rect.rect.minX - edge) < 1.5, let words = wordsStart(onLineAt: rect.rect.midY),
-                  words > rect.rect.minX + 0.5, words < rect.rect.maxX else { return rect }
-            return MovedSelectionRect(rect, frame: CGRect(x: words, y: rect.rect.minY, width: rect.rect.maxX - words, height: rect.rect.height))
+            let frame = rect.rect
+            // Only a line lit from the edge: a selection that starts inside a
+            // line already starts at its letter.
+            guard frame.width > 0.5, abs(frame.minX - edge) < 1.5 else { return rect }
+            var column = edge + textIndent(ofLineAt: frame.midY)
+            if start.midY >= frame.minY, start.midY <= frame.maxY { column = min(column, start.minX) }
+            column = min(column, frame.maxX)
+            guard column > frame.minX + 0.5 else { return rect }
+            return MovedSelectionRect(rect, frame: CGRect(x: column, y: frame.minY, width: frame.maxX - column, height: frame.height))
         }
     }
 
-    /// Where the words of the line drawn at `y` start: after its indent, its
-    /// list marker or checkbox and its quote marks, nil when there is no word.
-    func wordsStart(onLineAt y: CGFloat) -> CGFloat? {
-        guard let start = closestPosition(to: CGPoint(x: 0, y: y)) else { return nil }
-        let text = textStorage.string as NSString
-        var at = offset(from: beginningOfDocument, to: start)
-        guard at < text.length else { return nil }
-        let paragraph = text.paragraphRange(for: NSRange(location: at, length: 0))
-        let end = NSMaxRange(paragraph)
-        // Past the paragraph's marker: a hidden one leaves several places at the edge.
-        var words = paragraph.location
-        let line = text.substring(with: paragraph)
-        if let marker = line.range(of: BlockModel.listPattern, options: .regularExpression) { words += (String(line[marker]) as NSString).length }
-        // Quote marks, nested or not.
-        while words + 1 < end, text.character(at: words) == 62 { words += 1; while words < end, text.character(at: words) == 32 { words += 1 } }
-        at = max(at, words)
-        // Past any hidden syntax and spaces: the first letter that is drawn.
-        while at < end {
-            let ch = text.character(at: at)
-            let font = textStorage.attribute(.font, at: at, effectiveRange: nil) as? UIFont
-            if ch == 10 { return nil }
-            if ch != 32, ch != 9, (font?.pointSize ?? 0) > 1 { break }
-            at += 1
-        }
-        guard at < end, let p = position(from: beginningOfDocument, offset: at), let q = position(from: p, offset: 1),
-              let one = textRange(from: p, to: q) else { return nil }
-        // The letter's end less its width: UIKit's start edge carries the
-        // collapsed marker's kern (CaretRectTests).
-        let letter = textStorage.attributedSubstring(from: NSRange(location: at, length: 1))
-        let x = firstRect(for: one).maxX - letter.size().width
-        return x.isFinite ? x : nil
+    /// How far from the page's edge the styler sets the text of the line
+    /// drawn at `y`. A numbered item's first line starts at its number, before
+    /// the words' column; a callout's starts after its icon, past the column.
+    private func textIndent(ofLineAt y: CGFloat) -> CGFloat {
+        let point = CGPoint(x: 0, y: y - textContainerInset.top)
+        guard let manager = textLayoutManager, let fragment = manager.textLayoutFragment(for: point) else { return 0 }
+        let at = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
+        guard at >= 0, at < textStorage.length,
+              let style = textStorage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
+        guard style.firstLineHeadIndent > style.headIndent, let first = fragment.textLineFragments.first else { return style.headIndent }
+        return point.y < fragment.layoutFragmentFrame.minY + first.typographicBounds.maxY ? style.firstLineHeadIndent : style.headIndent
     }
 }
 

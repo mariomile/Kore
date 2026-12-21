@@ -294,7 +294,7 @@ struct Vault: Sendable {
         let found: NSRange
         // Lines written after them since (another copy pasted below) leave
         // the note starting with the text the move left.
-        if landing.at >= 0, !landing.text.isEmpty, text.hasPrefix(landing.text) {
+        if text.hasPrefix(landing.text) {
             found = NSRange(location: landing.at, length: piece.length)
         } else {
             guard let only = Self.onlyCopy(of: landing.piece, in: text as String) else { return false }
@@ -305,12 +305,6 @@ struct Vault: Sendable {
             return text.replacingCharacters(in: found, with: "")
         }
         return true
-    }
-
-    /// The same for lines whose landing isn't known.
-    func removeBlock(_ block: String, from path: String) throws -> Bool {
-        let piece = block.hasSuffix("\n") ? block : block + "\n"
-        return try removeBlock(BlockLanding(piece: piece, text: "", at: -1), from: path)
     }
 
     /// The range of `piece` when it starts a line exactly once in `text`.

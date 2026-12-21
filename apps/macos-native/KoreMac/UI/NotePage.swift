@@ -665,20 +665,11 @@ struct IncomingBacklinks: View {
                 menu
                 }
                 // Folded: the source titles alone; open: each with its line.
+                // Equatable rows: opening the list or adding a batch of lines
+                // evaluates only the rows that change, not every source (the
+                // expand turn went to re-running all 150 rows).
                 ForEach(Array(sorted.enumerated()), id: \.element.id) { index, link in
-                    VStack(alignment: .leading, spacing: MacTokens.space1) {
-                        Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                            .buttonStyle(.korePlain)
-                            .font(MacTokens.font(MacTokens.textSm))
-                            .foregroundStyle(MacTokens.accent)
-                        if open, index < withLines {
-                            Text(Self.readable(link.context))
-                                .font(MacTokens.font(MacTokens.textSm))
-                                .foregroundStyle(MacTokens.text)
-                                .lineLimit(3)
-                        }
-                    }
-                    .padding(.leading, MacTokens.space5)
+                    BacklinkRow(link: link, showsLine: open && index < withLines).equatable()
                 }
             }
             .padding(.top, MacTokens.space8)
@@ -697,6 +688,33 @@ struct IncomingBacklinks: View {
             if Task.isCancelled || !open { return }
             withLines = min(links.count, withLines + Self.batch)
         }
+    }
+}
+
+/// One source in the incoming backlinks: its title, and its line when open.
+private struct BacklinkRow: View, Equatable {
+    let link: Backlink
+    let showsLine: Bool
+    @Environment(MacSession.self) private var session
+
+    nonisolated static func == (a: BacklinkRow, b: BacklinkRow) -> Bool {
+        a.showsLine == b.showsLine && a.link == b.link
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space1) {
+            Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
+                .buttonStyle(.korePlain)
+                .font(MacTokens.font(MacTokens.textSm))
+                .foregroundStyle(MacTokens.accent)
+            if showsLine {
+                Text(IncomingBacklinks.readable(link.context))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(3)
+            }
+        }
+        .padding(.leading, MacTokens.space5)
     }
 }
 

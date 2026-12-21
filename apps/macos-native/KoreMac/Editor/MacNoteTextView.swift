@@ -728,7 +728,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The link's glyphs under `point`, in view coordinates.
-    private func linkRect(at point: NSPoint) -> NSRect {
+    func linkRect(at point: NSPoint) -> NSRect {
         let index = characterIndexForInsertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
         var range = NSRange()
@@ -766,7 +766,12 @@ final class MacNoteTextView: NSTextView {
             if event.clickCount >= 2 { onOpenPicture?(hit.source) } else { setSelectedRange(hit.range) }
             return
         }
-        if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }
+        // A link opens when the press ends as a click: held harder, it peeks instead (`force`).
+        forceTaken = false
+        if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) {
+            pressedLink = target
+            return
+        }
         if let u = postByline(at: point) ?? (attribute(.macURL, at: point) as? String).flatMap(URL.init(string:)) {
             let flip = event.modifierFlags.contains(.option)
             if let session = MacSession.current { session.openWeb(u, flip: flip) } else { NSWorkspace.shared.open(u) }
@@ -774,6 +779,16 @@ final class MacNoteTextView: NSTextView {
         }
         super.mouseDown(with: event)
     }
+
+    // MARK: Force click (MacNoteTextView+Force.swift)
+
+    /// A force click on a `[[link]]`: its note in an editable peek, with the
+    /// link's glyphs in this view.
+    var onForceLink: ((String, NSRect) -> Void)?
+    /// The link a press began on, opened on mouse up unless it was force-clicked.
+    var pressedLink: String?
+    /// This press already peeked or picked: the system's Look Up stays away.
+    var forceTaken = false
 
     /// The X post whose drawn byline is under `point` (its text is hidden,
     /// so no glyph is there to click): the byline opens the post on X.
@@ -790,7 +805,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The attribute under a point, only when the point is on its glyphs.
-    private func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
+    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
         let index = characterIndexForInsertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return nil }
         for i in [index, index - 1] where i >= 0 && i < storage.length {
@@ -1422,6 +1437,10 @@ final class MacNoteTextView: NSTextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         menu.insertItem(.separator(), at: 0)
+        if let peek = peekItem(for: event) {
+            menu.insertItem(.separator(), at: 0)
+            menu.insertItem(peek, at: 0)
+        }
         if zoomBar != nil {
             let out = NSMenuItem(title: "Zoom Out", action: #selector(zoomOutAction), keyEquivalent: ",")
             out.keyEquivalentModifierMask = [.command, .shift]; out.target = self

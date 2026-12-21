@@ -278,11 +278,43 @@ struct KoreIcon: View {
     var size: CGFloat = MacTokens.sidebarIcon
 
     var body: some View {
-        Image(Self.asset(name, size: size))
+        icon
             .renderingMode(.template)
             .resizable()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+
+    /// A bitmap made once per name and size: a vector asset is drawn again
+    /// through CoreSVG for every new Image, and a page with many icons spent
+    /// most of its first frame there (the tasks page in the bench).
+    private var icon: Image {
+        let scale = Self.scale
+        if let made = Self.raster(name, size: size, scale: scale) {
+            return Image(decorative: made, scale: scale)
+        }
+        return Image(Self.asset(name, size: size))
+    }
+
+    @MainActor private static var scale: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
+
+    @MainActor private static var rasters: [String: CGImage] = [:]
+
+    @MainActor static func raster(_ name: String, size: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = "\(name) \(size) \(scale)"
+        if let known = rasters[key] { return known }
+        guard let vector = NSImage(named: asset(name, size: size)),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let pixels = Int((size * scale).rounded(.up))
+        guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        vector.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        NSGraphicsContext.restoreGraphicsState()
+        let made = context.makeImage()
+        rasters[key] = made
+        return made
     }
 
     /// The variant whose grid stroke draws near 1.33 pt at `size` (the Mac's

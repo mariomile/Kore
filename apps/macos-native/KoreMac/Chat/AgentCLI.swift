@@ -32,6 +32,14 @@ enum AgentCLI {
                 "\(home)/.npm-global/bin", "\(home)/.bun/bin", "/usr/bin", "/bin"].joined(separator: ":")
     }
 
+    /// The app's environment with the CLIs' search path, plus `extra`.
+    static func environment(adding extra: [String: String] = [:]) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = searchPath
+        env.merge(extra) { $1 }
+        return env
+    }
+
     static func binary(_ name: String) -> String? {
         for dir in searchPath.split(separator: ":") {
             let path = "\(dir)/\(name)"
@@ -175,10 +183,7 @@ enum AgentCLI {
                 process.executableURL = URL(fileURLWithPath: binary)
                 process.currentDirectoryURL = URL(fileURLWithPath: root)
                 process.arguments = arguments
-                var env = ProcessInfo.processInfo.environment
-                env["PATH"] = searchPath
-                env.merge(environment) { $1 }
-                process.environment = env
+                process.environment = Self.environment(adding: environment)
                 let stdin = Pipe(), output = Pipe(), errors = Pipe()
                 process.standardInput = stdin
                 process.standardOutput = output
@@ -196,14 +201,10 @@ enum AgentCLI {
                 writer.write(Data(input.utf8))
                 if !keepStdinOpen { try? writer.close(); open = false }
 
-                var buffer = Data()
                 var failure: String?
                 var finished = false
                 do {
-                    reading: for try await byte in output.fileHandleForReading.bytes {
-                        if byte != 0x0A { buffer.append(byte); continue }
-                        let line = String(decoding: buffer, as: UTF8.self)
-                        buffer.removeAll(keepingCapacity: true)
+                    reading: for try await line in output.fileHandleForReading.bytes.lines {
                         for event in reader.read(line, send: send) {
                             switch event {
                             case .chat(let chat): continuation.yield(chat)

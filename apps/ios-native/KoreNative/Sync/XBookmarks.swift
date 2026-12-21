@@ -100,6 +100,14 @@ final class XBookmarksModel {
         #endif
         return CloudAccess.saved
     }
+    /// What the row says beside X, on Mac and iPhone; empty until Kore Cloud answers.
+    var summary: String {
+        if access == nil { return "Needs Kore Cloud" }
+        if unsupported { return "Update Kore Cloud" }
+        guard let status else { return problem == nil ? "" : "Can’t check now" }
+        guard status.connected else { return "Not connected" }
+        return status.username.map { "@" + $0 } ?? "Connected"
+    }
     var callbackURL: String? { access.map(XBookmarks.callbackURL) }
 
     #if DEBUG

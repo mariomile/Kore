@@ -50,10 +50,8 @@ struct ConnectedAppsSettings: View {
     }
 
     private var xStatus: String {
-        guard x.access != nil else { return "Needs Kore Cloud" }
-        guard let status = x.status, status.connected else { return "Not connected" }
-        if let last = status.lastRun { return "Synced \(RelativeDay.recency(last))" }
-        return status.username.map { "@" + $0 } ?? "Connected"
+        if let status = x.status, status.connected, let last = status.lastRun { return "Synced \(RelativeDay.recency(last))" }
+        return x.summary
     }
 
     private func show(_ card: Card) { withAnimation(MacTokens.smooth) { open = card } }
@@ -211,6 +209,17 @@ private struct XBookmarksDetail: View {
                 SettingsNote("Connect Kore Cloud first, in Settings, Sync: your bookmarks are read there, also while this Mac sleeps.")
             } else if model.unsupported {
                 SettingsNote("Your Kore Cloud is older than X bookmarks. Update it in Settings, Sync.")
+            } else if model.status == nil {
+                // Not known yet: neither the steps nor the account, which could be wrong.
+                if model.problem == nil {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(MacTokens.space4)
+                } else {
+                    HStack(spacing: MacTokens.space2) {
+                        problemLine
+                        SettingsButton(title: "Try again", icon: "Refresh") { Task { await model.refresh() } }
+                    }
+                    .padding(MacTokens.space4)
+                }
             } else if model.status?.connected == true {
                 connected
             } else {

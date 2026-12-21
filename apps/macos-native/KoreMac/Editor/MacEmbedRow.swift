@@ -50,13 +50,19 @@ struct MacEmbedNotice: View {
     }
 }
 
+/// A card that may hold something worth keeping (a page, a player): while it
+/// does, scrolling it away hides it instead of throwing it away.
+@MainActor protocol MacKeptCard: NSView {
+    var isKept: Bool { get }
+}
+
 /// An ` ```embed ` of raw HTML: the row until Show, then the markup in a
 /// web view that cannot reach the app (no base URL, a non-persistent store:
 /// an opaque origin, as Tauri's frame without `allow-same-origin`). A link
 /// clicked in it opens in the browser; the markup's own scripts stay in the
 /// frame, as in Tauri's. Show holds for this card while its note is open: a
 /// note opened again asks again.
-final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
+final class MacHTMLEmbedCard: NSView, WKNavigationDelegate, MacKeptCard {
     private let block: MacEmbedBlock
     private let edit: () -> Void
     /// Show was pressed: the fence's line takes the frame's height.
@@ -78,8 +84,8 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
 
     override var isFlipped: Bool { true }
 
-    /// The markup is running: scrolled away, the card hides rather than goes.
-    var isShowing: Bool { block.shown }
+    /// The markup is running once shown.
+    var isKept: Bool { block.shown }
 
     override func layout() {
         super.layout()

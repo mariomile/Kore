@@ -17,6 +17,9 @@ final class AgentsLive {
     @ObservationIgnored private weak var session: MacSession?
     @ObservationIgnored private var root: URL?
     @ObservationIgnored private var book = AgentPresenceBook()
+    /// The vault `book` is about: closed and opened again, it keeps its
+    /// agents, as the feed picks up where it left off.
+    @ObservationIgnored private var bookRoot: URL?
     @ObservationIgnored private var clock: Timer?
     @ObservationIgnored private var visibility: NSObjectProtocol?
     @ObservationIgnored private var keys: Any?
@@ -29,6 +32,8 @@ final class AgentsLive {
         detach()
         self.session = session
         self.root = root
+        if bookRoot != root { (book, bookRoot) = (AgentPresenceBook(), root) }
+        refresh()
         feed.onEvent = { [weak self] event in
             self?.book.apply(event)
             self?.refresh()
@@ -50,9 +55,7 @@ final class AgentsLive {
         if let visibility { NotificationCenter.default.removeObserver(visibility) }
         if let keys { NSEvent.removeMonitor(keys) }
         (visibility, keys, root) = (nil, nil, nil)
-        book = AgentPresenceBook()
         shown = nil
-        refresh()
     }
 
     /// Out of sight nothing is read; back in sight the feed catches up.
@@ -100,15 +103,16 @@ final class AgentsLive {
         changed()
     }
 
-    /// The note at `path` in front: a day on its daily page.
+    /// The note at `path` in front: the tab that has it, the one in front
+    /// first, else a tab of its own, so the person's page stays where it was.
     func open(_ path: String) {
         guard let session, let store = session.store else { return }
-        let tab = session.tabs[session.active]
-        if let pane = tab.shown.first(where: { tab.pane($0).flatMap { session.notePath(of: $0.route) } == path }) {
+        for tab in [session.tabs[session.active]] + session.tabs {
+            guard let pane = tab.shown.first(where: { tab.pane($0).flatMap { session.notePath(of: $0.route) } == path }) else { continue }
+            session.select(tab.id)
             return session.focusPane(pane)
         }
-        guard let day = store.daily.date(of: path) else { return session.go(.note(path)) }
-        session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
+        session.newTab(store.daily.date(of: path).map(MacRoute.on) ?? .note(path))
     }
 
     /// The person took it from here: typing in the note, or Esc.
@@ -134,14 +138,14 @@ final class AgentsLive {
         undoing = true
         Task {
             defer { undoing = false }
+            // What is typed lands first, or its save would find the note
+            // changed under it.
+            for path in Set(writes.map(\.path)) { _ = await NoteWrites.shared.settled(vault.url(for: path)) }
             for write in writes.reversed() {
                 guard let undo = write.undo else { continue }
                 do {
                     try await Task.detached(priority: .userInitiated) {
-                        try vault.change(write.path) { onDisk in
-                            guard let onDisk else { throw NoteEdit.Refusal.notFound }
-                            return try undo.applied(to: onDisk)
-                        }
+                        try vault.rewrite(write.path, undo.applied)
                     }.value
                 } catch {
                     session?.notify("Undoing \(agent): \(error.localizedDescription)", failed: true)

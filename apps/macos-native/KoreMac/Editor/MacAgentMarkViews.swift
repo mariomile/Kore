@@ -16,7 +16,10 @@ struct AgentMark: View, Equatable {
     /// The drawer opens to the avatar's left, the line ending near the edge.
     let opensLeft: Bool
     let drawn: Drawn
-    @State private var open = false
+    @State private var hovering = false
+    /// Opened with a click or the keyboard, not by the pointer over it.
+    @State private var pinned = false
+    private var open: Bool { hovering || pinned }
 
     nonisolated static func == (one: AgentMark, other: AgentMark) -> Bool {
         one.agent == other.agent && one.kind == other.kind && one.opensLeft == other.opensLeft
@@ -43,18 +46,22 @@ struct AgentMark: View, Equatable {
         HStack(spacing: 0) {
             if opensLeft { drawer }
             if kind == .writing { AgentPulse(kind: .caret).frame(width: 2, height: 18).padding(.trailing, MacTokens.space1) }
-            AgentAvatar(agent: agent, size: Self.avatar, working: kind == .writing)
+            // A button, so the keyboard and VoiceOver open it too.
+            Button { withAnimation(MacTokens.snappy) { pinned.toggle() } } label: {
+                AgentAvatar(agent: agent, size: Self.avatar, working: kind == .writing)
+            }
+            .buttonStyle(.korePlain)
+            .accessibilityLabel(label)
             if !opensLeft { drawer }
         }
         .padding(Self.inset)
         .background {
             if open && canUndo {
-                Capsule().fill(MacTokens.surface).overlay { Capsule().fill(MacTokens.surfaceHover) }.transition(.opacity)
+                Capsule().fill(MacTokens.surface).overlay { Capsule().strokeBorder(MacTokens.border) }.transition(.opacity)
             }
         }
         .contentShape(Capsule())
-        .onHover { over in withAnimation(MacTokens.snappy) { open = over } }
-        .onTapGesture { withAnimation(MacTokens.snappy) { open = true } }
+        .onHover { over in withAnimation(MacTokens.snappy) { (hovering, pinned) = (over, false) } }
         .help(label)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -70,21 +77,12 @@ struct AgentMark: View, Equatable {
                     .font(MacTokens.meta)
                     .foregroundStyle(MacTokens.textSecondary)
                     .lineLimit(1)
-                Button { MacSession.current?.agents.undo(writes, of: agent) } label: {
-                    Text("Undo")
-                        .font(MacTokens.font(MacTokens.text2xs, .medium))
-                        .foregroundStyle(MacTokens.text)
-                        .padding(.horizontal, MacTokens.space2)
-                        .frame(height: 20)
-                        .background(Capsule().fill(MacTokens.surface))
-                        .overlay { Capsule().strokeBorder(MacTokens.border).allowsHitTesting(false) }
-                        .contentShape(Capsule())
+                AgentUndoButton(what: "what \(agent) wrote here", id: "agent.mark.undo") {
+                    MacSession.current?.agents.undo(writes, of: agent)
                 }
-                .buttonStyle(.korePlain)
-                .accessibilityLabel("Undo what \(agent) wrote here")
-                .accessibilityIdentifier("agent.mark.undo")
             }
-            .padding(.horizontal, 6)
+            .padding(.leading, opensLeft ? 0 : MacTokens.space2)
+            .padding(.trailing, opensLeft ? MacTokens.space2 : 0)
             .transition(.opacity)
         }
     }
@@ -111,9 +109,9 @@ final class AgentPenStroke: NSView {
     init(agent: String) {
         super.init(frame: .zero)
         wantsLayer = true
-        fill.anchorPoint = .zero
-        fill.cornerRadius = 4
-        fill.cornerCurve = .continuous
+        layer?.cornerRadius = 4
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
         layer?.addSublayer(fill)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -129,8 +127,7 @@ final class AgentPenStroke: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        fill.position = .zero
-        fill.bounds = CGRect(origin: .zero, size: bounds.size)
+        fill.frame = bounds
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             fill.backgroundColor = MacTokens.ns(.accent).withAlphaComponent(dark ? 0.32 : 0.20).cgColor
@@ -145,8 +142,9 @@ final class AgentPenStroke: NSView {
 
     func sweepIn() {
         layoutSubtreeIfNeeded()
-        let sweep = CABasicAnimation(keyPath: "bounds.size.width")
-        sweep.fromValue = 0
+        let sweep = CABasicAnimation(keyPath: "transform.translation.x")
+        sweep.fromValue = -bounds.width
+        sweep.toValue = 0
         sweep.duration = Self.sweep
         sweep.timingFunction = MacTokens.easeSwift
         fill.add(sweep, forKey: "sweep")

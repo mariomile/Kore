@@ -42,6 +42,27 @@ extension MacTokens {
     }
 }
 
+extension NSScrollView {
+    /// Scrolls until `y` is at the top, on Tauri's curve; a far jump, or any
+    /// under Reduce Motion, lands at once.
+    func glide(to y: CGFloat) {
+        let clip = contentView
+        var target = clip.bounds
+        target.origin.y = y
+        let origin = clip.constrainBoundsRect(target).origin
+        if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
+            clip.setBoundsOrigin(origin)
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                context.timingFunction = MacTokens.easeSwift
+                clip.animator().setBoundsOrigin(origin)
+            }
+        }
+        reflectScrolledClipView(clip)
+    }
+}
+
 /// A press: the control sinks a little while held and settles back on release.
 struct KorePress: ButtonStyle {
     var scale: CGFloat = 0.96

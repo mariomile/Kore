@@ -457,27 +457,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.scrollRangeToVisible(line)
         view.textLayoutManager?.textViewportLayoutController.layoutViewport()
         view.layoutSubtreeIfNeeded()
-        if let rect = view.firstRectForLine(line) { scroll(to: rect.minY - MacTokens.space8) }
+        if let rect = view.firstRectForLine(line) { view.enclosingScrollView?.glide(to: rect.minY - MacTokens.space8) }
         view.window?.makeFirstResponder(view)
-    }
-
-    /// Glides the page until `y` is at its top; a far jump lands at once.
-    func scroll(to y: CGFloat) {
-        guard let scroll = textView?.enclosingScrollView else { return }
-        let clip = scroll.contentView
-        var target = clip.bounds
-        target.origin.y = y
-        let origin = clip.constrainBoundsRect(target).origin
-        if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
-            clip.setBoundsOrigin(origin)
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.3
-                context.timingFunction = MacTokens.easeSwift
-                clip.animator().setBoundsOrigin(origin)
-            }
-        }
-        scroll.reflectScrolledClipView(clip)
     }
 
     // MARK: Load

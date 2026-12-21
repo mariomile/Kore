@@ -1,11 +1,9 @@
 #!/bin/bash
-# Boots one iPhone simulator on $RUNTIME (ci/generate.sh) and exports its id
-# as DEVICE to $GITHUB_ENV.
+# Boots a new iPhone 17 Pro on $RUNTIME (ci/generate.sh) and exports its id as
+# DEVICE to $GITHUB_ENV. Always that phone: flows such as BlockTests tap at
+# points of its screen, so a runner's own pick (iPhone Duo once) fails them.
 set -euo pipefail
-device=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-phones = [phone for phone in json.load(sys.stdin)["devices"].get(sys.argv[1], []) if phone["name"].startswith("iPhone")]
-print(([phone for phone in phones if phone["name"] == "iPhone 17 Pro"] or phones)[-1]["udid"])' "$RUNTIME")
+device=$(xcrun simctl create "Kore CI" "iPhone 17 Pro" "$RUNTIME")
 echo "DEVICE=$device" >> "$GITHUB_ENV"
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b

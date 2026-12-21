@@ -69,6 +69,26 @@ final class BlockFlowUITests: KoreFlowTestCase {
         shot(app, "blocks-group-moved")
     }
 
+    /// Blocks with an empty line between them are selected together, each in
+    /// its own card (the shot), and Delete takes them all.
+    func testASelectionPassesAnEmptyLine() {
+        let app = launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 30), "today's daily has its editor")
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        // Two Returns end any list the flows before left at the note's end.
+        app.typeText("\r\r\rGapselect keep\r\rGapselect one\r\rGapselect two")
+        _ = waitForFile("Gapselect two") { $0.contains("Gapselect two") }
+        app.typeKey(.escape, modifierFlags: [])
+        for _ in 0..<2 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        shot(app, "blocks-across-empty-line")
+        app.typeKey(.delete, modifierFlags: [])
+        let text = waitForFile("Gapselect keep") { !$0.contains("Gapselect one") && !$0.contains("Gapselect two") }
+        XCTAssertFalse(text.contains("Gapselect one") || text.contains("Gapselect two"), "Delete took both blocks: \(text.suffix(200))")
+        XCTAssertTrue(text.contains("Gapselect keep"), "the block above stays")
+    }
+
     /// A block dragged by its handle into a note in a split moves there, and
     /// the source's `[[#^id]]` to it follows it; a link to a line that stayed
     /// stays same-note (Tauri's move-branch.ts).

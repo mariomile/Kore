@@ -150,8 +150,8 @@ final class EmbedBlock: NSObject {
                 line = String(line[m.upperBound...])
                 attributes[.font] = Tokens.inter(level == 1 ? 18 : 16, .semibold)
                 paragraph.paragraphSpacingBefore = 4
-            } else if let m = line.range(of: #"^(\s*)[-*+] \[[ xX]\] "#, options: .regularExpression) {
-                let done = line[m].contains("x") || line[m].contains("X")
+            } else if let m = line.range(of: #"^(\s*)[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+                let done = TaskMarks.closed(in: line[m])
                 line = (done ? "●  " : "○  ") + String(line[m.upperBound...])
                 if done { attributes[.foregroundColor] = Tokens.textMuted }
             } else if let m = line.range(of: #"^\s*[-*+] "#, options: .regularExpression) {

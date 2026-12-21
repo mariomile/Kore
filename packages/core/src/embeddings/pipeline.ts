@@ -211,7 +211,9 @@ export async function backfillEmbeddings(options: {
   /** The vault's excluded folders: their notes are skipped, their vectors dropped. */
   excludedFolders?: readonly string[]
   /** Only these notes, when the caller knows what changed; every note without it. */
-  only?: ReadonlySet<string>
+  only?: ReadonlySet<string> | undefined
+  /** Told of each note whose embedding threw; the backfill logs it and carries on. */
+  onFailed?: (path: string) => void
   /** Passed to every note's {@link embedNote}: a backfill nobody asked for waits for the user. */
   yieldToUser?: () => Promise<void>
 }): Promise<'completed' | 'aborted'> {
@@ -222,6 +224,7 @@ export async function backfillEmbeddings(options: {
     isStale = () => false,
     excludedFolders = [],
     only,
+    onFailed,
     yieldToUser = noWait,
   } = options
   await pruneOrphanedEmbeddings(generation, isStale)
@@ -250,6 +253,7 @@ export async function backfillEmbeddings(options: {
       }
     } catch (cause) {
       console.error(`embedding backfill failed for ${row.path}:`, cause)
+      onFailed?.(row.path)
     }
     done += 1
     onProgress?.(done, rows.length)

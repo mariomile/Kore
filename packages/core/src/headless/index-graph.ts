@@ -2,7 +2,7 @@ import { errorMessage } from '../errors'
 import { setBridge } from '../ipc/bridge'
 import { openIndex } from '../indexing/commands'
 import { rebuildIndex, syncIndex } from '../indexing/indexer'
-import { embedIndexedNotes, indexedFileHashes } from './embed-index'
+import { embedIndexPass } from './embed-index'
 import { createStdioBridge } from './stdio-bridge'
 import { planSources, syncSources } from './sync-sources'
 
@@ -17,7 +17,7 @@ import { planSources, syncSources } from './sync-sources'
  * searchable at once.
  *
  * When the host has the embedding model (`kore index --embed`), the pass ends
- * by embedding what changed ({@link embedIndexedNotes}), so semantic search
+ * by embedding what changed ({@link embedIndexPass}), so semantic search
  * stays current with no app open.
  *
  * Stdout carries the bridge protocol, so every log goes to stderr. Exits 0
@@ -41,7 +41,6 @@ async function main(argv: readonly string[]): Promise<number> {
       return 0
     }
     const generation = await openIndex()
-    const before = await indexedFileHashes()
     const options = {
       generation,
       onSkippedNote: (note: { path: string; message: string }): void => {
@@ -49,19 +48,21 @@ async function main(argv: readonly string[]): Promise<number> {
         console.error(`kore index: skipped ${note.path}: ${note.message}`)
       },
     }
-    if (argv.includes('--rebuild')) {
-      await rebuildIndex(options)
-    } else {
-      await syncIndex(options)
-    }
-    if (sources !== undefined) {
-      // The index above lets the engine find notes the plugins already wrote.
-      const reports = await syncSources(sources, generation)
-      if (reports.some((report) => report.created + report.updated > 0)) {
-        await syncIndex(options)
-      }
-    }
-    await embedIndexedNotes(generation, before)
+    const rebuild = argv.includes('--rebuild')
+    await embedIndexPass({
+      generation,
+      full: rebuild,
+      indexNotes: async () => {
+        await (rebuild ? rebuildIndex(options) : syncIndex(options))
+        if (sources !== undefined) {
+          // The index above lets the engine find notes the plugins already wrote.
+          const reports = await syncSources(sources, generation)
+          if (reports.some((report) => report.created + report.updated > 0)) {
+            await syncIndex(options)
+          }
+        }
+      },
+    })
   } finally {
     bridge.close()
   }

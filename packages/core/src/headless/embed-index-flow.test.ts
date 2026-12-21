@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { setBridge } from '../ipc/bridge'
 import { applyProjection, openMigratedIndex, project } from '../indexing/flow-test-harness'
-import { embedIndexedNotes, indexedFileHashes } from './embed-index'
+import { embedIndexPass } from './embed-index'
 
 /** What `kore index --embed` embeds, against a real index: never the whole vault twice a day. */
 const MODEL = 'model'
@@ -12,6 +12,8 @@ let disk: Map<string, string>
 let read: string[]
 let commands: string[]
 let loads: boolean
+let hasModel: boolean
+let unembeddable: string | null
 
 function write(path: string, body: string): void {
   disk.set(path, body)
@@ -20,15 +22,29 @@ function write(path: string, body: string): void {
   database.prepare('UPDATE notes SET file_hash = ? WHERE path = ?').run(body, path)
 }
 
-/** One run: an index pass that writes `edits`, then the embedding step. */
-async function run(edits: Record<string, string> = {}): Promise<void> {
+interface RunOptions {
+  full?: boolean
+  /** The process dies once the notes are indexed, before the embedding step. */
+  dies?: boolean
+}
+
+/** One `kore index --embed` whose index pass writes `edits`. */
+async function run(
+  edits: Record<string, string> = {},
+  { full = false, dies = false }: RunOptions = {},
+): Promise<void> {
   read = []
   commands = []
-  const before = await indexedFileHashes()
-  for (const [path, body] of Object.entries(edits)) {
-    write(path, body)
-  }
-  await embedIndexedNotes(1, before)
+  await embedIndexPass({
+    generation: 1,
+    full,
+    indexNotes: () => {
+      for (const [path, body] of Object.entries(edits)) {
+        write(path, body)
+      }
+      return dies ? Promise.reject(new Error('killed')) : Promise.resolve()
+    },
+  })
 }
 
 beforeEach(async () => {
@@ -36,6 +52,8 @@ beforeEach(async () => {
   database = openMigratedIndex()
   disk = new Map()
   loads = true
+  hasModel = true
+  unembeddable = null
   setBridge({
     invoke: (command, args) => {
       commands.push(command)
@@ -52,7 +70,9 @@ beforeEach(async () => {
         case 'vault_settings_read':
           return Promise.resolve('{}')
         case 'embed_status':
-          return Promise.resolve({ status: 'unloaded', model: MODEL })
+          return Promise.resolve(
+            hasModel ? { status: 'unloaded', model: MODEL } : { status: 'uninitialized' },
+          )
         case 'embed_ensure':
           return Promise.resolve(
             loads ? { status: 'ready', model: MODEL } : { status: 'failed', message: 'no memory' },
@@ -61,7 +81,9 @@ beforeEach(async () => {
           read.push(String(args['path']))
           return Promise.resolve({ kind: 'content', content: disk.get(String(args['path'])) })
         case 'embed_texts':
-          return Promise.resolve((args['texts'] as string[]).map(() => [1]))
+          return (args['texts'] as string[]).some((text) => text.includes(unembeddable ?? '\0'))
+            ? Promise.reject(new Error('runtime error'))
+            : Promise.resolve((args['texts'] as string[]).map(() => [1]))
         case 'embed_apply':
         case 'embed_remove':
           return Promise.resolve(null)
@@ -80,7 +102,7 @@ afterEach(() => {
   database.close()
 })
 
-describe('embedIndexedNotes', () => {
+describe('embedIndexPass', () => {
   it('checks every note once a day, then only what a run re-indexed', async () => {
     expect(read).toEqual(['notes/ada.md', 'notes/bob.md'])
 
@@ -106,5 +128,39 @@ describe('embedIndexedNotes', () => {
     loads = true
     await run()
     expect(read).toEqual(['notes/ada.md', 'notes/bob.md'])
+  })
+  it('catches up on every note after a run that indexed notes and never embedded them', async () => {
+    await expect(run({ 'notes/bob.md': '# Bob\n\nCut off.\n' }, { dies: true })).rejects.toThrow()
+    await run()
+    expect(read).toEqual(['notes/ada.md', 'notes/bob.md'])
+
+    hasModel = false
+    await run()
+    hasModel = true
+    await run()
+    expect(read).toEqual([])
+
+    hasModel = false
+    await run({ 'notes/bob.md': '# Bob\n\nNo model.\n' })
+    hasModel = true
+    await run()
+    expect(read).toEqual(['notes/ada.md', 'notes/bob.md'])
+  })
+
+  it('checks every note on a rebuild', async () => {
+    await run({}, { full: true })
+    expect(read).toEqual(['notes/ada.md', 'notes/bob.md'])
+  })
+
+  it('tries a note it could not embed again on the next run, alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    unembeddable = 'Broken'
+    await run({ 'notes/bob.md': '# Bob\n\nBroken.\n' })
+
+    unembeddable = null
+    await run()
+    expect(read).toEqual(['notes/bob.md'])
+    await run()
+    expect(read).toEqual([])
   })
 })

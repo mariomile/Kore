@@ -532,8 +532,8 @@ and index writes with the same Rust code the app uses
   own embedding pass (changed chunks only, the vault's
   `semantic.excludeFolders` kept out), run with the model the app downloaded
   (`$KORE_MODEL_DIR` elsewhere). A run embeds the notes it re-indexed and
-  loads the model only when there are some; the first run of a day checks
-  every note. Without the model the vectors are left as they are, with a
+  loads the model only when there are some; the first run of a day,
+  `--rebuild`, and the run after one that stopped halfway check every note. Without the model the vectors are left as they are, with a
   warning. Kore Native for Mac runs it after vault changes.
 - Do not run it on a graph the app has open: both would write the same file.
 - Exits `0` when the index is current, `1` on failure. Notes that fail to

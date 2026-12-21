@@ -583,6 +583,7 @@ final class MacNoteTextView: NSTextView {
             needsTitlePlacement = false
             placeTitleAccessory(width: width, padding: padding)
         }
+        if !cardedBlocks.isEmpty { placeBlockCards() }
         guard embedRange != nil else { return }
         let places = embedPlaces()
         for (place, start) in places {
@@ -1642,6 +1643,8 @@ final class MacNoteTextView: NSTextView {
     var blockWashes: [NSRect] = [] {
         didSet { if oldValue != blockWashes { needsDisplay = true } }
     }
+    /// The blocks those cards are for, while whole blocks are selected.
+    var cardedBlocks: [NSRange] = []
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)

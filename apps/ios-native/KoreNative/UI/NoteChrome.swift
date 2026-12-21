@@ -257,6 +257,9 @@ final class NoteTextView: UITextView {
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
+    /// Room right of the text kept for the selection rings while blocks are
+    /// selected (Mario 2026-12-21: the text narrows only while selecting).
+    var selectionGutter: CGFloat = 0 { didSet { if selectionGutter != oldValue { chromeChanged() } } }
     private static let zoomBarHeight: CGFloat = 40
 
     // MARK: Find
@@ -649,6 +652,7 @@ final class NoteTextView: UITextView {
     /// and the fields' room under the title.
     private func placeChrome(width: CGFloat) {
         var insets = baseInsets
+        insets.right += selectionGutter
         if let header {
             header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
             insets.top += headerHeight

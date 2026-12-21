@@ -128,6 +128,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, committed: Bool)?
 
+    // The rings (Craft's): one right of every block while selecting, in room
+    // the text gives up only then (Mario 2026-12-21).
+    static let ringGutter: CGFloat = 20
+    static let ringSize: CGFloat = 18
+    /// The ring's centre, this far left of the page's right edge.
+    static let ringInset: CGFloat = 24
+    /// Whether the text has made room for the rings, and the block it rewraps around.
+    private var narrowed = false
+    private var lastFirst: Int?
+
     var active: Bool { !starts.isEmpty }
 
     init(view: NoteTextView, editor: BlockEditing) {
@@ -381,8 +391,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let now = view.convert(bandRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
         let delta = now - held.anchor
         guard abs(delta) > 0.25 else { return }
-        let y = view.contentOffset.y + delta
+        // Never above the page's top: a block near it moves with the lines above.
+        let y = max(view.contentOffset.y + delta, -view.adjustedContentInset.top)
         let most = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
+        // Room below grows only for a selection: one that just ended settles
+        // within the page it has.
+        if y > most, !active {
+            view.contentOffset.y = max(most, -view.adjustedContentInset.top)
+            return
+        }
         if y > most {
             heldInset += y - most
             view.contentInset.bottom += y - most
@@ -425,6 +442,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if active { editor.hideCaretLine() }
         watch(active, view)
         guard active else {
+            narrow(false, in: view)
             if heldInset > 0 {
                 view.contentInset.bottom -= heldInset
                 heldInset = 0
@@ -440,7 +458,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             tint.isUserInteractionEnabled = false
             tint.accessibilityIdentifier = "selected-block"
             tint.tag = start + 1
-            view.insertSubview(tint, at: 0)
+            // Over the text, as Craft's: a block's own card (code, a callout,
+            // a table) sits inside it, never over it.
+            view.addSubview(tint)
             tints.append(tint)
             // A new card fades in whole, one shape at once.
             if !shown.contains(tint.tag) {
@@ -451,6 +471,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                 fade.startAnimation()
             }
         }
+        lastFirst = starts.first
+        narrow(true, in: view)
         placeCards(in: view)
         placeMarks(in: view)
         BlockSelectionModel.shared.publish(state(in: view), from: self)
@@ -483,6 +505,23 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      date: dates.count == 1 ? dates.first ?? nil : nil)
     }
 
+    /// The text gives the rings their room on the right while blocks are
+    /// selected, and takes it back after: the lines rewrap in a cross-fade,
+    /// the block under the finger held where it is.
+    private func narrow(_ on: Bool, in view: NoteTextView) {
+        guard on != narrowed else { return }
+        narrowed = on
+        if held == nil, let start = lastFirst {
+            hold(start, at: view.convert(bandRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY)
+        }
+        let rewrap = {
+            view.selectionGutter = on ? Self.ringGutter : 0
+            view.layoutIfNeeded()
+        }
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
+        UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)
+    }
+
     /// The page laid out again under the cards (its header, a line that
     /// wrapped anew, the type size): every card goes back on its block,
     /// never left where the block used to be.
@@ -505,7 +544,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             frames[i].origin.y = seam + Tokens.space1 / 2
             frames[i].size.height = below.maxY - frames[i].minY
         }
-        for (tint, frame) in zip(tints, frames) { tint.frame = frame }
+        for (tint, frame) in zip(tints, frames) {
+            tint.frame = frame
+            tint.layer.cornerRadius = Self.cardRadius(at: tint.tag - 1, in: view)
+        }
+    }
+
+    /// A selected block's corners: the radius token, or for a block on its
+    /// own rounded card (code, an X post, a callout) that card's radius plus the
+    /// selection's padding, so the two curves run side by side.
+    static func cardRadius(at start: Int, in view: UITextView) -> CGFloat {
+        guard start < view.textStorage.length,
+              let card = view.textStorage.attribute(.koreCard, at: start, effectiveRange: nil) as? CardPart, !card.rule, !card.grid else { return Tokens.radiusXl }
+        return (card.tone == nil ? Tokens.radiusXl : Tokens.radiusMd) + Tokens.space2
     }
 
     /// While selecting, the cards follow the text laid out anew (a line's
@@ -546,6 +597,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         let front = frontmatterEnd(text) ?? 0
         let selected = starts.map { editor.blockRange(at: $0) }
+        // The rings come in with the selection, all at once.
+        let arriving = marks.isEmpty
         var seen = Set<Int>()
         while location < text.length {
             let whole = editor.wholeBlock(at: location)
@@ -566,11 +619,19 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let mark = marks[line.location] ?? {
                 let made = BlockMark()
                 made.onToggle = { [weak self] in self?.toggle(line: line.location) }
+                if arriving, !UIAccessibility.isReduceMotionEnabled {
+                    made.alpha = 0
+                    let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+                    fade.addAnimations { made.alpha = 1 }
+                    fade.startAnimation()
+                }
                 view.addSubview(made)
                 marks[line.location] = made
                 return made
             }()
             mark.frame = frame
+            mark.ringCenter = CGPoint(x: view.bounds.width - Self.ringInset - frame.minX, y: frame.height / 2)
+            view.bringSubviewToFront(mark)
             let label = whole != nil ? Self.spoken(words) : RichText.plain(words).trimmingCharacters(in: CharacterSet(charactersIn: "-*+•☐☑ "))
             mark.accessibilityLabel = !label.isEmpty ? label : words.contains(where: \.isLetter) ? words : "Empty block"
             mark.on = selected.contains { NSLocationInRange(line.location, $0) }
@@ -789,12 +850,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func bandRect(of range: NSRange, in view: UITextView) -> CGRect { rect(of: range, in: view) }
 
     /// A selected block's card: its rows, from one inset left of the text
-    /// column to the same inset right of it, as the lifted card of a drag.
+    /// column to one inset from the page's right edge, its ring inside.
     func cardRect(of range: NSRange, in view: UITextView) -> CGRect {
         let band = rect(of: range, in: view)
-        let inset = view.textContainerInset, pad = view.textContainer.lineFragmentPadding
-        let left = inset.left + pad - Tokens.space2
-        let right = view.bounds.width - inset.right - pad + Tokens.space2
+        let left = view.textContainerInset.left + view.textContainer.lineFragmentPadding - Tokens.space2
+        let right = view.bounds.width - Tokens.space2
         return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
     }
 
@@ -847,21 +907,70 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
 // MARK: - The block mark
 
-/// What VoiceOver finds over a block while selecting: its words, whether it
-/// is selected, and a double tap that toggles it. Nothing to the eye or the
-/// finger (the card marks the block, a tap on it toggles).
+/// A block's ring while selecting (Craft's): empty on every block, filled
+/// with the accent and a tick once the block is selected. VoiceOver finds
+/// the block's words here, and a double tap toggles it; a finger's tap goes
+/// to the page (`toggle(at:)`), anywhere on the block, ring included.
 final class BlockMark: UIView {
     var onToggle: (() -> Void)?
-    var on = false
+    var on = false { didSet { if on != oldValue { paint(animated: window != nil) } } }
+    /// Where the ring sits, in this mark's coordinates.
+    var ringCenter: CGPoint = .zero { didSet { if ringCenter != oldValue { setNeedsLayout() } } }
+
+    private let ring = CAShapeLayer()
+    private let tick = CAShapeLayer()
 
     init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isAccessibilityElement = true
         accessibilityIdentifier = "block-mark"
+        ring.lineWidth = 1.5
+        tick.lineWidth = 1.75
+        tick.lineCap = .round
+        tick.lineJoin = .round
+        tick.fillColor = nil
+        layer.addSublayer(ring)
+        layer.addSublayer(tick)
+        paint(animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = BlockSelector.ringSize
+        let box = CGRect(x: ringCenter.x - size / 2, y: ringCenter.y - size / 2, width: size, height: size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.frame = box
+        tick.frame = box
+        ring.path = UIBezierPath(ovalIn: CGRect(origin: .zero, size: box.size).insetBy(dx: 0.75, dy: 0.75)).cgPath
+        let tickPath = UIBezierPath()
+        tickPath.move(to: CGPoint(x: size * 0.29, y: size * 0.52))
+        tickPath.addLine(to: CGPoint(x: size * 0.44, y: size * 0.66))
+        tickPath.addLine(to: CGPoint(x: size * 0.71, y: size * 0.37))
+        tick.path = tickPath.cgPath
+        CATransaction.commit()
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        paint(animated: false)
+    }
+
+    /// Empty: a muted outline. Selected: an accent disc, its tick drawn in.
+    private func paint(animated: Bool) {
+        let traits = traitCollection
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated || UIAccessibility.isReduceMotionEnabled)
+        CATransaction.setAnimationDuration(Tokens.durationFast)
+        ring.strokeColor = (on ? Tokens.accentFill : Tokens.textMuted).resolvedColor(with: traits).cgColor
+        ring.fillColor = on ? Tokens.accentFill.resolvedColor(with: traits).cgColor : UIColor.clear.cgColor
+        tick.strokeColor = Tokens.textOnAccent.resolvedColor(with: traits).cgColor
+        tick.strokeEnd = on ? 1 : 0
+        CATransaction.commit()
+    }
 
     override var accessibilityTraits: UIAccessibilityTraits {
         get { on ? [.button, .selected] : .button }
@@ -926,23 +1035,24 @@ struct BlockActionBar: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
                 }
-                HStack(spacing: 0) {
-                    // The same verbs in the same order as the Mac's block menu;
-                    // More holds the rest of that list.
-                    button("Turn into", icon: "Replace") { sheet = .turn }
-                    button("Move", icon: "FolderMove") { sheet = .move }
-                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
-                    // Zoom opens one block as its page: with more selected it
-                    // says so instead of doing nothing.
-                    button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", dimmed: state.count != 1,
-                           hint: "Zooms into one block. Select only one to zoom.") {
-                        if state.count == 1 { model.owner?.zoom() } else { IntentInbox.shared.notice = "Zoom opens one block. Select only one to zoom into it." }
+                HStack(spacing: Tokens.space1) {
+                    HStack(spacing: 0) {
+                        // The Mac's block menu order; More holds the rest of
+                        // it, Zoom included (Mario 2026-12-21).
+                        button("Turn into", icon: "Replace") { sheet = .turn }
+                        button("Move", icon: "FolderMove") { sheet = .move }
+                        button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
+                        button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
+                        button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
                     }
-                    button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
-                    button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
+                    .padding(Tokens.space1)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    // Delete on its own, one tap away, as Craft's.
+                    button("Delete", icon: "Trash", danger: true, id: "block-delete") { model.owner?.remove() }
+                        .frame(width: 64)
+                        .padding(Tokens.space1)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                .padding(Tokens.space1)
-                .glassEffect(.regular.interactive(), in: .capsule)
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state.count)
         }
@@ -961,8 +1071,7 @@ struct BlockActionBar: View {
         }
     }
 
-    /// `dimmed` reads as unavailable and still answers a tap (with why).
-    private func button(_ title: String, icon: String, disabled: Bool = false, dimmed: Bool = false, hint: String? = nil, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, icon: String, disabled: Bool = false, danger: Bool = false, id: String? = nil, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.selection()
             action()
@@ -977,9 +1086,8 @@ struct BlockActionBar: View {
         }
         .buttonStyle(PressScaleStyle())
         .disabled(disabled)
-        .opacity(disabled || dimmed ? 0.3 : 1)
+        .opacity(disabled ? 0.3 : 1)
         .accessibilityLabel(title)
-        .accessibilityHint(dimmed ? hint ?? "" : "")
         .accessibilityIdentifier(id ?? "")
     }
 }
@@ -1097,8 +1205,12 @@ private struct BlockMoreSheet: View {
                 BlockSheetWide(title: "Copy", icon: "Copy") { model.owner?.copy(); dismiss() }
             }
             HStack(spacing: Tokens.space2) {
+                // Zoom opens one block as its page: with more selected it says so.
+                BlockSheetWide(title: state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", disabled: state.count != 1) {
+                    dismiss()
+                    model.owner?.zoom()
+                }
                 BlockSheetWide(title: "Copy link", icon: "Link", disabled: state.count != 1) { model.owner?.copyLink(); dismiss() }
-                BlockSheetWide(title: "Delete", icon: "Trash", danger: true) { dismiss(); model.owner?.remove() }
             }
         }
         .padding(.horizontal, Tokens.space4)

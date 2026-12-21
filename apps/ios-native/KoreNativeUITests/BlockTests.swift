@@ -127,8 +127,9 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.contains("- [x] Call Anna") }, "swiping a task right completes it: \(file)")
         shot("v20-blocks-completed")
         swipe(row: 1, left: true)
-        more()
-        app.buttons["Delete"].firstMatch.tap()
+        let delete = app.buttons["block-delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 4), "Delete sits on the bar, apart from the other verbs")
+        delete.tap()
         XCTAssertTrue(waitForFile { !$0.contains("First idea") }, "Delete removed the block: \(file)")
         p(0.6)
         shot("v20-blocks-deleted")
@@ -145,12 +146,14 @@ final class BlockTests: XCTestCase {
     func testBarOrderAndMoreSheet() {
         swipe(row: 2, left: true)
         XCTAssertTrue(app.buttons["block-more"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
-        let order = ["Turn into", "Move", "Date", "Zoom", "Ask AI"].map { app.buttons[$0].firstMatch.frame.midX }
-        XCTAssertEqual(order, order.sorted(), "Turn into, Move, Date, Zoom, Ask AI, left to right: \(order)")
-        XCTAssertLessThan(order.last ?? 0, app.buttons["block-more"].firstMatch.frame.midX, "More comes last")
+        let order = ["Turn into", "Move", "Date", "Ask AI"].map { app.buttons[$0].firstMatch.frame.midX }
+        XCTAssertEqual(order, order.sorted(), "Turn into, Move, Date, Ask AI, left to right: \(order)")
+        let moreX = app.buttons["block-more"].firstMatch.frame.midX, deleteX = app.buttons["block-delete"].firstMatch.frame.midX
+        XCTAssertLessThan(order.last ?? 0, moreX, "More comes after the verbs")
+        XCTAssertLessThan(moreX, deleteX, "Delete comes last, on its own")
         more()
         shot("v40-blocks-more")
-        for name in ["Move up", "Move down", "Outdent", "Indent", "Duplicate", "Copy", "Copy link", "Delete"] {
+        for name in ["Move up", "Move down", "Outdent", "Indent", "Duplicate", "Copy", "Zoom", "Copy link"] {
             XCTAssertTrue(app.buttons[name].firstMatch.exists, "More offers \(name)")
         }
         // Move down carries the child along and keeps the sheet open.
@@ -178,8 +181,7 @@ final class BlockTests: XCTestCase {
         swipe(row: 1, left: true)
         XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the table as one block")
         shot("v40-blocks-table")
-        more()
-        app.buttons["Delete"].firstMatch.tap()
+        app.buttons["block-delete"].firstMatch.tap()
         let table = { (try? String(contentsOfFile: (self.env["KORE_VAULT"] ?? "") + "/Table.md", encoding: .utf8)) ?? "" }
         for _ in 0..<20 where table().contains("Anna") { p(0.3) }
         XCTAssertFalse(table().contains("|"), "Delete took the whole table: \(table())")

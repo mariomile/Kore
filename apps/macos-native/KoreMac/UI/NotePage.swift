@@ -12,6 +12,7 @@ struct NotePage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var opensWithTitle = true
     @State private var backlinks: [Backlink] = []
+    @State private var mentions: [UnlinkedMention] = []
     @State private var embeds: [EmbedSyntax.NoteEmbed] = []
     @State private var appearance = NoteAppearance()
     @State private var handle = EditorHandle()
@@ -32,6 +33,7 @@ struct NotePage: View {
                   footer: AnyView(VStack(alignment: .leading, spacing: 0) {
                       NoteEmbeds(embeds: embeds, path: path)
                       IncomingBacklinks(links: backlinks)
+                      UnlinkedMentionsPanel(mentions: mentions)
                   }
                   .environment(session).environment(store).environment(\.pageVisibility, visibility)),
                   // A note that opens with its own `# ` heading: its
@@ -91,6 +93,9 @@ struct NotePage: View {
                 // ran: its answer is stale.
                 guard !Task.isCancelled else { return }
                 backlinks = found
+                let named = await store.unlinkedMentions(to: summary)
+                guard !Task.isCancelled else { return }
+                mentions = named
             }
             // The editor's first text lands while the view is being made, when
             // SwiftUI drops state changes: read the head once here as well.

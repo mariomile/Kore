@@ -301,6 +301,8 @@ final class MacNoteTextView: NSTextView {
     }
 
     var onLink: ((String) -> Void)?
+    /// The gliding caret, while Smooth caret animation is on (SmoothCaret.swift).
+    var smoothCaret: MacSmoothCaret?
     var onToggleTask: ((Int) -> Void)?
     /// ⌘⇧J: the AI menu on the selection.
     var onAIMenu: (() -> Void)?
@@ -483,6 +485,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
         guard window != nil, let clip = enclosingScrollView?.contentView else { return }
@@ -1281,6 +1284,17 @@ final class MacNoteTextView: NSTextView {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
         updateSelectedPicture()
+        followCaretSoon()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        defer { followCaretSoon() }
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        defer { followCaretSoon() }
+        return super.resignFirstResponder()
     }
 
     // MARK: Pictures

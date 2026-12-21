@@ -200,6 +200,9 @@ struct HostEngine: Sendable {
     /// How it is paid for, under its name in the model menu ("your subscription").
     var via = ""
     let models: [AIModelOption]
+    /// False for an engine that only reads notes (the Mac's Cursor CLI): its
+    /// brief says so and automations never run on it.
+    var canEdit = true
     let make: @Sendable (_ system: String, _ model: String) -> ChatEngine
 
     func label(_ model: String) -> String { models.first { $0.id == model }?.label ?? name }

@@ -423,7 +423,10 @@ final class Routines {
 enum MacChatEngine {
     @MainActor
     static func make(system: String, profile: AgentProfile?, vault: Vault, preferAPI: Bool = false) -> ChatEngine? {
-        if let pinned = HostEngines.find(profile?.provider) {
+        // A read-only CLI (Cursor) can't do an automation's work.
+        let hosts = HostEngines.all.filter(\.canEdit)
+        func host(_ id: String?) -> HostEngine? { hosts.first { $0.id == id } }
+        if let pinned = host(profile?.provider) {
             return pinned.make(system, profile?.model ?? pinned.models.first?.id ?? "default")
         }
         let choice = ChatSettings.model
@@ -433,8 +436,8 @@ enum MacChatEngine {
             return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort)
         }
         if preferAPI, let api = provider() { return api }
-        if let host = HostEngines.find(choice.providerID) { return host.make(system, choice.model) }
+        if let chosen = host(choice.providerID) { return chosen.make(system, choice.model) }
         if let api = provider() { return api }
-        return HostEngines.all.first.map { $0.make(system, $0.models.first?.id ?? "default") }
+        return hosts.first.map { $0.make(system, $0.models.first?.id ?? "default") }
     }
 }

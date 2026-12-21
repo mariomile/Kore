@@ -32,39 +32,58 @@ struct ClaudeCodeEngine: ChatEngine {
         make: { system, model in ClaudeCodeEngine(system: system, model: model) }
     )
 
-    static let missing = "Claude Code isn't installed on this Mac. Install it from claude.com/claude-code, then sign in once in Terminal with `claude`."
+    static let missing = "Claude Code isn't installed on this Mac. Install it with `npm install -g @anthropic-ai/claude-code` in Terminal, then sign in from Settings → AI."
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
         let mcp = McpServers.resolved()
+        let own = OwnMcp.enabled(root)
+        // Photos and PDFs ride as content blocks on the stream-json input,
+        // which stays open for the CLI's permission questions until the answer ends.
+        let input = AgentCLI.input(history, accepts: [.image, .document])
         return AgentCLI.stream(
             name: "claude",
             missing: Self.missing,
-            arguments: arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), mcp: mcp.servers),
+            arguments: arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), mcp: mcp.servers, own: own),
             root: root,
             environment: mcp.env,
-            input: AgentCLI.prompt(history),
+            input: Self.userLine(input) + "\n",
+            keepStdinOpen: true,
             friendly: Self.friendly,
-            reader: LineParser(root: root)
+            reader: LineParser(root: root, allowOwnTools: own)
         )
     }
 
     // MARK: The run
 
-    private func arguments(root: String, privatePaths: [String], mcp: [McpServer]) -> [String] {
+    private func arguments(root: String, privatePaths: [String], mcp: [McpServer], own: Bool) -> [String] {
         var args = [
-            "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--max-turns", String(Self.maxTurns),
             "--tools", Self.tools.joined(separator: ","),
             "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
-            // The user's global MCP servers never ride a vault run: only
-            // the ones set up in Settings > Connect Agents.
-            "--strict-mcp-config",
         ]
+        // By default the user's global MCP servers never ride a vault run:
+        // only the ones set up in Settings > AI. A vault that opted in also
+        // loads their own servers and claude.ai connectors; their names are
+        // unknown here, so each call is put to Kore (LineParser) instead.
+        args += own ? ["--permission-prompt-tool", "stdio"] : ["--strict-mcp-config"]
         if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }
         if model != "default" { args += ["--model", model] }
         return args
+    }
+
+    /// claudeStreamJsonUserLine: the question, then each file after its
+    /// label, so the prompt's `[Attachment N: name]` markers resolve.
+    static func userLine(_ input: AgentCLI.Input) -> String {
+        var content: [[String: Any]] = [["type": "text", "text": input.text]]
+        for file in input.attachments {
+            content.append(["type": "text", "text": "[\(file.label)]"])
+            content.append(["type": file.channel == .image ? "image" : "document",
+                            "source": ["type": "base64", "media_type": file.mediaType, "data": file.data.base64EncodedString()]])
+        }
+        return CodexEngine.json(["type": "user", "message": ["role": "user", "content": content]])
     }
 
     /// What this CLI run adds to Kore's brief: its own tools and the vault's conventions.
@@ -77,7 +96,7 @@ struct ClaudeCodeEngine: ChatEngine {
     /// index and the history are unreadable; attachments are read-only.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
-        let fenced = privatePaths.map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
+        let fenced = privatePaths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
         let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
@@ -89,15 +108,34 @@ struct ClaudeCodeEngine: ChatEngine {
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
 
-    static var installed: Bool { AgentCLI.binary("claude") != nil }
 
     /// The CLI's sign-in errors as the Kore app words them (claude-auth.ts).
     static func friendly(_ message: String) -> String {
         let lower = message.lowercased()
         if lower.contains("log in") || lower.contains("login") || lower.contains("authenticat") || lower.contains("api key") {
-            return "Claude Code isn't signed in. Open Terminal, run `claude`, and sign in once."
+            return "Claude Code isn't signed in, or its login expired. Sign in from Settings → AI, or run `claude auth login` in Terminal."
         }
         return message
+    }
+}
+
+extension ClaudeCodeEngine {
+    /// Whether a tool the CLI asks about may run in an opted-in vault: the
+    /// user's own MCP tools, and the run's file tools only on a path inside
+    /// `root` (a relative path is read from the vault, as the CLI's cwd).
+    static func permits(_ tool: String, _ input: [String: Any], root: String) -> Bool {
+        if tool.hasPrefix("mcp__") { return true }
+        guard tools.contains(tool) else { return false }
+        let vault = URL(fileURLWithPath: root, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        // The CLI reads `~` as the home folder, and a Glob pattern from its folder.
+        func resolve(_ path: String, from base: String) -> String {
+            let full = (path as NSString).expandingTildeInPath
+            let url = full.hasPrefix("/") ? URL(fileURLWithPath: full) : URL(fileURLWithPath: base).appendingPathComponent(full)
+            return url.standardizedFileURL.resolvingSymlinksInPath().path
+        }
+        let place = resolve((input["file_path"] ?? input["path"]) as? String ?? "", from: vault)
+        let targets = [place] + ((input["pattern"] as? String).map { [resolve($0, from: place)] } ?? [])
+        return targets.allSatisfy { $0 == vault || $0.hasPrefix(vault + "/") }
     }
 }
 
@@ -109,10 +147,15 @@ struct ClaudeCodeEngine: ChatEngine {
 private final class LineParser: AgentLineReader {
 
     let root: String
+    /// The vault opted in to the user's own MCP servers (OwnMcp).
+    let allowOwnTools: Bool
     /// Write and Edit calls waiting on their result: id → vault path.
     private var writes: [String: String] = [:]
 
-    init(root: String) { self.root = root.hasSuffix("/") ? root : root + "/" }
+    init(root: String, allowOwnTools: Bool) {
+        self.root = root.hasSuffix("/") ? root : root + "/"
+        self.allowOwnTools = allowOwnTools
+    }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
         guard let data = line.data(using: .utf8),
@@ -120,6 +163,9 @@ private final class LineParser: AgentLineReader {
               let type = json["type"] as? String else { return [] }
         let topLevel = json["parent_tool_use_id"] == nil || json["parent_tool_use_id"] is NSNull
         switch type {
+        case "control_request":
+            send(controlResponse(json))
+            return []
         case "stream_event":
             guard topLevel, let event = json["event"] as? [String: Any], event["type"] as? String == "content_block_delta",
                   let delta = event["delta"] as? [String: Any], delta["type"] as? String == "text_delta",
@@ -127,7 +173,7 @@ private final class LineParser: AgentLineReader {
             return [.chat(.text(text))]
         case "result":
             if json["is_error"] as? Bool == true { return [.failed(json["result"] as? String ?? "Claude Code stopped.")] }
-            return []
+            return [.finished]
         case "assistant":
             return blocks(json).compactMap { block in
                 guard block["type"] as? String == "tool_use", let id = block["id"] as? String,
@@ -144,6 +190,25 @@ private final class LineParser: AgentLineReader {
         default:
             return []
         }
+    }
+
+    /// The CLI asks before a tool it may not use freely (claude-kore.ts). In
+    /// an opted-in vault the user's own servers are allowed, and the run's
+    /// own file tools only inside the vault; the deny rules in `--settings`
+    /// are checked before any question, so private notes stay locked. Any
+    /// other request is refused, so the CLI never waits on Kore.
+    private func controlResponse(_ json: [String: Any]) -> String {
+        let id = json["request_id"] as? String ?? ""
+        let request = json["request"] as? [String: Any] ?? [:]
+        guard request["subtype"] as? String == "can_use_tool", allowOwnTools else {
+            return CodexEngine.json(["type": "control_response", "response": ["subtype": "error", "request_id": id, "error": "Not supported"]])
+        }
+        let tool = request["tool_name"] as? String ?? ""
+        let input = request["input"] as? [String: Any] ?? [:]
+        let decision: [String: Any] = ClaudeCodeEngine.permits(tool, input, root: root)
+            ? ["behavior": "allow", "updatedInput": input]
+            : ["behavior": "deny", "message": "Kore allows this tool only on the notes in this vault."]
+        return CodexEngine.json(["type": "control_response", "response": ["subtype": "success", "request_id": id, "response": decision]])
     }
 
     private func blocks(_ json: [String: Any]) -> [[String: Any]] {

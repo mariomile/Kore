@@ -276,6 +276,10 @@ extension MacTokens.Weight {
 struct KoreIcon: View {
     let name: String
     var size: CGFloat = MacTokens.sidebarIcon
+    /// The scale of the screen this icon is on, which follows its window:
+    /// NSScreen.main is the key window's, so icons went soft on a Retina
+    /// screen beside an external one.
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         icon
@@ -285,18 +289,15 @@ struct KoreIcon: View {
             .accessibilityHidden(true)
     }
 
-    /// A bitmap made once per name and size: a vector asset is drawn again
+    /// A bitmap made once per name, size and scale: a vector asset is drawn again
     /// through CoreSVG for every new Image, and a page with many icons spent
     /// most of its first frame there (the tasks page in the bench).
     private var icon: Image {
-        let scale = Self.scale
         if let made = Self.raster(name, size: size, scale: scale) {
             return Image(decorative: made, scale: scale)
         }
         return Image(Self.asset(name, size: size))
     }
-
-    @MainActor private static var scale: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
 
     @MainActor private static var rasters: [String: CGImage] = [:]
 

@@ -75,8 +75,13 @@ jobs:
             kill $(cat app.pid) 2>/dev/null || true
           }
           for i in $(seq 1 "$RUNS"); do
-            run "$head_app" "$PWD/ab/head/run-$i.json"
-            run "$base_app" "$PWD/ab/base/run-$i.json"
+            # The order swaps every round: whoever runs second finds a warmer machine.
+            if [ $((i % 2)) = 1 ]; then order="head base"; else order="base head"; fi
+            for side in $order; do
+              if [ "$side" = head ]; then app=$head_app; else app=$base_app; fi
+              run "$app" "$PWD/ab/$side/run-$i.json"
+              [ -s "ab/$side/run-$i.json" ] || { echo "::error::$side run $i wrote no numbers"; exit 1; }
+            done
           done
           node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

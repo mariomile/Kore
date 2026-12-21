@@ -35,12 +35,14 @@ final class ConnectorSync {
         sessionStart = Date()
         tick?.cancel()
         tick = Task { [weak self] in
+            // A source Kore Cloud holds runs there, not here: ask before the first pass.
+            if await GranolaCloud.held(CloudAccess.saved) == true { self?.retire(.granola) }
+            self?.pass()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
                 self?.pass()
             }
         }
-        pass()
     }
 
     private var root: URL? { store?.vault.root }
@@ -100,6 +102,13 @@ final class ConnectorSync {
             $0.lastSyncedAt = nil
             $0.importFrom = nil
         }
+    }
+
+    /// Kore Cloud writes this source's notes now: this device forgets its
+    /// key and stops, so nothing lands twice. Its notes and settings stay.
+    func retire(_ id: ConnectorID) {
+        guard connected.contains(id) else { return }
+        disconnect(id)
     }
 
     // MARK: Runs

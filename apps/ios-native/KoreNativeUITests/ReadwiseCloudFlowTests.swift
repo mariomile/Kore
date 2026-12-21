@@ -22,6 +22,10 @@ final class ReadwiseCloudFlowTests: XCTestCase {
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
+    private func staticText(containing text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
     private func shot(_ tag: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/readwise-\(tag)-\(env["KORE_SCHEME"] ?? "light").png"))
@@ -85,7 +89,7 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["318 notes · 12 updated"].exists)
         XCTAssertTrue(app.staticTexts["readwise-status"].label.contains("Last run"))
         shot("sheet-connected")
-        // New notes: a type of its own, saved when the field is done.
+        // The settings block: a type of its own, saved when the field is done.
         let type = app.textFields["field-Type"]
         for _ in 0..<4 where !(type.exists && type.isHittable) { app.swipeUp(); p(0.3) }
         XCTAssertTrue(type.waitForExistence(timeout: 4), "the Type field")
@@ -93,14 +97,38 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         type.tap()
         type.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Readwise".count) + "Highlight\n")
         p(0.6)
-        XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("type Highlight"), app.staticTexts["readwise-preview"].label)
+        XCTAssertTrue(staticText(containing: "Every note is a Highlight").waitForExistence(timeout: 3), "the type Kore Cloud kept")
         shot("sheet-settings")
         let bad = app.textFields["field-File name"]
+        for _ in 0..<4 where !(bad.exists && bad.isHittable) { app.swipeDown(); p(0.3) }
         bad.tap()
         bad.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "{isbn}\n")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'isn’t a Readwise field'")).firstMatch.waitForExistence(timeout: 3),
-                      "a bad pattern is refused before any call")
+        XCTAssertTrue(staticText(containing: "isn’t a Readwise field").waitForExistence(timeout: 3), "a bad pattern is refused before any call")
         shot("sheet-settings-refused")
+        // A field chip adds to the file name; the preview follows.
+        app.buttons["readwise-field-author"].tap()
+        p(0.6)
+        XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("Atomic Habits James Clear.md"), app.staticTexts["readwise-preview"].label)
+        // A property off loses its key field; a section on joins the body.
+        let cover = app.switches["readwise-property-cover"]
+        for _ in 0..<6 where !(cover.exists && cover.isHittable) { app.swipeUp(); p(0.3) }
+        XCTAssertTrue(app.textFields["readwise-property-cover-key"].exists, "the key of a property that is on")
+        cover.tap()
+        p(0.6)
+        XCTAssertFalse(app.textFields["readwise-property-cover-key"].exists, "an off property has no key")
+        let summary = app.switches["readwise-section-summary"]
+        for _ in 0..<4 where !(summary.exists && summary.isHittable) { app.swipeUp(); p(0.3) }
+        summary.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        p(0.6)
+        XCTAssertEqual(summary.value as? String, "1", "the summary section is on")
+        shot("sheet-shape")
+        // Apply to the notes already written.
+        let apply = app.buttons["readwise-apply"]
+        for _ in 0..<4 where !(apply.exists && apply.isHittable) { app.swipeUp(); p(0.3) }
+        XCTAssertTrue(apply.label.contains("Apply to 318 notes"), apply.label)
+        apply.tap()
+        XCTAssertTrue(staticText(containing: "Last update: 318 notes").waitForExistence(timeout: 4), "the result of Apply")
+        shot("sheet-applied")
         let disconnect = app.buttons["readwise-disconnect"]
         for _ in 0..<4 where !(disconnect.exists && disconnect.isHittable) { app.swipeUp(); p(0.3) }
         app.buttons["readwise-disconnect"].tap()

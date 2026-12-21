@@ -42,6 +42,8 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     private(set) var unsupported = false
     private(set) var busy = false
     private(set) var problem: String?
+    /// An "Apply to N notes" is asking Kore Cloud for its batches (`applyToNotes`).
+    var applyRunning = false
 
     /// A Debug build started with `-<fixtureKey> <state>` draws `fixtures[state]`
     /// with no Kore Cloud, for the flow tests and their screenshots.

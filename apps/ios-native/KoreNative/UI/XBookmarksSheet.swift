@@ -114,6 +114,8 @@ struct XBookmarksSheet: View {
                           disconnectFooter: "Removing a bookmark on X leaves its note as it is.") {
             KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: status.username.map { "@" + $0 } ?? "X account",
                     subtitle: status.savedLine ?? "No posts saved yet")
+        } settings: {
+            ConnectorShapeSections(model: model, id: "x")
         }
     }
 

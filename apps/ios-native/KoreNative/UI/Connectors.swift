@@ -83,32 +83,14 @@ struct CalendarGroup: View {
     }
 }
 
-/// Granola, synced by this device, and Readwise, synced by Kore Cloud (the
-/// `connectors` search section).
+/// Granola and Readwise, synced by Kore Cloud (Granola by this device while
+/// there is no Kore Cloud), the `connectors` search section.
 struct ConnectorsGroup: View {
-    private let sync = ConnectorSync.shared
-
     var body: some View {
         KoreSection(label: "Meetings and highlights", footer: "Meetings and highlights arrive as plain notes in your vault.") {
-            ForEach(ConnectorDef.all, id: \.id) { def in
-                SheetRow { row(def) } sheet: { ConnectorSheet(id: def.id) }
-                    .buttonStyle(KorePressStyle())
-                    .accessibilityIdentifier("connector-\(def.id.rawValue)")
-            }
+            GranolaRow()
             ReadwiseCloudRow()
         }
-    }
-
-    private func row(_ def: ConnectorDef) -> some View {
-        KoreRow(leading: AnyView(ConnectorLogo(asset: def.logo, size: KoreLayout.glyphSlot)), title: def.label, accessory: .valueChevron(value(def.id)))
-            .padding(.horizontal, Tokens.rowPadding)
-            .accessibilityElement(children: .combine)
-    }
-
-    private func value(_ id: ConnectorID) -> String {
-        guard sync.connected.contains(id) else { return "Not connected" }
-        let s = sync.current(id)
-        return s.enabled ? s.syncEvery.label : "Off"
     }
 }
 

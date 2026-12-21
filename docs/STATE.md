@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-21 — 0.234.0
+
+- Shipped #1071 Readwise notes as the Readwise type + connector settings (PUT /readwise/settings), Worker 0.12.0.
+
 ## 2026-12-21 — 0.233.0
 
 - Shipped #1068 Readwise highlights sync on Kore Cloud (15-min cron, /readwise/connect|status|sync), Worker 0.11.0.

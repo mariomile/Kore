@@ -73,6 +73,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/PageBlocks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ZoomedItem.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       # Pictures as solid blocks: the caret rules both editors share.

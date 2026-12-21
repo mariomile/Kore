@@ -31,6 +31,8 @@ final class CloudSyncState {
         /// downloaded, not UTF-8): applied again on the next sync, never lost
         /// behind the cursor. Optional: older indexes have none.
         var deferred: [String: CloudChange]?
+        /// Writes Kore Cloud refused, by path, with its reason. Optional: older indexes have none.
+        var refused: [String: String]?
     }
 
     private let folder: URL
@@ -125,6 +127,18 @@ final class CloudSyncState {
     /// The same agreed text, now at this mtime: launch scans skip the file.
     func remember(_ path: String, modifiedMs: Int64) {
         index.notes[path]?.modifiedMs = modifiedMs
+        dirty = true
+    }
+
+    /// Writes Kore Cloud refused, with its reason (empty when none).
+    var refused: [String: String] { index.refused ?? [:] }
+
+    /// Keeps `reason` for `path`, or lets it go when nil.
+    func refuse(_ path: String, _ reason: String?) {
+        guard index.refused?[path] != reason else { return }
+        var refused = index.refused ?? [:]
+        refused[path] = reason
+        index.refused = refused.isEmpty ? nil : refused
         dirty = true
     }
 

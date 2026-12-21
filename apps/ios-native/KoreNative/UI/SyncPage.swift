@@ -69,6 +69,20 @@ struct SyncControls: View {
                     }
                 }
             }
+            if primary == .koreCloud, !cloud.notUploaded.isEmpty {
+                KoreSection(label: "Not uploaded", footer: "Kore Cloud didn’t take these. They stay on this iPhone, and each sync sends them again.") {
+                    ForEach(cloud.notUploaded.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }, id: \.key) { entry in
+                        let path = entry.key
+                        KoreButtonRow(row: KoreRow(glyph: "CloudOff", title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension,
+                                                   subtitle: CloudRefusal.words(entry.value), accessory: path.hasSuffix(".md") ? .chevron : .none, glyphTint: Tokens.warning)) {
+                            guard path.hasSuffix(".md") else { return }
+                            IntentInbox.shared.openPath = path
+                            closeSettings()
+                        }
+                        .accessibilityIdentifier("not-uploaded-\(path)")
+                    }
+                }
+            }
             // The cards are the way in: tap one and its own steps open.
             KoreFootedSection(label: "Sync with", card: false) {
                 tiles(pick: pick)
@@ -161,7 +175,7 @@ struct SyncControls: View {
         case .github: SyncOverview(github.status, lastSyncedAt: github.lastSyncedAt)
         default: SyncOverview?.none
         }
-        return state?.reviewing(!store.conflicts.isEmpty)
+        return state?.reviewing(!store.conflicts.isEmpty || (primary == .koreCloud && !cloud.notUploaded.isEmpty))
     }
 
     // MARK: Hero
@@ -435,7 +449,7 @@ private struct SyncOverview {
     let tone: Tone
     var lastChangeAt: Date?
     var message: String?
-    /// `paths`: the notes held on this iPhone (an outgoing pause), to check before saying yes.
+    /// `paths`: every note the paused deletion would take, to check before saying yes.
     var pausedDeletion: (deleted: Int, tracked: Int, paths: [String])?
 
     var headline: String {
@@ -463,8 +477,8 @@ private struct SyncOverview {
             self.init(tone: .paused, message: "This vault is in iCloud Drive, which Kore Cloud doesn’t sync: iOS can take notes off this iPhone at any time. Move your notes to this iPhone and Kore Cloud fills them in. The iCloud folder stays as it is.")
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked):
-                self.init(tone: .paused, pausedDeletion: (deleted, tracked, []))
+            case .incoming(let deleted, let tracked, let paths):
+                self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             case .outgoing(let deleted, let tracked, let paths):
                 self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             }

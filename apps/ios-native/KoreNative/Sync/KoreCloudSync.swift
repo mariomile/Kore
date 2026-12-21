@@ -30,6 +30,11 @@ final class KoreCloudSync {
     private(set) var access: CloudAccess?
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
+    /// Notes and attachments Kore Cloud refused, by path, with its reason:
+    /// still here, waiting, and sent again by every full sync.
+    var notUploaded: [String: String] { notesRefused.merging(filesRefused) { note, _ in note } }
+    private var notesRefused: [String: String] = [:]
+    private var filesRefused: [String: String] = [:]
     /// What the running cycle is on, while one runs.
     private(set) var step: SyncProgress?
     /// Kore Cloud no longer takes this device's key: it was removed there.
@@ -565,6 +570,7 @@ final class KoreCloudSync {
         step = nil
         settle(outcome)
         notesInSync = await engine.trackedCount
+        notesRefused = await engine.refused
         AgentInk.shared.record(await engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
     }
@@ -633,6 +639,7 @@ final class KoreCloudSync {
         }
         settleFiles()
         guard fileEngine === files else { return }
+        filesRefused = await files.refused
         let touched = await files.takeTouched()
         store.vault.index?.wrote(touched)
         Vault.filesChanged(touched)
@@ -735,6 +742,7 @@ final class KoreCloudSync {
         (queued, queuedFiles, filesHeld, filesProblem) = (Work(), Work(), nil, nil)
         (confirmed, shownPause, comparedAt) = (nil, nil, nil)
         (failures, retryAt, refused, step) = (0, nil, false, nil)
+        (notesRefused, filesRefused) = ([:], [:])
         if let attachmentWatch { NotificationCenter.default.removeObserver(attachmentWatch) }
         attachmentWatch = nil
         engine = nil

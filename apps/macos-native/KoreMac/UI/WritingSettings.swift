@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings > Writing (Tauri's Writing group): Editor, Date & time, Daily
@@ -40,7 +41,12 @@ struct WritingSettings: View {
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)
-            SettingsSwitch("Quick Entry ⇧⌘/", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
+            SettingsSwitch("Quick Entry", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
+            if quickEntry {
+                LabeledRow("Quick Entry shortcut", "Click the shortcut, then press the key combination you want to use anywhere.") {
+                    QuickEntryShortcutField()
+                }
+            }
         }
         .onChange(of: marks) { _, _ in MacAppearance.changed() }
         .onChange(of: lineAuthors) { _, _ in MacAppearance.changed() }
@@ -237,6 +243,8 @@ private struct DailyNotesSettings: View {
         do {
             try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
             store.reloadDaily()
+            // The phones follow the new daily setup through Kore Cloud.
+            LayoutPublisher.shared.publish(store.vault, to: session.cloud?.client)
             folder = store.daily.folder
             format = store.daily.format
             failure = nil
@@ -351,7 +359,7 @@ struct SettingsMenu: View {
             .padding(.horizontal, 10)
             .frame(width: width, height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -383,6 +391,73 @@ struct SettingsTextField: View {
             .padding(.horizontal, 10)
             .frame(width: width, height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+/// Tauri's QuickEntryShortcutField: click, then press the chord; Esc cancels.
+private struct QuickEntryShortcutField: View {
+    @State private var chord = QuickEntry.shortcut
+    @State private var recording = false
+    @State private var error: String?
+    @State private var monitor: Any?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: MacTokens.space1) {
+            Button { recording ? stop() : start() } label: {
+                HStack(spacing: MacTokens.space4) {
+                    Text(recording ? "Press shortcut…" : chord.label)
+                        .font(recording ? MacTokens.font(MacTokens.textXs) : Font(MacTokens.mono(12)))
+                        .foregroundStyle(recording ? MacTokens.textMuted : MacTokens.text)
+                    Text(recording ? "Esc to cancel" : "Change")
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
+                .padding(.horizontal, 10)
+                .frame(minWidth: 176, minHeight: 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(recording ? MacTokens.accent : MacTokens.textMuted.opacity(0.22), lineWidth: recording ? 2 : 1)
+                    .allowsHitTesting(false))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.korePlain)
+            .accessibilityIdentifier("settings.quickEntryShortcut")
+            .accessibilityLabel("Quick Entry shortcut")
+            .accessibilityValue(recording ? "Press shortcut" : chord.label)
+            if let error {
+                Text(error).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        error = nil
+        QuickEntry.shared.suspend(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { record(event) }
+            return nil
+        }
+    }
+
+    private func record(_ event: NSEvent) {
+        if event.keyCode == 53 { stop(); return } // Esc
+        guard let next = QuickEntryShortcut(event: event) else {
+            // A modifier alone keeps the recorder armed, as on Tauri.
+            if QuickEntryShortcut.isModifier(event) { return }
+            error = "Use a letter, number, arrow, or punctuation key with Command, Ctrl, or Alt."
+            return
+        }
+        chord = next
+        QuickEntry.shared.setShortcut(next)
+        stop()
+    }
+
+    private func stop() {
+        guard recording || monitor != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording { recording = false; QuickEntry.shared.suspend(false) }
     }
 }

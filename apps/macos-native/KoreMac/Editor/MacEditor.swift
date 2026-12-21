@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// How many times SwiftUI updated an editor (the bench reads it per key: a
+/// keystroke should not rebuild the page that hosts the editor, Astra 12).
+@MainActor enum EditorUpdates {
+    static var count = 0
+}
+
 /// One note's editor: the Markdown file, live-styled in a TextKit 2 text view,
 /// saved as you type with Kore's compare-before-write rule (#437). A SwiftUI
 /// header (the title and properties) scrolls with the text.
@@ -36,8 +42,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView = text
         text.onFold = { [weak session, weak text] open in
             guard let session, let text, let storage = text.textStorage else { return }
+            // On a bullet with lines under it, ⌥⌘[ and ⌥⌘] fold the bullet itself.
+            let ns = storage.string as NSString
+            let line = ns.paragraphRange(for: NSRange(location: min(text.selectedRange().location, ns.length), length: 0))
+            if session.foldBullet(line: line, open: open) { return }
             session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
             text.placeEmbedsSoon()
+            text.layoutColumnSoon()
+        }
+        text.onToggleBullet = { [weak session, weak text] start in
+            guard let session, let storage = text?.textStorage else { return false }
+            let ns = storage.string as NSString
+            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
         }
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
@@ -74,6 +90,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session?.dragBlockOut(from: text.grip, event: event)
         }
         text.registerForDraggedTypes(text.registeredDraggedTypes + [.koreBlock])
+        text.onLandBlock = { [weak session] piece, sender in session?.landBlock(piece, from: sender) ?? piece }
         text.grip.onDrag = { [weak session, weak text] point, event in
             guard let text else { return }
             session?.dragBlock(from: text.grip.line, to: point, event: event)
@@ -83,10 +100,18 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.styler.unfoldAll(in: storage)
             text.placeEmbedsSoon()
         }
-        text.makeEmbed = { block, edit in
+        text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                guard let session = MacSession.current, let store = session.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(block: block, edit: edit).environment(store).environment(session))
+                guard case .collection(let fence) = block.kind else {
+                    // A diagram or formula: the fence's line grows to what it drew.
+                    return MacWebCard(block: block, edit: actions.edit) { key, height in
+                        guard let session, let text, let storage = text.textStorage else { return }
+                        session.styler.embedMeasured(key, height: height, in: storage)
+                        text.placeEmbedsSoon(updateTitle: false)
+                    }
+                }
+                guard let current = MacSession.current, let store = current.store else { return NSView() }
+                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
             }
         }
         session.slash.textView = text
@@ -123,7 +148,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             guard let text else { return }
             LinkPeek.shared.show(target, at: rect, in: text)
         }
+        text.onForceLink = { [weak text] target, rect in
+            guard let text else { return }
+            NotePeek.shared.show(target, at: rect, in: text)
+        }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onReadingOffset = { offset in
+            NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])
+        }
+        text.onOpenPicture = { source in _ = MacSession.current?.openFile(source.removingPercentEncoding ?? source) }
         text.onAIMenu = { [weak text] in
             guard let text else { return }
             AISelection.show(in: text, vault: session.vault)
@@ -199,6 +232,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        EditorUpdates.count += 1
         let session = context.coordinator
         if let text = session.textView, text.isContinuousSpellCheckingEnabled != spellCheck {
             text.isContinuousSpellCheckingEnabled = spellCheck
@@ -269,7 +303,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
     private var pictureWatch: NSObjectProtocol?
+    private var imageWatch: NSObjectProtocol?
     private var focusWatch: NSObjectProtocol?
+    private var retireWatch: NSObjectProtocol?
+    /// A rename, move or delete took this note's file (or its folder): what
+    /// was typed is saved, and nothing writes to the old path after. The
+    /// path that took it, so a failed action can give it back.
+    private var retiredBy: String?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
     /// Where the note was scrolled before a zoom, to come back to.
@@ -289,7 +329,26 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
-                return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+                return MacEmbedBlock.height(fence, rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+            }
+        }
+        // A rename, move or delete is about to take the file, or a folder it
+        // is in (VaultStore.taking): save what is typed now, never write this
+        // path again. The store waits for that save (NoteWrites).
+        retireWatch = NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let taken = note.object as? String, self.path == taken || self.path.hasPrefix(taken + "/") else { return }
+                if note.userInfo?["revive"] as? Bool == true {
+                    // The action failed and the file stayed: save again, with what was typed meanwhile.
+                    guard self.retiredBy == taken else { return }
+                    self.retiredBy = nil
+                    if self.dirty { self.scheduleSave() }
+                    return
+                }
+                guard self.retiredBy == nil else { return }
+                if self.textView?.hasMarkedText() == true { self.textView?.unmarkText() }
+                self.flush()
+                self.retiredBy = taken
             }
         }
         // The note's outline: a click brings that heading to the top.
@@ -313,6 +372,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let url = note.object as? String else { return }
             MainActor.assumeIsolated {
                 self?.relayout(.macCard) { ($0 as? String) == url }
+                // A mention's site icon is known now.
+                self?.relayout(.macMention) { ($0 as? MacMention)?.href == url }
                 // A Preview with no saved snapshot draws once its post or video is known.
                 if let self, let storage = self.textView?.textStorage { self.styler.restylePreviews(of: url, in: storage) }
             }
@@ -320,9 +381,32 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A Preview's face, photo or poster arrived: its lines draw again.
         pictureWatch = NotificationCenter.default.addObserver(forName: MacWebImages.arrived, object: nil, queue: .main) { [weak self] note in
             guard let source = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true } }
+            MainActor.assumeIsolated {
+                self?.relayout(.macPost) { ($0 as? MacPostEmbed)?.pictures.contains(source) == true }
+                self?.relayout(.macMention) { ($0 as? MacMention)?.favicon == source }
+            }
+        }
+        // A vault picture's thumbnail is made: the view draws again, once for
+        // every thumbnail made in the same turn. Its size came from the file's
+        // header at styling time, so nothing moves: no layout pass, no walk
+        // over the note (a note of X posts makes dozens at once, and every
+        // kept page heard each one).
+        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.ready, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.redrawQueued,
+                      let view = self.textView, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
+                self.redrawQueued = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.redrawQueued = false
+                    self.textView?.needsDisplay = true
+                }
+            }
         }
     }
+
+    /// A redraw for thumbnails just made waits for the end of this turn.
+    private var redrawQueued = false
 
     /// Lays out again the lines whose `key` value `matches`.
     private func relayout(_ key: NSAttributedString.Key, where matches: (Any?) -> Bool) {
@@ -340,8 +424,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
+        if let retireWatch { NotificationCenter.default.removeObserver(retireWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
+        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
         if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
@@ -386,6 +472,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
+        // A private note's links never ask the web for their site icons.
+        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.
@@ -559,6 +647,34 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return true
     }
 
+    /// Folds the bullet on `line` (its marker becomes `+`, as Tauri saves a
+    /// collapsed bullet) or opens it; `open` nil toggles. False when the line
+    /// is no bullet with lines under it. One undo step; the caret leaves the
+    /// lines it hides.
+    @discardableResult
+    func foldBullet(line: NSRange, open: Bool?) -> Bool {
+        guard let view = textView, let storage = view.textStorage else { return false }
+        let text = storage.string as NSString
+        guard let edit = MacMarkdownStyler.bulletFoldEdit(line, text, open: open) else { return false }
+        let block = BlockModel.block(at: line, in: text)
+        let selection = view.selectedRange()
+        guard view.shouldChangeText(in: edit.range, replacementString: edit.marker) else { return false }
+        storage.replaceCharacters(in: edit.range, with: edit.marker)
+        view.didChangeText()
+        // The lines under it hide or show at once, whatever the caret does
+        // next (a fold with the caret on the bullet's own line left them drawn).
+        styler.refold(around: line, in: storage)
+        view.layoutColumnSoon()
+        let lineEnd = MacMarkdownStyler.trimmingNewline(line, text).upperBound
+        if edit.marker == "+", selection.location > lineEnd, selection.location <= NSMaxRange(block) {
+            view.setSelectedRange(NSRange(location: lineEnd, length: 0))
+        } else {
+            view.setSelectedRange(selection)
+        }
+        view.placeEmbedsSoon()
+        return true
+    }
+
     /// Ticks or unticks the task whose line starts at `lineStart`.
     func toggleTask(lineStart: Int) {
         guard let view = textView, let storage = view.textStorage else { return }
@@ -606,6 +722,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
     /// Writes queued and not yet done.
     private var saving = 0
+    /// Keeps a write queued behind a failed one from merging its lines away.
+    private let chain = NoteSaveChain()
 
     /// Writes now if anything is unsaved. The text this write puts on disk is
     /// the next write's base straight away, so writes in a row never read as
@@ -613,21 +731,29 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func flush() {
         pending?.cancel()
         pending = nil
-        guard dirty, let text = textView?.string else { return }
+        guard retiredBy == nil, dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
-        let (vault, path, was, saved) = (vault, path, base, onSaved)
+        let (vault, path, was, saved, chain) = (vault, path, base, onSaved, chain)
         base = text
         saving += 1
+        // A rename, move or delete waits for this write before it takes the file.
+        let file = vault.url(for: path)
+        MainActor.assumeIsolated { NoteWrites.shared.began(file) }
         Self.saves.async {
             let started = CACurrentMediaTime()
             // As Kore's note session saves: edits on other lines merge in,
             // the same lines changed two ways ask (Vault.saveEdit).
-            let result = Result { try vault.saveEdit(text, to: path, base: was) }
+            let result = Result { try chain.save(text, to: path, base: was, in: vault) }
             let ms = (CACurrentMediaTime() - started) * 1000
             DispatchQueue.main.async { [weak self] in
                 Perf.shared.record("save", ms: ms)
+                MainActor.assumeIsolated {
+                    if case .success = result { NoteWrites.shared.ended(file, landed: true) } else { NoteWrites.shared.ended(file, landed: false) }
+                    // You wrote here: agents' runs from now on are "while you were away".
+                    if case .success = result { AgentInk.shared.ownerWrote() }
+                }
                 guard let self else { return }
                 self.saving -= 1
                 switch result {
@@ -651,7 +777,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     MainActor.assumeIsolated { NoteClashes.shared.raise(path) }
                 case .failure(let error):
                     print("[kore-mac] save_error \(error.localizedDescription)")
-                    if self.base == text { self.base = was }
+                    if self.base == text { self.base = chain.kept ?? was }
                     self.dirty = true
                 }
             }
@@ -676,9 +802,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             flush()
             let (vault, path, theirs, saved) = (vault, path, clash.theirs, onSaved)
             saving += 1
+            let file = vault.url(for: path)
+            MainActor.assumeIsolated { NoteWrites.shared.began(file) }
             Self.saves.async {
                 let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
                 DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { NoteWrites.shared.ended(file, landed: written) }
                     guard let self else { return }
                     self.saving -= 1
                     guard written else { return }
@@ -798,6 +927,9 @@ extension Notification.Name {
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
     /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
+    /// Where a note's editor (object: its path) is being read: the character
+    /// at its view's top third, `userInfo["offset"]` (the outline's section).
+    static let koreReadingOffset = Notification.Name("kore.mac.readingOffset")
     /// Focus mode was turned on or off (View > Focus Mode).
     static let koreFocusMode = Notification.Name("kore.mac.focusMode")
 }
@@ -806,6 +938,8 @@ extension Notification.Name {
 final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
+    /// Writes the last keystrokes now (a vault-wide read is about to start).
+    func flush() { session?.flush() }
     func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 

@@ -62,7 +62,7 @@ export async function moveNote(
   to: string,
   caller: Caller,
   refuse: Refuse,
-  /** The note's text at `to`, when the move rewrites it in the same batch; its text at `from` otherwise. */
+  /** The note's text at `to`, when the move rewrites it in the same batch (a throw moves nothing); its text at `from` otherwise. */
   rewrite?: (source: string) => string,
 ): Promise<MovedNote> {
   const by = { author: caller.agent, why: caller.why ?? null }

@@ -25,10 +25,17 @@ enum UnlinkedMentions {
     /// Context kept on each side of the match when a line runs long.
     private static let context = 100
 
+    /// Markdown links and images, label and address both (core's
+    /// MARKDOWN_LINK_RE): linking the label would write `[[[Title]]](url)`,
+    /// and the label is already a link. Replace in vault rewrites labels, so
+    /// `ReplaceScan` leaves them in.
+    private static let markdownLink = try! NSRegularExpression(pattern: #"!?\[[^\]\n]*\]\([^)\n]*\)"#)
+
     /// The first linkable occurrence of `title` in `text`, as UTF-16 offsets.
     static func occurrence(of title: String, in text: String) -> Range<Int>? {
-        ReplaceScan.matches(in: text, .init(needle: title, matchCase: false, wholeWord: true))
-            .first { $0.skipped == nil }
+        let links = markdownLink.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map(\.range)
+        return ReplaceScan.matches(in: text, .init(needle: title, matchCase: false, wholeWord: true))
+            .first { match in match.skipped == nil && !links.contains { $0.location < match.to && NSMaxRange($0) > match.from } }
             .map { $0.from..<$0.to }
     }
 

@@ -111,7 +111,16 @@ struct KoreNativeApp: App {
                         // there, beside the pages rather than over them.
                         HStack(spacing: 0) {
                             tabBar(vertical: true, chatZoom: chatZoom)
+                            // The rail stays: selected blocks get their bar
+                            // under the page, no wider than an iPhone's.
                             stacks
+                                .safeAreaBar(edge: .bottom, spacing: 0) {
+                                    if blocks.active {
+                                        BlockActionBar()
+                                            .frame(maxWidth: 480)
+                                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    }
+                                }
                         }
                     } else {
                         // A bar, not an inset: the pages run on under it

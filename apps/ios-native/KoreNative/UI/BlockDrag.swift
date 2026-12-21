@@ -47,6 +47,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var riders: Set<Int> = []
     private var travel: CGFloat = 0
     private var liftY: CGFloat = 0
+    private var liftX: CGFloat = 0
     private var grab: CGFloat = 0
     private var lifted: UIView?
     private var cover: UIView?
@@ -113,7 +114,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; lift(at: y, in: view)
+        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.
@@ -121,6 +122,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 travel = max(travel, Tokens.space2)
                 holdMenu?.cancel()
             } else {
+                travel = max(travel, abs(point.x - liftX))
                 follow(y)
                 // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
                 if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }

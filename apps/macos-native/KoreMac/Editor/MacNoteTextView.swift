@@ -352,6 +352,7 @@ final class MacNoteTextView: NSTextView {
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         if took { onFocus() }
+        followCaretSoon()
         return took
     }
 
@@ -1285,11 +1286,6 @@ final class MacNoteTextView: NSTextView {
         if let undo = undoableTyping, selectedRange() != NSRange(location: NSMaxRange(undo.range), length: 0) { undoableTyping = nil }
         updateSelectedPicture()
         followCaretSoon()
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        defer { followCaretSoon() }
-        return super.becomeFirstResponder()
     }
 
     override func resignFirstResponder() -> Bool {

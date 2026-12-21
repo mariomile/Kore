@@ -258,23 +258,23 @@ function reshapedTags(tags: readonly string[], from: NoteLook, to: NoteLook): st
  * touched, nor a property the user added. A property `from` didn't write
  * can't be filled in here (only the source knows it). When a new key is
  * already taken by something else in the note, or the frontmatter doesn't
- * read, the note is returned unchanged.
+ * read, the rewrite is refused: `null`.
  */
 export function reshapeNoteFrontmatter(
   source: string,
   spec: NoteShapeSpec,
   from: NoteLook,
   to: NoteLook,
-): string {
+): string | null {
   const { raw } = splitFrontmatter(source)
   let data: unknown
   try {
     data = raw === null ? {} : parseYaml(raw)
   } catch {
-    return source
+    return null
   }
   if (!isRecord(data)) {
-    return source
+    return null
   }
   const moves = spec.properties.flatMap(({ key }) => {
     const was = from.properties[key] ?? key
@@ -292,7 +292,7 @@ export function reshapeNoteFrontmatter(
       continue
     }
     if (now in data && !vacated.has(now)) {
-      return source
+      return null
     }
     patch[now] = data[was]
   }

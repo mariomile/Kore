@@ -188,7 +188,7 @@ describe('reshapeNoteFrontmatter', () => {
       ...applyNoteShapePatch(SPEC, from, { properties: { author: 'by' } }),
     }
     const taken = note.replace('url: u', 'url: u\nby: me')
-    expect(reshapeNoteFrontmatter(taken, SPEC, from, to)).toBe(taken)
+    expect(reshapeNoteFrontmatter(taken, SPEC, from, to)).toBeNull()
   })
 
   it('lets a field take a key another field moves away from in the same rewrite', () => {

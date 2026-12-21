@@ -43,6 +43,11 @@ final class TypingProfileTests: XCTestCase {
         let timer = StylingTimer(styler: h.coordinator.styler)
         h.view.textStorage.delegate = timer
         defer { h.view.textStorage.delegate = h.coordinator.styler }
+        // The styler's steps, summed per key.
+        var steps: [String: [Double]] = [:]
+        var key: [String: Double] = [:]
+        MarkdownStyler.probe = { name, ms in key[name, default: 0] += ms }
+        defer { MarkdownStyler.probe = nil }
         var should: [Double] = [], edit: [Double] = [], layout: [Double] = [], total: [Double] = [], styling: [Double] = [], didChange: [Double] = []
         for i in 0..<keys {
             let s = i % 7 == 6 ? " " : "x"
@@ -53,6 +58,8 @@ final class TypingProfileTests: XCTestCase {
             if go { h.view.insertText(s) }
             let t2 = DispatchTime.now().uptimeNanoseconds
             styling.append(timer.ms)
+            for (name, ms) in key { steps[name, default: []].append(ms) }
+            key = [:]
             // What the delegate does after an edit, timed by calling it once more.
             let d0 = DispatchTime.now().uptimeNanoseconds
             h.coordinator.textViewDidChange(h.view)
@@ -66,7 +73,8 @@ final class TypingProfileTests: XCTestCase {
             layout.append(max(0, Double(t3 - t2) - extra) / 1e6)
             total.append(max(0, Double(t3 - t0) - extra) / 1e6)
         }
-        for (step, values) in [("should", should), ("edit", edit), ("styling", styling), ("didChange", didChange), ("layout", layout), ("total", total)] {
+        let styled = steps.sorted { $0.key < $1.key }.map { ("styling." + $0.key, $0.value) }
+        for (step, values) in [("should", should), ("edit", edit), ("styling", styling)] + styled + [("didChange", didChange), ("layout", layout), ("total", total)] {
             let sorted = values.sorted()
             let median = sorted[sorted.count / 2], p95 = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
             print(String(format: "[typing-profile] %@ %@ median %.2f p95 %.2f max %.2f", name, step, median, p95, sorted.last ?? 0))

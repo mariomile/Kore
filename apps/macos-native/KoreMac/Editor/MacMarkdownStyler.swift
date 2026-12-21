@@ -1498,9 +1498,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, callout: Callout, active: Bool) {
         let inset = MacBlock.padding
         let marker = NSRange(location: content.location, length: raw.hasPrefix("> ") ? 2 : 1)
+        // TextKit keeps the room between lines above each line's letters, so
+        // the title already has it and the last line gets the whole inset.
         let p = paragraph(head: inset, first: inset + (callout.first ? MacBlock.iconWidth : 0),
-                          before: callout.first ? MacBlock.outer + MacBlock.inner : 0,
-                          after: callout.last ? MacBlock.outer + max(0, MacBlock.inner - lineSpacing) : 0)
+                          before: callout.first ? MacBlock.outer + max(0, MacBlock.inner - lineSpacing) : 0,
+                          after: callout.last ? MacBlock.outer + MacBlock.inner : 0)
         let style = (p.mutableCopy() as! NSMutableParagraphStyle)
         style.tailIndent = -inset
         // A list line inside the callout (`> - item`, `> 1. item`): a bullet

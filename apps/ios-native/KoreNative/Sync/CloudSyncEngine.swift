@@ -39,8 +39,10 @@ actor CloudSyncEngine {
         case outgoing(deleted: Int, tracked: Int, paths: [String])
     }
 
-    /// Largest note Kore Cloud stores (D1 caps a row at 2 MB).
+    /// Largest note Kore Cloud stores (D1 caps a row at 2 MB), and the
+    /// Worker's own words for one past it (apps/cloud/src/sync.ts).
     static let maxSourceBytes = 1_000_000
+    static let tooLarge = "larger than Kore Cloud stores (1 MB)"
     private static let maxPushRounds = 3
     private static let page = 200
 
@@ -224,8 +226,8 @@ actor CloudSyncEngine {
 
     // MARK: Push
 
-    /// What this iPhone would send for `path` now, or nil for nothing.
-    private func outgoing(_ path: String, _ entry: Pending) -> CloudWrite? {
+    /// What this iPhone would send for `path` now.
+    private func outgoing(_ path: String, _ entry: Pending) -> CloudOutgoing<CloudWrite> {
         let base = state.synced(path)
         let local: Local
         switch entry {
@@ -234,23 +236,23 @@ actor CloudSyncEngine {
         }
         switch local {
         case .unreadable, .evicted:
-            return nil // not UTF-8, or not downloaded: leave it, on both sides
+            return .undecided // not UTF-8, or not downloaded: leave it, on both sides
         case .missing:
-            return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version) }
+            return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version)) } ?? .nothing
         case .text(let source, let modifiedMs):
-            if source.utf8.count > Self.maxSourceBytes { return nil }
+            if source.utf8.count > Self.maxSourceBytes { return .kept(Self.tooLarge) }
             if !Self.isNotePath(path) || NoteText.isPrivate(source) {
                 // Became private: delete it there, its kept versions too.
-                return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true) }
+                return base.map { .send(CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true)) } ?? .nothing
             }
             if let base, NoteMerge.same(base.source, source) {
                 // Nothing to send, so no reason to carry to a later write.
                 reasons[path] = nil
                 // An echo of a write that already agrees: learn its mtime.
                 if let modifiedMs, modifiedMs != base.modifiedMs { state.remember(path, modifiedMs: modifiedMs) }
-                return nil
+                return .nothing
             }
-            return CloudWrite(path: path, source: source, baseVersion: base?.version ?? 0)
+            return .send(CloudWrite(path: path, source: source, baseVersion: base?.version ?? 0))
         }
     }
 
@@ -352,10 +354,11 @@ actor CloudSyncEngine {
     private func push(_ entries: [String: Pending]) async throws {
         var writes: [CloudWrite] = []
         for (path, entry) in entries {
-            if let write = outgoing(path, entry) {
-                writes.append(write)
-            } else if state.refused[path] != nil, !isUndecided(path) {
-                state.refuse(path, nil) // nothing left to send: no longer waiting
+            switch outgoing(path, entry) {
+            case .send(let write): writes.append(write)
+            case .nothing: state.refuse(path, nil) // nothing left to send: no longer waiting
+            case .kept(let reason): state.refuse(path, reason)
+            case .undecided: break
             }
         }
         // A move deletes a path and creates one of the same name elsewhere:
@@ -684,13 +687,6 @@ actor CloudSyncEngine {
 
     /// A note whose state here can't be told now (not downloaded, not
     /// UTF-8): what is known about it stays as it is.
-    private func isUndecided(_ path: String) -> Bool {
-        switch read(path) {
-        case .evicted, .unreadable: true
-        case .missing, .text: false
-        }
-    }
-
     // MARK: Rules shared with the Mac
 
     /// A relative `.md` path outside hidden folders (note-rules.ts `isNotePath`).
@@ -710,6 +706,18 @@ actor CloudSyncEngine {
     static func needsYes(_ losing: Set<String>, confirmed: Set<String>) -> Bool {
         isMassDeletion(losing.count) && !losing.isSubset(of: confirmed)
     }
+}
+
+/// What one path asks of a push. Every path ends listed or not: a note
+/// this device keeps from Kore Cloud is never skipped in silence.
+enum CloudOutgoing<Write> {
+    case send(Write)
+    /// In step with Kore Cloud, or never meant for it (private, not a note).
+    case nothing
+    /// Not downloaded or not readable: a later sync decides.
+    case undecided
+    /// Kept on this device, with the reason the Worker itself would give.
+    case kept(String)
 }
 
 extension CloudSyncEngine.Paused {

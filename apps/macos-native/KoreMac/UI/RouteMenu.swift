@@ -6,6 +6,8 @@ import SwiftUI
 /// Finder or copy its path.
 struct RouteMenu: ViewModifier {
     let route: MacRoute
+    /// On a row of the Pinned shelf: takes it off.
+    var unpin: (() -> Void)?
     @Environment(MacSession.self) private var session
 
     func body(content: Content) -> some View {
@@ -14,13 +16,14 @@ struct RouteMenu: ViewModifier {
             if case .type(let key) = route {
                 Button("Edit Type…") { session.editingType = EditingType(tag: key) }
             }
+            if let unpin { Button("Unpin", action: unpin) }
             RouteFileItems(route: route)
         }
     }
 }
 
 extension View {
-    func routeMenu(_ route: MacRoute) -> some View { modifier(RouteMenu(route: route)) }
+    func routeMenu(_ route: MacRoute, unpin: (() -> Void)? = nil) -> some View { modifier(RouteMenu(route: route, unpin: unpin)) }
 }
 
 /// The two ways to open a page beside the one in front.

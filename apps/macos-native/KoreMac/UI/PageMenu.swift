@@ -124,7 +124,7 @@ private struct PageMenu: View {
 
     @ViewBuilder private func actions(_ path: String) -> some View {
         let note = store.note(at: path)
-        let pinned = NoteText.frontmatterValues(text).first { $0.key == "pinned" }?.value.text == "true"
+        let pinned = NoteFrontmatter(text).pin.isPinned
         let locked = NoteText.isPrivate(text)
         let gist = NoteGist.record(in: text)
         if let note {

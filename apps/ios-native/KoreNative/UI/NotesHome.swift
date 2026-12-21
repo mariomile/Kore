@@ -193,7 +193,7 @@ struct NotesHomeList: View, Equatable {
     @State private var dragging: String?
 
     var body: some View {
-        let pinnedNotes = store.notes.filter(\.pinned)
+        let pinnedNotes = store.notes.pinnedInOrder
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {

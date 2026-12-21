@@ -222,6 +222,23 @@ extension FileActions {
         } catch { fail(error, doing: "change the note") }
     }
 
+    /// A pinned note dropped on another's place: every pinned note takes its
+    /// place as its `pinned:` number (reorderPinnedNotes).
+    static func movePinned(_ path: String, onto target: String, store: VaultStore, session: MacSession) {
+        var order = store.notes.pinnedInOrder.map(\.path)
+        guard path != target, let from = order.firstIndex(of: path), let to = order.firstIndex(of: target) else { return }
+        order.insert(order.remove(at: from), at: to)
+        store.showPinOrder(order)
+        for (place, path) in order.enumerated() {
+            edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: String(place)) }
+        }
+    }
+
+    /// Takes a note off the Pinned shelf, whatever its row said (unpinNote).
+    static func unpin(_ path: String, store: VaultStore, session: MacSession) {
+        edit(path, store: store, session: session) { NoteText.settingFrontmatter($0, key: "pinned", value: nil) }
+    }
+
     static func isPrivate(_ note: NoteSummary, store: VaultStore) -> Bool {
         (try? store.vault.read(note.path)).map(NoteText.isPrivate) ?? false
     }

@@ -65,18 +65,16 @@ private struct VaultSearch {
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
         // The words as typed, in a row: a quote pasted from a note finds that
         // note before the long ones that only hold the same common words.
-        let saysAsTyped = Self.phrase(terms).map { "SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(bind($0))" } ?? "SELECT 0 AS id WHERE 0"
+        let saysAsTyped = Self.phrase(terms).map { "f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
         let found = try db.rows("""
             WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
               body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
-              in_a_row AS MATERIALIZED (\(saysAsTyped)),
               f AS (\(notes))
             SELECT f.path, f.title, f.preview, f.mtime, f.is_pinned, lexical.id
             FROM f LEFT JOIN lexical ON lexical.id = f.id LEFT JOIN body_hits ON body_hits.id = lexical.id
-              LEFT JOIN in_a_row ON in_a_row.id = lexical.id
             WHERE lexical.id IS NOT NULL OR \(titleSaysAll)
             ORDER BY CASE WHEN f.title_key = \(titleKey) THEN 0 WHEN instr(f.title_key, \(titleKey)) = 1 THEN 1 WHEN \(titleSaysAll) THEN 2
-                WHEN in_a_row.id IS NOT NULL THEN 3 ELSE 4 END,
+                WHEN \(saysAsTyped) THEN 3 ELSE 4 END,
               CASE WHEN body_hits.id IS NOT NULL OR NOT \(titleSaysAll) THEN coalesce(lexical.rank, 0) ELSE 0 END,
               f.is_pinned DESC, f.mtime DESC, f.path
             LIMIT \(limit)

@@ -37,6 +37,13 @@ final class Compare: XCTestCase {
             for what in ["X post", "X words", "Web link", "Plain text", "Photo", "PDF"] {
                 guard open(what, in: kore) else { continue }
                 shot("\(what)-\(k)")
+                if what == "X post", kore == "Kore Native" {
+                    // The X type is the default; the post goes in the AI raccolta.
+                    XCTAssertTrue(button("Save to X").exists, "X is the default for an X post")
+                    let chip = app.buttons["AI"].firstMatch
+                    XCTAssertTrue(chip.waitForExistence(timeout: 4), "the raccolta chips")
+                    chip.tap(); shot("x raccolta-\(k)")
+                }
                 if what == "Web link" {
                     button("A note").tap(); shot("pick note-\(k)")
                     app.staticTexts["Reading list"].firstMatch.tap(); shot("note picked-\(k)")

@@ -8,11 +8,11 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    func launch() -> XCUIApplication {
+    func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
-        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app

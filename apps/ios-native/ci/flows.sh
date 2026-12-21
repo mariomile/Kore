@@ -25,12 +25,13 @@ else
   done
   [ ${#only[@]} -gt 0 ] || exit 0
 fi
-python3 ci/make-vault.py "$PWD/ci-vault"
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
 red=0
 for scheme in $schemes; do
-  # A fresh phone each time, as scripts/e2e-gate.sh gives EndToEndTests.
+  # A fresh phone and vault each time: what light writes, dark must not find.
+  rm -rf ci-vault
+  python3 ci/make-vault.py "$PWD/ci-vault"
   xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
   xcrun simctl keychain "$DEVICE" reset
   xcrun simctl install "$DEVICE" "$app"

@@ -69,5 +69,10 @@ final class NoteMarksFlowTests: XCTestCase {
         XCTAssertTrue(file.contains("%%ask about the budget%%"), "the comment stays in the file")
         p(0.6)
         shot("marks-after")
+        // A hold on the task's words is the block's: its menu, not the states.
+        pt(200, row(3)).press(forDuration: 1.0)
+        XCTAssertTrue(app.descendants(matching: .any)["block-hold-menu"].firstMatch.waitForExistence(timeout: 3), "a hold on the words brings the block's menu")
+        XCTAssertFalse(app.menuItems["Deferred"].exists, "and not the states")
+        shot("marks-block-menu")
     }
 }

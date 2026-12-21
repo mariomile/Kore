@@ -9,6 +9,11 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.43 (2026-12-21)
 
+### New
+- Tasks can be in progress, cancelled or deferred: hold a task's box to pick.
+- Comments between %% signs stay hidden until you edit their line.
+- Footnotes are numbered, and a tap on a number shows its words.
+
 ### Fixed
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 

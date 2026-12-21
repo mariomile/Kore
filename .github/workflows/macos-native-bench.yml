@@ -2,7 +2,7 @@
 # and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
 # performance gate with no CPU throttle, and Kore Native's twin of it
 # (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
-# branch only. Tauri's half runs on [bench] or by hand.
+# branch only. Tauri's half runs on [bench] or with the `tauri` input.
 name: macOS native bench
 
 on:
@@ -15,9 +15,14 @@ on:
         '.github/workflows/macos-native-bench.yml',
       ]
   workflow_dispatch:
+    inputs:
+      tauri:
+        description: Also run Tauri's half, for a comparison
+        type: boolean
+        default: false
 
 # Not on every push: a push whose message says [bench] or [dmg], by hand, and
-# every night (native-nightly.yml on master). Each commit has a group of its
+# every night (native-nightly.yml, which only master can schedule). Each commit has a group of its
 # own, so a push that benches nothing never cancels one that does.
 concurrency:
   group: macos-native-bench-${{ github.ref }}-${{ github.sha }}
@@ -28,7 +33,7 @@ permissions:
 
 jobs:
   tauri:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
+    if: inputs.tauri || contains(github.event.head_commit.message, '[bench]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:

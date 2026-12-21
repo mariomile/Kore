@@ -306,7 +306,19 @@ private struct RoutineEditor: View {
     /// The vault's types, for "When a note of a type changes".
     let types: [String]
     let done: (Routine?) -> Void
-    @State private var kind = "daily"
+    /// Which schedule the editor shows; the menu's tags are its raw values.
+    private enum Kind: String, CaseIterable {
+        case daily, weekly, event
+        var label: String {
+            switch self {
+            case .daily: "Daily"
+            case .weekly: "Weekly"
+            case .event: "When a note of a type changes"
+            }
+        }
+    }
+
+    @State private var kind = Kind.daily
     @State private var weekday = 0
     @State private var time = "08:00"
     @State private var event = Routine.Event.rowCreated
@@ -316,7 +328,7 @@ private struct RoutineEditor: View {
     private var canSave: Bool {
         !routine.name.trimmingCharacters(in: .whitespaces).isEmpty
             && !routine.prompt.trimmingCharacters(in: .whitespaces).isEmpty
-            && (kind != "event" || !tag.isEmpty)
+            && (kind != .event || !tag.isEmpty)
     }
 
     var body: some View {
@@ -326,13 +338,13 @@ private struct RoutineEditor: View {
             HStack(spacing: MacTokens.space2) {
                 SettingsMenu(selection: Binding(get: { routine.agentSlug ?? "" }, set: { routine.agentSlug = $0.isEmpty ? nil : $0 }),
                              options: [("", "Default assistant")] + profiles.map { ($0.slug, $0.name) }, width: 180)
-                SettingsMenu(selection: $kind,
-                             options: [("daily", "Daily"), ("weekly", "Weekly"), ("event", "When a note of a type changes")], width: kind == "event" ? 230 : 110)
-                if kind == "weekly" {
+                SettingsMenu(selection: Binding(get: { kind.rawValue }, set: { kind = Kind(rawValue: $0) ?? .daily }),
+                             options: Kind.allCases.map { ($0.rawValue, $0.label) }, width: kind == .event ? 230 : 110)
+                if kind == .weekly {
                     SettingsMenu(selection: Binding(get: { String(weekday) }, set: { weekday = Int($0) ?? 0 }),
                                  options: Calendar.current.weekdaySymbols.enumerated().map { (String($0.offset), $0.element) }, width: 130)
                 }
-                if kind == "event" {
+                if kind == .event {
                     SettingsMenu(selection: Binding(get: { event.rawValue }, set: { event = Routine.Event(rawValue: $0) ?? .rowCreated }),
                                  options: [(Routine.Event.rowCreated.rawValue, "Note created"), (Routine.Event.rowUpdated.rawValue, "Note updated")], width: 130)
                     SettingsMenu(selection: $tag, options: [("", "Type")] + typeOptions.map { ($0, "#" + $0) }, width: 140)
@@ -350,9 +362,9 @@ private struct RoutineEditor: View {
                 SettingsButton(title: "Cancel", kind: .link) { done(nil) }
                 SettingsButton(title: "Save", kind: .primary, disabled: !canSave) {
                     routine.schedule = switch kind {
-                    case "weekly": .weekly(weekday: weekday, time: time)
-                    case "event": .event(event, tag: tag)
-                    default: .daily(time: time)
+                    case .daily: .daily(time: time)
+                    case .weekly: .weekly(weekday: weekday, time: time)
+                    case .event: .event(event, tag: tag)
                     }
                     routine.name = routine.name.trimmingCharacters(in: .whitespaces)
                     let gate = script.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -367,9 +379,9 @@ private struct RoutineEditor: View {
         .onAppear {
             script = routine.script ?? ""
             switch routine.schedule {
-            case .daily(let t): kind = "daily"; time = t
-            case .weekly(let d, let t): kind = "weekly"; weekday = d; time = t
-            case .event(let e, let t): kind = "event"; event = e; tag = t
+            case .daily(let at): kind = .daily; time = at
+            case .weekly(let day, let at): kind = .weekly; weekday = day; time = at
+            case .event(let fired, let type): kind = .event; event = fired; tag = type
             }
         }
     }
@@ -381,8 +393,9 @@ private struct RoutineEditor: View {
     }
 
     private func field(_ text: Binding<String>, placeholder: String, height: CGFloat, mono: Bool = false) -> some View {
-        TextEditor(text: text)
-            .font(mono ? Font(MacTokens.mono(MacTokens.textXs)) : MacTokens.font(MacTokens.textSm))
+        let font = mono ? Font(MacTokens.mono(MacTokens.textXs)) : MacTokens.font(MacTokens.textSm)
+        return TextEditor(text: text)
+            .font(font)
             .scrollContentBackground(.hidden)
             .padding(8)
             .frame(height: height)
@@ -390,7 +403,7 @@ private struct RoutineEditor: View {
             .overlay(alignment: .topLeading) {
                 if text.wrappedValue.isEmpty {
                     Text(placeholder)
-                        .font(mono ? Font(MacTokens.mono(MacTokens.textXs)) : MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                        .font(font).foregroundStyle(MacTokens.textMuted)
                         .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
                 }
             }

@@ -196,6 +196,34 @@ struct TypeSource {
     let revision: Int
     /// A new note for the view (title, then fields a board lane or the view implies).
     let create: (String?, [String: FrontmatterValue]) -> NoteSummary?
+    /// The rows' own fields as the base read them for this run, by path,
+    /// and the store's revision then: while it stands, the views show these
+    /// instead of opening the notes again.
+    var stored: (fields: [String: [String: FrontmatterValue]], revision: Int)? = nil
+
+    /// The field values of the rows at `paths`, formulas laid over: what
+    /// the base read when it holds every row and nothing changed since, else the notes' frontmatter
+    /// read off the main thread in batches. Nil when the caller was
+    /// cancelled meanwhile: a load a newer one replaced must not land.
+    @MainActor static func values(of paths: [String], in store: VaultStore, source: TypeSource?) async -> [String: [String: FrontmatterValue]]? {
+        let vault = store.vault
+        if let read = source?.stored, read.revision == store.revision, paths.allSatisfy({ read.fields[$0] != nil }) {
+            let stored = read.fields
+            var own: [String: [String: FrontmatterValue]] = [:]
+            for path in paths { if let fields = stored[path], !fields.isEmpty { own[path] = fields } }
+            return merged(own, source)
+        }
+        let read = await cancellableDetached {
+            var result: [String: [String: FrontmatterValue]] = [:]
+            for start in stride(from: 0, to: paths.count, by: 128) {
+                if Task.isCancelled { break }
+                result.merge(vault.frontmatter(of: Array(paths[start..<min(start + 128, paths.count)]))) { _, new in new }
+            }
+            return result
+        }
+        guard !Task.isCancelled else { return nil }
+        return merged(read, source)
+    }
 
     static func merged(_ values: [String: [String: FrontmatterValue]], _ source: TypeSource?) -> [String: [String: FrontmatterValue]] {
         guard let source, !source.computed.isEmpty else { return values }

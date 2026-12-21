@@ -21,11 +21,7 @@ extension Vault {
         if !people.isEmpty { line += (time == nil ? "Met" : "met") + " with " + people.map { "[[\($0)]]" }.joined(separator: ", ") + " for " }
         line += "[[\(name)]]"
 
-        var text = (try? read(daily)) ?? ""
-        text = Self.appending(line, underHeading: Self.meetingsHeading, in: text)
-        try FileManager.default.createDirectory(at: url(for: daily).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url(for: daily), atomically: true, encoding: .utf8)
-        Vault.wrote(url(for: daily))
+        try change(daily) { Self.appending(line, underHeading: Self.meetingsHeading, in: $0 ?? "") }
         var wrote = [daily]
 
         let meeting = try ensureNote(name, body: "- Type: #meeting", wrote: &wrote)

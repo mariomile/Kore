@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::commands::output::print_json;
 use crate::commands::warn;
+use crate::embed::{self, Embedder};
 use crate::error::CliError;
 use crate::indexer::{serve, Host, INDEXER_SCRIPT};
 
@@ -19,15 +20,30 @@ fn indexer_script() -> Result<PathBuf, CliError> {
         return Ok(PathBuf::from(path));
     }
     let exe = std::env::current_exe()?;
-    let beside = exe.with_file_name(INDEXER_SCRIPT);
-    if beside.is_file() {
-        return Ok(beside);
+    if let Some(found) = bundled_script(&exe) {
+        return Ok(found);
     }
     Err(CliError::runtime(format!(
         "{INDEXER_SCRIPT} not found next to {}; set KORE_INDEXER to its path \
          (build it with `pnpm --filter @kore/core build:indexer`)",
         exe.display()
     )))
+}
+
+/// The script shipped with the `kore` at `exe`: beside it, or in the app
+/// bundle's `Contents/Resources` when `exe` sits in `Contents/MacOS` (Kore
+/// Native for Mac, where only code belongs beside the executable).
+fn bundled_script(exe: &Path) -> Option<PathBuf> {
+    let beside = exe.with_file_name(INDEXER_SCRIPT);
+    let resources = exe
+        .parent()
+        .filter(|dir| dir.ends_with("Contents/MacOS"))
+        .and_then(Path::parent)
+        .map(|contents| contents.join("Resources").join(INDEXER_SCRIPT));
+    [Some(beside), resources]
+        .into_iter()
+        .flatten()
+        .find(|path| path.is_file())
 }
 
 /// Spawn the bundled core under Node with `args` and serve it with `host`
@@ -58,9 +74,23 @@ pub(crate) fn run_script(host: &mut Host, args: &[&str]) -> Result<Option<i32>, 
     Ok(status.code())
 }
 
-/// Run one headless index pass over `root` and print what it wrote.
-pub fn run(root: &Path, json: bool, rebuild: bool) -> Result<(), CliError> {
+/// The embedding model for `kore index --embed`, or why the pass is skipped.
+fn embedder() -> Result<Embedder, String> {
+    let model = embed::locate_model()
+        .ok_or("the embedding model isn't on this machine (the Kore app downloads it)")?;
+    Embedder::load(&model)
+}
+
+/// Run one headless index pass over `root` and print what it wrote. With
+/// `embed`, the pass also refreshes the semantic vectors when the model loads.
+pub fn run(root: &Path, json: bool, rebuild: bool, embed: bool) -> Result<(), CliError> {
     let mut host = Host::open(root)?;
+    if embed {
+        match embedder() {
+            Ok(embedder) => host = host.with_embedder(embedder),
+            Err(why) => warn(format!("semantic vectors left as they are: {why}")),
+        }
+    }
     let started = Instant::now();
     let args: &[&str] = if rebuild { &["--rebuild"] } else { &[] };
     let code = run_script(&mut host, args)?;
@@ -83,16 +113,38 @@ pub fn run(root: &Path, json: bool, rebuild: bool) -> Result<(), CliError> {
             "written": stats.written,
             "removed": stats.removed,
             "moved": stats.moved,
+            "embedded": stats.embedded,
             "elapsedMs": elapsed_ms,
         }));
     }
     println!(
-        "Indexed {} notes in {:.1}s: {} written, {} removed, {} moved.",
+        "Indexed {} notes in {:.1}s: {} written, {} removed, {} moved, {} embedded.",
         stats.notes,
         elapsed_ms as f64 / 1000.0,
         stats.written,
         stats.removed,
-        stats.moved
+        stats.moved,
+        stats.embedded
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_script_is_found_in_a_mac_app_bundles_resources() {
+        let dir = tempfile::tempdir().unwrap();
+        let macos = dir.path().join("Kore Native.app/Contents/MacOS");
+        let resources = dir.path().join("Kore Native.app/Contents/Resources");
+        std::fs::create_dir_all(&macos).unwrap();
+        std::fs::create_dir_all(&resources).unwrap();
+        let exe = macos.join("kore");
+        assert_eq!(bundled_script(&exe), None);
+        std::fs::write(resources.join(INDEXER_SCRIPT), "").unwrap();
+        assert_eq!(bundled_script(&exe), Some(resources.join(INDEXER_SCRIPT)));
+        std::fs::write(macos.join(INDEXER_SCRIPT), "").unwrap();
+        assert_eq!(bundled_script(&exe), Some(macos.join(INDEXER_SCRIPT)));
+    }
 }

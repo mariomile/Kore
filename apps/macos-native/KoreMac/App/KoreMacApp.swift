@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickEntry.shared.registerHotKey()
         SwipeNavigation.install()
         FrameMeter.shared.install()
+        KoreLinks.claimOnce()
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,

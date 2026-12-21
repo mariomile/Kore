@@ -257,6 +257,9 @@ final class NoteTextView: UITextView {
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
+    /// Room right of the text kept for the selection rings while blocks are
+    /// selected (Mario 2026-12-21: the text narrows only while selecting).
+    var selectionGutter: CGFloat = 0 { didSet { if selectionGutter != oldValue { chromeChanged() } } }
     private static let zoomBarHeight: CGFloat = 40
 
     // MARK: Find
@@ -654,6 +657,7 @@ final class NoteTextView: UITextView {
     /// and the fields' room under the title.
     private func placeChrome(width: CGFloat) {
         var insets = baseInsets
+        insets.right += selectionGutter
         if let header {
             header.frame = CGRect(x: 0, y: baseInsets.top, width: width, height: headerHeight)
             insets.top += headerHeight
@@ -815,11 +819,13 @@ final class NoteTextView: UITextView {
     }
 
     /// The tint and handles of a selection start and end where the caret
-    /// would stand (`SelectionDisplay.onCaretEdges`).
+    /// would stand (`SelectionDisplay.onCaretEdges`), and each line between
+    /// starts at its words (`fromFirstLetters`).
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         let rects = super.selectionRects(for: range)
         guard !range.isEmpty else { return rects }
-        return SelectionDisplay.onCaretEdges(rects, start: caretRect(for: range.start), end: caretRect(for: range.end))
+        let start = caretRect(for: range.start)
+        return fromFirstLetters(SelectionDisplay.onCaretEdges(rects, start: start, end: caretRect(for: range.end)), start: start)
     }
 
     /// Where a finger last came down on the text itself, and when.
@@ -1320,7 +1326,7 @@ final class NoteTextView: UITextView {
         let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
         let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
         var indent = ""
-        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\[[ xX]\] )?"#, options: .regularExpression) {
+        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\#(TaskMarks.box) )?"#, options: .regularExpression) {
             let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
             indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
         } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {

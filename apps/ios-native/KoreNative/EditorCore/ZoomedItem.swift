@@ -34,9 +34,8 @@ struct ZoomedItem: Equatable {
         while at < NSMaxRange(zoom) {
             let line = text.lineRange(for: NSRange(location: at, length: 0))
             at = NSMaxRange(line)
-            let words = text.substring(with: line)
-            guard !BlockModel.isBlank(words), BlockModel.width(of: words) > width else { continue }
-            hang = Self.indent(of: words)
+            guard let indent = BlockModel.width(ofLine: line, in: text), indent > width else { continue }
+            hang = Self.indent(of: text.substring(with: line))
             return
         }
         let indent = Self.indent(of: raw)
@@ -83,6 +82,25 @@ struct ZoomedItem: Equatable {
                     caret: from + (bullet as NSString).length)
     }
 
+    /// Typing or deleting over the whole item, its marker included: the item
+    /// stays, `string` its title now (block-zoom-editing.ts deleteInZoom).
+    /// Nil when `range` leaves the title's line, or some of what is under it.
+    func replaced(_ range: NSRange, with string: String, in text: NSString) -> Edit? {
+        let content = ImageAtoms.content(of: root, in: text)
+        let end = NSMaxRange(ImageAtoms.content(of: zoom, in: text))
+        let line = Line(root, in: text)
+        guard range.location < line.words, NSMaxRange(range) >= end,
+              end > NSMaxRange(content) || EmbedSyntax.pageId(text.substring(with: content)) != nil else { return nil }
+        let words = string.trimmingCharacters(in: .newlines)
+        let cut = words.firstIndex(of: "\n") ?? words.endIndex
+        var id = text.substring(with: NSRange(location: line.tail, length: NSMaxRange(content) - line.tail)).trimmingCharacters(in: .whitespaces)
+        if cut > words.startIndex, !id.isEmpty { id = " " + id }
+        let one = cut == words.endIndex
+        let typed = one ? words : String(words[..<cut]) + id + String(words[cut...])
+        return Edit(range: NSRange(location: line.words, length: end - line.words),
+                    replacement: one ? words + id : typed, caret: line.words + (typed as NSString).length)
+    }
+
     /// Every edit, first to last, that puts what was written back under the
     /// page's title: a line at its margin (a paste, a block from the slash
     /// menu, a kind changed) takes the page's whitespace, and an id the title
@@ -90,7 +108,7 @@ struct ZoomedItem: Equatable {
     func strays(in text: NSString, fences: [NSRange]) -> [Edit] {
         var edits: [Edit] = []
         let title = text.substring(with: ImageAtoms.content(of: root, in: text)) as NSString
-        let joined = title.range(of: #"(?<=[^ \t])\^page-[a-z0-9]+[ \t]*$"#, options: .regularExpression)
+        let joined = title.range(of: #"(?<=[^ \t])\^page-[A-Za-z0-9-]+[ \t]*$"#, options: .regularExpression)
         if joined.location != NSNotFound {
             edits.append(Edit(range: NSRange(location: root.location + joined.location, length: 0), replacement: " ", caret: 0))
         }
@@ -100,8 +118,8 @@ struct ZoomedItem: Equatable {
             let line = text.lineRange(for: NSRange(location: at, length: 0))
             let fence = fences.first { $0.location == line.location }
             at = max(NSMaxRange(line), fence.map(NSMaxRange) ?? 0)
+            guard let indent = BlockModel.width(ofLine: line, in: text), indent <= width else { continue }
             let raw = text.substring(with: line)
-            guard !BlockModel.isBlank(raw), BlockModel.width(of: raw) <= width else { continue }
             // A code block moves whole, its own indents kept.
             var inside = line.location
             repeat {
@@ -175,17 +193,5 @@ struct ZoomedItem: Equatable {
         var id = text.substring(with: NSRange(location: at, length: NSMaxRange(upper) - at))
         if !words.isEmpty, id.hasPrefix("^") { id = " " + id }
         return Edit(range: NSRange(location: at, length: NSMaxRange(content) - at), replacement: words + id, caret: at)
-    }
-}
-
-extension BlockIds {
-    /// The hidden `^id` at the end of `line`, from where the caret stops: an
-    /// empty item keeps the space of its marker.
-    static func tail(of line: String) -> NSRange? {
-        guard let hidden = hiddenTail(line) else { return nil }
-        let marker = line.range(of: BlockModel.listPattern, options: .regularExpression).map { (line[$0] as NSString).length } ?? 0
-        guard !hidden.idOnly || marker > 0 else { return nil }
-        let start = max(hidden.start, marker)
-        return NSRange(location: start, length: (line as NSString).length - start)
     }
 }

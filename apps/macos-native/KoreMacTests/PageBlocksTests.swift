@@ -4,6 +4,17 @@ import XCTest
 /// Pages inside a note (Tauri's sub pages, core sub-page.ts and
 /// page-block-plugin.ts): the shared rules of EditorCore/PageBlocks.
 final class PageBlocksTests: XCTestCase {
+    func testABlockLandsInAnotherNoteOnItsOwn() {
+        XCTAssertEqual(BlockOps.landing("  - Book\n    - Seat\n", after: "- Trip ^page-ab12cd\n"), "\n- Book\n  - Seat\n")
+        XCTAssertEqual(BlockOps.landing("words", after: "# T\n\n"), "words\n")
+        XCTAssertEqual(BlockOps.landing("words\n", after: ""), "words\n")
+    }
+
+    func testARuleCannotBeAPage() {
+        XCTAssertEqual(PageBlocks.toggled(at: 0, in: "---\n\nx\n"), .refused(PageBlocks.notAPage))
+        XCTAssertEqual(PageBlocks.toggled(at: 3, in: "x\n\n* * *\n"), .refused(PageBlocks.notAPage))
+    }
+
     /// `|` marks the caret; the note comes back with the page id as `^page-ID`.
     private func toggled(_ marked: String) -> String {
         let at = (marked as NSString).range(of: "|").location

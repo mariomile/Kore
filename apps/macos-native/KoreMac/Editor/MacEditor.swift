@@ -327,7 +327,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var zoomScroll: CGFloat?
     /// The caret goes where it is put, into text the page hides too: after a
     /// hidden `^id` (Return at its line's end), on a card's line (a block verb).
-    var caretRulesOff = false
+    private(set) var caretRulesOff = false
+    func withoutCaretRules(_ place: () -> Void) {
+        let before = caretRulesOff
+        caretRulesOff = true
+        defer { caretRulesOff = before }
+        place()
+    }
     /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
     var mayStray = false
     /// Where the block a grip drags lands, while it drags.
@@ -451,7 +457,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // Inside a closed page: that page opens, so the line is there to see.
         let text = view.string as NSString
         if let page = PageBlocks.hiding(offset, pages: PageBlocks.all(in: text, skipping: (styler.frontmatter, styler.fences)), zoom: styler.zoom) {
-            zoom(into: BlockZoomPath.zoomRange(in: text, at: page.line.location) ?? page.block)
+            zoom(into: page)
         }
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: line.location, length: 0))
@@ -586,9 +592,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
            let tail = styler.hiddenIdTail(at: textView.selectedRange().location, in: textView.string as NSString),
            tail.location == textView.selectedRange().location {
-            caretRulesOff = true
-            textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0))
-            caretRulesOff = false
+            withoutCaretRules { textView.setSelectedRange(NSRange(location: NSMaxRange(tail), length: 0)) }
         }
         // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
         if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
@@ -599,7 +603,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-        snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: clampToZoom(pastFrontmatter(new)))))
+        // An id's step may land where a page hides something, and a page's step on a hidden id.
+        let stepped = stepAroundId(from: old, to: clampToZoom(pastFrontmatter(new)))
+        return snappedToBlocks(stepAroundId(from: old, to: aroundPages(from: old, to: stepped)))
     }
 
     /// The caret never lands in the frontmatter: Kore shows it only as the
@@ -620,7 +626,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        editStaysInZoom(range)
+        editStaysInZoom(range) && !keepsZoomedItem(range, replacementString)
     }
 
     /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the

@@ -42,9 +42,10 @@ extension EditorSession {
         guard editStaysInZoom(branch) else { NSSound.beep(); return }
         let ids = Self.blockIds(in: text.substring(with: branch))
         let links = BlockMoveLinks.moved(ids, from: path, to: note.path, in: vault, waiting: false)
-        let piece = links.landing(text.substring(with: branch))
+        let target = try? vault.read(note.path)
+        let piece = BlockOps.landing(links.landing(text.substring(with: branch)), after: target ?? "")
         // The target's own links to the moving lines become same-note ones first.
-        if let target = try? vault.read(note.path) {
+        if let target {
             let kept = links.receiving(target)
             if kept != target { _ = try? vault.save(kept, to: note.path, base: target) }
         }

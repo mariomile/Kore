@@ -1127,6 +1127,8 @@ final class MacNoteTextView: NSTextView {
         let board = sender.draggingPasteboard
         guard sender.draggingSource as? NSTextView !== self, isEditable,
               board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {
+            // Words dropped on a page's card would land in the lines it hides.
+            if pageCard(at: convert(sender.draggingLocation, from: nil)) != nil { NSSound.beep(); return false }
             return super.performDragOperation(sender)
         }
         let spot = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
@@ -1399,14 +1401,18 @@ final class MacNoteTextView: NSTextView {
         guard selectedRange().length == 0 else { return super.deleteForward(sender) }
         undoableTyping = nil
         if selectPageBeside(forward: true) { return }
+        guard let styler else { return super.deleteForward(sender) }
         let text = string as NSString
         let caret = selectedRange().location
         let (line, content, _, _) = shownLine(at: caret)
-        let end = styler?.hiddenIdTail(at: caret, in: text)?.location ?? NSMaxRange(content)
+        let end = styler.hiddenIdTail(at: caret, in: text)?.location ?? NSMaxRange(content)
         guard caret >= end, NSMaxRange(line) < text.length else { return super.deleteForward(sender) }
+        // What follows the zoomed block is out of sight: nothing joins it.
+        if let zoom = styler.zoom, NSMaxRange(line) >= NSMaxRange(zoom) { return }
         let next = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
-        guard let edit = ZoomedItem.joined(next, lead: styler?.hiddenLead(of: next, in: text) ?? 0,
-                                          code: inFence?(caret) == true, in: text) else { return super.deleteForward(sender) }
+        // A code block, a table or an X card starts as it is written.
+        let isCode = inFence?(caret) == true || BlockModel.atom(at: next, in: text, fences: styler.fences) != nil
+        guard let edit = ZoomedItem.joined(next, lead: styler.hiddenLead(of: next, in: text), code: isCode, in: text) else { return super.deleteForward(sender) }
         type(edit.replacement, in: edit.range, caret: edit.caret)
     }
 
@@ -1426,7 +1432,7 @@ final class MacNoteTextView: NSTextView {
         let (line, content, raw, _) = shownLine(at: sel.location)
         guard ListItem.parse(raw) != nil else { return false }
         // The zoomed item stays where it is, with what is under it.
-        if styler?.zoomedItem(in: text)?.root.location == line.location { return true }
+        if styler?.isZoomedTitle(line, in: text) == true { return true }
         if step > 0 {
             let at = NSRange(location: content.location, length: 0)
             guard shouldChangeText(in: at, replacementString: "\t") else { return true }

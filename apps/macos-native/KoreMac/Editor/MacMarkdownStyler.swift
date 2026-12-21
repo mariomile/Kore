@@ -38,6 +38,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The pages inside the note drawn as one card each (page-block-plugin):
     /// every one but the page the zoom is in. Kept in step with edits.
     private(set) var pages: [PageBlocks.Page] = []
+    /// Off where a page's lines must show, as in an earlier version's text.
+    var cardsPages = true
     /// Cards that came, went or changed with an edit: `settlePages` lays
     /// their lines out again once the edit is done.
     private var movedPages: NSRange?
@@ -210,7 +212,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func closedPages(in text: NSString) -> [PageBlocks.Page] {
-        PageBlocks.closed(PageBlocks.all(in: text, skipping: (frontmatter, fences)), zoom: zoom)
+        guard cardsPages else { return [] }
+        return PageBlocks.closed(PageBlocks.all(in: text, skipping: (frontmatter, fences)), zoom: zoom)
     }
 
     /// Lines hidden or shown by an edit elsewhere (a card's own lines) take
@@ -669,11 +672,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if active {
                 s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: content)
             } else {
-                var hide = Self.hidden
-                let collapsed = NSMutableParagraphStyle()
-                collapsed.minimumLineHeight = 0.01; collapsed.maximumLineHeight = 0.01; collapsed.paragraphSpacing = 0
-                hide[.paragraphStyle] = collapsed
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -735,12 +734,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let showsFences = editing || bodyEnd <= NSMaxRange(opener)
         let isFence = line.location == opener.location || line.location == closer?.location
         if isFence, !showsFences {
-            var hide = Self.hidden
-            let p = NSMutableParagraphStyle()
-            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-            hide[.paragraphStyle] = p
-            s.addAttributes(hide, range: line)
-            return
+            return hideLine(s, line)
         }
         let first = line.location == (showsFences ? opener.location : NSMaxRange(opener))
         let last = showsFences && closer != nil ? line.location == closer?.location : NSMaxRange(line) >= bodyEnd
@@ -811,6 +805,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The list item the zoom shows, or nil.
     func zoomedItem(in text: NSString) -> ZoomedItem? { ZoomedItem(zoom, in: text) }
+
+    /// Whether `line` is the zoomed item's own: the title of what is shown.
+    func isZoomedTitle(_ line: NSRange, in text: NSString) -> Bool { zoomedItem(in: text)?.root.location == line.location }
 
     /// The whitespace at the start of `line` the zoom hides.
     func hiddenLead(of line: NSRange, in text: NSString) -> Int {
@@ -940,11 +937,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if inside {
                 s.addAttributes([.font: MacTokens.mono(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textSecondary), .paragraphStyle: paragraph(after: 0, spacing: 4)], range: line)
             } else {
-                var hide = Self.hidden
-                let p = NSMutableParagraphStyle()
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -963,7 +956,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let page = pages.first(where: { NSLocationInRange(line.location, $0.block) }) {
             guard line.location == page.line.location else { return hideLine(s, line) }
             let card = MacPageCard(page: page, in: text, fences: fences, column: columnWidth,
-                                   indent: Self.leadingIndent(raw) * listStep, lineHeight: listStep)
+                                   indent: Self.leadingIndent(raw) * listStep, listStep: listStep)
             let p = NSMutableParagraphStyle()
             p.minimumLineHeight = card.height; p.maximumLineHeight = card.height
             p.firstLineHeadIndent = card.indent; p.headIndent = card.indent
@@ -986,10 +979,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
                 s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macEmbed: block], range: line)
             } else {
-                var hide = Self.hidden
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }
@@ -1000,11 +990,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if editingLine {
                 s.addAttributes(muted, range: content)
             } else {
-                var hide = Self.hidden
-                let p = NSMutableParagraphStyle()
-                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
-                hide[.paragraphStyle] = p
-                s.addAttributes(hide, range: line)
+                hideLine(s, line)
             }
             return
         }

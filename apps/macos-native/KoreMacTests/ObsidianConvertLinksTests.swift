@@ -33,6 +33,28 @@ final class ObsidianConvertLinksTests: XCTestCase {
         XCTAssertEqual(links, 6)
     }
 
+    func testABasesFoldersFollowTheMoves() {
+        let moves = Dictionary(uniqueKeysWithValues: plan.moves.map { ($0.from, $0.to) })
+        let base = """
+        filters:
+          - file.inFolder("Journal")
+          - 'file.inFolder("Files/scans")'
+          - Tpl/Meet.md
+          - file.hasTag("Journal club")
+        formulas:
+          day: file.basename
+        """
+        XCTAssertEqual(ObsidianBaseRewrite.rewrite(base, mapping: mapping, moves: moves), """
+        filters:
+          - file.inFolder("daily")
+          - 'file.inFolder("assets/scans")'
+          - templates/Meet.md
+          - file.hasTag("Journal club")
+        formulas:
+          day: file.basename
+        """)
+    }
+
     func testTheCopyRewritesLinksAndContinuesTheGitHistory() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: "convert-\(UUID().uuidString)")
@@ -40,6 +62,8 @@ final class ObsidianConvertLinksTests: XCTestCase {
         defer { try? fm.removeItem(at: root); try? fm.removeItem(at: target) }
         try fm.createDirectory(at: root.appending(path: "Journal"), withIntermediateDirectories: true)
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        // Finder's own file in both folders is no collision.
+        for folder in [root, target] { try "x".write(to: folder.appending(path: ".DS_Store"), atomically: true, encoding: .utf8) }
         try "# Day\n".write(to: root.appending(path: "Journal/09-10-2026.md"), atomically: true, encoding: .utf8)
         try "Back to [[09-10-2026]].\n".write(to: root.appending(path: "Index.md"), atomically: true, encoding: .utf8)
         try fm.createDirectory(at: root.appending(path: ".obsidian"), withIntermediateDirectories: true)

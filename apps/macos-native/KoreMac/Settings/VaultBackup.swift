@@ -80,8 +80,14 @@ enum VaultBackup {
         // 12 is zip's "nothing to do": a vault with no files yet.
         let files = zip(["-r", "-q", "-X", partial.path(percentEncoded: false), ".", "-x", ".git", ".git/*", ".kore", ".kore/*"], in: root)
         guard files == 0 || files == 12 else { throw Failure("The vault’s files could not be added to the backup.") }
-        if fm.fileExists(atPath: target.path(percentEncoded: false)) { try fm.removeItem(at: target) }
-        try fm.moveItem(at: partial, to: target)
+        // Read as a restore reads it: a backup that could not come back
+        // (too many files) fails now, not the day it is needed.
+        _ = try listing(partial)
+        if fm.fileExists(atPath: target.path(percentEncoded: false)) {
+            _ = try fm.replaceItemAt(target, withItemAt: partial)
+        } else {
+            try fm.moveItem(at: partial, to: target)
+        }
     }
 
     /// The first linked file under `root` (vault-relative), outside `skip`.
@@ -123,7 +129,7 @@ enum VaultBackup {
         }
         if entries.contains(tauriManifest) {
             try onlyKore { [".kore", tauriManifest, tauriDatabase, String(tauriAttachments.dropLast())].contains($0) || $0.hasPrefix(tauriAttachments) }
-            return try restoreTauri(staging, into: parent, name: stem, sink: sink, known: known)
+            return try restoreTauri(staging, entries: entries, into: parent, name: stem, sink: sink, known: known)
         }
         if entries.contains(nativeFolder + "/manifest.json") {
             try onlyKore { $0 == ".kore" || $0 == nativeFolder || $0.hasPrefix(nativeFolder + "/") }
@@ -138,13 +144,15 @@ enum VaultBackup {
         return Restored(root: root, conversations: [], routines: [])
     }
 
-    private static func restoreTauri(_ staging: URL, into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
+    private static func restoreTauri(_ staging: URL, entries: [String], into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
         guard let data = try? Data(contentsOf: staging.appending(path: tauriManifest)),
               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure("The backup’s manifest can’t be read.")
         }
         guard manifest["version"] as? Int == 1 else { throw Failure("This backup comes from a newer Kore. Update Kore Native to restore it.") }
-        guard (try? SQLite(staging.appending(path: tauriDatabase), readOnly: true).rows("SELECT count(*) FROM chat_messages", [], { $0.int(0) })) != nil else {
+        // Read before the vault takes its place: chats that can't be read
+        // fail the restore instead of going missing from it.
+        guard entries.contains(tauriDatabase), let conversations = TauriChats.read(root: staging, sink: sink, skipping: known) else {
             throw Failure("The backup’s saved chats can’t be read.")
         }
         let root = try place(staging, in: parent, name: name)
@@ -155,7 +163,7 @@ enum VaultBackup {
             entry["enabled"] = false
             return TauriSettingsImport.routine(entry).map(paused)
         }
-        return Restored(root: root, conversations: TauriChats.read(root: root, sink: sink, skipping: known) ?? [], routines: routines)
+        return Restored(root: root, conversations: conversations, routines: routines)
     }
 
     private static func restoreNative(_ staging: URL, into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
@@ -235,21 +243,25 @@ enum VaultBackup {
 
     /// The archive's entry names, refused when one climbs out, is absolute,
     /// is a link or reaches into a Git repository (Tauri's `allowed_path`).
+    /// A backslash is a plain character in a Mac file name, so a note named
+    /// with one still restores.
     static func listing(_ archive: URL) throws -> [String] {
         guard let names = run("/usr/bin/zipinfo", ["-1", archive.path(percentEncoded: false)]), names.code == 0 else {
             throw Failure("This file isn’t a zip archive.")
         }
-        let entries = names.out.split(separator: "\n").map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: "/")) }.filter { !$0.isEmpty }
+        let entries = names.out.split(separator: "\n").map { $0.hasSuffix("/") ? String($0.dropLast()) : String($0) }
         guard entries.count <= maxEntries else { throw Failure("The backup holds more than 100,000 files.") }
         for entry in entries {
             let parts = entry.split(separator: "/", omittingEmptySubsequences: false)
-            guard !entry.contains("\\"), !entry.hasPrefix("/"), parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }), parts.first != ".git" else {
+            guard parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }), parts.first != ".git" else {
                 throw Failure("The backup holds an unsafe entry: \(entry)")
             }
         }
         // `zipinfo -s` lists each entry's mode first: a link starts with `l`.
-        if let modes = run("/usr/bin/zipinfo", ["-s", archive.path(percentEncoded: false)]),
-           modes.out.split(separator: "\n").contains(where: { $0.hasPrefix("l") && $0.count > 10 && $0.dropFirst().prefix(9).allSatisfy { "rwxsStT-".contains($0) } }) {
+        guard let modes = run("/usr/bin/zipinfo", ["-s", archive.path(percentEncoded: false)]), modes.code == 0 else {
+            throw Failure("This file isn’t a zip archive.")
+        }
+        if modes.out.split(separator: "\n").contains(where: { $0.hasPrefix("l") && $0.count > 10 && $0.dropFirst().prefix(9).allSatisfy { "rwxsStT-".contains($0) } }) {
             throw Failure("The backup holds a link, which Kore never writes.")
         }
         return entries

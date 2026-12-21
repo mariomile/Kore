@@ -595,6 +595,8 @@ private struct BackupSection: View {
 
     private func export() {
         guard let store = session.store else { return }
+        // The open note's last keystrokes reach disk while the panel is up.
+        session.liveHandle?.flush()
         let root = store.vault.root
         let panel = NSSavePanel()
         let day = MacSession.dayFormatter.string(from: .now)

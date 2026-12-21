@@ -156,7 +156,7 @@ enum RoutinePresets {
 final class Routines {
     static let shared = Routines()
     private static let key = "kore.mac.routines"
-    static let maxFailures = 3, historyLimit = 20
+    nonisolated static let maxFailures = 3, historyLimit = 20
     static let stoppedError = "Stopped from Settings before it finished."
 
     private(set) var all: [Routine] = []

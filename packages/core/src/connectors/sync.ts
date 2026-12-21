@@ -1,10 +1,9 @@
 import { isAppError, KoreError } from '../errors'
 import { createNoteIfAbsent, readNote, writeNote } from '../graph/commands'
-import { classifyGraphPath } from '../graph/paths'
 import { db } from '../indexing/db'
 import type { FetchFn } from '../sync/github-api'
 import { linkInDailyNotes, type DailyLinkEntry } from './daily-link'
-import { renderNotePlacement } from './pattern'
+import { normalizeConnectorFolder, renderNotePlacement } from './pattern'
 import { connectorFileStem } from './markdown'
 import { frontmatterId, isItemId, itemIds, ownsFile } from './owns'
 import type { Connector, ConnectorNote } from './types'
@@ -66,24 +65,6 @@ export interface ConnectorSyncResult {
    * cut short, so the next run repeats the window instead of skipping it.
    */
   readonly syncedAt: string | null
-}
-
-/**
- * Normalize a user-entered destination folder to a graph-relative path, or
- * throw a `parse` error for one that would leave the graph or hide the notes.
- */
-export function normalizeConnectorFolder(folder: string): string {
-  const trimmed = folder
-    .trim()
-    .replaceAll(/^\/+|\/+$/g, '')
-    .replaceAll(/\/{2,}/g, '/')
-  if (trimmed === '') {
-    return ''
-  }
-  if (classifyGraphPath(`${trimmed}/note.md`) !== 'note') {
-    throw new KoreError('parse', `"${folder}" can’t hold notes; choose another folder`)
-  }
-  return trimmed
 }
 
 async function indexedPath(idKey: string, sourceId: string): Promise<string | null> {

@@ -54,6 +54,27 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons["1 empty"].firstMatch.waitForExistence(timeout: 10), "shown again, only the empty field folds")
     }
 
+    /// A long list (an episode's `runs:`) wraps inside the value column: the
+    /// other fields stay on the page, beside the window's leading edge
+    /// (Mario 2026-12-21: the run pills spanned the window, every other row
+    /// was pushed off the left edge and the page showed a hole).
+    func testALongListWrapsAndKeepsTheOtherFields() {
+        let app = launch()
+        quickOpen(app, "Episode flow")
+        let agent = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'agent'")).firstMatch
+        XCTAssertTrue(agent.waitForExistence(timeout: 30), "the agent field shows")
+        let runs = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'runs'")).firstMatch
+        XCTAssertTrue(runs.waitForExistence(timeout: 10), "the runs field shows")
+        let window = app.windows.firstMatch.frame
+        let body = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Episode flow body' OR label CONTAINS 'Episode flow body'")).firstMatch
+        shot(app, "fields-long-list")
+        XCTAssertTrue(window.contains(agent.frame), "the agent field sits inside the window: \(agent.frame) in \(window)")
+        XCTAssertTrue(window.contains(runs.frame), "the runs field sits inside the window: \(runs.frame) in \(window)")
+        if body.waitForExistence(timeout: 5) {
+            XCTAssertLessThan(body.frame.minY - runs.frame.maxY, 400, "no hole between the fields and the body")
+        }
+    }
+
     /// The drawn title takes the keyboard: typed, Enter renames the note
     /// (its own seeded note, so the other flows keep theirs).
     func testTheDrawnTitleIsEditable() {

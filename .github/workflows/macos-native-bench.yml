@@ -2,7 +2,7 @@
 # and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
 # performance gate with no CPU throttle, and Kore Native's twin of it
 # (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
-# branch only; runs on a push whose message says [bench], or by hand.
+# branch only. Tauri's half runs on [bench] or by hand.
 name: macOS native bench
 
 on:
@@ -16,12 +16,12 @@ on:
       ]
   workflow_dispatch:
 
-# Every push runs Kore Native's frame budgets (the native job); a push whose
-# message says [bench] also runs Tauri's gate beside it. A newer push cancels
-# an older frame-budget run, never a [bench] one.
+# Not on every push: a push whose message says [bench] or [dmg], by hand, and
+# every night (native-nightly.yml on master). Each commit has a group of its
+# own, so a push that benches nothing never cancels one that does.
 concurrency:
-  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'frames' }}
-  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[bench]') }}
+  group: macos-native-bench-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -57,6 +57,7 @@ jobs:
           path: apps/desktop/e2e/shots/perf.json
 
   native:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]') || contains(github.event.head_commit.message, '[dmg]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:

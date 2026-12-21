@@ -1053,7 +1053,7 @@ row's keys and types, then `new`/`set`/`tag`/`done`/`append`/`edit` instead of
 hand-written YAML.
 
 Settings → Agents installs the bundled agent skills under
-`~/.agents/skills/` (`apps/desktop/src-tauri/skills/`, one folder each):
+`~/.agents/skills/` (`skills/` at the repo root, one folder each):
 
 | Skill | Teaches |
 |---|---|

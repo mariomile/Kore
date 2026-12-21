@@ -296,6 +296,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     weak var textView: MacNoteTextView?
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
+    /// The block ⇧↑↓ reach out from while blocks are selected (BlockReach).
+    var blockAnchor: NSRange?
     var header: NSView?
     var footer: NSView?
     /// The text column's width, which the header, the title's properties and

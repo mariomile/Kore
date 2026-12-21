@@ -282,7 +282,7 @@ struct MonthZoom: View {
         DayTile(day: day, digest: digests[day], roomy: roomy,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
                 isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
-            session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
+            session.go(.on(day))
             close()
         }
     }

@@ -73,6 +73,9 @@ enum MacRoute: Hashable, Codable {
         default: false
         }
     }
+
+    /// The daily page of `day`: today's own while it is today.
+    static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -94,6 +97,8 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
+    /// Outside agents reading, writing and showing notes in this vault.
+    let agents = AgentsLive()
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
@@ -302,6 +307,7 @@ final class MacSession {
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
+        if !Self.isPreviewRun { agents.attach(self, root: root) }
         Task {
             // Sync starts on the list the vault closed with, as the iPhone's
             // launch does: a pull never waits for the check of every file.
@@ -418,6 +424,7 @@ final class MacSession {
     }
 
     func closeVault() {
+        agents.detach()
         watcher?.stop()
         watcher = nil
         cloud?.suspend()
@@ -848,7 +855,7 @@ final class MacSession {
         default: return
         }
         let next = Calendar.current.date(byAdding: .day, value: days, to: current) ?? current
-        go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        go(.on(next))
     }
 
     /// On the continuous daily page, the day the caret was last in: the page

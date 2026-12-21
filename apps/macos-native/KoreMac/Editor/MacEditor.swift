@@ -133,6 +133,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 }
             }
         }
+        text.onPlaced = { [weak session] in session?.agentMarks.place() }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
@@ -304,6 +305,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let links: MacLinkCompleter
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
+    /// What agents wrote or show in this note, drawn over its text.
+    private(set) lazy var agentMarks = MacAgentMarks(path: path, session: self)
     weak var textView: MacNoteTextView?
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
@@ -465,22 +468,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.scrollRangeToVisible(line)
         view.textLayoutManager?.textViewportLayoutController.layoutViewport()
         view.layoutSubtreeIfNeeded()
-        if let scroll = view.enclosingScrollView, let rect = view.firstRectForLine(line) {
-            let clip = scroll.contentView
-            var target = clip.bounds
-            target.origin.y = rect.minY - MacTokens.space8
-            let origin = clip.constrainBoundsRect(target).origin
-            if MacTokens.reduceMotion || abs(origin.y - clip.bounds.minY) > clip.bounds.height {
-                clip.setBoundsOrigin(origin)
-            } else {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.3
-                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-                    clip.animator().setBoundsOrigin(origin)
-                }
-            }
-            scroll.reflectScrolledClipView(clip)
-        }
+        if let rect = view.firstRectForLine(line) { view.enclosingScrollView?.glide(to: rect.minY - MacTokens.space8) }
         view.window?.makeFirstResponder(view)
     }
 
@@ -526,6 +514,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
         view.placeEmbedsSoon()
+        agentMarks.textReplaced()
         onText(text)
     }
 
@@ -533,6 +522,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        agentMarks.typed()
         textView?.placeEmbedsSoon()
         textView?.updateFocusVeil()
         scheduleSave()
@@ -550,6 +540,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let work = DispatchWorkItem { [weak self] in
             guard let self, let text = self.textView?.string else { return }
             self.onText(text)
+            self.agentMarks.update()
         }
         textUpdate = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
@@ -582,6 +573,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if slash.handle(commandSelector) || links.handle(commandSelector) { return true }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)), agentMarks.dismissShown() { return true }
         if handleBlockCommand(commandSelector) { return true }
         // Return at a line's visible end splits after its hidden `^id`, which stays on its line.
         if commandSelector == #selector(NSResponder.insertNewline(_:)), textView.selectedRange().length == 0,
@@ -621,7 +613,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-        editStaysInZoom(range)
+        guard editStaysInZoom(range) else { return false }
+        agentMarks.edited(range, replacementString)
+        return true
     }
 
     /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the

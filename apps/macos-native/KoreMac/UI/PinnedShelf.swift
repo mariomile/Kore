@@ -27,7 +27,7 @@ struct PinnedShelf: View {
                 rows(notes, in: noteOrder) {
                     FileActions.movePinned($0, onto: $1, store: store, session: session)
                 } row: { note in
-                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
+                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path), notePath: note.path) { session.open(.note(note.path)) }
                         .routeMenu(.note(note.path)) { FileActions.unpin(note.path, store: store, session: session) }
                         .accessibilityIdentifier("sidebar.pinned.\(note.title)")
                 }

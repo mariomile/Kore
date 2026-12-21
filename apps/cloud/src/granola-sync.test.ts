@@ -98,7 +98,7 @@ async function setup(meetings: Meeting[]) {
     (await (await call('/granola/sync', { method: 'POST' })).json()) as Record<string, unknown>
   const store = new NoteStore(env.DB)
   await store.ensureSchema()
-  return { granola, connect, sync, store }
+  return { granola, call, connect, sync, store }
 }
 
 const STANDUP: Meeting = { id: 'not_1', title: 'Standup', start: '2026-12-20T08:30:00Z' }
@@ -164,5 +164,25 @@ describe('Granola meetings', () => {
     expect((await store.get(`daily/${day}.md`))?.source).toMatch(
       /## \[\[Meetings\]\]\n\n- \d\d:\d\d \[\[Granola\/.+ Standup\|Standup\]\]/,
     )
+  })
+
+  it('links a meeting that waited for its daily note where Apply moved it since', async () => {
+    const start = new Date().toISOString()
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+    const { call, connect, sync, store } = await setup([{ ...STANDUP, start }])
+    await connect()
+    const put = { method: 'PUT', body: JSON.stringify({ folder: 'Meetings' }) }
+    expect((await call('/granola/settings', put)).status).toBe(200)
+    expect((await call('/granola/apply', { method: 'POST' })).status).toBe(200)
+    await store.write({
+      path: `daily/${day}.md`,
+      source: `# ${day}\n`,
+      baseVersion: 0,
+      author: 'Mario',
+    })
+    await sync()
+    const daily = (await store.get(`daily/${day}.md`))?.source ?? ''
+    expect(daily).toMatch(/\[\[Meetings\/.+ Standup\|Standup\]\]/)
+    expect(daily).not.toContain('[[Granola/')
   })
 })

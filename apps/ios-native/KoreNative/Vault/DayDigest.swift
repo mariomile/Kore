@@ -49,6 +49,7 @@ extension Vault {
             let summary = NoteText.summarize(text, path: path)
             out[day]?.preview = summary.preview
             let tasks = TaskText.extract(text, path: path, title: summary.title, modified: .now, openOnly: false)
+                .filter { !$0.checked || TaskMarks.isDone($0.raw) } // a cancelled one is neither open nor done
             out[day]?.tasksTotal = tasks.count
             out[day]?.tasksDone = tasks.filter(\.checked).count
         }

@@ -7,6 +7,26 @@ import XCTest
 final class CalloutTests: XCTestCase {
     private static let note = "> [!summary] What's in it\n> Some words.\n>\n> - 401 means who are you\n> - 403 means not allowed\n> 1. First\n"
 
+    /// The last line keeps the callout's inset under it (it once sat on the
+    /// block's bottom edge), and no more than the title has above it.
+    @MainActor func testTheLastLineKeepsItsRoom() throws {
+        let styler = MacMarkdownStyler()
+        styler.titleFromFirstHeading = false
+        let view = MacNoteTextView(usingTextLayoutManager: true)
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.delegate = styler
+        view.string = "Intro.\n\n> [!note] Title\n> Last line.\n\nAfter.\n"
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let layout = try XCTUnwrap(view.textLayoutManager), content = try XCTUnwrap(layout.textContentManager)
+        layout.ensureLayout(for: layout.documentRange)
+        let text = view.string as NSString
+        let line = text.lineRange(for: text.range(of: "Last line."))
+        let start = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: line.location))
+        let fragment = try XCTUnwrap(layout.textLayoutFragment(for: start)), row = try XCTUnwrap(fragment.textLineFragments.last)
+        let under = fragment.layoutFragmentFrame.height - MacBlock.outer - row.typographicBounds.maxY
+        XCTAssertEqual(under, MacBlock.inner, accuracy: 1.5)
+    }
+
     func testABulletInsideACalloutDrawsAsABullet() {
         let styler = MacMarkdownStyler()
         let storage = NSTextStorage(string: Self.note)

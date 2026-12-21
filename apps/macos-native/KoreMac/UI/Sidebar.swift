@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The Tauri Mac sidebar (components/sidebar): the primary destinations as
-/// one row of round buttons, then the shelves (Pinned, Types, Folders, Tags).
+/// one row of round buttons, then the shelves (Pinned, Folders, Types, Tags,
+/// Library), both in the person's own order (`SidebarArrangement`).
 /// Rows are Kore's rounded rows: no dividers, the selected row a step in the
 /// surface ramp, never a coloured slab.
 struct Sidebar: View {
@@ -13,6 +14,9 @@ struct Sidebar: View {
     @State private var folderQuery = ""
     /// The Tags shelf's filter (sidebar-tag-shelf.tsx "Filter tags").
     @State private var tagQuery = ""
+    /// The agent folders on this Mac, for the Library shelf.
+    @State private var libraryRoots: [Library.Root] = []
+    @State private var reorder = Reorder<SidebarSection>(.vertical, space: "sidebar.shelves")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,11 +35,7 @@ struct Sidebar: View {
                 // above it, as Tauri's sidebar-disclosure (pt-4).
                 VStack(alignment: .leading, spacing: 0) {
                     if session.sidebarTabs { SidebarTabs() }
-                    pinned
-                    types
-                    folders
-                    tagShelf
-                    LibraryShelf()
+                    shelves
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.top, MacTokens.space1)
@@ -69,39 +69,51 @@ struct Sidebar: View {
             tags = await store.tagTree()
             SidebarLists.tags = tags
         }
+        .task { libraryRoots = Library.existingRoots() }
     }
 
     // MARK: Shelves
 
+    /// The shelves with something in them, in the person's order, then the
+    /// line that brings back what they hid.
+    @ViewBuilder private var shelves: some View {
+        let layout = SidebarArrangement.shared.layout
+        let pins = store.shownPins
+        let tagTree = TagNode.shelf(tags, types: Set(store.types.map { TagMembership.fold($0.tag) }))
+        let shown = layout.shownSections.filter { section in
+            switch section {
+            case .pinned: !pins.isEmpty || !pinnedNotes.isEmpty
+            case .folders, .types: true
+            case .tags: !tagTree.isEmpty
+            case .library: !libraryRoots.isEmpty
+            }
+        }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown, id: \.self) { section in
+                Group {
+                    switch section {
+                    case .pinned: PinnedShelf(pins: pins, notes: pinnedNotes)
+                    case .folders: folders
+                    case .types: types
+                    case .tags: tagShelf(tagTree)
+                    case .library: LibraryShelf(roots: libraryRoots)
+                    }
+                }
+                .environment(\.shelfPlace, ShelfPlace(section: section, shown: shown, reorder: reorder))
+                .reorderSlot(section, in: reorder)
+                .transition(.opacity)
+            }
+        }
+        .coordinateSpace(.named(reorder.space))
+        // The Library is offered back only on a Mac that has agent folders.
+        let hidden = layout.hidden.filter { $0 != .section(.library) || !libraryRoots.isEmpty }
+        if !hidden.isEmpty { HiddenSidebarItems(items: hidden) }
+    }
+
     private var lists: SidebarLists { SidebarLists.of(store) }
     private var pinnedNotes: [NoteSummary] { lists.pinned }
 
-    @ViewBuilder private var pinned: some View {
-        let pins = store.shownPins
-        if !pins.isEmpty || !pinnedNotes.isEmpty {
-            Shelf(title: "Pinned") {
-                ForEach(pins) { pin in
-                    switch pin.kind {
-                    case .folder:
-                        SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
-                                   active: session.route == .folder(pin.target)) { session.open(.folder(pin.target)) }
-                            .routeMenu(.folder(pin.target))
-                    case .type:
-                        let type = store.type(pin.target)
-                        SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
-                                   active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
-                            .routeMenu(.type(pin.target))
-                    }
-                }
-                ForEach(pinnedNotes) { note in
-                    SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
-                        .routeMenu(.note(note.path))
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var types: some View {
+    private var types: some View {
         Shelf(title: "Types", add: { session.editingType = .new }, addHelp: "New type") {
             if store.types.isEmpty {
                 SidebarRow(icon: "Plus", label: "New type", active: false) { session.editingType = .new }
@@ -140,19 +152,16 @@ struct Sidebar: View {
 
     /// Every tag that is not a type, nested on `/` as Tauri's Tags shelf: a
     /// type's sub-tags come up to the top by their full path.
-    @ViewBuilder private var tagShelf: some View {
-        let shown = TagNode.shelf(tags, types: Set(store.types.map { TagMembership.fold($0.tag) }))
-        if !shown.isEmpty {
-            Shelf(title: "Tags", search: $tagQuery, searchLabel: "Filter tags") {
-                if let found = TagNode.filter(shown, tagQuery) {
-                    ForEach(found.nodes) { TagBranch(node: $0, depth: 0, expand: found.expand) }
-                } else {
-                    Text("No tag matches")
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textMuted)
-                        .padding(.leading, MacTokens.space2 + MacTokens.sidebarIcon + MacTokens.space2)
-                        .padding(.top, MacTokens.space2)
-                }
+    private func tagShelf(_ shown: [TagNode]) -> some View {
+        Shelf(title: "Tags", search: $tagQuery, searchLabel: "Filter tags") {
+            if let found = TagNode.filter(shown, tagQuery) {
+                ForEach(found.nodes) { TagBranch(node: $0, depth: 0, expand: found.expand) }
+            } else {
+                Text("No tag matches")
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textMuted)
+                    .padding(.leading, MacTokens.space2 + MacTokens.sidebarIcon + MacTokens.space2)
+                    .padding(.top, MacTokens.space2)
             }
         }
     }
@@ -216,64 +225,13 @@ struct SidebarLists {
         let notes = store.notes
         let lists = SidebarLists(
             version: store.notesVersion,
-            pinned: notes.filter(\.pinned),
+            pinned: notes.pinnedInOrder,
             folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })
         if cached?.store != id { tags = [] }
         cached = (id, lists)
         return lists
-    }
-}
-
-/// Daily notes, All notes, Tasks, Chat, Graph and Memory: Tauri's 32 pt
-/// round buttons, the chosen one on surface-active in the accent.
-private struct NavRow: View {
-    @Environment(MacSession.self) private var session
-    @Environment(VaultStore.self) private var store
-    @State private var memoryKit = false
-    /// The selected button's disc glides to the one chosen.
-    @Namespace private var selection
-
-    var body: some View {
-        HStack(spacing: MacTokens.space1) {
-            button("Pencil", "Daily notes  ⌘D", .today, active: session.route.isDaily)
-            button("Note", "All notes  ⌘⇧A", .allNotes, active: session.route == .allNotes || isNote)
-            button("Checklist", "Tasks  ⌘T", .tasks, active: session.route == .tasks)
-            button("Chat", "Chat  ⌘J", .chat, active: session.route == .chat)
-            button("Graph", "Graph", .graph, active: session.route == .graph)
-            // Canvases in the row too (Mario 2026-12-20: "dovremmo aggiungere la pagina canvas").
-            button("Layers", "Canvases", .canvases, active: isCanvas)
-            if memoryKit { button("Notebook", "Memory", .memory, active: session.route == .memory) }
-            Spacer()
-        }
-        .animation(MacTokens.snappy, value: session.route)
-        // Memory shows only in a vault with a memory kit (Tauri's useMemoryKitActive).
-        .task(id: store.vault.root) {
-            let root = store.vault.root
-            memoryKit = await Task.detached { MemoryWriter.load(root: root) != nil }.value
-        }
-    }
-
-    private var isNote: Bool { if case .note = session.route { true } else { false } }
-    private var isCanvas: Bool {
-        switch session.route { case .canvases, .canvas: true; default: false }
-    }
-
-    private func button(_ icon: String, _ help: String, _ route: MacRoute, active: Bool) -> some View {
-        Button { session.open(route) } label: {
-            KoreIcon(name: icon)
-                .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
-                .background {
-                    if active { Circle().fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "selection", in: selection) }
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.korePlain)
-        .iconHelp(help)
-        .routeMenu(route)
-        .accessibilityIdentifier("sidebar.nav.\(icon)")
     }
 }
 
@@ -291,6 +249,7 @@ struct Shelf<Content: View>: View {
     @AppStorage private var open: Bool
     @State private var hovering = false
     @State private var searching = false
+    @Environment(\.shelfPlace) private var place
 
     init(title: String, add: (() -> Void)? = nil, addHelp: String = "", search: Binding<String>? = nil, searchLabel: String = "", @ViewBuilder content: () -> Content) {
         self.title = title
@@ -299,7 +258,7 @@ struct Shelf<Content: View>: View {
         self.search = search
         self.searchLabel = searchLabel
         self.content = content()
-        _open = AppStorage(wrappedValue: true, "kore.mac.shelf.\(title)")
+        _open = AppStorage(wrappedValue: true, ShelfPlace.foldKey(title))
     }
 
     var body: some View {
@@ -323,6 +282,8 @@ struct Shelf<Content: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.korePlain)
+                .dragsShelf(place)
+                .accessibilityIdentifier("shelf.\(title)")
                 if search != nil, !searchShown {
                     Button {
                         withAnimation(MacTokens.snappy) { open = true; searching = true }
@@ -346,6 +307,7 @@ struct Shelf<Content: View>: View {
                     .iconHelp(addHelp)
                     .opacity(hovering ? 1 : 0.001)
                 }
+                if let place { ShelfMenu(title: title, place: place, shelfHovered: hovering) }
             }
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 20)

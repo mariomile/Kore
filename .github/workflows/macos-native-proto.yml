@@ -135,7 +135,7 @@ jobs:
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
-          grep -q "TEST EXECUTE SUCCEEDED" test.log
+          grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       - name: The made-up vault
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
@@ -163,7 +163,7 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath e2e.xcresult \
             | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
-          grep -q "TEST EXECUTE SUCCEEDED" e2e.log
+          grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
       - name: End-to-end screenshots
         if: always()
         run: |
@@ -194,14 +194,7 @@ jobs:
           echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
-        run: |
-          mkdir -p small
-          for f in shots/*.png; do
-            [ -f "$f" ] || continue
-            n=$(basename "$f" .png)
-            sips -Z 1400 -s format jpeg -s formatOptions 60 "$f" --out "small/$n.jpg" >/dev/null
-            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
-          done
+        run: ../ios-native/ci/log-shots.sh 1400
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

@@ -5,7 +5,7 @@
 //   node scripts/ci-plan.mjs <event> [changed files on stdin]
 //
 // Prints `app=` and `rust=` lines for $GITHUB_OUTPUT. A nightly
-// (schedule) or manual run does everything.
+// (schedule) or manual run gets both.
 
 import { readFileSync } from 'node:fs'
 

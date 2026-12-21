@@ -101,7 +101,8 @@ jobs:
         run: |
           set -o pipefail
           brew install xcodegen
-          # The runner has no macOS 27 SDK yet: build for 26 here.
+          # macos-26 has no macOS 27 SDK: build for 26 here. The tests already
+          # run on xcode-27; when this job moves there too, use ci/generate.sh.
           sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
           # The build number is the run's: each DMG installs over the last.
           sed -i '' "s/CURRENT_PROJECT_VERSION: '[0-9]*'/CURRENT_PROJECT_VERSION: '$(date -u +%Y%m%d%H%M)'/" project.yml

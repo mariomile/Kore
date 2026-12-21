@@ -26,7 +26,7 @@ on:
 # own, so a push that benches nothing never cancels one that does.
 concurrency:
   group: macos-native-bench-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

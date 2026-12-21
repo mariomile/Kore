@@ -23,8 +23,8 @@ permissions:
 jobs:
   # Decides which jobs this run needs (scripts/ci-plan.mjs), so a PR waits only
   # for the checks its files can break, and its push to master repeats just
-  # those. Nightly and manual runs do everything. A job skipped here still satisfies `all-green`; a failed
-  # `changes` does not.
+  # those. A nightly run does everything, a manual one all but WebKit on macOS.
+  # A job skipped here still satisfies `all-green`; a failed `changes` does not.
   changes:
     name: detect changes
     runs-on: ubuntu-latest

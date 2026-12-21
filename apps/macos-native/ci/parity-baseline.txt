@@ -48,11 +48,7 @@ Visible properties | bases/base-database-page.tsx
 Couldn’t list the bases. | bases/bases-index.tsx
 Clip failed | browser/browser-pane.tsx
 Clip to note — saves this page to today’s daily note | browser/browser-pane.tsx
-Fit canvas | canvas/canvas-board.tsx
-Card text | canvas/canvas-card.tsx
-Group name | canvas/canvas-card.tsx
 This note isn’t in the vault. | canvas/canvas-card.tsx
-Write in Markdown | canvas/canvas-card.tsx
 Archived canvases | canvas/canvas-index.tsx
 Couldn’t list the canvases. | canvas/canvas-index.tsx
 Loading canvases | canvas/canvas-index.tsx
@@ -60,8 +56,6 @@ Make one on your Mac, or ask an agent to draw one. | canvas/canvas-index.tsx
 No canvases yet | canvas/canvas-index.tsx
 Loading canvas | canvas/canvas-screen.tsx
 This canvas is empty | canvas/canvas-screen.tsx
-Diamond | canvas/canvas-selection.tsx
-Parallelogram | canvas/canvas-selection.tsx
 Canvas name | canvas/new-canvas-dialog.tsx
 Folder to save in | canvas/new-canvas-dialog.tsx
 Agent steps | chat/chat-agent-steps.tsx

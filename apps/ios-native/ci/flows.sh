@@ -2,11 +2,13 @@
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
 # vault, once per appearance. Screenshots land in shots/.
 #
+# `all` leaves out TourTests: it films the app for the overview and checks nothing.
+#
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
 schemes="$1"; shift
-only=(-only-testing:KoreNativeUITests)
+only=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)
 [ "$1" = all ] || only=("${@/#/-only-testing:KoreNativeUITests/}")
 python3 ci/make-vault.py "$PWD/ci-vault"
 mkdir -p shots

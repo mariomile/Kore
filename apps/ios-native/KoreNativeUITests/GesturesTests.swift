@@ -119,9 +119,9 @@ final class GesturesTests: XCTestCase {
     func testBlockMenuTurnIntoOpensTheSheet() {
         launch()
         open("Blocks.md")
-        // Past the line's end: a hold on a word asks for a link (HoldLink).
-        pt(300, row(5)).press(forDuration: 1.0)
-        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "the menu")
+        // On a word: its link is the menu's first row, the block's verbs follow.
+        pt(120, row(5)).press(forDuration: 1.0)
+        XCTAssertTrue(any("block-hold-menu").waitForExistence(timeout: 3), "a hold on a word brings the block's menu")
         app.buttons["block-menu-Turn into"].firstMatch.tap()
         let todo = app.buttons["To-do"].firstMatch
         XCTAssertTrue(todo.waitForExistence(timeout: 4), "Turn into opens the bar's sheet")

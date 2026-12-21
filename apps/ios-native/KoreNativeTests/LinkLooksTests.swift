@@ -56,6 +56,10 @@ final class LinkLooksTests: XCTestCase {
         XCTAssertEqual(found.map(\.seconds), [0, 425])
         XCTAssertEqual(found.map(\.label), ["Intro", "Latency"])
         XCTAssertEqual(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=425")?.seconds, 425)
+        XCTAssertEqual(LinkLooks.moment("https://www.youtube.com/watch?v=aircAruvnKk&t=1m30s")?.seconds, 90)
+        XCTAssertEqual(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=1h2m3s")?.seconds, 3723)
+        XCTAssertNil(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=soon"))
+        XCTAssertEqual(LinkLooks.moments(in: "[7:05](https://youtu.be/abc?t=425) A plain line", id: "abc").map(\.seconds), [425])
     }
 
     /// Words that are the address itself read plain, never a pill (links-storage.md).

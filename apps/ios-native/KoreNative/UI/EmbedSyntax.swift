@@ -34,10 +34,24 @@ enum EmbedSyntax {
         return NoteEmbed(target: target, heading: heading)
     }
 
-    /// The file a paragraph embeds when it is one `![[x.pdf]]` (an attachment that is no picture).
+    /// The file a paragraph embeds when it is one `![[x.pdf]]`, or one
+    /// `![name](assets/x.pdf)` of a file in the vault (an attachment that is
+    /// no picture, never an address on the web).
     static func fileEmbed(_ line: String) -> String? {
-        guard let inner = wikiEmbedInner(line), case let (target, _) = split(inner), wikiKind(target) == .file else { return nil }
-        return target
+        if let inner = wikiEmbedInner(line), case let (target, _) = split(inner), wikiKind(target) == .file { return target }
+        return markdownFile(line)
+    }
+
+    private static let markdownEmbed = try! NSRegularExpression(pattern: #"^!\[[^\]\n]*\]\((?:<([^<>\n]+)>|([^()\s<>]+))\)$"#)
+
+    private static func markdownFile(_ line: String) -> String? {
+        guard line.contains("](") else { return nil }
+        let text = line.trimmingCharacters(in: .whitespaces) as NSString
+        guard let match = markdownEmbed.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)) else { return nil }
+        let typed = text.substring(with: match.range(at: match.range(at: 1).location == NSNotFound ? 2 : 1))
+        let path = typed.removingPercentEncoding ?? typed
+        guard path.range(of: #"^([A-Za-z][A-Za-z0-9+.-]*:|//)"#, options: .regularExpression) == nil, wikiKind(path) == .file else { return nil }
+        return path
     }
 
     /// `![[Projects.base#View]]`: the base and the view it names.

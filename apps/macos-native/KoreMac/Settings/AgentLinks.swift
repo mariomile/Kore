@@ -10,6 +10,9 @@ import Foundation
 ///   Cursor, Codex);
 /// - the skills Kore manages that point elsewhere are rewritten (a file the
 ///   user edited or Kore did not write stays, `AgentSkills`).
+/// Only a copy installed in an Applications folder does: one run from the disk
+/// image, from Downloads (macOS runs it from a temporary path) or from a build
+/// folder would leave the agents a command that is soon gone.
 enum AgentLinks {
     /// The configs that can name a `kore` server, JSON or Codex's TOML.
     static var configs: [URL] {
@@ -23,12 +26,18 @@ enum AgentLinks {
     }
 
     static func refresh(vault: URL) {
-        guard let cli = MCPClients.cliPath else { return }
+        guard let cli = MCPClients.cliPath, isInstalled(cli) else { return }
         Task.detached(priority: .utility) {
             for url in configs { repoint(url, to: cli) }
             let skills = AgentSkills.skills(vault: vault, cli: cli).filter { $0.state == .stale }
             try? AgentSkills.install(skills)
         }
+    }
+
+    /// `path` is inside an app in `/Applications` or the user's own.
+    static func isInstalled(_ path: String) -> Bool {
+        let own = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
+        return ["/Applications/", own + "/"].contains { path.hasPrefix($0) }
     }
 
     /// `"command": "…/X.app/Contents/MacOS/kore"` in JSON, `command = "…"` in TOML.

@@ -66,7 +66,8 @@ final class GitBackup {
         guard Self.enabled, remote != nil, let root, !busy, !holds() else { return }
         busy = true
         state = .saving
-        let token = (try? await GitHubAuth.shared.token()) ?? Self.token()
+        // GitHubAuth renews an expiring app token and keeps the new one.
+        let token = try? await GitHubAuth.shared.token()
         let outcome = await Task.detached { Self.run(root: root, token: token, allowDeletions: allowDeletions) }.value
         busy = false
         switch outcome {
@@ -97,7 +98,10 @@ final class GitBackup {
         }
         let auth = token.map { ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
                                 "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + Data("x-access-token:\($0)".utf8).base64EncodedString()] } ?? [:]
-        guard let fetch = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60), fetch.code == 0 else {
+        let fetched = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60)
+        // A lapsed sign-in is not a network problem: it never mends itself.
+        if let fetched, fetched.code != 0, refused(fetched.err) { return .failed(signInAgain) }
+        guard fetched?.code == 0 else {
             return .offline("GitHub is out of reach. Changes are saved here and go up on the next try.")
         }
         var upstream = git(["rev-parse", "--abbrev-ref", "@{u}"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -127,13 +131,18 @@ final class GitBackup {
         let pushArgs = upstream?.isEmpty == false ? ["push", "-q"] : ["push", "-q", "-u", "origin", "HEAD"]
         guard let push = git(pushArgs, in: root, env: auth, timeout: 120) else { return .offline("GitHub is out of reach.") }
         if push.code != 0 {
-            let error = push.err.lowercased()
-            if error.contains("authentication") || error.contains("403") || error.contains("could not read username") {
-                return .failed("GitHub refused the sign-in. Connect GitHub again in Settings > Sync.")
-            }
+            if refused(push.err) { return .failed(signInAgain) }
             return .failed(push.err.split(separator: "\n").first.map(String.init) ?? "GitHub refused the push.")
         }
         return .ok
+    }
+
+    nonisolated private static let signInAgain = "GitHub refused the sign-in. Connect GitHub again in Settings > Sync."
+
+    /// Git's words for a sign-in GitHub did not take.
+    nonisolated static func refused(_ error: String) -> Bool {
+        let error = error.lowercased()
+        return ["authentication", "403", "could not read username"].contains { error.contains($0) }
     }
 
     nonisolated private static func message(_ changes: [String]) -> String {
@@ -143,17 +152,6 @@ final class GitBackup {
             return (changes[0].hasPrefix("??") ? "Add " : changes[0].contains("D") ? "Delete " : "Update ") + title
         }
         return notes.isEmpty ? "Update \(changes.count) files" : "Update \(notes.count) notes"
-    }
-
-    /// The Kore app's GitHub sign-in: a token, or an app token still valid
-    /// (the Kore app refreshes the expiring kind when it next runs).
-    nonisolated static func token() -> String? {
-        guard let raw = Keychain.string("github-auth"), let data = raw.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if json["kind"] as? String == "pat" { return json["token"] as? String }
-        if let access = json["accessToken"] as? String, let expires = json["expiresAt"] as? Double,
-           expires > Date().timeIntervalSince1970 * 1000 + 60_000 { return access }
-        return nil
     }
 
     /// Points the vault at `repo` (a Git repository made first if it is not

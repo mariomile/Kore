@@ -9,6 +9,8 @@ struct KoreNativeApp: App {
     @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
+    /// What the old iPhone app left for this one, on offer until it is in.
+    @State private var oldKore: TauriMove?
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
     @State private var allPath = NavigationPath()
     /// Heterogeneous: Settings pushes onto Daily beside its notes.
@@ -248,6 +250,13 @@ struct KoreNativeApp: App {
                 .sheet(item: $pairLink) { link in
                     NavigationStack { SyncPage(link: link.url) }
                         .environment(\.closeSettings, { pairLink = nil })
+                }
+                .sheet(item: $oldKore, onDismiss: loadRecentChats) { move in
+                    TauriMoveSheet(move: move).environment(session)
+                }
+                .task {
+                    TauriHandoff.tidy()
+                    offerOldKore()
                 }
                 .tint(Color(token: Tokens.accent))
                 .environment(store)
@@ -678,6 +687,26 @@ struct KoreNativeApp: App {
         allPath = NavigationPath([note])
     }
 
+    /// Offers what the old iPhone app handed over, when there is any and it
+    /// is not on offer already.
+    private func offerOldKore() {
+        guard let handoff = TauriHandoff.waiting(), oldKore?.handoff.manifest != handoff.manifest else { return }
+        presentAlone { oldKore = TauriMove(handoff) }
+    }
+
+    /// A sheet never shows over an open one: takes down whatever is presented
+    /// (a note's sheets, Settings, Chat) first, but never a move under way.
+    private func presentAlone(_ present: @escaping () -> Void) {
+        guard oldKore?.phase != .running else { return }
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        if let root, root.presentedViewController != nil {
+            root.dismiss(animated: true, completion: present)
+        } else {
+            present()
+        }
+    }
+
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
     /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
@@ -719,15 +748,10 @@ struct KoreNativeApp: App {
             // whose one-time code is already spent.
             let link = PairLink(url: url.absoluteString)
             guard pairLink?.id != link.id else { return }
-            // A sheet never shows over an open one: take down whatever is
-            // presented (a note's sheets, Settings, Chat), then open Kore Cloud.
-            let root = UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-            if let root, root.presentedViewController != nil {
-                root.dismiss(animated: true) { pairLink = link }
-            } else {
-                pairLink = link
-            }
+            presentAlone { pairLink = link }
+        case "import":
+            // The old iPhone app opens this once its handoff is ready.
+            offerOldKore()
         case "capture":
             inbox.captureTask = true
         case "new":

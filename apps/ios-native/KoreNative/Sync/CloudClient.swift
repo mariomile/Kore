@@ -14,6 +14,26 @@ struct CloudAccess: Codable, Equatable, Sendable {
 
     var host: String { URL(string: url)?.host ?? url }
 
+    init(url: String, key: String, deviceId: String, deviceName: String) {
+        self.url = url
+        self.key = key
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+    }
+
+    /// Also reads the entry Kore (Tauri) for iPhone keeps under the same
+    /// name (`deviceSchema`, packages/core/src/cloud/app.ts), which has no
+    /// device name, so moving to Native keeps the pairing.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        key = try c.decode(String.self, forKey: .key)
+        deviceId = try c.decode(String.self, forKey: .deviceId)
+        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? "iPhone"
+    }
+
+    private enum CodingKeys: String, CodingKey { case url, key, deviceId, deviceName }
+
     // The Mac keychain is shared with the Kore app (Tauri), whose own entries
     // are "kore-cloud" and, on a paired device, "kore-cloud-device": this app
     // keeps its device key apart so neither reads or deletes the other's.

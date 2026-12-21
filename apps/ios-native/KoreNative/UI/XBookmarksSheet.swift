@@ -107,6 +107,7 @@ struct XBookmarksSheet: View {
                         KoreIcon(name: copied ? "Check" : "Copy", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     ))
                 }
+                .padding(.leading, XStep.indent)
                 .accessibilityIdentifier("x-callback")
             }
             XStep(number: 3, title: "Add credits and set a spending cap", detail: "X charges for each post it reads. A cap keeps the bill where you want it.")
@@ -123,6 +124,7 @@ struct XBookmarksSheet: View {
                     .accessibilityIdentifier("x-client-id")
             }
             .frame(minHeight: KoreLayout.rowSingle)
+            .padding(.leading, XStep.indent)
         } header: {
             Text("Four steps, once").font(.kore(.secondary))
         } footer: {
@@ -156,7 +158,7 @@ struct XBookmarksSheet: View {
                     subtitle: status.savedLine ?? "No posts saved yet")
             Button { Task { await model.syncNow() } } label: {
                 HStack(spacing: Tokens.space3) {
-                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.accent))
                     Spacer()
                     if model.busy { ProgressView() }
                 }
@@ -217,6 +219,8 @@ private struct XStep: View {
     let title: String
     let detail: String
     var link = false
+    /// Where a step's text starts: what a step asks for lines up under it.
+    static let indent = KoreLayout.glyphSlot + KoreLayout.glyphGap
 
     var body: some View {
         HStack(alignment: .top, spacing: Tokens.space3) {

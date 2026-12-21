@@ -98,7 +98,6 @@ It moves to your system Trash, where you can restore it. | context-sidebar/note-
 Trash note | context-sidebar/note-trash-action.tsx
 Back to details | context-sidebar/page-ask.tsx
 Open in Chat | context-sidebar/page-ask.tsx
-Hide section | context-sidebar/sidebar-section.tsx
 Checking iCloud… | enable-local-sync-dialog.tsx
 Keep this folder as-is | enable-local-sync-dialog.tsx
 Not now | enable-local-sync-dialog.tsx

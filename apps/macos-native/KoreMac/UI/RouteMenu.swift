@@ -10,8 +10,7 @@ struct RouteMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contextMenu {
-            Button("Open in New Tab") { session.newTab(route) }
-            Button("Open to the Right") { session.openToTheRight(route) }
+            RouteOpenItems(route: route)
             if case .type(let key) = route {
                 Button("Edit Type…") { session.editingType = EditingType(tag: key) }
             }
@@ -22,6 +21,17 @@ struct RouteMenu: ViewModifier {
 
 extension View {
     func routeMenu(_ route: MacRoute) -> some View { modifier(RouteMenu(route: route)) }
+}
+
+/// The two ways to open a page beside the one in front.
+struct RouteOpenItems: View {
+    let route: MacRoute
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        Button("Open in New Tab") { session.newTab(route) }
+        Button("Open to the Right") { session.openToTheRight(route) }
+    }
 }
 
 /// Reveal in Finder and Copy Path, for the routes backed by a file or folder.

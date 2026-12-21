@@ -28,7 +28,8 @@ extension MacSession {
             await paneCheck(window, dir: dir)
             exit(0)
         }
-        // The Library shelf open on Claude Code's folder.
+        // The Library shelf, hidden until asked for, open on Claude Code's folder.
+        SidebarArrangement.shared.change { $0.show(.section(.library)) }
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
         UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")

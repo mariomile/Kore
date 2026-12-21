@@ -10,6 +10,8 @@ final class ObsidianConvertLinksTests: XCTestCase {
         .init(from: "Tpl/Meet.md", to: "templates/Meet.md", kind: .template),
     ])
 
+    private let mapping = ObsidianImportMapping(daily: ("Journal", "DD-MM-YYYY"), attachments: "Files", templates: "Tpl")
+
     func testLinksFollowTheirMovedTargetsAndCodeStaysAsWritten() {
         let note = """
         ---
@@ -40,15 +42,19 @@ final class ObsidianConvertLinksTests: XCTestCase {
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
         try "# Day\n".write(to: root.appending(path: "Journal/09-10-2026.md"), atomically: true, encoding: .utf8)
         try "Back to [[09-10-2026]].\n".write(to: root.appending(path: "Index.md"), atomically: true, encoding: .utf8)
+        try fm.createDirectory(at: root.appending(path: ".obsidian"), withIntermediateDirectories: true)
+        try #"{"folder":"Journal","format":"DD-MM-YYYY","template":"Tpl/Day"}"#.write(to: root.appending(path: ".obsidian/daily-notes.json"), atomically: true, encoding: .utf8)
         let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
         XCTAssertEqual(GitBackup.git(["init", "-q"], in: root)?.code, 0)
         XCTAssertEqual(GitBackup.git(["add", "-A"], in: root)?.code, 0)
         XCTAssertEqual(GitBackup.git(identity + ["commit", "-q", "-m", "Obsidian"], in: root)?.code, 0)
 
-        XCTAssertNil(ConvertCopy.run(from: root, to: target, plan: plan, exclude: [], keepHistory: true))
+        XCTAssertNil(ConvertCopy.run(from: root, to: target, plan: plan, mapping: mapping, keepHistory: true))
 
         XCTAssertEqual(try String(contentsOf: target.appending(path: "Index.md"), encoding: .utf8), "Back to [[2026-10-09]].\n")
         XCTAssertTrue(fm.fileExists(atPath: target.appending(path: "daily/2026-10-09.md").path(percentEncoded: false)))
+        let daily = try JSONSerialization.jsonObject(with: Data(contentsOf: target.appending(path: ".obsidian/daily-notes.json"))) as? [String: String]
+        XCTAssertEqual(daily, ["folder": "daily", "format": "YYYY-MM-DD", "template": "templates/Day"])
         let log = GitBackup.git(["log", "--format=%s"], in: target)?.out.split(separator: "\n")
         XCTAssertEqual(log, ["Convert to Kore layout", "Obsidian"])
         XCTAssertEqual(GitBackup.git(["status", "--porcelain"], in: target)?.out, "")
@@ -64,7 +70,7 @@ final class ObsidianConvertLinksTests: XCTestCase {
         try fm.createDirectory(at: root.appending(path: ".git"), withIntermediateDirectories: true)
         try "x".write(to: root.appending(path: ".git/HEAD"), atomically: true, encoding: .utf8)
         try "# A\n".write(to: root.appending(path: "A.md"), atomically: true, encoding: .utf8)
-        XCTAssertNil(ConvertCopy.run(from: root, to: target, plan: plan, exclude: [], keepHistory: false))
+        XCTAssertNil(ConvertCopy.run(from: root, to: target, plan: plan, mapping: mapping, keepHistory: false))
         XCTAssertTrue(fm.fileExists(atPath: target.appending(path: "A.md").path(percentEncoded: false)))
         XCTAssertFalse(fm.fileExists(atPath: target.appending(path: ".git").path(percentEncoded: false)))
     }

@@ -95,7 +95,7 @@ final class VaultBackupTests: XCTestCase {
         XCTAssertEqual(chat.messages[1].text, "About 40 euros.")
         XCTAssertEqual(chat.messages[1].activity.map(\.tool), ["search_notes"])
         // Read again, the same chat keeps its id, so it is adopted once.
-        XCTAssertEqual(TauriChats.read(root: restored.root, sink: sink).map(\.id), [chat.id])
+        XCTAssertEqual(TauriChats.read(root: restored.root, sink: sink)?.map(\.id), [chat.id])
 
         let routine = try XCTUnwrap(restored.routines.first)
         XCTAssertEqual(routine.name, "Morning")

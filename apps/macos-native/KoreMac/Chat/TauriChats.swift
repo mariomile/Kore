@@ -26,16 +26,16 @@ enum TauriChats {
 
     /// Every chat saved in the vault at `root`, newest first, but the ones
     /// whose id is in `known` (already in the history: their files aren't
-    /// copied again); empty when the vault has no Tauri index or its index
-    /// has no chat tables.
-    static func read(root: URL, sink: ChatFileSink = .live, skipping known: Set<UUID> = []) -> [Conversation] {
+    /// copied again); empty when the vault has no Tauri index, nil when its
+    /// index can't be read now (busy, or from before chats), to try again.
+    static func read(root: URL, sink: ChatFileSink = .live, skipping known: Set<UUID> = []) -> [Conversation]? {
         let url = database(root)
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)),
-              let db = try? SQLite(url, readOnly: true),
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [] }
+        guard let db = try? SQLite(url, readOnly: true),
               let chats = try? db.rows("SELECT id, title, created_ms, updated_ms FROM chat_conversations ORDER BY updated_ms DESC", [], {
                   (id: $0.text(0), title: $0.text(1), created: $0.int(2), updated: $0.int(3))
-              }) else { return [] }
-        return chats.compactMap { chat in
+              }) else { return nil }
+        return chats.compactMap { chat -> Conversation? in
             guard !known.contains(uuid(chat.id)) else { return nil }
             let turns = (try? db.rows("SELECT id, user_text, attachments, parts, created_ms FROM chat_messages WHERE conversation_id = ? ORDER BY seq",
                                       [.text(chat.id)]) { (id: $0.text(0), text: $0.text(1), attachments: $0.text(2), parts: $0.text(3), created: $0.int(4)) }) ?? []
@@ -71,13 +71,15 @@ enum TauriChats {
             case "tool": if let line = toolActivity(part) { reply.activity.append(line) }
             case "step": if let line = stepActivity(part) { reply.activity.append(line) }
             case "thinking":
+                // Several stretches of reasoning read as one summary, their time summed.
                 if let words = part["text"] as? String, !words.isEmpty {
-                    // A saved turn has stopped thinking: a duration, never nil (live).
-                    var thinking = ChatThinking(startedAt: .distantPast)
-                    thinking.text = words
-                    thinking.durationMs = part["durationMs"] as? Int ?? 0
-                    reply.thinking = thinking
+                    let before = reply.thinking
+                    reply.thinking = ChatThinking(text: [before?.text ?? "", words].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+                                                  durationMs: (before?.durationMs ?? 0) + (part["durationMs"] as? Int ?? 0))
                 }
+            case "steer":
+                // What the user added while the reply ran stays with their words.
+                if let words = part["text"] as? String, !words.isEmpty { question.text += "\n\n" + words }
             case "notice": if part["tone"] as? String == "error" { reply.error = part["text"] as? String }
             case "context": reply.sources = (part["notes"] as? [[String: Any]])?.compactMap { $0["path"] as? String }
             default: continue
@@ -165,7 +167,7 @@ enum TauriChats {
         guard !imported.contains(key(root)), FileManager.default.fileExists(atPath: database(root).path(percentEncoded: false)) else { return }
         let known = Set(history.conversations.map(\.id))
         Task {
-            let found = await Task.detached(priority: .utility) { read(root: root, skipping: known) }.value
+            guard let found = await Task.detached(priority: .utility, operation: { read(root: root, skipping: known) }).value else { return }
             history.adopt(found)
             markImported(root)
         }

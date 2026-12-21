@@ -18,6 +18,8 @@ struct ConvertSettings: View {
     @State private var done: URL?
     @State private var failure: String?
     @State private var keepHistory = false
+    /// Whether the vault has Git history a copy could continue, read with the preview.
+    @State private var hasHistory = false
 
     private static let none = "\u{0}none"
 
@@ -63,10 +65,6 @@ struct ConvertSettings: View {
         }
     }
 
-    /// Whether the vault has Git history a copy could continue.
-    private var hasHistory: Bool {
-        FileManager.default.fileExists(atPath: store.vault.root.appending(path: ".git").path(percentEncoded: false))
-    }
 
     private var summary: String {
         if running { return "Reading every note in the vault…" }
@@ -151,6 +149,7 @@ struct ConvertSettings: View {
             source = read.0
             compat = read.1
             mapping = ObsidianImportMapping.read(from: vault)
+            hasHistory = ConvertCopy.hasOwnHistory(vault.root)
             running = false
         }
     }
@@ -170,11 +169,11 @@ struct ConvertSettings: View {
         }
         converting = true
         let root = store.vault.root
-        let excluded = mapping.exclude
+        let mapping = mapping
         let history = keepHistory && hasHistory
         Task {
             let error = await Task.detached(priority: .userInitiated) { () -> String? in
-                ConvertCopy.run(from: root, to: target, plan: plan, exclude: excluded, keepHistory: history)
+                ConvertCopy.run(from: root, to: target, plan: plan, mapping: mapping, keepHistory: history)
             }.value
             converting = false
             if let error { failure = error } else { done = target }
@@ -192,10 +191,20 @@ enum ConvertCopy {
     /// The commit a history-keeping conversion adds (`CONVERSION_COMMIT_MESSAGE`).
     static let commitMessage = "Convert to Kore layout"
 
-    static func run(from root: URL, to target: URL, plan: ObsidianImport.Plan, exclude: [String], keepHistory: Bool) -> String? {
+    /// A `.git` folder of the vault's own. A worktree's or submodule's `.git`
+    /// is a file naming another repository: a copy can't continue it without
+    /// committing into the vault's repository, so it isn't offered.
+    static func hasOwnHistory(_ root: URL) -> Bool {
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: root.appending(path: ".git").path(percentEncoded: false), isDirectory: &folder) && folder.boolValue
+    }
+
+    static func run(from root: URL, to target: URL, plan: ObsidianImport.Plan, mapping: ObsidianImportMapping, keepHistory: Bool) -> String? {
+        let exclude = mapping.exclude
         let fm = FileManager.default
-        let moves = Dictionary(plan.moves.map { ($0.from, $0.to) }, uniquingKeysWith: { a, _ in a })
+        let moves = Dictionary(plan.moves.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
         let links = ObsidianImportLinks(plan)
+        let keepHistory = keepHistory && hasOwnHistory(root)
         let skip = keepHistory ? skipped : skipped.union([".git"])
         let base = root.standardizedFileURL.path(percentEncoded: false)
         guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { return "The vault couldn’t be read." }
@@ -217,6 +226,9 @@ enum ConvertCopy {
             } catch {
                 return "\(path) couldn’t be copied: \(error.localizedDescription)"
             }
+        }
+        for (path, contents) in ObsidianSettingsRewrite.files(in: target, mapping: mapping) {
+            do { try contents.write(to: target.appending(path: path), options: .atomic) } catch { return "\(path) couldn’t be written: \(error.localizedDescription)" }
         }
         guard keepHistory, fm.fileExists(atPath: target.appending(path: ".git").path(percentEncoded: false)) else { return nil }
         // One commit of renames on the carried history, so a vault backed up

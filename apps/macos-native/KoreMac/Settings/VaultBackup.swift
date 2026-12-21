@@ -155,7 +155,7 @@ enum VaultBackup {
             entry["enabled"] = false
             return TauriSettingsImport.routine(entry).map(paused)
         }
-        return Restored(root: root, conversations: TauriChats.read(root: root, sink: sink, skipping: known), routines: routines)
+        return Restored(root: root, conversations: TauriChats.read(root: root, sink: sink, skipping: known) ?? [], routines: routines)
     }
 
     private static func restoreNative(_ staging: URL, into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
@@ -174,10 +174,11 @@ enum VaultBackup {
             // backup may still be here, held by the chat it came from.
             for index in conversation.messages.indices {
                 let message = conversation.messages[index]
-                conversation.messages[index].images = message.images?.compactMap { stored in
+                // A name in the backup's own JSON is never a path that climbs out.
+                conversation.messages[index].images = message.images?.filter { !$0.contains("/") }.compactMap { stored in
                     (try? Data(contentsOf: extra.appending(path: "images/\(stored)"))).flatMap { sink.image($0, (stored as NSString).pathExtension) }
                 }
-                conversation.messages[index].files = message.files?.compactMap { ref in
+                conversation.messages[index].files = message.files?.filter { !$0.file.contains("/") }.compactMap { ref in
                     (try? Data(contentsOf: extra.appending(path: "files/\(ref.file)"))).flatMap { sink.file($0, ref.name, ref.mediaType) }
                 }
             }
@@ -199,6 +200,7 @@ enum VaultBackup {
         var routine = routine
         routine.enabled = false
         routine.lastRun = nil
+        routine.runs = []
         routine.retryAt = nil
         routine.failures = 0
         routine.retryContext = nil

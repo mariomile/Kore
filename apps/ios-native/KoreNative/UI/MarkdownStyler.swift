@@ -368,9 +368,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength
             return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
         }
-        scanned?.move { line($0) }
+        moveScan(at: location, by: delta, oldLength: oldLength)
         sectioned = sectioned.map { cached in
             (cached.title.map(line), cached.sections.map { Section(line: line($0.line), body: body($0.body), key: $0.key, startsFolded: $0.startsFolded) })
+        }
+    }
+
+    /// The scan's lines after an edit inside one of them or above them: the
+    /// line holding `location` (or the note's last, typed at its end) grows
+    /// or shrinks, the lines below move.
+    private func moveScan(at location: Int, by delta: Int, oldLength: Int) {
+        scanned?.move { r in
+            if r.location > location { return NSRange(location: r.location + delta, length: r.length) }
+            let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength && location == oldLength
+            return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
         }
     }
 
@@ -396,9 +407,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Typing in a line's words leaves the note's shape as it was: it is
         // moved, not read again, on every key of a long note.
         let shape = reshape(text, editedRange, delta, lines)
-        if shape == .plain {
+        switch shape {
+        case .plain:
             moveShape(at: editedRange.location, by: delta, oldLength: text.length - delta)
-        } else {
+        case .words:
+            // The same lines shape the note; a list item's or heading's key may not be the same.
+            moveScan(at: editedRange.location, by: delta, oldLength: text.length - delta)
+            sectioned = nil
+        case .unknown:
             scanned = nil
             sectioned = nil
         }

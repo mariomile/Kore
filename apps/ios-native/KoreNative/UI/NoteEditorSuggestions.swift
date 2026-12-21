@@ -4,13 +4,21 @@ import UIKit
 extension NoteEditor.Coordinator {
     /// The `[[query` being typed before the caret, if any: its range
     /// (after the brackets, up to the caret) and its text.
+    /// The text typed before the caret on its line, at most a query's reach
+    /// back: a `[[`, `#` or `@` query is never longer, and reading a long
+    /// line whole cost a copy and a search of it on every key.
+    static func typedBefore(_ caret: Int, in text: NSString, line: NSRange, reach: Int = 256) -> String {
+        let start = max(line.location, caret - reach)
+        return text.substring(with: NSRange(location: start, length: caret - start))
+    }
+
     func linkQuery(in view: UITextView) -> (range: NSRange, text: String)? {
         let caret = view.selectedRange
         guard caret.length == 0 else { return nil }
         let text = view.textStorage.string as NSString
         let line = text.lineRange(for: NSRange(location: min(caret.location, max(0, text.length - 1)), length: 0))
         guard caret.location >= line.location else { return nil }
-        let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location))
+        let before = Self.typedBefore(caret.location, in: text, line: line)
         guard let open = before.range(of: "[[", options: .backwards) else { return nil }
         let query = String(before[open.upperBound...])
         guard !query.contains("]"), !query.contains("|"), !query.contains("#"), query.count <= 60 else { return nil }
@@ -26,7 +34,7 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         let line = caretLine(text, caret.location)
         guard caret.location >= line.location else { return nil }
-        let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location))
+        let before = Self.typedBefore(caret.location, in: text, line: line)
         guard let m = before.range(of: #"(?<![\w#/])#[\p{L}\p{N}_/-]{0,40}$"#, options: .regularExpression) else { return nil }
         let query = String(before[m].dropFirst())
         let length = (query as NSString).length
@@ -97,13 +105,13 @@ extension NoteEditor.Coordinator {
         let text = view.textStorage.string as NSString
         let line = caretLine(text, caret.location)
         guard caret.location >= line.location else { return nil }
-        let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location)) as NSString
+        let before = Self.typedBefore(caret.location, in: text, line: line) as NSString
         let at = before.range(of: "@", options: .backwards)
         guard at.location != NSNotFound else { return nil }
         if at.location > 0, let c = Unicode.Scalar(before.character(at: at.location - 1)), !CharacterSet.whitespaces.contains(c) { return nil }
         let query = before.substring(from: at.location + 1)
         guard query.isEmpty || query.range(of: #"^\p{L}[\p{L}\p{N}'.-]*( [\p{L}\p{N}'.-]+){0,2}$"#, options: .regularExpression) != nil else { return nil }
-        return (NSRange(location: line.location + at.location, length: before.length - at.location), query)
+        return (NSRange(location: caret.location - before.length + at.location, length: before.length - at.location), query)
     }
 
     /// Puts the picked note's link in place of `@query`.

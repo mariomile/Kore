@@ -30,6 +30,11 @@ struct ChatJumps: ViewModifier {
     private struct Geometry: Equatable {
         var offset: CGFloat
         var fromEnd: CGFloat
+        /// The page's and the transcript's heights: when either changes
+        /// (the keyboard going down mid-drag, a reply growing) the bottom
+        /// anchor moves the page, and that move is not the finger's.
+        var page: CGFloat
+        var content: CGFloat
     }
 
     func body(content: Content) -> some View {
@@ -45,13 +50,15 @@ struct ChatJumps: ViewModifier {
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { visible = $0 }
             .onScrollGeometryChange(for: Geometry.self) { geo in
                 Geometry(offset: geo.contentOffset.y,
-                         fromEnd: geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height)
+                         fromEnd: geo.contentSize.height + geo.contentInsets.bottom - geo.contentOffset.y - geo.containerSize.height,
+                         page: geo.containerSize.height + geo.contentInsets.bottom,
+                         content: geo.contentSize.height)
             } action: { old, new in
                 let far = new.fromEnd > Self.downAfter
                 if far != farFromEnd { farFromEnd = far }
                 // Going up, away from the end and the start: the pill offers
                 // the way back to where the message began.
-                guard byFinger else { return }
+                guard byFinger, old.page == new.page, old.content == new.content else { return }
                 let step = new.offset - old.offset
                 run = (step < 0) == (run < 0) ? run + step : step
                 if run < -Tokens.space3, far, new.offset > Tokens.space6, ids.count > 1 {

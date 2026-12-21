@@ -12,6 +12,8 @@ enum MacRoute: Hashable, Codable {
     case graph
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
+    /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
+    case similar(String)
     case chat
     case note(String)
     case folder(String)
@@ -44,6 +46,7 @@ enum MacRoute: Hashable, Codable {
         case .tasks: "open.tasks"
         case .graph: "open.graph"
         case .localGraph: "open.localGraph"
+        case .similar: "open.similar"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -431,6 +434,11 @@ final class MacSession {
     func goBack() { tabs[active].goBack() }
     func goForward() { tabs[active].goForward() }
 
+    /// Opens the focused note's (or day's) similar notes in the split beside it.
+    func showSimilar() {
+        if let path = notePath(of: route) { openToTheRight(.similar(path)) }
+    }
+
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
     func toggleHistory() {
@@ -615,21 +623,32 @@ final class MacSession {
 
     /// A short notice at the foot of the page (Tauri's toast): "Chat
     /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    /// One that can be taken back offers Undo, and stays longer.
     struct Notice: Equatable, Identifiable {
         let id = UUID()
         let text: String
         var failed = false
+        var undo: (@MainActor () -> Void)?
+
+        static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
 
     private(set) var notice: Notice?
 
-    func notify(_ text: String, failed: Bool = false) {
-        let notice = Notice(text: text, failed: failed)
+    func notify(_ text: String, failed: Bool = false, undo: (@MainActor () -> Void)? = nil) {
+        let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(undo != nil ? 8 : failed ? 5 : 2.5))
             if self?.notice?.id == notice.id { self?.notice = nil }
         }
+    }
+
+    /// The notice's Undo: it goes, and what it told of is taken back.
+    func undoNotice() {
+        let undo = notice?.undo
+        notice = nil
+        undo?()
     }
 
     /// The pill's time is up, or it was dismissed.
@@ -699,6 +718,8 @@ final class MacSession {
         case .tasks: "Tasks"
         case .graph: "Graph"
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+        case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle

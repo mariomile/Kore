@@ -74,6 +74,15 @@ export function datedXPostTitle(title: string, day: string): string {
   return `${title} (${day})`
 }
 
+/**
+ * The titles to try for a post, in order: the title, then with the post's
+ * day, then with its id, which no other post shares, so a free one is
+ * always found.
+ */
+export function xPostTitles(title: string, day: string | null, id: string): string[] {
+  return [title, ...(day === null ? [] : [datedXPostTitle(title, day)]), `${title} (${id})`]
+}
+
 /** What a post note says about its post, beside the card. */
 export interface XPostNoteInput {
   title: string

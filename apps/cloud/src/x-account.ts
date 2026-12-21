@@ -46,6 +46,10 @@ export interface XAccount {
   lastError: string | null
   /** Daily lines waiting for that day's daily note to exist. */
   pendingDaily: { date: string; line: string }[]
+  /** Pagination tokens of older bookmarks a stopped top read left unread, newest last. */
+  gaps: string[]
+  /** When this sign-in was made: a run saves its copy only while it is still this one. */
+  connectedAt: number
 }
 
 export interface XEnv {
@@ -63,11 +67,41 @@ export function xFetch(env: XEnv): typeof fetch {
 export class XError extends Error {}
 
 export async function readAccount(db: D1Database): Promise<XAccount | null> {
-  return await readSetting<XAccount>(db, ACCOUNT_KEY)
+  const stored = await readSetting<Partial<XAccount> & Omit<XAccount, 'gaps' | 'connectedAt'>>(
+    db,
+    ACCOUNT_KEY,
+  )
+  if (stored === null) {
+    return null
+  }
+  const account: XAccount = {
+    ...stored,
+    gaps: stored.gaps ?? [],
+    connectedAt: stored.connectedAt ?? 0,
+  }
+  if (stored.connectedAt === undefined) {
+    // Saved by Worker 0.10.0, before runs matched on the sign-in: stamp it once.
+    await saveAccount(db, account)
+  }
+  return account
 }
 
 export async function saveAccount(db: D1Database, account: XAccount): Promise<void> {
   await saveSetting(db, ACCOUNT_KEY, account)
+}
+
+/**
+ * Save a run's copy of the account, only over the same sign-in: a
+ * disconnect or a new sign-in made while the run went on wins.
+ */
+export async function updateAccount(db: D1Database, account: XAccount): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE settings SET value = ?2, updated_at = ?3
+       WHERE name = ?1 AND json_extract(value, '$.connectedAt') = ?4`,
+    )
+    .bind(ACCOUNT_KEY, JSON.stringify(account), new Date().toISOString(), account.connectedAt)
+    .run()
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -185,6 +219,8 @@ export async function finishConnect(
     lastRunAt: previous?.lastRunAt ?? null,
     lastError: null,
     pendingDaily: sameUser ? previous.pendingDaily : [],
+    gaps: sameUser ? previous.gaps : [],
+    connectedAt: Date.now(),
   }
   await saveAccount(env.DB, account)
   await store.write({

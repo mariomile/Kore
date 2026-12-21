@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-21 — 0.232.0
+
+- Shipped #1064 + #1065 X bookmarks sync on Kore Cloud (15-min cron), Worker 0.10.1. No app UI yet.
+
 ## 2026-12-19 — 0.231.0
 
 - Shipped #1051 vault layout via Kore Cloud (GET/PUT /sync/layout), Worker 0.9.6.

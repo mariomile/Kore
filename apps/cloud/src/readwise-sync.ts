@@ -248,13 +248,14 @@ export async function syncReadwise(
   store: NoteStore,
   now: Date = new Date(),
 ): Promise<void> {
-  if (!(await takeLease(env.DB, LEASE_KEY, now))) {
+  const lease = await takeLease(env.DB, LEASE_KEY, now)
+  if (lease === null) {
     return
   }
   try {
     await runSync(env, store, now)
   } finally {
-    await dropLease(env.DB, LEASE_KEY)
+    await dropLease(env.DB, LEASE_KEY, lease)
   }
 }
 

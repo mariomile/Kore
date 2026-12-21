@@ -208,8 +208,16 @@ final class VaultStore {
     /// The last task scan threw: Tasks says so and offers Try again.
     private(set) var tasksFailed = false
 
-    func loadTasks() async {
+    /// Counts the task scans begun: only the newest may land, so a slow
+    /// older one never puts back a list (or reminders) as they were.
+    @ObservationIgnored private var taskScans = 0
+    @ObservationIgnored private var doneScans = 0
+
+    /// `scan` is the vault's own; tests hold one back to land it late.
+    func loadTasks(scan: @escaping @Sendable (Vault) throws -> [TaskItem] = { try $0.scanTasks() }) async {
         Perf.shared.begin("tasks_load")
+        taskScans &+= 1
+        let scanNumber = taskScans
         let vault = self.vault, listed = tasks
         // A scan that found what is already listed changes nothing: Tasks
         // reloads each time it comes on screen, and a new array would regroup
@@ -217,10 +225,11 @@ final class VaultStore {
         // runs off the main thread too.
         enum Scan: Sendable { case failed, same, found([TaskItem]) }
         let scan = await Task.detached(priority: .userInitiated) { () -> Scan in
-            guard let found = try? vault.scanTasks() else { return .failed }
+            guard let found = try? scan(vault) else { return .failed }
             return found == listed ? .same : .found(found)
         }.value
         Perf.shared.end("tasks_load")
+        guard scanNumber == taskScans else { return }
         // The list on screen stays when a later scan fails; the error shows
         // only where there is no list yet.
         // Set only on a change: an observed write redraws Tasks even when equal.
@@ -261,14 +270,17 @@ final class VaultStore {
     /// Ticked tasks for the Done view; nil until first asked for.
     private(set) var completedTasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
 
-    func loadCompletedTasks() async {
+    func loadCompletedTasks(scan: @escaping @Sendable (Vault) -> [TaskItem] = { $0.completedTasks() }) async {
+        doneScans &+= 1
+        let scanNumber = doneScans
         let vault = self.vault
         let listed = completedTasks
         // Compared off the main thread; an equal list is not written again.
         let done = await Task.detached(priority: .userInitiated) { () -> [TaskItem]? in
-            let found = vault.completedTasks()
+            let found = scan(vault)
             return found == listed ? nil : found
         }.value
+        guard scanNumber == doneScans else { return }
         if let done { completedTasks = done }
     }
 
@@ -298,25 +310,32 @@ final class VaultStore {
     }
 
     /// A block of lines moved to `day`'s daily note (born from its template
-    /// when there is none). Returns the note's path, nil when the write failed.
-    func moveBlock(_ block: String, toDay day: Date) async -> String? {
+    /// when there is none). Returns where it landed, nil when the write failed.
+    func moveBlock(_ block: String, toDay day: Date) async -> MovedBlock? {
         let path = daily.path(for: day)
         let vault = self.vault
         let seed = exists(path) ? nil : NoteTemplates.seed(forPath: path, dailyDate: day, vault: vault)
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.appendBlock(block, to: path, seed: seed)) != nil }.value
-        guard ok else { return nil }
+        guard let landing = await Task.detached(priority: .userInitiated, operation: { try? vault.appendBlock(block, to: path, seed: seed) }).value else { return nil }
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChangedOnDisk(path)
-        return path
+        return MovedBlock(path: path, landing: landing)
     }
 
-    /// An undone move: the block leaves `path` again.
-    func takeBack(_ block: String, from path: String) async {
+    /// An undone move: the block leaves its new note again. False when its
+    /// lines can't be told from others there any more, or the write failed.
+    func takeBack(_ moved: MovedBlock) async -> Bool {
         let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(block, from: path)) == true }.value
-        guard ok else { return }
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        noteChangedOnDisk(path)
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(moved.landing, from: moved.path)) == true }.value
+        guard ok else { return false }
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: moved.path)
+        noteChangedOnDisk(moved.path)
+        return true
+    }
+
+    /// A block moved to another note, and where its lines landed there.
+    struct MovedBlock: Sendable, Equatable {
+        let path: String
+        let landing: Vault.BlockLanding
     }
 
     /// The row for a task's note, also for daily notes the list leaves out.

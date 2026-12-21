@@ -43,8 +43,8 @@ struct TypeArranged: View {
             }
         }
         .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
-            let vault = store.vault, paths = typeRows.paths
-            values = TypeSource.merged(await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value, source)
+            guard let read = await TypeSource.values(of: typeRows.paths, in: store, source: source) else { return }
+            values = read
             loaded = true
         }
     }

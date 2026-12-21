@@ -28,6 +28,8 @@ struct ChatScreen: View {
     @State private var draft = ""
     @State private var showDrawer = false
     @State private var showModels = false
+    /// The model menu over the composer; "Other models" opens the full picker.
+    @State private var quickModels = false
     @State private var pickingNote = false
     /// The + menu: open, mounted (until it has folded away), and how many
     /// of its pieces are out.
@@ -267,7 +269,7 @@ struct ChatScreen: View {
                 .colorInvert(if: colorScheme == .light)
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
-                Text(Self.greetingLine(name: ChatSettings.name))
+                Text(ChatGreeting.line(name: ChatSettings.name))
                     .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                     .multilineTextAlignment(.center)
@@ -351,15 +353,6 @@ struct ChatScreen: View {
         ("Which follow-ups am I missing?", "Flag"),
     ]
 
-    private static func greetingLine(name: String) -> String {
-        let hello = switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: "Good morning"
-        case 12..<18: "Good afternoon"
-        default: "Good evening"
-        }
-        return name.isEmpty ? hello : "\(hello), \(name)"
-    }
-
     // MARK: Transcript
 
     private var transcript: some View {
@@ -375,10 +368,13 @@ struct ChatScreen: View {
                     }
                     Color.clear.frame(maxHeight: 1).id("end")
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
                 .padding(.vertical, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
+            // "Previous message" going back up a reply, ↓ for the latest line.
+            .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -473,21 +469,40 @@ struct ChatScreen: View {
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
                 plusButton
-                Button { composing = false; showModels = true } label: {
-                    HStack(spacing: Tokens.space1) {
-                        KoreIcon(name: chat.model.icon, size: 14)
-                        Text(chat.model.short).font(.kore(.secondary, .medium))
-                        KoreIcon(name: "ChevronDown", size: 14)
+                Button { composing = false; quickModels = true } label: {
+                    HStack(spacing: Tokens.space2) {
+                        if chat.model.onDevice {
+                            KoreIcon(name: "Lock", size: 16).foregroundStyle(Color(token: Tokens.textSecondary))
+                        } else {
+                            ProviderMark(logo: chat.model.logo, size: 16, brand: true).foregroundStyle(Color(token: Tokens.text))
+                        }
+                        Text(chat.model.short).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        if let tier = chat.model.tier {
+                            KoreIcon(name: tier.icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                        }
+                        KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                     }
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .lineLimit(1)
                     .padding(.horizontal, Tokens.space3)
                     .padding(.vertical, Tokens.space2)
-                    .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                    .background(Capsule().fill(Color(token: quickModels ? Tokens.surfaceActive : Tokens.surfaceHover)))
                     .frame(minHeight: KoreLayout.target)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Model: \(chat.model.name)")
+                .accessibilityIdentifier("chat-model")
+                .popover(isPresented: $quickModels, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    ModelQuickMenu(chat: chat, otherModels: {
+                        quickModels = false
+                        // One presentation at a time: the sheet waits for the popover to go.
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            showModels = true
+                        }
+                    })
+                    .presentationCompactAdaptation(.popover)
+                }
                 Spacer(minLength: 0)
                 micButton
                 sendButton
@@ -770,6 +785,10 @@ private struct MessageView: View {
                         }
                     }
                 }
+                if !streaming {
+                    let touched = ActivityRuns.touched(message.activity)
+                    if !touched.isEmpty { TouchedNoteCards(notes: touched, openNote: openNote) }
+                }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
                     if !streaming {
@@ -829,7 +848,7 @@ private struct MessageView: View {
                 if let path = line.paths.first { openNote(path) }
             } label: {
                 HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: line.failed ? "Info" : line.icon, size: 16)
+                    StepGlyph(icon: line.failed ? "Info" : line.icon)
                     Text(line.summary).font(.kore(.secondary)).lineLimit(1)
                         .strikethrough(line.undone == true)
                 }
@@ -1184,6 +1203,7 @@ private struct ChatDrawer: View {
     @State private var renaming: Conversation?
     @State private var newTitle = ""
     @State private var showSettings = false
+    private static let drawerShape = UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1247,8 +1267,10 @@ private struct ChatDrawer: View {
         }
         .frame(maxWidth: 340, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-        .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 24, x: 8)
+        .clipShape(Self.drawerShape)
+        // Cast by the drawer's shape, not by its pixels: the drawer slides,
+        // and a shadow of its content would blur the whole list on every frame.
+        .background(Self.drawerShape.fill(Color(token: Tokens.surfaceApp)).shadow(color: .black.opacity(0.12), radius: 24, x: 8))
         .sheet(isPresented: $showSettings) {
             NavigationStack { AIPage() }
         }
@@ -1379,7 +1401,7 @@ private struct ModelPicker: View {
                 if choice.onDevice {
                     KoreIcon(name: "Lock", size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
                 } else {
-                    ProviderMark(logo: choice.logo, size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
+                    ProviderMark(logo: choice.logo, size: 22, brand: true).foregroundStyle(Color(token: Tokens.text))
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(choice.name).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
@@ -1388,6 +1410,13 @@ private struct ModelPicker: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if let tier = choice.tier {
+                    HStack(spacing: Tokens.space1) {
+                        KoreIcon(name: tier.icon, size: 14)
+                        Text(tier.label).font(.kore(.secondary))
+                    }
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                }
                 if chat.model == choice {
                     KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent))
                 }

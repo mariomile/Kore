@@ -2,8 +2,6 @@ import UIKit
 
 /// The chips over the keyboard: notes for `[[`, tags for `#`, people and days for `@`.
 extension NoteEditor.Coordinator {
-    /// The `[[query` being typed before the caret, if any: its range
-    /// (after the brackets, up to the caret) and its text.
     /// The text typed before the caret on its line, at most a query's reach
     /// back: a `[[`, `#` or `@` query is never longer, and reading a long
     /// line whole cost a copy and a search of it on every key.
@@ -12,6 +10,8 @@ extension NoteEditor.Coordinator {
         return text.substring(with: NSRange(location: start, length: caret - start))
     }
 
+    /// The `[[query` being typed before the caret, if any: its range
+    /// (after the brackets, up to the caret) and its text.
     func linkQuery(in view: UITextView) -> (range: NSRange, text: String)? {
         let caret = view.selectedRange
         guard caret.length == 0 else { return nil }

@@ -764,7 +764,7 @@ struct TypeNotesView: View {
                         // Notes are free rows on the app background.
                         VStack(spacing: 0) {
                             ForEach(notes) { note in
-                                NoteRowButton(note: note, zoom: zoom, open: open) { noteRow(note) }
+                                NoteRowButton(note: note, zoom: zoom, open: open, swipe: true) { noteRow(note) }
                             }
                         }
                         .padding(.horizontal, Tokens.screenMargin)

@@ -205,6 +205,14 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.backlinks(to: "a.md"), [])
     }
 
+    /// A search that hits only the note's H1 shows its first sentence, not
+    /// the property line under the heading; a body hit shows its words.
+    func testASearchRowSaysTheNotesWordsNeverItsPropertyLine() throws {
+        try put("People/Ada Lovelace.md", "# Ada Lovelace\n\n- Type: #person\n\nLeads the design of Project Atlas. Likes short meetings.\n")
+        XCTAssertEqual(vault.search("ada").first?.preview, "Leads the design of Project Atlas. Likes short meetings.")
+        XCTAssertEqual(vault.search("meetings").first?.preview.contains("short meetings"), true)
+    }
+
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")

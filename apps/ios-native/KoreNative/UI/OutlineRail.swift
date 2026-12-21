@@ -99,7 +99,9 @@ final class OutlineRail: UIButton {
         slide()
         var y = Tokens.space3
         for dash in dashes {
-            dash.frame.origin = CGPoint(x: bounds.width - Tokens.space1 - dash.bounds.width, y: y)
+            // Right-aligned a step inside the screen's edge: at 4pt the
+            // display's curve and bezel read it as cut in half.
+            dash.frame.origin = CGPoint(x: bounds.width - Tokens.space2 - dash.bounds.width, y: y)
             y += 3 + Self.gap
         }
     }

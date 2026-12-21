@@ -86,6 +86,9 @@ final class BlockSelectionModel {
 
     private(set) var state = State()
     var active: Bool { state.count > 0 }
+    /// A sheet asked for from outside the bar (the block's hold menu): the
+    /// bar opens it once it stands, and clears the ask.
+    var sheetRequest: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
@@ -951,6 +954,8 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
+        .onAppear { takeSheetRequest() }
+        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .turn: TurnIntoSheet(model: model)
@@ -959,6 +964,12 @@ struct BlockActionBar: View {
             case .more: BlockMoreSheet(model: model)
             }
         }
+    }
+
+    private func takeSheetRequest() {
+        guard let asked = model.sheetRequest else { return }
+        model.sheetRequest = nil
+        sheet = asked
     }
 
     /// `dimmed` reads as unavailable and still answers a tap (with why).

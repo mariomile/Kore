@@ -12,9 +12,10 @@ extension NoteTextView {
         guard Self.selectionStartsAtWords, textStorage.length > 0 else { return rects }
         let edge = textContainerInset.left + textContainer.lineFragmentPadding
         return rects.map { rect in
-            // Only a line lit from the edge: a selection that starts inside a
-            // line already starts at its letter.
-            guard rect.rect.width > 0.5, abs(rect.rect.minX - edge) < 1, let words = wordsStart(onLineAt: rect.rect.midY),
+            // Only a line lit from the edge (or from the caret's own left
+            // side there): a selection that starts inside a line already
+            // starts at its letter.
+            guard rect.rect.width > 0.5, abs(rect.rect.minX - edge) < 1.5, let words = wordsStart(onLineAt: rect.rect.midY),
                   words > rect.rect.minX + 0.5, words < rect.rect.maxX else { return rect }
             return MovedSelectionRect(rect, frame: CGRect(x: words, y: rect.rect.minY, width: rect.rect.maxX - words, height: rect.rect.height))
         }
@@ -23,21 +24,19 @@ extension NoteTextView {
     /// Where the words of the line drawn at `y` start: after its indent, its
     /// list marker or checkbox and its quote marks, nil when there is no word.
     func wordsStart(onLineAt y: CGFloat) -> CGFloat? {
-        guard let hit = closestPosition(to: CGPoint(x: bounds.width / 2, y: y)) else { return nil }
-        let start = tokenizer.position(from: hit, toBoundary: .line, inDirection: .storage(.backward)) ?? hit
+        guard let start = closestPosition(to: CGPoint(x: 0, y: y)) else { return nil }
         let text = textStorage.string as NSString
         var at = offset(from: beginningOfDocument, to: start)
-        // tokenizer's line start may sit on the line above's break.
-        if at < text.length, text.character(at: at) == 10 { at += 1 }
         guard at < text.length else { return nil }
         let paragraph = text.paragraphRange(for: NSRange(location: at, length: 0))
         let end = NSMaxRange(paragraph)
-        if at == paragraph.location {
-            let line = text.substring(with: paragraph)
-            if let marker = line.range(of: BlockModel.listPattern, options: .regularExpression) { at += (String(line[marker]) as NSString).length }
-            // Quote marks, nested or not.
-            while at + 1 < end, text.character(at: at) == 62 { at += 1; while at < end, text.character(at: at) == 32 { at += 1 } }
-        }
+        // Past the paragraph's marker: a hidden one leaves several places at the edge.
+        var words = paragraph.location
+        let line = text.substring(with: paragraph)
+        if let marker = line.range(of: BlockModel.listPattern, options: .regularExpression) { words += (String(line[marker]) as NSString).length }
+        // Quote marks, nested or not.
+        while words + 1 < end, text.character(at: words) == 62 { words += 1; while words < end, text.character(at: words) == 32 { words += 1 } }
+        at = max(at, words)
         // Past any hidden syntax and spaces: the first letter that is drawn.
         while at < end {
             let ch = text.character(at: at)

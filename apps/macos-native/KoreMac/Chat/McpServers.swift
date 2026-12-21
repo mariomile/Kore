@@ -117,11 +117,17 @@ final class McpServers {
 /// vault's notes reach those servers only with its owner's consent.
 enum OwnMcp {
     static let key = "kore.mac.ownMcpVaults"
-    /// Set around an automation's run, which stays on Kore's own tools.
-    @TaskLocal static var strict = false
+    /// Set only around a chat the person sends and watches: automations and
+    /// the selection menu stay on Kore's own tools (Tauri passes ownMcp only
+    /// in chat delivery). Read when an engine builds its run, which a
+    /// `Task {}` started inside inherits.
+    @TaskLocal private static var watched = false
+
+    /// Runs `send` as a watched chat turn.
+    static func watchedChat<T>(_ send: () -> T) -> T { $watched.withValue(true, operation: send) }
 
     static func enabled(_ root: String) -> Bool {
-        !strict && (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
+        watched && (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(normal(root))
     }
 
     static func set(_ root: String, _ on: Bool) {

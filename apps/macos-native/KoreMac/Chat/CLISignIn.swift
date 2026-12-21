@@ -14,11 +14,6 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         let detail: String
     }
 
-    struct Failure: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     /// The CLI as people know it.
     var cliName: String { self == .claude ? "Claude Code" : "Codex" }
     /// The account the subscription belongs to.
@@ -42,10 +37,13 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         let run = try await Self.run(binary, statusArgs)
         switch self {
         case .claude:
-            guard let data = run.lines.joined(separator: "\n").data(using: .utf8),
+            // stderr shares the pipe: the status is the one JSON object in it.
+            let said = run.lines.joined(separator: "\n")
+            guard let open = said.firstIndex(of: "{"), let close = said.lastIndex(of: "}"),
+                  let data = String(said[open...close]).data(using: .utf8),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let loggedIn = json["loggedIn"] as? Bool else {
-                throw Failure(message: "this Claude Code version can’t report its sign-in, update it")
+                throw AgentCLI.Failure(message: "this Claude Code version can’t report its sign-in, update it")
             }
             return Status(loggedIn: loggedIn, detail: Self.claudeDetail(json, loggedIn: loggedIn))
         case .codex:
@@ -100,7 +98,7 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
     /// Runs `binary` with stdout and stderr merged into lines, each handed to
     /// `onLine` as it arrives. Cancelling the calling task stops the process.
     private static func run(_ name: String, _ arguments: [String], onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Run {
-        guard let binary = AgentCLI.binary(name) else { throw Failure(message: "\(name) was not found") }
+        guard let binary = AgentCLI.binary(name) else { throw AgentCLI.Failure(message: "\(name) was not found") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = arguments
@@ -111,9 +109,11 @@ enum CLISignIn: String, CaseIterable, Identifiable, Sendable {
         process.standardError = output
         return try await withTaskCancellationHandler {
             try await Task.detached {
-                do { try process.run() } catch { throw Failure(message: "Could not start \(name).") }
+                // A cancel that came before the start must not leave a sign-in running.
+                try Task.checkCancellation()
+                do { try process.run() } catch { throw AgentCLI.Failure(message: "Could not start \(name).") }
                 var lines: [String] = []
-                for try await line in output.fileHandleForReading.bytes.lines {
+                for try await line in AgentCLI.lines(output.fileHandleForReading) {
                     lines.append(line)
                     onLine(line)
                 }

@@ -69,8 +69,11 @@ struct AISettings: View {
             }
             ForEach(configured, id: \.self) { provider in
                 SettingsField("\(AICatalog.info(provider).label) transcription model", "The speech-to-text model for voice notes. Pick a listed one or type any model id the provider accepts — chat models are a separate choice and never used here.") {
-                    ModelCombo(model: Binding(get: { store.transcriptionModel(provider) }, set: { store.setTranscriptionModel(provider, $0) }),
-                               options: AICatalog.transcriptionModels(provider), label: "\(AICatalog.info(provider).label) transcription model")
+                    // Empty follows the provider's default, shown as the placeholder.
+                    ModelCombo(model: Binding(get: { store.transcriptionModels[provider.rawValue] ?? "" },
+                                              set: { store.setTranscriptionModel(provider, $0.trimmingCharacters(in: .whitespaces)) }),
+                               options: AICatalog.transcriptionModels(provider), placeholder: AICatalog.defaultTranscriptionModel(provider),
+                               label: "\(AICatalog.info(provider).label) transcription model")
                 }
             }
         }
@@ -116,35 +119,25 @@ struct DirectionHero: View {
 struct ModelCombo: View {
     @Binding var model: String
     let options: [AIModelOption]
+    let placeholder: String
     let label: String
     var width: CGFloat = 300
-    @State private var typed = ""
 
     var body: some View {
-        HStack(spacing: 0) {
-            TextField("", text: $typed, prompt: Text("Model id").foregroundStyle(MacTokens.textMuted))
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, design: .monospaced))
-                .foregroundStyle(MacTokens.text)
+        HStack(spacing: MacTokens.space1) {
+            SettingsTextField(placeholder: placeholder, text: $model, mono: true, width: width - 32)
                 .accessibilityLabel(label)
-                .onSubmit { model = typed.trimmingCharacters(in: .whitespaces) }
-                .onChange(of: typed) { _, new in model = new.trimmingCharacters(in: .whitespaces) }
             Menu {
                 ForEach(options, id: \.id) { option in
-                    Toggle(option.label, isOn: Binding(get: { option.id == model }, set: { _ in typed = option.id }))
+                    Toggle(option.label, isOn: Binding(get: { option.id == (model.isEmpty ? placeholder : model) }, set: { _ in model = option.id }))
                 }
             } label: {
                 KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+                    .frame(width: 28, height: 28).contentShape(Circle())
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help("Listed models")
+            .menuStyle(.button).buttonStyle(.korePlain).menuIndicator(.hidden).fixedSize()
+            .iconHelp("Listed models")
         }
-        .padding(.leading, 10).padding(.trailing, 2)
-        .frame(width: width, height: 32)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
-        .onAppear { typed = model }
     }
 }
 

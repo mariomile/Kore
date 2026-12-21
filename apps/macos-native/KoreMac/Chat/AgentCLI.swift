@@ -40,6 +40,28 @@ enum AgentCLI {
         return env
     }
 
+    /// A process's output split on "\n" only: a JSON line may carry U+2028,
+    /// where Foundation's `bytes.lines` would cut it in two.
+    static func lines(_ handle: FileHandle) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task.detached {
+                var buffer = Data()
+                do {
+                    for try await byte in handle.bytes {
+                        if byte != 0x0A { buffer.append(byte); continue }
+                        continuation.yield(String(decoding: buffer, as: UTF8.self))
+                        buffer.removeAll(keepingCapacity: true)
+                    }
+                    if !buffer.isEmpty { continuation.yield(String(decoding: buffer, as: UTF8.self)) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     static func binary(_ name: String) -> String? {
         for dir in searchPath.split(separator: ":") {
             let path = "\(dir)/\(name)"
@@ -94,6 +116,8 @@ enum AgentCLI {
 
     /// The most files one run carries (MAX_CLI_ATTACHMENTS): the newest win.
     static let maxAttachments = 8
+    /// The most characters of earlier turns one run carries (MAX_TRANSCRIPT_CHARS).
+    static let maxTranscriptChars = 60_000
 
     /// One headless run per question: the earlier turns ride as a transcript,
     /// with each photo and file where it was sent. A text file (and, for an
@@ -116,6 +140,27 @@ enum AgentCLI {
                 }
             }
             if !pieces.isEmpty { turns.append((message.role, pieces)) }
+        }
+        // Earlier turns ride newest first while they fit the transcript
+        // budget, which also keeps Cursor's argv prompt far under its limit.
+        if let current = turns.popLast() {
+            func rough(_ pieces: [Piece]) -> Int {
+                pieces.reduce(0) { total, piece in
+                    switch piece {
+                    case .text(let text): total + text.count
+                    case .file(let name, _, _, _): total + name.count + 16
+                    }
+                }
+            }
+            var budget = maxTranscriptChars - rough(current.pieces)
+            var kept: [(role: ChatMessage.Role, pieces: [Piece])] = []
+            for turn in turns.reversed() {
+                let length = rough(turn.pieces) + "Assistant: ".count
+                if length > budget { break }
+                budget -= length
+                kept.insert(turn, at: 0)
+            }
+            turns = kept + [current]
         }
         // The newest readable files take the slots, numbered oldest first.
         let sendable = turns.flatMap(\.pieces).compactMap { piece -> Bool? in
@@ -204,7 +249,7 @@ enum AgentCLI {
                 var failure: String?
                 var finished = false
                 do {
-                    reading: for try await line in output.fileHandleForReading.bytes.lines {
+                    reading: for try await line in lines(output.fileHandleForReading) {
                         for event in reader.read(line, send: send) {
                             switch event {
                             case .chat(let chat): continuation.yield(chat)

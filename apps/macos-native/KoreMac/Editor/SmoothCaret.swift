@@ -8,8 +8,6 @@ import AppKit
 @MainActor
 final class MacSmoothCaret: NSView {
     nonisolated static let key = "kore.mac.smoothCaret"
-    /// On unless turned off, as Tauri's `editorSmoothCaretAnimation`.
-    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
     private var placed = false
     /// Called when its window comes to the front or goes behind.

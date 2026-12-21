@@ -171,10 +171,7 @@ final class Routines {
             var changed: [String] = []
             var failure: String?
             do {
-                // Automations stay on Kore's own tools: the user's own MCP
-                // servers are for chats they watch (Tauri keeps routines strict).
-                let reply = OwnMcp.$strict.withValue(true) { engine.reply(to: asked, tools: tools) }
-                for try await event in reply {
+                for try await event in engine.reply(to: asked, tools: tools) {
                     if Task.isCancelled { failure = "Stopped from Settings before it finished."; break }
                     if case .wrote(let path) = event, !changed.contains(path) {
                         changed.append(path)

@@ -159,7 +159,9 @@ final class ShareState: ObservableObject {
     /// The look shown chosen and saved: a remembered Text look reads as the
     /// card in a note of its own, where the text comes anyway.
     var shownLook: ShareLook {
-        looks.contains(look) ? look : .card
+        // The X type's note holds the post's card: the preview shows that card.
+        if isXType { return .text }
+        return looks.contains(look) ? look : .card
     }
 
     /// What a note of its own keeps beyond the link, for the Where row.

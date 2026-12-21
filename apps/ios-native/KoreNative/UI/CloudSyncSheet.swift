@@ -26,7 +26,9 @@ struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>
                 case .outdated:
                     SheetNote(text: "Your Kore Cloud is older than \(feature). Update it from your Mac, in Settings, Sync.")
                 case .checking:
-                    SheetNote(text: "Asking Kore Cloud…")
+                    ProgressView().frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 case .unreachable(let problem):
                     Section {
                         ProblemLine(text: problem)
@@ -161,7 +163,7 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View, Settings: View>
             summary()
             Button { Task { await model.syncNow() } } label: {
                 HStack(spacing: Tokens.space3) {
-                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Text(model.busy ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.accent))
                     Spacer()
                     if model.busy { ProgressView() }
                 }

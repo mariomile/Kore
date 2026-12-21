@@ -59,12 +59,12 @@ enum CloudSyncPhase<Status: CloudSyncStatus>: Equatable {
         }
     }
 
-    /// The row's value; `on` words a source that is connected.
+    /// The row's value, empty until Kore Cloud answers; `on` words a source that is connected.
     func label(on: (Status) -> String) -> String {
         switch self {
         case .noCloud: "Needs Kore Cloud"
         case .outdated: "Update Kore Cloud"
-        case .checking: "Checking…"
+        case .checking: ""
         case .unreachable: "Can’t check now"
         case .off: "Not connected"
         case .on(let status): on(status)

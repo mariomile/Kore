@@ -59,7 +59,7 @@ if (process.argv.includes('--update')) {
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
 const over = Object.entries(counts).filter(([file, n]) => n > (baseline[file] ?? 0))
 if (over.length > 0) {
-  console.error('New "reflect" names. Kore is the only name; see CLAUDE.md:')
+  console.error('New "reflect" names. Kore is the only name; see AGENTS.md, Naming:')
   for (const [file, n] of over) console.error(`  ${file}: ${n} (baseline ${baseline[file] ?? 0})`)
   console.error('If the match is upstream history or on-disk data, run with --update and say why.')
   process.exit(1)

@@ -21,7 +21,7 @@ final class ReadwiseCloudTests: XCTestCase {
     }
 
     func testOnlyKoreCloudsAnswerSaysNotConnected() throws {
-        XCTAssertEqual(row(nil), "Checking…", "no answer yet")
+        XCTAssertEqual(row(nil), "", "no answer yet")
         XCTAssertEqual(row(nil, problem: "Kore Cloud didn't answer"), "Can’t check now", "offline")
         // What it last said stays on the row when a later call fails.
         let on = try status(#"{"connected":true,"importing":false,"created":3,"updated":0,"lastRunAt":"2026-12-21T11:15:00Z"}"#)

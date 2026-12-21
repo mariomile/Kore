@@ -100,18 +100,25 @@ struct NoteNaming: Sendable {
 
     // MARK: Lists
 
-    /// The folder to show beside each note whose name another note in the
-    /// same list shares (`Meetings` in `Captoo` and in `DeepAgent`): the last
-    /// folder of its path. Notes with a name of their own, and notes at the
-    /// vault root, get none (`sameNameFolderHints`).
+    /// The folders to show beside each note whose name another note in the
+    /// same list shares (`Meetings` in `Captoo` and in `DeepAgent`): the
+    /// fewest last folders of its path that tell it from the others
+    /// (`Input › Books` beside `Readwise › Books`, where the last folder alone
+    /// says `Books` twice). Notes with a name of their own, and notes at the
+    /// vault root, get none (core's `sameNameFolderHints`, which stops at
+    /// the last folder).
     static func folderHints(_ notes: [(path: String, title: String)]) -> [String: String] {
-        var counts: [String: Int] = [:]
-        for note in notes { counts[fold(note.title), default: 0] += 1 }
         var hints: [String: String] = [:]
-        for note in notes where (counts[fold(note.title)] ?? 0) > 1 {
-            let folder = (note.path as NSString).deletingLastPathComponent
-            guard !folder.isEmpty else { continue }
-            hints[note.path] = (folder as NSString).lastPathComponent
+        for same in Dictionary(grouping: notes, by: { fold($0.title) }).values where same.count > 1 {
+            let folders = same.map { (path: $0.path, crumbs: $0.path.split(separator: "/").dropLast().map(String.init)) }
+            let deepest = folders.map(\.crumbs.count).max() ?? 0
+            // The shortest tail no other note of that name ends with, else the whole path.
+            let depth = (1...max(deepest, 1)).first { depth in
+                Set(folders.map { $0.crumbs.suffix(depth) }).count == folders.count
+            } ?? deepest
+            for folder in folders where !folder.crumbs.isEmpty {
+                hints[folder.path] = folder.crumbs.suffix(depth).joined(separator: " › ")
+            }
         }
         return hints
     }

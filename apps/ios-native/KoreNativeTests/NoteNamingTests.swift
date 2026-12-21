@@ -107,6 +107,16 @@ final class NoteNamingTests: XCTestCase {
         XCTAssertEqual(hints, ["Captoo/Meetings.md": "Captoo", "DeepAgent/Meetings.md": "DeepAgent"])
     }
 
+    /// Two notes of one name in folders of one name: the hint goes up until
+    /// they read apart.
+    func testFolderHintsGoUpUntilTheyDiffer() {
+        let hints = NoteNaming.folderHints([
+            ("Input/Books/The Almanack.md", "The Almanack"),
+            ("Input/Readwise/Books/The Almanack.md", "The Almanack"),
+        ])
+        XCTAssertEqual(hints, ["Input/Books/The Almanack.md": "Input › Books", "Input/Readwise/Books/The Almanack.md": "Readwise › Books"])
+    }
+
     func testNoteWithNoTitleLineShowsItsName() throws {
         let kore = NoteNaming.load(root: root)
         // No `#` line at all: the page draws the name, in any vault.

@@ -6,8 +6,8 @@
 //     [--full true] [--ask "<classes or Class/testName>"] [--since <sha>]
 //
 // Prints `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
-// is HEAD against --since; without it, or when a force push dropped it, HEAD against its merge base with the owner branch, which
-// must be fetched.
+// is HEAD against --since; without it, or when a force push dropped it, HEAD
+// against its merge base with the owner branch, which must be fetched.
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -16,20 +16,25 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const TEST_CLASS = /^(?:@MainActor )?(?:final )?class (\w+)\s*:\s*\w*TestCase\b/gm
-const TEST_NAME = /^\w+(?:\/\w+)?$/
+const TEST_METHOD = /\bfunc (test\w+)\(/g
 
 /**
  * The tests one run owes: the smoke classes, the ones asked for, every class
  * of a test file that changed, and `FooTests`/`FooFlowUITests` for a changed
  * `Foo.swift`. A full run owes everything, with `tests` empty.
  *
- * `classes` maps each test file's name to the classes in it. Throws on a class
- * that does not exist: xcodebuild would run nothing for it and still pass.
+ * `files` maps each test file's name to its classes, and each class to its
+ * test methods. Throws on a class or a method that does not exist: xcodebuild
+ * would run nothing for it and still pass.
  */
-export function planTests({ full, message, changed, asked, smoke, classes }) {
-  const known = new Set(Object.values(classes).flat())
+export function planTests({ full, message, changed, asked, smoke, files }) {
+  const known = new Set(
+    Object.values(files)
+      .flatMap((classes) => Object.entries(classes))
+      .flatMap(([name, methods]) => [name, ...methods.map((method) => `${name}/${method}`)]),
+  )
   const named = [...smoke, ...asked]
-  const unknown = named.filter((name) => !TEST_NAME.test(name) || !known.has(name.split('/')[0]))
+  const unknown = named.filter((name) => !known.has(name))
   if (unknown.length > 0) throw new Error(`no such test: ${unknown.join(', ')}`)
   if (full || message.includes('[full]')) return { full: true, tests: [] }
   const touched = changed
@@ -37,7 +42,7 @@ export function planTests({ full, message, changed, asked, smoke, classes }) {
     .map((path) => basename(path))
     .flatMap((file) => {
       const stem = basename(file, '.swift')
-      return [...(classes[file] ?? []), `${stem}Tests`, `${stem}FlowUITests`]
+      return [...Object.keys(files[file] ?? {}), `${stem}Tests`, `${stem}FlowUITests`]
     })
     .filter((name) => known.has(name))
   return { full: false, tests: [...new Set([...named, ...touched])].sort() }
@@ -47,14 +52,23 @@ function words(text) {
   return text.split(/[\s,]+/).filter(Boolean)
 }
 
-function testClasses(folder) {
-  const files = readdirSync(folder).filter((file) => file.endsWith('.swift'))
+/** The test classes of one Swift source, each with its test methods. */
+export function testClasses(source) {
+  const starts = [...source.matchAll(TEST_CLASS)]
   return Object.fromEntries(
-    files.map((file) => {
-      const source = readFileSync(join(folder, file), 'utf8')
-      const names = [...source.matchAll(TEST_CLASS)].map((match) => match[1])
-      return [file, names.filter((name) => !name.endsWith('TestCase'))]
-    }),
+    starts
+      .map((start, position) => {
+        const body = source.slice(start.index, starts[position + 1]?.index)
+        return [start[1], [...body.matchAll(TEST_METHOD)].map((match) => match[1])]
+      })
+      .filter(([name]) => !name.endsWith('TestCase')),
+  )
+}
+
+function testFiles(folder) {
+  const names = readdirSync(folder).filter((name) => name.endsWith('.swift'))
+  return Object.fromEntries(
+    names.map((name) => [name, testClasses(readFileSync(join(folder, name), 'utf8'))]),
   )
 }
 
@@ -102,7 +116,7 @@ function main() {
     ).split('\n'),
     asked: words(values.ask),
     smoke: words(values.smoke),
-    classes: testClasses(values.tests),
+    files: testFiles(values.tests),
   })
   console.log(`full=${plan.full}`)
   console.log(`scope=${plan.full ? 'full' : 'scoped'}`)

@@ -37,7 +37,7 @@ What that means for your work:
   renewed only where native does better.
 - **The Native apps are not on `master`.** They live on their owner branches
   above, together with their workflows (`.github/workflows/ios-native-*.yml`,
-  `macos-native-*.yml`, `native-chat.yml`). Read them with
+  `macos-native-*.yml`). Read them with
   `git fetch origin <branch>` and `git show FETCH_HEAD:<path>`. Each app's
   `README.md`, `CHANGELOG.md` and `bench/` hold its own run and gate notes.
 - **Owner branches merge and release; features get their own branch.** A

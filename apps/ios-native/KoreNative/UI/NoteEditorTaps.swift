@@ -128,15 +128,6 @@ extension NoteEditor.Coordinator {
             }
         }
         moveCaret(to: textView.selectedRange.location, in: textView)
-        // Nor between two characters that do not show, once the caret's
-        // own line shows its syntax.
-        if styler.usesTextKit1, selection.length == 0, textView.markedTextRange == nil {
-            let clear = CaretRules.outOfHidden(selection.location, from: lastSelection?.location, in: textView.textStorage)
-            if clear != selection.location {
-                textView.selectedRange = NSRange(location: clear, length: 0)
-                return
-            }
-        }
         updateSuggestions(in: textView)
         updateCapabilities(in: textView)
     }

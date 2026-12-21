@@ -33,8 +33,10 @@ const CHANGING_SIZE =
 
 /** Blanks comments and long strings, keeping every line where it was. */
 export function code(source) {
-  return source.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (text) =>
-    text.startsWith('"') && !text.startsWith('"""') ? text : text.replace(/[^\n]/g, ' '),
+  return source.replace(
+    /"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (text) =>
+      text.startsWith('"') && !text.startsWith('"""') ? text : text.replace(/[^\n]/g, ' '),
   )
 }
 
@@ -59,31 +61,44 @@ function calls(text, pattern) {
 
 /** What UIKit and AppKit animate: a call's arguments and its trailing closures. */
 function animatedClosures(text) {
-  return [...text.matchAll(/\bUIView\.(?:animate|animateKeyframes|transition)(?=\()|\bUIViewPropertyAnimator(?=\()|\bNSAnimationContext\.runAnimationGroup\b/g)].map(
-    (match) => {
-      let end = match.index + match[0].length
-      let body = ''
-      for (let next; (next = /^\s*(?:\w+:\s*)?(?=[({])/.exec(text.slice(end))); ) {
-        const part = bracketed(text, end + next[0].length)
-        body += part
-        end += next[0].length + part.length
-      }
-      return { at: match.index, body }
-    },
-  )
+  return [
+    ...text.matchAll(
+      /\bUIView\.(?:animate|animateKeyframes|transition)(?=\()|\bUIViewPropertyAnimator(?=\()|\bNSAnimationContext\.runAnimationGroup\b/g,
+    ),
+  ].map((match) => {
+    let end = match.index + match[0].length
+    let body = ''
+    for (let next; (next = /^\s*(?:\w+:\s*)?(?=[({])/.exec(text.slice(end)));) {
+      const part = bracketed(text, end + next[0].length)
+      body += part
+      end += next[0].length + part.length
+    }
+    return { at: match.index, body }
+  })
 }
 
 const RULES = {
-  blur: (text) => [...calls(text, /\.blur\(/g), ...[...text.matchAll(/\.blurReplace\b/g)].map(({ index }) => ({ at: index }))],
+  blur: (text) => [
+    ...calls(text, /\.blur\(/g),
+    ...[...text.matchAll(/\.blurReplace\b/g)].map(({ index }) => ({ at: index })),
+  ],
   shadow: (text) => [
     ...calls(text, /\.shadow\(/g).filter(({ body }) => CHANGING.test(body)),
-    ...calls(text, /\bCA(?:Basic|Spring|Keyframe)Animation\(/g).filter(({ body }) => body.includes('"shadow')),
-    ...animatedClosures(text).filter(({ body }) => /\.shadow(?:Opacity|Radius|Offset|Path)\s*=/.test(body)),
+    ...calls(text, /\bCA(?:Basic|Spring|Keyframe)Animation\(/g).filter(({ body }) =>
+      body.includes('"shadow'),
+    ),
+    ...animatedClosures(text).filter(({ body }) =>
+      /\.shadow(?:Opacity|Radius|Offset|Path)\s*=/.test(body),
+    ),
   ],
   size: (text) => [
     ...calls(text, /\.frame\(/g).filter(({ body }) => CHANGING_SIZE.test(body)),
-    ...calls(text, /\bCA(?:Basic|Spring|Keyframe)Animation\(/g).filter(({ body }) => /"bounds/.test(body)),
-    ...animatedClosures(text).filter(({ body }) => /\blayoutIfNeeded\(\)|\blayoutSubtreeIfNeeded\(\)|\.constant\s*=/.test(body)),
+    ...calls(text, /\bCA(?:Basic|Spring|Keyframe)Animation\(/g).filter(({ body }) =>
+      /"bounds/.test(body),
+    ),
+    ...animatedClosures(text).filter(({ body }) =>
+      /\blayoutIfNeeded\(\)|\blayoutSubtreeIfNeeded\(\)|\.constant\s*=/.test(body),
+    ),
   ],
 }
 
@@ -91,7 +106,9 @@ const RULES = {
 export function costly(source) {
   const text = code(source)
   return Object.entries(RULES)
-    .flatMap(([rule, find]) => find(text).map(({ at }) => ({ rule, line: text.slice(0, at).split('\n').length })))
+    .flatMap(([rule, find]) =>
+      find(text).map(({ at }) => ({ rule, line: text.slice(0, at).split('\n').length })),
+    )
     .sort((left, right) => left.line - right.line)
 }
 
@@ -99,7 +116,9 @@ export function costly(source) {
 export function animations(source) {
   const lines = source.split('\n')
   const text = code(source)
-  const found = new Set([...text.matchAll(ANIMATION)].map((match) => text.slice(0, match.index).split('\n').length))
+  const found = new Set(
+    [...text.matchAll(ANIMATION)].map((match) => text.slice(0, match.index).split('\n').length),
+  )
   return [...found].map((line) => ({ line, text: lines[line - 1].trim() }))
 }
 
@@ -117,8 +136,14 @@ export function judge(found, allowances) {
   return [...keys].sort().flatMap((key) => {
     const lines = counts.get(key) ?? []
     const allowed = allowances[key]?.count ?? 0
-    if (lines.length > allowed) return [`${key}: ${lines.length} at lines ${lines.join(', ')}, ${allowed} allowed. Move position, scale or opacity instead.`]
-    if (lines.length < allowed) return [`${key}: ${lines.length} left, ${allowed} allowed. Lower the allowance to ${lines.length}.`]
+    if (lines.length > allowed)
+      return [
+        `${key}: ${lines.length} at lines ${lines.join(', ')}, ${allowed} allowed. Move position, scale or opacity instead.`,
+      ]
+    if (lines.length < allowed)
+      return [
+        `${key}: ${lines.length} left, ${allowed} allowed. Lower the allowance to ${lines.length}.`,
+      ]
     return []
   })
 }
@@ -131,15 +156,23 @@ function sources(app) {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { list: { type: 'boolean' } } })
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { list: { type: 'boolean' } },
+  })
   const [app] = positionals
   if (values.list) {
-    for (const { file, source } of sources(app)) for (const { line, text } of animations(source)) console.log(`${file}:${line}\t${text}`)
+    for (const { file, source } of sources(app))
+      for (const { line, text } of animations(source)) console.log(`${file}:${line}\t${text}`)
     return
   }
-  const allowances = JSON.parse(readFileSync(join(app, '../scripts/motion-allowances.json'), 'utf8'))
+  const allowances = JSON.parse(
+    readFileSync(join(app, '../scripts/motion-allowances.json'), 'utf8'),
+  )
   const problems = judge(
-    sources(app).flatMap(({ file, source }) => costly(source).map((motion) => ({ ...motion, file }))),
+    sources(app).flatMap(({ file, source }) =>
+      costly(source).map((motion) => ({ ...motion, file })),
+    ),
     allowances,
   )
   for (const problem of problems) console.error(`native-motion: ${problem}`)

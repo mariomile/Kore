@@ -237,6 +237,7 @@ struct TaskMovePicker: View {
                      empty: project == nil ? "No projects" : "No sections",
                      rows: rows, close: close, width: 280)
             .id(project?.path ?? "projects")
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Choose the project or section to move the selected tasks to")
     }
 

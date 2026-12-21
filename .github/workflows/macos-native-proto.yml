@@ -168,6 +168,13 @@ jobs:
           (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
           (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
           (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
+          # Missing Tauri flows (MissingFlowsUITests): a note named in another's prose,
+          # and a project folder note with a section to move a task into.
+          (root / "Lighthouseflow.md").write_text("# Lighthouseflow\n\nThe lighthouse note.\n")
+          (root / "Harbor flow.md").write_text("# Harbor flow\n\nWe passed the lighthouseflow at dawn.\n")
+          (root / "Moveflow").mkdir(exist_ok=True)
+          (root / "Moveflow" / "Moveflow.md").write_text("# Moveflow\n\n## Next\n\n- [ ] Already planned\n\n## Later\n\nSomeday.\n")
+          (root / "Moveflow errands.md").write_text("# Moveflow errands\n\n- [ ] Pack the moveflowbox\n")
           PY
           # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
           # new note takes the old name.

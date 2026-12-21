@@ -161,7 +161,7 @@ struct VaultTools: Sendable {
             known[task.notePath] = isHidden
             return !isHidden
         }.prefix(limit)
-        let text = found.map { "- [ ] \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
+        let text = found.map { "- \($0.raw.prefix(3)) \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
         return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
     }
 
@@ -202,7 +202,7 @@ struct VaultTools: Sendable {
     func completeTask(_ words: String, in ref: String?) throws -> Output {
         let needle = words.lowercased().trimmingCharacters(in: .whitespaces)
         let pool: [TaskItem]
-        if let ref, let path = resolve(ref) { pool = vault.tasks(in: path).filter { $0.raw.hasPrefix("[ ]") } }
+        if let ref, let path = resolve(ref) { pool = vault.tasks(in: path) }
         else { pool = vault.todayFirstTasks(limit: 500) }
         let matches = pool.filter { $0.text.lowercased() == needle }
         let candidates = matches.isEmpty ? pool.filter { $0.text.lowercased().contains(needle) } : matches

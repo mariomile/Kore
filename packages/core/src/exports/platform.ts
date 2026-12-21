@@ -569,8 +569,8 @@ export {
   type ConnectorId,
 } from '../connectors/registry'
 export type { ConnectorOption } from '../connectors/types'
+export { normalizeConnectorFolder } from '../connectors/pattern'
 export {
-  normalizeConnectorFolder,
   syncConnector,
   type ConnectorSyncResult,
   type SyncConnectorInput,

@@ -443,7 +443,7 @@ extension NoteEditor.Coordinator {
         }
         // An item Return just started and nothing was typed in: not written
         // (Tauri saves no empty last item).
-        if let empty = shown.range(of: #"\n[ \t]*([-*+]( \[[ xX]\])?|\d+\.) $"#, options: .regularExpression) {
+        if let empty = shown.range(of: #"\n[ \t]*([-*+]( \#(TaskMarks.box))?|\d+\.) $"#, options: .regularExpression) {
             return String(shown[..<empty.lowerBound]) + "\n"
         }
         return shown

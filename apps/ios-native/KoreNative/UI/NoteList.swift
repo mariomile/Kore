@@ -983,7 +983,7 @@ struct NoteListScreen: View {
             .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(relatedShown) { note in
-                    NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteRow(note: note, highlight: "") }
+                    NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: "") }
                         .edgeFade()
                 }
             }

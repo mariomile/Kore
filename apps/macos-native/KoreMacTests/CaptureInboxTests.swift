@@ -104,4 +104,19 @@ final class CaptureInboxTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: chrome.appendingPathComponent("app.reflect.capture.json").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: support.appendingPathComponent("Vivaldi").path), "no manifest for a browser not installed")
     }
+
+    func testABrowserClipCarriesThePageTextAndLandsOnce() throws {
+        for _ in 0..<2 {
+            try CaptureInbox.enqueue(url: "https://example.com/read", title: "Read me", contentText: "  What the page shows.  ",
+                                     source: "in-app-browser", in: vault, now: capturedAt.date)
+            XCTAssertNil(CaptureInbox.drain(vault).stopped)
+        }
+        let daily = try vault.read(DailyLayout.load(root: vault.root).path(for: capturedAt.date))
+        XCTAssertEqual(daily.components(separatedBy: "|Read me]]").count, 2, "clipped twice, one line")
+        let notes = try FileManager.default.contentsOfDirectory(atPath: vault.url(for: "notes").path).filter { CaptureNote.isCapture(String($0.dropLast(3))) }
+        XCTAssertEqual(notes.count, 1)
+        let note = try vault.read("notes/" + notes[0])
+        XCTAssertTrue(note.contains("captureSource: in-app-browser"))
+        XCTAssertTrue(note.contains("## Page Text\n\n\(CaptureNote.pageTextStart)\nWhat the page shows.\n\(CaptureNote.pageTextEnd)"))
+    }
 }

@@ -365,6 +365,12 @@ final class VaultStore {
         return found
     }
 
+    /// Notes naming `note`'s title without linking it (`Vault.unlinkedMentions`).
+    func unlinkedMentions(to note: NoteSummary) async -> [UnlinkedMention] {
+        let vault = self.vault
+        return await Task.detached(priority: .utility) { vault.unlinkedMentions(to: note.path) }.value
+    }
+
     /// The notes linking to `note`, by path, in no order: for callers that
     /// only need who or how many. Unlike `backlinks(to:)` it reads no file
     /// for a context line, so a graph or a count costs one query.

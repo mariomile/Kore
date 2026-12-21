@@ -140,6 +140,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             guard let text else { return }
             LinkPeek.shared.show(target, at: rect, in: text)
         }
+        text.onForceLink = { [weak text] target, rect in
+            guard let text else { return }
+            NotePeek.shared.show(target, at: rect, in: text)
+        }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
         text.onReadingOffset = { offset in
             NotificationCenter.default.post(name: .koreReadingOffset, object: path, userInfo: ["offset": offset])

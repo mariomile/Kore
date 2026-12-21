@@ -402,7 +402,6 @@ Some of this vault looks different in Kore | vault-compat/vault-compat-notice.ts
 Match case | vault-replace/vault-replace-dialog.tsx
 Replace with | vault-replace/vault-replace-dialog.tsx
 Undo last replace | vault-replace/vault-replace-dialog.tsx
-Whole word | vault-replace/vault-replace-dialog.tsx
 Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx

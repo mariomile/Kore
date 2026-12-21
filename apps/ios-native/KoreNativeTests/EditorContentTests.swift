@@ -761,6 +761,38 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil), "SYN-30: only the source while it is written")
     }
 
+    /// The card an ` ```embed ` fence's first line carries, as a placeholder row.
+    private func embedRow(_ h: EditorHarness, _ needle: String) -> (icon: String, title: String, key: String?)? {
+        guard let block = h.view.textStorage.attribute(.koreBlock, at: at(h, needle), effectiveRange: nil) as? EmbedBlock,
+              case .placeholder(let icon, let title, _, let key) = block.kind else { return nil }
+        return (icon, title, key)
+    }
+
+    /// Tauri's embedded-media.tsx: nothing remote in a private note, a lock row instead.
+    func testSYN31_aPrivateNoteLocksItsEmbedFences() {
+        let h = opened("---\nprivate: true\n---\n# Secret\n\n```embed\n<div>widget</div>\n```\n\n```embed\nhttps://example.com/page\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let html = embedRow(h, "```embed\n<div>")
+        XCTAssertEqual(html?.icon, "Lock", "SYN-31: the HTML fence is a lock row")
+        XCTAssertNil(html?.key, "SYN-31: with nothing to show")
+        let url = embedRow(h, "```embed\nhttps")
+        XCTAssertEqual(url?.icon, "Lock", "SYN-31: the link fence is a lock row too")
+        XCTAssertNil(h.view.textStorage.attribute(.koreLinkCard, at: at(h, "```embed\nhttps"), effectiveRange: nil), "SYN-31: no page card")
+    }
+
+    /// Tauri's EmbeddedLinkCard: until the page's preview arrives (or when it
+    /// never does) the link fence is a compact row naming the address, never code.
+    func testSYN32_aLinkFenceWithoutItsPreviewIsACompactRow() {
+        let h = opened("intro\n\n```embed\nhttps://nowhere.invalid/some/page\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        let row = embedRow(h, "```embed")
+        XCTAssertEqual(row?.icon, "Globe", "SYN-32: a compact row with the web glyph")
+        XCTAssertEqual(row?.title, "nowhere.invalid/some/page", "SYN-32: the address, readable")
+        XCTAssertNil(row?.key, "SYN-32: nothing to show behind a click")
+    }
+
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {
         let h = EditorHarness("intro\n|")
         defer { h.tearDown() }

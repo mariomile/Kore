@@ -15,7 +15,6 @@
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const ANIMATION =
@@ -33,10 +32,10 @@ const CHANGING_SIZE =
 
 /** Blanks comments and long strings, keeping every line where it was. */
 export function code(source) {
-  return source.replace(
+  return source.replaceAll(
     /"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
     (text) =>
-      text.startsWith('"') && !text.startsWith('"""') ? text : text.replace(/[^\n]/g, ' '),
+      text.startsWith('"') && !text.startsWith('"""') ? text : text.replaceAll(/[^\n]/g, ' '),
   )
 }
 
@@ -180,4 +179,4 @@ function main() {
   console.log('native-motion: no new motion of a blur, a shadow or a size')
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main()
+if (process.argv[1] === import.meta.filename) main()

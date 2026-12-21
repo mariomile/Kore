@@ -25,7 +25,7 @@ Native code is read from checkouts of the two owner branches, passed with
 delegated to the Mac branch's own string gate, apps/macos-native/ci/parity-scan.py,
 whose regexes also scan the Tauri iPhone screens against the iPhone app.
 """
-import argparse, collections, json, os, re, sys, types
+import argparse, collections, importlib.util, json, os, re, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 MAP = os.path.join(os.path.dirname(__file__), 'map.json')
@@ -278,16 +278,13 @@ class Inventory:
 # -- UI text, through the Mac branch's string gate --------------------------
 
 def load_parity_scan(mac_root):
-    """The Mac branch's string gate as a module (it ends in a bare sys.exit(main()))."""
+    """The Mac branch's string gate (ci/parity-scan.py) as a module."""
     path = os.path.join(mac_root, 'apps/macos-native/ci/parity-scan.py')
     if not os.path.exists(path):
         return None
-    source = open(path).read()
-    if '\nsys.exit(main())' not in source:
-        raise SystemExit('[retire] parity-scan.py no longer ends in sys.exit(main()): load it as a module directly')
-    module = types.ModuleType('parity_scan')
-    module.__file__ = path
-    exec(compile(source.replace('\nsys.exit(main())', '\n'), path, 'exec'), module.__dict__)
+    spec = importlib.util.spec_from_file_location('parity_scan', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     return module
 
 

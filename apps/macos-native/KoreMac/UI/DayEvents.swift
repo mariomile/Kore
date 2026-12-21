@@ -43,8 +43,8 @@ final class MacDayEvents {
     var calendarsBySource: [(source: String, calendars: [EKCalendar])] {
         guard status == .fullAccess else { return [] }
         let grouped = Dictionary(grouping: store.calendars(for: .event)) { $0.source?.title ?? "Other" }
-        return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { source in
-            (source, grouped[source]!.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+        return grouped.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { source, calendars in
+            (source, calendars.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
         }
     }
 

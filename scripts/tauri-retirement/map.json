@@ -1417,6 +1417,9 @@
         "code": [
           "apps/macos-native/KoreMac/UI/PageMenu.swift#gist",
           "apps/macos-native/KoreMac/UI/QuickOpen.swift#randomNote"
+        ],
+        "gaps": [
+          "Pinned notes keep no order: the number in `pinned:` is ignored and the rows cannot be dragged"
         ]
       },
       "ios": {

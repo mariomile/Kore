@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78, claude/project-thread-4479zu]
     paths:
       [
         'apps/macos-native/**',
@@ -132,6 +132,7 @@ jobs:
           (root / "Knowledge").mkdir(exist_ok=True)
           (root / "Knowledge" / "Note embed flow.md").write_text("# Note embed flow\n\nWho runs design:\n\n![[Embedded flow card]]\n\nNext steps by Friday.\n")
           (root / "Knowledge" / "Embedded flow card.md").write_text("# Embedded flow card\n\nLeads design on the launch. Likes short meetings.\n")
+          (root / "Knowledge" / "Note embed twice.md").write_text("# Note embed twice\n\n![[Embedded flow card]]\n\nBetween the two.\n\n![[Embedded flow card]]\n\nEnd.\n")
           # Task states, comments, footnotes (NoteMarksFlowUITests).
           (root / "Knowledge" / "Marks flow.md").write_text("# Marks flow\n\n- [ ] Write the landing\n- [/] Copy reviewed by Giulia\n- [-] Launch on Product Hunt\n- [>] Video demo\n\nThe launch moves to Friday[^1] because pricing is open. %%ask about the budget%%\n\n[^1]: Decided on the call of the 18th.\n")
           # Diagrams (DiagramFlowUITests): a flowchart, a chart and a formula, drawn with Pele and KaTeX.

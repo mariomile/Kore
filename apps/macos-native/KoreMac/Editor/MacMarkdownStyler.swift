@@ -133,7 +133,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
-        footnotesRead = false
         let text = textStorage.string as NSString
         // A first load without a fence or frontmatter would otherwise take
         // the local-edit path, styling the entire document synchronously.
@@ -649,7 +648,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < table.cellWidths.count else { continue }
-            let room = table.widths[column] - table.cellWidths[column] + 2 * pad
+            // The caret's row shows its comments, in the room the column has.
+            let width = editingLine && raw.contains("%%") ? cellWidth(raw, header: table.row == 0, commentsShow: true) : table.cellWidths[column]
+            let room = table.widths[column] - width + 2 * pad
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
             s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
@@ -657,14 +658,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// A cell's width as it reads: its Markdown syntax left out.
-    private func cellWidth(_ raw: String, header: Bool) -> CGFloat {
+    private func cellWidth(_ raw: String, header: Bool) -> CGFloat { cellWidth(raw, header: header, commentsShow: marks == .show) }
+
+    private func cellWidth(_ raw: String, header: Bool, commentsShow: Bool) -> CGFloat {
+        let tracking = MacTokens.trackingSnug * Self.bodySize
         var shown = raw.trimmingCharacters(in: .whitespaces)
+        // A comment is out of sight, a footnote its small number.
+        var numbers: CGFloat = 0
+        if !commentsShow {
+            shown = NoteMarks.reading(line: shown) { id in
+                numbers += (id as NSString).size(withAttributes: [.font: Self.footnoteFont(Self.bodySize), .kern: tracking]).width
+                return ""
+            }
+        }
         shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
         let font = header ? MacAppearance.noteFont(Self.bodySize, .semibold) : body
-        return ceil((shown as NSString).size(withAttributes: [.font: font, .kern: MacTokens.trackingSnug * Self.bodySize]).width)
+        return ceil(numbers + (shown as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
     }
 
     private static func isFenceLine(_ raw: String) -> Bool {
@@ -1130,7 +1142,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private static let rules: [(NSRegularExpression, Inline)] = [
         (try! NSRegularExpression(pattern: #"`[^`\n]+`"#), .code),
-        (NoteMarks.comment, .comment),
         (NoteMarks.footnote, .footnote),
         (try! NSRegularExpression(pattern: #"!?\[\[([^\]\n]+)\]\]"#), .wiki),
         (try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+|[^)\s]+)\)"#), .link),
@@ -1144,7 +1155,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (EditorSyntax.bareURL, .url),
     ]
 
-    private enum Inline { case code, comment, footnote, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url }
+    private enum Inline {
+        case code, footnote, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url
+
+        /// Marks around words that may hold any of the others.
+        var wraps: Bool { [.bold, .italic, .boldItalic, .strike, .highlight].contains(self) }
+    }
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
@@ -1174,8 +1190,41 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.kern, value: MacChip.padding + wanted - raw, range: NSRange(location: NSMaxRange(r) - 1, length: 1))
             if r.length > 1 { s.addAttribute(.kern, value: 0, range: NSRange(location: r.location, length: r.length - 1)) }
         }
+        // The marks around bold, struck or highlighted words, each used once
+        // (`***a***` is not `**` around `*a*` too). `paint` gets each run of
+        // `r` that shows, with its font.
+        var spent: [NSRange] = []
+        func wrap(_ r: NSRange, mark: Int, _ paint: (NSRange, NSFont) -> Void) {
+            let ends = [NSRange(location: r.location, length: mark), NSRange(location: NSMaxRange(r) - mark, length: mark)]
+            guard !ends.contains(where: { end in spent.contains { NSIntersectionRange($0, end).length > 0 } }) else { return }
+            spent += ends
+            s.enumerateAttribute(.font, in: r) { value, run, _ in
+                if let font = value as? NSFont, font.pointSize > 1 { paint(run, font) }
+            }
+            ends.forEach(hide)
+        }
+        // Comments are out of sight, as Obsidian keeps them; the caret's line shows them muted.
+        if marks != .show {
+            for r in NoteMarks.comments(in: text, range) {
+                taken.append(r)
+                s.addAttributes(editingLine ? muted : Self.hidden, range: r)
+            }
+        }
+        // The line for those marks: what is taken (code, a link, a footnote, a
+        // comment) is one blank, so words around it are still theirs and a
+        // `**` inside it never is.
+        lazy var blanked: String = {
+            let line = NSMutableString(string: text.substring(with: range))
+            for r in taken {
+                line.replaceCharacters(in: NSRange(location: r.location - range.location, length: r.length), with: String(repeating: "\u{FFFC}", count: r.length))
+            }
+            return line as String
+        }()
         for (regex, kind) in Self.rules {
-            for m in regex.matches(in: string, range: range) {
+            let matches = kind.wraps && !taken.isEmpty
+                ? regex.matches(in: blanked, range: NSRange(location: 0, length: range.length)).map { $0.adjustingRanges(offset: range.location) }
+                : regex.matches(in: string, range: range)
+            for m in matches {
                 let r = m.range
                 switch kind {
                 case .code:
@@ -1183,20 +1232,15 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     taken.append(r)
                     s.addAttributes([.font: MacTokens.mono(base.pointSize * 0.875), .backgroundColor: MacTokens.chipNS, .foregroundColor: MacTokens.ns(.text)], range: r)
                     hide(NSRange(location: r.location, length: 1)); hide(NSRange(location: NSMaxRange(r) - 1, length: 1))
-                case .comment:
-                    // Out of sight, as Obsidian keeps it; the caret's line shows it muted.
-                    guard free(r), marks != .show else { continue }
-                    taken.append(r)
-                    if editingLine { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
                 case .footnote:
-                    // `[^1]`: a small raised number; its words show on hover.
+                    // `[^1]`: a small raised number; its words show on hover (`MacNoteTextView.Hover`).
                     guard free(r), marks != .show else { continue }
                     taken.append(r)
                     let id = m.range(at: 1)
                     hide(NSRange(location: r.location, length: id.location - r.location))
                     hide(NSRange(location: NSMaxRange(id), length: NSMaxRange(r) - NSMaxRange(id)))
                     if !active { footnoteNumber(s, id, base: base) }
-                    if let words = footnoteWords[text.substring(with: id)] { s.addAttribute(.toolTip, value: words, range: r) }
+                    s.addAttribute(.macFootnote, value: text.substring(with: id), range: r)
                 case .wiki:
                     guard free(r) else { continue }
                     taken.append(r)
@@ -1225,21 +1269,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
                     mention(s, text, link: r, label: label, href: href, active: active, base: base)
                 case .bold, .italic, .boldItalic:
-                    guard free(r) else { continue }
-                    let font: NSFont = kind == .italic ? MacAppearance.noteItalic(base.pointSize)
-                        : kind == .bold ? MacAppearance.noteFont(base.pointSize, .semibold)
-                        : NSFontManager.shared.convert(MacAppearance.noteFont(base.pointSize, .semibold), toHaveTrait: .italicFontMask)
-                    s.addAttribute(.font, value: font, range: r)
-                    let mark = kind == .boldItalic ? 3 : kind == .bold ? 2 : 1
-                    hide(NSRange(location: r.location, length: mark)); hide(NSRange(location: NSMaxRange(r) - mark, length: mark))
+                    let bold = MacAppearance.noteFont(base.pointSize, .semibold)
+                    wrap(r, mark: kind == .boldItalic ? 3 : kind == .bold ? 2 : 1) { run, was in
+                        // Code, a day's chip and a footnote's number keep their own size.
+                        guard was.pointSize == base.pointSize else { return }
+                        // Italic inside bold is both.
+                        let both = kind == .boldItalic || kind == .italic && was == bold && was != base
+                        s.addAttribute(.font, value: both ? NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask)
+                            : kind == .bold ? bold : MacAppearance.noteItalic(base.pointSize), range: run)
+                    }
                 case .strike:
-                    guard free(r) else { continue }
-                    s.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: MacTokens.ns(.textSecondary)], range: r)
-                    hide(NSRange(location: r.location, length: 2)); hide(NSRange(location: NSMaxRange(r) - 2, length: 2))
+                    wrap(r, mark: 2) { run, _ in
+                        s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: run)
+                        if free(run) { s.addAttribute(.foregroundColor, value: MacTokens.ns(.textSecondary), range: run) }
+                    }
                 case .highlight:
-                    guard free(r) else { continue }
-                    s.addAttribute(.backgroundColor, value: MacTokens.ns(.accentSoft), range: r)
-                    hide(NSRange(location: r.location, length: 2)); hide(NSRange(location: NSMaxRange(r) - 2, length: 2))
+                    wrap(r, mark: 2) { run, _ in
+                        guard s.attribute(.backgroundColor, at: run.location, effectiveRange: nil) == nil else { return }
+                        s.addAttribute(.backgroundColor, value: MacTokens.ns(.accentSoft), range: run)
+                    }
                 case .tag:
                     guard free(r) else { continue }
                     taken.append(r)
@@ -1265,22 +1313,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    private static func footnoteFont(_ size: CGFloat) -> NSFont { MacAppearance.noteFont(size * 0.7, .semibold) }
+
     /// A footnote's number: small, raised, in the accent.
     private func footnoteNumber(_ s: NSTextStorage, _ r: NSRange, base: NSFont) {
-        s.addAttributes([.font: MacAppearance.noteFont(base.pointSize * 0.7, .semibold), .baselineOffset: base.pointSize * 0.35,
+        s.addAttributes([.font: Self.footnoteFont(base.pointSize), .baselineOffset: base.pointSize * 0.35,
                          .foregroundColor: MacTokens.ns(.accent)], range: r)
     }
-
-    /// The note's footnotes' words by id, read again after each edit.
-    private var footnoteWords: [String: String] {
-        if !footnotesRead {
-            footnotesRead = true
-            footnoteCache = NoteMarks.definitions(in: currentText as String)
-        }
-        return footnoteCache
-    }
-    private var footnotesRead = false
-    private var footnoteCache: [String: String] = [:]
 
     // MARK: X posts
 
@@ -1573,6 +1612,8 @@ extension NSAttributedString.Key {
     static let macTable = NSAttributedString.Key("app.kore.mac.table")
     /// On a task's marker: the line's start, for a click on the box.
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
+    /// A footnote reference's id: its words show on hover.
+    static let macFootnote = NSAttributedString.Key("app.kore.mac.footnote")
 }
 
 /// The pill drawn behind a tag or a date (Tauri's tag and date chips).

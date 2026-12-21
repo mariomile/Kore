@@ -397,7 +397,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     private var overlays: [NSView] {
-        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
+        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
     }
 
     // MARK: Pointer
@@ -445,7 +445,7 @@ final class MacNoteTextView: NSTextView {
 
     /// Makes the card a fence or a `![[Note]]` line stands for, with what it can do to its source.
     var makeEmbed: ((MacEmbedBlock, EmbedActions) -> NSView)?
-    private var embedViews: [ObjectIdentifier: NSView] = [:]
+    private var embedViews: [EmbedPlace: NSView] = [:]
     private var placing = false
     private var needsTitlePlacement = false
     private var scrollWatch: NSObjectProtocol?
@@ -525,33 +525,59 @@ final class MacNoteTextView: NSTextView {
         return NSRange(location: start, length: end - start)
     }
 
-    /// Lays each collection card over the line its fence keeps for it.
+    /// One card on the page. The styler gives one block to every line that
+    /// embeds the same thing (`![[Plan]]` twice), so a card is its block and
+    /// which of those lines, top down, it stands on.
+    private struct EmbedPlace: Hashable {
+        let block: MacEmbedBlock
+        let nth: Int
+    }
+
+    /// The cards' lines on screen, with where each starts.
+    private func embedPlaces() -> [(place: EmbedPlace, start: Int)] {
+        guard let storage = textStorage, let viewport = embedRange else { return [] }
+        let text = storage.string as NSString
+        var found: [(place: EmbedPlace, start: Int)] = []
+        var seen: [MacEmbedBlock: Int] = [:]
+        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, _ in
+            guard let block = value as? MacEmbedBlock else { return }
+            // Two such lines in a row are one run of the attribute.
+            var start = range.location
+            while start < NSMaxRange(range) {
+                found.append((EmbedPlace(block: block, nth: seen[block, default: 0]), start))
+                seen[block, default: 0] += 1
+                start = NSMaxRange(text.paragraphRange(for: NSRange(location: start, length: 0)))
+            }
+        }
+        return found
+    }
+
+    /// Lays each card over the line its source keeps for it.
     private func placeEmbeds() {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return }
-        var seen = Set<ObjectIdentifier>()
         let padding = textContainer?.lineFragmentPadding ?? 0
         let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
         if needsTitlePlacement {
             needsTitlePlacement = false
             placeTitleAccessory(width: width, padding: padding)
         }
-        guard let viewport = embedRange else { return }
-        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, _ in
-            guard let block = value as? MacEmbedBlock, seen.insert(ObjectIdentifier(block)).inserted,
-                  let location = content.location(content.documentRange.location, offsetBy: range.location) else { return }
+        guard embedRange != nil else { return }
+        let places = embedPlaces()
+        for (place, start) in places {
+            guard let location = content.location(content.documentRange.location, offsetBy: start) else { continue }
             manager.ensureLayout(for: NSTextRange(location: location))
-            guard let fragment = manager.textLayoutFragment(for: location) else { return }
+            guard let fragment = manager.textLayoutFragment(for: location) else { continue }
+            let block = place.block
             let lineTop = fragment.textLineFragments.first?.typographicBounds.minY ?? 0
-            let id = ObjectIdentifier(block)
             let card: NSView
-            if let made = embedViews[id] { card = made } else {
+            if let made = embedViews[place] { card = made } else {
                 let actions = EmbedActions(
-                    edit: { [weak self, weak block] in if let block { self?.editEmbed(block) } },
-                    change: { [weak self, weak block] next in if let block { self?.rewriteEmbed(block, with: next) } },
-                    remove: { [weak self, weak block] in if let block { self?.rewriteEmbed(block, with: nil) } })
-                guard let made = makeEmbed?(block, actions) else { return }
+                    edit: { [weak self] in self?.editEmbed(place) },
+                    change: { [weak self] next in self?.rewriteEmbed(place, with: next) },
+                    remove: { [weak self] in self?.rewriteEmbed(place, with: nil) })
+                guard let made = makeEmbed?(block, actions) else { continue }
                 addSubview(made)
-                embedViews[id] = made
+                embedViews[place] = made
                 card = made
             }
             // A note embed under the caret shows its line as typed: the card sits under that line.
@@ -562,9 +588,10 @@ final class MacNoteTextView: NSTextView {
                                width: width, height: block.height)
             if card.frame != frame { card.frame = frame }
         }
-        for (id, view) in embedViews where !seen.contains(id) {
+        let shown = Set(places.map(\.place))
+        for (place, view) in embedViews where !shown.contains(place) {
             view.removeFromSuperview()
-            embedViews[id] = nil
+            embedViews[place] = nil
         }
     }
 
@@ -596,16 +623,11 @@ final class MacNoteTextView: NSTextView {
 
     /// The whole source a card stands for: a fence's opener to its closing
     /// line, a note embed's own line.
-    private func fenceRange(of block: MacEmbedBlock) -> NSRange? {
-        guard let storage = textStorage, let viewport = embedRange else { return nil }
-        var start: Int?
-        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
-            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
-        }
-        guard let start else { return nil }
+    private func fenceRange(of place: EmbedPlace) -> NSRange? {
+        guard let start = embedPlaces().first(where: { $0.place == place })?.start else { return nil }
         let text = string as NSString
         var line = text.paragraphRange(for: NSRange(location: start, length: 0))
-        if block.isNote { return line }
+        if place.block.isNote { return line }
         while NSMaxRange(line) < text.length {
             line = text.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))
             let raw = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -616,8 +638,8 @@ final class MacNoteTextView: NSTextView {
 
     /// The card's change written into its fence as one undoable edit (nil
     /// takes the fence out of the note: "Remove view from note").
-    private func rewriteEmbed(_ block: MacEmbedBlock, with next: String?) {
-        guard let range = fenceRange(of: block), let storage = textStorage else { return }
+    private func rewriteEmbed(_ place: EmbedPlace, with next: String?) {
+        guard let range = fenceRange(of: place), let storage = textStorage else { return }
         let old = (string as NSString).substring(with: range)
         let ending = old.hasSuffix("\n") ? "\n" : ""
         let new = next.map { $0 + ending } ?? ""
@@ -628,18 +650,13 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// Puts the caret on the fence's first field, which shows it as typed.
-    private func editEmbed(_ block: MacEmbedBlock) {
-        guard let storage = textStorage, let viewport = embedRange else { return }
-        var start: Int?
-        storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, stop in
-            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
-        }
-        guard let start else { return }
+    private func editEmbed(_ place: EmbedPlace) {
+        guard let start = embedPlaces().first(where: { $0.place == place })?.start else { return }
         let text = string as NSString
         let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
         // A fence's caret goes inside it, on the line after its opener; a
         // note embed's to the end of its own line.
-        let at = block.isNote ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
+        let at = place.block.isNote ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
         window?.makeFirstResponder(self)
         setSelectedRange(NSRange(location: min(at, text.length), length: 0))
     }
@@ -724,12 +741,25 @@ final class MacNoteTextView: NSTextView {
         placeEmbedsSoon()
     }
 
-    // MARK: Link hover (Tauri's wiki-link-hover-preview)
+    // MARK: Hover (Tauri's wiki-link-hover-preview)
 
-    /// A `[[link]]` the pointer has rested on for a moment, with its glyphs'
-    /// rect in this view; nil when the pointer leaves it.
-    var onHoverLink: ((String?, NSRect) -> Void)?
-    private var hovered: String?
+    /// What shows a card when the pointer rests on it.
+    enum Hover: Equatable {
+        case link(String), footnote(String)
+
+        var key: NSAttributedString.Key {
+            switch self {
+            case .link: .macLink
+            case .footnote: .macFootnote
+            }
+        }
+    }
+
+    /// A `[[link]]` or a footnote's number the pointer has rested on for a
+    /// moment, with its glyphs' rect in this view. The card itself watches
+    /// for the pointer leaving (LinkPeek).
+    var onHover: ((Hover, NSRect) -> Void)?
+    private var hovered: Hover?
     private var hoverTimer: Timer?
     private var hoverArea: NSTrackingArea?
 
@@ -744,41 +774,45 @@ final class MacNoteTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         guard updatePointer(event) else {
             hideGrip()
-            hoverTimer?.invalidate()
-            if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+            endHover()
             return
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
-        let target = attribute(.macLink, at: point) as? String
+        let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
+            ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
         guard target != hovered else { return }
+        endHover()
+        guard let target else { return }
         hovered = target
-        hoverTimer?.invalidate()
-        guard let target else { onHoverLink?(nil, .zero); return }
-        let rect = linkRect(at: point)
+        let rect = linkRect(at: point, target.key)
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onHoverLink?(target, rect) }
+            MainActor.assumeIsolated { self?.onHover?(target, rect) }
         }
+    }
+
+    private func endHover() {
+        hoverTimer?.invalidate()
+        hovered = nil
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hideGrip()
-        hoverTimer?.invalidate()
-        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+        endHover()
     }
 
     /// Calls off the hover card due for the link under the pointer.
     func dropHoverCard() { hoverTimer?.invalidate() }
 
-    /// The link's glyphs under `point`, in view coordinates.
-    func linkRect(at point: NSPoint) -> NSRect {
+    /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
+    func linkRect(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> NSRect {
         let index = characterIndexForInsertion(at: point)
         guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
         var range = NSRange()
         let at = min(max(0, index), storage.length - 1)
-        guard storage.attribute(.macLink, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
-              || (at > 0 && storage.attribute(.macLink, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
+        guard storage.attribute(key, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
+              || (at > 0 && storage.attribute(key, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
         else { return NSRect(origin: point, size: .zero) }
         return glyphRect(for: range) ?? NSRect(origin: point, size: .zero)
     }
@@ -798,8 +832,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        hoverTimer?.invalidate()
-        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+        endHover()
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).

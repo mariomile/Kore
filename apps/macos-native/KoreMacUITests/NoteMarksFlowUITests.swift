@@ -36,6 +36,28 @@ final class NoteMarksFlowUITests: KoreFlowTestCase {
         XCTAssertTrue((editor.value as? String ?? "").contains("%%ask about the budget%%"), "the comment stays in the file")
     }
 
+    /// Resting the pointer on a footnote's number floats its words beside it.
+    func testAFootnotesWordsShowOnHover() {
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        quickOpen(app, "Marks flow")
+        let video = app.checkBoxes["Task Video demo"]
+        XCTAssertTrue(video.waitForExistence(timeout: 10))
+        sleep(1)
+        // The number is drawn text without an element of its own: sweep the
+        // sentence under the tasks until its card shows.
+        let words = app.staticTexts["Decided on the call of the 18th."]
+        let box = video.frame
+        sweep: for y in [38, 28, 50] as [CGFloat] {
+            for x in stride(from: 150 as CGFloat, to: 260, by: 5) {
+                point(app, CGRect(x: box.maxX + x, y: box.midY + y, width: 0, height: 0)).hover()
+                if words.waitForExistence(timeout: 0.7) { break sweep }
+            }
+        }
+        XCTAssertTrue(words.exists, "the footnote's words float beside its number")
+        shot(app, "marks-footnote")
+    }
+
     func testMarksInTheDarkTheme() {
         let app = launch(["-kore.mac.theme", "dark"])
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")

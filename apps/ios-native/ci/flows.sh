@@ -2,6 +2,8 @@
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
 # vault, once per appearance. Screenshots land in shots/.
 #
+# `all` leaves out TourTests: it films the app for the overview and checks nothing.
+#
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +14,7 @@ schemes="$1"; shift
 own=" CloudSafetyFlowTests RankTests "
 only=(-only-testing:KoreNativeUITests)
 if [ "$1" = all ]; then
-  for name in $own; do only+=("-skip-testing:KoreNativeUITests/$name"); done
+  for name in $own TourTests; do only+=("-skip-testing:KoreNativeUITests/$name"); done
 else
   only=()
   for name in "$@"; do
@@ -23,12 +25,13 @@ else
   done
   [ ${#only[@]} -gt 0 ] || exit 0
 fi
-python3 ci/make-vault.py "$PWD/ci-vault"
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
 red=0
 for scheme in $schemes; do
-  # A fresh phone each time, as scripts/e2e-gate.sh gives EndToEndTests.
+  # A fresh phone and vault each time: what light writes, dark must not find.
+  rm -rf ci-vault
+  python3 ci/make-vault.py "$PWD/ci-vault"
   xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
   xcrun simctl keychain "$DEVICE" reset
   xcrun simctl install "$DEVICE" "$app"

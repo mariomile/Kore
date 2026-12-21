@@ -211,7 +211,7 @@ struct BlockHoldMenuView: View {
         model.sheetRequest = sheet
     }
 
-    private func run(_ action: (BlockSelector) -> Void) {
+    private func run(_ action: @MainActor (BlockSelector) -> Void) {
         // The hold selects its block as the card settles: a tap that comes
         // first waits for nothing and does nothing.
         guard let selector = model.owner else { return }
@@ -219,7 +219,7 @@ struct BlockHoldMenuView: View {
         action(selector)
     }
 
-    private func tile(_ title: String, _ icon: String, enabled: Bool, action: @escaping (BlockSelector) -> Void) -> some View {
+    private func tile(_ title: String, _ icon: String, enabled: Bool, action: @escaping @MainActor (BlockSelector) -> Void) -> some View {
         Button {
             // A step keeps the block selected: its bar takes the next steps.
             run(action)

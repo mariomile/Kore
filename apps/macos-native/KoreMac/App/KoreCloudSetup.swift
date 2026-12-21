@@ -144,6 +144,7 @@ enum KoreCloudSetup {
         kept.token = token
         KoreAppCloud.save(kept)
         try await waitForWorker(owner.url)
+        await LayoutPublisher.shared.workerReplaced()
     }
 
     /// Tauri's refreshKoreCloudWorker at sync start: when this vault's

@@ -281,7 +281,8 @@ final class MacSession {
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        // A test's vault never becomes the one `kore mcp` serves.
+        if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
@@ -289,6 +290,7 @@ final class MacSession {
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
+            AgentIndex.shared.changed()
         }
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
@@ -309,13 +311,16 @@ final class MacSession {
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             CaptureImport.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            AgentIndex.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
                 // A vault opened for one launch (`-KoreVaultPath`, the flow
                 // tests) drains its inbox but never takes the browser's captures.
-                CaptureImport.shared.attach(store, takesBrowserCaptures: !ProcessInfo.processInfo.arguments.contains("-KoreVaultPath"))
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !Self.isHarnessRun)
+                AgentIndex.shared.attach(store)
+                if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
@@ -329,6 +334,10 @@ final class MacSession {
     static let isPreviewRun = ProcessInfo.processInfo.arguments.contains {
         $0 == "-KoreSnapshot" || $0 == "-KoreBench"
     }
+
+    /// A run a test or a script started on a vault of its own: it leaves what
+    /// this Mac's agents use as it is.
+    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
 
     static let koreAppID = "app.kore.desktop"
 

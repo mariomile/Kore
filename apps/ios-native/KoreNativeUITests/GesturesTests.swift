@@ -138,9 +138,9 @@ final class GesturesTests: XCTestCase {
             shot("g-row-list")
             return XCTFail("no Garden row on screen: \(gardens.debugDescription)")
         }
+        p(1.5) // the list's scroll settles, or it takes the swipe
         garden.swipeLeft()
-        p(0.8)
-        XCTAssertTrue(app.buttons["Pin"].firstMatch.exists, "Pin")
+        XCTAssertTrue(app.buttons["Pin"].firstMatch.waitForExistence(timeout: 5), "Pin")
         XCTAssertTrue(app.buttons["Move"].firstMatch.exists, "Move")
         XCTAssertTrue(app.buttons["Delete"].firstMatch.exists, "Delete")
         shot("g-row-swipe")
@@ -234,8 +234,9 @@ final class GesturesTests: XCTestCase {
         p(0.4)
         let previous = app.buttons["chat-previous-message"].firstMatch
         let latest = app.buttons["chat-scroll-to-end"].firstMatch
-        XCTAssertTrue(latest.waitForExistence(timeout: 3), "away from the end, ↓ shows")
-        XCTAssertTrue(previous.exists, "going up, the Previous message pill shows")
+        // The pill fades 2.5 s after the scroll stops: look for it first.
+        XCTAssertTrue(previous.waitForExistence(timeout: 2), "going up, the Previous message pill shows")
+        XCTAssertTrue(latest.exists, "away from the end, ↓ shows")
         shot("g-chat-jumps")
         // The pill fades a moment after the scroll stops: bring it back.
         pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500), withVelocity: .slow, thenHoldForDuration: 0)

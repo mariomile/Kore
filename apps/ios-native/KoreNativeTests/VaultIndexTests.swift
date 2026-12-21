@@ -213,6 +213,20 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.search("meetings").first?.preview.contains("short meetings"), true)
     }
 
+    /// A sentence copied from a long note finds that note first, ahead of
+    /// short ones that hold the same common words apart; two notes with one
+    /// title both show.
+    func testWordsAsTypedRankTheNoteThatSaysThemFirst() throws {
+        let filler = (1...400).map { "- Highlight \($0) about wealth, leverage and judgment. (Location \($0))" }.joined(separator: "\n")
+        try put("Input/Readwise/Books/The Almanack.md", "# The Almanack\n\n\(filler)\n- Health, love, and your mission, in that order. Nothing else matters.\n")
+        try put("Input/Books/The Almanack.md", "# The Almanack\n\nA summary of the book.\n")
+        for n in 1...6 { try put("Journal/Day \(n).md", "# Day \(n)\n\nHealth first, and then your love. My mission today: ship. Nothing else? It matters.\n") }
+        for query in ["Health, love, and your mission", "Nothing else matters", "health, love"] {
+            XCTAssertEqual(vault.search(query, limit: 20).first?.path, "Input/Readwise/Books/The Almanack.md", query)
+        }
+        XCTAssertEqual(Set(vault.search("almanack").map(\.path)), ["Input/Readwise/Books/The Almanack.md", "Input/Books/The Almanack.md"])
+    }
+
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")

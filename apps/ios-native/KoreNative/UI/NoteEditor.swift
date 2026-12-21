@@ -526,7 +526,6 @@ struct NoteEditor: UIViewRepresentable {
             return (looks.menu(for: spot), found.rect)
         }
         let holdLink = HoldLink(view: view)
-        holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
             guard let c, let view, c.blockSelector?.active != true else { return false }
             return c.linkable(range, in: view)
@@ -547,12 +546,12 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
-        c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
+        c.blockDrag?.skip = { [weak c, weak view] point in
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.boxHeld(at: point, in: view) != nil
+            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -562,7 +561,9 @@ struct NoteEditor: UIViewRepresentable {
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
         c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
         c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
-        c.blockDrag?.holdMenu = BlockHoldMenu()
+        let holdMenu = BlockHoldMenu()
+        holdMenu.word = { [weak holdLink] point in holdLink?.word(at: point) }
+        c.blockDrag?.holdMenu = holdMenu
         // The page laid out again: the selected blocks' cards follow their blocks.
         let laidOut = view.onChromeLaidOut
         view.onChromeLaidOut = { [weak selector] in

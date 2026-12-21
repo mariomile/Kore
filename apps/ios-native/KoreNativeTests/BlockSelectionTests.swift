@@ -384,6 +384,22 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(h.text, "a\nb\nc", "and moves nothing")
     }
 
+    /// The block's menu offers the word under the finger, before the hold selects the block.
+    func testAHeldWordIsOfferedForLinkingWhileReading() {
+        let h = opened("one [[Two]] three\n\nfour")
+        defer { h.tearDown() }
+        guard let word = h.coordinator.blockDrag?.holdMenu?.word else { return XCTFail("no hold menu") }
+        let on = { (needle: String) in
+            let rect = self.caret(h, self.at(h, needle) + 1)
+            return CGPoint(x: rect.midX, y: rect.midY)
+        }
+        XCTAssertEqual(word(on("three"))?.text, "three")
+        XCTAssertNil(word(on("Two")), "a link is linked already")
+        XCTAssertNil(word(CGPoint(x: h.view.bounds.width - 24, y: on("four").y)), "nothing past the line's end")
+        h.coordinator.blockSelector?.select(at(h, "four"))
+        XCTAssertNil(word(on("three")), "blocks are selected: the hold carries them")
+    }
+
     /// The hold menu takes taps the moment the finger lets go, while the
     /// lifted card is still settling: the hold must not select a second time.
     func testAnActionTakenAsTheCardSettlesLeavesOnlyItsBlockSelected() {

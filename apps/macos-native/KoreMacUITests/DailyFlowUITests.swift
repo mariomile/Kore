@@ -8,11 +8,12 @@ class KoreFlowTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    func launch() -> XCUIApplication {
+    /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
+    func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
-        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app
@@ -28,6 +29,25 @@ class KoreFlowTestCase: XCTestCase {
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }
+
+    /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
+    /// reliably reach the menus on the runner, clicks do.
+    func menu(_ app: XCUIApplication, _ title: String) {
+        let item = app.menuBars.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu has \(title)")
+        item.click()
+    }
+
+    /// Go > Quick Open…, then types `query` into the palette's field and picks the first hit.
+    func quickOpen(_ app: XCUIApplication, _ query: String) {
+        menu(app, "Quick Open…")
+        let field = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search notes'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Open shows")
+        field.click()
+        field.typeText(query)
+        sleep(1)
+        field.typeText("\r")
+    }
 }
 
 final class DailyFlowUITests: KoreFlowTestCase {
@@ -39,14 +59,43 @@ final class DailyFlowUITests: KoreFlowTestCase {
         let app = launch()
         let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        // Closed, the header line is all there is (Mario 2026-12-20).
+        XCTAssertFalse(app.descendants(matching: .any)["onThisDay.content"].exists, "closed On this day hides its rows")
         toggle.click()
         assertCardEndReachable(app, "open")
+        // A day's words read as text: a Markdown link by its label, no URL.
+        let words = app.descendants(matching: .any).matching(identifier: "onThisDay.words").allElementsBoundByIndex.map { "\($0.label) \(($0.value as? String) ?? "")" }
+        print("[e2e] on this day words: \(words)")
+        XCTAssertTrue(words.contains { $0.contains("wrote the plan") }, "the seeded day's words show")
+        XCTAssertFalse(words.contains { $0.contains("](") || $0.contains("https://") }, "no raw Markdown in On this day")
 
         app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         sleep(2)
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
         XCTAssertTrue(toggle.waitForExistence(timeout: 15), "On this day comes back with the day")
         assertCardEndReachable(app, "after-day-step")
+    }
+
+    /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:
+    /// "se clicco qui mi cambia il tab in cui sono, ma io vorrei aprire un
+    /// nuovo tab"); today's tab stays.
+    func testOnThisDayOpensItsDayInANewTab() {
+        let app = launch(["-kore.mac.sidebarTabs", "NO"])
+        let toggle = app.descendants(matching: .any)["onThisDay.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        toggle.click()
+        let content = app.descendants(matching: .any)["onThisDay.content"]
+        XCTAssertTrue(content.waitForExistence(timeout: 15), "the card's list shows")
+        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
+        let before = tabs.count
+        let day = content.buttons.firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10), "the card links its earlier day")
+        day.click()
+        let end = Date().addingTimeInterval(10)
+        while tabs.count == before, Date() < end { usleep(300_000) }
+        print("[e2e] tabs before \(before) after \(tabs.count): \(tabs.allElementsBoundByIndex.map(\.label))")
+        XCTAssertEqual(tabs.count, before + 1, "the day opened in a tab of its own")
+        shot(app, "on-this-day-new-tab")
     }
 
     /// Scrolls the page to its end and checks the card's last line is inside
@@ -68,5 +117,36 @@ final class DailyFlowUITests: KoreFlowTestCase {
         print("[e2e] on this day \(step): card \(content.frame) window \(window.frame)")
         XCTAssertGreaterThan(content.frame.height, 40, "the opened card has its list (\(step))")
         XCTAssertLessThanOrEqual(content.frame.maxY, window.frame.maxY + 1, "the card's end can be scrolled to (\(step))")
+    }
+}
+
+/// A meeting from the calendar into the daily (add-meeting-dialog.tsx): the
+/// pill opens Add event, and Add to daily note writes it under Meetings.
+final class EventFlowUITests: KoreFlowTestCase {
+    func testAnEventPillAddsTheMeetingToTheDaily() {
+        let app = launch(["-KoreDemoEvents"])
+        app.descendants(matching: .any)["sidebar.nav.Pencil"].firstMatch.click()
+        let pill = app.buttons.matching(NSPredicate(format: "label CONTAINS '1:1'")).firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 30), "the day shows its meetings")
+        pill.click()
+        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForExistence(timeout: 5), "a meeting with no note opens Add event")
+        let backlink = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Create backlinked note'")).firstMatch
+        XCTAssertTrue(backlink.exists, "the sheet offers the backlinked note")
+        shot(app, "add-event")
+        app.buttons["Add to daily note"].firstMatch.click()
+        XCTAssertTrue(app.staticTexts["Add event"].firstMatch.waitForNonExistence(timeout: 10), "the sheet closes once written")
+        // On disk first (the vault the app writes), then in the open editor.
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let file = (try? String(contentsOf: vault.appendingPathComponent("daily/\(day).md"), encoding: .utf8)) ?? ""
+        print("[e2e] daily \(day) on disk: \(file)")
+        XCTAssertTrue(file.contains("## Meetings") && file.contains("1:1"), "the meeting is written under Meetings")
+        XCTAssertFalse(file.contains("[[1:1]]"), "no backlinked note when the switch is off")
+        let editor = app.textViews.firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        while !((editor.value as? String) ?? "").contains("1:1"), Date() < deadline { usleep(250_000) }
+        shot(app, "add-event-written")
+        if !((editor.value as? String) ?? "").contains("1:1") { print("[e2e] editor: \(String(describing: editor.value))") }
+        XCTAssertTrue(((editor.value as? String) ?? "").contains("1:1"), "the open daily shows the meeting")
     }
 }

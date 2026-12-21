@@ -224,19 +224,19 @@ struct NotesPage: View {
     }
 
     private var listedSubfolders: [String] {
-        if case .folder(let folder) = scope { return MacFolderTree.index(store.notes)[folder] ?? [] }
+        if case .folder(let folder) = scope { return SidebarLists.of(store).folders[folder] ?? [] }
         return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
         let children = subfolderList
         if !children.isEmpty {
-            let tree = MacFolderTree.index(store.notes)
+            let tree = SidebarLists.of(store).folders, summaries = FolderSummaries.of(store)
             // Tauri's card section: folders as folders, 13rem and up.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: MacTokens.space4)], alignment: .leading, spacing: MacTokens.space4) {
                 ForEach(children, id: \.self) { child in
-                    FolderCard(folder: child, notes: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") },
-                               subfolders: tree[child]?.count ?? 0)
+                    FolderCard(folder: child, summary: summaries[child] ?? FolderSummary(), subfolders: tree[child]?.count ?? 0)
+                        .takesNotes(into: child, radius: MacTokens.radiusXl)
                 }
             }
         }
@@ -258,9 +258,8 @@ struct NotesTable: View {
 
     var body: some View {
         // Resizing changes column widths, not the table's backing data.
-        let entries = folders.map { folder in
-            NotesRowTable.Entry.folder(folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-        } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
+        let summaries = FolderSummaries.of(store)
+        let entries = folders.map { NotesRowTable.Entry.folder($0, count: summaries[$0]?.count ?? 0) } + notes.map { NotesRowTable.Entry.note($0, tags: store.noteTags[$0.path] ?? []) }
         return GeometryReader { geo in
             table(NotesGrid(width: geo.size.width), entries: entries)
         }
@@ -295,25 +294,28 @@ struct NotesTable: View {
 struct NotesGrid: Equatable {
     var subject: CGFloat = 240
     var snippet: CGFloat = 0
-    var types: CGFloat = 176
+    var types: CGFloat = 128
     var updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let available = max(0, width - NotesTable.inset - NotesTable.trailing)
-        // Keep a readable subject before admitting a date, tags or snippet.
+        // A readable subject first, then the date, the type chips and the
+        // snippet. The snippet takes what is left once the subject has its
+        // 200–240 and the chips their 128: at a 1000 pt window it reads a
+        // sentence, not 18 characters (UX audit A12).
         subject = available
         types = 0
         guard available >= 144 + NotesGrid.gap + updated else { updated = 0; return }
         subject -= updated + NotesGrid.gap
         guard subject >= 180 + NotesGrid.gap + 88 else { return }
-        types = min((subject - NotesGrid.gap) / 3, 176)
+        types = min((subject - NotesGrid.gap) / 4, 128)
         subject -= types + NotesGrid.gap
-        if subject >= 240 + NotesGrid.gap + 80 {
-            snippet = subject - 240 - NotesGrid.gap
-            subject = 240
-        }
+        guard subject >= 200 + NotesGrid.gap + 120 else { return }
+        let kept = max(200, min(240, subject * 0.4))
+        snippet = subject - kept - NotesGrid.gap
+        subject = kept
     }
 }
 
@@ -516,6 +518,8 @@ struct NoteCard<Chips: View>: View {
         .buttonStyle(KorePress(scale: 0.99))
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
+        // Onto a folder card, a folder tile or a sidebar folder: moves it there.
+        .draggable(NoteDrag(path: note.path)) { Text(note.displayTitle).font(MacTokens.row).padding(MacTokens.space2) }
         .accessibilityIdentifier("note.card")
     }
 }
@@ -578,11 +582,22 @@ struct GridCardSurface: ViewModifier {
         // won't fit is clipped by the card, never widens it past the column.
         content
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            .background(shape.fill(MacTokens.surface)
-                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
+            // The card's content is clipped to it, its shadow is not: clipped
+            // after the background, the lift never showed outside the card.
             .clipShape(shape)
+            // The resting shadow stays put and the lifted one fades in over
+            // it: only an opacity moves, never a blur radius redrawn per frame.
+            .background {
+                ZStack {
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
+                        .opacity(hovering ? 1 : 0)
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+                }
+                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
+            }
             .contentShape(shape)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
     }
 }
 
@@ -772,6 +787,10 @@ struct NoteMenu: View {
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             },
             .button("Copy deep link") { FileActions.copyDeepLink(note) },
+            .button("Copy note path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(store.vault.url(for: note.path).path, forType: .string)
+            },
             .button("Export as HTML…") { FileActions.exportHTML(note, store: store) },
             .divider,
             .button("Move to Trash", destructive: true) { Task { _ = try? await store.trash(note) } },

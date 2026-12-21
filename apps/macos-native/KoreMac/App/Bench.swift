@@ -81,6 +81,11 @@ struct Bench {
             await media()
             return
         }
+        // `-KoreBenchProfile YES`: only where the slow actions spend their time.
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") {
+            await profileActions()
+            return
+        }
         let files = Self.markdown(in: store.vault.root)
         let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
         let bySize = files.sorted { $0.size > $1.size }

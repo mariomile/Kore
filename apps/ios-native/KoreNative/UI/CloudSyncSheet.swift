@@ -122,9 +122,10 @@ extension TokenConnectForm where Extra == EmptyView {
 }
 
 /// A source Kore Cloud syncs, once connected: `summary` (the account, what
-/// came in), Sync now with how the last run went, the run's error, and
-/// Disconnect with its confirmation. `id` prefixes the elements' identifiers.
-struct CloudSyncControls<Status: CloudSyncStatus, Summary: View>: View {
+/// came in), Sync now with how the last run went, the run's error, the
+/// source's own `settings`, and Disconnect with its confirmation. `id`
+/// prefixes the elements' identifiers.
+struct CloudSyncControls<Status: CloudSyncStatus, Summary: View, Settings: View>: View {
     let model: CloudSyncModel<Status>
     let source: String
     let id: String
@@ -132,6 +133,7 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View>: View {
     let disconnectMessage: String
     let disconnectFooter: String
     @ViewBuilder var summary: () -> Summary
+    @ViewBuilder var settings: () -> Settings
     @State private var confirmDisconnect = false
 
     var body: some View {
@@ -158,6 +160,7 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View>: View {
         if let problem = model.problem {
             Section { ProblemLine(text: problem) }
         }
+        settings()
         Section {
             Button(role: .destructive) { confirmDisconnect = true } label: {
                 Text("Disconnect")
@@ -174,6 +177,14 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View>: View {
             Text(disconnectFooter).font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
+    }
+}
+
+extension CloudSyncControls where Settings == EmptyView {
+    init(model: CloudSyncModel<Status>, source: String, id: String, runLine: String, disconnectMessage: String, disconnectFooter: String,
+         @ViewBuilder summary: @escaping () -> Summary) {
+        self.init(model: model, source: source, id: id, runLine: runLine, disconnectMessage: disconnectMessage,
+                  disconnectFooter: disconnectFooter, summary: summary) { EmptyView() }
     }
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// `connect` until Kore Cloud has the account, then `summary`, the last run
 /// with Sync now and Disconnect, what went wrong and `footer`. The same model
 /// as the iPhone's sheet.
-struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View>: View {
+struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Settings: View>: View {
     let title: String
     let model: CloudSyncModel<Status>
     let reads: String
@@ -14,6 +14,8 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View>: V
     let footer: String
     @ViewBuilder var connect: () -> Connect
     @ViewBuilder var summary: () -> Summary
+    /// The source's own settings, under the last run.
+    @ViewBuilder var settings: () -> Settings
 
     var body: some View {
         SettingsSection(title) {
@@ -44,7 +46,33 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View>: V
                 .padding(.horizontal, MacTokens.space4)
         }
         CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4)
+        settings()
         SettingsNote(footer)
+    }
+}
+
+extension CloudSyncDetail where Settings == EmptyView {
+    init(title: String, model: CloudSyncModel<Status>, reads: String, feature: String, footer: String,
+         @ViewBuilder connect: @escaping () -> Connect, @ViewBuilder summary: @escaping () -> Summary) {
+        self.init(title: title, model: model, reads: reads, feature: feature, footer: footer, connect: connect, summary: summary) { EmptyView() }
+    }
+}
+
+/// A text setting saved when the user is done (return, or leaving the
+/// page), not on every key, so a half-typed folder never goes out.
+struct SettingsCommitField: View {
+    let value: String
+    let placeholder: String
+    var mono = false
+    let commit: (String) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        SettingsTextField(placeholder: placeholder, text: $text, mono: mono, width: 240)
+            .onSubmit { commit(text) }
+            .onAppear { text = value }
+            .onDisappear { if text != value { commit(text) } }
+            .onChange(of: value) { _, new in text = new }
     }
 }
 
@@ -94,6 +122,28 @@ struct ReadwiseCloudDetail: View {
             LabeledRow(status.scheduleLine, status.notesLine ?? "No highlights yet") {
                 SettingsPill(text: status.importing == true ? "Importing" : "Connected", icon: status.importing == true ? nil : "Check")
             }
+        } settings: {
+            // A Worker before the settings sends none: nothing to set yet.
+            if let settings = model.status?.settings { newNotes(settings) }
         }
+    }
+
+    /// Folder, file name, type and tags of the notes Kore Cloud writes from now on.
+    @ViewBuilder private func newNotes(_ settings: ReadwiseCloud.Settings) -> some View {
+        LabeledRow("Folder", "Where new notes land.") {
+            SettingsCommitField(value: settings.folder, placeholder: "Vault root", mono: true) { text in Task { await model.save(.init(folder: text)) } }
+        }
+        LabeledRow("File name", "{title}, {category} and {author}; a / makes a subfolder. \(ReadwiseCloud.preview(settings))") {
+            SettingsCommitField(value: settings.pattern, placeholder: ReadwiseCloud.Settings.defaults.pattern, mono: true) { text in Task { await model.save(.init(pattern: text)) } }
+        }
+        LabeledRow("Type", "The notes’ type, and their first tag.") {
+            SettingsCommitField(value: settings.type, placeholder: ReadwiseCloud.Settings.defaults.type) { text in Task { await model.save(.init(type: text)) } }
+        }
+        LabeledRow("Tags", "More tags, comma separated.") {
+            SettingsCommitField(value: settings.tags.joined(separator: ", "), placeholder: "None") { text in
+                Task { await model.save(.init(tags: ConnectorPlacement.parseTags(text))) }
+            }
+        }
+        SettingsNote("Changes reach the notes written from now on; notes already in your vault stay where they are.")
     }
 }

@@ -240,6 +240,19 @@ enum ConnectorMarkdown {
 
 // MARK: - Placement (pattern.ts)
 
+/// What a source offers to a file name pattern: its fields, an example item
+/// for the preview, and the pattern it starts with.
+struct PatternSpec: Sendable {
+    let label: String
+    let fields: [String]
+    let example: [String: String]
+    let defaultPattern: String
+}
+
+extension ConnectorDef {
+    var patternSpec: PatternSpec { PatternSpec(label: label, fields: patternFields, example: exampleFields, defaultPattern: defaultPattern) }
+}
+
 enum ConnectorPlacement {
     private static let token = try! NSRegularExpression(pattern: #"\{([a-z]+)\}"#)
 
@@ -260,12 +273,12 @@ enum ConnectorPlacement {
         return trimmed
     }
 
-    static func normalizePattern(_ pattern: String, for def: ConnectorDef) throws -> String {
+    static func normalizePattern(_ pattern: String, for spec: PatternSpec) throws -> String {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^/+|/+$"#, with: "", options: .regularExpression)
         if trimmed.isEmpty { throw ConnectorError(kind: .parse, message: "The file name pattern can’t be empty") }
         let names = tokens(in: trimmed)
-        for name in names where !def.patternFields.contains(name) {
-            throw ConnectorError(kind: .parse, message: "{\(name)} isn’t a \(def.label) field; use \(def.patternFields.map { "{\($0)}" }.joined(separator: ", "))")
+        for name in names where !spec.fields.contains(name) {
+            throw ConnectorError(kind: .parse, message: "{\(name)} isn’t a \(spec.label) field; use \(spec.fields.map { "{\($0)}" }.joined(separator: ", "))")
         }
         if names.isEmpty { throw ConnectorError(kind: .parse, message: "Use at least one field, like {title}, or every note gets the same name") }
         return trimmed
@@ -303,9 +316,9 @@ enum ConnectorPlacement {
     }
 
     /// Where a typical item would land with this folder and pattern: the settings preview.
-    static func preview(_ def: ConnectorDef, folder: String, pattern: String) -> String {
-        let usable = (try? normalizePattern(pattern, for: def)) ?? def.defaultPattern
-        let (dir, stem) = render(usable, fields: def.exampleFields, fallbackStem: def.label)
+    static func preview(_ spec: PatternSpec, folder: String, pattern: String) -> String {
+        let usable = (try? normalizePattern(pattern, for: spec)) ?? spec.defaultPattern
+        let (dir, stem) = render(usable, fields: spec.example, fallbackStem: spec.label)
         let cleanFolder = folder.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^/+|/+$"#, with: "", options: .regularExpression)
         return [cleanFolder, dir, "\(stem).md"].filter { !$0.isEmpty }.joined(separator: "/")
     }

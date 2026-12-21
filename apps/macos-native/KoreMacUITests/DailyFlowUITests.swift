@@ -10,18 +10,44 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
-    func launch(_ extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
+    /// `vault`: the variable that names the vault (ci/seed-flows.py sets them).
+    func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT", environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = environment
-        let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
-        XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
-        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
+        let vault = ProcessInfo.processInfo.environment[name] ?? ""
+        XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
+        // The flows' typed words stay as typed: a Mac with autocorrect on
+        // turned the agent's word into another.
+        app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
+                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
+        answerSystemQuestion(app)
         return app
     }
 
+    /// Allows what macOS asks about the app (the microphone, which a sound
+    /// card with an input asks for as a video plays). GitHub's Macs come with
+    /// it allowed; elsewhere the question stays over the window and hides
+    /// what is under it, in every flow after.
+    func answerSystemQuestion(_ app: XCUIApplication) {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let hosts = Set(windows.compactMap { window -> String? in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return nil }
+            return ["com.apple.UserNotificationCenter", "com.apple.SecurityAgent", "com.apple.coreservices.uiagent"].contains(id) ? id : nil
+        })
+        for host in hosts {
+            let allow = XCUIApplication(bundleIdentifier: host).buttons["Allow"].firstMatch
+            guard allow.exists else { continue }
+            print("[e2e] macOS asked, from \(host): allowed")
+            allow.click()
+            app.activate()
+        }
+    }
+
     func shot(_ app: XCUIApplication, _ name: String) {
+        answerSystemQuestion(app)
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -80,6 +106,7 @@ class KoreFlowTestCase: XCTestCase {
     /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
     /// reliably reach the menus on the runner, clicks do.
     func menu(_ app: XCUIApplication, _ title: String) {
+        answerSystemQuestion(app)
         let item = app.menuBars.menuItems[title].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), "the menu has \(title)")
         item.click()

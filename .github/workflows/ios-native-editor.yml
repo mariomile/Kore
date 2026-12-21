@@ -81,7 +81,7 @@ jobs:
       - name: Editor suites
         working-directory: apps/ios-native
         env:
-          SUITES: ${{ inputs.suites || 'EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,CaretRectTests,EditorIMETests,NoteSaveTests,SaveShapeTests,ImageAtomsTests,LongNoteTests,OutlineRailTests,NotePlaceTests,EditorImagesTests,RichTextTests,CodeHighlightTests,TableEditTests,BlockModelTests,BlockSelectionTests,StylerShapeTests' }}
+          SUITES: ${{ inputs.suites || 'EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,CaretRectTests,EditorIMETests,NoteSaveTests,SaveShapeTests,ImageAtomsTests,LongNoteTests,OutlineRailTests,NotePlaceTests,EditorImagesTests,RichTextTests,CodeHighlightTests,TableEditTests,BlockModelTests,BlockSelectionTests,StylerShapeTests,SelectionRectTests' }}
         run: |
           ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
@@ -125,6 +125,11 @@ jobs:
             -only-testing:KoreNativeTests/SelectionProbeTests > probe.log 2>&1 || true
           grep -E "error:|\[selection-probe\]|\*\* TEST" probe.log || tail -40 probe.log
           ls shots
+          # The pictures in the log too, small (the artifact's store is not reachable from every reader).
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 55 -Z 700 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "[shot-begin] $(basename "${f%.png}")"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "[shot-end]"
+          done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

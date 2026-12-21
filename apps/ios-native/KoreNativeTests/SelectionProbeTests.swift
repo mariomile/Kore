@@ -25,7 +25,9 @@ final class SelectionProbeTests: XCTestCase {
 
     func testWhatASelectionLooksLike() throws {
         for item in cases {
-            for dark in [false, true] {
+            for (after, dark) in [(false, false), (true, false), (true, true)] {
+                NoteTextView.selectionStartsAtWords = after
+                defer { NoteTextView.selectionStartsAtWords = true }
                 let ns = item.raw as NSString
                 let start = ns.range(of: item.from).location
                 let end = NSMaxRange(ns.range(of: item.to))
@@ -36,8 +38,8 @@ final class SelectionProbeTests: XCTestCase {
                 EditorHarness.spin(0.3)
                 h.view.layoutIfNeeded()
                 let view = h.view
-                if !dark { report(item.id, view, NSRange(location: start, length: end - start)) }
-                shoot("\(item.id)-\(dark ? "dark" : "light")", h.window)
+                if !dark { report("\(item.id)-\(after ? "after" : "before")", view, NSRange(location: start, length: end - start)) }
+                shoot("\(item.id)-\(after ? "after" : "before")-\(dark ? "dark" : "light")", h.window)
             }
         }
     }

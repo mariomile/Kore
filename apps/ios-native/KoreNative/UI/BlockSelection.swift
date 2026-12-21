@@ -525,6 +525,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let rewrap = {
             view.selectionGutter = on ? Self.ringGutter : 0
             view.layoutIfNeeded()
+            // Settled at once, not a frame later: what opens as the selection
+            // ends (the link lens over its word) measures the page now.
+            UIView.performWithoutAnimation { self.holdStep() }
         }
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { return rewrap() }
         UIView.transition(with: view, duration: Tokens.durationBase, options: [.transitionCrossDissolve, .allowUserInteraction], animations: rewrap)

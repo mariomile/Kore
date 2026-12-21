@@ -69,6 +69,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift

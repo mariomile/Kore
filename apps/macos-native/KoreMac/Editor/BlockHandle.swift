@@ -175,10 +175,10 @@ extension MacNoteTextView {
         }
     }
 
-    /// The selected-block wash's frame around `block` (the iPhone's
-    /// selection veil), drawn under the text by `blockWash`.
+    /// A selected block's card around `block`, as the iPhone's: one inset
+    /// off the text column on each side, one small step above and below.
     func blockWashFrame(_ block: NSRange) -> NSRect? {
-        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -2)
+        blockFrame(block)?.insetBy(dx: -MacTokens.space2, dy: -MacTokens.space1)
     }
 
     func hideGrip() {
@@ -394,10 +394,10 @@ extension EditorSession {
             }
         })
         // The block reads as selected while its menu is open; the caret stays where it was.
-        view.blockWash = view.blockWashFrame(block)
+        view.blockWashes = view.blockWashFrame(block).map { [$0] } ?? []
         view.displayIfNeeded()
         menu.popUp(positioning: nil, at: NSPoint(x: grip.frame.minX, y: grip.frame.maxY + MacTokens.space1), in: view)
-        view.blockWash = nil
+        view.blockWashes = []
     }
 
     /// Duplicate (⌘⇧D, the menu): the block at `line` again under itself,

@@ -368,10 +368,13 @@ struct ChatScreen: View {
                     }
                     Color.clear.frame(maxHeight: 1).id("end")
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, Tokens.space4)
                 .padding(.vertical, Tokens.space4)
             }
             .scrollDismissesKeyboard(.interactively)
+            // "Previous message" going back up a reply, ↓ for the latest line.
+            .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
             .defaultScrollAnchor(.bottom)
             // A growing reply keeps the transcript pinned to its last line.
             .defaultScrollAnchor(.bottom, for: .sizeChanges)

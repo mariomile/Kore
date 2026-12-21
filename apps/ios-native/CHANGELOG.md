@@ -7,6 +7,32 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.43 (2026-12-21)
+
+### New
+- Tasks can be in progress, cancelled or deferred: hold a task's box to pick.
+- Comments between %% signs stay hidden until you edit their line.
+- Footnotes are numbered, and a tap on a number shows its words.
+
+### Fixed
+- A selection starts at the first letter of each line, without covering bullets and checkboxes.
+
+## 0.3.42 (2026-12-21)
+
+### New
+- Hold a block still for its menu, or hold and drag to move it.
+- Hold a tab and slide along the bar for your recent days, notes and chats.
+- Swipe a note left to pin, move or delete it, in Home, Related and Search too.
+- In long chats, Previous message takes you back to where a message began.
+
+### Faster
+- Typing in long notes is faster, in lists and headings too.
+
+### Fixed
+- Selecting text starts at the right place and stays on its words while you scroll.
+- You can leave empty lines between blocks, before an X post or a card too.
+- Return at the end of a line that ends with a link no longer splits the link.
+
 ## 0.3.41 (2026-12-21)
 
 ### New

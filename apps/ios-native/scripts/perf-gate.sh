@@ -86,7 +86,9 @@ app="${app:-$dd/Build/Products/Release-iphonesimulator/Kore Native.app}"
 # --- the vault: generated once per version of its scripts ---------------------
 key=$(cat "$here/bench/make-bench-vault.py" | shasum | cut -c1-12)
 src="$work/vault-$key"
-if [ ! -d "$src" ]; then
+# macOS empties files it has not seen used for three days out of the temporary
+# folder and leaves the folders: a vault with holes measures nothing.
+if [ "$(find "$src" -name '*.md' 2>/dev/null | wc -l)" -ne 5000 ]; then
   say "vault (5k notes)"
   rm -rf "$work"/vault-*
   mkdir -p "$src"

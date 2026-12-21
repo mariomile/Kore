@@ -44,17 +44,14 @@ final class AuditFlowUITests: KoreFlowTestCase {
     /// A tab closed: Reopen shows over the page, and the next key sends it away.
     func testTheReopenPillGoesAtTheFirstKey() {
         let app = launch()
-        // The tab strip's own buttons: menu shortcuts don't reliably reach
-        // the app on the runner, and Close's menu title follows the tab.
-        let new = element(app, "tabs.new")
-        XCTAssertTrue(new.waitForExistence(timeout: 10), "the strip has New tab")
-        new.click()
-        let tabs = app.descendants(matching: .any).matching(identifier: "tab.item")
-        let last = tabs.element(boundBy: tabs.count - 1)
-        XCTAssertTrue(last.waitForExistence(timeout: 5), "the new tab shows")
-        last.hover()
-        let close = last.buttons["Close tab"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "the new tab has Close")
+        // A tab that went somewhere: closing the lone, untouched Today
+        // changes nothing, so nothing would be offered back.
+        quickOpen(app, "Project Atlas")
+        let tab = app.descendants(matching: .any).matching(identifier: "tab.item").firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the strip shows the tab")
+        tab.hover()
+        let close = tab.buttons["Close tab"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the tab has Close")
         close.click()
         // By its button, not a predicate over the whole window: a predicate
         // reads every element's words and runs past the pill's four seconds.

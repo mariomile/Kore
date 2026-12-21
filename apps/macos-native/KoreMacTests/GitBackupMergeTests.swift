@@ -99,6 +99,16 @@ final class GitBackupMergeTests: XCTestCase {
         XCTAssertEqual(run(), .ok)
         XCTAssertEqual(read(mac, "photo.png"), "png from the mac\u{0}")
         XCTAssertEqual(read(mac, "photo (conflict).png"), "png from the phone\u{0}")
+        XCTAssertEqual(git(mac, "log", "-1", "--format=%s"), "Merge changes from other devices (conflicts to review)")
+
+        // A second clash on the same file never writes over the first copy.
+        git(other, "pull", "-q", "--no-rebase")
+        write(other, "photo.png", "png from the phone, again\u{0}")
+        otherPushes()
+        write(mac, "photo.png", "png from the mac, again\u{0}")
+        XCTAssertEqual(run(), .ok)
+        XCTAssertEqual(read(mac, "photo (conflict).png"), "png from the phone\u{0}")
+        XCTAssertEqual(read(mac, "photo (conflict 2).png"), "png from the phone, again\u{0}")
     }
 
     // MARK: Helpers

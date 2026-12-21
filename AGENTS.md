@@ -85,7 +85,8 @@ every app unless a rule names one.
   code.
 - **Review before every PR.** Run the
   `anthropic-skills:thermo-nuclear-code-quality-review` skill on the diff and
-  apply its findings before opening the PR, then `/code-review` (see
+  apply its findings before opening the PR, then
+  `mattpocock-skills:code-review` (see
   [Development process](#development-process)).
 - **Evidence in every PR.** Put light and dark screenshots of a visual change
   in the PR body (commit them to `.pr-shots/<n>/`, link
@@ -102,25 +103,39 @@ every app unless a rule names one.
 ### Development process
 
 Development follows Matt Pocock's skills (`mattpocock-skills`, Mario
-2026-12-21), on top of the team rules above. When you are unsure which skill
-fits, run `/ask-matt`: it routes to the flow. The main flow for an idea:
+2026-12-21), on top of the team rules above. Two kinds of skill:
+
+- **You start these** with the Skill tool, by full name:
+  `mattpocock-skills:` `grilling`, `domain-modeling`, `prototype`, `tdd`,
+  `code-review`, `pr`, `diagnosing-bugs`, `research`, `codebase-design`,
+  `writing-for-agents`.
+- **Only Mario starts these**, by typing them (the plugin sets
+  `disable-model-invocation`): `/ask-matt`, `/grill-with-docs`, `/to-spec`,
+  `/to-tickets`, `/implement`, `/retro`, `/triage`, `/wayfinder`,
+  `/improve-codebase-architecture`. When the work calls for one and Mario has
+  not typed it, do the equivalent below, or name the command to him.
+
+The main flow for an idea:
 
 1. **`/grill-with-docs`** sharpens the idea and records terms in
    `GLOSSARY.md` and decisions in `docs/decisions/`. This is the
-   grill-before-building rule.
-2. **`/prototype`** when a question needs a runnable answer (state, a UI to
+   grill-before-building rule. Your equivalent: `grilling` plus
+   `domain-modeling`, the two skills it calls.
+2. **`prototype`** when a question needs a runnable answer (state, a UI to
    look at).
 3. A multi-session build goes **`/to-spec`** then **`/to-tickets`**, then
    **`/implement`** per ticket; a small one goes straight to **`/implement`**.
-   Code is built with **`/tdd`**, one red-green slice at a time, and closes
-   with **`/code-review`**. **`/pr`** shapes the PR body.
+   Your equivalent of `/implement`: build with **`tdd`**, one red-green slice
+   at a time, and close with **`mattpocock-skills:code-review`** (Claude
+   Code's own `/code-review` is a different skill). **`pr`** shapes the PR
+   body.
 4. **`/retro`** after the build, especially one that went sideways: its
    fixes land in this file, in CI checks or in tooling.
 
-Other entries: **`/diagnosing-bugs`** for a hard bug or a regression (a red
+Other entries: **`diagnosing-bugs`** for a hard bug or a regression (a red
 loop first), **`/triage`** for incoming issues, **`/wayfinder`** for an
 effort too big for one session, **`/improve-codebase-architecture`** for
-upkeep. **`/writing-for-agents`** is the reference when you edit this file.
+upkeep. **`writing-for-agents`** is the reference when you edit this file.
 
 ### Agent skills
 
@@ -153,15 +168,11 @@ pick the structurally right fix (see [Team rules](#team-rules)).
 
 1. Understand the requirement before touching code. Do not change code and then
    infer the intent from the result.
-2. Use stronger reasoning for planning or clarification when needed. Default to
-   lighter execution once the plan is clear.
-3. Do not spend reasoning on the entire session. Increase it only for a specific
-   decision that needs it.
-4. Work single-threaded by default. Split work across agents only after the task
+2. Work single-threaded by default. Split work across agents only after the task
    has proven that parallel ownership will help.
-5. Enable only the skills the task actually needs. Do not install heavyweight
+3. Enable only the skills the task actually needs. Do not install heavyweight
    process skills for a small change.
-6. Before execution, write the smallest useful plan for non-trivial work:
+4. Before execution, write the smallest useful plan for non-trivial work:
    - Goal
    - Non-goals
    - Acceptance criteria
@@ -262,25 +273,10 @@ Before adding a test, answer:
 If test code becomes longer or more complex than the implementation, treat that
 as an overengineering warning.
 
-#### Model allocation
+#### Before you finish
 
-- Requirement clarification and plan review: Stronger reasoning.
-- Writing or changing code and running tests: Medium-low or lighter execution.
-- If execution starts stacking architecture or expanding scope: Stop and rewrite
-  a minimal plan before continuing.
-
-#### Pre-completion checklist
-
-- Restated intent and acceptance criteria when they were not already explicit
-- Used the minimum sufficient approach
-- Marked non-goals clearly
-- Read the relevant code directly instead of guessing
-- Changed only the minimum file set
-- Ran the closest existing tests
-- Added no tests for scenarios outside the request
-- Added no new dependencies or directory structures
-- Kept the diff small, with no leftover debug code
-- Did not do extra work merely to make the result look more complete
+- No new dependencies or directory structures
+- No leftover debug code
 
 ### What is Kore
 
@@ -545,8 +541,10 @@ either way.
 
 ### Development workflow
 
-Development happens on `master` (the only long-lived branch); branch from it and
-target it with PRs. Publishing a Kore build is a **bump** (see
+Kore (Tauri), Kore Cloud and the `kore` CLI are developed on `master`: branch
+from it and target it with PRs. Native work branches from its owner branch and
+goes back to it (see [Where Kore is today](#where-kore-is-today)). Publishing
+a Tauri build is a **bump** (see
 [Cutting a Kore release (bump)](#cutting-a-kore-release-bump) below) — not the
 upstream notarized `Release` workflow. See
 [docs/macos-distribution.md](docs/macos-distribution.md) and
@@ -712,7 +710,7 @@ Kore/
 │   │   ├── src-tauri/      # Tauri native shell (Rust crate `kore-open`)
 │   │   │   ├── src/        # lib.rs (#[tauri::command] handlers, plugins), db/, fs/, git/,
 │   │   │   │               #   icloud/, conflict/, plus per-feature modules (watcher.rs,
-│   │   │   │               #   embed.rs, secrets.rs, settings.rs, calendar.rs, pty.rs, …)
+│   │   │   │               #   embed.rs, secrets.rs, settings.rs, calendar.rs, …)
 │   │   │   ├── tauri.conf.json          # build hooks, windows, bundle targets (incl. iOS)
 │   │   │   ├── tauri.<platform>.conf.json  # desktop overlays: bundle the kore CLI sidecar
 │   │   │   ├── tauri.{dev,beta,ios,ios.dev}.conf.json  # flavor overlays (Kore Dev / Beta / iOS)
@@ -720,7 +718,7 @@ Kore/
 │   │   │   ├── icons/, icons-beta/, icons-dev/  # App icons per release channel
 │   │   │   ├── gen/                     # Generated schemas + platform projects (hand-written
 │   │   │   │                            #   Swift for widgets/share lives under gen/apple/)
-│   │   │   ├── skills/, xcode-scripts/  # Agent-CLI graph skill; Xcode build phases
+│   │   │   ├── xcode-scripts/          # Xcode build phases
 │   │   │   └── ios.project.yml          # iOS XcodeGen template
 │   │   ├── scripts/        # build-sidecar.mjs, generate-icons.mjs, release-macos.mjs,
 │   │   │                   #   release-ios.mjs (+ their .test.mjs suites)
@@ -754,6 +752,7 @@ Kore/
 │                           #   (one policy for the desktop backup path + CLI reader)
 ├── plugins/                # First-party Tauri 2 plugins: tauri-plugin-keyboard (iOS keyboard
 │                           #   pinning + haptics), tauri-plugin-recording (native audio memos)
+├── skills/                 # The agent skills the app installs (graph, kore-markdown, …)
 ├── fixtures/               # TS ↔ Rust parity corpora (fold keys, path classification,
 │                           #   frontmatter/index parity — see fixtures/parity/README.txt)
 ├── design-system/          # Design tokens + the Inter webfont (see design-system/readme.md)

@@ -29,6 +29,7 @@ interface Book {
  */
 function fakeReadwise(books: Book[], pageSize = 100) {
   const exports: URLSearchParams[] = []
+  const hooks = { onExport: async (): Promise<void> => {} }
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const auth = new Headers(init?.headers).get('authorization')
@@ -40,6 +41,7 @@ function fakeReadwise(books: Book[], pageSize = 100) {
     }
     if (url.pathname === '/api/v2/export/') {
       exports.push(url.searchParams)
+      await hooks.onExport()
       const after = url.searchParams.get('updatedAfter')
       const changed = books
         .map((book) => ({
@@ -70,7 +72,7 @@ function fakeReadwise(books: Book[], pageSize = 100) {
     }
     return new Response('no route', { status: 404 })
   }) as typeof fetch
-  return { fetcher, exports }
+  return { fetcher, exports, hooks }
 }
 
 async function setup(books: Book[], pageSize?: number) {
@@ -234,5 +236,29 @@ describe('Readwise highlights', () => {
     expect(await sync()).toMatchObject({ importing: true, created: 120 })
     expect(await sync()).toMatchObject({ importing: false, created: 130 })
     expect(await store.get('Input/Readwise/Articles/Article number 129.md')).not.toBeNull()
+  })
+
+  it('finds its note again after the note was moved and renamed', async () => {
+    const book: Book = { ...NAVAL, highlights: [NAVAL.highlights[0]!] }
+    const { connect, sync, store } = await setup([book])
+    await connect()
+    const first = 'Input/Readwise/Books/The Almanack of Naval Ravikant.md'
+    const note = await store.get(first)
+    const moved = 'Knowledge/Naval highlights.md'
+    await store.write({ path: moved, source: note?.source ?? '', baseVersion: 0 })
+    await store.write({ path: first, source: null, baseVersion: note?.version ?? 0 })
+    book.highlights.push({ ...NAVAL.highlights[1]!, updated: '2099-01-01T00:00:00Z' })
+    expect(await sync()).toMatchObject({ created: 1, updated: 1 })
+    expect((await store.get(moved))?.source).toContain('Health, love')
+    expect(await store.get(first)).toBeNull()
+  })
+
+  it('keeps a disconnect made while a run is going', async () => {
+    const { connect, sync, call, readwise } = await setup([NAVAL])
+    await connect()
+    readwise.hooks.onExport = async () => {
+      await call('/readwise/connect', { method: 'DELETE' })
+    }
+    expect(await sync()).toEqual({ connected: false })
   })
 })

@@ -1,4 +1,4 @@
-import { ownsFile } from '@kore/core/connectors/owns'
+import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import {
@@ -47,8 +47,12 @@ export interface ReadwiseAccount {
   token: string
   /** Start of the last finished pass: the next pass reads what changed after it (minus overlap). */
   since: string | null
-  /** The pass in progress: when it started, the page it is on, documents of that page done. */
-  pass: { startedAt: string; cursor: string | null; offset: number } | null
+  /**
+   * The pass in progress: when it started, the page it is on, and the ids of
+   * that page's documents already placed (by id, not position: the page is
+   * read again next run and may have shifted).
+   */
+  pass: { startedAt: string; cursor: string | null; done: string[] } | null
   created: number
   updated: number
   lastRunAt: string | null
@@ -135,11 +139,10 @@ function candidatePath(note: ConnectorNote, ordinal: number): string {
   return [READWISE_FOLDER, dir, name].filter((part) => part !== '').join('/')
 }
 
-/** The first words of the note's first highlight: what finds a plugin file named differently. */
-function firstHighlightWords(note: ConnectorNote): string | null {
-  const line = /^- (.+?) \(\[View highlight\]/m.exec(note.source)?.[1]
-  const words = (line ?? '').split(/\s+/).filter((word) => /\w/.test(word))
-  return words.length < 4 ? null : words.slice(0, 8).join(' ')
+/** The text of the document's first highlight: what finds a plugin file named differently. */
+function firstHighlight(note: ConnectorNote): string | null {
+  const text = /^- (.+?) \(\[View highlight\]/m.exec(note.source)?.[1]?.trim() ?? ''
+  return text.split(/\s+/).length < 4 ? null : text
 }
 
 function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is StoredNote {
@@ -147,10 +150,11 @@ function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is Sto
 }
 
 /**
- * This document's note already in the vault: the one the sync recorded, the
- * one at its natural path, else the Obsidian plugin's file under a name Kore
- * spells differently, found by title or by its first highlight through the
- * full-text index. Only notes under `Input/Readwise` are adopted.
+ * This document's note already in the vault, most certain first: the path
+ * the sync recorded, a note carrying its `readwise_id` (moved or renamed
+ * since), its natural path; else the Obsidian plugin's file, which has no id,
+ * under a name Kore spells differently: same title, or holding the very text
+ * of its first highlight. Only notes under `Input/Readwise` are adopted.
  */
 async function existingNote(
   env: ReadwiseEnv,
@@ -158,20 +162,32 @@ async function existingNote(
   note: ConnectorNote,
 ): Promise<StoredNote | null> {
   const recorded = await knownPath(env.DB, note.sourceId)
-  for (const path of [recorded, candidatePath(note, 1)]) {
-    const stored = path === null ? null : await store.get(path)
-    if (isNoteOf(note, stored)) {
-      return stored
-    }
+  const stored = recorded === null ? null : await store.get(recorded)
+  if (isNoteOf(note, stored)) {
+    return stored
   }
-  const inFolder = (stored: StoredNote | null): stored is StoredNote =>
-    stored !== null && stored.path.startsWith(`${READWISE_FOLDER}/`) && isNoteOf(note, stored)
+  const carriesId = (hit: StoredNote): boolean =>
+    frontmatterId(hit.source, readwiseConnector.idKey) === note.sourceId
+  const byId = (await store.containing(`readwise id ${note.sourceId}`, 10)).find(carriesId)
+  if (byId !== undefined) {
+    return byId
+  }
+  const natural = await store.get(candidatePath(note, 1))
+  if (isNoteOf(note, natural)) {
+    return natural
+  }
+  const adoptable = (hit: StoredNote | null): hit is StoredNote =>
+    hit !== null && hit.path.startsWith(`${READWISE_FOLDER}/`) && isNoteOf(note, hit)
   const byTitle = await store.byTitle(note.title)
-  if (inFolder(byTitle)) {
+  if (adoptable(byTitle)) {
     return byTitle
   }
-  const words = firstHighlightWords(note)
-  return words === null ? null : ((await store.containing(words, 10)).find(inFolder) ?? null)
+  const text = firstHighlight(note)
+  if (text === null) {
+    return null
+  }
+  const hits = await store.containing(text.split(/\s+/).slice(0, 8).join(' '), 10)
+  return hits.find((hit) => adoptable(hit) && hit.source.includes(text)) ?? null
 }
 
 type Placement = 'created' | 'updated' | 'unchanged'
@@ -247,8 +263,8 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
   if (account === null) {
     return
   }
-  account.pass ??= { startedAt: now.toISOString(), cursor: null, offset: 0 }
-  const pass = account.pass
+  const pass = account.pass ?? { startedAt: now.toISOString(), cursor: null, done: [] }
+  account.pass = pass
   const since =
     account.since === null
       ? null
@@ -263,20 +279,20 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
         since,
         cursor: pass.cursor,
       })
-      while (pass.offset < page.notes.length && books < BOOKS_PER_RUN) {
-        const note = page.notes[pass.offset]
-        if (note !== undefined) {
-          const outcome = await place(env, store, note)
-          if (outcome === 'created') {
-            account.created += 1
-          } else if (outcome === 'updated') {
-            account.updated += 1
-          }
+      const left = page.notes.filter((note) => !pass.done.includes(note.sourceId))
+      const batch = left.slice(0, BOOKS_PER_RUN - books)
+      for (const note of batch) {
+        const outcome = await place(env, store, note)
+        if (outcome === 'created') {
+          account.created += 1
+        } else if (outcome === 'updated') {
+          account.updated += 1
         }
-        pass.offset += 1
+        pass.done.push(note.sourceId)
         books += 1
       }
-      if (pass.offset < page.notes.length) {
+      if (batch.length < left.length) {
+        // The run's share is spent mid-page: the next run reads this page again.
         break
       }
       if (page.next === null) {
@@ -285,16 +301,36 @@ async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<v
         break
       }
       pass.cursor = page.next
-      pass.offset = 0
+      pass.done = []
     }
     account.lastError = null
   } catch (cause) {
     account.lastError = cause instanceof Error ? cause.message : String(cause)
     console.warn('Readwise:', account.lastError)
   } finally {
-    account.lastRunAt = now.toISOString()
-    await saveSetting(env.DB, ACCOUNT_KEY, account)
+    await saveProgress(env.DB, account, now)
   }
+}
+
+/**
+ * Keep this run's progress on the account as it is now: a disconnect or a
+ * new token saved while the run went on is never overwritten.
+ */
+async function saveProgress(db: D1Database, run: ReadwiseAccount, now: Date): Promise<void> {
+  const current = await readReadwiseAccount(db)
+  if (current === null) {
+    return
+  }
+  const { since, pass, created, updated, lastError } = run
+  await saveSetting(db, ACCOUNT_KEY, {
+    ...current,
+    since,
+    pass,
+    created,
+    updated,
+    lastError,
+    lastRunAt: now.toISOString(),
+  } satisfies ReadwiseAccount)
 }
 
 /** `/readwise/*` for the owner and paired devices (the Worker checks the key first). */

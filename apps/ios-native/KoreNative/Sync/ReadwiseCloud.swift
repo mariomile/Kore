@@ -33,8 +33,8 @@ enum ReadwiseCloud {
             return updated > 0 ? "\(notes) · \(updated) updated" : notes
         }
 
-        /// "Every 15 minutes · Input/Readwise".
-        var scheduleLine: String { "Every 15 minutes · \(folder ?? ReadwiseCloud.folder)" }
+        /// "Every 15 minutes · Input/Readwise", the folder new notes go to.
+        var scheduleLine: String { "Every 15 minutes · \(settings?.folder ?? folder ?? ReadwiseCloud.folder)" }
     }
 
     static let folder = "Input/Readwise"
@@ -173,7 +173,7 @@ extension CloudSyncModel where Status == ReadwiseCloud.Status {
         #if DEBUG
         if fixture != nil, var answer = status {
             var kept = current
-            if let v = checked.folder { kept.folder = v; answer.folder = v }
+            if let v = checked.folder { kept.folder = v }
             if let v = checked.pattern { kept.pattern = v }
             if let v = checked.type { kept.type = v }
             if let v = checked.tags { kept.tags = v }

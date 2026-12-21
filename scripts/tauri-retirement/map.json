@@ -1,2051 +1,1849 @@
 {
- "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered (code + E2E tests prove it; without tests it shows amber), progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). Edit this file when a capability changes; the gate checks every cited file, symbol and test on the owner branches.",
- "capabilities": {
-  "vault-open": {
-   "title": "Open, create, switch and forget a vault",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/VaultMenu.swift#RecentVaults"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/Onboarding.swift#struct Onboarding"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/VaultTests.swift#testLaunchPathSkipsOnboarding",
-     "apps/ios-native/KoreNativeUITests/VaultTests.swift#testDeviceOnlyThenDelete"
-    ]
-   },
-   "items": [
-    "command:forget_recent",
-    "command:graph_create",
-    "command:graph_delete",
-    "command:graph_open",
-    "command:recent_graphs",
-    "route:graphs",
-    "setting:mobileGraphName",
-    "setting:mobileOnboarded",
-    "settings-section:destructive"
-   ]
-  },
-  "notes-io": {
-   "title": "Read, write, create and delete notes",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/VaultFiles.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
-     "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensScrollsToItsEndAndSurvivesADayStep"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/VaultFiles.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test01TodayTakesWhatIsTyped",
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test24ANoteMovedRightAfterTypingTakesItsWords"
-    ]
-   },
-   "items": [
-    "app-command:nav.today",
-    "app-command:note.new",
-    "command:dir_list",
-    "command:list_files",
-    "command:note_create",
-    "command:note_delete",
-    "command:note_exists",
-    "command:note_read",
-    "command:note_read_local",
-    "command:note_write",
-    "command:vault_scan_stats",
-    "command:vault_settings_read",
-    "command:vault_settings_write",
-    "file:.kore.json",
-    "route:daily",
-    "route:note",
-    "route:today"
-   ]
-  },
-  "folders": {
-   "title": "Folders: create, move, delete, reveal, move notes",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/FileActions.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
-     "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/FolderActions.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
-     "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
-    ]
-   },
-   "items": [
-    "app-command:note.moveToFolder",
-    "command:folder_create",
-    "command:folder_delete",
-    "command:folder_move",
-    "command:folder_reveal",
-    "command:list_folders",
-    "local-storage:kore.recentMoveDestinations",
-    "local-storage:kore.workspace-sidebar.folders.expanded",
-    "setting:folderPagesWithSubfolders"
-   ]
-  },
-  "vault-index": {
-   "title": "Vault index: search, backlinks, tags, tasks, titles",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"
-    ],
-    "why": "no Mac flow test drives search yet"
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test03SearchFindsANoteByItsWords",
-     "apps/ios-native/KoreNativeUITests/SearchTests.swift#testOperators"
-    ]
-   },
-   "items": [
-    "app-command:index.rebuild",
-    "command:db_query",
-    "command:db_query_batch",
-    "command:index_apply",
-    "command:index_apply_batch",
-    "command:index_clear",
-    "command:index_meta_set",
-    "command:index_move",
-    "command:index_open",
-    "command:index_reconcile_scan",
-    "command:index_remove",
-    "command:index_remove_batch",
-    "command:index_tag_types_resolve",
-    "command:index_touch",
-    "command:note_move_indexed",
-    "route:search",
-    "setting:savedSearches",
-    "settings-section:search"
-   ]
-  },
-  "agent-index": {
-   "title": ".kore/index.sqlite and vectors that kore mcp reads",
-   "area": "Agents",
-   "mac": {
-    "status": "progress",
-    "why": "G2: Native never writes the index kore mcp reads, so agents see a stale vault once Tauri is closed",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7"
-   },
-   "ios": {
-    "status": "na",
-    "why": "kore mcp does not run on the iPhone"
-   },
-   "items": [
-    "file:.kore/index.sqlite"
-   ]
-  },
-  "semantic": {
-   "title": "Search by meaning (local embeddings)",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/MacSemantic.swift"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Search/SemanticIndex.swift"
-    ]
-   },
-   "items": [
-    "app-command:semantic.enable",
-    "command:embed_apply",
-    "command:embed_ensure",
-    "command:embed_model_downloaded",
-    "command:embed_release",
-    "command:embed_remove",
-    "command:embed_status",
-    "command:embed_texts",
-    "local-storage:kore.semantic.enabled",
-    "setting:semanticSearchEnabled"
-   ]
-  },
-  "watcher": {
-   "title": "Pick up files changed by agents, git and other apps",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/VaultWatcher.swift"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "on the iPhone no other app writes the vault: Kore Cloud changes arrive through sync, iCloud is off with Kore Cloud"
-   },
-   "items": [
-    "command:watch_start",
-    "command:watch_stop"
-   ]
-  },
-  "wake": {
-   "title": "Full reconcile after the Mac wakes from sleep",
-   "area": "Vault",
-   "mac": {
-    "status": "missing",
-    "why": "G9: no didWakeNotification observer; files written while the Mac slept can be missed until relaunch",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
-   },
-   "ios": {
-    "status": "na",
-    "why": "wake.rs is macOS-only"
-   },
-   "items": [
-    "job:wake.install"
-   ]
-  },
-  "assets": {
-   "title": "Attachments: images, PDFs, files, OCR descriptions, camera",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/AssetOCR.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/PictureFlowUITests.swift#testBothPicturesDrawAsBlocksAndReturnOpensOne"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/Vault.swift#func saveAttachment"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/DailyParityTests.swift#testPicturesStillInICloudDrawWhenTheyLand"
-    ]
-   },
-   "items": [
-    "app-command:note.attachFile",
-    "command:asset_content_identity",
-    "command:asset_import",
-    "command:asset_open",
-    "command:asset_pdf_pages",
-    "command:asset_read",
-    "command:asset_read_binary",
-    "command:asset_reveal",
-    "command:asset_upload_abort",
-    "command:asset_upload_append",
-    "command:asset_upload_begin",
-    "command:asset_upload_commit",
-    "command:asset_upload_commit_path",
-    "command:asset_write",
-    "command:list_attachments",
-    "local-storage:kore.cardPictureRatios",
-    "os-permission:ios.NSCameraUsageDescription",
-    "os-permission:mac.NSCameraUsageDescription",
-    "setting:describeAssets"
-   ]
-  },
-  "file-pages": {
-   "title": "HTML and PDF files as pages",
-   "area": "Vault",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/FilePage.swift#struct FilePage"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/NoteList.swift#FileRoute"
-    ]
-   },
-   "items": [
-    "route:file"
-   ]
-  },
-  "icloud": {
-   "title": "iCloud Drive vault and conflict sweep",
-   "area": "Sync",
-   "mac": {
-    "status": "dropped",
-    "why": "Mario 2026-12-13: with Kore Cloud on, neither Native nor Tauri uses iCloud"
-   },
-   "ios": {
-    "status": "dropped",
-    "why": "Mario 2026-12-13: with Kore Cloud on, neither Native nor Tauri uses iCloud"
-   },
-   "items": [
-    "command:icloud_adopt_graph",
-    "command:icloud_conflicts_scan",
-    "command:icloud_download_pending",
-    "command:icloud_pending_count",
-    "command:icloud_request_downloads",
-    "command:icloud_status",
-    "command:icloud_watch_start",
-    "command:icloud_watch_stop",
-    "command:mobile_storage",
-    "command:mobile_storage_local",
-    "entitlement:ios.com.apple.developer.icloud-container-identifiers",
-    "entitlement:ios.com.apple.developer.icloud-services",
-    "entitlement:ios.com.apple.developer.ubiquity-container-identifiers",
-    "entitlement:mac.com.apple.developer.icloud-container-identifiers",
-    "entitlement:mac.com.apple.developer.icloud-services",
-    "entitlement:mac.com.apple.developer.ubiquity-container-identifiers",
-    "setting:mobileStorage"
-   ]
-  },
-  "kore-cloud-sync": {
-   "title": "Kore Cloud sync: notes, files, devices, live channel, background",
-   "area": "Sync",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
-     "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
-    ],
-    "why": "no Mac flow test syncs against a Worker yet"
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
-     "apps/ios-native/KoreNative/App/BackgroundSync.swift#BGTaskScheduler"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/SyncTests.swift#testConnectSyncDisconnect",
-     "apps/ios-native/KoreNativeUITests/SyncTests.swift#testPausedDeletions"
-    ]
-   },
-   "items": [
-    "command:background_task_begin",
-    "command:background_task_end",
-    "command:network_is_expensive",
-    "job:timer.live-channel",
-    "job:timer.sync-controls",
-    "job:timer.sync-overview-section",
-    "job:timer.sync-triggers",
-    "keychain:kore-cloud",
-    "keychain:kore-cloud-device",
-    "os-permission:ios.UIBackgroundModes",
-    "settings-section:kore-cloud",
-    "settings-section:sync-overview",
-    "worker-endpoint:/devices",
-    "worker-endpoint:/devices/:p",
-    "worker-endpoint:/devices/claim",
-    "worker-endpoint:/devices/pair",
-    "worker-endpoint:/info",
-    "worker-endpoint:/sync/changes",
-    "worker-endpoint:/sync/files/blob/:p",
-    "worker-endpoint:/sync/files/changes",
-    "worker-endpoint:/sync/files/push",
-    "worker-endpoint:/sync/push",
-    "worker-endpoint:/sync/version"
-   ]
-  },
-  "cloud-plan": {
-   "title": "Tell Kore Cloud the Cloudflare plan (sets the space cap)",
-   "area": "Sync",
-   "mac": {
-    "status": "missing",
-    "why": "Native Mac never reads the Cloudflare subscription nor calls /storage/plan, so a paid plan keeps the free cap (the meter itself is there)",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
-   },
-   "ios": {
-    "status": "na",
-    "why": "the plan is set from the Mac setup"
-   },
-   "items": [
-    "cloudflare-api:/accounts/:p/subscriptions",
-    "worker-endpoint:/storage/plan"
-   ]
-  },
-  "cloud-versions": {
-   "title": "Note versions and Recently deleted from Kore Cloud",
-   "area": "Sync",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/CloudVersionsUI.swift#TrashPage",
-     "apps/ios-native/KoreNative/Sync/CloudVersions.swift#/sync/history"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/SidebarFlowUITests.swift#testRecentlyDeletedIsATrashButtonInTheFooter"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift#RecentlyDeleted",
-     "apps/ios-native/KoreNative/Sync/CloudVersions.swift#/sync/trash"
-    ]
-   },
-   "items": [
-    "route:trash",
-    "worker-endpoint:/sync/history",
-    "worker-endpoint:/sync/trash"
-   ]
-  },
-  "cloud-layout": {
-   "title": "Vault layout published to Kore Cloud for agents",
-   "area": "Sync",
-   "mac": {
-    "status": "progress",
-    "why": "L1: a 403/404 is marked as sent, so the layout never goes again after a Worker update",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
-    "code": [
-     "apps/macos-native/KoreMac/App/LayoutPublisher.swift#/sync/layout"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/CloudLayout.swift#/sync/layout"
-    ]
-   },
-   "items": [
-    "worker-endpoint:/sync/layout"
-   ]
-  },
-  "worker-deploy": {
-   "title": "Deploy and update the Kore Cloud Worker in Mario's Cloudflare",
-   "area": "Sync",
-   "mac": {
-    "status": "progress",
-    "why": "Worker updates reached Cloudflare only through Tauri; Native setup exists, update path in its own thread",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
-    "code": [
-     "apps/macos-native/KoreMac/App/KoreCloudSetup.swift#workers/scripts"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "setup and Worker updates run from the Mac; the iPhone pairs"
-   },
-   "items": [
-    "cloudflare-api:/accounts",
-    "cloudflare-api:/accounts/:p/d1/database",
-    "cloudflare-api:/accounts/:p/r2/buckets",
-    "cloudflare-api:/accounts/:p/storage/kv/namespaces",
-    "cloudflare-api:/accounts/:p/workers/scripts",
-    "cloudflare-api:/accounts/:p/workers/scripts/:p",
-    "cloudflare-api:/accounts/:p/workers/scripts/:p/schedules",
-    "cloudflare-api:/accounts/:p/workers/scripts/:p/subdomain",
-    "cloudflare-api:/accounts/:p/workers/subdomain"
-   ]
-  },
-  "git-backup": {
-   "title": "GitHub sync and backup",
-   "area": "Sync",
-   "mac": {
-    "status": "progress",
-    "why": "G1 (Astra): Mac merges with -X ours and keeps no \"to review\" list like Tauri",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MT31Ad8Hxb5dXJq69QeaAK",
-    "code": [
-     "apps/macos-native/KoreMac/Sync/GitBackup.swift#class GitBackup"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Sync/GitHubSyncEngine.swift#actor GitHubSyncEngine"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub"
-    ]
-   },
-   "items": [
-    "command:git_clone",
-    "command:git_commit_all",
-    "command:git_commit_paths",
-    "command:git_disconnect",
-    "command:git_fetch",
-    "command:git_merge_remote",
-    "command:git_push",
-    "command:git_setup",
-    "command:git_status",
-    "command:git_sync_deletions",
-    "keychain:github-auth",
-    "settings-section:sync"
-   ]
-  },
-  "backup-restore": {
-   "title": "Vault backup archive (notes + chats + index) and restore",
-   "area": "Sync",
-   "mac": {
-    "status": "progress",
-    "why": "F1: Native cannot read a Tauri backup archive (manifest + index.sqlite with chats + files); F2: Native backup claims chats and automations it does not hold",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone shows no backup section (apps/desktop/src/mobile has no GraphBackupSection)"
-   },
-   "items": [
-    "app-command:note.export",
-    "command:export_write",
-    "command:graph_backup_export",
-    "command:graph_backup_restore",
-    "file:.kore/backup.json",
-    "file:index.sqlite"
-   ]
-  },
-  "activity": {
-   "title": "Activity log, line authors, agent ink, versions from git",
-   "area": "Agents",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/ActivityPage.swift#struct ActivityPage",
-     "apps/macos-native/KoreMac/UI/AwayCard.swift#AgentInk"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/ActivityUndoFlowUITests.swift#testUndoRefusesToOverwriteANoteMadeAtTheOldName",
-     "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/NoteAboutSheet.swift#AgentInk"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testAwayCardAndMarkWhy",
-     "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testUndoOnTheMarkTakesTheLineOut"
-    ]
-   },
-   "items": [
-    "app-command:nav.activity",
-    "command:agent_activity_since",
-    "command:git_activity",
-    "command:git_agent_snapshot",
-    "command:git_agent_writes",
-    "command:git_agent_writes_clear",
-    "command:git_agent_writes_record",
-    "command:git_blame",
-    "command:git_changed_since",
-    "command:git_note_history",
-    "command:git_note_version",
-    "command:git_undo_preview",
-    "job:timer.agent-presence",
-    "job:timer.line-author-shading",
-    "local-storage:kore.agentInk.kept",
-    "local-storage:kore.agentInk.ownerLastWrote",
-    "route:activity",
-    "setting:editorLineAuthors"
-   ]
-  },
-  "chrome-capture": {
-   "title": "Chrome extension captures (native messaging host + .kore/inbox)",
-   "area": "Capture",
-   "mac": {
-    "status": "progress",
-    "why": "G4: inbox never drained, host pointer and manifests never written without Tauri",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb"
-   },
-   "ios": {
-    "status": "na",
-    "why": "no Chrome extension on the iPhone"
-   },
-   "items": [
-    "command:capture_host_register",
-    "command:capture_inbox_import",
-    "command:capture_inbox_list",
-    "command:capture_inbox_read",
-    "command:capture_inbox_reject",
-    "command:capture_inbox_remove",
-    "command:capture_inbox_spool",
-    "file:NativeMessagingHosts:Arc",
-    "file:NativeMessagingHosts:Google",
-    "file:capture-pointer.json",
-    "sidecar:kore-capture-host"
-   ]
-  },
-  "link-capture": {
-   "title": "Pasted links and files: titles, cards, X posts, YouTube, previews",
-   "area": "Capture",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/Editor/MacWebCard.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/XPostFlowUITests.swift#testASavedXPostReadsAsItsCard"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/WebEmbeds.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test06AnXLinkPastedInANoteBecomesItsCard",
-     "apps/ios-native/KoreNativeUITests/LinkLookTests.swift#testHoldAMentionToChangeItsLook"
-    ]
-   },
-   "items": [
-    "command:capture_data_fetch",
-    "command:capture_image_fetch",
-    "command:capture_link_preview",
-    "command:capture_meta_fetch",
-    "command:capture_oembed_fetch",
-    "command:capture_screenshot_promote",
-    "local-storage:kore.linkPreviews",
-    "setting:pasteCollectFiles",
-    "setting:pasteCollectImages",
-    "setting:pasteCollectLinks",
-    "setting:pasteCollectPdfs",
-    "setting:pasteLinkLookOther",
-    "setting:pasteLinkLookX",
-    "setting:pasteLinkLookYouTube",
-    "setting:pasteSaveLinkText",
-    "settings-section:links",
-    "settings-section:pasted-resources"
-   ]
-  },
-  "share-sheet": {
-   "title": "iPhone share sheet into Kore",
-   "area": "Capture",
-   "mac": {
-    "status": "na",
-    "why": "Tauri Mac has no share extension"
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/ShareLook.swift#ShareExtension"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test07ALinkSharedFromSafariLandsInToday",
-     "apps/ios-native/KoreNativeUITests/SystemTests.swift#test3_SharePhoto"
-    ]
-   },
-   "items": [
-    "command:capture_shared_inbox_relay",
-    "command:share_targets_write",
-    "entitlement:ios.com.apple.security.application-groups",
-    "file:share-targets.json",
-    "ios-extension:ShareExtension"
-   ]
-  },
-  "share-sheet-source": {
-   "title": "Native iPhone share extension compiles Tauri's Swift files",
-   "area": "Capture",
-   "mac": {
-    "status": "na",
-    "why": "Mac compiles no Tauri source for the share sheet"
-   },
-   "ios": {
-    "status": "missing",
-    "why": "apps/ios-native/project.yml builds ../desktop/src-tauri/gen/apple/ShareExtension: move these files into apps/ios-native before apps/desktop is deleted",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf"
-   },
-   "items": [
-    "native-uses-tauri-source:ios:desktop/src-tauri/gen/apple/ShareExtension"
-   ]
-  },
-  "quick-capture": {
-   "title": "Quick Entry window and global shortcut; iPhone quick note",
-   "area": "Capture",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/QuickEntryShortcutFlowUITests.swift#testTheQuickEntryShortcutRecordsANewChord"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Intents/NoteEntities.swift#AppIntent"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/SystemTests.swift#test1_QuickActions",
-     "apps/ios-native/KoreNativeUITests/CaptureTests.swift#testTypedLineLandsOnTodaysDaily"
-    ]
-   },
-   "items": [
-    "app-command:capture.quick",
-    "command:quick_capture_hide",
-    "command:quick_capture_show",
-    "ios-extension:QuickNoteIntent",
-    "setting:quickCaptureEnabled",
-    "setting:quickCaptureShortcut",
-    "tauri-plugin:global-shortcut"
-   ]
-  },
-  "audio-memos": {
-   "title": "Voice memos, transcription, Siri and Live Activity",
-   "area": "Capture",
-   "mac": {
-    "status": "progress",
-    "why": "H5: transcription model only for the first provider, no custom model id",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-    "code": [
-     "apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Intents/RecordingIntents.swift#LiveActivity",
-     "apps/ios-native/KoreNative/UI/AudioMemoRecorder.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/AIFlowTests.swift#test3_AudioMemoWithProvider",
-     "apps/ios-native/KoreNativeUITests/SystemTests.swift#test2_RecordLinkAndLiveActivity"
-    ]
-   },
-   "items": [
-    "app-command:audioMemo.toggle",
-    "command:audio_memo_delete",
-    "command:recording.action_performed",
-    "command:recording.actions_ready",
-    "command:recording.cancel_recording",
-    "command:recording.delete_staged",
-    "command:recording.list_staged",
-    "command:recording.read_staged",
-    "command:recording.recording_status",
-    "command:recording.start_recording",
-    "command:recording.stop_recording",
-    "command:recording.transcribe_on_device",
-    "command:transcript_cache_read",
-    "command:transcript_cache_write",
-    "entitlement:mac.com.apple.security.device.audio-input",
-    "ios-extension:RecordAudioWidget",
-    "ios-extension:RecordingActivityWidget",
-    "ios-extension:ReflectAppShortcuts",
-    "ios-extension:StartRecordingIntent",
-    "ios-extension:StopRecordingLiveActivityIntent",
-    "ios-extension:StopRecordingSiriIntent",
-    "job:timer.use-audio-recorder",
-    "os-permission:ios.NSMicrophoneUsageDescription",
-    "os-permission:ios.NSSpeechRecognitionUsageDescription",
-    "os-permission:mac.NSMicrophoneUsageDescription",
-    "setting:transcriptionFormat",
-    "setting:transcriptionLanguage",
-    "setting:transcriptionModels",
-    "settings-section:audio-memos",
-    "tauri-plugin:recording"
-   ]
-  },
-  "widgets": {
-   "title": "Home Screen daily note widget",
-   "area": "Capture",
-   "mac": {
-    "status": "na",
-    "why": "Tauri Mac has no widgets"
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/TodayWidgetSync.swift#WidgetCenter"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test11TheTodayWidgetShowsATaskAndTicksIt"
-    ]
-   },
-   "items": [
-    "command:recording.update_daily_widget",
-    "ios-extension:DailyNoteWidget",
-    "ios-extension:ReflectWidgetBundle"
-   ]
-  },
-  "cli-mcp": {
-   "title": "kore CLI and kore mcp on a Mac without Tauri",
-   "area": "Agents",
-   "mac": {
-    "status": "progress",
-    "why": "G1: kore and kore mcp ship only inside Tauri Kore.app (frozen at 0.237); G3: kore mcp follows Tauri's recent-graphs.json, Native keeps recents in UserDefaults",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-    "code": [
-     "apps/macos-native/KoreMac/Settings/MCPClients.swift#/Applications/Kore.app"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "no CLI or local MCP on the iPhone; agents reach it through Kore Cloud /mcp"
-   },
-   "items": [
-    "cli:active",
-    "cli:append",
-    "cli:backlinks",
-    "cli:brain",
-    "cli:canvas",
-    "cli:capture",
-    "cli:cloud",
-    "cli:collection",
-    "cli:coverage",
-    "cli:done",
-    "cli:edit",
-    "cli:explain",
-    "cli:grep",
-    "cli:guide",
-    "cli:index",
-    "cli:info",
-    "cli:keys",
-    "cli:library",
-    "cli:links",
-    "cli:lint",
-    "cli:list",
-    "cli:mcp",
-    "cli:neighborhood",
-    "cli:new",
-    "cli:open",
-    "cli:path",
-    "cli:properties",
-    "cli:proposals",
-    "cli:read",
-    "cli:recent",
-    "cli:route",
-    "cli:search",
-    "cli:set",
-    "cli:show",
-    "cli:skills",
-    "cli:sources",
-    "cli:sync",
-    "cli:tag",
-    "cli:tags",
-    "cli:tasks",
-    "cli:today",
-    "cli:untag",
-    "file:recent-graphs.json",
-    "mcp-prompt:connect_note",
-    "mcp-prompt:daily_review",
-    "mcp-prompt:weekly_review",
-    "mcp-tool:active_note",
-    "mcp-tool:append_to_note",
-    "mcp-tool:backlinks",
-    "mcp-tool:capture",
-    "mcp-tool:check_coverage",
-    "mcp-tool:collection",
-    "mcp-tool:complete_task",
-    "mcp-tool:create_note",
-    "mcp-tool:draw_canvas",
-    "mcp-tool:edit_note",
-    "mcp-tool:explain_note",
-    "mcp-tool:graph_info",
-    "mcp-tool:graph_lint",
-    "mcp-tool:grep_notes",
-    "mcp-tool:library_files",
-    "mcp-tool:library_grep",
-    "mcp-tool:library_read",
-    "mcp-tool:library_sources",
-    "mcp-tool:links",
-    "mcp-tool:list_notes",
-    "mcp-tool:list_skills",
-    "mcp-tool:list_tags",
-    "mcp-tool:list_tasks",
-    "mcp-tool:load_skill",
-    "mcp-tool:note_neighborhood",
-    "mcp-tool:note_properties",
-    "mcp-tool:open_note",
-    "mcp-tool:path_between_notes",
-    "mcp-tool:read_note",
-    "mcp-tool:read_notes",
-    "mcp-tool:recent_notes",
-    "mcp-tool:remember",
-    "mcp-tool:search",
-    "mcp-tool:set_properties",
-    "mcp-tool:tag_note",
-    "mcp-tool:today",
-    "mcp-tool:untag_note",
-    "mcp-tool:vault_guide",
-    "sidecar:kore"
-   ]
-  },
-  "connect-agents": {
-   "title": "Connect Agents: agent keys on Kore Cloud",
-   "area": "Agents",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/AgentsTests.swift#testConnectedApps"
-    ]
-   },
-   "items": [
-    "keychain:kore-mcp-agents",
-    "settings-section:agents",
-    "worker-endpoint:/agents",
-    "worker-endpoint:/agents/:p"
-   ]
-  },
-  "remote-access": {
-   "title": "Remote access to kore mcp over HTTP / Tailscale",
-   "area": "Agents",
-   "mac": {
-    "status": "progress",
-    "why": "runs the kore binary from Tauri Kore.app: dead with G1",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-    "code": [
-     "apps/macos-native/KoreMac/Settings/RemoteAccess.swift#tailscale"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop-only in Tauri: the iPhone build never runs it"
-   },
-   "items": [
-    "command:remote_mcp_start",
-    "command:remote_mcp_status",
-    "command:remote_mcp_stop",
-    "command:tailscale_run",
-    "keychain:kore-mcp-token",
-    "setting:remoteAccessEnabled",
-    "setting:remoteAccessReadOnly",
-    "settings-section:agents-advanced"
-   ]
-  },
-  "mcp-clients": {
-   "title": "Add Kore to Claude Desktop, Claude Code, Cursor, Codex configs",
-   "area": "Agents",
-   "mac": {
-    "status": "progress",
-    "why": "writes /Applications/Kore.app/Contents/MacOS/kore into the configs: dead with G1",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
-    "code": [
-     "apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop-only in Tauri: the iPhone build never runs it"
-   },
-   "items": [
-    "command:mcp_client_connect",
-    "command:mcp_client_servers",
-    "file:.claude.json",
-    "file:claude_desktop_config.json",
-    "file:mcp.json",
-    "file:mcp_config.json"
-   ]
-  },
-  "skills": {
-   "title": "Install the Kore skill for Claude Code / Codex",
-   "area": "Agents",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/Settings/AgentSkills.swift#enum AgentSkills"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop-only in Tauri: the iPhone build never runs it"
-   },
-   "items": [
-    "command:skill_install",
-    "command:skill_status",
-    "command:skill_uninstall"
-   ]
-  },
-  "skills-source": {
-   "title": "Native Mac bundles the skill from Tauri's folder",
-   "area": "Agents",
-   "mac": {
-    "status": "missing",
-    "why": "apps/macos-native/project.yml bundles ../desktop/src-tauri/skills: move the skill out of apps/desktop before it is deleted",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
-   },
-   "ios": {
-    "status": "na",
-    "why": "the iPhone bundles no skill"
-   },
-   "items": [
-    "native-uses-tauri-source:mac:desktop/src-tauri/skills"
-   ]
-  },
-  "memory-kit": {
-   "title": "Vault memory (cyber-brain): Memory page, kit scripts, proposals",
-   "area": "Agents",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/MemoryPromptsSheet.swift#cyber-brain"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/MemoryFlowUITests.swift#testMemoryOffersThePromptsAndTheIdentityFiles",
-     "apps/macos-native/KoreMacUITests/MemoryUndoFlowUITests.swift#testUndoAsksThenRunsTheVaultsMemoryScript"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/MemoryScreen.swift#CyberBrain"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/AgentsTests.swift#testAgentsAndMemory"
-    ]
-   },
-   "items": [
-    "app-command:nav.memory",
-    "command:kit_script_run",
-    "command:kit_script_status",
-    "command:kit_script_trust",
-    "command:kit_upgrade",
-    "command:proposals_run",
-    "route:memory",
-    "settings-section:agent-knowledge"
-   ]
-  },
-  "routines": {
-   "title": "Automations: schedules, events, script ticks, run locks",
-   "area": "Agents",
-   "mac": {
-    "status": "progress",
-    "why": "G5: Native keeps routines in UserDefaults (kore.mac.routines), never reads Tauri's agentRoutines, has no event or script routines",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
-    "code": [
-     "apps/macos-native/KoreMac/Chat/Routines.swift#class Routines"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri runs automations only on desktop"
-   },
-   "items": [
-    "command:agent_run_lock_acquire",
-    "command:agent_run_lock_release",
-    "command:agent_run_lock_reset",
-    "command:routine_run_inflight",
-    "command:routine_run_mark_finished",
-    "command:routine_run_mark_started",
-    "command:routine_script_prepare",
-    "command:routine_script_run",
-    "command:routine_script_stop",
-    "file:inflight-routine.json",
-    "job:runtime.spawn_routine_tick",
-    "job:timer.agent-routines-runner",
-    "setting:agentRoutines",
-    "settings-section:ai-automations"
-   ]
-  },
-  "ai-providers": {
-   "title": "AI providers: API keys, ChatGPT sign-in, models, sign-in sheets",
-   "area": "AI",
-   "mac": {
-    "status": "progress",
-    "why": "H1 ChatGPT sign-in excluded on Mac, H2 Cursor CLI missing, H3 Claude Code/Codex sign-in sends to Terminal",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-    "code": [
-     "apps/macos-native/KoreMac/UI/SettingsAI.swift"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/AIPage.swift#chatgpt"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/AIFlowTests.swift#test1_AIPage",
-     "apps/ios-native/KoreNativeUITests/ChatModelMenuUITests.swift#testModelChipAndMenu"
-    ]
-   },
-   "items": [
-    "command:auth_sheet_close",
-    "command:auth_sheet_open",
-    "command:oauth_loopback_start",
-    "command:oauth_loopback_wait",
-    "keychain:aiKeySecretName",
-    "keychain:chatgpt-plan-client-id",
-    "keychain:chatgpt-plan-host-id",
-    "keychain:chatgpt-plan-session",
-    "setting:aiProviders",
-    "setting:chatModelSelection",
-    "setting:defaultAiProviderId",
-    "settings-section:ai-providers"
-   ]
-  },
-  "ai-chat": {
-   "title": "AI chat: conversations, prompts, personalities, AI menu",
-   "area": "AI",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/ChatPage.swift#struct ChatPage"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
-     "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/ChatScreen.swift#struct ChatScreen"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/ChatTests.swift#testEmptyStateAndSteering",
-     "apps/ios-native/KoreNativeUITests/ChatUndoTests.swift#testUndoAChatEdit"
-    ]
-   },
-   "items": [
-    "app-command:chat.new",
-    "app-command:chat.open",
-    "app-command:chat.summarizeNote",
-    "command:chat_conversation_delete",
-    "command:chat_conversation_rename",
-    "command:chat_message_save",
-    "editor-shortcut:AI_MENU_BINDING",
-    "route:chat",
-    "setting:activeAgentProfile",
-    "setting:aiPrompts",
-    "setting:chatSystemPrompt",
-    "setting:chatTextSize",
-    "settings-section:ai-chat",
-    "settings-section:ai-personalities",
-    "settings-section:ai-prompts"
-   ]
-  },
-  "chat-attachments": {
-   "title": "Files and images attached to a chat",
-   "area": "AI",
-   "mac": {
-    "status": "progress",
-    "why": "H4: Mac composer attaches notes only; the shared ChatAttachments code is not wired",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR"
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Chat/ChatAttachments.swift"
-    ]
-   },
-   "items": [
-    "command:chat_attachment_read",
-    "command:chat_attachment_write",
-    "command:chat_attachments_delete"
-   ]
-  },
-  "chat-history-import": {
-   "title": "Tauri chat history (chat_* tables) carried into Native",
-   "area": "AI",
-   "mac": {
-    "status": "missing",
-    "why": "F2: Native keeps chats in Application Support and never imports Tauri's chat_* tables",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
-   },
-   "ios": {
-    "status": "missing",
-    "why": "Native iPhone never imports the Tauri iPhone chat history",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
-   },
-   "items": [
-    "durable-table:chat_conversations",
-    "durable-table:chat_messages"
-   ]
-  },
-  "agent-clis": {
-   "title": "Claude Code and Codex as the chat engine",
-   "area": "AI",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/Chat/ClaudeCodeEngine.swift#struct ClaudeCodeEngine",
-     "apps/macos-native/KoreMac/Chat/CodexEngine.swift"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop-only in Tauri: the iPhone build never runs it"
-   },
-   "items": [
-    "command:agent_cli_check",
-    "command:agent_cli_run",
-    "command:agent_cli_send",
-    "command:agent_cli_stdin_close",
-    "command:agent_cli_stop",
-    "file:auth.json"
-   ]
-  },
-  "own-mcp": {
-   "title": "MCP servers for Kore's own chat, and the CLIs' own servers",
-   "area": "AI",
-   "mac": {
-    "status": "progress",
-    "why": "H6: Mac always passes --strict-mcp-config, so the user's own Claude Code/Codex servers never load",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
-    "code": [
-     "apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone chat has no MCP servers (desktop setting)"
-   },
-   "items": [
-    "keychain:mcpSecretName",
-    "setting:mcpServers",
-    "setting:ownMcpVaults",
-    "settings-section:mcp"
-   ]
-  },
-  "connectors": {
-   "title": "Connectors (Granola, Readwise, X) and their settings",
-   "area": "Integrations",
-   "mac": {
-    "status": "progress",
-    "why": "one shared settings model for every connector, being built",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
-    "code": [
-     "apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Connectors/ConnectorSync.swift"
-    ]
-   },
-   "items": [
-    "job:timer.connector-controller",
-    "keychain:connectorSecretName",
-    "setting:connectors",
-    "settings-section:granola",
-    "settings-section:readwise"
-   ]
-  },
-  "calendar-contacts": {
-   "title": "Calendar events in the daily, chosen calendars, contacts",
-   "area": "Integrations",
-   "mac": {
-    "status": "progress",
-    "why": "V6 suggested contact and V7 calendar choice built in PR 1085, not on the Mac owner branch yet",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT84b84h9kJESVHH8cA77dDDh",
-    "code": [
-     "apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testAnEventPillAddsTheMeetingToTheDaily"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/DayEvents.swift#EKEventStore",
-     "apps/ios-native/KoreNative/UI/ContactSuggestions.swift#CNContactStore"
-    ]
-   },
-   "items": [
-    "command:calendar_authorization_status",
-    "command:calendar_list_calendars",
-    "command:calendar_list_events",
-    "command:calendar_request_access",
-    "command:contacts_authorization_status",
-    "command:contacts_lookup_by_email",
-    "command:contacts_lookup_by_name",
-    "command:contacts_request_access",
-    "entitlement:mac.com.apple.security.personal-information.addressbook",
-    "entitlement:mac.com.apple.security.personal-information.calendars",
-    "os-permission:ios.NSCalendarsFullAccessUsageDescription",
-    "os-permission:ios.NSCalendarsUsageDescription",
-    "os-permission:ios.NSContactsUsageDescription",
-    "os-permission:mac.NSCalendarsFullAccessUsageDescription",
-    "os-permission:mac.NSCalendarsUsageDescription",
-    "os-permission:mac.NSContactsUsageDescription",
-    "setting:calendarEnabled",
-    "setting:calendarIds",
-    "setting:contactsEnabled",
-    "settings-section:apple"
-   ]
-  },
-  "tasks": {
-   "title": "Tasks page, filters, layouts and reminders",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/TasksPage.swift#struct TasksPage",
-     "apps/ios-native/KoreNative/Vault/TaskReminders.swift#UNUserNotificationCenter"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/TasksScreen.swift#struct TasksScreen",
-     "apps/ios-native/KoreNative/Vault/TaskReminders.swift#UNUserNotificationCenter"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/SearchTests.swift#testTasks",
-     "apps/ios-native/KoreNativeUITests/CaptureTests.swift#testTaskChipAddsATaskToToday"
-    ]
-   },
-   "items": [
-    "app-command:nav.tasks",
-    "job:timer.task-reminders-runner",
-    "local-storage:kore.taskReminders",
-    "route:tasks",
-    "setting:taskFilters",
-    "setting:taskLayout",
-    "setting:taskReminders",
-    "setting:taskView",
-    "settings-section:tasks",
-    "tauri-plugin:notification"
-   ]
-  },
-  "editor": {
-   "title": "Editor: settings, shortcuts, find, zoom, move branch, folds",
-   "area": "Writing",
-   "note": "Editor parity line by line is tracked by the editor threads; this row only covers the Tauri entry points",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/Editor/MacEditor.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testKeysMoveAndDuplicateABlockWithItsChildren",
-     "apps/macos-native/KoreMacUITests/BulletFoldFlowUITests.swift#testABulletFoldsAndOpens",
-     "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/SlashCommand.swift#enum SlashCommand"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testSlashHeadingThenTyping",
-     "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testUndoAfterListReturn",
-     "apps/ios-native/KoreNativeUITests/BlockTests.swift#testZoomFromTheBarAndSwipeBackOneLevel"
-    ]
-   },
-   "items": [
-    "app-command:edit.redo",
-    "app-command:edit.undo",
-    "app-command:note.find",
-    "app-command:note.findNext",
-    "app-command:note.findPrevious",
-    "app-command:note.moveBranch",
-    "app-command:note.zoomIn",
-    "app-command:note.zoomOut",
-    "app-command:view.focusMode",
-    "command:menu_install_paste_and_match_style",
-    "editor-shortcut:LINK_WORD_BINDING",
-    "editor-shortcut:MOVE_BRANCH_BINDING",
-    "editor-shortcut:PAGE_BINDING",
-    "editor-shortcut:ZOOM_IN_BINDING",
-    "editor-shortcut:ZOOM_OUT_BINDING",
-    "local-storage:kore.headingFolds",
-    "setting:editorBulletAfterHeading",
-    "setting:editorDefaultBullet",
-    "setting:editorFontFamily",
-    "setting:editorFullWidth",
-    "setting:editorLineSpacing",
-    "setting:editorMarkdownSyntax",
-    "setting:editorSmoothCaretAnimation",
-    "setting:editorSpellCheck",
-    "setting:editorTextSize",
-    "settings-section:editor",
-    "slash-items:callout",
-    "slash-items:page"
-   ]
-  },
-  "embeds": {
-   "title": "```embed fences (link and HTML)",
-   "area": "Writing",
-   "mac": {
-    "status": "progress",
-    "why": "V2: the slash inserts the fence, nothing draws it",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
-   },
-   "ios": {
-    "status": "progress",
-    "why": "V2: the slash inserts the fence, nothing draws it",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
-   },
-   "items": [
-    "slash-items:embed"
-   ]
-  },
-  "collections": {
-   "title": "Embedded collections, type views, All notes views and sorts",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/CollectionPage.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/EmbedFlowUITests.swift#testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote",
-     "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/NoteList.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/OrganizationTests.swift#testNotesHomeAndAllNotes",
-     "apps/ios-native/KoreNativeUITests/TypeTableTests.swift#testTypePageIsATable"
-    ]
-   },
-   "items": [
-    "app-command:nav.allNotes",
-    "local-storage:kore.backlinks-expanded",
-    "local-storage:kore.collection",
-    "local-storage:kore.noteOpens",
-    "route:allNotes",
-    "route:notes",
-    "setting:allNotesFileKind",
-    "setting:allNotesSort",
-    "setting:allNotesView",
-    "setting:backlinksSort",
-    "setting:collectionActiveViewId",
-    "setting:collectionColumns",
-    "setting:collectionGroups",
-    "setting:collectionSavedViews",
-    "setting:collectionSorts",
-    "setting:collectionTableGroups",
-    "setting:collectionViewModes",
-    "slash-items:collection"
-   ]
-  },
-  "templates": {
-   "title": "Note templates",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/Editor/MacSlashMenu.swift"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/SlashCommand.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/NotePageTests.swift#testSlashTemplate"
-    ]
-   },
-   "items": [
-    "app-command:template.insert",
-    "app-command:template.new",
-    "settings-section:templates",
-    "slash-items:template"
-   ]
-  },
-  "replace-in-vault": {
-   "title": "Find and replace across the vault",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/VaultReplaceSheet.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/ReplaceFlowUITests.swift#testReplaceInVaultPreviewsAppliesAndUndoes"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone has no vault-wide replace (desktop command)"
-   },
-   "items": [
-    "app-command:note.replaceInVault"
-   ]
-  },
-  "daily": {
-   "title": "Daily notes, date and time formats, On this day, day rollover",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/DailyStream.swift#enum DailyLayout"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensItsDayInANewTab",
-     "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekOffersToday"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/DailyLayout.swift#struct DailyLayout"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/DailyScreenTests.swift#testSwipesMoveBetweenTheDays",
-     "apps/ios-native/KoreNativeUITests/DailyParityTests.swift#testOnThisDayFoldsUnderAStillHeader"
-    ]
-   },
-   "items": [
-    "job:timer.today-store",
-    "local-storage:kore.on-this-day-expanded",
-    "setting:dailyLayout",
-    "setting:dateFormat",
-    "setting:timeFormat",
-    "setting:weekStartDay",
-    "settings-section:daily-notes",
-    "settings-section:date-time"
-   ]
-  },
-  "note-actions": {
-   "title": "Pin, private, copy path, gist, random note",
-   "area": "Writing",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/PageMenu.swift#gist",
-     "apps/macos-native/KoreMac/UI/QuickOpen.swift#randomNote"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/NoteChromeActions.swift#gist"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/PinsTests.swift#testPinnedEditAndPicker",
-     "apps/ios-native/KoreNativeUITests/NotePageTests.swift#testPrivateAndProperties"
-    ]
-   },
-   "items": [
-    "app-command:note.copyPath",
-    "app-command:note.publishGist",
-    "app-command:note.random",
-    "app-command:note.togglePin",
-    "app-command:note.togglePrivate"
-   ]
-  },
-  "obsidian": {
-   "title": "Obsidian compatibility: .obsidian config, bases, convert to Kore layout",
-   "area": "Vault",
-   "mac": {
-    "status": "progress",
-    "why": "F3 (Astra): Convert copies files without rewriting links and skips .git",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
-    "code": [
-     "apps/macos-native/KoreMac/UI/ConvertSettings.swift#struct ConvertSettings",
-     "apps/macos-native/KoreMac/UI/BaseDatabasePage.swift#struct BaseDatabasePage"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/BasesFlowUITests.swift#testBasesListsTheVaultsBasesAndOpensOne"
-    ]
-   },
-   "ios": {
-    "status": "progress",
-    "why": "F3 (Astra): Convert copies files without rewriting links and skips .git",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
-    "code": [
-     "apps/ios-native/KoreNative/Vault/DailyLayout.swift#daily-notes.json"
-    ]
-   },
-   "items": [
-    "app-command:nav.bases",
-    "app-command:nav.vaultCompat",
-    "command:obsidian_config_read",
-    "command:vault_copy_commit",
-    "command:vault_copy_tree",
-    "command:vault_copy_write",
-    "file:app.json",
-    "file:community-plugins.json",
-    "file:daily-notes.json",
-    "file:templates.json",
-    "local-storage:kore.vault-compat",
-    "route:base",
-    "settings-section:obsidian-import",
-    "settings-section:vault-compat"
-   ]
-  },
-  "canvas": {
-   "title": "Canvas boards",
-   "area": "Pages",
-   "mac": {
-    "status": "progress",
-    "why": "V1: cards only move, add and take text; no arrows, resize, delete, colour, shape",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8JDXwQnJTfWwonq5J4d7KZe",
-    "code": [
-     "apps/macos-native/KoreMac/UI/CanvasPages.swift"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/CanvasesScreen.swift#struct CanvasesScreen"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/CanvasesPageTests.swift#testCanvasesPageListsBoardsAndArchive"
-    ]
-   },
-   "items": [
-    "app-command:nav.canvases",
-    "route:canvas"
-   ]
-  },
-  "graph": {
-   "title": "Graph map, local graph, Insights",
-   "area": "Pages",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/GraphPage.swift#struct GraphPage",
-     "apps/macos-native/KoreMac/UI/LocalGraph.swift#struct LocalGraph",
-     "apps/macos-native/KoreMac/UI/InsightsPage.swift#struct InsightsPage"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone has no such screen (apps/desktop/src/mobile/mobile-screen.tsx routes only daily, note, base, canvas, file, notes, allNotes, search, tasks, chat, settings, graphs, memory, trash)"
-   },
-   "items": [
-    "app-command:nav.graphMap",
-    "app-command:nav.insights",
-    "route:graphMap",
-    "route:insights",
-    "route:localGraph"
-   ]
-  },
-  "library": {
-   "title": "Library: coding agents' home folders, read-only",
-   "area": "Pages",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/LibraryPage.swift"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone has no such screen (apps/desktop/src/mobile/mobile-screen.tsx routes only daily, note, base, canvas, file, notes, allNotes, search, tasks, chat, settings, graphs, memory, trash)"
-   },
-   "items": [
-    "command:library_list",
-    "command:library_read",
-    "command:library_roots",
-    "local-storage:kore.workspace-sidebar.library.expanded",
-    "route:library",
-    "setting:libraryShelfDefaulted"
-   ]
-  },
-  "browser": {
-   "title": "Built-in browser and web clips",
-   "area": "Pages",
-   "mac": {
-    "status": "progress",
-    "why": "B1 (Astra): a clip saves only the link; Tauri saves title and up to 20,000 characters of text",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
-    "code": [
-     "apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage"
-    ]
-   },
-   "ios": {
-    "status": "na",
-    "why": "Tauri iPhone has no in-app browser (Mario: no in-app browser on iPhone)"
-   },
-   "items": [
-    "app-command:browser.open",
-    "command:browser_embed_back",
-    "command:browser_embed_bounds",
-    "command:browser_embed_close",
-    "command:browser_embed_forward",
-    "command:browser_embed_hide",
-    "command:browser_embed_navigate",
-    "command:browser_embed_open",
-    "command:browser_embed_read",
-    "command:browser_embed_reload",
-    "command:browser_embed_show",
-    "command:open_browser_window",
-    "route:browser",
-    "setting:browserOpenLinksInApp",
-    "setting:browserSearchEngine",
-    "settings-section:browser"
-   ]
-  },
-  "workspace": {
-   "title": "Windows, tabs, splits, sidebars, launcher, kept layout",
-   "area": "Pages",
-   "note": "Mario 2026-12-18: Native Mac has no right sidebar, only splits",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
-     "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
-     "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/App/KoreNativeApp.swift#WindowGroup"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldATabAndSlideAlongTheBar"
-    ]
-   },
-   "items": [
-    "app-command:note.openInNewWindow",
-    "app-command:pane.close",
-    "app-command:pane.focusDown",
-    "app-command:pane.focusLeft",
-    "app-command:pane.focusRight",
-    "app-command:pane.focusUp",
-    "app-command:pane.splitDown",
-    "app-command:pane.splitRight",
-    "app-command:pane.zoom",
-    "app-command:sidebar.toggle",
-    "app-command:sidebar.toggleContext",
-    "app-command:tabs.close",
-    "app-command:tabs.next",
-    "app-command:tabs.previous",
-    "command:close_note_windows",
-    "command:flush_windows",
-    "command:open_note_window",
-    "command:quit_confirm",
-    "command:reveal_main_window",
-    "command:window_bootstrap",
-    "command:workspace_layout_load",
-    "command:workspace_layout_save",
-    "command:workspace_state_write",
-    "job:launch_cover.install",
-    "local-storage:kore.context-sidebar",
-    "local-storage:kore.workspace-sidebar",
-    "route:launcher",
-    "route:split",
-    "setting:contextSidebarWidth",
-    "setting:detailsSections",
-    "setting:hiddenDetailsSections",
-    "setting:hiddenSidebarItems",
-    "setting:sidebarNav",
-    "setting:sidebarSections",
-    "setting:sidebarTabs",
-    "setting:sidebarWidth",
-    "tauri-plugin:single-instance",
-    "tauri-plugin:window-state"
-   ]
-  },
-  "palette": {
-   "title": "Command palette, shortcuts sheet, history, settings window",
-   "area": "Pages",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/QuickOpen.swift#struct QuickOpen",
-     "apps/macos-native/KoreMac/UI/ShortcutsSheet.swift#struct ShortcutsSheet"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testThePalettePreviewReadsAPostAsWords",
-     "apps/macos-native/KoreMacUITests/SignatureFlowUITests.swift#testBackSwipeShowsTheLivePreviousPage"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/Onboarding.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/BackHistoryTests.swift#testLongPressOnBackListsTheWayBackAndJumpsThere",
-     "apps/ios-native/KoreNativeUITests/ReachTests.swift#testEverySettingsPageReachesItsLastRow"
-    ]
-   },
-   "items": [
-    "app-command:history.back",
-    "app-command:history.forward",
-    "app-command:nav.agents",
-    "app-command:palette.open",
-    "app-command:settings.open",
-    "app-command:shortcuts.show",
-    "route:settings",
-    "settings-section:about"
-   ]
-  },
-  "deep-links": {
-   "title": "kore:// links (today, note, search, append, task...)",
-   "area": "Pages",
-   "mac": {
-    "status": "progress",
-    "why": "G8: Mac registers only korenativemac; kore fixed in 8b32dc46d, not on the owner branch yet (ships 0.2.43)",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
-    "code": [
-     "apps/macos-native/KoreMac/App/KoreMacApp.swift#onOpenURL"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Info.plist#<string>kore</string>"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/BlockTests.swift#testCopyLinkGivesTheBlockAnId"
-    ]
-   },
-   "items": [
-    "app-command:note.copyDeepLink",
-    "app-command:note.copyLineLink",
-    "command:opened_urls_take",
-    "deep-link:append",
-    "deep-link:checkbox",
-    "deep-link:daily",
-    "deep-link:note",
-    "deep-link:search",
-    "deep-link:task",
-    "deep-link:tasks",
-    "deep-link:today",
-    "tauri-plugin:deep-link",
-    "url-scheme:kore"
-   ]
-  },
-  "appearance": {
-   "title": "Theme, accent, density, radius, text size, glass",
-   "area": "App",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/Appearance.swift#AccentColor"
-    ],
-    "tests": [
-     "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/Appearance.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/TourTests.swift#test10Dark"
-    ]
-   },
-   "items": [
-    "app-command:theme.toggle",
-    "local-storage:kore.theme.accent",
-    "local-storage:kore.theme.density",
-    "local-storage:kore.theme.glass-level",
-    "local-storage:kore.theme.preference",
-    "local-storage:kore.theme.radius",
-    "local-storage:kore.theme.visual",
-    "setting:accentColor",
-    "setting:customAccentColor",
-    "setting:glassIntensity",
-    "setting:graphColors",
-    "setting:theme",
-    "setting:uiDensity",
-    "setting:uiRadius",
-    "setting:uiTextSize",
-    "setting:visualTheme",
-    "settings-section:appearance"
-   ]
-  },
-  "haptics": {
-   "title": "Haptics",
-   "area": "App",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/UI/AppearanceScale.swift#NSHapticFeedback"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/UI/Haptics.swift#enum Haptics"
-    ]
-   },
-   "items": [
-    "command:haptic_feedback",
-    "command:keyboard.haptic",
-    "setting:hapticFeedback",
-    "tauri-plugin:keyboard"
-   ]
-  },
-  "updates": {
-   "title": "App updates and What's new",
-   "area": "App",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/Updates.swift#class Updates"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/App/KoreNativeApp.swift"
-    ],
-    "tests": [
-     "apps/ios-native/KoreNativeUITests/WhatsNewTests.swift#testUpdateToastOpensWhatsNewOnTheNewReleases"
-    ],
-    "why": "TestFlight installs updates"
-   },
-   "items": [
-    "job:timer.update-controller",
-    "local-storage:kore.whats-new.last-seen-version",
-    "setting:autoInstallUpdates",
-    "tauri-plugin:process",
-    "tauri-plugin:updater"
-   ]
-  },
-  "settings-import": {
-   "title": "Carry Tauri settings.json, workspace layout and app state into Native",
-   "area": "Migration",
-   "mac": {
-    "status": "progress",
-    "why": "G6: no import of Tauri settings.json; models, automations, remote access, editor choices start from zero",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
-   },
-   "ios": {
-    "status": "missing",
-    "why": "Native iPhone reads no Tauri iPhone settings.json: everything is set again by hand",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
-   },
-   "items": [
-    "command:settings_load",
-    "command:settings_save",
-    "file:meta.json",
-    "file:settings.json",
-    "file:workspace-layout.json",
-    "local-storage:kore.settings"
-   ]
-  },
-  "keychain": {
-   "title": "Secrets in the keychain, and the ones Tauri already holds",
-   "area": "Migration",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Chat/Keychain.swift#private static let shared = \"kore\""
-    ],
-    "why": "Mac copies each Tauri \"kore\" item once on first use"
-   },
-   "ios": {
-    "status": "missing",
-    "why": "Native iPhone (app.kore.native.proto) cannot read the Tauri iPhone app's keychain items (other access group): keys and pairing are entered again",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf"
-   },
-   "items": [
-    "command:secret_delete",
-    "command:secret_get",
-    "command:secret_set"
-   ]
-  },
-  "diagnostics": {
-   "title": "Logs, memory report, version",
-   "area": "App",
-   "mac": {
-    "status": "covered",
-    "code": [
-     "apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"
-    ]
-   },
-   "ios": {
-    "status": "covered",
-    "code": [
-     "apps/ios-native/KoreNative/Memory/MemoryKit.swift#logs"
-    ]
-   },
-   "items": [
-    "app-command:help.showLogs",
-    "command:app_platform",
-    "command:app_version",
-    "command:log_webview",
-    "command:logs_reveal",
-    "command:memory_report"
-   ]
-  },
-  "webview-plumbing": {
-   "title": "Webview and Tauri plumbing (devtools, dialogs, http, opener)",
-   "area": "App",
-   "mac": {
-    "status": "na",
-    "why": "exists only because Tauri is a webview: Native uses AppKit/UIKit and URLSession"
-   },
-   "ios": {
-    "status": "na",
-    "why": "exists only because Tauri is a webview: Native uses AppKit/UIKit and URLSession"
-   },
-   "items": [
-    "app-command:dev.toggleDevtools",
-    "command:toggle_devtools",
-    "tauri-plugin:dialog",
-    "tauri-plugin:http",
-    "tauri-plugin:opener"
-   ]
-  },
-  "windows": {
-   "title": "Kore for Windows",
-   "area": "Platforms",
-   "mac": {
-    "status": "missing",
-    "why": "Tauri is the only Windows build: Mario decides",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop platform"
-   },
-   "items": [
-    "platform:windows"
-   ]
-  },
-  "linux": {
-   "title": "Kore for Linux",
-   "area": "Platforms",
-   "mac": {
-    "status": "missing",
-    "why": "Tauri bundles a Linux build too: Mario decides together with Windows",
-    "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
-   },
-   "ios": {
-    "status": "na",
-    "why": "desktop platform"
-   },
-   "items": [
-    "platform:linux"
-   ]
+  "_doc": "Every Tauri item (inventory.py) belongs to exactly one capability. Per Native app: covered (code + E2E tests prove it; without tests it shows amber), progress (thread doing it), missing, dropped (Mario decided), na (Tauri never had it there). Edit this file when a capability changes; the gate checks every cited file, symbol and test on the owner branches.",
+  "capabilities": {
+    "vault-open": {
+      "title": "Open, create, switch and forget a vault",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/VaultMenu.swift#RecentVaults"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/Onboarding.swift#struct Onboarding"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/VaultTests.swift#testLaunchPathSkipsOnboarding",
+          "apps/ios-native/KoreNativeUITests/VaultTests.swift#testDeviceOnlyThenDelete"
+        ]
+      },
+      "items": [
+        "command:forget_recent",
+        "command:graph_create",
+        "command:graph_delete",
+        "command:graph_open",
+        "command:recent_graphs",
+        "route:graphs",
+        "setting:mobileGraphName",
+        "setting:mobileOnboarded",
+        "settings-section:destructive"
+      ]
+    },
+    "notes-io": {
+      "title": "Read, write, create and delete notes",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/VaultFiles.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce",
+          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensScrollsToItsEndAndSurvivesADayStep"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/VaultFiles.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test01TodayTakesWhatIsTyped",
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test24ANoteMovedRightAfterTypingTakesItsWords"
+        ]
+      },
+      "items": [
+        "app-command:nav.today",
+        "app-command:note.new",
+        "command:dir_list",
+        "command:list_files",
+        "command:note_create",
+        "command:note_delete",
+        "command:note_exists",
+        "command:note_read",
+        "command:note_read_local",
+        "command:note_write",
+        "command:vault_scan_stats",
+        "command:vault_settings_read",
+        "command:vault_settings_write",
+        "file:.kore.json",
+        "route:daily",
+        "route:note",
+        "route:today"
+      ]
+    },
+    "folders": {
+      "title": "Folders: create, move, delete, reveal, move notes",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/FileActions.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/FolderFlowUITests.swift#testSubfoldersCountEveryNoteBelowThem",
+          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testDraggingANoteCardOntoASidebarFolderMovesIt"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/FolderActions.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/FolderPagesTests.swift#testDoneOnALevelReturnsToTheSheetAndTheNoteGoesThere",
+          "apps/ios-native/KoreNativeUITests/PinsTests.swift#testFolderActionsPin"
+        ]
+      },
+      "items": [
+        "app-command:note.moveToFolder",
+        "command:folder_create",
+        "command:folder_delete",
+        "command:folder_move",
+        "command:folder_reveal",
+        "command:list_folders",
+        "local-storage:kore.recentMoveDestinations",
+        "local-storage:kore.workspace-sidebar.folders.expanded",
+        "setting:folderPagesWithSubfolders"
+      ]
+    },
+    "vault-index": {
+      "title": "Vault index: search, backlinks, tags, tasks, titles",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
+        "why": "no Mac flow test drives search yet"
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/Index/VaultIndex.swift#VaultIndex"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test03SearchFindsANoteByItsWords",
+          "apps/ios-native/KoreNativeUITests/SearchTests.swift#testOperators"
+        ]
+      },
+      "items": [
+        "app-command:index.rebuild",
+        "command:db_query",
+        "command:db_query_batch",
+        "command:index_apply",
+        "command:index_apply_batch",
+        "command:index_clear",
+        "command:index_meta_set",
+        "command:index_move",
+        "command:index_open",
+        "command:index_reconcile_scan",
+        "command:index_remove",
+        "command:index_remove_batch",
+        "command:index_tag_types_resolve",
+        "command:index_touch",
+        "command:note_move_indexed",
+        "route:search",
+        "setting:savedSearches",
+        "settings-section:search"
+      ]
+    },
+    "agent-index": {
+      "title": ".kore/index.sqlite and vectors that kore mcp reads",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "G2: Native never writes the index kore mcp reads, so agents see a stale vault once Tauri is closed",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7"
+      },
+      "ios": {
+        "status": "na",
+        "why": "kore mcp does not run on the iPhone"
+      },
+      "items": ["file:.kore/index.sqlite"]
+    },
+    "semantic": {
+      "title": "Search by meaning (local embeddings)",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/MacSemantic.swift"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Search/SemanticIndex.swift"]
+      },
+      "items": [
+        "app-command:semantic.enable",
+        "command:embed_apply",
+        "command:embed_ensure",
+        "command:embed_model_downloaded",
+        "command:embed_release",
+        "command:embed_remove",
+        "command:embed_status",
+        "command:embed_texts",
+        "local-storage:kore.semantic.enabled",
+        "setting:semanticSearchEnabled"
+      ]
+    },
+    "watcher": {
+      "title": "Pick up files changed by agents, git and other apps",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/VaultWatcher.swift"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "on the iPhone no other app writes the vault: Kore Cloud changes arrive through sync, iCloud is off with Kore Cloud"
+      },
+      "items": ["command:watch_start", "command:watch_stop"]
+    },
+    "wake": {
+      "title": "Full reconcile after the Mac wakes from sleep",
+      "area": "Vault",
+      "mac": {
+        "status": "missing",
+        "why": "G9: no didWakeNotification observer; files written while the Mac slept can be missed until relaunch",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
+      },
+      "ios": {
+        "status": "na",
+        "why": "wake.rs is macOS-only"
+      },
+      "items": ["job:wake.install"]
+    },
+    "assets": {
+      "title": "Attachments: images, PDFs, files, OCR descriptions, camera",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/AssetOCR.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/PictureFlowUITests.swift#testBothPicturesDrawAsBlocksAndReturnOpensOne"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/Vault.swift#func saveAttachment"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/DailyParityTests.swift#testPicturesStillInICloudDrawWhenTheyLand"
+        ]
+      },
+      "items": [
+        "app-command:note.attachFile",
+        "command:asset_content_identity",
+        "command:asset_import",
+        "command:asset_open",
+        "command:asset_pdf_pages",
+        "command:asset_read",
+        "command:asset_read_binary",
+        "command:asset_reveal",
+        "command:asset_upload_abort",
+        "command:asset_upload_append",
+        "command:asset_upload_begin",
+        "command:asset_upload_commit",
+        "command:asset_upload_commit_path",
+        "command:asset_write",
+        "command:list_attachments",
+        "local-storage:kore.cardPictureRatios",
+        "os-permission:ios.NSCameraUsageDescription",
+        "os-permission:mac.NSCameraUsageDescription",
+        "setting:describeAssets"
+      ]
+    },
+    "file-pages": {
+      "title": "HTML and PDF files as pages",
+      "area": "Vault",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/FilePage.swift#struct FilePage"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/NoteList.swift#FileRoute"]
+      },
+      "items": ["route:file"]
+    },
+    "icloud": {
+      "title": "iCloud Drive vault and conflict sweep",
+      "area": "Sync",
+      "mac": {
+        "status": "dropped",
+        "why": "Mario 2026-12-13: with Kore Cloud on, neither Native nor Tauri uses iCloud"
+      },
+      "ios": {
+        "status": "dropped",
+        "why": "Mario 2026-12-13: with Kore Cloud on, neither Native nor Tauri uses iCloud"
+      },
+      "items": [
+        "command:icloud_adopt_graph",
+        "command:icloud_conflicts_scan",
+        "command:icloud_download_pending",
+        "command:icloud_pending_count",
+        "command:icloud_request_downloads",
+        "command:icloud_status",
+        "command:icloud_watch_start",
+        "command:icloud_watch_stop",
+        "command:mobile_storage",
+        "command:mobile_storage_local",
+        "entitlement:ios.com.apple.developer.icloud-container-identifiers",
+        "entitlement:ios.com.apple.developer.icloud-services",
+        "entitlement:ios.com.apple.developer.ubiquity-container-identifiers",
+        "entitlement:mac.com.apple.developer.icloud-container-identifiers",
+        "entitlement:mac.com.apple.developer.icloud-services",
+        "entitlement:mac.com.apple.developer.ubiquity-container-identifiers",
+        "setting:mobileStorage"
+      ]
+    },
+    "kore-cloud-sync": {
+      "title": "Kore Cloud sync: notes, files, devices, live channel, background",
+      "area": "Sync",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
+        ],
+        "why": "no Mac flow test syncs against a Worker yet"
+      },
+      "ios": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/ios-native/KoreNative/App/BackgroundSync.swift#BGTaskScheduler"
+        ],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testConnectSyncDisconnect",
+          "apps/ios-native/KoreNativeUITests/SyncTests.swift#testPausedDeletions"
+        ]
+      },
+      "items": [
+        "command:background_task_begin",
+        "command:background_task_end",
+        "command:network_is_expensive",
+        "job:timer.live-channel",
+        "job:timer.sync-controls",
+        "job:timer.sync-overview-section",
+        "job:timer.sync-triggers",
+        "keychain:kore-cloud",
+        "keychain:kore-cloud-device",
+        "os-permission:ios.UIBackgroundModes",
+        "settings-section:kore-cloud",
+        "settings-section:sync-overview",
+        "worker-endpoint:/devices",
+        "worker-endpoint:/devices/:p",
+        "worker-endpoint:/devices/claim",
+        "worker-endpoint:/devices/pair",
+        "worker-endpoint:/info",
+        "worker-endpoint:/sync/changes",
+        "worker-endpoint:/sync/files/blob/:p",
+        "worker-endpoint:/sync/files/changes",
+        "worker-endpoint:/sync/files/push",
+        "worker-endpoint:/sync/push",
+        "worker-endpoint:/sync/version"
+      ]
+    },
+    "cloud-plan": {
+      "title": "Tell Kore Cloud the Cloudflare plan (sets the space cap)",
+      "area": "Sync",
+      "mac": {
+        "status": "missing",
+        "why": "Native Mac never reads the Cloudflare subscription nor calls /storage/plan, so a paid plan keeps the free cap (the meter itself is there)",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
+      },
+      "ios": {
+        "status": "na",
+        "why": "the plan is set from the Mac setup"
+      },
+      "items": ["cloudflare-api:/accounts/:p/subscriptions", "worker-endpoint:/storage/plan"]
+    },
+    "cloud-versions": {
+      "title": "Note versions and Recently deleted from Kore Cloud",
+      "area": "Sync",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/CloudVersionsUI.swift#TrashPage",
+          "apps/ios-native/KoreNative/Sync/CloudVersions.swift#/sync/history"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/SidebarFlowUITests.swift#testRecentlyDeletedIsATrashButtonInTheFooter"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/UI/CloudVersionsScreens.swift#RecentlyDeleted",
+          "apps/ios-native/KoreNative/Sync/CloudVersions.swift#/sync/trash"
+        ]
+      },
+      "items": ["route:trash", "worker-endpoint:/sync/history", "worker-endpoint:/sync/trash"]
+    },
+    "cloud-layout": {
+      "title": "Vault layout published to Kore Cloud for agents",
+      "area": "Sync",
+      "mac": {
+        "status": "progress",
+        "why": "L1: a 403/404 is marked as sent, so the layout never goes again after a Worker update",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
+        "code": ["apps/macos-native/KoreMac/App/LayoutPublisher.swift#/sync/layout"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/CloudLayout.swift#/sync/layout"]
+      },
+      "items": ["worker-endpoint:/sync/layout"]
+    },
+    "worker-deploy": {
+      "title": "Deploy and update the Kore Cloud Worker in Mario's Cloudflare",
+      "area": "Sync",
+      "mac": {
+        "status": "progress",
+        "why": "Worker updates reached Cloudflare only through Tauri; Native setup exists, update path in its own thread",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8BEez1sj1yaqeWKjcuJRTs7",
+        "code": ["apps/macos-native/KoreMac/App/KoreCloudSetup.swift#workers/scripts"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "setup and Worker updates run from the Mac; the iPhone pairs"
+      },
+      "items": [
+        "cloudflare-api:/accounts",
+        "cloudflare-api:/accounts/:p/d1/database",
+        "cloudflare-api:/accounts/:p/r2/buckets",
+        "cloudflare-api:/accounts/:p/storage/kv/namespaces",
+        "cloudflare-api:/accounts/:p/workers/scripts",
+        "cloudflare-api:/accounts/:p/workers/scripts/:p",
+        "cloudflare-api:/accounts/:p/workers/scripts/:p/schedules",
+        "cloudflare-api:/accounts/:p/workers/scripts/:p/subdomain",
+        "cloudflare-api:/accounts/:p/workers/subdomain"
+      ]
+    },
+    "git-backup": {
+      "title": "GitHub sync and backup",
+      "area": "Sync",
+      "mac": {
+        "status": "progress",
+        "why": "G1 (Astra): Mac merges with -X ours and keeps no \"to review\" list like Tauri",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MT31Ad8Hxb5dXJq69QeaAK",
+        "code": ["apps/macos-native/KoreMac/Sync/GitBackup.swift#class GitBackup"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/GitHubConnectFlowUITests.swift#testConnectGitHubWalksToTheSignInStep"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Sync/GitHubSyncEngine.swift#actor GitHubSyncEngine"],
+        "tests": ["apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub"]
+      },
+      "items": [
+        "command:git_clone",
+        "command:git_commit_all",
+        "command:git_commit_paths",
+        "command:git_disconnect",
+        "command:git_fetch",
+        "command:git_merge_remote",
+        "command:git_push",
+        "command:git_setup",
+        "command:git_status",
+        "command:git_sync_deletions",
+        "keychain:github-auth",
+        "settings-section:sync"
+      ]
+    },
+    "backup-restore": {
+      "title": "Vault backup archive (notes + chats + index) and restore",
+      "area": "Sync",
+      "mac": {
+        "status": "progress",
+        "why": "F1: Native cannot read a Tauri backup archive (manifest + index.sqlite with chats + files); F2: Native backup claims chats and automations it does not hold",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone shows no backup section (apps/desktop/src/mobile has no GraphBackupSection)"
+      },
+      "items": [
+        "app-command:note.export",
+        "command:export_write",
+        "command:graph_backup_export",
+        "command:graph_backup_restore",
+        "file:.kore/backup.json",
+        "file:index.sqlite"
+      ]
+    },
+    "activity": {
+      "title": "Activity log, line authors, agent ink, versions from git",
+      "area": "Agents",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/ActivityPage.swift#struct ActivityPage",
+          "apps/macos-native/KoreMac/UI/AwayCard.swift#AgentInk"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/ActivityUndoFlowUITests.swift#testUndoRefusesToOverwriteANoteMadeAtTheOldName",
+          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/NoteAboutSheet.swift#AgentInk"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testAwayCardAndMarkWhy",
+          "apps/ios-native/KoreNativeUITests/AgentInkTests.swift#testUndoOnTheMarkTakesTheLineOut"
+        ]
+      },
+      "items": [
+        "app-command:nav.activity",
+        "command:agent_activity_since",
+        "command:git_activity",
+        "command:git_agent_snapshot",
+        "command:git_agent_writes",
+        "command:git_agent_writes_clear",
+        "command:git_agent_writes_record",
+        "command:git_blame",
+        "command:git_changed_since",
+        "command:git_note_history",
+        "command:git_note_version",
+        "command:git_undo_preview",
+        "job:timer.agent-presence",
+        "job:timer.line-author-shading",
+        "local-storage:kore.agentInk.kept",
+        "local-storage:kore.agentInk.ownerLastWrote",
+        "route:activity",
+        "setting:editorLineAuthors"
+      ]
+    },
+    "chrome-capture": {
+      "title": "Chrome extension captures (native messaging host + .kore/inbox)",
+      "area": "Capture",
+      "mac": {
+        "status": "progress",
+        "why": "G4: inbox never drained, host pointer and manifests never written without Tauri",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT816jJ2grRVU91WPEj5xaZBb"
+      },
+      "ios": {
+        "status": "na",
+        "why": "no Chrome extension on the iPhone"
+      },
+      "items": [
+        "command:capture_host_register",
+        "command:capture_inbox_import",
+        "command:capture_inbox_list",
+        "command:capture_inbox_read",
+        "command:capture_inbox_reject",
+        "command:capture_inbox_remove",
+        "command:capture_inbox_spool",
+        "file:NativeMessagingHosts:Arc",
+        "file:NativeMessagingHosts:Google",
+        "file:capture-pointer.json",
+        "sidecar:kore-capture-host"
+      ]
+    },
+    "link-capture": {
+      "title": "Pasted links and files: titles, cards, X posts, YouTube, previews",
+      "area": "Capture",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/Editor/MacWebCard.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/XPostFlowUITests.swift#testASavedXPostReadsAsItsCard"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/WebEmbeds.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test06AnXLinkPastedInANoteBecomesItsCard",
+          "apps/ios-native/KoreNativeUITests/LinkLookTests.swift#testHoldAMentionToChangeItsLook"
+        ]
+      },
+      "items": [
+        "command:capture_data_fetch",
+        "command:capture_image_fetch",
+        "command:capture_link_preview",
+        "command:capture_meta_fetch",
+        "command:capture_oembed_fetch",
+        "command:capture_screenshot_promote",
+        "local-storage:kore.linkPreviews",
+        "setting:pasteCollectFiles",
+        "setting:pasteCollectImages",
+        "setting:pasteCollectLinks",
+        "setting:pasteCollectPdfs",
+        "setting:pasteLinkLookOther",
+        "setting:pasteLinkLookX",
+        "setting:pasteLinkLookYouTube",
+        "setting:pasteSaveLinkText",
+        "settings-section:links",
+        "settings-section:pasted-resources"
+      ]
+    },
+    "share-sheet": {
+      "title": "iPhone share sheet into Kore",
+      "area": "Capture",
+      "mac": {
+        "status": "na",
+        "why": "Tauri Mac has no share extension"
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/ShareLook.swift#ShareExtension"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test07ALinkSharedFromSafariLandsInToday",
+          "apps/ios-native/KoreNativeUITests/SystemTests.swift#test3_SharePhoto"
+        ]
+      },
+      "items": [
+        "command:capture_shared_inbox_relay",
+        "command:share_targets_write",
+        "entitlement:ios.com.apple.security.application-groups",
+        "file:share-targets.json",
+        "ios-extension:ShareExtension"
+      ]
+    },
+    "share-sheet-source": {
+      "title": "Native iPhone share extension compiles Tauri's Swift files",
+      "area": "Capture",
+      "mac": {
+        "status": "na",
+        "why": "Mac compiles no Tauri source for the share sheet"
+      },
+      "ios": {
+        "status": "missing",
+        "why": "apps/ios-native/project.yml builds ../desktop/src-tauri/gen/apple/ShareExtension: move these files into apps/ios-native before apps/desktop is deleted",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf"
+      },
+      "items": ["native-uses-tauri-source:ios:desktop/src-tauri/gen/apple/ShareExtension"]
+    },
+    "quick-capture": {
+      "title": "Quick Entry window and global shortcut; iPhone quick note",
+      "area": "Capture",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/QuickEntry.swift#class QuickEntry"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/QuickEntryShortcutFlowUITests.swift#testTheQuickEntryShortcutRecordsANewChord"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Intents/NoteEntities.swift#AppIntent"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/SystemTests.swift#test1_QuickActions",
+          "apps/ios-native/KoreNativeUITests/CaptureTests.swift#testTypedLineLandsOnTodaysDaily"
+        ]
+      },
+      "items": [
+        "app-command:capture.quick",
+        "command:quick_capture_hide",
+        "command:quick_capture_show",
+        "ios-extension:QuickNoteIntent",
+        "setting:quickCaptureEnabled",
+        "setting:quickCaptureShortcut",
+        "tauri-plugin:global-shortcut"
+      ]
+    },
+    "audio-memos": {
+      "title": "Voice memos, transcription, Siri and Live Activity",
+      "area": "Capture",
+      "mac": {
+        "status": "progress",
+        "why": "H5: transcription model only for the first provider, no custom model id",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
+        "code": ["apps/macos-native/KoreMac/UI/AudioMemoButton.swift#struct AudioMemoButton"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/Intents/RecordingIntents.swift#LiveActivity",
+          "apps/ios-native/KoreNative/UI/AudioMemoRecorder.swift"
+        ],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/AIFlowTests.swift#test3_AudioMemoWithProvider",
+          "apps/ios-native/KoreNativeUITests/SystemTests.swift#test2_RecordLinkAndLiveActivity"
+        ]
+      },
+      "items": [
+        "app-command:audioMemo.toggle",
+        "command:audio_memo_delete",
+        "command:recording.action_performed",
+        "command:recording.actions_ready",
+        "command:recording.cancel_recording",
+        "command:recording.delete_staged",
+        "command:recording.list_staged",
+        "command:recording.read_staged",
+        "command:recording.recording_status",
+        "command:recording.start_recording",
+        "command:recording.stop_recording",
+        "command:recording.transcribe_on_device",
+        "command:transcript_cache_read",
+        "command:transcript_cache_write",
+        "entitlement:mac.com.apple.security.device.audio-input",
+        "ios-extension:RecordAudioWidget",
+        "ios-extension:RecordingActivityWidget",
+        "ios-extension:ReflectAppShortcuts",
+        "ios-extension:StartRecordingIntent",
+        "ios-extension:StopRecordingLiveActivityIntent",
+        "ios-extension:StopRecordingSiriIntent",
+        "job:timer.use-audio-recorder",
+        "os-permission:ios.NSMicrophoneUsageDescription",
+        "os-permission:ios.NSSpeechRecognitionUsageDescription",
+        "os-permission:mac.NSMicrophoneUsageDescription",
+        "setting:transcriptionFormat",
+        "setting:transcriptionLanguage",
+        "setting:transcriptionModels",
+        "settings-section:audio-memos",
+        "tauri-plugin:recording"
+      ]
+    },
+    "widgets": {
+      "title": "Home Screen daily note widget",
+      "area": "Capture",
+      "mac": {
+        "status": "na",
+        "why": "Tauri Mac has no widgets"
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/TodayWidgetSync.swift#WidgetCenter"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EndToEndTests.swift#test11TheTodayWidgetShowsATaskAndTicksIt"
+        ]
+      },
+      "items": [
+        "command:recording.update_daily_widget",
+        "ios-extension:DailyNoteWidget",
+        "ios-extension:ReflectWidgetBundle"
+      ]
+    },
+    "cli-mcp": {
+      "title": "kore CLI and kore mcp on a Mac without Tauri",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "G1: kore and kore mcp ship only inside Tauri Kore.app (frozen at 0.237); G3: kore mcp follows Tauri's recent-graphs.json, Native keeps recents in UserDefaults",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#/Applications/Kore.app"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "no CLI or local MCP on the iPhone; agents reach it through Kore Cloud /mcp"
+      },
+      "items": [
+        "cli:active",
+        "cli:append",
+        "cli:backlinks",
+        "cli:brain",
+        "cli:canvas",
+        "cli:capture",
+        "cli:cloud",
+        "cli:collection",
+        "cli:coverage",
+        "cli:done",
+        "cli:edit",
+        "cli:explain",
+        "cli:grep",
+        "cli:guide",
+        "cli:index",
+        "cli:info",
+        "cli:keys",
+        "cli:library",
+        "cli:links",
+        "cli:lint",
+        "cli:list",
+        "cli:mcp",
+        "cli:neighborhood",
+        "cli:new",
+        "cli:open",
+        "cli:path",
+        "cli:properties",
+        "cli:proposals",
+        "cli:read",
+        "cli:recent",
+        "cli:route",
+        "cli:search",
+        "cli:set",
+        "cli:show",
+        "cli:skills",
+        "cli:sources",
+        "cli:sync",
+        "cli:tag",
+        "cli:tags",
+        "cli:tasks",
+        "cli:today",
+        "cli:untag",
+        "file:recent-graphs.json",
+        "mcp-prompt:connect_note",
+        "mcp-prompt:daily_review",
+        "mcp-prompt:weekly_review",
+        "mcp-tool:active_note",
+        "mcp-tool:append_to_note",
+        "mcp-tool:backlinks",
+        "mcp-tool:capture",
+        "mcp-tool:check_coverage",
+        "mcp-tool:collection",
+        "mcp-tool:complete_task",
+        "mcp-tool:create_note",
+        "mcp-tool:draw_canvas",
+        "mcp-tool:edit_note",
+        "mcp-tool:explain_note",
+        "mcp-tool:graph_info",
+        "mcp-tool:graph_lint",
+        "mcp-tool:grep_notes",
+        "mcp-tool:library_files",
+        "mcp-tool:library_grep",
+        "mcp-tool:library_read",
+        "mcp-tool:library_sources",
+        "mcp-tool:links",
+        "mcp-tool:list_notes",
+        "mcp-tool:list_skills",
+        "mcp-tool:list_tags",
+        "mcp-tool:list_tasks",
+        "mcp-tool:load_skill",
+        "mcp-tool:note_neighborhood",
+        "mcp-tool:note_properties",
+        "mcp-tool:open_note",
+        "mcp-tool:path_between_notes",
+        "mcp-tool:read_note",
+        "mcp-tool:read_notes",
+        "mcp-tool:recent_notes",
+        "mcp-tool:remember",
+        "mcp-tool:search",
+        "mcp-tool:set_properties",
+        "mcp-tool:tag_note",
+        "mcp-tool:today",
+        "mcp-tool:untag_note",
+        "mcp-tool:vault_guide",
+        "sidecar:kore"
+      ]
+    },
+    "connect-agents": {
+      "title": "Connect Agents: agent keys on Kore Cloud",
+      "area": "Agents",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Sync/CloudClient.swift#/agents"],
+        "tests": ["apps/ios-native/KoreNativeUITests/AgentsTests.swift#testConnectedApps"]
+      },
+      "items": [
+        "keychain:kore-mcp-agents",
+        "settings-section:agents",
+        "worker-endpoint:/agents",
+        "worker-endpoint:/agents/:p"
+      ]
+    },
+    "remote-access": {
+      "title": "Remote access to kore mcp over HTTP / Tailscale",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "runs the kore binary from Tauri Kore.app: dead with G1",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "code": ["apps/macos-native/KoreMac/Settings/RemoteAccess.swift#tailscale"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop-only in Tauri: the iPhone build never runs it"
+      },
+      "items": [
+        "command:remote_mcp_start",
+        "command:remote_mcp_status",
+        "command:remote_mcp_stop",
+        "command:tailscale_run",
+        "keychain:kore-mcp-token",
+        "setting:remoteAccessEnabled",
+        "setting:remoteAccessReadOnly",
+        "settings-section:agents-advanced"
+      ]
+    },
+    "mcp-clients": {
+      "title": "Add Kore to Claude Desktop, Claude Code, Cursor, Codex configs",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "writes /Applications/Kore.app/Contents/MacOS/kore into the configs: dead with G1",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT848VKsQmCCyMfnQYjYFKbw7",
+        "code": ["apps/macos-native/KoreMac/Settings/MCPClients.swift#.claude.json"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop-only in Tauri: the iPhone build never runs it"
+      },
+      "items": [
+        "command:mcp_client_connect",
+        "command:mcp_client_servers",
+        "file:.claude.json",
+        "file:claude_desktop_config.json",
+        "file:mcp.json",
+        "file:mcp_config.json"
+      ]
+    },
+    "skills": {
+      "title": "Install the Kore skill for Claude Code / Codex",
+      "area": "Agents",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/Settings/AgentSkills.swift#enum AgentSkills"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop-only in Tauri: the iPhone build never runs it"
+      },
+      "items": ["command:skill_install", "command:skill_status", "command:skill_uninstall"]
+    },
+    "skills-source": {
+      "title": "Native Mac bundles the skill from Tauri's folder",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "the skills now live in the repo-root skills/ (PR 1086); apps/macos-native/project.yml still points at ../desktop/src-tauri/skills and moves to ../../skills in 0.2.43",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
+      },
+      "ios": {
+        "status": "na",
+        "why": "the iPhone bundles no skill"
+      },
+      "items": ["native-uses-tauri-source:mac:desktop/src-tauri/skills"]
+    },
+    "memory-kit": {
+      "title": "Vault memory (cyber-brain): Memory page, kit scripts, proposals",
+      "area": "Agents",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/MemoryPromptsSheet.swift#cyber-brain"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/MemoryFlowUITests.swift#testMemoryOffersThePromptsAndTheIdentityFiles",
+          "apps/macos-native/KoreMacUITests/MemoryUndoFlowUITests.swift#testUndoAsksThenRunsTheVaultsMemoryScript"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/MemoryScreen.swift#CyberBrain"],
+        "tests": ["apps/ios-native/KoreNativeUITests/AgentsTests.swift#testAgentsAndMemory"]
+      },
+      "items": [
+        "app-command:nav.memory",
+        "command:kit_script_run",
+        "command:kit_script_status",
+        "command:kit_script_trust",
+        "command:kit_upgrade",
+        "command:proposals_run",
+        "route:memory",
+        "settings-section:agent-knowledge"
+      ]
+    },
+    "routines": {
+      "title": "Automations: schedules, events, script ticks, run locks",
+      "area": "Agents",
+      "mac": {
+        "status": "progress",
+        "why": "G5: Native keeps routines in UserDefaults (kore.mac.routines), never reads Tauri's agentRoutines, has no event or script routines",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf",
+        "code": ["apps/macos-native/KoreMac/Chat/Routines.swift#class Routines"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri runs automations only on desktop"
+      },
+      "items": [
+        "command:agent_run_lock_acquire",
+        "command:agent_run_lock_release",
+        "command:agent_run_lock_reset",
+        "command:routine_run_inflight",
+        "command:routine_run_mark_finished",
+        "command:routine_run_mark_started",
+        "command:routine_script_prepare",
+        "command:routine_script_run",
+        "command:routine_script_stop",
+        "file:inflight-routine.json",
+        "job:runtime.spawn_routine_tick",
+        "job:timer.agent-routines-runner",
+        "setting:agentRoutines",
+        "settings-section:ai-automations"
+      ]
+    },
+    "ai-providers": {
+      "title": "AI providers: API keys, ChatGPT sign-in, models, sign-in sheets",
+      "area": "AI",
+      "mac": {
+        "status": "progress",
+        "why": "H1 ChatGPT sign-in excluded on Mac, H2 Cursor CLI missing, H3 Claude Code/Codex sign-in sends to Terminal",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
+        "code": ["apps/macos-native/KoreMac/UI/SettingsAI.swift"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/AIPage.swift#chatgpt"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/AIFlowTests.swift#test1_AIPage",
+          "apps/ios-native/KoreNativeUITests/ChatModelMenuUITests.swift#testModelChipAndMenu"
+        ]
+      },
+      "items": [
+        "command:auth_sheet_close",
+        "command:auth_sheet_open",
+        "command:oauth_loopback_start",
+        "command:oauth_loopback_wait",
+        "keychain:aiKeySecretName",
+        "keychain:chatgpt-plan-client-id",
+        "keychain:chatgpt-plan-host-id",
+        "keychain:chatgpt-plan-session",
+        "setting:aiProviders",
+        "setting:chatModelSelection",
+        "setting:defaultAiProviderId",
+        "settings-section:ai-providers"
+      ]
+    },
+    "ai-chat": {
+      "title": "AI chat: conversations, prompts, personalities, AI menu",
+      "area": "AI",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/ChatPage.swift#struct ChatPage"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt",
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testTheChatComposerTakesTheKeyboard"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/ChatScreen.swift#struct ChatScreen"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/ChatTests.swift#testEmptyStateAndSteering",
+          "apps/ios-native/KoreNativeUITests/ChatUndoTests.swift#testUndoAChatEdit"
+        ]
+      },
+      "items": [
+        "app-command:chat.new",
+        "app-command:chat.open",
+        "app-command:chat.summarizeNote",
+        "command:chat_conversation_delete",
+        "command:chat_conversation_rename",
+        "command:chat_message_save",
+        "editor-shortcut:AI_MENU_BINDING",
+        "route:chat",
+        "setting:activeAgentProfile",
+        "setting:aiPrompts",
+        "setting:chatSystemPrompt",
+        "setting:chatTextSize",
+        "settings-section:ai-chat",
+        "settings-section:ai-personalities",
+        "settings-section:ai-prompts"
+      ]
+    },
+    "chat-attachments": {
+      "title": "Files and images attached to a chat",
+      "area": "AI",
+      "mac": {
+        "status": "progress",
+        "why": "H4: Mac composer attaches notes only; the shared ChatAttachments code is not wired",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR"
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Chat/ChatAttachments.swift"]
+      },
+      "items": [
+        "command:chat_attachment_read",
+        "command:chat_attachment_write",
+        "command:chat_attachments_delete"
+      ]
+    },
+    "chat-history-import": {
+      "title": "Tauri chat history (chat_* tables) carried into Native",
+      "area": "AI",
+      "mac": {
+        "status": "missing",
+        "why": "F2: Native keeps chats in Application Support and never imports Tauri's chat_* tables",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+      },
+      "ios": {
+        "status": "missing",
+        "why": "Native iPhone never imports the Tauri iPhone chat history",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN"
+      },
+      "items": ["durable-table:chat_conversations", "durable-table:chat_messages"]
+    },
+    "agent-clis": {
+      "title": "Claude Code and Codex as the chat engine",
+      "area": "AI",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/Chat/ClaudeCodeEngine.swift#struct ClaudeCodeEngine",
+          "apps/macos-native/KoreMac/Chat/CodexEngine.swift"
+        ]
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop-only in Tauri: the iPhone build never runs it"
+      },
+      "items": [
+        "command:agent_cli_check",
+        "command:agent_cli_run",
+        "command:agent_cli_send",
+        "command:agent_cli_stdin_close",
+        "command:agent_cli_stop",
+        "file:auth.json"
+      ]
+    },
+    "own-mcp": {
+      "title": "MCP servers for Kore's own chat, and the CLIs' own servers",
+      "area": "AI",
+      "mac": {
+        "status": "progress",
+        "why": "H6: Mac always passes --strict-mcp-config, so the user's own Claude Code/Codex servers never load",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT85REVi6Hm82s6sGtiTDj9DR",
+        "code": ["apps/macos-native/KoreMac/UI/SettingsAgents.swift#McpServer"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone chat has no MCP servers (desktop setting)"
+      },
+      "items": [
+        "keychain:mcpSecretName",
+        "setting:mcpServers",
+        "setting:ownMcpVaults",
+        "settings-section:mcp"
+      ]
+    },
+    "connectors": {
+      "title": "Connectors (Granola, Readwise, X) and their settings",
+      "area": "Integrations",
+      "mac": {
+        "status": "progress",
+        "why": "one shared settings model for every connector, being built",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8Bh8JJMwY31yYCeLDEyjxYb",
+        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#ConnectorSync"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Connectors/ConnectorSync.swift"]
+      },
+      "items": [
+        "job:timer.connector-controller",
+        "keychain:connectorSecretName",
+        "setting:connectors",
+        "settings-section:granola",
+        "settings-section:readwise"
+      ]
+    },
+    "calendar-contacts": {
+      "title": "Calendar events in the daily, chosen calendars, contacts",
+      "area": "Integrations",
+      "mac": {
+        "status": "progress",
+        "why": "V6 suggested contact and V7 calendar choice built in PR 1085, not on the Mac owner branch yet",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT84b84h9kJESVHH8cA77dDDh",
+        "code": ["apps/macos-native/KoreMac/UI/DayEvents.swift#EKEventStore"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testAnEventPillAddsTheMeetingToTheDaily"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/UI/DayEvents.swift#EKEventStore",
+          "apps/ios-native/KoreNative/UI/ContactSuggestions.swift#CNContactStore"
+        ]
+      },
+      "items": [
+        "command:calendar_authorization_status",
+        "command:calendar_list_calendars",
+        "command:calendar_list_events",
+        "command:calendar_request_access",
+        "command:contacts_authorization_status",
+        "command:contacts_lookup_by_email",
+        "command:contacts_lookup_by_name",
+        "command:contacts_request_access",
+        "entitlement:mac.com.apple.security.personal-information.addressbook",
+        "entitlement:mac.com.apple.security.personal-information.calendars",
+        "os-permission:ios.NSCalendarsFullAccessUsageDescription",
+        "os-permission:ios.NSCalendarsUsageDescription",
+        "os-permission:ios.NSContactsUsageDescription",
+        "os-permission:mac.NSCalendarsFullAccessUsageDescription",
+        "os-permission:mac.NSCalendarsUsageDescription",
+        "os-permission:mac.NSContactsUsageDescription",
+        "setting:calendarEnabled",
+        "setting:calendarIds",
+        "setting:contactsEnabled",
+        "settings-section:apple"
+      ]
+    },
+    "tasks": {
+      "title": "Tasks page, filters, layouts and reminders",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/TasksPage.swift#struct TasksPage",
+          "apps/ios-native/KoreNative/Vault/TaskReminders.swift#UNUserNotificationCenter"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/TypingFlowUITests.swift#testANewTaskIsTypedAtOnce"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/UI/TasksScreen.swift#struct TasksScreen",
+          "apps/ios-native/KoreNative/Vault/TaskReminders.swift#UNUserNotificationCenter"
+        ],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/SearchTests.swift#testTasks",
+          "apps/ios-native/KoreNativeUITests/CaptureTests.swift#testTaskChipAddsATaskToToday"
+        ]
+      },
+      "items": [
+        "app-command:nav.tasks",
+        "job:timer.task-reminders-runner",
+        "local-storage:kore.taskReminders",
+        "route:tasks",
+        "setting:taskFilters",
+        "setting:taskLayout",
+        "setting:taskReminders",
+        "setting:taskView",
+        "settings-section:tasks",
+        "tauri-plugin:notification"
+      ]
+    },
+    "editor": {
+      "title": "Editor: settings, shortcuts, find, zoom, move branch, folds",
+      "area": "Writing",
+      "note": "Editor parity line by line is tracked by the editor threads; this row only covers the Tauri entry points",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/Editor/MacEditor.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testKeysMoveAndDuplicateABlockWithItsChildren",
+          "apps/macos-native/KoreMacUITests/BulletFoldFlowUITests.swift#testABulletFoldsAndOpens",
+          "apps/macos-native/KoreMacUITests/BlockFlowUITests.swift#testDraggingABlockToAnotherNoteTakesItsLinks"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/SlashCommand.swift#enum SlashCommand"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testSlashHeadingThenTyping",
+          "apps/ios-native/KoreNativeUITests/EditorParityTests.swift#testUndoAfterListReturn",
+          "apps/ios-native/KoreNativeUITests/BlockTests.swift#testZoomFromTheBarAndSwipeBackOneLevel"
+        ]
+      },
+      "items": [
+        "app-command:edit.redo",
+        "app-command:edit.undo",
+        "app-command:note.find",
+        "app-command:note.findNext",
+        "app-command:note.findPrevious",
+        "app-command:note.moveBranch",
+        "app-command:note.zoomIn",
+        "app-command:note.zoomOut",
+        "app-command:view.focusMode",
+        "command:menu_install_paste_and_match_style",
+        "editor-shortcut:LINK_WORD_BINDING",
+        "editor-shortcut:MOVE_BRANCH_BINDING",
+        "editor-shortcut:PAGE_BINDING",
+        "editor-shortcut:ZOOM_IN_BINDING",
+        "editor-shortcut:ZOOM_OUT_BINDING",
+        "local-storage:kore.headingFolds",
+        "setting:editorBulletAfterHeading",
+        "setting:editorDefaultBullet",
+        "setting:editorFontFamily",
+        "setting:editorFullWidth",
+        "setting:editorLineSpacing",
+        "setting:editorMarkdownSyntax",
+        "setting:editorSmoothCaretAnimation",
+        "setting:editorSpellCheck",
+        "setting:editorTextSize",
+        "settings-section:editor",
+        "slash-items:callout",
+        "slash-items:page"
+      ]
+    },
+    "embeds": {
+      "title": "```embed fences (link and HTML)",
+      "area": "Writing",
+      "mac": {
+        "status": "progress",
+        "why": "V2: the slash inserts the fence, nothing draws it",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
+      },
+      "ios": {
+        "status": "progress",
+        "why": "V2: the slash inserts the fence, nothing draws it",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8DQ6EhRnXSKUE6bg8TdYt6J"
+      },
+      "items": ["slash-items:embed"]
+    },
+    "collections": {
+      "title": "Embedded collections, type views, All notes views and sorts",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/CollectionPage.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/EmbedFlowUITests.swift#testAnEmbeddedCollectionChangesLayoutAndLeavesTheNote",
+          "apps/macos-native/KoreMacUITests/TypeFlowUITests.swift#testTableColumnMenuFreezesAndTheLastLineMakesANote"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/NoteList.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/OrganizationTests.swift#testNotesHomeAndAllNotes",
+          "apps/ios-native/KoreNativeUITests/TypeTableTests.swift#testTypePageIsATable"
+        ]
+      },
+      "items": [
+        "app-command:nav.allNotes",
+        "local-storage:kore.backlinks-expanded",
+        "local-storage:kore.collection",
+        "local-storage:kore.noteOpens",
+        "route:allNotes",
+        "route:notes",
+        "setting:allNotesFileKind",
+        "setting:allNotesSort",
+        "setting:allNotesView",
+        "setting:backlinksSort",
+        "setting:collectionActiveViewId",
+        "setting:collectionColumns",
+        "setting:collectionGroups",
+        "setting:collectionSavedViews",
+        "setting:collectionSorts",
+        "setting:collectionTableGroups",
+        "setting:collectionViewModes",
+        "slash-items:collection"
+      ]
+    },
+    "templates": {
+      "title": "Note templates",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/Editor/MacSlashMenu.swift"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/SlashCommand.swift"],
+        "tests": ["apps/ios-native/KoreNativeUITests/NotePageTests.swift#testSlashTemplate"]
+      },
+      "items": [
+        "app-command:template.insert",
+        "app-command:template.new",
+        "settings-section:templates",
+        "slash-items:template"
+      ]
+    },
+    "replace-in-vault": {
+      "title": "Find and replace across the vault",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/VaultReplaceSheet.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/ReplaceFlowUITests.swift#testReplaceInVaultPreviewsAppliesAndUndoes"
+        ]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone has no vault-wide replace (desktop command)"
+      },
+      "items": ["app-command:note.replaceInVault"]
+    },
+    "daily": {
+      "title": "Daily notes, date and time formats, On this day, day rollover",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/DailyStream.swift#enum DailyLayout"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/DailyFlowUITests.swift#testOnThisDayOpensItsDayInANewTab",
+          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testAnEmptyWeekOffersToday"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Vault/DailyLayout.swift#struct DailyLayout"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/DailyScreenTests.swift#testSwipesMoveBetweenTheDays",
+          "apps/ios-native/KoreNativeUITests/DailyParityTests.swift#testOnThisDayFoldsUnderAStillHeader"
+        ]
+      },
+      "items": [
+        "job:timer.today-store",
+        "local-storage:kore.on-this-day-expanded",
+        "setting:dailyLayout",
+        "setting:dateFormat",
+        "setting:timeFormat",
+        "setting:weekStartDay",
+        "settings-section:daily-notes",
+        "settings-section:date-time"
+      ]
+    },
+    "note-actions": {
+      "title": "Pin, private, copy path, gist, random note",
+      "area": "Writing",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/PageMenu.swift#gist",
+          "apps/macos-native/KoreMac/UI/QuickOpen.swift#randomNote"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/NoteChromeActions.swift#gist"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/PinsTests.swift#testPinnedEditAndPicker",
+          "apps/ios-native/KoreNativeUITests/NotePageTests.swift#testPrivateAndProperties"
+        ]
+      },
+      "items": [
+        "app-command:note.copyPath",
+        "app-command:note.publishGist",
+        "app-command:note.random",
+        "app-command:note.togglePin",
+        "app-command:note.togglePrivate"
+      ]
+    },
+    "obsidian": {
+      "title": "Obsidian compatibility: .obsidian config, bases, convert to Kore layout",
+      "area": "Vault",
+      "mac": {
+        "status": "progress",
+        "why": "F3 (Astra): Convert copies files without rewriting links and skips .git",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "code": [
+          "apps/macos-native/KoreMac/UI/ConvertSettings.swift#struct ConvertSettings",
+          "apps/macos-native/KoreMac/UI/BaseDatabasePage.swift#struct BaseDatabasePage"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/BasesFlowUITests.swift#testBasesListsTheVaultsBasesAndOpensOne"
+        ]
+      },
+      "ios": {
+        "status": "progress",
+        "why": "F3 (Astra): Convert copies files without rewriting links and skips .git",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8MvbMKxKkaC6gAjYEXXW7bN",
+        "code": ["apps/ios-native/KoreNative/Vault/DailyLayout.swift#daily-notes.json"]
+      },
+      "items": [
+        "app-command:nav.bases",
+        "app-command:nav.vaultCompat",
+        "command:obsidian_config_read",
+        "command:vault_copy_commit",
+        "command:vault_copy_tree",
+        "command:vault_copy_write",
+        "file:app.json",
+        "file:community-plugins.json",
+        "file:daily-notes.json",
+        "file:templates.json",
+        "local-storage:kore.vault-compat",
+        "route:base",
+        "settings-section:obsidian-import",
+        "settings-section:vault-compat"
+      ]
+    },
+    "canvas": {
+      "title": "Canvas boards",
+      "area": "Pages",
+      "mac": {
+        "status": "progress",
+        "why": "V1: cards only move, add and take text; no arrows, resize, delete, colour, shape",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8JDXwQnJTfWwonq5J4d7KZe",
+        "code": ["apps/macos-native/KoreMac/UI/CanvasPages.swift"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/CanvasAddFlowUITests.swift#testANewCanvasTakesAGroupATextCardAndANote"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/CanvasesScreen.swift#struct CanvasesScreen"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/CanvasesPageTests.swift#testCanvasesPageListsBoardsAndArchive"
+        ]
+      },
+      "items": ["app-command:nav.canvases", "route:canvas"]
+    },
+    "graph": {
+      "title": "Graph map, local graph, Insights",
+      "area": "Pages",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/GraphPage.swift#struct GraphPage",
+          "apps/macos-native/KoreMac/UI/LocalGraph.swift#struct LocalGraph",
+          "apps/macos-native/KoreMac/UI/InsightsPage.swift#struct InsightsPage"
+        ]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone has no such screen (apps/desktop/src/mobile/mobile-screen.tsx routes only daily, note, base, canvas, file, notes, allNotes, search, tasks, chat, settings, graphs, memory, trash)"
+      },
+      "items": [
+        "app-command:nav.graphMap",
+        "app-command:nav.insights",
+        "route:graphMap",
+        "route:insights",
+        "route:localGraph"
+      ]
+    },
+    "library": {
+      "title": "Library: coding agents' home folders, read-only",
+      "area": "Pages",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/LibraryPage.swift"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone has no such screen (apps/desktop/src/mobile/mobile-screen.tsx routes only daily, note, base, canvas, file, notes, allNotes, search, tasks, chat, settings, graphs, memory, trash)"
+      },
+      "items": [
+        "command:library_list",
+        "command:library_read",
+        "command:library_roots",
+        "local-storage:kore.workspace-sidebar.library.expanded",
+        "route:library",
+        "setting:libraryShelfDefaulted"
+      ]
+    },
+    "browser": {
+      "title": "Built-in browser and web clips",
+      "area": "Pages",
+      "mac": {
+        "status": "progress",
+        "why": "B1 (Astra): a clip saves only the link; Tauri saves title and up to 20,000 characters of text",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "code": ["apps/macos-native/KoreMac/UI/BrowserPage.swift#struct BrowserPage"]
+      },
+      "ios": {
+        "status": "na",
+        "why": "Tauri iPhone has no in-app browser (Mario: no in-app browser on iPhone)"
+      },
+      "items": [
+        "app-command:browser.open",
+        "command:browser_embed_back",
+        "command:browser_embed_bounds",
+        "command:browser_embed_close",
+        "command:browser_embed_forward",
+        "command:browser_embed_hide",
+        "command:browser_embed_navigate",
+        "command:browser_embed_open",
+        "command:browser_embed_read",
+        "command:browser_embed_reload",
+        "command:browser_embed_show",
+        "command:open_browser_window",
+        "route:browser",
+        "setting:browserOpenLinksInApp",
+        "setting:browserSearchEngine",
+        "settings-section:browser"
+      ]
+    },
+    "workspace": {
+      "title": "Windows, tabs, splits, sidebars, launcher, kept layout",
+      "area": "Pages",
+      "note": "Mario 2026-12-18: Native Mac has no right sidebar, only splits",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
+          "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",
+          "apps/macos-native/KoreMacUITests/ChatFlowUITests.swift#testAChatInASplitReadsTheNoteBesideIt"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/App/KoreNativeApp.swift#WindowGroup"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/GesturesTests.swift#testHoldATabAndSlideAlongTheBar"
+        ]
+      },
+      "items": [
+        "app-command:note.openInNewWindow",
+        "app-command:pane.close",
+        "app-command:pane.focusDown",
+        "app-command:pane.focusLeft",
+        "app-command:pane.focusRight",
+        "app-command:pane.focusUp",
+        "app-command:pane.splitDown",
+        "app-command:pane.splitRight",
+        "app-command:pane.zoom",
+        "app-command:sidebar.toggle",
+        "app-command:sidebar.toggleContext",
+        "app-command:tabs.close",
+        "app-command:tabs.next",
+        "app-command:tabs.previous",
+        "command:close_note_windows",
+        "command:flush_windows",
+        "command:open_note_window",
+        "command:quit_confirm",
+        "command:reveal_main_window",
+        "command:window_bootstrap",
+        "command:workspace_layout_load",
+        "command:workspace_layout_save",
+        "command:workspace_state_write",
+        "job:launch_cover.install",
+        "local-storage:kore.context-sidebar",
+        "local-storage:kore.workspace-sidebar",
+        "route:launcher",
+        "route:split",
+        "setting:contextSidebarWidth",
+        "setting:detailsSections",
+        "setting:hiddenDetailsSections",
+        "setting:hiddenSidebarItems",
+        "setting:sidebarNav",
+        "setting:sidebarSections",
+        "setting:sidebarTabs",
+        "setting:sidebarWidth",
+        "tauri-plugin:single-instance",
+        "tauri-plugin:window-state"
+      ]
+    },
+    "palette": {
+      "title": "Command palette, shortcuts sheet, history, settings window",
+      "area": "Pages",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/macos-native/KoreMac/UI/QuickOpen.swift#struct QuickOpen",
+          "apps/macos-native/KoreMac/UI/ShortcutsSheet.swift#struct ShortcutsSheet"
+        ],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/AuditFlowUITests.swift#testThePalettePreviewReadsAPostAsWords",
+          "apps/macos-native/KoreMacUITests/SignatureFlowUITests.swift#testBackSwipeShowsTheLivePreviousPage"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/Onboarding.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/BackHistoryTests.swift#testLongPressOnBackListsTheWayBackAndJumpsThere",
+          "apps/ios-native/KoreNativeUITests/ReachTests.swift#testEverySettingsPageReachesItsLastRow"
+        ]
+      },
+      "items": [
+        "app-command:history.back",
+        "app-command:history.forward",
+        "app-command:nav.agents",
+        "app-command:palette.open",
+        "app-command:settings.open",
+        "app-command:shortcuts.show",
+        "route:settings",
+        "settings-section:about"
+      ]
+    },
+    "deep-links": {
+      "title": "kore:// links (today, note, search, append, task...)",
+      "area": "Pages",
+      "mac": {
+        "status": "progress",
+        "why": "G8: Mac registers only korenativemac; kore fixed in 8b32dc46d, not on the owner branch yet (ships 0.2.43)",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE",
+        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#onOpenURL"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Info.plist#<string>kore</string>"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/BlockTests.swift#testCopyLinkGivesTheBlockAnId"
+        ]
+      },
+      "items": [
+        "app-command:note.copyDeepLink",
+        "app-command:note.copyLineLink",
+        "command:opened_urls_take",
+        "deep-link:append",
+        "deep-link:checkbox",
+        "deep-link:daily",
+        "deep-link:note",
+        "deep-link:search",
+        "deep-link:task",
+        "deep-link:tasks",
+        "deep-link:today",
+        "tauri-plugin:deep-link",
+        "url-scheme:kore"
+      ]
+    },
+    "appearance": {
+      "title": "Theme, accent, density, radius, text size, glass",
+      "area": "App",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/Appearance.swift#AccentColor"],
+        "tests": [
+          "apps/macos-native/KoreMacUITests/DiagramFlowUITests.swift#testDiagramsDrawInTheDarkTheme"
+        ]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/Appearance.swift"],
+        "tests": ["apps/ios-native/KoreNativeUITests/TourTests.swift#test10Dark"]
+      },
+      "items": [
+        "app-command:theme.toggle",
+        "local-storage:kore.theme.accent",
+        "local-storage:kore.theme.density",
+        "local-storage:kore.theme.glass-level",
+        "local-storage:kore.theme.preference",
+        "local-storage:kore.theme.radius",
+        "local-storage:kore.theme.visual",
+        "setting:accentColor",
+        "setting:customAccentColor",
+        "setting:glassIntensity",
+        "setting:graphColors",
+        "setting:theme",
+        "setting:uiDensity",
+        "setting:uiRadius",
+        "setting:uiTextSize",
+        "setting:visualTheme",
+        "settings-section:appearance"
+      ]
+    },
+    "haptics": {
+      "title": "Haptics",
+      "area": "App",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/UI/AppearanceScale.swift#NSHapticFeedback"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/UI/Haptics.swift#enum Haptics"]
+      },
+      "items": [
+        "command:haptic_feedback",
+        "command:keyboard.haptic",
+        "setting:hapticFeedback",
+        "tauri-plugin:keyboard"
+      ]
+    },
+    "updates": {
+      "title": "App updates and What's new",
+      "area": "App",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/Updates.swift#class Updates"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/App/KoreNativeApp.swift"],
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/WhatsNewTests.swift#testUpdateToastOpensWhatsNewOnTheNewReleases"
+        ],
+        "why": "TestFlight installs updates"
+      },
+      "items": [
+        "job:timer.update-controller",
+        "local-storage:kore.whats-new.last-seen-version",
+        "setting:autoInstallUpdates",
+        "tauri-plugin:process",
+        "tauri-plugin:updater"
+      ]
+    },
+    "settings-import": {
+      "title": "Carry Tauri settings.json, workspace layout and app state into Native",
+      "area": "Migration",
+      "mac": {
+        "status": "progress",
+        "why": "G6: no import of Tauri settings.json; models, automations, remote access, editor choices start from zero",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
+      },
+      "ios": {
+        "status": "missing",
+        "why": "Native iPhone reads no Tauri iPhone settings.json: everything is set again by hand",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8N1fRHBE5yoiktSWDLTo9Bf"
+      },
+      "items": [
+        "command:settings_load",
+        "command:settings_save",
+        "file:meta.json",
+        "file:settings.json",
+        "file:workspace-layout.json",
+        "local-storage:kore.settings"
+      ]
+    },
+    "keychain": {
+      "title": "Secrets in the keychain, and the ones Tauri already holds",
+      "area": "Migration",
+      "mac": {
+        "status": "covered",
+        "code": [
+          "apps/ios-native/KoreNative/Chat/Keychain.swift#private static let shared = \"kore\""
+        ],
+        "why": "Mac copies each Tauri \"kore\" item once on first use"
+      },
+      "ios": {
+        "status": "missing",
+        "why": "Native iPhone (app.kore.native.proto) cannot read the Tauri iPhone app's keychain items (other access group): keys and pairing are entered again",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83bMGeqezA2tPL29vMU5prf"
+      },
+      "items": ["command:secret_delete", "command:secret_get", "command:secret_set"]
+    },
+    "diagnostics": {
+      "title": "Logs, memory report, version",
+      "area": "App",
+      "mac": {
+        "status": "covered",
+        "code": ["apps/macos-native/KoreMac/App/KoreMacApp.swift#logs"]
+      },
+      "ios": {
+        "status": "covered",
+        "code": ["apps/ios-native/KoreNative/Memory/MemoryKit.swift#logs"]
+      },
+      "items": [
+        "app-command:help.showLogs",
+        "command:app_platform",
+        "command:app_version",
+        "command:log_webview",
+        "command:logs_reveal",
+        "command:memory_report"
+      ]
+    },
+    "webview-plumbing": {
+      "title": "Webview and Tauri plumbing (devtools, dialogs, http, opener)",
+      "area": "App",
+      "mac": {
+        "status": "na",
+        "why": "exists only because Tauri is a webview: Native uses AppKit/UIKit and URLSession"
+      },
+      "ios": {
+        "status": "na",
+        "why": "exists only because Tauri is a webview: Native uses AppKit/UIKit and URLSession"
+      },
+      "items": [
+        "app-command:dev.toggleDevtools",
+        "command:toggle_devtools",
+        "tauri-plugin:dialog",
+        "tauri-plugin:http",
+        "tauri-plugin:opener"
+      ]
+    },
+    "windows": {
+      "title": "Kore for Windows",
+      "area": "Platforms",
+      "mac": {
+        "status": "missing",
+        "why": "Tauri is the only Windows build: Mario decides",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop platform"
+      },
+      "items": ["platform:windows"]
+    },
+    "linux": {
+      "title": "Kore for Linux",
+      "area": "Platforms",
+      "mac": {
+        "status": "missing",
+        "why": "Tauri bundles a Linux build too: Mario decides together with Windows",
+        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT83PhH8ePFK4CjbQQPbrXDUr"
+      },
+      "ios": {
+        "status": "na",
+        "why": "desktop platform"
+      },
+      "items": ["platform:linux"]
+    }
+  },
+  "ui_text_reasons": {
+    "mac": {},
+    "ios": {}
   }
- },
- "ui_text_reasons": {
-  "mac": {},
-  "ios": {}
- }
 }

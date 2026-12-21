@@ -76,13 +76,12 @@ final class BlockGapTests: XCTestCase {
         // under the card puts the caret there (the simulator's soft
         // keyboard takes no Cmd-Down).
         tap(200, firstRow + 270)
-        shot("gaps-caret-under-card")
         app.typeText("\n")
         p(0.8)
         shot("gaps-return-under-card")
-        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- ") }, "the next item, not a new quote line: \(file.debugDescription)")
+        // The file is checked once the new item has words.
         app.typeText("Next link")
-        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, file.debugDescription)
+        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, "the next item, not a new quote line: \(file.debugDescription)")
         shot("gaps-after-card")
     }
 }

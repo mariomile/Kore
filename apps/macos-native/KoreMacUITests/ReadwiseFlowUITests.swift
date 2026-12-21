@@ -2,7 +2,7 @@ import XCTest
 
 /// Settings > Connected apps > Readwise on the real app: Kore Cloud syncs it,
 /// the card only hands over the token and shows the sync. A Debug build
-/// started with `-KoreReadwiseFixture off|connected` needs no Kore Cloud;
+/// started with `-KoreReadwiseFixture off|connected|unreachable` needs no Kore Cloud;
 /// each state is shot light and dark.
 final class ReadwiseFlowUITests: KoreFlowTestCase {
     private func openReadwise(_ fixture: String, dark: Bool) -> XCUIApplication {
@@ -28,6 +28,16 @@ final class ReadwiseFlowUITests: KoreFlowTestCase {
             app.buttons["Connect"].firstMatch.click()
             XCTAssertTrue(app.staticTexts["Readwise rejected the access token"].firstMatch.waitForExistence(timeout: 5), "a refused token is reported")
             shot(app, "readwise-detail-refused-\(dark ? "dark" : "light")")
+            app.terminate()
+        }
+    }
+
+    func testUnreachableKoreCloudOffersARetry() {
+        for dark in [false, true] {
+            let app = openReadwise("unreachable", dark: dark)
+            XCTAssertTrue(app.buttons["Try again"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Get access token"].firstMatch.exists, "it may well be connected")
+            shot(app, "readwise-detail-unreachable-\(dark ? "dark" : "light")")
             app.terminate()
         }
     }

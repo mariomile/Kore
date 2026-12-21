@@ -150,6 +150,10 @@ enum ConnectorSettingsStore {
         return token == nil || self.token(id) == token
     }
 
+    /// Readwise ran on this device before Kore Cloud took it over: its token
+    /// has no page left to remove it from, so it goes.
+    static func forgetDeviceReadwise() { Keychain.setString(nil, "connector:readwise") }
+
     #if DEBUG
     private static var usesFixtures: Bool { !(UserDefaults.standard.string(forKey: "KoreConnectorFixtures") ?? "").isEmpty }
     #endif

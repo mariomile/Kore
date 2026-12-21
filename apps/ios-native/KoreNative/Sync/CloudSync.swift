@@ -9,11 +9,15 @@ protocol CloudSyncStatus: Decodable, Equatable, Sendable {
     /// ISO time of the last run, and what went wrong in it.
     var lastRunAt: String? { get }
     var lastError: String? { get }
+    /// The first import still runs: its counts move without anyone asking.
+    var isImporting: Bool { get }
     /// What the Worker says when nothing is connected.
     static var off: Self { get }
 }
 
 extension CloudSyncStatus {
+    var isImporting: Bool { false }
+
     var lastRun: Date? {
         guard let lastRunAt else { return nil }
         let fractional = ISO8601DateFormatter()
@@ -25,6 +29,46 @@ extension CloudSyncStatus {
     var runLine: String {
         guard let last = lastRun else { return "Kore Cloud checks every 15 minutes." }
         return "Kore Cloud checks every 15 minutes. Last run \(DatePrefs.dateTime(last))."
+    }
+}
+
+/// Where a source stands, for its row and its page alike. Not knowing yet and
+/// not reaching Kore Cloud are their own cases, so nobody who is connected is
+/// told "Not connected" or asked for the account again.
+enum CloudSyncPhase<Status: CloudSyncStatus>: Equatable {
+    /// This device is not connected to a Kore Cloud.
+    case noCloud
+    /// Kore Cloud is too old for this source.
+    case outdated
+    /// Asked, no answer yet.
+    case checking
+    /// Never answered, and why.
+    case unreachable(String)
+    case off
+    case on(Status)
+
+    init(hasCloud: Bool, unsupported: Bool, status: Status?, problem: String?) {
+        if !hasCloud {
+            self = .noCloud
+        } else if unsupported {
+            self = .outdated
+        } else if let status {
+            self = status.connected ? .on(status) : .off
+        } else {
+            self = problem.map { .unreachable($0) } ?? .checking
+        }
+    }
+
+    /// The row's value; `on` words a source that is connected.
+    func label(on: (Status) -> String) -> String {
+        switch self {
+        case .noCloud: "Needs Kore Cloud"
+        case .outdated: "Update Kore Cloud"
+        case .checking: "Checking…"
+        case .unreachable: "Can’t check now"
+        case .off: "Not connected"
+        case .on(let status): on(status)
+        }
     }
 }
 
@@ -42,6 +86,9 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     private(set) var unsupported = false
     private(set) var busy = false
     private(set) var problem: String?
+    /// Counts the calls that change something, so a refresh that was already
+    /// under way never puts an older answer over theirs.
+    @ObservationIgnored private var calls = 0
 
     /// A Debug build started with `-<fixtureKey> <state>` draws `fixtures[state]`
     /// with no Kore Cloud, for the flow tests and their screenshots.
@@ -54,14 +101,21 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         self.fixtures = fixtures
     }
 
+    var phase: CloudSyncPhase<Status> {
+        CloudSyncPhase(hasCloud: access != nil, unsupported: unsupported, status: status, problem: problem)
+    }
+
     #if DEBUG
-    var fixture: Status? { UserDefaults.standard.string(forKey: fixtureKey).flatMap { fixtures()[$0] } }
+    private var fixtureName: String? { UserDefaults.standard.string(forKey: fixtureKey) }
+    var fixture: Status? { fixtureName.flatMap { fixtures()[$0] } }
+    /// `-<fixtureKey> unreachable`: a Kore Cloud that never answers.
+    private var fixtureUnreachable: Bool { fixtureName == "unreachable" }
     #endif
 
     /// This device's Kore Cloud, nil when it is not connected to one.
     var access: CloudAccess? {
         #if DEBUG
-        if fixture != nil { return CloudAccess(url: "https://kore-cloud.example.workers.dev", key: "", deviceId: "", deviceName: "") }
+        if fixture != nil || fixtureUnreachable { return CloudAccess(url: "https://kore-cloud.example.workers.dev", key: "", deviceId: "", deviceName: "") }
         #endif
         return CloudAccess.saved
     }
@@ -69,28 +123,48 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     func refresh() async {
         #if DEBUG
         if let fixture { status = fixture; problem = nil; return }
+        if fixtureUnreachable { problem = CloudError.unreachable("kore-cloud.example.workers.dev").localizedDescription; return }
         #endif
-        guard let access else { return }
+        guard let access, !busy else { return }
+        // Asking again after no answer: back to checking.
+        if status == nil { problem = nil }
+        let before = calls
         do {
             let answer: Status = try await CloudClient(access: access).request("\(route)/status")
+            guard calls == before else { return }
             unsupported = false
             status = answer
             problem = nil
         } catch CloudError.http(404, _, _) {
+            guard calls == before else { return }
             unsupported = true
             status = .off
         } catch {
+            // The page closed before the answer: nothing went wrong.
+            guard !Task.isCancelled, calls == before else { return }
             problem = error.localizedDescription
         }
     }
 
-    /// Runs the sync now and shows how it went.
+    /// Keeps an open page current while the first import runs on Kore Cloud.
+    func followImport() async {
+        #if DEBUG
+        if fixture != nil { return }
+        #endif
+        while status?.isImporting == true {
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            await refresh()
+        }
+    }
+
+    /// Runs the sync now and shows how it went. Kore Cloud answers when the run
+    /// is over, which takes longer than an ordinary call.
     func syncNow() async {
         #if DEBUG
         if fixture != nil { return }
         #endif
         let route = route
-        if let answer = await run({ try await CloudClient(access: $0).request("\(route)/sync", method: "POST") as Status }) { status = answer }
+        if let answer = await run({ try await CloudClient(access: $0).request("\(route)/sync", method: "POST", timeout: 180) as Status }) { status = answer }
     }
 
     /// Forgets the account on Kore Cloud; the notes already written stay.
@@ -112,6 +186,7 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     func run<T>(_ work: (CloudAccess) async throws -> T) async -> T? {
         guard let access, !busy else { return nil }
         busy = true
+        calls += 1
         problem = nil
         defer { busy = false }
         do {

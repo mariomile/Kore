@@ -16,7 +16,7 @@ struct ShortcutsSheet: View {
                          ("Open to the right", "⌘-click")]),
         ("Writing", [("Bold", "⌘B"), ("Italic", "⌘I"), ("Link the selection", "⌘K"), ("Toggle a task", "⌘↩"),
                      ("Heading 1 to 6", "⌘1…⌘6"), ("Body text", "⌘0"), ("Numbered list", "⇧⌘7"), ("Bulleted list", "⇧⌘8"), ("Checklist", "⇧⌘9"), ("Indent, outdent", "⌘] ⌘["),
-                     ("Slash menu", "/"), ("Link a note", "[[ or ⇧⌘K"), ("Fold section", "⌥⌘["), ("Unfold section", "⌥⌘]"), ("Move block up", "⌥↑"), ("Move block down", "⌥↓"), ("Zoom into block", "⌘⇧."), ("Zoom out", "⌘⇧,"),
+                     ("Slash menu", "/"), ("Link a note", "[[ or ⇧⌘K"), ("Fold section", "⌥⌘["), ("Unfold section", "⌥⌘]"), ("Move block up", "⌥↑"), ("Move block down", "⌥↓"), ("Turn into a page, or back", "⌥⌘P"), ("Move to a note", "⇧⌘M"), ("Zoom into block", "⌘⇧."), ("Zoom out", "⌘⇧,"),
                      ("Focus mode", "⌃⇧⌘F"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
     ] }
 

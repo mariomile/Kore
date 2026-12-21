@@ -6,8 +6,18 @@ import SwiftUI
 /// search; links to its `^id`s follow it there. One undo step takes it back
 /// out of that note as well.
 extension EditorSession {
-    /// The picker under the grip; the pick moves the branch at `line`.
-    func pickNoteToMove(_ line: NSRange, from grip: BlockGrip) {
+    /// ⇧⌘M: the picker under the caret's line, for its block, section or item.
+    func pickNoteToMove() {
+        guard let view = textView, view.isEditable else { return }
+        let text = view.string as NSString
+        let line = PageBlocks.ownLine(at: view.selectedRange().location, in: text)
+        guard styler.gripBlock(at: line, in: text) != nil, styler.zoom?.location != line.location,
+              let row = view.firstLineFrame(line) else { NSSound.beep(); return }
+        pickNoteToMove(line, at: row)
+    }
+
+    /// The picker under `anchor`; the pick moves the branch at `line`.
+    func pickNoteToMove(_ line: NSRange, at anchor: NSRect) {
         guard let view = textView else { return }
         let here = path
         let notes = MainActor.assumeIsolated { (MacSession.current?.store?.notes ?? []).filter { $0.path != here } }
@@ -18,7 +28,7 @@ extension EditorSession {
             guard let self, case .note(let note) = target else { return }
             self.move(line, to: note)
         })
-        popover.show(relativeTo: grip.frame, of: view, preferredEdge: .maxY)
+        popover.show(relativeTo: anchor, of: view, preferredEdge: .maxY)
     }
 
     private func move(_ line: NSRange, to note: NoteSummary) {

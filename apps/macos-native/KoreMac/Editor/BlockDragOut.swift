@@ -101,8 +101,10 @@ extension MacNoteTextView {
         guard text.length > 0 else { return 0 }
         let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
         let line = lineLevel(with: point) ?? last
-        guard let rect = firstRectForLine(line) else { return NSMaxRange(line) }
-        return point.y < rect.midY ? line.location : NSMaxRange(line)
+        // After a page's card is after the lines it hides; over an open page's title is under it.
+        let after = styler?.pages.first { $0.line == line }.map { NSMaxRange($0.block) } ?? NSMaxRange(line)
+        guard let rect = firstRectForLine(line), styler?.zoomedItem(in: text)?.root != line else { return after }
+        return point.y < rect.midY ? line.location : after
     }
 
     func blockDragOperation(_ sender: any NSDraggingInfo) -> NSDragOperation? {

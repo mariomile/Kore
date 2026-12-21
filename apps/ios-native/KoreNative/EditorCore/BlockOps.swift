@@ -105,9 +105,10 @@ enum BlockOps {
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
     /// A table's copy keeps a blank line between: right under the first, a
-    /// second table would read as more of its rows.
+    /// second table would read as more of its rows. Ids are not copied
+    /// (`PageBlocks.copied`).
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
-        var copy = text.substring(with: block)
+        var copy = PageBlocks.copied(text.substring(with: block), in: text)
         let isTable = EditorSyntax.table(text, text.lineRange(for: NSRange(location: block.location, length: 0))) != nil
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
         if isTable { copy = "\n" + copy }

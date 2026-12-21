@@ -14,6 +14,7 @@ import { NoteStore } from './store'
 import { handleSync } from './sync'
 import { syncBookmarks } from './x-bookmarks'
 import { handleX } from './x-routes'
+import { handleReadwise, syncReadwise } from './readwise-sync'
 
 /**
  * Kore Cloud: the user's vault always on, in their own Cloudflare account.
@@ -56,6 +57,8 @@ export interface Env {
   APNS_SEND?: ApnsSend
   /** Tests only: a fake X in place of api.x.com (`x-bookmarks.ts`). */
   X_FETCH?: typeof fetch
+  /** Tests only: a fake Readwise in place of readwise.io (`readwise-sync.ts`). */
+  READWISE_FETCH?: typeof fetch
 }
 
 let schemaReady: Promise<void> | null = null
@@ -304,9 +307,10 @@ export default {
       return failure(cause)
     }
   },
-  /** The cron setup installs (every 15 minutes): the X bookmark sync. */
+  /** The cron setup installs (every 15 minutes): the X bookmark and Readwise syncs. */
   async scheduled(_controller, env, ctx) {
-    await syncX(env, ctx)
+    // Each keeps its own error for its status route; one failing never stops the other.
+    await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx)])
   },
 } satisfies ExportedHandler<Env>
 
@@ -315,6 +319,10 @@ async function syncX(env: Env, ctx: ExecutionContext): Promise<void> {
   const files =
     env.FILES === undefined ? null : new FileStore(env.DB, undefined, notifyLive(env, ctx))
   await syncBookmarks(env, store, files)
+}
+
+async function syncHighlights(env: Env, ctx: ExecutionContext): Promise<void> {
+  await syncReadwise(env, await storeFor(env, notifyLive(env, ctx)))
 }
 
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -393,6 +401,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
     return await handleX(request, env, store, ctx, async () => await syncX(env, ctx))
+  }
+  if (url.pathname.startsWith('/readwise/')) {
+    await storeFor(env)
+    if ((await syncer(bearer(request), request, env)) === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleReadwise(request, env, ctx, async () => await syncHighlights(env, ctx))
   }
   if (url.pathname === '/storage/plan') {
     await storeFor(env)

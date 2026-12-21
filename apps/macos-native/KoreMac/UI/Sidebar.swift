@@ -92,7 +92,7 @@ struct Sidebar: View {
             ForEach(shown, id: \.self) { section in
                 Group {
                     switch section {
-                    case .pinned: pinned(pins)
+                    case .pinned: PinnedShelf(pins: pins, notes: pinnedNotes)
                     case .folders: folders
                     case .types: types
                     case .tags: tagShelf(tagTree)
@@ -112,28 +112,6 @@ struct Sidebar: View {
 
     private var lists: SidebarLists { SidebarLists.of(store) }
     private var pinnedNotes: [NoteSummary] { lists.pinned }
-
-    private func pinned(_ pins: [VaultPin]) -> some View {
-        Shelf(title: "Pinned") {
-            ForEach(pins) { pin in
-                switch pin.kind {
-                case .folder:
-                    SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
-                               active: session.route == .folder(pin.target)) { session.open(.folder(pin.target)) }
-                        .routeMenu(.folder(pin.target))
-                case .type:
-                    let type = store.type(pin.target)
-                    SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
-                               active: session.route == .type(pin.target)) { session.open(.type(pin.target)) }
-                        .routeMenu(.type(pin.target))
-                }
-            }
-            ForEach(pinnedNotes) { note in
-                SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.open(.note(note.path)) }
-                    .routeMenu(.note(note.path))
-            }
-        }
-    }
 
     private var types: some View {
         Shelf(title: "Types", add: { session.editingType = .new }, addHelp: "New type") {
@@ -247,7 +225,7 @@ struct SidebarLists {
         let notes = store.notes
         let lists = SidebarLists(
             version: store.notesVersion,
-            pinned: notes.filter(\.pinned),
+            pinned: notes.pinnedInOrder,
             folders: MacFolderTree.index(notes),
             rootNotes: notes.filter { $0.folder.isEmpty }
                 .sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending })

@@ -76,6 +76,24 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertGreaterThan(place(app, "Folders"), place(app, "Types"), "Folders came back to its place")
     }
 
+    /// Pinned notes follow their `pinned:` number, the bare ones after; a
+    /// drag writes the new places into the notes.
+    func testPinnedNotesKeepTheirOrderAndMoveByDrag() throws {
+        var app = launchFresh()
+        fold(app, ["Pinned"])
+        XCTAssertTrue(element(app, "sidebar.pinned.Recipes").waitForExistence(timeout: 10), "the pinned notes show")
+        XCTAssertEqual(pinnedOrder(app), ["Pin flow beta", "Pin flow alpha", "Recipes"], "numbered pins first, by number")
+        drag(element(app, "sidebar.pinned.Recipes"), onto: element(app, "sidebar.pinned.Pin flow beta"))
+        let moved = ["Recipes", "Pin flow beta", "Pin flow alpha"]
+        XCTAssertEqual(pinnedOrder(app), moved, "the drag puts Recipes first")
+        shot(app, "sidebar-arrange-pinned")
+        let vault = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? "")
+        XCTAssertTrue(try String(contentsOf: vault.appendingPathComponent("Inbox/Recipes.md"), encoding: .utf8).contains("pinned: 0\n"), "the note holds its place")
+
+        app = relaunch(app)
+        XCTAssertEqual(pinnedOrder(app), moved, "the order is the vault's: it is there after a relaunch")
+    }
+
     func testTheArrangedSidebarInDark() {
         let app = launchFresh(["-kore.mac.theme", "dark"], shot: "sidebar-arrange-default-dark")
         element(app, "sidebar.nav.Graph").rightClick()
@@ -151,6 +169,12 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     private func shelfOrder(_ app: XCUIApplication) -> [String] {
         let order = onScreen(app, shelves, "shelf.") { $0.minY }
         print("[e2e] sidebar shelves: \(order)")
+        return order
+    }
+
+    private func pinnedOrder(_ app: XCUIApplication) -> [String] {
+        let order = onScreen(app, ["Recipes", "Pin flow alpha", "Pin flow beta"], "sidebar.pinned.") { $0.minY }
+        print("[e2e] pinned notes: \(order)")
         return order
     }
 

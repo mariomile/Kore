@@ -423,6 +423,18 @@ final class VaultStore {
         didSave(path: note.path, text: text)
     }
 
+    /// Shows the pinned notes in this order at once; the files, written
+    /// next (`pinned: <place>`), say the same.
+    func showPinOrder(_ paths: [String]) {
+        let places = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, Double($0)) })
+        notes = notes.map { note in
+            guard let place = places[note.path] else { return note }
+            var note = note
+            note.pinOrder = place
+            return note
+        }
+    }
+
     // MARK: File actions (rename, move, delete)
 
     /// Where the files this app renamed, moved, trashed or put back went, in order.
@@ -555,7 +567,7 @@ final class VaultStore {
         notes = notes.map { note in
             guard note.path.hasPrefix(prefix) else { return note }
             let path = destination + "/" + note.path.dropFirst(prefix.count)
-            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned, aliases: note.aliases, pinOrder: note.pinOrder)
             moved.append(next)
             return next
         }
@@ -781,7 +793,7 @@ final class VaultStore {
         next.removeAll { $0.path == path }
         var tags: [String]?
         if read.kind == .note {
-            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned)
+            var note = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
             note.aliases = read.aliases
             next.insert(note, at: 0)
             let members = read.tags.filter(\.isMember).map(\.key)

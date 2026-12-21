@@ -70,10 +70,16 @@ struct MacAwayCard: View {
         alert.addButton(withTitle: "Undo")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var touched: [String] = []
-        for run in entry.runs { touched += ink.undo(run, in: store.vault) }
-        for path in Set(touched) { store.noteChangedOnDisk(path) }
-        session.notify("Undid \(entry.agent)'s changes")
+        let vault = store.vault
+        Task {
+            // Saves under way land first, so the undo sees them.
+            for path in Set(entry.runs.flatMap(\.paths)) { _ = await NoteWrites.shared.settled(vault.url(for: path)) }
+            let result = ink.undo(entry.runs, in: vault)
+            for path in result.changed {
+                if Vault.present(vault.url(for: path)) { store.noteChangedOnDisk(path) } else { store.noteRemovedOnDisk(path) }
+            }
+            session.notify(result.words, failed: !result.left.isEmpty)
+        }
     }
 
     /// The runs per agent, in the order agents last worked.

@@ -17,6 +17,7 @@ final class SelectionHandleTests: XCTestCase {
             ("SEL-24 a quote", "> Guarda questa riga\n> second", "Guarda", "second"),
             // The selection's last characters are the hidden `**`: the bar stands off the "f".
             ("SEL-25 past hidden syntax", "Some first line.\n\nWords with **half** here.", "first", "half**"),
+            ("SEL-29 between marks", "Say (hello) now.\n\nThen (world) too.", "hello", "world"),
             ("SEL-26 accents and emoji", "Un e\u{0301}lan qui.\n\nEnds with 🎉 here.", "e\u{0301}lan", "🎉"),
         ]
         for (id, raw, from, to) in cases {

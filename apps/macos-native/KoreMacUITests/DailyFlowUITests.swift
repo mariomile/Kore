@@ -31,6 +31,18 @@ class KoreFlowTestCase: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// The first element that goes by `name`: macOS 27 gives a menu button its
+    /// words as the title, macOS 26 as the label.
+    func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+    }
+
+    /// Presses at `start`, carries slowly to `end` and rests there before it
+    /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
+    func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
+        start.click(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
     /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not
     /// reliably reach the menus on the runner, clicks do.
     func menu(_ app: XCUIApplication, _ title: String) {

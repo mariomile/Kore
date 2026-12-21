@@ -126,7 +126,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         if !grip.exists { print("[e2e] drag tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("grip") || $0.contains("Block") }.prefix(20).joined(separator: " | ")) }
         XCTAssertTrue(onBlock, "the block handle shows on the block's line")
         shot(app, "blocks-drag-start")
-        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.4, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        drag(from: grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let landed = waitForFile("Landing spot") { $0.contains("Dragflow block ^dragf1") }
         XCTAssertTrue(landed.contains("Dragflow block ^dragf1"), "the block landed in the target: \(landed)")
         let left = waitForFile("Stays here") { $0.contains("[[Dragflow Target#^dragf1]]") }

@@ -11,7 +11,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         quickOpen(app, "Embed flow")
 
         let editor = app.textViews.firstMatch
-        let layout = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Layout'")).firstMatch
+        let layout = named(app, "Layout")
         let found = layout.waitForExistence(timeout: 20)
         shot(app, "embed-table")
         if !found { print("[e2e] embed tree: " + app.windows.firstMatch.debugDescription.split(separator: "\n").filter { $0.contains("embed") || $0.contains("Layout") || $0.contains("Project Atlas") }.prefix(20).joined(separator: " | ")) }
@@ -28,7 +28,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         undo(app)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS 'view: board')"), evaluatedWith: editor)], timeout: 10)
 
-        let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Remove view from note'")).firstMatch
+        let remove = named(app, "Remove view from note")
         XCTAssertTrue(remove.waitForExistence(timeout: 10), "the embed offers Remove view from note")
         remove.click()
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS '```collection')"), evaluatedWith: editor)], timeout: 10)

@@ -80,6 +80,11 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
+      # Task states, comments and footnotes, read the same on both apps.
+      - path: ../ios-native/KoreNative/UI/NoteMarks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TaskGlyph.swift
+        group: Shared
       # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
       - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
         group: Shared

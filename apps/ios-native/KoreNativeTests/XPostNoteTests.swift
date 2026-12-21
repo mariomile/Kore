@@ -149,6 +149,12 @@ final class XPostNoteTests: XCTestCase {
         XCTAssertEqual(try vault.read("Input/X/Kept post.md").components(separatedBy: "Again").count, 2)
     }
 
+    func testAThoughtIsHeldOnlyAsAParagraphOfTheOwnSection() {
+        let note = "# Kept, Try it now\n\n- Try it\n\n## Le mie note\n\nAgain\n"
+        XCTAssertTrue(XPostShare.holds("Again", in: note))
+        XCTAssertFalse(XPostShare.holds("Try it", in: note), "the card's words are not the thought")
+    }
+
     func testANoteQuotingThePostDoesNotKeepIt() async throws {
         _ = try vault.save("---\nurl: https://x.com/someone/status/1\n---\n# Quoting\n\n> [@karpathy](https://x.com/karpathy/status/1894099637218545984)\n", to: "Input/X/Quoting.md", base: "")
         try share()

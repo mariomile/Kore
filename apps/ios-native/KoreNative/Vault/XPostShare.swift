@@ -68,6 +68,16 @@ enum XPostShare {
         return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.key)
     }
 
+    /// Whether `thought` is already a paragraph of the note's own section
+    /// (`XPostNote.ownNotesHeading`, else the whole note): a retried share
+    /// finds the one it wrote, while the same words in the post's card or
+    /// properties do not count.
+    static func holds(_ thought: String, in text: String) -> Bool {
+        let heading = "\n## \(XPostNote.ownNotesHeading)\n"
+        let own = text.range(of: heading, options: .backwards).map { String(text[$0.upperBound...]) } ?? text
+        return own.components(separatedBy: "\n\n").contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == thought }
+    }
+
     /// The note in `Input/X` that already keeps post `id`, by its `url`
     /// property: a note's card can also link the post it quotes.
     static func existing(_ id: String, in vault: Vault) -> (path: String, title: String)? {
@@ -91,9 +101,8 @@ extension Vault {
         let title: String, path: String
         if let kept {
             (path, title) = kept
-            // A retry after the note was written finds the thought there already.
             let thought = item.thought.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !thought.isEmpty, try !current(path).contains(thought) { try edit(path) { NoteBlocks.appending(thought, to: $0) } }
+            if !thought.isEmpty, try !XPostShare.holds(thought, in: current(path)) { try edit(path) { NoteBlocks.appending(thought, to: $0) } }
         } else {
             let handle = post?.handle ?? LinkIDs.xHandle(url) ?? "i"
             let address = XPostNote.statusURL(handle: handle, id: id)

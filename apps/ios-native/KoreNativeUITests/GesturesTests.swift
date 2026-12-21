@@ -126,40 +126,34 @@ final class GesturesTests: XCTestCase {
     // MARK: Note rows
 
     func testNoteRowSwipesLeftToRoundButtons() {
+        try? "# Swipe me\n\nA row to slide open.\n".write(toFile: vault + "/Projects/Swipe me.md", atomically: true, encoding: .utf8)
         launch()
         app.buttons["Notes"].firstMatch.tap()
         p(1)
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
         if all.waitForExistence(timeout: 3) { all.tap() }
         p(1.5)
-        // The row on screen (the search index may hold another "Garden").
-        let gardens = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden'"))
-        XCTAssertTrue(gardens.firstMatch.waitForExistence(timeout: 5), "the Garden row")
-        // Newest first: Garden sits further down the list.
-        var tries = 0
-        while !gardens.allElementsBoundByIndex.contains(where: { $0.isHittable }), tries < 6 {
-            pt(200, 650).press(forDuration: 0.05, thenDragTo: pt(200, 350))
-            p(0.6)
-            tries += 1
-        }
-        guard let garden = gardens.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+        // A note written now sits first in the newest-first list.
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe me'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "the new note's row")
+        guard let swiped = rows.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
             shot("g-row-list")
-            return XCTFail("no Garden row on screen: \(gardens.debugDescription)")
+            return XCTFail("no Swipe me row on screen: \(rows.debugDescription)")
         }
         p(1.5) // the list's scroll settles, or it takes the swipe
-        slideLeft(garden)
+        slideLeft(swiped)
         XCTAssertTrue(app.buttons["Pin"].firstMatch.waitForExistence(timeout: 5), "Pin")
         XCTAssertTrue(app.buttons["Move"].firstMatch.exists, "Move")
         XCTAssertTrue(app.buttons["Delete"].firstMatch.exists, "Delete")
         shot("g-row-swipe")
         app.buttons["Pin"].firstMatch.tap()
-        XCTAssertTrue(waitFor("Projects/Garden.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Garden.md"))")
+        XCTAssertTrue(waitFor("Projects/Swipe me.md") { $0.contains("pinned: true") }, "Pin pinned the note:\n\(read("Projects/Swipe me.md"))")
         p(1)
         // Put it back for the next run on this vault (pinned, the row moved).
-        if let row = gardens.allElementsBoundByIndex.first(where: { $0.isHittable }) { slideLeft(row) }
+        if let again = rows.allElementsBoundByIndex.first(where: { $0.isHittable }) { slideLeft(again) }
         p(0.8)
         if app.buttons["Unpin"].firstMatch.exists { app.buttons["Unpin"].firstMatch.tap() }
-        XCTAssertTrue(waitFor("Projects/Garden.md") { !$0.contains("pinned: true") }, "Unpin")
+        XCTAssertTrue(waitFor("Projects/Swipe me.md") { !$0.contains("pinned: true") }, "Unpin")
     }
 
     // MARK: Tab bar
@@ -221,7 +215,7 @@ final class GesturesTests: XCTestCase {
     // MARK: Chat
 
     func testChatPreviousMessageAndLatest() {
-        launch(["-KoreDemoChat", "YES"])
+        launch(["-KoreDemoChat", "YES", "-chat.previousLinger", "8"])
         app.buttons["Chat"].firstMatch.tap()
         p(1.5)
         let first = app.buttons["Summarize my week"].firstMatch
@@ -242,7 +236,7 @@ final class GesturesTests: XCTestCase {
         p(0.4)
         let previous = app.buttons["chat-previous-message"].firstMatch
         let latest = app.buttons["chat-scroll-to-end"].firstMatch
-        // The pill fades 2.5 s after the scroll stops: look for it first.
+        // The pill fades once the scroll stops (8 s here, 2.5 s in the app).
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "going up, the Previous message pill shows")
         XCTAssertTrue(latest.exists, "away from the end, ↓ shows")
         shot("g-chat-jumps")

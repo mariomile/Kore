@@ -16,6 +16,7 @@ def main(path, process, top):
     seen = {}  # id -> element, for refs
     frames_of = {}  # backtrace id -> [frame names], leaf first
     inclusive, own = Counter(), Counter()
+    labels = Counter()
     total = 0
     for _, el in ET.iterparse(path, events=("end",)):
         if el.get("id"):
@@ -26,8 +27,11 @@ def main(path, process, top):
         if thread is not None and thread.get("ref"):
             thread = seen.get(thread.get("ref"))
         label = (thread.get("fmt") or "") if thread is not None else ""
+        if thread is not None and not label:
+            # Newer exports spell the thread out in children, not in `fmt`.
+            label = " ".join(filter(None, [c.get("fmt") for c in thread.iter()]))
+        labels[label] += 1
         if process not in label or "Main Thread" not in label:
-            el.clear()
             continue
         weight = el.find("weight")
         if weight is not None and weight.get("ref"):
@@ -51,6 +55,8 @@ def main(path, process, top):
         for name in set(names):
             inclusive[name] += ns
     ms = lambda v: v / 1e6
+    for label, count in labels.most_common(8):
+        print(f"[time-profile] thread {count} samples: {label[:160]}")
     print(f"[time-profile] main thread of {process}: {ms(total):.0f} ms sampled")
     for title, table in (("inclusive", inclusive), ("self", own)):
         for name, ns in table.most_common(top):

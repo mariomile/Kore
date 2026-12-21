@@ -50,7 +50,7 @@ struct PageHeights {
         // Words typed or taken inside one paragraph, no line break among
         // them: its row only changes length. Reading the paragraph again
         // cost a 10,000-character line a millisecond a key.
-        if start == lines.location, first < rows.count, rows[first].length + delta == lines.length,
+        if lines.length > 0, start == lines.location, first < rows.count, rows[first].length + delta == lines.length,
            (text.substring(with: range) as NSString).rangeOfCharacter(from: .newlines).location == NSNotFound {
             rows[first].length += delta
             rows[first].measured = false

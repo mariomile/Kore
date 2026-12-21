@@ -18,7 +18,7 @@ extension NoteTextView {
         return rects.map { rect in
             // Only a line lit from the edge: a selection that starts inside a
             // line already starts at its letter.
-            guard rect.rect.width > 0.5, abs(rect.rect.minX - edge) < 1, let words = wordsStart(onLineAt: rect.rect.midY),
+            guard rect.rect.width > 0.5, rect.rect.minX < edge + 1, let words = wordsStart(onLineAt: rect.rect.midY),
                   words > rect.rect.minX + 0.5, words < rect.rect.maxX else { return rect }
             return SelectionDisplay.EdgeRect(rect, frame: CGRect(x: words, y: rect.rect.minY, width: rect.rect.maxX - words, height: rect.rect.height))
         }

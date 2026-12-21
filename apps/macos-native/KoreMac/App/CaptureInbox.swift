@@ -85,6 +85,21 @@ enum CaptureInbox {
         return vault.url(for: folder).appendingPathComponent(name)
     }
 
+    /// A page into the inbox as the extension spools one (`captureInboxSpool`),
+    /// so it rides the same drain, same-day dedup and enrichment.
+    static func enqueue(url: String, title: String, contentText: String, source: String, in vault: Vault, now: Date = .now) throws {
+        let id = UUID().uuidString.lowercased()
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var envelope: [String: Any] = ["version": 1, "id": id, "url": url, "title": title,
+                                       "capturedAt": stamp.string(from: now), "source": source]
+        let text = contentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { envelope["contentText"] = text }
+        let target = try spool("\(id).json", in: vault)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: envelope).write(to: target, options: .atomic)
+    }
+
     private static func remove(_ name: String, in vault: Vault) throws {
         do { try FileManager.default.removeItem(at: spool(name, in: vault)) } catch CocoaError.fileNoSuchFile {}
     }

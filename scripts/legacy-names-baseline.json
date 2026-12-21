@@ -195,7 +195,7 @@
   "plugins/tauri-plugin-recording/Cargo.toml": 1,
   "plugins/tauri-plugin-recording/ios/Sources/RecordingPlugin.swift": 2,
   "plugins/tauri-plugin-recording/README.md": 1,
-  "README.md": 13,
+  "README.md": 4,
   "scripts/check-legacy-names.mjs": 11,
   "scripts/tauri-retirement/map.json": 2
 }

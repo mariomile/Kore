@@ -1,207 +1,173 @@
 # Kore
 
-Plain-file notes for Mac and iPhone: daily notes, wiki links, a graph view,
-tabs, local search, and AI over your own Markdown — billed to the ChatGPT or
-Claude subscription you already have.
+**One memory for you and every AI agent you use.**
 
-Kore is a personal fork of
-[Reflect (reflect-open)](https://github.com/team-reflect/reflect-open) — an
-open-source, local-first note app by the Reflect team, MIT-licensed. Kore
-keeps Reflect's plain-file model and privacy stance and builds a customized
-experience on top: a Craft/Linear-grade design language, note tabs, a dual
-sidebar layout, a force-directed graph view, an in-app browser and file
-viewer, and subscription AI through local coding-agent CLIs.
+Kore is a local-first notes app for Mac and iPhone. Your notes are plain
+Markdown files in a folder you own, called your **vault**. You write in it, and
+Claude, ChatGPT, Codex, Cursor and your other agents read and write the same
+notes.
 
-The app does not require any account. Notes live in a folder you choose, and
-optional services such as AI providers, transcription, iCloud, GitHub, or
-another git remote are connected directly by the user.
+[Download](https://getkore.xyz) · [All releases](https://github.com/mariomile/Kore/releases) · [How privacy works](#sync-and-privacy) · [Build from source](#build-from-source)
 
-## What Kore adds on top of Reflect
+![A project note beside its tasks in Kore on the Mac, and the daily note in Kore on the iPhone](docs/images/kore-mac-iphone.webp)
 
-- **Design language:** ink hairlines, one accent color, raised-pill controls,
-  a floating note card between two full-height rails — light and dark, with
-  themes (Space, Midnight, Paper) and custom accent colors.
-- **Note tabs:** a Linear-style tab strip (`⌃Tab`/`⌃⇧Tab` cycle, `⌘W`
-  closes, double-click pins), persisted per graph and restored at launch.
-- **Dual rails:** the left navigation and the right context rail (Details /
-  Chat / Calendar panels) collapse independently — `⌘\` and `⌘⇧\`. The
-  context rail only takes room where it has something to show: Graph, Tasks
-  and the other full-page tools get the whole width.
-- **Graph view:** every note and wiki link as a force-directed map — pan,
-  zoom, hover to spotlight a neighborhood, drag to rearrange, click to open.
-- **In-app browser:** web links in notes open in their own window inside the
-  app (Alt-click for the OS browser). Pages get a bare webview with zero
-  access to your notes.
-- **File viewer:** PDF, HTML (fully sandboxed), DOCX, CSV/TSV, and plain-text
-  attachments open in-app; anything else falls back to the OS.
-- **Subscription AI:** chat with your notes through the locally installed
-  Claude Code or Codex CLI — including **Sign in with ChatGPT** from inside
-  the app — with `private: true` notes hard-blocked at the CLI sandbox level.
-  BYOK providers (OpenAI, Anthropic, Google, OpenRouter) still work.
-- **Agents:** named agent profiles with a soul (identity — your file) and a
-  memory (its file), a shared user profile and shared memory (signed facts +
-  a session journal) every agent reads, edit mode so chat can actually work
-  the vault, write approval, and **Automations** — scheduled agent runs
-  (with a one-click Memory curator) that keep the whole thing tidy — plus
-  **MCP servers** configured in-app (tokens in the OS keychain, never on
-  disk) that give agents external tools in edit mode. All of it plain
-  markdown under `agents/`, portable and versioned like any note. Outside
-  the app, Settings → Agents installs skills that teach Claude Code, Codex,
-  and Cursor the `kore` CLI and Kore's formats (markdown, collections,
-  agent memory).
-- **Everything else:** unlinked mentions with one-click linking, an All-notes
-  masonry view, template placeholders (`{{date}}`, `{{time}}`, `{{title}}`),
-  task priorities and recurrence, saved searches, and an Insights dashboard.
+- **Your files stay yours.** No account, no export step. An Obsidian vault opens
+  as it is, and any Markdown editor can open a Kore vault.
+- **Agents share one memory.** What one agent learns, the next one can read.
+  Each change carries the name of the agent that made it.
+- **You bring the AI.** Use the Claude or ChatGPT plan you already pay for, your
+  own API key, or no AI at all.
 
-See [docs/delivery-log.md](docs/delivery-log.md) for the full changelog of the
-customization, and [docs/roadmap.md](docs/roadmap.md) for what is planned next.
+## What you can do
 
-## Product planning
+**Write and organize**
 
-The next development wave targets a **local-first Personal OS**: Graph-scoped
-knowledge, multiple external accounts, persistent agents, structured Objects,
-and a durable execution runtime. This is planned direction, not a list of
-features already available in the installed app.
+- Start each day in the daily note, and connect notes with `[[wiki links]]`,
+  backlinks and a graph view.
+- Turn a tag into a **type**, such as Project or Person, with its own
+  properties, template and table, board, calendar and timeline views.
+- Collect tasks from every note on one page, with due dates, priorities,
+  repeats and reminders.
+- Draw boards on a canvas, and read PDFs, images, diagrams and formulas beside
+  your notes.
+- On the Mac, split the window to keep notes, tasks and chat side by side.
 
-- [Roadmap](docs/roadmap.md): Priorities, slice build guidance, risk register,
-  and delivery gates.
-- [Target architecture](docs/kore-target-architecture.md): Domain, runtime, privacy,
-  storage, existing-source baseline, and unresolved design decisions.
-- [Plan 25](docs/plans/25-personal-os.md): All 29 initiatives, dependencies,
-  first implementation slices, acceptance tests, and source traceability.
-- [Planning inventory](docs/planning-index.md): Every planning, decision, porting,
-  and supporting reference document in this repository.
+**Capture**
 
-## Install
+- Save links, posts, photos and files from the iPhone share sheet.
+- Record voice memos and get the transcript as a note.
+- Bring in your Readwise highlights and Granola meetings.
 
-The app ships under the product name **Kore** (the repository is Kore);
-the bundle you install is `Kore.app`.
+**Work with agents**
 
-**Install from a release (recommended):** grab the latest `.dmg` from
-[Releases](https://github.com/mariomile/Kore/releases) and drag
-**Kore.app** into Applications. The build is unsigned, so recent macOS
-quarantines the download and claims the app "is damaged" — it isn't; clear
-the quarantine flag once from Terminal and open normally:
+- Chat with your vault. The Mac app uses Claude Code or Codex signed in with
+  your own plan. The iPhone app uses ChatGPT sign-in or an API key.
+- Connect Claude, ChatGPT and other tools over
+  [MCP](https://modelcontextprotocol.io), so they can search, read and write
+  your notes.
+- See who wrote what, and undo what an agent changed.
 
-```bash
-xattr -cr /Applications/Kore.app
+## Get Kore
+
+| | App | Needs | Status |
+| --- | --- | --- | --- |
+| **Mac** | Kore Native | macOS 27, Apple Silicon | Beta |
+| **iPhone** | Kore Native | iOS 27 | Beta, through TestFlight |
+| **Older Macs** | Kore | Apple Silicon | Stable, bug fixes only |
+| **Windows** | Kore | 64-bit PC (x64) | Early, installer not signed |
+
+[**getkore.xyz**](https://getkore.xyz) links the newest build of each app. The
+Mac apps are signed and notarized, and update themselves.
+
+On the [releases page](https://github.com/mariomile/Kore/releases), Kore Native
+for Mac is under the `native-mac-v…` tags and Kore is under the `v…` tags. Not
+every release has a Windows installer: take the newest one with a file ending in
+`x64-setup.exe`. Windows may warn you because that installer is not signed.
+
+**Why two apps?** Kore Native is written in Swift, and all new work goes there.
+The first Kore is built with [Tauri](https://tauri.app). It stays the app for
+Windows, and for older Macs until Kore Native does everything it does.
+Both open the same vault, so you can switch between them.
+
+## Your vault
+
+A vault is a normal folder. You can move it, back it up, search it or open it
+with another app:
+
+```text
+my-vault/
+├── daily/2026-12-21.md     # one note per day
+├── notes/some-title.md     # everything else, in any folders you like
+├── templates/
+├── assets/                 # images and attachments
+└── .kore/                  # Kore's search index
 ```
 
-(If macOS still objects: System Settings → Privacy & Security → "Open
-Anyway".) From then on the app updates itself from new releases — check
-Settings → About, or just wait.
+The Markdown files are the source of truth. If the search index is lost, Kore
+builds it again from them. Chat history is kept apart from your notes. The Tauri
+app stores it in `.kore/`, so keep that folder when you move a vault.
 
-**Or build from source** — prerequisites first (one-time):
+## Sync and privacy
+
+Notes stay on your device until you turn on something that sends them. Kore runs
+no server that sees them.
+
+- **Kore Cloud** keeps your Mac, iPhone and remote agents in sync. It runs in
+  your own Cloudflare account, which the Mac app sets up for you. Notes there
+  are not end-to-end encrypted: whoever controls that account can read them.
+- **GitHub, or [any Git remote](docs/generic-git-remotes.md)**, keeps a backup
+  with its history.
+- **AI** calls go straight from your device to the provider you chose. API keys
+  stay in the system keychain.
+
+Add `private: true` to a note's properties to keep it away from AI and out of
+Kore Cloud. A Git backup still includes private notes, because it is your own
+copy. [docs/privacy.md](docs/privacy.md) lists what the Tauri app sends, and
+when.
+
+## For agents and scripts
+
+**Remote agents** connect to your Kore Cloud address, which ends in `/mcp`. The
+app shows it in **Settings → Connect Agents**, with the steps for each tool.
+
+**On your computer**, the `kore` command works on the vault without opening the
+app. It comes with the Tauri app:
 
 ```bash
-xcode-select --install                # Xcode Command Line Tools
-curl https://sh.rustup.rs -sSf | sh   # Rust toolchain
-npm install -g pnpm                   # pnpm (Node 22+ required)
-brew install cmake                    # builds llama.cpp (on-device search model)
+kore search "pricing decision"   # by words and by meaning
+kore today                       # today's note
+kore capture "Call Ada back"     # add a line to today
+kore mcp                         # serve the vault to a local agent
 ```
 
+See [docs/cli.md](docs/cli.md) for every command. Notes marked private are
+invisible to it.
+
+## Build from source
+
+You need Node 22 or later, pnpm, Rust and CMake. On a Mac, install the Xcode
+Command Line Tools too.
+
 ```bash
-git clone https://github.com/mariomile/Kore.git kore
-cd kore
+git clone https://github.com/mariomile/Kore.git
+cd Kore
 pnpm install
-pnpm tauri build
+pnpm tauri:dev     # run Kore Dev, which sits beside an installed Kore
+pnpm tauri build   # build the installer for your system
 ```
 
-The installers land in `apps/desktop/src-tauri/target/release/bundle/`:
+To see the interface without Rust, run `pnpm dev` and open
+<http://localhost:1420>. It uses a demo vault.
 
-- `macos/Kore.app` — drag it into `/Applications`
-- `dmg/*.dmg` — the same app as a disk-image installer
+The Native apps are not on `master` yet. They need Xcode 27, and each has its
+own instructions:
 
-A locally built app runs without Gatekeeper warnings on the machine that
-built it. To produce signed, notarized installers for other Macs (with
-auto-update), use `pnpm release:macos` — see
-[docs/macos-distribution.md](docs/macos-distribution.md).
+- [Kore Native for Mac](https://github.com/mariomile/Kore/tree/claude/project-thread-95ndvb/apps/macos-native)
+- [Kore Native for iPhone](https://github.com/mariomile/Kore/tree/claude/project-thread-8mb9ds/apps/ios-native)
 
-Kore ships with its own Apple identity (`app.kore.*`, iCloud container
-`iCloud.app.kore`). iCloud sync and iPhone installs need an Apple Developer
-account — the one-time checklist is in
-[docs/kore-apple-signing.md](docs/kore-apple-signing.md); everything else
-(local graphs, Git history, GitHub sync) works with no account at all.
-
-For a quick look without installing, `pnpm tauri dev` runs the app with hot
-reload; `pnpm tauri:dev` runs the separate "Dev" flavor that coexists with an
-installed build.
-
-## Your Notes Are Files
-
-Kore calls a notes folder a **graph**. A graph is a folder you can inspect,
-back up, sync, or edit with other tools:
+### Where things are
 
 ```text
-my-graph/
-├── daily/2026-06-12.md     # Daily notes, named by date
-├── notes/some-title.md     # Other notes, named from their titles
-├── templates/              # Note templates (placeholders expand on insert)
-├── assets/                 # Images and attachments
-└── audio-memos/            # Audio recordings and transcripts
+apps/desktop      the Tauri app (React and Rust)
+apps/cloud        Kore Cloud, a Cloudflare Worker
+apps/cli          the kore command and its MCP server
+apps/extension    Chrome extension that saves pages to Kore
+packages/core     shared logic: Markdown, search, sync, AI
+crates            shared Rust code: index, paths, on-device search model
+skills            instructions that teach agents Kore's formats
+design-system     colors, type, spacing and motion
+docs              guides, decisions and plans
 ```
 
-Markdown files are the source of truth. Kore adds search, backlinks, tags,
-tabs, and the graph view on top, but the files remain usable in any Markdown
-editor.
+## Contributing
 
-## Sync and Privacy
+Bug reports and ideas are welcome in
+[Issues](https://github.com/mariomile/Kore/issues). Before you send code, read
+[CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) holds the full rules
+of the repo, for people and coding agents alike.
 
-For simple file sync across Apple devices, create your graph inside an
-iCloud-synced folder. For versioned backup or non-iCloud sync, connect GitHub
-in the app or add [any SSH git remote](docs/generic-git-remotes.md).
+## Credits and license
 
-By default, note content stays on the device. External calls only happen
-after you configure a provider, connect a git remote, or use a platform sync
-service. `private: true` in a note's frontmatter is a hard block: that note's
-content never reaches AI or other content-processing services — enforced for the
-CLI providers at the sandbox level, not by prompt. See
-[docs/privacy.md](docs/privacy.md) for the full model. User-enabled file sync
-and backups include private notes. Git sync excludes chat history and chat
-attachments; use Settings → Sync & data → Graph archive on Mac to export and restore
-notes, saved chats, attachments and graph automations together.
-
-## Project Layout
-
-Kore is a pnpm/Turborepo monorepo (structure inherited from Reflect):
-
-```text
-kore/
-├── apps/desktop/          # Mac and iOS app (Tauri 2 shell + React frontend)
-├── apps/cli/              # `kore` CLI — Rust read/discovery/capture tool
-├── apps/extension/        # Chrome capture extension
-├── apps/native-host/      # Browser capture helper (native-messaging spooler)
-├── packages/core/         # Shared TypeScript business logic
-├── packages/db/           # Database types and helpers (Kysely + IPC dialect)
-├── packages/utils/        # Small dependency-free helpers (ISO date math)
-├── crates/index-schema/   # Shared SQLite index schema and migrations
-├── crates/graph-paths/    # Shared graph-path classification (Rust ↔ TS parity)
-├── plugins/               # First-party Tauri plugins (keyboard, recording)
-├── fixtures/              # TS ↔ Rust parity test corpora
-├── design-system/         # Design tokens and the Inter webfont
-└── docs/                  # Product, architecture, and contributor docs
-```
-
-See [AGENTS.md](AGENTS.md) for conventions and the development cycle.
-
-## Development
-
-Common commands from the repository root:
-
-```bash
-pnpm dev              # turbo dev: Vite app on http://localhost:1420 (+ extension dev server)
-pnpm check            # typecheck + lint
-pnpm test             # vitest; use --run path/to/test for one file
-pnpm --filter @kore/desktop e2e  # Chromium smoke of the Vite app (no Tauri shell)
-
-# Rust tests that compile the desktop crate need sidecars staged first
-pnpm --filter @kore/desktop sidecar
-cargo test --workspace
-```
-
-## Credits and License
-
-Kore is built on [Reflect (reflect-open)](https://github.com/team-reflect/reflect-open)
-by the Reflect team. Both the upstream project and this fork are
-[MIT](LICENSE)-licensed. Upstream fixes are merged deliberately — see
-[docs/upstream-merges.md](docs/upstream-merges.md) for the playbook.
+Kore began as a fork of
+[Reflect](https://github.com/team-reflect/reflect-open), the open-source notes
+app by the Reflect team. Both are under the [MIT license](LICENSE).

@@ -72,13 +72,16 @@ final class BlockGapTests: XCTestCase {
     }
 
     func testReturnAtTheCardsEndStartsTheNextItem() {
-        // The note's end is the card's words' end.
-        tap(380, titleRow)
-        app.typeKey(.downArrow, modifierFlags: .command)
+        // The note's end is the card's words' end: a tap on the empty page
+        // under the card puts the caret there (the simulator's soft
+        // keyboard takes no Cmd-Down).
+        tap(200, firstRow + 270)
         app.typeText("\n")
-        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- ") }, "the next item, not a new quote line: \(file.debugDescription)")
+        p(0.8)
+        shot("gaps-return-under-card")
+        // The file is checked once the new item has words.
         app.typeText("Next link")
-        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, file.debugDescription)
+        XCTAssertTrue(waitForFile { $0.hasSuffix("cares.\n- Next link") }, "the next item, not a new quote line: \(file.debugDescription)")
         shot("gaps-after-card")
     }
 }

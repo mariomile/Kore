@@ -1401,17 +1401,18 @@ final class MacNoteTextView: NSTextView {
     var onGripStep: (() -> CGFloat)?
     /// A block from another note's grip, as it lands here (BlockDragOut).
     var onLandBlock: ((String, any NSDraggingInfo) -> String)?
-    /// The wash under whole selected blocks (BlockSelect), drawn beneath
-    /// the text so it stays crisp.
-    var blockWash: NSRect? {
-        didSet { if oldValue != blockWash { needsDisplay = true } }
+    /// One card per whole selected block (BlockSelect), the iPhone's
+    /// (Mario 2026-12-21): drawn beneath the text so it stays crisp.
+    var blockWashes: [NSRect] = [] {
+        didSet { if oldValue != blockWashes { needsDisplay = true } }
     }
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        guard let wash = blockWash, wash.intersects(rect) else { return }
-        MacTokens.ns(.accentSoft).setFill()
-        NSBezierPath(roundedRect: wash, xRadius: MacTokens.radiusMd, yRadius: MacTokens.radiusMd).fill()
+        let shown = blockWashes.filter { $0.intersects(rect) }
+        guard !shown.isEmpty else { return }
+        MacTokens.ns(.surfaceHover).setFill()
+        for wash in shown { NSBezierPath(roundedRect: wash, xRadius: MacTokens.radiusXl, yRadius: MacTokens.radiusXl).fill() }
     }
     private(set) lazy var grip: BlockGrip = {
         let g = BlockGrip(frame: .zero)

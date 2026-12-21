@@ -83,8 +83,11 @@ final class SelectionProbeTests: XCTestCase {
         guard let dir = env["KoreShotsDir"], !dir.isEmpty else { return }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
-        let image = UIGraphicsImageRenderer(bounds: CGRect(x: 0, y: 0, width: window.bounds.width, height: 420), format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        // The harness's window has no scene, so it is never on screen: drawn
+        // by its layers (the text's fragments and the selection are layers too).
+        window.layoutIfNeeded()
+        let image = UIGraphicsImageRenderer(bounds: CGRect(x: 0, y: 0, width: window.bounds.width, height: 420), format: format).image { context in
+            window.layer.render(in: context.cgContext)
         }
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try? image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))

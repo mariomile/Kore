@@ -36,10 +36,9 @@ enum MetaText {
     static func pieces(_ line: String) -> [Piece] {
         var rest = line.trimmingCharacters(in: .whitespaces)
         var out: [Piece] = []
-        for (prefix, done) in [("- [ ] ", false), ("* [ ] ", false), ("- [x] ", true), ("- [X] ", true), ("* [x] ", true)] where rest.hasPrefix(prefix) {
-            rest.removeFirst(prefix.count)
-            out.append(.task(done: done))
-            break
+        if let marker = rest.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
+            out.append(.task(done: TaskMarks.closed(in: rest[marker])))
+            rest.removeSubrange(marker)
         }
         if out.isEmpty {
             for prefix in ["- ", "* ", "+ ", "> ", "###### ", "##### ", "#### ", "### ", "## ", "# "] where rest.hasPrefix(prefix) {

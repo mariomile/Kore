@@ -111,7 +111,7 @@ enum AgentActivity {
         return (String(utf16CodeUnits: out, count: out.count), at)
     }
 
-    private static let linePrefix = try! NSRegularExpression(pattern: #"^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s+)?)*"#, options: [.caseInsensitive])
+    private static let linePrefix = try! NSRegularExpression(pattern: #"^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\#(TaskMarks.box)\s+)?)*"#, options: [.caseInsensitive])
     private static let markdownLink = try! NSRegularExpression(pattern: #"\[([^\]]*)\]\([^)]*\)"#)
     private static let wikiAlias = try! NSRegularExpression(pattern: #"\[\[[^\]|]*\|([^\]]*)\]\]"#)
 

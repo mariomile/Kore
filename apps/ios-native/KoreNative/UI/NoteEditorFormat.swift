@@ -128,7 +128,7 @@ extension NoteEditor.Coordinator {
             let parts = lineParts(view)
             guard parts.marker.contains("[") else { cycleTask(in: view); break }
             let before = view.textStorage.string
-            setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
+            setBlockPrefix(!TaskMarks.closed(in: parts.marker) ? "- [x] " : "- [ ] ", in: view)
             addOccurrences(since: before, in: view)
         case .circleTask:
             guard !isProtected(view.selectedRange.location, in: view) else { Haptics.notify(.warning); return }
@@ -234,7 +234,10 @@ extension NoteEditor.Coordinator {
         let protected = BlockModel.protectedRanges(text)
         if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
         if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
-        for key in [NSAttributedString.Key.koreLink, .koreURL, .koreTag] {
+        // A footnote's number, where it is referred to and where it is defined.
+        let line = text.lineRange(for: NSRange(location: range.location, length: 0))
+        if let note = NoteMarks.definition(text.substring(with: line)), range.location < line.location + note.words { return false }
+        for key in [NSAttributedString.Key.koreLink, .koreURL, .koreTag, .koreFootnote] {
             var hit = false
             view.textStorage.enumerateAttribute(key, in: range) { value, _, stop in if value != nil { hit = true; stop.pointee = true } }
             if hit { return false }
@@ -324,7 +327,7 @@ extension NoteEditor.Coordinator {
         let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
         let rest = String(lineText.dropFirst(indent.count))
         var marker = ""
-        if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+        if let m = rest.range(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
             marker = String(rest[m])
         }
         return (line, indent, marker, String(rest.dropFirst(marker.count)))

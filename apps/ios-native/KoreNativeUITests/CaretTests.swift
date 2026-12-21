@@ -67,7 +67,7 @@ final class CaretTests: XCTestCase {
     /// a tap just under the last item.
     func testCaretOnATrailingBlankLineUnderAList() {
         write("## Meetings\n- 10:00 Analisi POC Operator\n- ggghh\n\n")
-        let rect = caretAfterTapping(below: "trailing", y: 345)
+        let rect = caretAfterTapping(below: "trailing", y: 365)
         XCTAssertGreaterThanOrEqual(rect.height, 17, "a full body-height caret, not a dot: \(rect)")
         XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
     }

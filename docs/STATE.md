@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-21 — 0.235.0
+
+- Shipped #1073 shared connector settings block (Readwise + X), Worker 0.13.0.
+
 ## 2026-12-21 — 0.234.0
 
 - Shipped #1071 Readwise notes as the Readwise type + connector settings (PUT /readwise/settings), Worker 0.12.0.

@@ -282,24 +282,25 @@ actor CloudFileSyncEngine {
 
     private struct Outgoing { var write: CloudFileWrite; let modifiedMs: Int64 }
 
-    /// What this iPhone would send for `path` now (its blob uploaded), or nil.
-    private func outgoing(_ path: String) async throws -> Outgoing? {
+    /// What this iPhone would send for `path` now (its blob uploaded).
+    private func outgoing(_ path: String) async throws -> CloudOutgoing<Outgoing> {
         let base = state.synced(path)
         guard let s = stat(path) else {
-            if evicted(path) || !vault.isTrulyAbsent(path) { return nil }
-            return base.map { Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0) }
+            if evicted(path) || !vault.isTrulyAbsent(path) { return .undecided }
+            return base.map { .send(Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0)) } ?? .nothing
         }
-        if s.size > CloudFileRules.maxBytes { return nil }
-        if let base, base.modifiedMs != 0, base.modifiedMs == s.modifiedMs { return nil }
-        guard let local = readLocal(path), local.bytes.count <= CloudFileRules.maxBytes else { return nil }
+        if s.size > CloudFileRules.maxBytes { return .kept(CloudFileRules.tooLarge) }
+        if let base, base.modifiedMs != 0, base.modifiedMs == s.modifiedMs { return .nothing }
+        guard let local = readLocal(path) else { return .undecided }
+        if local.bytes.count > CloudFileRules.maxBytes { return .kept(CloudFileRules.tooLarge) }
         if var base, base.hash == local.hash {
             // An echo of a write that already agrees: remember its mtime so scans skip it.
             base.modifiedMs = local.modifiedMs
             state.remember(path, base)
-            return nil
+            return .nothing
         }
         try await cloud.uploadBlob(local.hash, local.bytes)
-        return Outgoing(write: CloudFileWrite(path: path, hash: local.hash, size: local.bytes.count, baseVersion: base?.version ?? 0), modifiedMs: local.modifiedMs)
+        return .send(Outgoing(write: CloudFileWrite(path: path, hash: local.hash, size: local.bytes.count, baseVersion: base?.version ?? 0), modifiedMs: local.modifiedMs))
     }
 
     /// Settles one result; returns the retry after a lost race.
@@ -362,10 +363,11 @@ actor CloudFileSyncEngine {
     private func push(_ paths: [String]) async throws {
         var writes: [Outgoing] = []
         for path in paths.sorted() {
-            if let write = try await outgoing(path) {
-                writes.append(write)
-            } else if state.refused[path] != nil, !evicted(path) {
-                state.refuse(path, nil) // nothing left to send: no longer waiting
+            switch try await outgoing(path) {
+            case .send(let write): writes.append(write)
+            case .nothing: state.refuse(path, nil) // nothing left to send: no longer waiting
+            case .kept(let reason): state.refuse(path, reason)
+            case .undecided: break
             }
         }
         // A move deletes a path and creates one of the same name elsewhere:

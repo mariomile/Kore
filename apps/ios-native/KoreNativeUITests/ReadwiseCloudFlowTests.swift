@@ -109,7 +109,7 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["readwise-preview"].label.contains("Input/Readwise/Books/Atomic Habits.md"))
         type.replaceText("Highlight\n")
         p(0.6)
-        XCTAssertTrue(staticText(containing: "Every note is a Highlight, its").waitForExistence(timeout: 3), "the type Kore Cloud kept")
+        XCTAssertTrue(staticText(containing: "first tag, now Highlight").waitForExistence(timeout: 3), "the type Kore Cloud kept")
         shot("sheet-settings")
         let bad = app.textFields["field-File name"]
         for _ in 0..<4 where !(bad.exists && bad.isHittable) { app.swipeDown(); p(0.3) }

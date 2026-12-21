@@ -81,14 +81,15 @@ jobs:
         working-directory: apps/ios-native
         run: |
           set -o pipefail
-          python3 ci/make-vault.py "$PWD/ci-vault"
           mkdir -p "$GITHUB_WORKSPACE/shots"
           for scheme in light dark; do
             xcrun simctl ui "$DEVICE" appearance $scheme
-            # Each pass starts like a fresh install: no connector kept from the last one.
+            # Each pass starts like a fresh install: no connector, note or setting
+            # kept from the last one.
+            python3 ci/make-vault.py "$PWD/ci-vault-$scheme"
             xcrun simctl uninstall "$DEVICE" app.kore.native.proto 2>/dev/null || true
             xcrun simctl keychain "$DEVICE" reset 2>/dev/null || true
-            TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
+            TEST_RUNNER_KORE_VAULT="$PWD/ci-vault-$scheme" TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
             TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
             xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -configuration Debug \
               -destination "id=$DEVICE" -derivedDataPath build-ui \

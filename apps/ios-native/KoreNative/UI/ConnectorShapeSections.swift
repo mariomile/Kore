@@ -87,7 +87,7 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
             field(.type, "Type", shape.type, placeholder: Status.source.label)
             field(.tags, "Tags", shape.tags.joined(separator: ", "), placeholder: "None", plain: true)
         } header: { SectionTitle(text: "What they are") } footer: {
-            footer(.kind, "Every note is a \(shape.type), its first tag; more tags after it, comma separated.")
+            footer(.kind, "The type is each note’s first tag, now \(shape.type). Add more tags, comma separated.")
         }
         .listRowSeparator(.hidden)
     }

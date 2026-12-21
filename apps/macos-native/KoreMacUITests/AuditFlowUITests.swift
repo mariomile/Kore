@@ -56,11 +56,12 @@ final class AuditFlowUITests: KoreFlowTestCase {
         let close = last.buttons["Close tab"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5), "the new tab has Close")
         close.click()
+        // By its button, not a predicate over the whole window: a predicate
+        // reads every element's words and runs past the pill's four seconds.
+        let reopen = app.buttons["tabs.reopen"].firstMatch
+        let shows = reopen.waitForExistence(timeout: 3)
         shot(app, "audit-reopen-pill")
-        // The pill reads "Closed <page>"; its button is labelled Reopen tab.
-        let reopen = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Reopen tab' OR label BEGINSWITH 'Closed ' OR value BEGINSWITH 'Closed '")).firstMatch
-        XCTAssertTrue(reopen.waitForExistence(timeout: 3), "Reopen shows after a tab closes")
+        XCTAssertTrue(shows, "Reopen shows after a tab closes")
         app.typeKey(.escape, modifierFlags: [])
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: reopen)
         // Well before its four seconds run out.

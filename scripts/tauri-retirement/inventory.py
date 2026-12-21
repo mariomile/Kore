@@ -423,7 +423,7 @@ def main():
     lights = collections.Counter(r['light'] for r in rows)
     ui_open = {p: sorted(t for t in text[p] if t not in reasons.get(p, {})) for p in PLATFORMS} if text else None
     ready = lights['red'] == 0 and lights['amber'] == 0 and not unmapped and not problems and ui_open is not None \
-        and not ui_open['mac'] and not ui_open['ios'] and probes is not None and all(p['ok'] for p in probes)
+        and not ui_open['mac'] and not ui_open['ios'] and bool(probes) and all(p['ok'] for p in probes)
 
     print(f'[retire] {len(items)} Tauri items in {len(counts)} kinds: ' + ', '.join(f'{k} {n}' for k, n in sorted(counts.items())))
     print(f'[retire] {len(rows)} capabilities: {lights["green"]} green, {lights["amber"]} amber, {lights["red"]} red, {lights["grey"]} dropped or n/a')

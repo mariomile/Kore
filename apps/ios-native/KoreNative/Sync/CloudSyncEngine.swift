@@ -101,13 +101,15 @@ actor CloudSyncEngine {
     /// deletion stays held. Cancelling stops between pages and batches.
     /// `scan: false`: pull, then push what `localChanged` named, without
     /// looking at every file.
-    func sync(confirmDeletions: Bool = false, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
+    /// `shown`: the paths on screen when the user said yes; a pause that grew
+    /// since (a poll, a flush) is only confirmed for those.
+    func sync(confirmDeletions: Bool = false, shown: Set<String>? = nil, background: Bool = false, scan scanning: Bool = true, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         self.background = background
         if confirmDeletions, !background {
             switch state.lastPause {
-            case .incoming(_, _, let paths): confirmedIncoming = Set(paths)
+            case .incoming(_, _, let paths): confirmedIncoming = Set(paths).intersection(shown ?? Set(paths))
             case .outgoing(_, _, let paths):
-                confirmedPaths = Set(paths)
+                confirmedPaths = Set(paths).intersection(shown ?? Set(paths))
                 state.holdingDeletions = false
             case nil: break
             }

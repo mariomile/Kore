@@ -79,9 +79,14 @@ enum CaptureInbox {
 
     // MARK: Spool files
 
+    /// Whether `name` is a plain file name, never one that reaches outside the inbox.
+    static func isSpoolName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("/") && !name.contains("\\") && !name.hasPrefix(".")
+    }
+
     /// The inbox file named `name`; a name that could reach outside it is refused.
     static func spool(_ name: String, in vault: Vault) throws -> URL {
-        guard !name.contains("/"), !name.contains("\\"), !name.hasPrefix(".") else { throw CocoaError(.fileReadInvalidFileName) }
+        guard isSpoolName(name) else { throw CocoaError(.fileReadInvalidFileName) }
         return vault.url(for: folder).appendingPathComponent(name)
     }
 
@@ -176,7 +181,8 @@ extension CaptureInbox {
 
         /// A page: its capture note, then its line under the day's Links.
         /// The same page (and selection) saved again that day refreshes the
-        /// note it already has instead of adding a second.
+        /// note it already has instead of adding a second. A note the user
+        /// wrote in, or made private, stays as it is.
         mutating func write(_ link: CaptureEnvelope.Link) throws -> (paths: [String], refreshed: Bool) {
             let daily = DailyLayout.load(root: vault.root).path(for: link.capturedAt)
             try ensureLinksNote()
@@ -184,8 +190,9 @@ extension CaptureInbox {
             let selection = link.selection?.trimmingCharacters(in: .whitespacesAndNewlines)
             let selectionHash = selection.flatMap { $0.isEmpty ? nil : PastedResources.hash($0) }
             let existing = try sameDayCapture(in: dailyText, url: link.url, selectionHash: selectionHash)
+            if let existing, existing.isUsers { return ([], true) }
             let note = existing?.note ?? CaptureNote(base: CaptureNote.base(capturedAt: link.capturedAt, id: link.id), in: vault)
-            let isPrivate = NoteText.frontmatterValues(dailyText).contains { $0.key == "private" && $0.value == .bool(true) }
+            let isPrivate = NoteText.isPrivate(dailyText)
 
             var hasScreenshot = false
             if let ref = link.screenshotRef {
@@ -197,7 +204,7 @@ extension CaptureInbox {
                 }
             }
 
-            let source = note.source(link, hasScreenshot: hasScreenshot, status: isPrivate ? .skipped : .pending,
+            let source = note.source(link, over: existing?.source, hasScreenshot: hasScreenshot, status: isPrivate ? .skipped : .pending,
                                      selectionHash: selectionHash, isPrivate: isPrivate)
             try vault.change(note.notePath) { _ in source }
             if let origin = PastedResources.origin(of: note.notePath, text: source) {
@@ -233,10 +240,18 @@ extension CaptureInbox {
             linksReady = true
         }
 
+        struct SameDay {
+            let note: CaptureNote
+            let source: String
+            let title: String
+            /// Private, or its body is no longer the one Kore wrote.
+            let isUsers: Bool
+        }
+
         /// The capture note this day's Links section already holds for this
         /// page and selection. The whole section is looked at, so a link an
         /// older build wrote below the user's prose still counts.
-        private func sameDayCapture(in daily: String, url: String, selectionHash: String?) throws -> (note: CaptureNote, title: String)? {
+        private func sameDayCapture(in daily: String, url: String, selectionHash: String?) throws -> SameDay? {
             let lines = daily.components(separatedBy: "\n")
             guard let section = NoteBlocks.section(CaptureInbox.linksTitle, in: lines) else { return nil }
             let text = lines[section].joined(separator: "\n")
@@ -250,7 +265,8 @@ extension CaptureInbox {
                 let keys = Dictionary(NoteText.frontmatterValues(source).map { ($0.key, $0.value.text) }, uniquingKeysWith: { first, _ in first })
                 guard keys["captureUrl"] == url, keys["captureSelectionHash"] == selectionHash else { continue }
                 let heading = source.components(separatedBy: "\n").first { $0.hasPrefix("# ") }
-                return (note, heading.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) } ?? note.base)
+                return SameDay(note: note, source: source, title: heading.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) } ?? note.base,
+                               isUsers: NoteText.isPrivate(source) || PastedResources.hash(String(NoteText.splitFrontmatter(source).1)) != keys["captureHash"])
             }
             return nil
         }

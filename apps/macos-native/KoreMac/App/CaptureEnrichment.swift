@@ -43,14 +43,17 @@ enum CaptureEnrichment {
         var complete: (AIProviderConfig, _ system: String, _ prompt: String) async throws -> String
     }
 
-    /// One pass over every pending capture, oldest first.
-    static func run(_ vault: Vault, sources: Sources) async -> Outcome {
+    /// One pass over every pending capture, oldest first. `isStale` ends it
+    /// between captures: a page just saved, or another vault, does not wait.
+    static func run(_ vault: Vault, sources: Sources, isStale: () async -> Bool = { false }) async -> Outcome {
         let pass = Pass(vault: vault, sources: sources)
         let captures = pendingCaptures(in: vault)
         pass.outcome.pending = captures.count
+        guard !captures.isEmpty else { return pass.outcome }
         var hasCredential = false
         if let provider = sources.provider { hasCredential = await sources.hasCredential(provider) }
         for capture in captures {
+            if await isStale() { break }
             do {
                 try await pass.enrich(capture, hasCredential: hasCredential)
                 pass.outcome.enriched += 1
@@ -59,7 +62,7 @@ enum CaptureEnrichment {
             } catch Stop.gone, Stop.waiting {
                 continue
             } catch {
-                // A write that failed fails the next one too: try on the next pass.
+                // A write that failed or a refused key fails the next one too: try on the next pass.
                 NSLog("Kore: capture enrichment stopped at %@: %@", capture.note.notePath, String(describing: error))
                 break
             }
@@ -115,13 +118,11 @@ enum CaptureEnrichment {
             body = String(NoteText.splitFrontmatter(source).1)
             title = NoteText.leadingHeading(source) ?? ""
             self.keys = keys
-            isPrivate = values.contains { $0.key == "private" && $0.value == .bool(true) }
+            isPrivate = NoteText.isPrivate(source)
         }
 
         var url: String { keys["captureUrl"] ?? "" }
         var hash: String { keys["captureHash"] ?? "" }
-        /// The note with its body replaced, its frontmatter kept.
-        func replacingBody(_ body: String) -> String { String(source.dropLast(self.body.count)) + body }
     }
 
     private enum Stop: Error { case gone, skipped, waiting }
@@ -196,11 +197,18 @@ enum CaptureEnrichment {
 
             snapshot = try current(capture, expected: hash)
             let prompt = CaptureEnrichment.prompt(url: snapshot.url, title: snapshot.title, meta: meta, pageText: CaptureNote.pageText(in: snapshot.body))
-            let reply: String
-            do { reply = try await sources.complete(provider, CaptureEnrichment.system, prompt) } catch { throw Stop.waiting }
-            // An answer that does not parse is the provider refusing this
-            // capture: the page's own tags are what it keeps.
-            let generated = CaptureEnrichment.parse(reply)
+            // An answer that does not parse, or a request the provider refuses
+            // for good, is not asked again: the page's own tags stay.
+            var generated: (title: String?, description: String)?
+            do {
+                generated = CaptureEnrichment.parse(try await sources.complete(provider, CaptureEnrichment.system, prompt))
+            } catch let failure as LLM.Failure where [401, 403].contains(failure.status) {
+                throw failure
+            } catch let failure as LLM.Failure where failure.isRefusal {
+                generated = nil
+            } catch {
+                throw Stop.waiting
+            }
             snapshot = try current(capture, expected: hash)
 
             let aiTitle = generated?.title
@@ -244,7 +252,7 @@ enum CaptureEnrichment {
             let hash = PastedResources.hash(body)
             let retitled = from != to
             var keys: [String: FrontmatterValue?] = [
-                "captureStatus": .string((retitled ? .pending : status).rawValue),
+                "captureStatus": .string((retitled ? CaptureNote.Status.pending : status).rawValue),
                 "captureMetadataStatus": .string("done"),
                 "captureHash": .string(hash),
                 "captureProvider": provider.map { .string($0.provider.rawValue) },
@@ -252,13 +260,13 @@ enum CaptureEnrichment {
                 "captureDailyFromTitle": retitled ? .string(from) : nil,
                 "captureFinalizeStatus": retitled ? .string(status.rawValue) : nil,
             ]
-            if let screenshot { keys["captureScreenshot"] = .string(screenshot) }
+            if let screenshot { keys["captureScreenshot"] = FrontmatterValue.string(screenshot) }
             do {
                 try vault.change(capture.note.notePath) { onDisk in
                     guard let snapshot = Snapshot(onDisk), snapshot.title == from, try untouched(snapshot, expected: expected, capture) else {
                         throw Stop.skipped
                     }
-                    return Self.setting(snapshot.replacingBody(body), keys)
+                    return Self.setting(CaptureNote.replacingBody(of: snapshot.source, with: body), keys)
                 }
             } catch Stop.skipped {
                 try markSkipped(capture)

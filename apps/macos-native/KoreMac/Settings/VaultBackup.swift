@@ -208,6 +208,7 @@ enum VaultBackup {
         var routine = routine
         routine.enabled = false
         routine.lastRun = nil
+        routine.inFlight = nil
         routine.runs = []
         routine.retryAt = nil
         routine.failures = 0

@@ -137,7 +137,8 @@ final class VaultBackupTests: XCTestCase {
         var question = ChatMessage(role: .user, text: "Hi")
         question.images = [photo]
         let conversation = Conversation(title: "Hello", messages: [question, ChatMessage(role: .assistant, text: "Hello!")])
-        let routine = Routine(vaultRoot: vault.standardizedFileURL.path, name: "Weekly", agentSlug: nil, prompt: "Review", schedule: .weekly(weekday: 0, time: "17:00"))
+        var routine = Routine(vaultRoot: vault.standardizedFileURL.path, name: "Weekly", agentSlug: nil, prompt: "Review", schedule: .weekly(weekday: 0, time: "17:00"))
+        routine.inFlight = .now
         let archive = scratch.appending(path: "Work backup 2026-12-21.zip")
 
         try VaultBackup.export(vault, to: archive, conversations: [conversation], routines: [routine],
@@ -158,6 +159,7 @@ final class VaultBackupTests: XCTestCase {
         let back = try XCTUnwrap(restored.routines.first)
         XCTAssertEqual(back.name, "Weekly")
         XCTAssertFalse(back.enabled)
+        XCTAssertNil(back.inFlight)
         XCTAssertEqual(back.vaultRoot, restored.root.standardizedFileURL.path)
     }
 

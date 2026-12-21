@@ -4,8 +4,9 @@ import Foundation
 /// handleIndexApplied): a note of a watched type that arrives from outside
 /// (an agent, Obsidian, git, Kore Cloud) is a row created when it was not a
 /// row of that type before, and a row updated when it was. Kore Native's own
-/// edits move the rows it remembers but never fire, as Tauri skips its own
-/// writes, so a routine never runs again on what it wrote itself.
+/// edits and its automations' move the rows it remembers but never fire, so
+/// a routine never runs again on what it wrote itself. Neither does a big
+/// batch (a branch switch, a first sync): each row would start a paid run.
 @MainActor
 final class RoutineEvents {
     struct Change: Equatable, Sendable {
@@ -20,6 +21,11 @@ final class RoutineEvents {
     /// Long enough for the list to have read a saved note's tags again.
     static let settleDelay: Duration = .milliseconds(1500)
 
+    /// More notes than this at once are a batch, as for VaultWatcher.
+    static let batchLimit = 50
+    /// How long a note an automation wrote is not news from outside.
+    static let ownWriteWindow: TimeInterval = 10
+
     /// Whether a note posted as changed now is one Kore Cloud is writing.
     var fromCloud: () -> Bool = { false }
 
@@ -28,6 +34,8 @@ final class RoutineEvents {
     /// The rows of each watched type as last seen, by folded tag.
     private var rows: [String: Set<String>] = [:]
     private var arrived: Set<String> = []
+    /// When each note was last written by an automation's agent.
+    private var own: [String: Date] = [:]
     private var settling: Task<Void, Never>?
     private var listening: NSObjectProtocol?
 
@@ -36,6 +44,7 @@ final class RoutineEvents {
         self.fire = fire
         rows = [:]
         arrived = []
+        own = [:]
         settling?.cancel()
         guard listening == nil else { return }
         listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
@@ -64,6 +73,9 @@ final class RoutineEvents {
         settleSoon()
     }
 
+    /// An automation's agent wrote `path`; its arrival fires nothing.
+    func wroteOurselves(_ path: String) { own[path] = Date() }
+
     private func settleSoon() {
         settling?.cancel()
         settling = Task { [weak self] in
@@ -75,7 +87,8 @@ final class RoutineEvents {
 
     private func settle() {
         guard let store else { return }
-        let heard = arrived
+        own = own.filter { Date().timeIntervalSince($0.value) < Self.ownWriteWindow }
+        let heard = arrived.count > Self.batchLimit ? [] : arrived.subtracting(own.keys)
         arrived = []
         let now = Dictionary(uniqueKeysWithValues: rows.keys.map { ($0, Set(store.members(of: $0))) })
         let changes = Self.changes(before: rows, now: now, arrived: heard)

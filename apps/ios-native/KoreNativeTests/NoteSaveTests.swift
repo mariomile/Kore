@@ -104,11 +104,11 @@ final class NoteSaveTests: XCTestCase {
 /// GitHub sync names a binary conflict as Tauri's git merge does.
 final class GitHubConflictNameTests: XCTestCase {
     func testConflictCopyNamesMatchTauri() {
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets/img.png"), "assets/img (conflict).png")
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets.v1/img"), "assets.v1/img (conflict)")
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets.v1/img.png"), "assets.v1/img (conflict).png")
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("topfile.bin"), "topfile (conflict).bin")
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("noext"), "noext (conflict)")
-        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets/.hidden"), "assets/.hidden (conflict)")
+        XCTAssertEqual(ConflictCopy.path("assets/img.png"), "assets/img (conflict).png")
+        XCTAssertEqual(ConflictCopy.path("assets.v1/img"), "assets.v1/img (conflict)")
+        XCTAssertEqual(ConflictCopy.path("assets.v1/img.png"), "assets.v1/img (conflict).png")
+        XCTAssertEqual(ConflictCopy.path("topfile.bin"), "topfile (conflict).bin")
+        XCTAssertEqual(ConflictCopy.path("noext"), "noext (conflict)")
+        XCTAssertEqual(ConflictCopy.path("assets/.hidden"), "assets/.hidden (conflict)")
     }
 }

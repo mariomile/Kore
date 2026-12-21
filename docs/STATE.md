@@ -132,6 +132,17 @@
 - Drag any block to a day (header reads "Move to Fri, Dec 11"), hold a word to link it (lens with type and folder; carry up still moves the block), agent ink from the Kore Cloud feed (away card on today, marks with Keep, Undo, Why, See changes), per docs/agent-attribution.md "On a client without git".
 - Verified: DayDropTests, HoldLinkTests (4), AgentInkTests (2) green in light and dark; FormatTests.testFindAndReplaceSaves fails identically on 0.3.3 (simulator keyboard focus).
 - TestFlight upload blocked: Xcode needs Mario's App Store Connect sign-in again.
+## 2026-12-21 — 0.233.0
+
+- Shipped #1068 Readwise highlights sync on Kore Cloud (15-min cron, /readwise/connect|status|sync), Worker 0.11.0.
+
+## 2026-12-21 — 0.232.0
+
+- Shipped #1064 + #1065 X bookmarks sync on Kore Cloud (15-min cron), Worker 0.10.1. No app UI yet.
+
+## 2026-12-19 — 0.231.0
+
+- Shipped #1051 vault layout via Kore Cloud (GET/PUT /sync/layout), Worker 0.9.6.
 
 ## 2026-12-18 — 0.230.0
 

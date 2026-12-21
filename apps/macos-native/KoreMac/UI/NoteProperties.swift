@@ -403,8 +403,7 @@ private struct PropertyValue: View {
             if picked.isEmpty { empty }
             ForEach(picked, id: \.self) { OptionBadge(option: $0, colors: line.colors, fits: true) }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .propertyChipRow()
         .contentShape(Rectangle())
     }
 
@@ -461,8 +460,7 @@ private struct RelationField: View {
                 }
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .propertyChipRow()
     }
 
     /// `[[Target|Alias]]` → `Target`.
@@ -565,8 +563,7 @@ private struct TagsValue: View {
             ForEach(tags, id: \.self) { tag in TagChip(tag: tag) { remove(tag) } }
             TagAdder(carried: tags, label: tags.isEmpty ? "Add tag" : nil, add: add)
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .propertyChipRow()
     }
 }
 

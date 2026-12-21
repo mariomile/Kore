@@ -217,6 +217,7 @@ private struct TabPages: View {
             .onChange(of: tab.id, initial: true) { old, id in
                 kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
             }
+            .onChange(of: session.route) { session.agents.routeChanged() }
     }
 }
 

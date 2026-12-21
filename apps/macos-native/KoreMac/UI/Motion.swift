@@ -31,6 +31,8 @@ extension MacTokens {
     static var glide: Animation { Animation(glideSpring).reduced(reduceMotion) }
     /// Colour and opacity alone: hover tones, labels coming and going.
     static var fade: Animation { .koreFade }
+    /// Tauri's `--ease-swift`, for the layers and scrolls Core Animation moves.
+    static let easeSwift = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
 
     /// The Mac's Reduce Motion setting. `-KoreFullMotion YES` plays the full
     /// motion regardless: CI runners have the setting on, and the motion

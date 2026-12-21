@@ -397,8 +397,12 @@ final class MacNoteTextView: NSTextView {
     }
 
     private var overlays: [NSView] {
-        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values)
+        [titleAccessory, zoomBar, header, footer].compactMap { $0 } + Array(embedViews.values) + agentViews
     }
+    /// What agents wrote or show here, laid over the text (MacAgentMarks).
+    var agentViews: [NSView] = []
+    /// Told once the text is laid out and its cards are placed.
+    var onPlaced: (() -> Void)?
 
     // MARK: Pointer
 
@@ -509,13 +513,15 @@ final class MacNoteTextView: NSTextView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.placing = false
-            if self.window != nil, !self.isHiddenOrHasHiddenAncestor { self.placeEmbeds() }
+            guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
+            self.placeEmbeds()
+            self.onPlaced?()
         }
     }
 
     /// TextKit's viewport includes its overdraw. A daily stream row instead
     /// lays out its entire text, with scrolling handled by the outer stream.
-    private var embedRange: NSRange? {
+    var embedRange: NSRange? {
         guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return nil }
         if embedded { return NSRange(location: 0, length: storage.length) }
         guard let viewport = manager.textViewportLayoutController.viewportRange else { return nil }

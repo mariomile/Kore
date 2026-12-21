@@ -52,11 +52,13 @@ def gated_suites(platform, root):
             if OWNER_BRANCH[platform] in (text := native_text(root, os.path.relpath(path, root)))]
     for pattern in RELEASE_GATES[platform]:
         runs += [native_text(root, os.path.relpath(p, root)) for p in glob.glob(os.path.join(root, pattern))]
-    names = re.findall(rf'-only-testing:{target}(?:/([A-Za-z0-9_/]+))?', '\n'.join(runs))
+    lines = [line for line in '\n'.join(runs).splitlines() if not line.lstrip().startswith('#')]
+    # A selector built at run time (`/$class`, `/%s`) names nothing here, so it proves nothing.
+    names = re.findall(rf'-only-testing:{target}(?:/(\w+(?:/\w+)?))?(?![\w/$%])', '\n'.join(lines))
     return {name or '*' for name in names}
 
 
-def check_test(root, ref, gated):
+def check_test(platform, root, ref, gated):
     """A test ref is `file#testName`; returns (problem, runs before a release)."""
     rel, _, name = ref.partition('#')
     text = native_text(root, rel)
@@ -64,7 +66,8 @@ def check_test(root, ref, gated):
     if not name or not declared:
         return f'no test {name or "name"} in {rel}', False
     suite = re.findall(r'^(?:final )?(?:class|extension) (\w+)', text[:declared.start()], re.M)[-1]
-    return None, bool(gated & {'*', suite, f'{suite}/{name}'})
+    in_target = f'/{UI_TESTS[platform]}/' in rel
+    return None, in_target and bool(gated & {'*', suite, f'{suite}/{name}'})
 
 
 def evaluate_entry(platform, entry, behaviours, answers, root, gated):
@@ -88,7 +91,7 @@ def evaluate_entry(platform, entry, behaviours, answers, root, gated):
         elif not answer.startswith('na: ') and root and (err := check_ref(root, answer)):
             problems.append(f'{item}: {err}')
     for ref in entry.get('tests', []) if root else []:
-        err, runs = check_test(root, ref, gated)
+        err, runs = check_test(platform, root, ref, gated)
         if err:
             problems.append(err)
         elif not runs:

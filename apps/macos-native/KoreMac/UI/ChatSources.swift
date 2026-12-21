@@ -141,6 +141,7 @@ struct ChatNotesOverview: View {
         }
         .padding(MacTokens.space2)
         .frame(width: 300)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat.notesOverview")
     }
 }

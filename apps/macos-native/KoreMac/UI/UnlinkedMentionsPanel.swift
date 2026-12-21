@@ -120,6 +120,9 @@ private struct MentionRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
+        // The pill shows on hover only; VoiceOver reaches Link from the row.
+        .accessibilityAction(named: "Link this mention", link)
+        .accessibilityIdentifier("unlinked.row")
     }
 
     /// The line with the mention on the accent wash.

@@ -2,7 +2,7 @@
 # Waits until every end-to-end flow has passed on a commit: a green "mac (full)"
 # job of macos-native-proto.yml on that exact sha. A scoped run (a feature
 # branch's smoke flows) never opens it. Each run answers with its latest
-# attempt, so a rerun of a flaky pass counts. Exits 1 when no full run passed,
+# attempt; once this gate is red, rerun the tests first and then the gate. Exits 1 when no full run passed,
 # when GitHub started none within ten minutes, or when none answered in time.
 #
 #   ci/e2e-gate.sh <owner/repo> <sha> [minutes]

@@ -123,7 +123,7 @@ jobs:
             xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative \
               -destination "id=$DEVICE" -derivedDataPath build \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-              -only-testing:KoreNativeUITests/BlockTests -only-testing:KoreNativeUITests/BlockGapTests \
+              -only-testing:KoreNativeUITests/BlockTests -only-testing:KoreNativeUITests/BlockGapTests -only-testing:KoreNativeUITests/CaretTests/testCaretOnATrailingBlankLineUnderAList \
               | tee "ui-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)" || true
           done
           grep -q "TEST SUCCEEDED" ui-light.log && grep -q "TEST SUCCEEDED" ui-dark.log

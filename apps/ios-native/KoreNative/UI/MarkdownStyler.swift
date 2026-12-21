@@ -56,48 +56,45 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
     private static let membershipTag = try! NSRegularExpression(pattern: #"(^|\s)#\p{L}[\p{L}\p{N}/_-]*"#)
 
-    /// The paragraph under the title (or the first one with no title) and
-    /// the last one: the only two places a membership line can sit.
-    func membershipCandidates(_ text: NSString) -> [NSRange] {
+    /// The membership lines in the text: the paragraph under the title (or
+    /// the first one with no title) and the last one, the only two places
+    /// one can sit, when they hold only tags. Each walk stops at the first
+    /// line with words in it: on every key, a note of one long paragraph
+    /// would otherwise be read whole, twice.
+    func membershipParagraphs(_ text: NSString) -> [NSRange] {
+        let length = text.length
         func blank(_ line: NSRange) -> Bool {
-            text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            text.rangeOfCharacter(from: Self.ink, options: [], range: line).location == NSNotFound
         }
-        func paragraph(from start: Int) -> NSRange? {
-            var location = start
-            while location < text.length {
-                let line = text.lineRange(for: NSRange(location: location, length: 0))
-                if !blank(line) { break }
-                location = NSMaxRange(line)
-            }
-            guard location < text.length else { return nil }
-            var end = location
-            while end < text.length {
+        func tagsOnly(_ line: NSRange) -> Bool { Self.isTagOnly(text.substring(with: line)) }
+        let from = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
+        guard from < length else { return [] }
+        var found: [NSRange] = []
+        // Down from under the title.
+        var start = titleLineRange(in: text).map { NSMaxRange($0) } ?? from
+        while start < length, case let line = text.lineRange(for: NSRange(location: start, length: 0)), blank(line) { start = NSMaxRange(line) }
+        if start < length {
+            var end = start
+            while end < length {
                 let line = text.lineRange(for: NSRange(location: end, length: 0))
                 if blank(line) { break }
+                guard tagsOnly(line) else { end = -1; break }
                 end = NSMaxRange(line)
             }
-            return NSRange(location: location, length: end - location)
+            if end > start { found.append(NSRange(location: start, length: end - start)) }
         }
-        var found: [NSRange] = []
-        let from = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
-        guard from < text.length else { return [] }
-        let afterTitle = titleLineRange(in: text).map { NSMaxRange($0) } ?? from
-        if let lead = paragraph(from: afterTitle) { found.append(lead) }
-        var end = text.length
-        while end > from {
-            let line = text.lineRange(for: NSRange(location: end - 1, length: 0))
-            if !blank(line) { break }
-            end = line.location
-        }
+        // Up from the end.
+        var end = length
+        while end > from, case let line = text.lineRange(for: NSRange(location: end - 1, length: 0)), blank(line) { end = line.location }
         if end > from {
-            var start = end
-            while start > from {
-                let line = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            var top = end
+            while top > from {
+                let line = text.lineRange(for: NSRange(location: top - 1, length: 0))
                 if blank(line) { break }
-                start = line.location
+                guard tagsOnly(line) else { top = -1; break }
+                top = line.location
             }
-            let last = NSRange(location: start, length: end - start)
-            if last != found.first { found.append(last) }
+            if top >= from, top < end, case let last = NSRange(location: top, length: end - top), last != found.first { found.append(last) }
         }
         return found.filter { range in
             range.location >= from
@@ -208,6 +205,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         ]
     }
 
+    // MARK: Profiling
+
+    /// Set by the typing profile (TypingProfileTests): each named step of a
+    /// key's styling, in milliseconds. Nil everywhere else, where a step is
+    /// only a nil check.
+    static var probe: ((String, Double) -> Void)?
+
+    private static func timed<T>(_ name: String, _ body: () -> T) -> T {
+        guard let probe else { return body() }
+        let began = DispatchTime.now().uptimeNanoseconds
+        defer { probe(name, Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6) }
+        return body()
+    }
+
     // MARK: The text's shape
 
     /// The text's lines that shape others, and its sections: read once for a
@@ -217,6 +228,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func scan(_ text: NSString) -> NoteScan {
         if let scanned { return scanned }
+        Self.probe?("scan.build", 1)
         let scan = NoteScan(text)
         scanned = scan
         return scan
@@ -268,15 +280,114 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         editStarted = DispatchTime.now().uptimeNanoseconds
-        scanned = nil
-        listFolds = sectioned.map { Self.listFolds($0.sections) }
-        sectioned = nil
+        // Kept when nothing read the sections since a key that left them as
+        // they were: `listFolds` still counts the text before this edit.
+        if let sectioned { listFolds = Self.listFolds(sectioned.sections) }
     }
 
     /// The bullets with lines under them before the edit, and how many are
     /// folded. One more or less of either (an undone fold, a folded bullet
     /// split in two) shows or hides lines far from the edit.
     private var listFolds: (parents: Int, folded: Int)?
+
+    /// The line the last edit was in, where its words end (before its line
+    /// break), and what it was to the note's shape.
+    private var editedLine: (range: NSRange, wordsEnd: Int, shape: LineShape)?
+
+    /// What one line is to the note's shape: all that the bullets' folds
+    /// (`BlockModel.parentItems`, `HeadingFolds.items`) and the lines that
+    /// shape others (`NoteScan`, headings, callouts, the title) read of it.
+    private struct LineShape: Equatable {
+        let blank: Bool, width: Int, item: Bool, bullet: Bool, folded: Bool, post: Bool
+        /// Which it holds of a heading, a quote or callout, a fence, a rule, a
+        /// callout's head and a page id: one more or less is a line the
+        /// note's scan gains or loses.
+        let marks: [Bool]
+
+        init(_ text: NSString, _ line: NSRange) {
+            let raw = text.substring(with: line)
+            blank = BlockModel.isBlank(raw)
+            width = BlockModel.width(of: raw)
+            item = BlockModel.isItem(raw)
+            bullet = item && BlockModel.isBullet(raw)
+            folded = bullet && BlockModel.isFoldedBullet(raw)
+            post = item && raw.contains("**") && EditorSyntax.xCard(text, line) != nil
+            let lead = raw.drop { $0 == " " || $0 == "\t" }
+            marks = [lead.hasPrefix("#"), lead.hasPrefix(">"), lead.hasPrefix("```"), lead.hasPrefix("---"),
+                     raw.contains("[!"), raw.contains("^p")]
+        }
+
+        /// Words only: nothing that shapes other lines.
+        var plain: Bool { !item && !marks.contains(true) }
+    }
+
+    /// What an edit did to the note's shape, read from its own line.
+    private enum Reshape {
+        /// Line breaks came or went, or the line's shape changed: read it all again.
+        case unknown
+        /// A list item's or marked line's words changed: the bullets and
+        /// their folds are as they were, the sections' keys may not be.
+        case words
+        /// A plain line's words changed: every line and section only moves.
+        case plain
+    }
+
+    private func reshape(_ text: NSString, _ edited: NSRange, _ delta: Int, _ lines: NSRange) -> Reshape {
+        func unknown(_ why: String) -> Reshape { Self.probe?("reshape." + why, 1); return .unknown }
+        guard let last = editedLine else { return unknown("first") }
+        // TextKit can report the whole paragraph as edited (a key typed with
+        // the typing attributes): the edit is read from the line itself.
+        guard edited.location >= last.range.location, NSMaxRange(edited) <= NSMaxRange(lines) else { return unknown("outside") }
+        guard lines.location == last.range.location, lines.length == last.range.length + delta else { return unknown("lines") }
+        // Still one paragraph, ending as it did (with its line break or as the note's end).
+        var end = 0, wordsEnd = 0
+        text.getParagraphStart(nil, end: &end, contentsEnd: &wordsEnd, for: NSRange(location: lines.location, length: 0))
+        guard end == NSMaxRange(lines), (end > wordsEnd) == (NSMaxRange(last.range) > last.wordsEnd) else { return unknown("paragraph") }
+        let typed = NSRange(location: edited.location, length: max(0, min(NSMaxRange(edited), wordsEnd) - edited.location))
+        guard text.substring(with: typed).rangeOfCharacter(from: .newlines) == nil else { return unknown("newline") }
+        guard LineShape(text, lines) == last.shape else { return unknown("shape") }
+        Self.probe?(last.shape.plain ? "reshape.plain" : "reshape.words", 1)
+        return last.shape.plain ? .plain : .words
+    }
+
+    private func noteEditedLine(_ text: NSString, _ lines: NSRange) {
+        // One paragraph only: an edit over several lines is read in full next time.
+        guard NSMaxRange(lines) == NSMaxRange(text.paragraphRange(for: NSRange(location: lines.location, length: 0))) else {
+            editedLine = nil
+            return
+        }
+        var end = 0
+        text.getParagraphStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: lines.location, length: 0))
+        editedLine = (lines, end, LineShape(text, lines))
+    }
+
+    /// The text's shape after an edit of a plain line's words at `location`:
+    /// lines below move, sections holding the line grow or shrink.
+    private func moveShape(at location: Int, by delta: Int, oldLength: Int) {
+        func line(_ r: NSRange) -> NSRange { r.location > location ? NSRange(location: r.location + delta, length: r.length) : r }
+        func body(_ r: NSRange) -> NSRange {
+            if r.location > location { return NSRange(location: r.location + delta, length: r.length) }
+            let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength
+            return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
+        }
+        moveScan(at: location, by: delta, oldLength: oldLength)
+        sectioned = sectioned.map { cached in
+            (cached.title.map(line), cached.sections.map { Section(line: line($0.line), body: body($0.body), key: $0.key, startsFolded: $0.startsFolded) })
+        }
+    }
+
+    /// The scan's lines after an edit inside one of them or above them: the
+    /// line holding `location` (or the note's last, typed at its end) grows
+    /// or shrinks, the lines below move.
+    private func moveScan(at location: Int, by delta: Int, oldLength: Int) {
+        scanned?.move { r in
+            if r.location > location { return NSRange(location: r.location + delta, length: r.length) }
+            let holds = location < NSMaxRange(r) || NSMaxRange(r) == oldLength && location == oldLength
+            return holds ? NSRange(location: r.location, length: max(0, r.length + delta)) : r
+        }
+    }
+
+    private typealias Section = HeadingFolds.Section
 
     private static func listFolds(_ sections: [HeadingFolds.Section]) -> (parents: Int, folded: Int) {
         let items = sections.filter { $0.key.hasPrefix(HeadingFolds.listKey) }
@@ -293,21 +404,47 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The bench splits a key's work: this styling, then the layout.
         let began = PerfBench.on ? DispatchTime.now().uptimeNanoseconds : 0
         defer { if PerfBench.on { Perf.shared.record("key_style", ms: Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000) } }
-        onEdited?(editedRange, delta)
+        let text = textStorage.string as NSString
+        let lines = text.paragraphRange(for: editedRange)
+        // Typing in a line's words leaves the note's shape as it was: it is
+        // moved, not read again, on every key of a long note.
+        let shape = reshape(text, editedRange, delta, lines)
+        switch shape {
+        case .plain:
+            moveShape(at: editedRange.location, by: delta, oldLength: text.length - delta)
+        case .words:
+            // The same lines shape the note; a list item's or heading's key may not be the same.
+            moveScan(at: editedRange.location, by: delta, oldLength: text.length - delta)
+            sectioned = nil
+        case .unknown:
+            scanned = nil
+            sectioned = nil
+        }
+        noteEditedLine(text, lines)
+        Self.timed("heights") { onEdited?(editedRange, delta) }
         if !pending.isEmpty {
             let replaced = editedRange.length - delta
             pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
             pending.shift(startingAt: editedRange.location + replaced, by: delta)
         }
+        // The membership lines move with the edit: only a change in them restyles far lines.
+        // One the edit replaced any of is gone: read again, it restyles.
+        if !membership.isEmpty {
+            let end = editedRange.location + editedRange.length - delta
+            membership = membership.compactMap { line in
+                if NSMaxRange(line) <= editedRange.location { return line }
+                return line.location >= end ? NSRange(location: line.location + delta, length: line.length) : nil
+            }
+        }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
+            editedLine = nil
+            listFolds = nil
             needsRestyleAfterComposing = true
             blocks.shift(at: editedRange.location, by: delta)
             return
         }
         if needsRestyleAfterComposing { needsRestyleAfterComposing = false; needsFullRestyle = true }
-        let text = textStorage.string as NSString
-        let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         let inFrontmatter = blocks.frontmatter.map { lines.location < NSMaxRange($0) } ?? false
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
@@ -325,7 +462,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if old >= editedRange.location + replaced { caret = old + delta }
             else if old > editedRange.location { caret = NSMaxRange(editedRange) }
         }
-        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage, edited: editedRange)
         } else {
@@ -337,10 +474,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+            // A block that comes or goes under a run of blank lines makes or
+            // unmakes the run's break, its first line (BlockGaps).
+            if shape == .unknown {
+                while range.location > 0, BlockGaps.isBlank(text, text.paragraphRange(for: NSRange(location: range.location, length: 0))) {
+                    range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0)))
+                }
+            }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }
-            if let before = listFolds, before != Self.listFolds(sections(text)) {
+            if shape == .unknown, let before = listFolds, before != Self.listFolds(sections(text)) {
                 restyleAll(textStorage, edited: editedRange)
             } else {
                 style(textStorage, in: range)
@@ -358,6 +502,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let all = NSRange(location: 0, length: text.length)
         scanned = nil
         sectioned = nil
+        listFolds = nil
         blocks = Self.blockRanges(text, scan: scan(text))
         pending = []
         guard let shown, all.length > 0 else { style(storage, in: all); return }
@@ -556,14 +701,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard text.length > 0, range.length > 0 else { return }
         guard hidesTagMembership else { membership = []; styleRange(storage, in: range); return }
         let previous = membership
-        let candidates = membershipCandidates(text)
-        membership = candidates.filter { Self.isTagOnly(text.substring(with: $0)) }
+        membership = Self.timed("membership") { membershipParagraphs(text) }
         styleRange(storage, in: range)
-        // TextKit invalidates the span between attribute edits. Rewriting
-        // an unchanged lead paragraph on an append moves the whole viewport.
-        for extra in candidates where NSIntersectionRange(extra, range).length == 0
-            && membership.contains(extra) != previous.contains(extra) {
-            styleRange(storage, in: extra)
+        // A line that became, or stopped being, a membership line away from
+        // the edit restyles too; only those: TextKit invalidates the span
+        // between attribute edits, and rewriting an unchanged lead paragraph
+        // on an append moves the whole viewport.
+        let changed = membership.filter { !previous.contains($0) } + previous.filter { !membership.contains($0) && NSMaxRange($0) <= text.length }
+        for extra in changed where NSIntersectionRange(extra, range).length == 0 {
+            styleRange(storage, in: text.paragraphRange(for: extra))
         }
     }
 
@@ -572,10 +718,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
-        storage.setAttributes(baseAttributes, range: range)
+        Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
-        onStyled?(range)
-        let sections = sections(text)
+        Self.timed("styled") { onStyled?(range) }
+        let sections = Self.timed("sections") { self.sections(text) }
+        let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }

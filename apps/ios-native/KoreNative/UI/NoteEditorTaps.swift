@@ -15,11 +15,25 @@ extension NoteEditor.Coordinator {
         }
         scrollView.reportToTabBar()
         player?.follow()
-        // Past the title (below the header) the bar shows it.
-        let past = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > (textView?.textContainerInset.top ?? 0) + 40
+        // The title (under the header) slides into the bar as it leaves the page.
+        let collapse = Self.titleCollapse(scrolled: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
+                                          titleTop: textView?.textContainerInset.top ?? 0)
+        if chrome.titleCollapse != collapse { chrome.titleCollapse = collapse }
+        let past = collapse >= 0.5
         if chrome.pastTitle != past { chrome.pastTitle = past }
+        let scrolled = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > 1
+        if chrome.scrolled != scrolled { chrome.scrolled = scrolled }
         guard let menu = slashMenu, let view = textView else { return }
         place(menu, in: view)
+    }
+
+    /// The title's way into the bar: 0 until its top reaches the bar, 1 once
+    /// its line has passed under it, in tenths so a scroll redraws the bar
+    /// at most ten times on the way.
+    static func titleCollapse(scrolled: CGFloat, titleTop: CGFloat) -> CGFloat {
+        let span: CGFloat = 44
+        let raw = (scrolled - (titleTop - Tokens.space1)) / span
+        return (min(1, max(0, raw)) * 10).rounded() / 10
     }
 
     /// The web link under `point` for "Show link as", and where it draws
@@ -62,6 +76,7 @@ extension NoteEditor.Coordinator {
         }
         if let substitution, textView.selectedRange != NSRange(location: NSMaxRange(substitution.range), length: 0) { self.substitution = nil }
         (textView as? NoteTextView)?.updateCaret()
+        (textView as? NoteTextView)?.selectionDisplay.selectionChanged()
         if FocusMode.shared.active { FocusMode.light(textView, active: true) }
         let selected = textView.selectedRange
         bar?.showFormats(selected.length > 0)

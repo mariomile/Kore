@@ -1195,31 +1195,13 @@ final class MacNoteTextView: NSTextView {
         insertText("\n" + next, replacementRange: sel)
     }
 
-    /// A caret in the closing syntax of a link that ends its line (between
-    /// the `]]` of `[[X posts]]`, or in a link's `](url)`, all hidden or
-    /// muted) goes to the line's end first: Return never splits the link.
+    /// Return never splits a link that ends its line (BlockGaps.returnCaret).
     private func stepOutOfClosingLink() {
-        guard let storage = textStorage, selectedRange().length == 0 else { return }
-        let text = storage.string as NSString
+        guard selectedRange().length == 0 else { return }
         let caret = selectedRange().location
-        let content = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: caret, length: 0)), text)
-        guard caret > content.location, caret < NSMaxRange(content) else { return }
-        let raw = text.substring(with: content)
-        for (regex, label) in Self.closingLinks {
-            guard let m = regex.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) else { continue }
-            let closes = content.location + NSMaxRange(m.range(at: label))
-            if caret >= closes, caret < content.location + NSMaxRange(m.range) {
-                return setSelectedRange(NSRange(location: NSMaxRange(content), length: 0))
-            }
-        }
+        let at = BlockGaps.returnCaret(at: caret, in: string as NSString)
+        if at != caret { setSelectedRange(NSRange(location: at, length: 0)) }
     }
-
-    /// A wiki link and a Markdown link that end their line, each with the
-    /// group whose end is where its closing syntax starts.
-    private static let closingLinks: [(NSRegularExpression, Int)] = [
-        (try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]\s*$"#), 1),
-        (try! NSRegularExpression(pattern: #"\[([^\]\n]*)\]\([^)\n]*\)\s*$"#), 1),
-    ]
 
     /// The length of a line's first indent level: a tab, or two spaces.
     private static func indentUnit(_ raw: String) -> Int? {

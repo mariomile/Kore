@@ -3,10 +3,11 @@ import Foundation
 /// Everything the index keeps of one note: the Swift side of `parseNote` and
 /// `buildIndexedNote` (packages/core/src/markdown/extract.ts and
 /// indexing/indexed-note.ts). VaultIndexTests holds the two to the same
-/// answers on one vault, so a rule changed there has to change here.
+/// answers on one vault, so a rule changed there has to change here. One
+/// difference is meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
-    static let projection = 1
+    static let projection = 2
 
     enum Kind: String, Sendable { case daily, note, template, tag }
 
@@ -387,11 +388,11 @@ private struct BodyReader {
     func tasks() -> [IndexedNote.Task] {
         taskNodes.compactMap { node in
             let marker = slice(node.from, min(node.from + 3, units.count))
-            guard ["[ ]", "[x]", "[X]"].contains(marker) else { return nil }
+            guard marker.range(of: TaskMarks.box, options: .regularExpression) != nil else { return nil }
             let end = units[node.from...].firstIndex(of: 10) ?? units.count
             return .init(
                 offset: node.from + offset, raw: slice(node.from, end), text: plain.string(node.from, end),
-                checked: marker != "[ ]", depth: node.depth)
+                checked: TaskMarks.closed(in: marker), depth: node.depth)
         }
     }
 

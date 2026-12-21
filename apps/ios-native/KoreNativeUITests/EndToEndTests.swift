@@ -92,8 +92,8 @@ final class EndToEndTests: XCTestCase {
 
     // MARK: Steps
 
-    private func launch() {
-        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+    private func launch(_ extra: [String] = []) {
+        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25), "Kore opens on the vault")
         p(1.5)
@@ -768,5 +768,37 @@ final class EndToEndTests: XCTestCase {
         app.typeText("\nSecond")
         wait("the new bullet goes under the folded one's lines") { read(folded).contains("+ First\n  - Its child\n- Second\n- Last") }
         shot("return-after-folded")
+    }
+
+    /// The speed log of real use: the times of what a person does reach its
+    /// file, and none of their words do.
+    func test29UseLeavesTimesAndNeverWords() throws {
+        try write("# Quokkaword plan\n\nQuokkaword in the text.\n\n#quokkatag\n", to: "Quokkafolder/Quokkaword plan.md")
+        launch()
+        app.terminate()
+        let file = container.appendingPathComponent("Library/speed-e2e.json")
+        try? FileManager.default.removeItem(at: file)
+        func log() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        launch(["-KoreSpeedFile", file.path])
+        try search("Quokkaword", opens: "Quokkaword plan")
+        p(2)
+        try XCTUnwrap(shown(app.textViews), "the note").tap()
+        p(1)
+        app.typeText("Quokkatyped ")
+        wait("the words are saved") { read("Quokkafolder/Quokkaword plan.md").contains("Quokkatyped") }
+        // Leaving the app writes what is pending.
+        XCUIDevice.shared.press(.home)
+        wait("leaving Kore writes the log") { log().contains("\"action\":\"save\"") }
+        app.terminate()
+        launch(["-KoreSpeedFile", file.path])
+        app.buttons["Notes"].firstMatch.tap()
+        p(1)
+        app.buttons["Daily"].firstMatch.tap()
+        p(2)
+        XCUIDevice.shared.press(.home)
+        wait("the second time too") { log().contains("\"action\":\"tab\"") }
+        print("[e2e] speed log: \(log())")
+        for action in ["launch", "launchList", "search", "noteSmall", "keystroke", "save", "tab"] { XCTAssertTrue(log().contains("\"action\":\"\(action)\""), "\(action) was timed") }
+        for word in ["quokka", ".md", "documents"] { XCTAssertFalse(log().lowercased().contains(word), "“\(word)” is not in the speed log") }
     }
 }

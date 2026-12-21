@@ -69,7 +69,8 @@ final class GitBackup {
         guard Self.enabled, remote != nil, let root, !busy, !holds() else { return }
         busy = true
         state = .saving
-        let token = (try? await GitHubAuth.shared.token()) ?? Self.token()
+        // GitHubAuth renews an expiring app token and keeps the new one.
+        let token = try? await GitHubAuth.shared.token()
         let outcome = await Task.detached { Self.run(root: root, token: token, allowDeletions: allowDeletions) }.value
         busy = false
         switch outcome {
@@ -248,17 +249,6 @@ final class GitBackup {
             return (changes[0].hasPrefix("??") ? "Add " : changes[0].contains("D") ? "Delete " : "Update ") + title
         }
         return notes.isEmpty ? "Update \(changes.count) files" : "Update \(notes.count) notes"
-    }
-
-    /// The Kore app's GitHub sign-in: a token, or an app token still valid
-    /// (the Kore app refreshes the expiring kind when it next runs).
-    nonisolated static func token() -> String? {
-        guard let raw = Keychain.string("github-auth"), let data = raw.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if json["kind"] as? String == "pat" { return json["token"] as? String }
-        if let access = json["accessToken"] as? String, let expires = json["expiresAt"] as? Double,
-           expires > Date().timeIntervalSince1970 * 1000 + 60_000 { return access }
-        return nil
     }
 
     /// Points the vault at `repo` (a Git repository made first if it is not

@@ -99,7 +99,9 @@ jobs:
         # Last, and also after red suites: the recording never weighs on their timings.
         if: always()
         working-directory: apps/ios-native
-        timeout-minutes: 15
+        # A diagnosis, not a check: a slow runner must not turn the run red.
+        continue-on-error: true
+        timeout-minutes: 25
         run: |
           xcrun xctrace record --template "Time Profiler" --all-processes --output typing.trace --time-limit 240s > xctrace.log 2>&1 &
           rec=$!

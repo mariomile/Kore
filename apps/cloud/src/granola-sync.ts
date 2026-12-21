@@ -8,7 +8,7 @@ import {
   granolaTypePageSource,
 } from '@kore/core/connectors/granola'
 import { propertyText } from '@kore/core/connectors/note-shape'
-import { frontmatterId, isItemId, itemIds } from '@kore/core/connectors/owns'
+import { frontmatterId, itemIds } from '@kore/core/connectors/owns'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import { applyStatus, handleApplyPost, runApply } from './connector-apply'
@@ -191,12 +191,12 @@ export async function granolaStatus(db: D1Database): Promise<Record<string, unkn
   }
 }
 
-/** The meeting's note already in the vault, under its note id or document UUID, wherever it sits. */
-async function existingNote(store: NoteStore, note: ConnectorNote): Promise<StoredNote | null> {
-  const carriesId = (hit: StoredNote): boolean =>
-    isItemId(frontmatterId(hit.source, granolaConnector.idKey), note)
-  for (const id of itemIds(note)) {
-    const hit = (await store.containing(`granola id ${id}`, 10)).find(carriesId)
+/** The note carrying one of `ids` as its `granola_id`, wherever it sits: an index lookup per id. */
+async function noteCarrying(store: NoteStore, ids: readonly string[]): Promise<StoredNote | null> {
+  for (const id of ids) {
+    const hit = (await store.containing(`granola id ${id}`, 10)).find(
+      (candidate) => frontmatterId(candidate.source, granolaConnector.idKey) === id,
+    )
     if (hit !== undefined) {
       return hit
     }
@@ -206,8 +206,8 @@ async function existingNote(store: NoteStore, note: ConnectorNote): Promise<Stor
 
 /**
  * The note the sync wrote for meeting `id`, where it is now: at the path
- * recorded, else where a move took it from there (the user's, which the
- * table doesn't hear of).
+ * recorded when it still carries the id, else found by the id (a move or a
+ * rename by the user, which the table doesn't hear of).
  */
 async function meetingNote(
   db: D1Database,
@@ -222,8 +222,7 @@ async function meetingNote(
   if (live !== null && frontmatterId(live.source, granolaConnector.idKey) === id) {
     return live
   }
-  const moved = await store.followMoves(known)
-  return moved !== null && frontmatterId(moved.source, granolaConnector.idKey) === id ? moved : null
+  return await noteCarrying(store, [id])
 }
 
 function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
@@ -240,7 +239,7 @@ async function place(
   settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<boolean> {
-  const existing = await existingNote(store, note)
+  const existing = await noteCarrying(store, itemIds(note))
   if (existing !== null) {
     await rememberNotePath(env.DB, GRANOLA_SPEC, note.sourceId, existing.path)
     return false

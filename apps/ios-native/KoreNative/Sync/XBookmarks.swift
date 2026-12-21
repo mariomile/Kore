@@ -20,13 +20,8 @@ enum XBookmarks {
         /// ISO time of the last run, and what went wrong in it.
         var lastRunAt: String?
         var lastError: String?
-        /// Kore Cloud has no X app of its own: the user makes one and pastes
-        /// its Client ID. Nil (a Worker before it said) is the same as true.
-        var needsClientId: Bool?
 
         static let off = Status(connected: false)
-
-        var asksForClientId: Bool { needsClientId ?? true }
 
         /// "143 posts saved", or nil before the first.
         var savedLine: String? {
@@ -48,15 +43,12 @@ enum XBookmarks {
 
     /// Starts the sign-in: the page to open in the system browser, where the
     /// user allows Kore on X; X then returns to Kore Cloud, never to the app.
-    /// An empty `clientId` uses Kore Cloud's own X app (`needsClientId` false).
     static func connect(_ client: CloudClient, clientId: String, clientSecret: String?) async throws -> URL {
-        struct Body: Encodable { let clientId: String?; let clientSecret: String?; let timeZone: String }
+        struct Body: Encodable { let clientId: String; let clientSecret: String?; let timeZone: String }
         struct Answer: Decodable { let authorizeUrl: String }
-        func given(_ value: String?) -> String? {
-            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        let body = try JSONEncoder().encode(Body(clientId: given(clientId), clientSecret: given(clientSecret), timeZone: TimeZone.current.identifier))
+        let secret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = try JSONEncoder().encode(Body(clientId: clientId.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                 clientSecret: secret?.isEmpty == false ? secret : nil, timeZone: TimeZone.current.identifier))
         let answer: Answer = try await client.request("/x/connect", method: "POST", body: body)
         guard let url = URL(string: answer.authorizeUrl), url.scheme == "https" else { throw Problem(message: "Kore Cloud sent no X sign-in page. Try again.") }
         return url
@@ -67,20 +59,16 @@ enum XBookmarks {
 typealias XBookmarksModel = CloudSyncModel<XBookmarks.Status>
 
 extension CloudSyncModel where Status == XBookmarks.Status {
-    /// `-KoreXFixture off|simple|connected` draws that state with no Kore
-    /// Cloud (`simple`: Kore Cloud has its own X app).
+    /// `-KoreXFixture off|connected` draws that state with no Kore Cloud.
     convenience init() {
         self.init(route: "/x", fixtureKey: "KoreXFixture") {
             ["off": .off,
-             "simple": .init(connected: false, needsClientId: false),
              "connected": .init(connected: true, username: "mariomiletta", backfilled: true, imported: 143, monthReads: 212,
                                 monthReadCap: 10_000, lastRunAt: Date.now.addingTimeInterval(-6 * 60).formatted(.iso8601), lastError: nil)]
         }
     }
 
     var callbackURL: String? { access.map(XBookmarks.callbackURL) }
-    /// Whether connecting needs the user's own X app (its Client ID and the callback URL).
-    var asksForClientId: Bool { status?.asksForClientId ?? true }
 
     /// The X page that asks the user to allow Kore, for the system browser.
     func connect(clientId: String, clientSecret: String) async -> URL? {

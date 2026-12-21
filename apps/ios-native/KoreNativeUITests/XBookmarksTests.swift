@@ -53,6 +53,7 @@ final class XBookmarksTests: XCTestCase {
         launch(fixture: "off")
         openConnectedApps()
         openX()
+        XCTAssertTrue(app.buttons["x-step-portal"].exists, "step 1 opens X's developer portal")
         XCTAssertTrue(app.textFields["x-client-id"].exists, "Client ID field")
         XCTAssertTrue(app.buttons["x-callback"].exists, "callback URL to copy")
         XCTAssertFalse(app.buttons["x-connect"].isEnabled, "Connect waits for a Client ID")
@@ -61,17 +62,6 @@ final class XBookmarksTests: XCTestCase {
         app.textFields["x-client-id"].typeText("Rk9vQmFyQ2xpZW50SWQ")
         XCTAssertTrue(app.buttons["x-connect"].isEnabled)
         shot("sheet-typed")
-    }
-
-    /// Kore Cloud with its own X app: one button, nothing to paste.
-    func testOneTapWhenKoreCloudHasItsOwnXApp() {
-        launch(fixture: "simple")
-        openConnectedApps()
-        openX()
-        XCTAssertFalse(app.textFields["x-client-id"].exists, "no Client ID to paste")
-        XCTAssertFalse(app.buttons["x-callback"].exists, "no callback URL to copy")
-        XCTAssertTrue(app.buttons["x-connect"].isEnabled, "Connect X works at once")
-        shot("sheet-simple")
     }
 
     func testConnected() {

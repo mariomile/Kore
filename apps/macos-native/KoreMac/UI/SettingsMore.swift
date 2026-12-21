@@ -220,33 +220,17 @@ private struct XBookmarksDetail: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
     }
 
+    /// X lends its API only to an app of the user's own: four steps, once.
     @ViewBuilder private var connect: some View {
-        if model.asksForClientId {
-            ownApp
-        } else {
-            SettingsNote("Each post you bookmark on X becomes a note in Input/X. X asks you once, in your browser, to allow Kore.")
-        }
-        SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
-                       disabled: model.busy || (model.asksForClientId && clientId.trimmingCharacters(in: .whitespaces).isEmpty)) {
-            Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
-        }
-        .padding(.horizontal, MacTokens.space4)
-        .padding(.bottom, MacTokens.space2)
-    }
-
-    /// The user's own X app: its Client ID, and the callback URL to give it.
-    @ViewBuilder private var ownApp: some View {
-        SettingsField("Client ID", "From the app you make on X’s developer portal. X then asks you once, in your browser, to allow Kore.") {
-            HStack(spacing: MacTokens.space2) {
-                SettingsTextField(placeholder: "Paste the Client ID", text: $clientId, mono: true, width: 300)
-                SettingsButton(title: "Developer portal", icon: "ExternalLink", kind: .link) { NSWorkspace.shared.open(XBookmarks.developerPortal) }
-            }
+        LabeledRow("1. Create an app on X’s developer portal", "developer.x.com, signed in with your X account.") {
+            SettingsButton(title: "Developer portal", icon: "ExternalLink", kind: .link) { NSWorkspace.shared.open(XBookmarks.developerPortal) }
         }
         if let callback = model.callbackURL {
-            LabeledRow("Callback URL", "Add it to the X app’s sign-in settings, as it is.") {
+            LabeledRow("2. Make it a Native App and add this callback URL",
+                       "User authentication settings: type Native App (a public client), read permission, and this address.") {
                 HStack(spacing: MacTokens.space2) {
                     Text(callback).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).frame(maxWidth: 220)
                     SettingsButton(title: copied ? "Copied" : "Copy", icon: copied ? "Check" : "Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(callback, forType: .string)
@@ -255,6 +239,16 @@ private struct XBookmarksDetail: View {
                 }
             }
         }
+        LabeledRow("3. Add credits and set a spending cap", "X charges for each post it reads. A cap keeps the bill where you want it.") { EmptyView() }
+        SettingsField("4. Paste the app’s Client ID", "Keys and tokens, OAuth 2.0 Client ID. Then X asks you once, in your browser, to allow Kore.") {
+            SettingsTextField(placeholder: "Paste the Client ID", text: $clientId, mono: true, width: 300)
+        }
+        SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
+                       disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
+            Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.bottom, MacTokens.space2)
     }
 }
 

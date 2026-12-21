@@ -178,7 +178,9 @@ final class TauriMoveTests: XCTestCase {
         try TauriHandoffFixture.write(#"{"pinned":["x"],"theirs":1,"integrations":{"granola":{"folder":"G"},"readwise":{"folder":"old"}}}"#, to: old.appending(path: ".kore.json"))
         try TauriHandoffFixture.write(#"{"pinned":["y"],"integrations":{"readwise":{"folder":"R"}}}"#, to: here.appending(path: ".kore.json"))
 
-        XCTAssertEqual(try TauriFiles.bring(from: old, into: here), ["daily/2026-12-21 (old Kore).md"])
+        try TauriHandoffFixture.write("deleted", to: old.appending(path: ".kore/trash/gone.md"))
+
+        XCTAssertEqual(Set(try TauriFiles.bring(from: old, into: here)), ["daily/2026-12-21 (old Kore).md", ".trash/gone.md"])
         XCTAssertEqual(try TauriFiles.bring(from: old, into: here), [], "running it again adds nothing")
         XCTAssertEqual(try String(contentsOf: here.appending(path: "daily/2026-12-21.md"), encoding: .utf8), "mine")
         let settings = try ConnectorSettingsStore.readVaultFile(root: here)

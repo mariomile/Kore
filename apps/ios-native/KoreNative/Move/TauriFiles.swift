@@ -5,10 +5,17 @@ import Foundation
 /// a different one stays beside the vault's own under a name that says where
 /// it came from. Running it again adds nothing.
 enum TauriFiles {
-    /// The vault-relative path of every file in a handed-over vault, but
-    /// `.kore` (its chats, which go elsewhere).
+    /// The vault-relative path of every file in a handed-over vault, but its
+    /// chats, which go elsewhere.
     static func paths(in root: URL) throws -> [String] {
-        try files(in: root).filter { !$0.hasPrefix(".kore/") }
+        try files(in: root).filter { !$0.hasPrefix(".kore/index.sqlite") && !$0.hasPrefix(".kore/chat-attachments/") }
+    }
+
+    /// Where a file of the old app goes here: its deleted notes to this
+    /// app's trash, everything else to the path it had.
+    private static func place(of path: String) -> String {
+        let oldTrash = ".kore/trash/"
+        return path.hasPrefix(oldTrash) ? ".trash/" + path.dropFirst(oldTrash.count) : path
     }
 
     static func count(in folder: URL) throws -> Int {
@@ -36,7 +43,7 @@ enum TauriFiles {
         for path in paths {
             let source = folder.appending(path: path)
             if path == ConnectorSettingsStore.vaultFile, try mergeVaultSettings(source, into: root) { continue }
-            guard let free = freePath(for: path, like: source, in: root) else { continue }
+            guard let free = freePath(for: place(of: path), like: source, in: root) else { continue }
             let target = root.appending(path: free)
             let copy = staging.appending(path: UUID().uuidString)
             try FileManager.default.copyItem(at: source, to: copy)

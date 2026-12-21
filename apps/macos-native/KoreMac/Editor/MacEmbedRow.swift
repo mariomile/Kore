@@ -50,24 +50,22 @@ struct MacEmbedNotice: View {
 /// An ` ```embed ` of raw HTML: the row until Show, then the markup in a
 /// web view that cannot reach the app (no base URL, a non-persistent store:
 /// an opaque origin, as Tauri's frame without `allow-same-origin`). A link
-/// clicked in it opens in the browser; the card never navigates away.
+/// clicked in it opens in the browser; the markup's own scripts stay in the
+/// frame, as in Tauri's. Show holds for this card while its note is open: a
+/// note opened again asks again.
 final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
-    /// The HTML embeds shown this session, by `MacEmbedBlock.key`: a note
-    /// opened again shows them at once.
-    static var shown: Set<String> = []
-
     private let block: MacEmbedBlock
     private let edit: () -> Void
     /// Show was pressed: the fence's line takes the frame's height.
-    private let onShow: (String, CGFloat) -> Void
+    private let onShow: (CGFloat) -> Void
     private var content: NSView?
 
-    init(block: MacEmbedBlock, edit: @escaping () -> Void, onShow: @escaping (String, CGFloat) -> Void) {
+    init(block: MacEmbedBlock, edit: @escaping () -> Void, onShow: @escaping (CGFloat) -> Void) {
         self.block = block
         self.edit = edit
         self.onShow = onShow
         super.init(frame: .zero)
-        if Self.shown.contains(block.key) { showFrame() } else { showRow() }
+        if block.shown { showFrame() } else { showRow() }
     }
 
     @available(*, unavailable)
@@ -87,7 +85,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let web = content as? WKWebView { load(web) }
+        if let web = content as? WKWebView { ink(web) }
     }
 
     private func showRow() {
@@ -97,9 +95,9 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
     }
 
     private func show() {
-        Self.shown.insert(block.key)
+        block.shown = true
         showFrame()
-        onShow(block.key, MacEmbedBlock.htmlFrameHeight)
+        onShow(MacEmbedBlock.htmlFrameHeight)
     }
 
     private func showFrame() {
@@ -113,7 +111,7 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
         web.layer?.masksToBounds = true
         web.setAccessibilityLabel("HTML embed")
         place(web)
-        load(web)
+        web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
     }
 
     private func place(_ view: NSView) {
@@ -123,9 +121,13 @@ final class MacHTMLEmbedCard: NSView, WKNavigationDelegate {
         content = view
     }
 
-    private func load(_ web: WKWebView) {
-        web.loadHTMLString(WebEmbedPage.html(block.body, fontSize: MacMarkdownStyler.bodySize, text: css(.text)), baseURL: nil)
+    /// The theme's ink in place: a reload would lose what the widget holds.
+    private func ink(_ web: WKWebView) {
+        web.evaluateJavaScript(WebEmbedPage.ink(css(.text)), completionHandler: nil)
     }
+
+    /// The theme may have changed (or the card joined its window) while it loaded.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ink(webView) }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {

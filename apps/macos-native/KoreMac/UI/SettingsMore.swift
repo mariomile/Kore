@@ -18,6 +18,7 @@ struct ConnectedAppsSettings: View {
     @AppStorage(ContactSuggestions.key) private var contactsOn = false
     @State private var x = XBookmarksModel()
     @State private var readwise = ReadwiseCloudModel()
+    @State private var granola = GranolaCloudModel()
 
     var body: some View {
         if let open {
@@ -26,7 +27,8 @@ struct ConnectedAppsSettings: View {
                     withAnimation(MacTokens.smooth) { self.open = nil }
                 }
                 switch open {
-                case .connector(let id): ConnectorDetail(id: id)
+                case .connector(let id):
+                    if id == .granola, onCloud(granola) { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
                 case .readwise: ReadwiseCloudDetail(model: readwise)
                 case .x: XBookmarksDetail(model: x)
                 case .calendar: CalendarDetail()
@@ -38,7 +40,7 @@ struct ConnectedAppsSettings: View {
                       alignment: .leading, spacing: MacTokens.space3) {
                 ForEach(ConnectorDef.all, id: \.id) { def in
                     AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
-                            status: status(def.id)) { show(.connector(def.id)) }
+                            status: def.id == .granola && onCloud(granola) ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
                 }
                 AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
                         status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }
@@ -53,9 +55,13 @@ struct ConnectedAppsSettings: View {
             .task {
                 await readwise.refresh()
                 await x.refresh()
+                await granola.refresh()
             }
         }
     }
+
+    /// Granola runs on Kore Cloud whenever there is one new enough for it.
+    private func onCloud(_ model: GranolaCloudModel) -> Bool { model.access != nil && !model.unsupported }
 
     private func show(_ card: Card) { withAnimation(MacTokens.smooth) { open = card } }
 
@@ -215,6 +221,8 @@ private struct XBookmarksDetail: View {
             LabeledRow(status.username.map { "@" + $0 } ?? "X account", status.savedLine ?? "No posts saved yet") {
                 SettingsPill(text: "Connected")
             }
+        } settings: {
+            ConnectorShapeSettings(model: model, id: "x")
         }
         // Back from X's page in the browser: the sign-in may be done.
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }

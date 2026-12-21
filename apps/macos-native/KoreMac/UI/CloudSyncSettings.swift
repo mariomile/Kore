@@ -14,21 +14,25 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
     let footer: String
     @ViewBuilder var connect: () -> Connect
     @ViewBuilder var summary: () -> Summary
-    /// The source's own settings, under the last run.
+    /// The source's own settings, as cards under the source's.
     @ViewBuilder var settings: () -> Settings
 
     var body: some View {
-        SettingsSection(title) {
-            if model.access == nil {
-                SettingsNote("Connect Kore Cloud first, in Settings, Sync: \(reads), also while this Mac sleeps.")
-            } else if model.unsupported {
-                SettingsNote("Your Kore Cloud is older than \(feature). Update it in Settings, Sync.")
-            } else if model.status?.connected == true {
-                connected
-            } else {
-                connect()
-                CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4).padding(.bottom, 14)
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsSection(title) {
+                if model.access == nil {
+                    SettingsNote("Connect Kore Cloud first, in Settings, Sync: \(reads), also while this Mac sleeps.")
+                } else if model.unsupported {
+                    SettingsNote("Your Kore Cloud is older than \(feature). Update it in Settings, Sync.")
+                } else if model.status?.connected == true {
+                    connected
+                } else {
+                    connect()
+                    CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4).padding(.bottom, 14)
+                }
             }
+            // The source's own cards, under its card, once it is connected.
+            if model.access != nil, !model.unsupported, model.status?.connected == true { settings() }
         }
         .task { await model.refresh() }
     }
@@ -46,7 +50,6 @@ struct CloudSyncDetail<Status: CloudSyncStatus, Connect: View, Summary: View, Se
                 .padding(.horizontal, MacTokens.space4)
         }
         CloudProblemLine(model: model).padding(.horizontal, MacTokens.space4)
-        settings()
         SettingsNote(footer)
     }
 }
@@ -64,11 +67,12 @@ struct SettingsCommitField: View {
     let value: String
     let placeholder: String
     var mono = false
+    var width: CGFloat = 240
     let commit: (String) -> Void
     @State private var text = ""
 
     var body: some View {
-        SettingsTextField(placeholder: placeholder, text: $text, mono: mono, width: 240)
+        SettingsTextField(placeholder: placeholder, text: $text, mono: mono, width: width)
             .onSubmit { commit(text) }
             .onAppear { text = value }
             .onDisappear { if text != value { commit(text) } }
@@ -123,27 +127,53 @@ struct ReadwiseCloudDetail: View {
                 SettingsPill(text: status.importing == true ? "Importing" : "Connected", icon: status.importing == true ? nil : "Check")
             }
         } settings: {
-            // A Worker before the settings sends none: nothing to set yet.
-            if let settings = model.status?.settings { newNotes(settings) }
+            ConnectorShapeSettings(model: model, id: "readwise")
         }
     }
+}
 
-    /// Folder, file name, type and tags of the notes Kore Cloud writes from now on.
-    @ViewBuilder private func newNotes(_ settings: ReadwiseCloud.Settings) -> some View {
-        LabeledRow("Folder", "Where new notes land.") {
-            SettingsCommitField(value: settings.folder, placeholder: "Vault root", mono: true) { text in Task { await model.save(.init(folder: text)) } }
-        }
-        LabeledRow("File name", "{title}, {category} and {author}; a / makes a subfolder. \(ReadwiseCloud.preview(settings))") {
-            SettingsCommitField(value: settings.pattern, placeholder: ReadwiseCloud.Settings.defaults.pattern, mono: true) { text in Task { await model.save(.init(pattern: text)) } }
-        }
-        LabeledRow("Type", "The notes’ type, and their first tag.") {
-            SettingsCommitField(value: settings.type, placeholder: ReadwiseCloud.Settings.defaults.type) { text in Task { await model.save(.init(type: text)) } }
-        }
-        LabeledRow("Tags", "More tags, comma separated.") {
-            SettingsCommitField(value: settings.tags.joined(separator: ", "), placeholder: "None") { text in
-                Task { await model.save(.init(tags: ConnectorPlacement.parseTags(text))) }
+/// Granola meetings, which Kore Cloud brings in every 15 minutes once it has
+/// the API key: this Mac's own key moves over in one click (its folder and
+/// names with it, and this Mac stops syncing Granola), or a pasted one.
+struct GranolaCloudDetail: View {
+    let model: GranolaCloudModel
+    @State private var token = ""
+    private let sync = ConnectorSync.shared
+
+    var body: some View {
+        CloudSyncDetail(title: "Granola", model: model, reads: "your meetings are read there", feature: "Granola sync",
+                        footer: "Kore only adds. Meeting notes you edit stay as you left them; Disconnect keeps them in your vault.") {
+            if let saved = ConnectorSettingsStore.token(.granola) {
+                SettingsNote("This Mac syncs Granola now. Kore Cloud can take over with the same key, folder and names, also while this Mac sleeps; this Mac then stops, so no meeting lands twice.")
+                SettingsButton(title: model.busy ? "Moving…" : "Move Granola to Kore Cloud", kind: .primary, disabled: model.busy) {
+                    Task { _ = await model.connect(token: saved, device: sync.current(.granola)) }
+                }
+                .padding(.horizontal, MacTokens.space4)
+                .padding(.bottom, MacTokens.space2)
+                .accessibilityIdentifier("granola-move")
+            } else {
+                SettingsField(ConnectorDef.granola.tokenLabel, "Kore Cloud reads Granola every 15 minutes and writes one note per meeting.") {
+                    HStack(spacing: MacTokens.space2) {
+                        SettingsTextField(placeholder: "Paste your \(ConnectorDef.granola.tokenNoun)", text: $token, mono: true, width: 300, secure: true)
+                        SettingsButton(title: "Get \(ConnectorDef.granola.tokenNoun)", icon: "ExternalLink", kind: .link) {
+                            NSWorkspace.shared.open(ConnectorDef.granola.tokenURL)
+                        }
+                    }
+                }
+                SettingsButton(title: model.busy ? "Checking…" : "Connect", kind: .primary,
+                               disabled: model.busy || token.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    Task { if await model.connect(token: token, device: sync.current(.granola)) { token = "" } }
+                }
+                .padding(.horizontal, MacTokens.space4)
+                .padding(.bottom, MacTokens.space2)
             }
+        } summary: {
+            let status = model.status ?? .off
+            LabeledRow("Every 15 minutes · \(status.settings?.folder ?? ConnectorDef.granola.defaultFolder)", status.notesLine ?? "No meetings yet") {
+                SettingsPill(text: status.importing == true ? "Importing" : "Connected", icon: status.importing == true ? nil : "Check")
+            }
+        } settings: {
+            ConnectorShapeSettings(model: model, id: "granola")
         }
-        SettingsNote("Changes reach the notes written from now on; notes already in your vault stay where they are.")
     }
 }

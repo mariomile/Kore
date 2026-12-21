@@ -7,7 +7,7 @@ name: iOS native Readwise
 
 on:
   push:
-    branches: [claude/project-thread-6ny9ez]
+    branches: [claude/project-thread-6ny9ez, claude/project-thread-yi82l7]
     paths: ['apps/ios-native/**', '.github/workflows/ios-native-readwise.yml']
   workflow_dispatch:
 
@@ -73,6 +73,7 @@ jobs:
             -destination "id=$DEVICE" -derivedDataPath build-unit \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             -only-testing:KoreNativeTests/ReadwiseCloudTests \
+            -only-testing:KoreNativeTests/ConnectorShapeTests \
             -only-testing:KoreNativeTests/ShellParityTests \
             | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" unit.log
@@ -90,6 +91,7 @@ jobs:
               -destination "id=$DEVICE" -derivedDataPath build-ui \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
               -only-testing:KoreNativeUITests/ReadwiseCloudFlowTests \
+              -only-testing:KoreNativeUITests/GranolaCloudFlowTests \
               -only-testing:KoreNativeUITests/XBookmarksTests/testNotConnected \
               -only-testing:KoreNativeUITests/XBookmarksTests/testConnected \
               -only-testing:KoreNativeUITests/AgentsTests/testConnectedApps \

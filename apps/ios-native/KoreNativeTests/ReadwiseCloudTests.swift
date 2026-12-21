@@ -55,37 +55,20 @@ final class ReadwiseCloudTests: XCTestCase {
     // MARK: Settings (PUT /readwise/settings)
 
     func testStatusCarriesTheSettingsWhileConnected() throws {
-        let s = try status(#"{"connected":true,"folder":"Input/Readwise","importing":false,"created":3,"updated":0,"lastRunAt":null,"lastError":null,"settings":{"folder":"Input/Readwise","pattern":"{category}/{title}","type":"Readwise","tags":[]}}"#)
-        XCTAssertEqual(s.settings, .defaults)
+        let s = try status(#"{"connected":true,"folder":"Input/Readwise","importing":false,"created":3,"updated":0,"lastRunAt":null,"lastError":null,"settings":{"folder":"Input/Readwise","pattern":"{category}/{title}","type":"Readwise","tags":[],"daily":false,"properties":{"category":"category","author":"author","cover":"cover","url":"url","last_highlighted":"last_highlighted"},"body":[{"id":"cover","on":true},{"id":"highlights","on":true},{"id":"summary","on":false}]},"offers":{"patternFields":["title","category","author"],"daily":false,"properties":[{"key":"category","label":"Category"},{"key":"author","label":"Author"},{"key":"cover","label":"Cover"},{"key":"url","label":"URL"},{"key":"last_highlighted","label":"Last highlighted"}],"sections":[{"id":"cover","label":"Cover","on":true},{"id":"highlights","label":"Highlights","on":true},{"id":"summary","label":"Summary","on":false}]},"notes":698,"applying":null,"lastApplied":null}"#)
+        XCTAssertEqual(s.settings, ReadwiseCloud.defaults)
+        XCTAssertEqual(s.offers, ReadwiseCloud.offers)
+        XCTAssertEqual(s.notes, 698)
         XCTAssertNil(try status(#"{"connected":false}"#).settings, "a Worker before the settings, or nothing connected")
     }
 
     func testPreviewShowsWhereABookLands() {
-        XCTAssertEqual(ReadwiseCloud.preview(.defaults), "Input/Readwise/Books/Atomic Habits.md")
-        var flat = ReadwiseCloud.Settings.defaults
+        let source = ReadwiseCloud.Status.source
+        XCTAssertEqual(ConnectorShapeRules.preview(ReadwiseCloud.defaults, source: source, offers: ReadwiseCloud.offers),
+                       "Input/Readwise/Books/Atomic Habits.md")
+        var flat = ReadwiseCloud.defaults
         flat.pattern = "{author} - {title}"
         flat.folder = "Library/Highlights"
-        XCTAssertEqual(ReadwiseCloud.preview(flat), "Library/Highlights/James Clear - Atomic Habits.md")
-    }
-
-    func testAChangeIsCheckedWithTheWorkersRules() throws {
-        let tidy = try ReadwiseCloud.checked(.init(folder: " /Library/Highlights/ ", pattern: "{title}", type: " Highlight "))
-        XCTAssertEqual(tidy, .init(folder: "Library/Highlights", pattern: "{title}", type: "Highlight"))
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(folder: ".obsidian/readwise")), "a hidden folder")
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(pattern: "{isbn}")), "not a Readwise field")
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(pattern: "Highlights")), "every note would share one name")
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "Books/Readwise")))
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "#Readwise")))
-        XCTAssertThrowsError(try ReadwiseCloud.checked(.init(type: "  ")))
-        XCTAssertEqual(try ReadwiseCloud.checked(.init(tags: [])).tags, [], "no extra tags is allowed")
-    }
-
-    func testOnlyARealChangeIsSent() throws {
-        XCTAssertFalse(ReadwiseCloud.changes(.init(folder: "Input/Readwise", type: "Readwise"), .defaults), "a field that lost focus unchanged")
-        XCTAssertTrue(ReadwiseCloud.changes(.init(type: "Highlight"), .defaults))
-        XCTAssertTrue(ReadwiseCloud.changes(.init(tags: ["books"]), .defaults))
-        // Only what was set goes out: the Worker keeps the rest.
-        let body = String(decoding: try JSONEncoder().encode(ReadwiseCloud.SettingsChange(type: "Highlight")), as: UTF8.self)
-        XCTAssertEqual(body, #"{"type":"Highlight"}"#)
+        XCTAssertEqual(ConnectorShapeRules.preview(flat, source: source, offers: ReadwiseCloud.offers), "Library/Highlights/James Clear - Atomic Habits.md")
     }
 }

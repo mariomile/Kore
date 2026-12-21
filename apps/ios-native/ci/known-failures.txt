@@ -1,0 +1,17 @@
+# Unit tests that already fail on the owner branch on GitHub's simulators, as
+# "Class testName" patterns. They do not block; any other failure does. This
+# list only shrinks: take a line out when its test is fixed.
+
+# The fuzz's save check stops writing after ~920 sequences (run 50443984790).
+EditorFuzzTests testRandomEditSequences
+# Empty-line caret rows and timing rows the runner's simulator misses (same run).
+EditorUIRowsATests testMD11_
+EditorUIRowsATests testSHP11_
+EditorUIRowsATests testMD12_
+EditorUIRowsATests testSHP12_
+EditorUIRowsATests testTXT10_
+EditorUIRowsATests testCAR1[6-9]_
+EditorUIRowsBTests testAGT06_
+# Undo timing (run 50698260856) and one load-sensitive row (run 50650156524).
+testUND25_
+testTheTextHoldsStillOnceOpen

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs KoreNativeUITests on the real app ci built (build/), over the made-up
+# vault, once per appearance. Screenshots land in shots/.
+#
+#   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
+set -euo pipefail
+cd "$(dirname "$0")/.."
+schemes="$1"; shift
+only=(-only-testing:KoreNativeUITests)
+[ "$1" = all ] || only=("${@/#/-only-testing:KoreNativeUITests/}")
+python3 ci/make-vault.py "$PWD/ci-vault"
+mkdir -p shots
+red=0
+for scheme in $schemes; do
+  xcrun simctl ui "$DEVICE" appearance "$scheme"
+  TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+    xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative \
+    -destination "id=$DEVICE" -derivedDataPath build "${only[@]}" 2>&1 \
+    | tee "flows-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+  grep -q "TEST EXECUTE SUCCEEDED" "flows-$scheme.log" || { echo "::error::flows red in $scheme"; red=1; }
+done
+exit $red

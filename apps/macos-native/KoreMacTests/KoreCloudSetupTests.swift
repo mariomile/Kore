@@ -1,7 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-/// Cloudflare and getkore.xyz as the tests see them: every request
+/// Cloudflare and GitHub's raw files as the tests see them: every request
 /// to either stops here, so none leaves the machine.
 private final class FakeHosts: URLProtocol {
     nonisolated(unsafe) static var calls: [(line: String, body: Data)] = []
@@ -9,7 +9,7 @@ private final class FakeHosts: URLProtocol {
     nonisolated(unsafe) static var answers: [String: Data] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool {
-        ["api.cloudflare.com", "getkore.xyz"].contains(request.url?.host)
+        ["api.cloudflare.com", "raw.githubusercontent.com"].contains(request.url?.host)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -106,7 +106,7 @@ final class KoreCloudSetupTests: XCTestCase {
     /// A newer Worker that does not match its checksum is not uploaded, and
     /// the shipped (older) one does not take its place.
     func testABrokenDownloadIsNotReplacedByTheShippedWorker() async throws {
-        let raw = "GET /kore-cloud-worker/"
+        let raw = "GET /mariomile/Kore/kore-cloud-worker/"
         FakeHosts.answers = [raw + "version": Data("0.9999.0\n".utf8), raw + "worker.js": Data("half".utf8),
                              raw + "worker.js.sha256": Data("00  worker.js\n".utf8)]
         let latest = await KoreCloudSetup.latest()

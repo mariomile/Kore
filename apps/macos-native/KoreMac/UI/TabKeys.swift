@@ -114,6 +114,7 @@ struct ReopenPill: View {
             }
             .buttonStyle(KorePress())
             .accessibilityLabel("Reopen tab")
+            .accessibilityIdentifier("tabs.reopen")
         }
         .padding(.leading, MacTokens.space4)
         .padding(.trailing, MacTokens.space1 + 2)

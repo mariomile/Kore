@@ -80,7 +80,11 @@ struct TauriHandoff: Sendable {
         return document
     }
 
+    /// Tells the old app that everything is here. Its user may have gone back
+    /// to it meanwhile, which takes the folder back or writes a newer one:
+    /// what was read is then no longer all there is.
     func markImported() throws {
+        guard Self.waiting(in: container)?.manifest == manifest else { throw TauriMoveError.incomplete }
         let marker = ["createdMs": manifest.createdMs, "importedMs": (Date().timeIntervalSince1970 * 1000).rounded()]
         try JSONEncoder().encode(marker).write(to: container.appending(path: Self.markerName), options: .atomic)
     }

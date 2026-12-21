@@ -664,15 +664,17 @@ struct KoreNativeApp: App {
         allPath = NavigationPath([note])
     }
 
-    /// Offers what the old iPhone app handed over, when there is any.
+    /// Offers what the old iPhone app handed over, when there is any and it
+    /// is not on offer already.
     private func offerOldKore() {
-        guard oldKore?.phase != .running, let handoff = TauriHandoff.waiting() else { return }
+        guard let handoff = TauriHandoff.waiting(), oldKore?.handoff.manifest != handoff.manifest else { return }
         presentAlone { oldKore = TauriMove(handoff) }
     }
 
     /// A sheet never shows over an open one: takes down whatever is presented
-    /// (a note's sheets, Settings, Chat) first.
+    /// (a note's sheets, Settings, Chat) first, but never a move under way.
     private func presentAlone(_ present: @escaping () -> Void) {
+        guard oldKore?.phase != .running else { return }
         let root = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         if let root, root.presentedViewController != nil {

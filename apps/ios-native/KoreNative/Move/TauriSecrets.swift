@@ -18,10 +18,14 @@ enum TauriSecrets {
         }
     }
 
+    /// The ChatGPT session goes last: once it is here, so is all it needs,
+    /// and a move cut short before it takes the sign-in again.
     static func bring(_ old: [String: String]) throws {
-        for (account, value) in missing(from: old, here: Keychain.string) {
-            try file(value, as: account)
-        }
+        let session = chatGPT + "session"
+        var new = missing(from: old, here: Keychain.string)
+        let last = new.removeValue(forKey: session)
+        for (account, value) in new { try file(value, as: account) }
+        if let last { try file(last, as: session) }
     }
 
     static func file(_ value: String, as account: String) throws {

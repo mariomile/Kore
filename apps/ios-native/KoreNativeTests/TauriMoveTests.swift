@@ -140,6 +140,14 @@ final class TauriMoveTests: XCTestCase {
         try await expect(.incomplete, keys: [:])
     }
 
+    func testAFolderTakenBackMeanwhileIsNeverMarkedAsMoved() throws {
+        _ = try TauriHandoffFixture(container: container)
+        let handoff = try waiting()
+        try FileManager.default.removeItem(at: handoff.folder)
+        XCTAssertThrowsError(try handoff.markImported())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: container.appending(path: "tauri-handoff-imported.json").path))
+    }
+
     func testStopsWhenKoreCloudHoldsNotesAndItsKeyIsGone() async throws {
         _ = try TauriHandoffFixture(container: container, left: 1)
         try await expect(.cloudMissing, keys: [:])
@@ -167,8 +175,8 @@ final class TauriMoveTests: XCTestCase {
         try TauriHandoffFixture.write("same", to: here.appending(path: "a.md"))
         try TauriHandoffFixture.write("theirs", to: old.appending(path: "daily/2026-12-21.md"))
         try TauriHandoffFixture.write("mine", to: here.appending(path: "daily/2026-12-21.md"))
-        try TauriHandoffFixture.write(#"{"pinned":["x"],"theirs":1}"#, to: old.appending(path: ".kore.json"))
-        try TauriHandoffFixture.write(#"{"pinned":["y"]}"#, to: here.appending(path: ".kore.json"))
+        try TauriHandoffFixture.write(#"{"pinned":["x"],"theirs":1,"integrations":{"granola":{"folder":"G"},"readwise":{"folder":"old"}}}"#, to: old.appending(path: ".kore.json"))
+        try TauriHandoffFixture.write(#"{"pinned":["y"],"integrations":{"readwise":{"folder":"R"}}}"#, to: here.appending(path: ".kore.json"))
 
         XCTAssertEqual(try TauriFiles.bring(from: old, into: here), ["daily/2026-12-21 (old Kore).md"])
         XCTAssertEqual(try TauriFiles.bring(from: old, into: here), [], "running it again adds nothing")
@@ -176,6 +184,7 @@ final class TauriMoveTests: XCTestCase {
         let settings = try ConnectorSettingsStore.readVaultFile(root: here)
         XCTAssertEqual(settings["pinned"] as? [String], ["y"])
         XCTAssertEqual(settings["theirs"] as? Int, 1)
+        XCTAssertEqual(settings["integrations"] as? [String: [String: String]], ["granola": ["folder": "G"], "readwise": ["folder": "R"]])
     }
 
     func testKeysSetUpHereStayAndSignInsAreNeverMixed() {

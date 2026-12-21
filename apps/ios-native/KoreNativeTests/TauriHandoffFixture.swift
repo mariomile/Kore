@@ -4,7 +4,8 @@ import Foundation
 /// A handoff folder as Kore (Tauri) for iPhone writes it
 /// (apps/desktop/src-tauri/src/native_handoff.rs, migration 0008): the
 /// iPhone's own vault with two private files, one chat with a photo and a
-/// text file, and an iCloud vault that hands over a chat alone.
+/// text file, an iCloud vault that hands over a chat alone, and one whose
+/// index is from before chats: an empty database.
 struct TauriHandoffFixture {
     static let chatID = "5B0C9C5E-0B52-4E50-9F5B-6C2B8C0F1A01"
     static let icloudChatID = "5B0C9C5E-0B52-4E50-9F5B-6C2B8C0F1A02"
@@ -30,9 +31,14 @@ struct TauriHandoffFixture {
         """)
         try Self.chat(Self.icloudChatID, title: "From iCloud", in: icloud, attachments: "[]")
 
+        let before = handoff.appending(path: "vaults/2/.kore")
+        try FileManager.default.createDirectory(at: before, withIntermediateDirectories: true)
+        try SQLite(before.appending(path: "index.sqlite"), readOnly: false).script("VACUUM")
+
         let manifest = TauriHandoff.Manifest(version: 1, createdMs: 1_766_300_000_000, vaults: [
             .init(name: vaultName, folder: "vaults/0", conversations: 1, messages: 1, chatAttachments: 2, files: 2, left: left),
             .init(name: "Cloudy", folder: "vaults/1", conversations: 1, messages: 1, chatAttachments: 0, files: 0, left: 0),
+            .init(name: "Early", folder: "vaults/2", conversations: 0, messages: 0, chatAttachments: 0, files: 0, left: 0),
         ])
         try JSONSerialization.data(withJSONObject: settings).write(to: handoff.appending(path: "settings.json"))
         try JSONEncoder().encode(manifest).write(to: handoff.appending(path: "handoff.json"))

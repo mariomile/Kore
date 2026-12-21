@@ -90,6 +90,8 @@ final class TauriMove: Identifiable {
         finished.insert(.keys)
 
         if let home { try await open(home.entry, in: session) }
+        TauriPhoneSettings.connectors(document)
+        if session.phase == .ready { ConnectorSync.shared.attach(session.store) }
         try handoff.markImported()
         AppearanceSignal.shared.commit()
     }
@@ -127,7 +129,7 @@ final class TauriMove: Identifiable {
     /// The vault Kore Cloud already fills on this iPhone.
     private func pairedVault(_ session: VaultSession) -> (entry: VaultEntry, root: URL)? {
         guard KoreCloudSync.isOn,
-              let entry = VaultLibrary.deviceVaults().first(where: { $0.id == KoreCloudSync.pairedVaultID }),
+              let entry = (VaultLibrary.deviceVaults() + PickedFolders.all()).first(where: { $0.id == KoreCloudSync.pairedVaultID }),
               let root = VaultLibrary.root(of: entry, documents: nil) else { return nil }
         return (entry, root)
     }
@@ -163,7 +165,7 @@ final class TauriMove: Identifiable {
         }
         let sink = ChatFileSink(image: { kept(ChatFileSink.live.image($0, $1)) },
                                 file: { kept(ChatFileSink.live.file($0, $1, $2)) })
-        for vault in handoff.manifest.vaults {
+        for vault in handoff.manifest.vaults where vault.conversations > 0 {
             guard let chats = TauriChats.read(root: handoff.folder(of: vault), sink: sink, skipping: ChatHistory.storedIDs()),
                   !lost.withLock({ $0 }) else { throw TauriMoveError.chatsUnreadable }
             for chat in chats { try ChatHistory.store(chat) }

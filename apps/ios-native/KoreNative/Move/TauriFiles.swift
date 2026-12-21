@@ -63,15 +63,18 @@ enum TauriFiles {
     }
 
     /// `.kore.json` is one document of independent choices (pins, daily
-    /// notes, connected apps): the ones this vault never made are filled in.
+    /// notes, each connected app): the ones this vault never made are filled in.
     /// False when there is nothing to merge with, or it can't be read.
     private static func mergeVaultSettings(_ source: URL, into root: URL) throws -> Bool {
         let target = root.appending(path: ConnectorSettingsStore.vaultFile)
         guard FileManager.default.fileExists(atPath: target.path(percentEncoded: false)),
               let here = try? ConnectorSettingsStore.readVaultFile(root: root),
               let old = try? ConnectorSettingsStore.readVaultFile(root: source.deletingLastPathComponent()) else { return false }
-        let merged = here.merging(old) { mine, _ in mine }
-        if merged.count > here.count {
+        let merged = here.merging(old) { mine, theirs in
+            guard let mine = mine as? [String: Any], let theirs = theirs as? [String: Any] else { return mine }
+            return mine.merging(theirs) { mine, _ in mine }
+        }
+        if !(merged as NSDictionary).isEqual(to: here) {
             try (JSONText.stringify(merged) + "\n").write(to: target, atomically: true, encoding: .utf8)
         }
         return true

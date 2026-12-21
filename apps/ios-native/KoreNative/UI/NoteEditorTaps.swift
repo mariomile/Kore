@@ -234,6 +234,7 @@ extension NoteEditor.Coordinator {
             || blockTap(at: point, in: view) != nil
             || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
             || link(at: point, in: view, key: .koreTag) != nil
+            || link(at: point, in: view, key: .koreFootnote) != nil
     }
 
     /// The `[[link]]` target (or, by `key`, the web address) under `point`.
@@ -266,14 +267,14 @@ extension NoteEditor.Coordinator {
     }
 
     /// The `[ ]` box of the task line under `point`, if the point is in its gutter.
-    private func checkbox(at point: CGPoint, in view: UITextView) -> NSRange? {
+    func checkbox(at point: CGPoint, in view: UITextView) -> NSRange? {
         guard let position = view.closestPosition(to: point) else { return nil }
         let offset = view.offset(from: view.beginningOfDocument, to: position)
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        guard let m = lineText.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) else { return nil }
+        guard let m = lineText.range(of: #"^\s*[-*+] "# + NoteMarks.box + #" "#, options: .regularExpression) else { return nil }
         let markerEnd = line.location + (String(lineText[m]) as NSString).length
         guard let textStart = view.position(from: view.beginningOfDocument, offset: markerEnd) else { return nil }
         guard point.x < view.caretRect(for: textStart).minX + 2 else { return nil }
@@ -288,7 +289,7 @@ extension NoteEditor.Coordinator {
         let offset = view.offset(from: view.beginningOfDocument, to: position)
         let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
         let lineText = text.substring(with: line)
-        guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!\[[ xX]\] )"#, options: .regularExpression) else { return nil }
+        guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!"# + NoteMarks.box + #" )"#, options: .regularExpression) else { return nil }
         let indent = lineText.prefix { $0 == " " || $0 == "\t" }.count
         let textStart = line.location + (String(lineText[m]) as NSString).length
         guard let a = view.position(from: view.beginningOfDocument, offset: line.location + indent),
@@ -362,6 +363,10 @@ extension NoteEditor.Coordinator {
             openExternally(address)
             return
         }
+        if let id = link(at: point, in: view, key: .koreFootnote) {
+            showFootnote(id, at: point, in: view)
+            return
+        }
         if let tag = link(at: point, in: view, key: .koreTag) {
             // A daily note asks first (Tauri's tag actions menu); any
             // other note goes straight to the tag.
@@ -393,14 +398,6 @@ extension NoteEditor.Coordinator {
         scheduleSave()
     }
 
-    /// Ticks the box at `box`, or clears it. Returns whether it was ticked.
-    func setDone(_ box: NSRange, in view: UITextView) -> Bool {
-        let before = view.textStorage.string
-        let checked = (before as NSString).substring(with: box) != " "
-        view.edit(box, checked ? " " : "x")
-        addOccurrences(since: before, in: view)
-        return checked
-    }
 
     /// A `@repeat` task just ticked leaves its next occurrence at the end
     /// of the note; one Undo takes back both.

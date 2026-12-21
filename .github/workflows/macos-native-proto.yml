@@ -176,6 +176,20 @@ jobs:
           g add -A && g commit -qm "Kore sync"
           g mv "Undo flow.md" "Undo flow moved.md" && g commit -qm "Rename" -m "Kore-Agent: Flow agent"
           printf '# Undo flow\n\nA new note at the old name.\n' > "$PWD/ci-vault/Undo flow.md"
+          # Settings brought over from Kore (TauriImportFlowUITests): the Kore app's
+          # settings.json with one type-event automation behind a gate script.
+          python3 - "$PWD" <<'PY'
+          import json, pathlib, sys
+          here = pathlib.Path(sys.argv[1])
+          (here / "tauri-settings.json").write_text(json.dumps({
+              "agentRoutines": [{"id": "8a1c4a5e-6f0b-4d55-9a1e-2f7f6d2b9c01", "graphRoot": str(here / "ci-vault"),
+                  "name": "File new projects", "agentSlug": None, "prompt": "Give every new project a status.",
+                  "script": "git log -1 --oneline", "schedule": {"kind": "event", "event": "row-created", "tag": "project"},
+                  "enabled": True, "lastRunMs": None, "runs": [], "consecutiveFailures": 0, "retryAtMs": None, "retryContext": None}],
+              "aiPrompts": [{"id": "tauri-prompt-1", "label": "Make it shorter", "body": "Shorten: {{selectedText}}", "mode": "replace"}],
+          }))
+          PY
+          TEST_RUNNER_KORE_UITEST_TAURI_SETTINGS="$PWD/tauri-settings.json" \
           TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \

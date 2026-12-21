@@ -8,7 +8,15 @@ import SwiftUI
 @main
 struct KoreMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var session = MacSession()
+    @State private var session: MacSession
+
+    init() {
+        // Before anything reads a setting: the Kore app's choices come over once.
+        let imported = TauriSettingsImport.runOnce()
+        let session = MacSession()
+        if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
+        _session = State(initialValue: session)
+    }
 
     var body: some Scene {
         WindowGroup("Kore", id: "main") {

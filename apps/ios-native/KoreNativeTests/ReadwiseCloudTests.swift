@@ -55,7 +55,7 @@ final class ReadwiseCloudTests: XCTestCase {
     // MARK: Settings (PUT /readwise/settings)
 
     func testStatusCarriesTheSettingsWhileConnected() throws {
-        let s = try status(#"{"connected":true,"folder":"Input/Readwise","importing":false,"created":3,"updated":0,"lastRunAt":null,"lastError":null,"settings":{"folder":"Input/Readwise","pattern":"{category}/{title}","type":"Readwise","tags":["readwise"]}}"#)
+        let s = try status(#"{"connected":true,"folder":"Input/Readwise","importing":false,"created":3,"updated":0,"lastRunAt":null,"lastError":null,"settings":{"folder":"Input/Readwise","pattern":"{category}/{title}","type":"Readwise","tags":[]}}"#)
         XCTAssertEqual(s.settings, .defaults)
         XCTAssertNil(try status(#"{"connected":false}"#).settings, "a Worker before the settings, or nothing connected")
     }
@@ -83,7 +83,7 @@ final class ReadwiseCloudTests: XCTestCase {
     func testOnlyARealChangeIsSent() throws {
         XCTAssertFalse(ReadwiseCloud.changes(.init(folder: "Input/Readwise", type: "Readwise"), .defaults), "a field that lost focus unchanged")
         XCTAssertTrue(ReadwiseCloud.changes(.init(type: "Highlight"), .defaults))
-        XCTAssertTrue(ReadwiseCloud.changes(.init(tags: []), .defaults))
+        XCTAssertTrue(ReadwiseCloud.changes(.init(tags: ["books"]), .defaults))
         // Only what was set goes out: the Worker keeps the rest.
         let body = String(decoding: try JSONEncoder().encode(ReadwiseCloud.SettingsChange(type: "Highlight")), as: UTF8.self)
         XCTAssertEqual(body, #"{"type":"Highlight"}"#)

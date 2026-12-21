@@ -52,7 +52,7 @@ enum ReadwiseCloud {
         /// More tags after the type's.
         var tags: [String]
 
-        static let defaults = Settings(folder: ReadwiseCloud.folder, pattern: "{category}/{title}", type: "Readwise", tags: ["readwise"])
+        static let defaults = Settings(folder: ReadwiseCloud.folder, pattern: "{category}/{title}", type: "Readwise", tags: [])
     }
 
     /// The fields a settings edit sends; the rest stay as they are.

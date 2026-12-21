@@ -175,7 +175,11 @@ async function ensureSubdomain(cf: Cloudflare, account: string, fallback: string
   return subdomain
 }
 
-/** The multipart body of a module Worker upload. */
+/**
+ * The multipart body of a module Worker upload. A new binding, migration,
+ * compatibility date or cron here needs a major bump of WORKER_VERSION (see
+ * worker-version.ts).
+ */
 export function workerUpload(options: {
   bundle: string
   databaseId: string

@@ -299,8 +299,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// shape others (`NoteScan`, headings, callouts, the title) read of it.
     private struct LineShape: Equatable {
         let blank: Bool, width: Int, item: Bool, bullet: Bool, folded: Bool, post: Bool
-        /// A heading, a quote or callout, a fence, a rule, a callout's head or a page id.
-        let marked: Bool
+        /// Which it holds of a heading, a quote or callout, a fence, a rule, a
+        /// callout's head and a page id: one more or less is a line the
+        /// note's scan gains or loses.
+        let marks: [Bool]
 
         init(_ text: NSString, _ line: NSRange) {
             let raw = text.substring(with: line)
@@ -311,12 +313,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             folded = bullet && BlockModel.isFoldedBullet(raw)
             post = item && raw.contains("**") && EditorSyntax.xCard(text, line) != nil
             let lead = raw.drop { $0 == " " || $0 == "\t" }
-            marked = lead.hasPrefix("#") || lead.hasPrefix(">") || lead.hasPrefix("```") || lead.hasPrefix("---")
-                || raw.contains("[!") || raw.contains("^p")
+            marks = [lead.hasPrefix("#"), lead.hasPrefix(">"), lead.hasPrefix("```"), lead.hasPrefix("---"),
+                     raw.contains("[!"), raw.contains("^p")]
         }
 
         /// Words only: nothing that shapes other lines.
-        var plain: Bool { !item && !marked }
+        var plain: Bool { !item && !marks.contains(true) }
     }
 
     /// What an edit did to the note's shape, read from its own line.
@@ -472,6 +474,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             var range = lines
             if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
             if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
+            // A block that comes or goes under a run of blank lines makes or
+            // unmakes the run's break, its first line (BlockGaps).
+            if shape == .unknown {
+                while range.location > 0, BlockGaps.isBlank(text, text.paragraphRange(for: NSRange(location: range.location, length: 0))) {
+                    range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0)))
+                }
+            }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }

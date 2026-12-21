@@ -118,6 +118,14 @@ enum CaptureInbox {
 
     // MARK: Screenshots
 
+    /// A capture's picture at its asset path, for Kore Cloud to carry.
+    static func writePicture(_ jpeg: Data, of note: CaptureNote, in vault: Vault) throws {
+        let target = vault.url(for: note.assetPath)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try jpeg.write(to: target, options: .atomic)
+        Vault.wrote(target)
+    }
+
     /// The picture as a JPEG no longer than `longEdge` on its long side; nil
     /// when the bytes are not a picture (the capture keeps its link).
     static func downscaledJPEG(_ data: Data, longEdge: Int = screenshotLongEdge) -> Data? {
@@ -169,10 +177,7 @@ extension CaptureInbox {
                 let bytes: Data?
                 do { bytes = try Data(contentsOf: CaptureInbox.spool(ref, in: vault)) } catch CocoaError.fileReadNoSuchFile { bytes = nil }
                 if let jpeg = bytes.flatMap({ CaptureInbox.downscaledJPEG($0) }) {
-                    let target = vault.url(for: note.assetPath)
-                    try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try jpeg.write(to: target, options: .atomic)
-                    Vault.wrote(target)
+                    try CaptureInbox.writePicture(jpeg, of: note, in: vault)
                     hasScreenshot = true
                 }
             }

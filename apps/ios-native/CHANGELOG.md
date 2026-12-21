@@ -18,6 +18,8 @@ words for the person using the app: what they can now do, what works better.
 ### Fixed
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
 - The handles of a selection no longer cut into its first and last letters.
+- Return on a finished link moves on to a new line, without changing or splitting the link.
+- An embedded page shows its address while its preview loads, and stays locked in private notes.
 
 ## 0.3.42 (2026-12-21)
 

@@ -1505,7 +1505,7 @@ struct ListItem {
     let kind: Kind
     let markerLength: Int
 
-    private static let pattern = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\[("# + NoteMarks.taskMarks + #")\][ \t]+)?"#)
+    private static let pattern = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(("# + NoteMarks.box + #")[ \t]+)?"#)
 
     static func parse(_ raw: String) -> ListItem? {
         let ns = raw as NSString
@@ -1516,7 +1516,9 @@ struct ListItem {
         let bullet = ns.substring(with: m.range(at: 2))
         let kind: Kind
         if m.range(at: 3).location != NSNotFound {
-            kind = .task(NoteMarks.TaskState(mark: ns.substring(with: m.range(at: 4))) ?? .todo)
+            // Group 4 is the whole box, `[x]`: its mark sits between the brackets.
+            let box = m.range(at: 4)
+            kind = .task(NoteMarks.TaskState(mark: ns.substring(with: NSRange(location: box.location + 1, length: 1))) ?? .todo)
         } else {
             kind = bullet.first?.isNumber == true ? .ordered : .bullet
         }

@@ -160,6 +160,9 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         // local-storage path (and, via `mobileOnboarded` above, skips
         // onboarding entirely).
         return { localRoot: DEV_GRAPH_ROOT, icloudDocumentsRoot: null, icloudGraphRoots: [] }
+      case 'native_handoff_status':
+        // No App Group in a browser: the app stays the one in use.
+        return { available: false, imported: false }
       case 'mobile_storage_local':
         return DEV_GRAPH_ROOT
       case 'icloud_download_pending':

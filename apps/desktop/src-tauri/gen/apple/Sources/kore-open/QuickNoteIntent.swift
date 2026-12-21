@@ -37,8 +37,12 @@ import Foundation
     func perform() async throws -> some IntentResult & ProvidesDialog {
       // `spoolText` folds whitespace to one line and returns false when
       // nothing printable remains — reprompt instead of claiming "Saved".
-      guard try CaptureInbox.spoolText(text, source: "ios-intent") else {
-        throw $text.needsValueError("What do you want to note down?")
+      do {
+        guard try CaptureInbox.spoolText(text, source: "ios-intent") else {
+          throw $text.needsValueError("What do you want to note down?")
+        }
+      } catch CaptureInboxError.movedToNewKore {
+        return .result(dialog: "Not saved. Your notes are moving to the new Kore.")
       }
       return .result(dialog: "Saved")
     }

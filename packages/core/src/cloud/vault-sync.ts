@@ -25,6 +25,7 @@ import {
   type CloudFileState,
   type FileSync,
 } from './file-sync-engine'
+import { filesInKoreCloud } from './files-in-kore-cloud'
 import { openLiveChannel } from './live-channel'
 import { isNotePath } from './note-rules'
 import {
@@ -88,6 +89,11 @@ export interface VaultCloudSync {
    * its next push carries the reason, and Kore Cloud keeps the text it replaces.
    */
   noteReason(path: string, why: string): void
+  /**
+   * Once the first full round is over, how the last one ended and the files Kore
+   * Cloud holds as they are here ({@link filesInKoreCloud}).
+   */
+  settled(): Promise<{ status: CloudSyncStatus; held: string[] }>
   stop(): void
 }
 
@@ -207,6 +213,10 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   const cloud = new KoreCloud(options.access.url, options.access.key, options.fetch)
   let noteStatus: CloudSyncStatus = { state: 'syncing' }
   let fileStatus: CloudSyncStatus = { state: 'idle', syncedAt: null }
+  // How each engine's last finished round ended: a poll or the live channel
+  // may have started the next one by the time anybody asks.
+  let noteOutcome: CloudSyncStatus = noteStatus
+  let fileOutcome: CloudSyncStatus = fileStatus
   const report = () => options.onStatus(combinedStatus(noteStatus, fileStatus))
   const reasons = new Map<string, string>()
   const engine: CloudSync = createCloudSync({
@@ -217,6 +227,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     role: options.access.role,
     onStatus: (status) => {
       noteStatus = status
+      noteOutcome = status.state === 'syncing' ? noteOutcome : status
       report()
     },
     // Attribution must never stop a pull: an unjournaled write is the owner's.
@@ -233,6 +244,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     role: options.access.role,
     onStatus: (status) => {
       fileStatus = status
+      fileOutcome = status.state === 'syncing' ? fileOutcome : status
       report()
     },
   })
@@ -308,7 +320,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   // Only once sync has started: a failed start leaves no listener behind.
   const stopPublishing = options.publishLayout ? publishVaultLayout(cloud) : () => {}
   // Notes first: attachments start once the notes are in.
-  void engine
+  const firstRound = engine
     .reconcile()
     .finally(schedulePoll)
     .finally(() => fileEngine.reconcile())
@@ -332,6 +344,16 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     },
     noteReason(path, why) {
       reasons.set(path, why)
+    },
+    async settled() {
+      await firstRound
+      return {
+        status: combinedStatus(noteOutcome, fileOutcome),
+        held: await filesInKoreCloud(options.generation, {
+          notes: options.state,
+          files: options.fileState,
+        }),
+      }
     },
     stop() {
       stopped = true

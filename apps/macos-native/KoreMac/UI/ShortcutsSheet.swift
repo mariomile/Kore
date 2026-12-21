@@ -11,7 +11,7 @@ struct ShortcutsSheet: View {
         ("Go to", [("Today", "⌘D"), ("All notes", "⇧⌘A"), ("Tasks", "⌘T"), ("Chat", "⌘J"),
                    ("Back", "⌘["), ("Forward", "⌘]"), ("Previous day", "⌥⌘←"), ("Next day", "⌥⌘→")]),
         ("Tabs and panels", [("New tab", "⌥⌘T"), ("Close tab", "⌘W"), ("Reopen closed tab", "⇧⌘T"), ("Go to tab", "⌥⌘1–⌥⌘9"), ("Next tab", "⌃⇥"), ("Previous tab", "⌃⇧⇥"),
-                             ("Toggle sidebar", "⌘\\"), ("Version history", "⌥⌘H"), ("Settings", "⌘,")]),
+                             ("Toggle sidebar", "⌘\\"), ("Version history", "⌥⌘H"), ("Similar notes", "⌥⌘S"), ("Settings", "⌘,")]),
         ("Split panes", [("Split right", "⌥⌘\\"), ("Split down", "⌥⌘⇧\\"), ("Zoom the pane", "⌥⌘↩"), ("Close the pane", "⌘W"),
                          ("Open to the right", "⌘-click")]),
         ("Writing", [("Bold", "⌘B"), ("Italic", "⌘I"), ("Link the selection", "⌘K"), ("Toggle a task", "⌘↩"),

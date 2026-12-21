@@ -422,6 +422,7 @@ struct PageView: View {
         case .tasks: TasksPage()
         case .graph: GraphPage()
         case .localGraph(let path): LocalGraphPage(path: path).id(path)
+        case .similar(let path): SimilarNotesPage(path: path).id(path)
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): FolderPage(folder: folder)

@@ -475,6 +475,8 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(Set(waiting), Set((26...30).map { "Note \($0).md" }))
         let deleted = await cloud.deleted
         XCTAssertEqual(Set(deleted), Set(onScreen))
+        let sent = await cloud.pushed.filter { $0.value == .some(nil) }.map(\.key)
+        XCTAssertEqual(Set(sent), Set(onScreen), "held on this device, not only by Kore Cloud's own guard")
     }
 
     /// Made private and grown past 1 MB: its size never keeps the shared text in Kore Cloud.

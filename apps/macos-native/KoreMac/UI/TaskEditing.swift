@@ -242,20 +242,20 @@ struct TaskMovePicker: View {
     }
 
     private func rows(_ query: String) -> [PickerChoice] {
-        let q = query.lowercased()
+        let words = query.lowercased()
         guard let project else {
             return store.taskMoveProjects()
-                .filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.path.lowercased().contains(q) }
+                .filter { words.isEmpty || $0.title.lowercased().contains(words) || $0.path.lowercased().contains(words) }
                 .map { candidate in
                     PickerChoice(id: candidate.path, title: candidate.title, face: .icon("Folder"),
                                  trailing: candidate.path == task.notePath ? "Here" : nil, keepsOpen: true) { pick(candidate) }
                 }
         }
         let none = PickerChoice(id: "(no section)", section: project.title, title: "No section", face: .icon("Folder")) { finish(project, nil) }
-        let named = sections.filter { q.isEmpty || $0.lowercased().contains(q) }.map { name in
+        let named = sections.filter { words.isEmpty || $0.lowercased().contains(words) }.map { name in
             PickerChoice(id: "§" + name, section: project.title, title: name, face: .icon("Hash")) { finish(project, name) }
         }
-        return (q.isEmpty || "no section".contains(q) ? [none] : []) + named
+        return (words.isEmpty || "no section".contains(words) ? [none] : []) + named
     }
 
     private func pick(_ candidate: TaskProject) {

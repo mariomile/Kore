@@ -15,13 +15,13 @@ struct SimilarNotesPage: View {
     @State private var found: [NoteSummary]?
     /// No vector is ready yet: the vault's first read takes minutes.
     @State private var reading = false
-    static let limit = 8
+    static let limit = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             PageTitle("Similar notes", count: found.map { $0.isEmpty ? nil : ContextSources.count($0.count) } ?? nil)
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            Text(store.note(at: path)?.displayTitle ?? (path as NSString).lastPathComponent)
+            Text(store.note(at: path)?.displayTitle ?? NoteNaming.stem(path))
                 .font(MacTokens.font(MacTokens.textSm))
                 .foregroundStyle(MacTokens.textMuted)
                 .lineLimit(1)
@@ -80,8 +80,12 @@ struct SimilarNotesPage: View {
             return
         }
         let vault = store.vault
-        guard let hidden = await Task.detached(priority: .utility, operation: { vault.privatePaths() }).value else { return }
-        let paths = await SemanticIndex.shared.neighbours(of: note, hiding: hidden, limit: Self.limit)
+        let read = await Task.detached(priority: .utility) { () -> (body: String, hidden: Set<String>)? in
+            guard let hidden = vault.privatePaths(), let text = try? vault.read(note.path) else { return nil }
+            return (String(NoteText.splitFrontmatter(text).1), hidden)
+        }.value
+        guard let read, !Task.isCancelled else { return }
+        let paths = await SemanticIndex.shared.neighbours(of: note, body: read.body, hiding: read.hidden, limit: Self.limit)
         guard !Task.isCancelled else { return }
         guard let paths else { reading = true; return }
         let next = paths.compactMap { store.note(at: $0) }
@@ -89,7 +93,7 @@ struct SimilarNotesPage: View {
     }
 }
 
-/// One neighbour: its title over its folder; a click opens it in this pane,
+/// One neighbour: its title, how it opens, its folder; a click opens it in this pane,
 /// ⌘-click beside it.
 private struct SimilarNoteRow: View {
     let note: NoteSummary
@@ -105,8 +109,14 @@ private struct SimilarNoteRow: View {
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
-                if !note.folder.isEmpty {
-                    Text(NotePlace.crumbs(note.path).joined(separator: " › "))
+                if !note.preview.isEmpty {
+                    Text(note.preview)
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(2)
+                }
+                if let folder = NotePlace.line(path: note.path, typeName: nil) {
+                    Text(folder)
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textMuted)
                         .lineLimit(1)

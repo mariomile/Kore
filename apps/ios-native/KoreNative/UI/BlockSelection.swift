@@ -87,19 +87,22 @@ final class BlockSelectionModel {
     private(set) var state = State()
     var active: Bool { state.count > 0 }
     /// The sheet open over the selection (Turn into, Move, Date, More), from
-    /// the bar or the block's hold menu; `BlockActionSheets` presents it.
+    /// the bar or the block's hold menu; `BlockActionSheets` presents it. It
+    /// ends with the selection, so the next one never opens on a sheet.
     var sheet: BlockActionBar.Sheet?
     @ObservationIgnored private(set) weak var owner: BlockSelector?
 
     func publish(_ state: State, from selector: BlockSelector) {
         if let owner, owner !== selector { owner.clear() }
         owner = state.count > 0 ? selector : nil
+        if owner == nil { sheet = nil }
         withAnimation(.smooth(duration: 0.3)) { self.state = state }
     }
 
     func release(_ selector: BlockSelector) {
         guard owner === selector else { return }
         owner = nil
+        sheet = nil
         withAnimation(.smooth(duration: 0.3)) { state = State() }
     }
 }
@@ -1291,7 +1294,7 @@ struct BlockActionSheets: ViewModifier {
     @State private var model = BlockSelectionModel.shared
 
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(get: { model.active ? model.sheet : nil }, set: { model.sheet = $0 })) { sheet in
+        content.sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .turn: TurnIntoSheet(model: model)
             case .date: BlockDateSheet(model: model)

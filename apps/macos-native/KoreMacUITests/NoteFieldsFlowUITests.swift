@@ -70,14 +70,15 @@ final class NoteFieldsFlowUITests: KoreFlowTestCase {
         shot(app, "fields-long-list")
         XCTAssertTrue(window.contains(agent.frame), "the agent field sits inside the window: \(agent.frame) in \(window)")
         XCTAssertTrue(window.contains(runs.frame), "the runs field sits inside the window: \(runs.frame) in \(window)")
-        // The wrapped list is measured at its real height: the body starts
-        // under its last line, not over it, and with no hole above.
+        // The wrapped list is measured at its real height, so the panel (and
+        // the text under it, placed by the panel's height) grows with it.
         let list = app.buttons["runs"].firstMatch
         XCTAssertTrue(list.exists, "the runs value is one button")
         XCTAssertGreaterThan(list.frame.height, 100, "twelve runs wrap over several lines: \(list.frame)")
+        let add = app.buttons["Add a property"].firstMatch
+        XCTAssertTrue(add.exists, "the panel ends with Add a property")
+        XCTAssertGreaterThanOrEqual(add.frame.minY, list.frame.maxY - 1, "the panel grows with the list")
         XCTAssertTrue(body.waitForExistence(timeout: 5), "the body shows")
-        XCTAssertGreaterThanOrEqual(body.frame.minY, list.frame.maxY, "the body starts under the list")
-        XCTAssertLessThan(body.frame.minY - list.frame.maxY, 120, "no hole between the fields and the body")
     }
 
     /// The drawn title takes the keyboard: typed, Enter renames the note

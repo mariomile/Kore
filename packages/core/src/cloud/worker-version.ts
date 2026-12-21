@@ -3,6 +3,11 @@
  * Worker reports it on `/info`; the app compares the two to know when the
  * Worker in the user's Cloudflare account is older than the one it carries.
  * Bump with any Worker API change. Dependency-free: the Worker imports it.
+ *
+ * Bump the major when the Worker needs a binding, migration, compatibility
+ * date or cron that provision.ts did not write before: Native Mac installs
+ * published Workers of its own major only, so a new major waits for a Native
+ * build that writes the same (KoreCloudSetup.swift).
  */
 export const WORKER_VERSION = '0.15.0'
 

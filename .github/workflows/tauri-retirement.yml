@@ -70,10 +70,19 @@ jobs:
       - name: Retirement flows (real app)
         working-directory: native/apps/macos-native
         run: |
-          [ -f KoreMacUITests/RetirementFlowUITests.swift ] || { echo "no RetirementFlowUITests yet"; exit 0; }
+          # Every class built on RetirementFlowTestCase proves one capability and prints
+          # a [retire-ui] line from its tearDown; they run on KoreFlowTestCase, which
+          # needs a vault and the recorded connector replies.
+          classes=$(grep -rhoE 'class [A-Za-z]+: RetirementFlowTestCase' KoreMacUITests | awk '{print $2}' | tr -d ':')
+          [ -n "$classes" ] || { echo "no retirement flows yet"; exit 0; }
+          only=$(for c in $classes; do printf -- '-only-testing:KoreMacUITests/%s ' "$c"; done)
+          mkdir -p "$RUNNER_TEMP/ui-vault"
+          export TEST_RUNNER_KORE_UITEST_VAULT="$RUNNER_TEMP/ui-vault"
+          export TEST_RUNNER_KORE_FIXTURES="$GITHUB_WORKSPACE/native/apps/ios-native/bench/connector-fixtures"
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests/RetirementFlowUITests \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | tee retire-ui.log || true
+            -destination 'platform=macOS' -derivedDataPath build-ui $only \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee retire-ui.log || true
           grep -oE '\[retire-ui\] \{.*\}' retire-ui.log | sed 's/^\[retire-ui\] //' > "$GITHUB_WORKSPACE/retire-ui.jsonl" || true
       - name: Probe the app on a Mac without Tauri
         run: |

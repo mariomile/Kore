@@ -118,7 +118,7 @@ targets:
         type: folder
         buildPhase: resources
       # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
-      - path: ../desktop/src-tauri/skills
+      - path: ../../skills
         group: Shared
         type: folder
         buildPhase: resources

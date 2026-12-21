@@ -117,6 +117,17 @@ final class NoteNamingTests: XCTestCase {
         XCTAssertEqual(hints, ["Input/Books/The Almanack.md": "Input › Books", "Input/Readwise/Books/The Almanack.md": "Readwise › Books"])
     }
 
+    /// Each hint goes up only as far as its own note needs, and two notes in
+    /// one folder, which no path tells apart, keep its name.
+    func testFolderHintsGoUpOnlyAsFarAsNeeded() {
+        let hints = NoteNaming.folderHints([
+            ("Work/Captoo/Calls/a.md", "Weekly"), ("Work/Captoo/Calls/b.md", "Weekly"),
+            ("Work/Buildrs/Notes/c.md", "Weekly"), ("Home/Notes/d.md", "Weekly"), ("Notes/e.md", "Weekly"), ("f.md", "Weekly"),
+        ])
+        XCTAssertEqual(hints, ["Work/Captoo/Calls/a.md": "Calls", "Work/Captoo/Calls/b.md": "Calls",
+                               "Work/Buildrs/Notes/c.md": "Buildrs › Notes", "Home/Notes/d.md": "Home › Notes", "Notes/e.md": "Notes"])
+    }
+
     func testNoteWithNoTitleLineShowsItsName() throws {
         let kore = NoteNaming.load(root: root)
         // No `#` line at all: the page draws the name, in any vault.

@@ -63,9 +63,10 @@ private struct VaultSearch {
             return "instr(' ' || f.title_key, \(bind(key.unicodeScalars.contains(where: Self.isUnsegmented) ? key : " " + key))) > 0"
         }
         let titleSaysAll = needles.isEmpty ? "0" : "(\(needles.joined(separator: " AND ")))"
-        // The words as typed, in a row: a quote pasted from a note finds that
-        // note before the long ones that only hold the same common words.
-        let saysAsTyped = Self.phrase(terms).map { "f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
+        // The words as typed, in a row: a quote from a long note finds it
+        // before the short ones that hold the same words apart, which bm25 favors.
+        let asTyped = Self.phrase(terms)
+        let saysAsTyped = asTyped.map { "f.id IN (SELECT rowid FROM search_fts WHERE search_fts MATCH \(bind($0)))" } ?? "0"
         let found = try db.rows("""
             WITH lexical AS MATERIALIZED (SELECT rowid AS id, bm25(search_fts, 10.0, 1.0) AS rank FROM search_fts WHERE search_fts MATCH \(matched)),
               body_hits AS MATERIALIZED (SELECT rowid AS id FROM search_fts WHERE search_fts MATCH \(matchedBody)),
@@ -84,13 +85,18 @@ private struct VaultSearch {
         // every match, it would read each of their notes whole.
         let ids = found.map(\.id).filter { $0 != 0 }
         guard !ids.isEmpty else { return found.map(\.note) }
-        let snippets = try db.rows("""
-            SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
-            WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
-            """, [.text(match)]) { ($0.int(0), $0.text(1)) }
-        let byID = Dictionary(uniqueKeysWithValues: snippets)
+        func snippets(_ match: String) throws -> [Int64: String] {
+            Dictionary(uniqueKeysWithValues: try db.rows("""
+                SELECT rowid, snippet(search_fts, 1, char(1), '', '…', 16) FROM search_fts
+                WHERE search_fts MATCH ? AND +rowid IN (\(ids.map(String.init).joined(separator: ",")))
+                """, [.text(match)]) { ($0.int(0), $0.text(1)) })
+        }
+        let scattered = try snippets(match)
+        // A note that says them as typed shows where it does.
+        let inARow = try asTyped.map { try snippets("body : \($0)").mapValues(SearchSnippet.fromMatch) } ?? [:]
         return found.map { note, id in
-            guard let snippet = byID[id].flatMap({ SearchSnippet.bodyWords($0, title: note.title) }) else { return note }
+            let words = [inARow[id], scattered[id]].lazy.compactMap { $0 }.compactMap { SearchSnippet.bodyWords($0, title: note.title) }
+            guard let snippet = words.first else { return note }
             var note = note
             note.preview = snippet
             return note
@@ -243,6 +249,14 @@ enum SearchSnippet {
         let words = kept.joined(separator: " ")
         guard words.contains(mark) else { return nil }
         return plain(Substring(words))
+    }
+
+    /// A snippet cut to open on its match, which a row one line long would
+    /// otherwise push off its end. One that opens the note stays whole, for
+    /// `bodyWords` to step over the title.
+    static func fromMatch(_ snippet: String) -> String {
+        guard snippet.hasPrefix("…"), let start = snippet.firstIndex(of: mark) else { return snippet }
+        return "…" + snippet[start...]
     }
 
     private static let mark: Character = "\u{1}"

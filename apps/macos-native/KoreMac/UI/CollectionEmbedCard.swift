@@ -7,13 +7,15 @@ import SwiftUI
 /// a line that is one embed: a note, a video or audio file, a YouTube
 /// Preview; the body it holds and the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind), video(MacVideoPreview) }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked, note(EmbedSyntax.NoteEmbed), media(URL, VaultMedia.Kind, name: String), video(MacVideoPreview) }
 
     let body: String
     let kind: Kind
     /// A collection's room is its rows; a web card's is what it measured,
     /// so it grows in place when the drawing reports its height.
     var height: CGFloat
+    /// How far in its line starts: a list item's or a quote's card sits under its words.
+    var indent: CGFloat = 0
     /// An HTML embed whose Show was pressed: its frame stands for the row.
     private(set) var shown = false
     /// Its card's way back to the row when the note turns private.

@@ -7,7 +7,7 @@ import WebKit
 /// than most of the window; audio is its name over play, the scrubber and the
 /// time. Only the file's header loads until it plays. Nothing leaves the Mac,
 /// so a private note's files play too.
-final class MacMediaCard: NSView, MacRunningCard {
+final class MacMediaCard: NSView, MacKeptCard {
     private nonisolated static let audioHeight: CGFloat = 92
 
     /// The room a card takes before its file said its shape.
@@ -21,28 +21,17 @@ final class MacMediaCard: NSView, MacRunningCard {
     private var ratio: CGFloat?
     private var reported: CGFloat = 0
 
-    /// `edit` puts the caret on the card's line.
-    init(file: URL, kind: VaultMedia.Kind, edit: @escaping () -> Void, onHeight: @escaping (CGFloat) -> Void) {
+    init(file: URL, kind: VaultMedia.Kind, name: String, onHeight: @escaping (CGFloat) -> Void) {
         self.onHeight = onHeight
-        let name = file.lastPathComponent
         if kind == .audio {
             let playback = MacFilePlayback(file)
             player = playback
-            content = NSHostingView(rootView: MacAudioCard(name: name, playback: playback, edit: edit))
-        } else if file.pathExtension.lowercased() == "webm" {
-            // AVFoundation does not read WebM; WebKit does.
-            let web = MacWebVideo(file)
-            player = web
-            content = web
+            content = NSHostingView(rootView: MacAudioCard(name: name, playback: playback))
         } else {
-            let playback = MacFilePlayback(file)
-            player = playback
-            let view = MacVideoView()
-            view.player = playback.player
-            view.controlsStyle = .inline
-            view.showsFullScreenToggleButton = true
-            view.allowsPictureInPicturePlayback = true
-            content = view
+            // AVFoundation does not read WebM; WebKit does.
+            let video: MacVideoPlayer = file.pathExtension.lowercased() == "webm" ? MacWebVideo(file) : MacFilePlayback(file)
+            player = video
+            content = video.picture()
         }
         super.init(frame: .zero)
         wantsLayer = true
@@ -56,14 +45,7 @@ final class MacMediaCard: NSView, MacRunningCard {
         setAccessibilityLabel(name)
         setAccessibilityIdentifier(kind == .audio ? "embed.audio" : "embed.video")
         guard kind == .video else { return }
-        if let web = player as? MacWebVideo {
-            web.onRatio = { [weak self] in self?.shape($0) }
-        } else {
-            Task { [weak self] in
-                guard let ratio = await VaultMedia.videoRatio(file) else { return }
-                self?.shape(ratio)
-            }
-        }
+        (player as? MacVideoPlayer)?.measure { [weak self] in self?.shape($0) }
     }
 
     @available(*, unavailable)
@@ -71,8 +53,8 @@ final class MacMediaCard: NSView, MacRunningCard {
 
     override var isFlipped: Bool { true }
 
-    /// Played, even if paused now: scrolled away, it keeps its place.
-    var isRunning: Bool { player.started }
+    /// Scrolled away, it keeps its place, and is not made again on the way back.
+    let isKept = true
 
     private func shape(_ ratio: CGFloat) {
         self.ratio = ratio
@@ -105,9 +87,14 @@ final class MacMediaCard: NSView, MacRunningCard {
 
 /// What plays a file: AVFoundation, or WebKit for the formats it does not read.
 @MainActor private protocol MacFilePlayer: AnyObject {
-    /// It has played, and may be paused part way.
-    var started: Bool { get }
     func pause()
+}
+
+@MainActor private protocol MacVideoPlayer: MacFilePlayer {
+    /// The video with its controls.
+    func picture() -> NSView
+    /// Its height over its width, once the file says it.
+    func measure(_ done: @escaping (CGFloat) -> Void)
 }
 
 /// The page scrolls past a video under the pointer; AVKit would scrub it.
@@ -116,15 +103,18 @@ private final class MacVideoView: AVPlayerView {
 }
 
 /// A file AVFoundation plays: its state, for the controls Kore draws.
-@MainActor @Observable final class MacFilePlayback: MacFilePlayer {
-    let player: AVPlayer
+@MainActor @Observable final class MacFilePlayback: MacVideoPlayer {
+    private let file: URL
+    @ObservationIgnored private let player: AVPlayer
     private(set) var playing = false
     private(set) var seconds: Double = 0
     private(set) var duration: Double = 0
+    var muted = false { didSet { player.isMuted = muted } }
     @ObservationIgnored private var status: NSKeyValueObservation?
     @ObservationIgnored private var ticks: Any?
 
     init(_ file: URL) {
+        self.file = file
         player = AVPlayer(url: file)
         status = player.observe(\.timeControlStatus) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged() } }
@@ -135,7 +125,20 @@ private final class MacVideoView: AVPlayerView {
         }
     }
 
-    var started: Bool { playing || seconds > 0 }
+    func picture() -> NSView {
+        let view = MacVideoView()
+        view.player = player
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        view.allowsPictureInPicturePlayback = true
+        return view
+    }
+
+    func measure(_ done: @escaping (CGFloat) -> Void) {
+        Task { [file] in
+            if let ratio = await VaultMedia.videoRatio(file) { done(ratio) }
+        }
+    }
 
     func pause() {
         player.pause()
@@ -176,46 +179,37 @@ private final class MacVideoView: AVPlayerView {
     }
 }
 
-/// An audio file: its name over play, the scrubber and the time.
+/// An audio file: its name over play, the scrubber, the time and mute.
 private struct MacAudioCard: View {
     let name: String
     let playback: MacFilePlayback
-    let edit: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space1) {
             Text(name).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
             HStack(spacing: MacTokens.space3) {
-                Button { playback.toggle() } label: {
-                    glyph.foregroundStyle(MacTokens.text)
-                        .frame(width: MacTokens.space8, height: MacTokens.space8)
-                        .background(Circle().fill(MacTokens.surfaceActive)).contentShape(Circle())
-                }
-                .buttonStyle(KorePress())
-                .accessibilityLabel(playback.playing ? "Pause" : "Play")
+                button(playback.playing ? "Pause" : "Play", label: playback.playing ? "Pause" : "Play", fill: MacTokens.surfaceActive) { playback.toggle() }
                 MacScrubber(playback: playback)
-                Text(LinkLooks.clock(Int(playback.started ? playback.seconds : playback.duration)))
+                Text(LinkLooks.clock(Int(playback.playing || playback.seconds > 0 ? playback.seconds : playback.duration)))
                     .font(MacTokens.secondary).monospacedDigit().foregroundStyle(MacTokens.textMuted)
                     .accessibilityIdentifier("audio.time")
+                button(playback.muted ? "VolumeOff" : "Volume", label: playback.muted ? "Unmute" : "Mute", fill: .clear) { playback.muted.toggle() }
             }
             .frame(height: MacTokens.space10)
         }
         .padding(.horizontal, MacTokens.space4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MacTokens.surfaceHover)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: edit)
     }
 
-    @ViewBuilder private var glyph: some View {
-        if playback.playing {
-            HStack(spacing: 3) {
-                Capsule().frame(width: 3.5, height: 12)
-                Capsule().frame(width: 3.5, height: 12)
-            }
-        } else {
-            KoreIcon(name: "Play", size: 16)
+    private func button(_ icon: String, label: String, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.text)
+                .frame(width: MacTokens.space8, height: MacTokens.space8)
+                .background(Circle().fill(fill)).contentShape(Circle())
         }
+        .buttonStyle(KorePress())
+        .accessibilityLabel(label)
     }
 }
 
@@ -230,10 +224,10 @@ private struct MacScrubber: View {
         GeometryReader { area in
             let filled = area.size.width * fraction
             ZStack(alignment: .leading) {
-                Capsule().fill(MacTokens.surfaceActive).frame(height: 4)
-                Capsule().fill(MacTokens.accent).frame(width: filled, height: 4)
-                Circle().fill(MacTokens.accent).frame(width: 12, height: 12)
-                    .offset(x: min(max(0, filled - 6), max(0, area.size.width - 12)))
+                Capsule().fill(MacTokens.surfaceActive).frame(height: MacTokens.space1)
+                Capsule().fill(MacTokens.accent).frame(width: filled, height: MacTokens.space1)
+                Circle().fill(MacTokens.accent).frame(width: MacTokens.space3, height: MacTokens.space3)
+                    .offset(x: min(max(0, filled - MacTokens.space3 / 2), max(0, area.size.width - MacTokens.space3)))
                     .opacity(hovering ? 1 : 0)
             }
             .frame(maxHeight: .infinity)
@@ -249,10 +243,9 @@ private struct MacScrubber: View {
 }
 
 /// A WebM video in WebKit's own player, read straight from the vault.
-private final class MacWebVideo: MacPageWebView, MacFilePlayer, WKScriptMessageHandler {
+private final class MacWebVideo: MacPageWebView, MacVideoPlayer, WKScriptMessageHandler {
     private static let handler = "media"
-    private(set) var started = false
-    var onRatio: ((CGFloat) -> Void)?
+    private var measured: ((CGFloat) -> Void)?
 
     init(_ file: URL) {
         let config = WKWebViewConfiguration()
@@ -282,14 +275,15 @@ private final class MacWebVideo: MacPageWebView, MacFilePlayer, WKScriptMessageH
         }
         """
 
+    func picture() -> NSView { self }
+    func measure(_ done: @escaping (CGFloat) -> Void) { measured = done }
     func pause() { evaluateJavaScript("document.querySelector('video')?.pause()", completionHandler: nil) }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
-        if let ratio = body["ratio"] as? Double, ratio > 0 { onRatio?(ratio) }
+        if let ratio = body["ratio"] as? Double, ratio > 0 { measured?(ratio) }
         guard let playing = body["playing"] as? Bool else { return }
         if playing {
-            started = true
             MacPlayback.claim(self) { [weak self] in self?.pause() }
         } else {
             MacPlayback.release(self)

@@ -60,6 +60,11 @@ final class LinkLooksTests: XCTestCase {
         XCTAssertEqual(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=1h2m3s")?.seconds, 3723)
         XCTAssertNil(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=soon"))
         XCTAssertEqual(LinkLooks.moments(in: "[7:05](https://youtu.be/abc?t=425) A plain line", id: "abc").map(\.seconds), [425])
+        XCTAssertNil(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=9000000000000000h"), "no time, and no crash")
+        let link = { "[0:0\($0)](https://youtu.be/abc?t=\($0)) x" }
+        let shapes = "1. \(link(1))\n- [ ] \(link(2))\n> - \(link(3))\n\n```\n\(link(4))\n```\n\(link(5))\nSee \(link(6))"
+        XCTAssertEqual(LinkLooks.moments(in: shapes, id: "abc").map(\.seconds), [1, 2, 3, 5], "any line of its own, never code")
+        XCTAssertEqual(LinkLooks.preview("![A talk](https://youtu.be/aircAruvnKk)")?.url, "https://youtu.be/aircAruvnKk")
     }
 
     /// Words that are the address itself read plain, never a pill (links-storage.md).

@@ -49,6 +49,8 @@ enum MacTokens {
 
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
+    /// Words and icons over a scrim or a picture.
+    static let onScrim = Color.white
     static var surface: Color { MacInks.shared.tone(.surface) }
     static var surfaceApp: Color { MacInks.shared.tone(.surfaceApp) }
     static var surfaceHover: Color { MacInks.shared.tone(.surfaceHover) }

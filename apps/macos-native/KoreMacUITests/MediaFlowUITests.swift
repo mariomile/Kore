@@ -39,11 +39,15 @@ final class MediaFlowUITests: KoreFlowTestCase {
 
     func testFilesPlayInTheNote() {
         let app = open("Media flow")
-        let audio = element(app, "embed.audio"), video = element(app, "embed.video")
+        let audio = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'embed.audio' AND label == 'Studio call'")).firstMatch
+        let video = element(app, "embed.video")
         XCTAssertTrue(audio.waitForExistence(timeout: 20), "the audio file is a player")
         XCTAssertTrue(video.waitForExistence(timeout: 20), "the video file is a player")
         let shaped = expectation(for: NSPredicate { _, _ in abs(video.frame.height - video.frame.width * 9 / 16) < 3 }, evaluatedWith: video)
         wait(for: [shaped], timeout: 20)
+        let task = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'embed.audio' AND label == 'Call to transcribe'")).firstMatch
+        XCTAssertTrue(task.exists, "a task's file plays too, under its given name")
+        XCTAssertGreaterThan(task.frame.minX, audio.frame.minX, "beside the task's box")
         XCTAssertFalse(audio.frame.intersects(video.frame), "each has its own room")
         XCTAssertEqual(audio.staticTexts["audio.time"].value as? String, "1:05", "the file's length, before it plays")
         sleep(1)
@@ -53,6 +57,8 @@ final class MediaFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(audio.buttons["Pause"].waitForExistence(timeout: 15), "the file plays")
         let moved = expectation(for: NSPredicate { _, _ in audio.staticTexts["audio.time"].value as? String == "0:02" }, evaluatedWith: audio)
         wait(for: [moved], timeout: 20)
+        audio.buttons["Mute"].click()
+        XCTAssertTrue(audio.buttons["Unmute"].waitForExistence(timeout: 5), "and goes quiet")
         noteShot(app, "media-audio-playing")
         audio.buttons["Pause"].click()
         XCTAssertTrue(audio.buttons["Play"].waitForExistence(timeout: 10), "and pauses")

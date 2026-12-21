@@ -130,8 +130,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
                 case .locked:
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
-                case .media(let file, let kind):
-                    return MacMediaCard(file: file, kind: kind, edit: actions.edit, onHeight: keep)
+                case .media(let file, let kind, let name):
+                    return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
                 case .video(let preview):
                     return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
                         if let block { text?.saveMoment(seconds, of: block) }

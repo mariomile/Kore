@@ -4,7 +4,8 @@ import Foundation
 /// whatever starts claims playback and what played before stops (a file
 /// pauses, a video goes back to its poster).
 @MainActor enum MacPlayback {
-    private static weak var owner: AnyObject?
+    /// What plays now, or played last and has not let go.
+    private(set) static weak var owner: AnyObject?
     private static var stop: (() -> Void)?
 
     static func claim(_ next: AnyObject, stop: @escaping () -> Void) {

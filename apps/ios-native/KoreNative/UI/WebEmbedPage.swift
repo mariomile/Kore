@@ -102,15 +102,15 @@ enum WebEmbedPage {
     /// with an origin of its own.
     static let videoOrigin = URL(string: "https://app.kore.native")
 
-    /// YouTube's iframe API in a page of its own, playing `id` from `start`.
-    /// `host` serves the player (youtube-nocookie.com keeps no cookies).
-    static func video(id: String, start: Int, host: String = "https://www.youtube.com") -> String {
+    /// YouTube's iframe API in a page of its own, playing `id` from `start`
+    /// in the player that keeps no cookies, as Tauri's.
+    static func video(id: String, start: Int) -> String {
         """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
         <body><div id="p"></div><script>
         var player, ready = false, start = \(start);
-        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{width:'100%',height:'100%',videoId:\(quoted(id)),host:\(quoted(host)),
+        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{width:'100%',height:'100%',videoId:\(quoted(id)),host:'https://www.youtube-nocookie.com',
           playerVars:{playsinline:1,autoplay:1,start:start,rel:0},events:{onReady:function(){ready=true;if(start!==\(start))player.seekTo(start,true);player.playVideo()}}})}
         </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
         """

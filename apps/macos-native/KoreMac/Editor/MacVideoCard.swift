@@ -8,32 +8,25 @@ final class MacVideoPreview {
     struct Source: Equatable {
         let url: String
         let video: VideoSnapshot
-        let indent: CGFloat
         /// Its poster may come from the web (never for a private note).
         let remote: Bool
     }
-    typealias Moment = (seconds: Int, label: String)
 
-    private(set) var source: Source
-    private(set) var moments: [Moment] = []
+    var source: Source { didSet { if source != oldValue { onChange?() } } }
+    var moments: [LinkLooks.Moment] = [] {
+        didSet { if !moments.elementsEqual(oldValue, by: { $0 == $1 }) { onChange?() } }
+    }
     var onChange: (() -> Void)?
     var id: String { source.video.id }
 
     init(_ source: Source) { self.source = source }
-
-    func read(_ source: Source, moments: [Moment]) {
-        guard source != self.source || !moments.elementsEqual(self.moments, by: { $0 == $1 }) else { return }
-        self.source = source
-        self.moments = moments
-        onChange?()
-    }
 }
 
 /// A YouTube Preview that plays inside the note (Tauri's youtube-preview.ts):
 /// the poster until Play, then YouTube's player in its place, docked to the
 /// window's corner while the card is out of view. Under it, the saved moments
 /// as chips that play from there. Nothing loads from YouTube until Play.
-final class MacVideoCard: NSView, MacRunningCard {
+final class MacVideoCard: NSView, MacKeptCard {
     nonisolated static func startHeight(width: CGFloat) -> CGFloat {
         pictureHeight(pictureWidth(width)) + MacTokens.space2 + MacTokens.rowSingle
     }
@@ -75,14 +68,20 @@ final class MacVideoCard: NSView, MacRunningCard {
     override var isFlipped: Bool { true }
 
     var id: String { preview.id }
-    var isRunning: Bool { stage != nil }
+    var isKept: Bool { stage != nil }
+
+    /// The player of the video `id`, when it is the one playing, in this
+    /// note or another.
+    static func playing(_ id: String) -> MacVideoStage? {
+        guard let card = MacPlayback.owner as? MacVideoCard, card.id == id else { return nil }
+        return card.stage
+    }
 
     // MARK: Layout
 
     override func layout() {
         super.layout()
-        let indent = preview.source.indent
-        let width = Self.pictureWidth(bounds.width - indent)
+        let width = Self.pictureWidth(bounds.width)
         guard width > 0 else { return }
         if width != drawnWidth {
             drawnWidth = width
@@ -90,12 +89,12 @@ final class MacVideoCard: NSView, MacRunningCard {
             chips.rootView = MacMomentChips(moments: preview.moments, width: width,
                                             play: { [weak self] in self?.play(from: $0) }, save: { [weak self] in self?.save() })
         }
-        let picture = CGRect(x: indent, y: 0, width: width, height: Self.pictureHeight(width))
+        let picture = CGRect(x: 0, y: 0, width: width, height: Self.pictureHeight(width))
         poster.frame = picture
         slot = picture
         if stage != nil { slot.size.height += MacVideoStage.barHeight }
         if dock == nil { stage?.frame = slot }
-        chips.frame = CGRect(x: indent, y: slot.maxY + MacTokens.space2, width: width, height: chips.fittingSize.height)
+        chips.frame = CGRect(x: 0, y: slot.maxY + MacTokens.space2, width: width, height: chips.fittingSize.height)
         let height = chips.frame.maxY
         guard abs(height - reported) >= 0.5 else { return }
         reported = height
@@ -110,7 +109,7 @@ final class MacVideoCard: NSView, MacRunningCard {
 
     /// Plays from `seconds`; a video already playing seeks.
     func play(from seconds: Int) {
-        if let stage { return stage.seek(seconds) }
+        if let playing = Self.playing(id) { return playing.seek(seconds) }
         let made = MacVideoStage(id: id, start: seconds)
         made.onSave = { [weak self] in self?.save() }
         made.onClose = { [weak self] in self?.stop() }
@@ -126,7 +125,7 @@ final class MacVideoCard: NSView, MacRunningCard {
 
     /// Saving needs a second to save: a video not playing starts first.
     private func save() {
-        if let stage { saveMoment(stage.seconds) } else { play(from: 0) }
+        if let playing = Self.playing(id) { saveMoment(playing.seconds) } else { play(from: 0) }
     }
 
     private func stop() {
@@ -255,7 +254,7 @@ private final class MacVideoPoster: NSButton {
 /// The moments saved of a video, each a chip that plays from there, then
 /// "+ Save moment" (Tauri's youtube-moments-plugin.ts).
 struct MacMomentChips: View {
-    var moments: [MacVideoPreview.Moment] = []
+    var moments: [LinkLooks.Moment] = []
     var width: CGFloat = 0
     var play: (Int) -> Void = { _ in }
     var save: () -> Void = {}

@@ -70,7 +70,8 @@ final class BlockFlowUITests: KoreFlowTestCase {
     }
 
     /// Blocks with an empty line between them are selected together, each in
-    /// its own card (the shot), and Delete takes them all.
+    /// its own card (the shot), and Delete takes them all. ⇧↑ takes the block
+    /// above whole, past the empty line, and ⇧↓ gives the last one back.
     func testASelectionPassesAnEmptyLine() {
         let app = launch()
         let editor = app.textViews.firstMatch
@@ -82,6 +83,7 @@ final class BlockFlowUITests: KoreFlowTestCase {
         _ = waitForFile("Gapselect two") { $0.contains("Gapselect two") }
         app.typeKey(.escape, modifierFlags: [])
         for _ in 0..<2 { app.typeKey(.upArrow, modifierFlags: .shift) }
+        app.typeKey(.downArrow, modifierFlags: .shift)
         shot(app, "blocks-across-empty-line")
         app.typeKey(.delete, modifierFlags: [])
         let text = waitForFile("Gapselect keep") { !$0.contains("Gapselect one") && !$0.contains("Gapselect two") }

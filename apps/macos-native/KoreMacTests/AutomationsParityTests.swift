@@ -106,6 +106,12 @@ import XCTest
         XCTAssertEqual(defaults.object(forKey: MacGlass.key) as? Bool, true)
         XCTAssertEqual(defaults.string(forKey: QuickEntry.shortcutKey).flatMap(QuickEntryShortcut.init(stored:))?.label, "⌃⌥K")
         XCTAssertEqual(count, 4)
+        for (settled, hidden) in [(true, []), (false, ["library"])] {
+            let fresh = try XCTUnwrap(UserDefaults(suiteName: "kore.tests.\(UUID().uuidString)"))
+            _ = TauriSettingsImport.scalars(["sidebarNav": ["tasks", "today"], "hiddenSidebarItems": [String](), "libraryShelfDefaulted": settled], fresh)
+            XCTAssertEqual(fresh.stringArray(forKey: "kore.mac.sidebarNav"), ["tasks", "today"])
+            XCTAssertEqual(fresh.stringArray(forKey: "kore.mac.hiddenSidebarItems"), hidden, "nothing hidden is a choice too")
+        }
         XCTAssertEqual(QuickEntryShortcut(tauri: "Mod-Shift-Slash"), .standard)
         XCTAssertNil(QuickEntryShortcut(tauri: "Shift-K"), "a chord needs Command, Control or Option")
     }

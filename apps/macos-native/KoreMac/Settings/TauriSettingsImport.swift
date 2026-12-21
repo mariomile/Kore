@@ -138,6 +138,15 @@ enum TauriSettingsImport {
             put(chord.stored, QuickEntry.shortcutKey)
         }
         if let width = doc["sidebarWidth"] as? Double { put(width, "kore.mac.sidebarWidth") }
+        // The sidebar's order and what it hides, in Tauri's own ids.
+        if let pages = doc["sidebarNav"] as? [String] { put(pages, "kore.mac.sidebarNav") }
+        if let sections = doc["sidebarSections"] as? [String] { put(sections, "kore.mac.sidebarSections") }
+        if var hidden = doc["hiddenSidebarItems"] as? [String] {
+            // Tauri hides the Library shelf once by itself: settings from
+            // before that never chose to show it. An empty list is a choice.
+            if doc["libraryShelfDefaulted"] as? Bool != true, !hidden.contains("library") { hidden.append("library") }
+            put(hidden, "kore.mac.hiddenSidebarItems")
+        }
         return count
     }
 

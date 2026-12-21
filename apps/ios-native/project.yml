@@ -191,8 +191,7 @@ targets:
         excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
-        excludes:
-          [
+        excludes: [
             VaultStore.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,

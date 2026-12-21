@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
       - name: Before = the iPhone owner branch's search code
         if: matrix.side == 'before'
-        run: git checkout origin/claude/project-thread-8mb9ds -- apps/ios-native/KoreNative/Search/FilteredSearch.swift
+        run: git checkout origin/claude/project-thread-8mb9ds -- apps/ios-native/KoreNative/Search/FilteredSearch.swift apps/ios-native/KoreNative/Vault/NoteNaming.swift
       - name: Pick the newest Xcode that has an iPhone simulator runtime
         run: |
           for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
@@ -71,7 +71,7 @@ jobs:
         if: matrix.side == 'after'
         working-directory: apps/ios-native
         env:
-          SUITES: VaultIndexTests,VaultIndexParityTests,SearchQueryTests
+          SUITES: VaultIndexTests,VaultIndexParityTests,SearchQueryTests,NoteNamingTests
         run: |
           ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
           xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
@@ -131,7 +131,7 @@ jobs:
           mine=$(git rev-parse HEAD)
           git checkout -q origin/claude/project-thread-95ndvb
           git checkout "$mine" -- apps/macos-native/KoreMacUITests/SearchFlowUITests.swift apps/ios-native/ci/make-rank-vault.py
-          if [ "${{ matrix.side }}" = after ]; then git checkout "$mine" -- apps/ios-native/KoreNative/Search/FilteredSearch.swift; fi
+          if [ "${{ matrix.side }}" = after ]; then git checkout "$mine" -- apps/ios-native/KoreNative/Search/FilteredSearch.swift apps/ios-native/KoreNative/Vault/NoteNaming.swift; fi
           git status --short
       - name: Pick the newest Xcode
         run: |

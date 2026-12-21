@@ -67,14 +67,16 @@ final class RankTests: XCTestCase {
         }
     }
 
-    /// Two notes with one title both show, each with its folder.
+    /// Two notes with one title both show, each with a folder hint that tells them apart.
     func testSameTitleNotesBothShowWithTheirFolders() {
         search("almanack")
+        shot("same-title")
         let found = rows("The Almanack")
         print("[e2e] almanack rows: \(found.map(\.label))")
         XCTAssertEqual(found.count, 2, "both notes titled The Almanack show")
-        XCTAssertTrue(found.contains { $0.label.contains("Readwise") }, "one says it lives in Readwise")
-        XCTAssertTrue(found.contains { !$0.label.contains("Readwise") && $0.label.contains("Books") }, "the other says Books")
-        shot("same-title")
+        // Each row's folder hint reads the two apart (the last folder alone says Books twice).
+        let hint = { (place: String) in self.app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", place)).firstMatch.exists }
+        XCTAssertTrue(hint("Readwise › Books"), "one says Readwise › Books")
+        XCTAssertTrue(hint("Input › Books"), "the other says Input › Books")
     }
 }

@@ -23,6 +23,8 @@ struct KoreNativeApp: App {
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
     @State private var fillingSourceNotes = false
+    /// Asked for again while one pass ran: a share may have landed since it looked.
+    @State private var fillSourceNotesAgain = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -489,23 +491,27 @@ struct KoreNativeApp: App {
     /// read), then what was shared gets its whole content, read here: the
     /// sheet saved the link alone rather than wait on the network.
     private func fillSourceNotes() {
-        guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
+        guard let pending = PendingSourceNotes.shared else { return }
+        guard !fillingSourceNotes else { fillSourceNotesAgain = true; return }
         fillingSourceNotes = true
         let vault = store.vault
-        // A post for the X type is named after its words: its title must not repeat a note's.
-        let titles = Set(store.notes.map { TextRules.fold($0.title) })
         Task {
             await Task.detached(priority: .utility) {
                 // First what needs no network: a slow read of a post never holds it back.
                 if let inbox = ShareInbox.shared {
                     for path in inbox.drain(into: vault) { VaultChangeSignal.post(path) }
-                    for path in await XPostShare.drain(inbox, into: vault, titles: titles) { VaultChangeSignal.post(path) }
+                    // The index, not the list on screen: that one may not be loaded, nor have the shares just written.
+                    for path in await XPostShare.drain(inbox, into: vault, titles: Set(vault.indexedNotes().map { TextRules.fold($0.title) })) { VaultChangeSignal.post(path) }
                 }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
                 }
             }.value
             fillingSourceNotes = false
+            if fillSourceNotesAgain {
+                fillSourceNotesAgain = false
+                fillSourceNotes()
+            }
         }
     }
 

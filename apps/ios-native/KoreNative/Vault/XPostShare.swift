@@ -13,10 +13,11 @@ enum XPostShare {
 
     /// Writes every X post waiting in `inbox` and returns the notes changed.
     /// `titles` are the vault's note titles (`TextRules.fold`), which a new
-    /// note's title must not repeat. One the network failed waits for the next time.
-    static func drain(_ inbox: ShareInbox, into vault: Vault, titles: Set<String>, now: Date = .now,
+    /// note's title must not repeat: read only when there is one to name.
+    /// One the network failed waits for the next time.
+    static func drain(_ inbox: ShareInbox, into vault: Vault, titles: @autoclosure () -> Set<String>, now: Date = .now,
                       read: (SourceNote, Vault) async throws -> SourceNote.Content? = LinkContent.read) async -> [String] {
-        var titles = titles, changed: [String] = []
+        var known: Set<String>?, changed: [String] = []
         for (taken, item) in inbox.claim(now: now, where: \.isXPost) {
             guard case .link(let url, _, let selection, _, _) = item.content, let id = LinkIDs.xPost(url) else {
                 inbox.finish(taken)
@@ -36,8 +37,10 @@ enum XPostShare {
                     }
                 }
             }
+            var names = known ?? (kept == nil ? titles() : [])
+            defer { if kept == nil { known = names } }
             do {
-                changed += try vault.writeXPost(id: id, url: url, post: post, kept: kept, selection: selection, item: item, titles: &titles)
+                changed += try vault.writeXPost(id: id, url: url, post: post, kept: kept, selection: selection, item: item, titles: &names)
                 inbox.finish(taken)
             } catch {
                 inbox.release(taken)

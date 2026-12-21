@@ -103,6 +103,21 @@ enum KoreCloudSetup {
         try await waitForWorker(owner.url)
     }
 
+    /// Tauri's refreshKoreCloudWorker at sync start: when this vault's
+    /// Worker is older than the one this build ships and the Cloudflare
+    /// token was kept at setup, upload this build's Worker. Once a launch
+    /// per Worker; a failure waits for Settings > Sync, which asks.
+    @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
+        guard let owner = KoreAppCloud.owner(), KoreAppCloud.sameRoot(owner.vaultRoot, vault.root),
+              !refreshed.contains(owner.url) else { return }
+        refreshed.insert(owner.url)
+        let running = await running(owner)
+        print("[kore-mac] worker running \(running?.version ?? "?") shipped \(bundledVersion ?? "?")")
+        guard let running, isOutdated(running.version), owner.token?.isEmpty == false else { return }
+        do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)") }
+    }
+    @MainActor private static var refreshed: Set<String> = []
+
     /// The running Worker is older than the one this build ships.
     static func isOutdated(_ running: String?) -> Bool {
         guard let shipped = bundledVersion else { return false }

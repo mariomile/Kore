@@ -168,6 +168,9 @@ struct AddMeetingSheet: View {
     @State private var name: String
     @State private var people: [String]
     @State private var newPerson = ""
+    /// Create backlinked note: on for a recurring event, whose shared note
+    /// is where its notes pile up (add-meeting-dialog.tsx).
+    @State private var backlink: Bool
     @State private var saving = false
     @State private var failed = false
 
@@ -177,6 +180,7 @@ struct AddMeetingSheet: View {
         self.done = done
         _name = State(initialValue: Self.title(event) ?? "Meeting")
         _people = State(initialValue: (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name))
+        _backlink = State(initialValue: event.hasRecurrenceRules)
     }
 
     /// The event's title, nil when it is blank.
@@ -188,8 +192,8 @@ struct AddMeetingSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                Text("Add meeting").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-                Text("\(DateDisplay.time(event.startDate)) · goes under Meetings in the daily note, with a note for the meeting and each person.")
+                Text("Add event").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
+                Text("\(DateDisplay.time(event.startDate)) · goes under Meetings in the daily note, with a note for each person.")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -208,6 +212,12 @@ struct AddMeetingSheet: View {
                             newPerson = ""
                         }
                 }
+            }
+            HStack {
+                Text("Create backlinked note").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
+                Spacer()
+                Toggle("Create backlinked note", isOn: $backlink)
+                    .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
             }
             if failed {
                 Text("Couldn’t write the daily note.").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
@@ -238,16 +248,23 @@ struct AddMeetingSheet: View {
 
     private func submit() {
         saving = true
-        let vault = store.vault, day = day, title = name, attendees = people
+        let vault = store.vault, day = day, title = name, attendees = people, backlink = backlink
         let time = event.startDate.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                try? vault.addMeeting(on: day, title: title, attendees: attendees, time: time)
+                try? vault.addMeeting(on: day, title: title, attendees: attendees, time: time, backlink: backlink)
             }.value
             saving = false
             guard let result else { failed = true; return }
-            result.wrote.forEach { store.noteChangedOnDisk($0) }
-            done(result.note)
+            // The daily is usually open behind the sheet: its editor hears
+            // the write as it hears any other change on disk (the watcher
+            // skips Kore's own writes).
+            for path in result.wrote {
+                store.noteChangedOnDisk(path)
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            }
+            // Without a meeting note the daily, already open, is the place.
+            done(backlink ? result.note : nil)
         }
     }
 }

@@ -232,10 +232,12 @@ enum LinkLooks {
     }
 
     /// The icon a mention's pill shows: YouTube's own mark for a saved
-    /// moment, else the site's icon once its page was read.
+    /// moment, else the site's icon once its page was read, else the site's
+    /// own `/favicon.ico`, as Tauri's mentionFavicon asks (x.com's is the X
+    /// logo, never a letter). Both apps' pills read it.
     static func favicon(for url: String) -> String? {
         if moment(url) != nil { return "https://www.youtube.com/favicon.ico" }
-        return LinkPreviews.shared.preview(url)?.iconURL
+        return LinkPreviews.shared.preview(url)?.iconURL ?? URL(string: "/favicon.ico", relativeTo: URL(string: url))?.absoluteString
     }
 
     /// Where a new moment for video `id` goes, under its preview on `line`:

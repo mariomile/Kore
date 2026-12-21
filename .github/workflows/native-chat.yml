@@ -10,25 +10,32 @@ on:
     paths: ['apps/ios-native/**', 'apps/macos-native/**', '.github/workflows/native-chat.yml']
   workflow_dispatch:
     inputs:
+      sha:
+        description: 'iPhone only: the commit to test (the iPhone line, before the Mac merge)'
+        default: ''
       suites:
         description: 'Comma-separated KoreNativeTests classes instead of the default list'
         default: ''
 
 concurrency:
-  group: native-chat-${{ github.ref }}
+  group: native-chat-${{ github.ref }}-${{ inputs.sha }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  # The iPhone line runs by dispatch with its sha: the branch head carries
+  # the Mac branch, whose shared files the iPhone target doesn't build alone.
   iphone:
+    if: inputs.sha != ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.sha || github.sha }}
       - name: Pick the newest Xcode that has an iPhone simulator runtime
         run: |
           for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
@@ -122,3 +129,140 @@ jobs:
         if: failure()
         working-directory: apps/ios-native
         run: grep -hE "error:|XCTAssert|failed" build.log unit.log ui-*.log 2>/dev/null | sort -u | head -100
+  mac:
+    if: inputs.sha == ''
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every Tauri string the Mac never shows is a likely missing piece;
+      # the baseline only shrinks (apps/macos-native/ci/parity-scan.py).
+      - name: Tauri parity gate
+        run: python3 apps/macos-native/ci/parity-scan.py
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+          sw_vers
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
+        run: apps/macos-native/ci/bundle-worker.sh
+      - name: Generate the project (macOS 26 SDK on the runner)
+        working-directory: apps/macos-native
+        run: |
+          brew install xcodegen
+          # The runner has no macOS 27 SDK yet: build for 26 here; the Mac builds for 27.
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+      - name: Build
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*KoreMac|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Unit tests
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -only-testing:KoreMacTests \
+            | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" test.log
+      - name: Screenshots (synthetic vault)
+        working-directory: apps/macos-native
+        run: |
+          python3 ../ios-native/ci/make-vault.py "$PWD/ci-vault"
+          python3 ci/seed-types.py "$PWD/ci-vault"
+          # A Git history, so the rail's History has versions to list.
+          g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }
+          g init -q && g add -A && g commit -qm "Kore sync"
+          # Mac-only: a callout in the note shot, to check the tinted block.
+          printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
+          # And a table and a code block, for the grid and the code colours.
+          printf '\n| Step | Owner | When |\n| --- | --- | --- |\n| Beta | [[Ada Lovelace]] | Dec 20 |\n| Ten teams | Mario | Jan 8 |\n\n```swift\nlet teams = 10 // first wave\nfunc launch() { print("ship") }\n```\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
+          g commit -qam "Launch plan callout"
+          # An icon and a cover on the note shot (a soft gradient PNG, no image tools needed).
+          python3 - "$PWD/ci-vault" <<'PY'
+          import sys, zlib, struct, pathlib
+          root = pathlib.Path(sys.argv[1]); w, h = 960, 320
+          rows = b"".join(b"\x00" + bytes(c for x in range(w) for c in (int(120 + 80 * x / w), int(140 + 60 * y / h), 230)) for y in range(h))
+          chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+          (root / "attachments").mkdir(exist_ok=True); (root / "attachments" / "atlas.png").write_bytes(png)
+          note = root / "Projects" / "Project Atlas.md"; text = note.read_text() + "\n```collection\ntag: project\n```\n\n![[atlas.png]]\n\n![[Ada Lovelace]]\n"
+          head = "icon: 🚀\ncover: attachments/atlas.png\n"
+          note.write_text("---\n" + head + text[4:] if text.startswith("---\n") else "---\n" + head + "---\n" + text)
+          PY
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES -KoreDemoEvents YES \
+              -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
+          for i in $(seq 1 360); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          kill $(cat app.pid) 2>/dev/null || true
+          ls -la shots || true
+      # Mario 2026-12-18: no Native release without end-to-end flows on the
+      # real app. XCUITest drives the built app over the CI vault with mouse
+      # and keys; its screenshots join the log below.
+      - name: Chat flow on the real app (E2E)
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          TEST_RUNNER_KORE_UITEST_VAULT="$PWD/ci-vault" xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build-ui -only-testing:KoreMacUITests/ChatFlowUITests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -resultBundlePath e2e.xcresult \
+            | tee e2e.log | grep -E "error:|\[e2e\]|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert" || true
+          grep -q "TEST SUCCEEDED" e2e.log
+      - name: End-to-end screenshots
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          [ -d e2e.xcresult ] || exit 0
+          mkdir -p e2e-shots shots
+          xcrun xcresulttool export attachments --path e2e.xcresult --output-path e2e-shots || exit 0
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          root = pathlib.Path("e2e-shots")
+          for test in json.loads((root / "manifest.json").read_text()):
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
+                  src = root / a["exportedFileName"]
+                  if src.suffix.lower() == ".png":
+                      shutil.copy(src, pathlib.Path("shots") / ("e2e-" + pathlib.Path(name).stem + ".png"))
+          PY
+          ls shots | grep e2e || true
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png)
+            sips -Z 1400 -s format jpeg -s formatOptions 60 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: chat-shots-mac
+          path: apps/macos-native/shots
+          if-no-files-found: ignore
+      - name: Errors
+        if: failure()
+        working-directory: apps/macos-native
+        run: |
+          grep -E "error:" build.log | sort -u | head -150
+          # A compiler crash prints no "error:" line: show its stack dump.
+          grep -nE "Stack dump|PLEASE submit|nonzero exit|signal|Assertion|fatal" build.log | head -40
+          grep -B2 -A25 -m2 "Stack dump" build.log | cut -c1-300 || true

@@ -1,11 +1,44 @@
 import AppKit
 import ImageIO
 
-/// An image embed on a line of its own: the file and the size it is drawn at.
+/// The pictures a line draws: a line of pictures stacked above its hidden
+/// text (`stacked`), or the one picture a line of an X post's card is
+/// (`inLine`, the line as tall as the picture).
 final class MacImageEmbed: NSObject {
-    let url: URL
-    let size: CGSize
-    init(url: URL, size: CGSize) { self.url = url; self.size = size }
+    struct Picture {
+        let url: URL
+        let size: CGSize
+        /// The embed's characters, from the start of its line.
+        let offset: Int
+        let length: Int
+        /// The name as written, to open it.
+        let source: String
+    }
+
+    let pictures: [Picture]
+    /// Above the line's text, one under the other; false: the line is the picture.
+    let stacked: Bool
+    let indent: CGFloat
+    /// The room between two stacked pictures.
+    static let gap: CGFloat = MacTokens.space2
+
+    init(stacked pictures: [Picture], indent: CGFloat) {
+        self.pictures = pictures; self.stacked = true; self.indent = indent
+    }
+
+    init(inLine picture: Picture) {
+        pictures = [picture]; stacked = false; indent = 0
+    }
+
+    /// The stack's height, gaps included.
+    var height: CGFloat {
+        pictures.reduce(0) { $0 + $1.size.height } + CGFloat(max(0, pictures.count - 1)) * Self.gap
+    }
+}
+
+/// A fragment that draws a vault image: told when its thumbnail is made.
+protocol MacImageWaiter: AnyObject {
+    @MainActor func thumbnailReady()
 }
 
 /// The vault's images as the editor draws them (Tauri's image node): the
@@ -15,11 +48,15 @@ final class MacImages: @unchecked Sendable {
     static let shared = MacImages()
     /// The tallest an embed is drawn (Tauri caps an image at the viewport).
     static let maxHeight: CGFloat = 560
+    /// Main thread, object: the picture's file URL. Its thumbnail is made
+    /// (or could not be): the lines showing it lay out and draw again.
+    static let ready = Notification.Name("koreMacImageReady")
 
     private let lock = NSLock()
     private let sizes = NSCache<NSURL, NSValue>()
     private let thumbs = NSCache<NSURL, NSImage>()
-    private var loading: [URL: NSHashTable<MacImageFragment>] = [:]
+    private var loading: [URL: NSHashTable<AnyObject>] = [:]
+    private var unreadable: Set<URL> = []
     private let queue = DispatchQueue(label: "app.kore.mac.images", qos: .userInitiated)
 
     private init() {
@@ -51,13 +88,21 @@ final class MacImages: @unchecked Sendable {
         return CGSize(width: width.rounded(), height: height.rounded())
     }
 
-    /// The thumbnail when it is ready; asks for it otherwise.
-    func image(_ url: URL, for fragment: MacImageFragment) -> NSImage? {
+    /// The file could not be read as a picture: it draws as a missing one.
+    func isUnreadable(_ url: URL) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return unreadable.contains(url)
+    }
+
+    /// The thumbnail when it is ready; asks for it otherwise. `waiter` is
+    /// told when it is made; every editor also hears `ready`.
+    func image(_ url: URL, for waiter: MacImageWaiter? = nil) -> NSImage? {
         lock.lock(); defer { lock.unlock() }
         if let thumb = thumbs.object(forKey: url as NSURL) { return thumb }
-        if let waiting = loading[url] { waiting.add(fragment); return nil }
-        let waiting = NSHashTable<MacImageFragment>.weakObjects()
-        waiting.add(fragment)
+        if unreadable.contains(url) { return nil }
+        if let waiting = loading[url] { if let waiter { waiting.add(waiter) }; return nil }
+        let waiting = NSHashTable<AnyObject>.weakObjects()
+        if let waiter { waiting.add(waiter) }
         loading[url] = waiting
         queue.async { [weak self] in
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -72,79 +117,105 @@ final class MacImages: @unchecked Sendable {
             }
             self.lock.lock()
             let waiting = self.loading.removeValue(forKey: url)
+            if made == nil { self.unreadable.insert(url) }
             self.lock.unlock()
-            if made != nil {
-                DispatchQueue.main.async { waiting?.allObjects.forEach { $0.thumbnailReady() } }
+            DispatchQueue.main.async {
+                if made != nil { waiting?.allObjects.forEach { ($0 as? MacImageWaiter)?.thumbnailReady() } }
+                NotificationCenter.default.post(name: Self.ready, object: url)
             }
         }
         return nil
     }
-
-    // MARK: Embeds
-
-    private static let markdown = try! NSRegularExpression(pattern: #"^\s*!\[([^\]]*)\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)\s*$"#)
-    private static let wiki = try! NSRegularExpression(pattern: #"^\s*!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|(\d+)(?:x\d+)?)?\]\]\s*$"#)
-
-    /// The image a line is nothing but, and the width it asks for.
-    static func embed(_ raw: String) -> (source: String, width: CGFloat?)? {
-        let ns = raw as NSString
-        let all = NSRange(location: 0, length: ns.length)
-        if let m = wiki.firstMatch(in: raw, range: all) {
-            let source = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
-            let width = m.range(at: 2).location != NSNotFound ? Double(ns.substring(with: m.range(at: 2))).map { CGFloat($0) } : nil
-            return isImage(source) ? (source, width) : nil
-        }
-        if let m = markdown.firstMatch(in: raw, range: all) {
-            let source = ns.substring(with: m.range(at: 2))
-            // `![300](a.png)`: Obsidian's width in the alt text.
-            let width = Double(ns.substring(with: m.range(at: 1)).split(separator: "|").last.map(String.init) ?? "").map { CGFloat($0) }
-            return isImage(source) ? (source, width) : nil
-        }
-        return nil
-    }
-
-    private static func isImage(_ source: String) -> Bool {
-        let path = (source.removingPercentEncoding ?? source).components(separatedBy: "?")[0]
-        return extensions.contains((path as NSString).pathExtension.lowercased())
-    }
 }
 
-/// An image embed's line, drawn as the picture on a rounded edge.
+/// A picture line, drawn as its pictures on rounded edges, one under the
+/// other above the line's hidden text; the selected one wears the accent
+/// ring (Tauri's selected image node). Inside an X post's card, the line
+/// is the picture.
 final class MacImageFragment: NSTextLayoutFragment {
     var embed: MacImageEmbed?
     weak var host: NSTextView?
 
-    @MainActor func thumbnailReady() {
-        guard let host, let manager = textLayoutManager,
-              manager.textLayoutFragment(for: rangeInElement.location) === self else { return }
-        let rect = layoutFragmentFrame.offsetBy(dx: host.textContainerOrigin.x, dy: host.textContainerOrigin.y)
-        manager.invalidateLayout(for: rangeInElement)
-        host.setNeedsDisplay(rect)
+    /// The card the picture sits in (an X post's), from the paragraph.
+    private var block: MacBlock? {
+        (textElement as? NSTextParagraph)?.attributedString.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock
+    }
+
+    /// Each picture's box, in the fragment's own space.
+    var boxes: [CGRect] {
+        guard let embed else { return [] }
+        if !embed.stacked {
+            var origin = CGPoint.zero
+            if let block {
+                origin.x += textLineFragments.first?.typographicBounds.minX ?? 0
+                origin.y += block.first ? MacBlock.outer + MacBlock.postPad : 0
+            }
+            let column = max(1, textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width)
+            let size = embed.pictures[0].size
+            let scale = min(1, column / max(size.width, 1))
+            return [CGRect(origin: origin, size: CGSize(width: size.width * scale, height: size.height * scale))]
+        }
+        // The stack ends where the line's text begins.
+        var y = (textLineFragments.first?.typographicBounds.minY ?? embed.height) - embed.height
+        return embed.pictures.map { picture in
+            defer { y += picture.size.height + MacImageEmbed.gap }
+            return CGRect(x: embed.indent, y: y, width: picture.size.width, height: picture.size.height)
+        }
     }
 
     override var renderingSurfaceBounds: CGRect {
         let frame = layoutFragmentFrame
-        return CGRect(x: 0, y: 0, width: max(frame.width, textLayoutManager?.textContainer?.size.width ?? frame.width), height: frame.height)
+        let column = textLayoutManager?.textContainer?.size.width ?? frame.width
+        let top = min(0, boxes.first?.minY ?? 0) - 4
+        return CGRect(x: block == nil ? -4 : -frame.minX, y: top, width: max(frame.width, column) + 8, height: frame.height - top + 4)
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
         guard let embed else { return }
-        let column = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
-        let scale = column > 0 ? min(1, column / embed.size.width) : 1
-        let size = CGSize(width: embed.size.width * scale, height: embed.size.height * scale)
-        let box = CGRect(x: point.x, y: point.y, width: size.width, height: size.height)
+        if let block, !embed.stacked {
+            let column = max(0, (textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width))
+            let appearance = host?.effectiveAppearance ?? NSAppearance.currentDrawing()
+            block.fill(fragment: self, at: point, column: column, in: context, appearance: appearance)
+        }
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         defer { NSGraphicsContext.current = previous }
-        let path = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8)
-        guard let image = MacImages.shared.image(embed.url, for: self) else {
-            MacTokens.ns(.surfaceApp).setFill()
-            path.fill()
-            return
+        let selected = (host as? MacNoteTextView)?.selectedPicture
+        let start = paragraphStart
+        for (picture, local) in zip(embed.pictures, boxes) {
+            let box = local.offsetBy(dx: point.x, dy: point.y)
+            let path = NSBezierPath(roundedRect: box, xRadius: MacTokens.radiusMd, yRadius: MacTokens.radiusMd)
+            if let image = MacImages.shared.image(picture.url) {
+                NSGraphicsContext.saveGraphicsState()
+                path.addClip()
+                image.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                NSGraphicsContext.restoreGraphicsState()
+            } else {
+                // Loading: the picture's room in the surface tone; a file
+                // that cannot be read says so instead of staying blank.
+                MacTokens.ns(.surfaceHover).setFill()
+                path.fill()
+                if MacImages.shared.isUnreadable(picture.url) { drawMissing(picture.source, in: box) }
+            }
+            if let start, embed.stacked, selected == NSRange(location: start + picture.offset, length: picture.length) {
+                let ring = NSBezierPath(roundedRect: box.insetBy(dx: -3, dy: -3), xRadius: MacTokens.radiusMd + 3, yRadius: MacTokens.radiusMd + 3)
+                ring.lineWidth = 2
+                MacTokens.ns(.accent).setStroke()
+                ring.stroke()
+            }
         }
-        NSGraphicsContext.saveGraphicsState()
-        path.addClip()
-        image.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// The paragraph's offset in the note.
+    var paragraphStart: Int? {
+        guard let content = textLayoutManager?.textContentManager else { return nil }
+        return content.offset(from: content.documentRange.location, to: rangeInElement.location)
+    }
+
+    private func drawMissing(_ source: String, in box: CGRect) {
+        let name = ((source.removingPercentEncoding ?? source) as NSString).lastPathComponent
+        let label = NSAttributedString(string: name, attributes: [.font: MacTokens.inter(MacTokens.textXs), .foregroundColor: MacTokens.ns(.textMuted)])
+        let size = label.size()
+        label.draw(at: CGPoint(x: box.midX - min(size.width, box.width - 16) / 2, y: box.midY - size.height / 2))
     }
 }

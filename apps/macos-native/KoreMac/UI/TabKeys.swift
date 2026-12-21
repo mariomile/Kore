@@ -178,7 +178,9 @@ struct NoticePill: View {
                 Text(notice.text)
                     .font(MacTokens.font(MacTokens.textSm))
                     .foregroundStyle(MacTokens.textSecondary)
-                    .lineLimit(1)
+                    // Room for a reason ("… was left as it is: you added to it since").
+                    .lineLimit(2)
+                    .padding(.vertical, MacTokens.space2)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
@@ -190,7 +192,7 @@ struct NoticePill: View {
         }
         .padding(.leading, MacTokens.space4)
         .padding(.trailing, notice.undo == nil ? MacTokens.space4 : MacTokens.space1 + 2)
-        .frame(height: 34)
+        .frame(minHeight: 34)
         .modifier(FloatingPillSurface())
         .frame(maxWidth: 420)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.96, anchor: .bottom)))

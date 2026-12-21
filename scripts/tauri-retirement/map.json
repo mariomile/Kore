@@ -2191,7 +2191,7 @@
       "setting:pasteLinkLookX": "apps/ios-native/KoreNative/UI/LinkLooks.swift#\"links.x\"",
       "setting:pasteLinkLookOther": "apps/ios-native/KoreNative/UI/LinkLooks.swift#\"links.other\"",
       "setting:calendarEnabled": "apps/ios-native/KoreNative/UI/Connectors.swift#\"kore.calendar.enabled\"",
-      "setting:calendarIds": "gap: every calendar shows: Tauri iPhone lets you choose them",
+      "setting:calendarIds": "na: Tauri iPhone has one switch that turns every calendar on, no picker: Native reads every calendar too",
       "setting:graphColors": "na: Tauri iPhone has no vault colours",
       "setting:aiProviders": "apps/ios-native/KoreNative/Chat/AIProviders.swift#enum AIProviderID",
       "setting:defaultAiProviderId": "apps/ios-native/KoreNative/Chat/AIProviders.swift#defaultProviderID",

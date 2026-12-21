@@ -19,7 +19,12 @@ on:
   push:
     branches: [claude/project-thread-8mb9ds]
     paths:
-      ['apps/ios-native/**', 'scripts/native-ci-plan.mjs', 'scripts/native-motion*.mjs', '.github/workflows/ios-native-proto.yml']
+      [
+        'apps/ios-native/**',
+        'scripts/native-ci-plan.mjs',
+        'scripts/native-motion*.mjs',
+        '.github/workflows/ios-native-proto.yml',
+      ]
   workflow_dispatch:
     inputs:
       flows:

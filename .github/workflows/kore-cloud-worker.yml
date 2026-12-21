@@ -22,7 +22,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: kore-cloud-worker
+  # Per ref, so a manual run on another branch never displaces a pending
+  # master publish (it skips at the job's `if`).
+  group: kore-cloud-worker-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -41,8 +43,14 @@ jobs:
         id: fresh
         run: |
           published=""
-          if git fetch -q origin kore-cloud-worker 2>/dev/null; then
+          status=0
+          git ls-remote --exit-code origin refs/heads/kore-cloud-worker > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch -q origin kore-cloud-worker
             published=$(git show FETCH_HEAD:source 2>/dev/null || true)
+          elif [ "$status" -ne 2 ]; then
+            echo "Could not read the kore-cloud-worker branch (exit $status)." >&2
+            exit 1
           fi
           if [ -n "$published" ] && [ "$published" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$published" 2>/dev/null; then
             echo "Published Worker comes from newer master $published; skipping."

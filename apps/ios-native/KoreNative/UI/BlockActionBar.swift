@@ -90,7 +90,7 @@ struct BlockActionBar: View {
     private func perform(_ verb: BlockVerb) {
         switch verb.effect {
         case .sheet(let asked): sheet = asked
-        case .act(_, _, let action): model.owner.map(action)
+        case .act(_, _, let action): if let owner = model.owner { action(owner) }
         }
     }
 

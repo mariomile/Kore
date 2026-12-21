@@ -4,7 +4,7 @@ import Foundation
 /// shows them: the action bar (its first four, then More), the More sheet
 /// (the rest) and the block's hold menu (all of them). Delete always stands
 /// apart, as Craft's (Mario 2026-12-21).
-enum BlockVerb: CaseIterable {
+enum BlockVerb: Hashable {
     case turnInto, move, date, askAI
     case zoom, duplicate, copy, copyLink
     case delete
@@ -20,7 +20,7 @@ enum BlockVerb: CaseIterable {
         /// `closesFirst`: the menu goes before the action (it leaves the page
         /// or the selection), else after. `keepsSelection`: the block stays
         /// selected with its bar once the menu is gone.
-        case act(closesFirst: Bool, keepsSelection: Bool, (BlockSelector) -> Void)
+        case act(closesFirst: Bool, keepsSelection: Bool, @MainActor (BlockSelector) -> Void)
     }
 
     func title(_ state: BlockSelectionModel.State) -> String {
@@ -60,7 +60,7 @@ enum BlockVerb: CaseIterable {
         }
     }
 
-    var effect: Effect {
+    @MainActor var effect: Effect {
         switch self {
         case .turnInto: .sheet(.turn)
         case .move: .sheet(.move)

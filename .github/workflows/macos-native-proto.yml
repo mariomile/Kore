@@ -4,7 +4,8 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78, claude/project-thread-4479zu]
+    branches:
+      [claude/project-thread-95ndvb, claude/project-thread-kdyj78, claude/project-thread-4479zu]
     paths:
       [
         'apps/macos-native/**',

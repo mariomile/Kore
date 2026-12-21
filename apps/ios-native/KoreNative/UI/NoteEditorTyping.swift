@@ -52,6 +52,9 @@ extension NoteEditor.Coordinator {
             var at = NSRange(location: range.location, length: 0)
             if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
             if applyTypingRule(TypingRules.atReturn, typing: "", at: at.location, in: textView) { at = textView.selectedRange }
+            // A caret in a line-ending link's hidden `]]` never splits the link (BlockGaps).
+            let acts = BlockGaps.returnCaret(at: at.location, in: textView.textStorage.string as NSString)
+            if acts != at.location { at = NSRange(location: acts, length: 0); textView.selectedRange = at }
             if leaveCode(in: textView, at: at.location) || leaveCard(in: textView, at: at.location) || continueList(in: textView, at: at) { return false }
             // Each Return is its own undo step: UIKit's typing undo ran
             // a burst of them together, so one Undo took them all back.

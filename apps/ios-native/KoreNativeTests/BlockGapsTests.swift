@@ -61,4 +61,17 @@ final class BlockGapsTests: XCTestCase {
         let nested = "- Links\n  - [@ada](https://x.com/ada/status/3) [[X posts]]\n    > words" as NSString
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: nested.length, in: nested), "\n  - ")
     }
+
+    func testReturnInALineEndingLinksClosingSyntaxActsAtTheLineEnd() {
+        let text = "- [@a](https://x.com/a/status/1) [[X posts]]\nnext" as NSString
+        let end = text.range(of: "\n").location
+        XCTAssertEqual(BlockGaps.returnCaret(at: end - 1, in: text), end, "between the ]]")
+        XCTAssertEqual(BlockGaps.returnCaret(at: end - 2, in: text), end, "before the ]]")
+        XCTAssertEqual(BlockGaps.returnCaret(at: end - 4, in: text), end - 4, "inside the name it splits as typed")
+        let md = "see [site](https://a.io)" as NSString
+        XCTAssertEqual(BlockGaps.returnCaret(at: md.range(of: "](").location + 3, in: md), md.length)
+        XCTAssertEqual(BlockGaps.returnCaret(at: 2, in: md), 2)
+        let mid = "[[A]] and more" as NSString
+        XCTAssertEqual(BlockGaps.returnCaret(at: 4, in: mid), 4, "a link mid-line is left alone")
+    }
 }

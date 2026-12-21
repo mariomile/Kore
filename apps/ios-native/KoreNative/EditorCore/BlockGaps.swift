@@ -85,4 +85,29 @@ enum BlockGaps {
         guard let marker = byline.range(of: #"^[ \t]*[-*+] "#, options: .regularExpression) else { return nil }
         return "\n" + byline[marker]
     }
+
+    /// Where Return acts with the caret at `caret`: a caret in the closing
+    /// syntax of a link that ends its line (between the `]]` of
+    /// `[[X posts]]`, or in a link's `](url)`, hidden or muted, where a tap
+    /// at the line's end can land) acts at the line's end, so Return never
+    /// splits the link. Anywhere else, `caret` itself.
+    static func returnCaret(at caret: Int, in text: NSString) -> Int {
+        guard caret > 0, caret < text.length else { return caret }
+        var line = text.lineRange(for: NSRange(location: caret, length: 0))
+        if NSMaxRange(line) > line.location, text.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
+        guard caret > line.location, caret < NSMaxRange(line) else { return caret }
+        let raw = text.substring(with: line) as NSString
+        for (regex, label) in closingLinks {
+            guard let m = regex.firstMatch(in: raw as String, range: NSRange(location: 0, length: raw.length)) else { continue }
+            if caret >= line.location + NSMaxRange(m.range(at: label)), caret < line.location + NSMaxRange(m.range) { return NSMaxRange(line) }
+        }
+        return caret
+    }
+
+    /// A wiki link and a Markdown link that end their line, each with the
+    /// group whose end is where its closing syntax starts.
+    private static let closingLinks: [(NSRegularExpression, Int)] = [
+        (try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]\s*$"#), 1),
+        (try! NSRegularExpression(pattern: #"\[([^\]\n]*)\]\([^)\n]*\)\s*$"#), 1),
+    ]
 }

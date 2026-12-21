@@ -68,11 +68,14 @@ enum XPostShare {
         return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.key)
     }
 
-    /// The note in `Input/X` that already keeps post `id` (its `url` or its
-    /// card), and its title.
+    /// The note in `Input/X` that already keeps post `id`, by its `url`
+    /// property: a note's card can also link the post it quotes.
     static func existing(_ id: String, in vault: Vault) -> (path: String, title: String)? {
         guard id.allSatisfy(\.isNumber),
-              let found = notes(in: vault).first(where: { $0.text.range(of: "/status/\(id)(?![0-9])", options: .regularExpression) != nil }) else { return nil }
+              let found = notes(in: vault).first(where: { note in
+                  guard case .string(let url)? = NoteText.frontmatterValues(note.text).first(where: { $0.key == "url" })?.value else { return false }
+                  return url.range(of: "/status/\(id)(?![0-9])", options: .regularExpression) != nil
+              }) else { return nil }
         let heading = found.text.components(separatedBy: "\n").first { $0.hasPrefix("# ") }.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
         return (found.path, heading.flatMap { $0.isEmpty ? nil : $0 } ?? ((found.path as NSString).lastPathComponent as NSString).deletingPathExtension)
     }
@@ -88,7 +91,9 @@ extension Vault {
         let title: String, path: String
         if let kept {
             (path, title) = kept
-            if !item.thought.isEmpty { try edit(path) { NoteBlocks.appending(item.thought, to: $0) } }
+            // A retry after the note was written finds the thought there already.
+            let thought = item.thought.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !thought.isEmpty, try !current(path).contains(thought) { try edit(path) { NoteBlocks.appending(thought, to: $0) } }
         } else {
             let handle = post?.handle ?? LinkIDs.xHandle(url) ?? "i"
             let address = XPostNote.statusURL(handle: handle, id: id)

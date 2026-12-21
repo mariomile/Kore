@@ -3,7 +3,8 @@ import Foundation
 /// Everything the index keeps of one note: the Swift side of `parseNote` and
 /// `buildIndexedNote` (packages/core/src/markdown/extract.ts and
 /// indexing/indexed-note.ts). VaultIndexTests holds the two to the same
-/// answers on one vault, so a rule changed there has to change here.
+/// answers on one vault, so a rule changed there has to change here. One
+/// difference is meant: Obsidian's `[/]`, `[>]` and `[-]` are tasks here.
 struct IndexedNote {
     /// Raise when the same file would be read differently: the index rebuilds.
     static let projection = 2

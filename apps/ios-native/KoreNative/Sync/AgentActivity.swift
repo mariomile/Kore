@@ -58,7 +58,7 @@ enum AgentActivity {
             case "show":
                 events.append(AgentActivityEvent(agent: name, kind: .show, path: path, passages: json["passages"] as? [String] ?? [], lines: [], title: title, atMs: at))
             case "write":
-                let added = (json["added"] as? String ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                let added = (json["added"] as? String ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 events.append(AgentActivityEvent(agent: name, kind: .write, path: path, passages: [], lines: added, title: title, undo: undo(json), atMs: at))
             default:
                 continue
@@ -143,6 +143,12 @@ enum AgentActivity {
             // A link's address is not what the page reads: `](url)` is left out.
             if unit == 93, index + 1 < units.count, units[index + 1] == 40, let close = units[(index + 2)...].firstIndex(of: 41) {
                 index = close
+                continue
+            }
+            // Nor is the note a named link goes to: `[[note|name]]` reads as its name.
+            if unit == 91, index + 1 < units.count, units[index + 1] == 91,
+               let end = units[index...].firstIndex(of: 93), let bar = units[index..<end].firstIndex(of: 124) {
+                index = bar
                 continue
             }
             if syntax.contains(unit) { continue }

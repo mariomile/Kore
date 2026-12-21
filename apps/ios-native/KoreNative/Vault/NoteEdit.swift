@@ -8,15 +8,16 @@ struct NoteEdit: Equatable, Sendable {
     let oldText: String
     let newText: String
 
+    /// Why the note was left as it is, in words for the person.
     enum Refusal: LocalizedError {
         case isPrivate, notFound, ambiguous, noChange
 
         var errorDescription: String? {
             switch self {
-            case .isPrivate: "This note is marked private \u{2014} the assistant cannot read or change it."
-            case .notFound: "The text to replace was not found in the note. Re-read the note and pass its exact current text."
-            case .ambiguous: "The text to replace appears more than once in the note \u{2014} include more surrounding lines so it matches exactly once."
-            case .noChange: "The edit changes nothing."
+            case .isPrivate: "the note is private now, so it was left alone."
+            case .notFound: "that text has changed since, so it was left alone."
+            case .ambiguous: "that text is in the note more than once, so it was left alone."
+            case .noChange: "there is nothing to change."
             }
         }
     }

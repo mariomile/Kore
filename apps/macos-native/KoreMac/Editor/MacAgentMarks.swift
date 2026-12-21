@@ -12,10 +12,22 @@ final class MacAgentMarks {
     private struct Written {
         let agent: AgentPresence
         let writes: [AgentPresence.Write]
+        /// The note's writer now, not one that moved on to another note.
+        let isHere: Bool
         var last: NSRange
         var kind: AgentMark.Kind {
-            agent.status == .writing ? .writing : .written(canUndo: writes.contains { $0.undo != nil })
+            isHere ? .writing : .written(canUndo: writes.contains { $0.undo != nil })
         }
+    }
+
+    /// One avatar to lay after a line.
+    private struct Mark {
+        enum ID: Hashable { case wrote(String), shows }
+        let id: ID
+        let agent: String
+        let kind: AgentMark.Kind
+        let after: NSRange
+        let writes: [AgentPresence.Write]
     }
 
     private let path: String
@@ -32,7 +44,7 @@ final class MacAgentMarks {
     /// Writes whose ink has played, or that were here before the note opened.
     private var inked = Set<Int>()
 
-    private var hosts: [String: AgentMarkHost] = [:]
+    private var hosts: [Mark.ID: AgentMarkHost] = [:]
     private var strokes: [AgentPenStroke] = []
     private var inks: [AgentInkView] = []
 
@@ -66,7 +78,7 @@ final class MacAgentMarks {
         written = writers.compactMap { agent in
             let writes = agent.writes.filter { $0.path == path }
             guard let last = AgentActivity.lineRanges(in: text, lines: writes.flatMap(\.lines)).last else { return nil }
-            return Written(agent: agent, writes: writes, last: last)
+            return Written(agent: agent, writes: writes, isHere: agent.isWriting(in: path), last: last)
         }
         view.placeEmbedsSoon(updateTitle: false)
     }
@@ -110,11 +122,9 @@ final class MacAgentMarks {
     }
 
     private func placeMarks(in view: MacNoteTextView, _ visible: NSRange) {
-        var marks = written.map { written in
-            (id: written.agent.agent, agent: written.agent.agent, kind: written.kind, after: written.last, writes: written.writes)
-        }
+        var marks = written.map { Mark(id: .wrote($0.agent.agent), agent: $0.agent.agent, kind: $0.kind, after: $0.last, writes: $0.writes) }
         if let show, let last = passages.last {
-            marks.append((id: "show", agent: show.agent, kind: .showing, after: last, writes: []))
+            marks.append(Mark(id: .shows, agent: show.agent, kind: .showing, after: last, writes: []))
         }
         for (id, host) in hosts where !marks.contains(where: { $0.id == id }) {
             host.removeFromSuperview()
@@ -181,8 +191,10 @@ final class MacAgentMarks {
             view.scrollRangeToVisible(range)
             view.textLayoutManager?.textViewportLayoutController.layoutViewport()
             view.layoutSubtreeIfNeeded()
-            guard let page = view.enclosingScrollView?.contentView, let words = view.wordBoxes(for: range).first else { return }
-            self.session.scroll(to: words.midY - page.bounds.height / 2)
+            // A day of the stream is as tall as its text: the stream scrolls.
+            let own = view.enclosingScrollView
+            guard let page = view.embedded ? own?.superview?.enclosingScrollView : own, let words = view.wordBoxes(for: range).first else { return }
+            page.glide(to: page.contentView.convert(words, from: view).midY - page.contentView.bounds.height / 2)
         }
     }
 

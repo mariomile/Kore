@@ -42,6 +42,12 @@ final class AgentPresenceTests: XCTestCase {
         XCTAssertFalse(book.picture(at: 15_001).changesWithTime)
     }
 
+    func testAWriterThatMovedOnIsNoLongerWritingInTheFirstNote() {
+        let agent = book([write("a.md", ["one"], at: 1000), write("b.md", ["two"], at: 1500)]).picture(at: 1600)[0]
+        XCTAssertFalse(agent.isWriting(in: "a.md"))
+        XCTAssertTrue(agent.isWriting(in: "b.md"))
+    }
+
     func testAReaderLeavesOnceQuietAndItsGlowFadesSooner() {
         let book = book([events[0]])
         XCTAssertEqual(book.picture(at: 7000).first?.reading, ["Launch plan.md"])
@@ -107,6 +113,18 @@ final class AgentPresenceTests: XCTestCase {
         let found = AgentActivity.lineRanges(in: note, lines: ["- Beta on Monday", "Beta: one", "---", "ok"])
         XCTAssertEqual(found.map { (note as NSString).substring(with: $0) }, ["  - Beta on Monday", "Beta: one"])
         XCTAssertGreaterThan(found[1].location, found[0].location)
+    }
+
+    func testLinesOfAWindowsNoteAreFoundToo() {
+        let line = #"{"added":"- Beta on Monday\r\n- Ship it\r\n","agent":"Codex","at":1,"contextAfter":"","contextBefore":"","created":false,"kind":"write","path":"a.md","removed":""}"#
+        XCTAssertEqual(AgentActivity.parse(line, since: 0).map(\.lines), [["- Beta on Monday", "- Ship it"]])
+    }
+
+    func testAPassageWithANamedLinkIsFound() {
+        let note = "# Plan\n\nAsk [[People/Ada|Ada]] about it.\n"
+        for passage in ["Ask [[People/Ada|Ada]] about it.", "Ask Ada about it."] {
+            XCTAssertEqual(AgentActivity.passageRanges(in: note, passages: [passage]).count, 1, passage)
+        }
     }
 
     // MARK: The feed

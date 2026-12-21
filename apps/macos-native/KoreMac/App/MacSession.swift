@@ -70,6 +70,9 @@ enum MacRoute: Hashable, Codable {
         default: false
         }
     }
+
+    /// The daily page of `day`: today's own while it is today.
+    static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -793,7 +796,7 @@ final class MacSession {
         default: return
         }
         let next = Calendar.current.date(byAdding: .day, value: days, to: current) ?? current
-        go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        go(.on(next))
     }
 
     func newNote() {

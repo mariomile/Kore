@@ -30,6 +30,8 @@ struct AgentPresence: Equatable, Sendable, Identifiable {
     var id: String { agent }
     /// Showing is pointing, not working.
     var isWorking: Bool { status == .reading || status == .writing }
+    /// Whether it is writing in the note at `path`, not in one it moved on to.
+    func isWriting(in path: String) -> Bool { status == .writing && current == path }
     /// The note its line is about.
     var target: String? { current ?? writes.last?.path }
     /// Undo is offered once it has stopped.

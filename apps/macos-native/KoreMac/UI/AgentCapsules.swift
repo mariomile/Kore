@@ -28,7 +28,6 @@ private struct AgentCapsule: View {
     let agent: AgentPresence
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var hoveringUndo = false
 
     /// The sentence's room (Tauri's max-w-72).
     private static let lineWidth: CGFloat = 288
@@ -49,19 +48,9 @@ private struct AgentCapsule: View {
             .accessibilityLabel("\(agent.agent) \(line)")
             .accessibilityIdentifier("agent.capsule")
             if agent.canUndo {
-                Button { session.agents.undo(agent.writes, of: agent.agent) } label: {
-                    Text("Undo")
-                        .font(MacTokens.font(MacTokens.textXs, .medium))
-                        .foregroundStyle(MacTokens.text)
-                        .padding(.horizontal, 10)
-                        .frame(height: 20)
-                        .background(Capsule().fill(hoveringUndo ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(hoveringUndo))
-                        .contentShape(Capsule())
+                AgentUndoButton(what: "what \(agent.agent) wrote", id: "agent.capsule.undo") {
+                    session.agents.undo(agent.writes, of: agent.agent)
                 }
-                .buttonStyle(.korePlain)
-                .onHover { hoveringUndo = $0 }
-                .accessibilityLabel("Undo what \(agent.agent) wrote")
-                .accessibilityIdentifier("agent.capsule.undo")
                 .transition(.opacity)
             }
         }
@@ -92,6 +81,30 @@ private struct AgentCapsule: View {
             .truncationMode(.tail)
             .id(line)
             .transition(MacTokens.reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 5)), removal: .opacity))
+    }
+}
+
+/// Takes back what an agent wrote, from its capsule or its mark in a note.
+struct AgentUndoButton: View {
+    let what: String
+    let id: String
+    let undo: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: undo) {
+            Text("Undo")
+                .font(MacTokens.font(MacTokens.textXs, .medium))
+                .foregroundStyle(MacTokens.text)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 20)
+                .background(Capsule().fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover).toneFade(hovering))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Undo \(what)")
+        .accessibilityIdentifier(id)
     }
 }
 

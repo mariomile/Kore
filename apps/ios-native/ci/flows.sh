@@ -10,8 +10,14 @@ only=(-only-testing:KoreNativeUITests)
 [ "$1" = all ] || only=("${@/#/-only-testing:KoreNativeUITests/}")
 python3 ci/make-vault.py "$PWD/ci-vault"
 mkdir -p shots
+app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
 red=0
 for scheme in $schemes; do
+  # A fresh phone each time, as scripts/e2e-gate.sh gives EndToEndTests.
+  xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
+  xcrun simctl keychain "$DEVICE" reset
+  xcrun simctl install "$DEVICE" "$app"
+  xcrun simctl privacy "$DEVICE" grant microphone app.kore.native.proto
   xcrun simctl ui "$DEVICE" appearance "$scheme"
   TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
     xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative \

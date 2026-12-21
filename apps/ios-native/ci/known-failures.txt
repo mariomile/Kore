@@ -13,5 +13,5 @@ EditorUIRowsATests testTXT10_
 EditorUIRowsATests testCAR1[6-9]_
 EditorUIRowsBTests testAGT06_
 # Undo timing (run 50698260856) and one load-sensitive row (run 50650156524).
-testUND25_
-testTheTextHoldsStillOnceOpen
+EditorUIRowsBTests testUND25_
+LongNoteTests testTheTextHoldsStillOnceOpen

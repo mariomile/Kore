@@ -55,10 +55,15 @@ permissions:
 
 env:
   OWNER_BRANCH: claude/project-thread-8mb9ds
-  SMOKE_FLOWS: DailyScreenTests BlockGapTests
+  SMOKE_FLOWS: >-
+    DailyScreenTests
+    EndToEndTests/test01TodayTakesWhatIsTyped
+    EndToEndTests/test03SearchFindsANoteByItsWords
+    EndToEndTests/test04ALongNoteScrollsToItsEnd
+    EndToEndTests/test24ANoteMovedRightAfterTypingTakesItsWords
   # What loses or garbles a note when it breaks: sync, save, index, editor.
   SMOKE_SUITES: >-
-    SyncSafetyTests NoteSaveTests SaveShapeTests VaultIndexTests EditorKeysTests
+    SyncSafetyTests DeletionHoldTests CloudFileSyncTests PairingFlowTests NoteSaveTests SaveShapeTests VaultIndexTests EditorKeysTests
     EditorContentTests EditorParityTests ParityTests BlockModelTests BlockSelectionTests
 
 jobs:
@@ -87,13 +92,14 @@ jobs:
           FULL: ${{ inputs.full }}
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
+          SINCE: ${{ github.event.before }}
         run: |
           set -o pipefail
           node --test scripts/native-ci-plan.test.mjs
           pick() {
             node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
               --app "apps/ios-native/KoreNative apps/ios-native/KoreShare apps/ios-native/KoreWidgets" \
-              --owner "$OWNER_BRANCH" --full "$FULL" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+              --owner "$OWNER_BRANCH" --full "$FULL" --since "$SINCE" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           }
           pick flows KoreNativeUITests "$SMOKE_FLOWS" "$FLOWS"
           pick suites KoreNativeTests "$SMOKE_SUITES" "$SUITES"

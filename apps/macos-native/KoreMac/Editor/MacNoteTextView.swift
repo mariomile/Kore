@@ -782,6 +782,9 @@ final class MacNoteTextView: NSTextView {
         if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
     }
 
+    /// Calls off the hover card due for the link under the pointer.
+    func dropHoverCard() { hoverTimer?.invalidate() }
+
     /// The link's glyphs under `point`, in view coordinates.
     func linkRect(at point: NSPoint) -> NSRect {
         let index = characterIndexForInsertion(at: point)

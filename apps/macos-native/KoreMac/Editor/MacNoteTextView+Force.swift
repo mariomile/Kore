@@ -50,6 +50,8 @@ extension MacNoteTextView {
     func peekItem(for event: NSEvent) -> NSMenuItem? {
         let point = convert(event.locationInWindow, from: nil)
         guard let target = attribute(.macLink, at: point) as? String else { return nil }
+        // The hover card due for this link would open as the menu closes, over the peek.
+        dropHoverCard()
         let peek = NSMenuItem(title: "Peek Note", action: #selector(peekAction(_:)), keyEquivalent: "")
         peek.target = self
         peek.representedObject = PeekRequest(target: target, rect: linkRect(at: point))

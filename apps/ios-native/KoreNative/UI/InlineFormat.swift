@@ -50,7 +50,7 @@ enum InlineFormat: String, CaseIterable {
         if sel.length > 0 {
             let line = text.lineRange(for: NSRange(location: sel.location, length: 0))
             let lead = text.substring(with: line) as NSString
-            let prefix = lead.range(of: #"^[ \t]*(#{1,6} |> |([-*+]|\d+[.)]) (\[[ xX]\] )?)+"#, options: .regularExpression)
+            let prefix = lead.range(of: #"^[ \t]*(#{1,6} |> |([-*+]|\d+[.)]) (\#(TaskMarks.box) )?)+"#, options: .regularExpression)
             let end = line.location + (prefix.location == NSNotFound ? 0 : prefix.length)
             if sel.location < end, NSMaxRange(sel) > end { sel = NSRange(location: end, length: NSMaxRange(sel) - end) }
         }

@@ -222,8 +222,10 @@ struct BlockHoldMenuView: View {
     private func tile(_ title: String, _ icon: String, enabled: Bool, action: @escaping @MainActor (BlockSelector) -> Void) -> some View {
         Button {
             // A step keeps the block selected: its bar takes the next steps.
-            run(action)
-            close(true)
+            run {
+                action($0)
+                close(true)
+            }
         } label: {
             KoreIcon(name: icon, size: 18)
                 .foregroundStyle(Color(token: Tokens.textSecondary))
@@ -240,12 +242,14 @@ struct BlockHoldMenuView: View {
     private func row(_ verb: BlockVerb, _ state: BlockSelectionModel.State) -> some View {
         let title = verb.title(state)
         return Button(title) {
-            switch verb.effect {
-            case .sheet(let asked): sheet(asked)
-            case .act(let closesFirst, let keepsSelection, let action):
-                if closesFirst { close(keepsSelection) }
-                run(action)
-                if !closesFirst { close(keepsSelection) }
+            run { selector in
+                switch verb.effect {
+                case .sheet(let asked): sheet(asked)
+                case .act(let closesFirst, let keepsSelection, let action):
+                    if closesFirst { close(keepsSelection) }
+                    action(selector)
+                    if !closesFirst { close(keepsSelection) }
+                }
             }
         }
         .buttonStyle(FloatingMenuRowStyle(title: title, icon: verb.icon(state), danger: verb.danger))

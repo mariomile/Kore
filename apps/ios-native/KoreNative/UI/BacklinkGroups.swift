@@ -297,7 +297,7 @@ private struct BacklinkSnippet: View {
             if let m = line.range(of: #"^#{1,6}\s+"#, options: .regularExpression) { line.removeSubrange(m) }
             var bullet = false
             // A task keeps its marker: `MetaLine` draws it.
-            if line.range(of: #"^[-*+] \[[ xX]\] "#, options: .regularExpression) == nil,
+            if line.range(of: #"^[-*+] \#(TaskMarks.box) "#, options: .regularExpression) == nil,
                let m = line.range(of: #"^[-*+]\s+"#, options: .regularExpression) {
                 line.removeSubrange(m)
                 bullet = true

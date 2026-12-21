@@ -81,6 +81,9 @@ struct NoteFrontmatter {
         return title
     }
 
+    /// `id:` when it is text, as Kore reads it (extract.ts `stringField`).
+    var id: String? { self["id"]?.string }
+
     /// `aliases:` as a list of texts, all of them or none.
     var aliases: [String] {
         guard case .list(let items) = self["aliases"] else { return [] }

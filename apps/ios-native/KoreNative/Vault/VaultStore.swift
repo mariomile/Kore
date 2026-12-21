@@ -28,6 +28,9 @@ final class VaultStore {
     private(set) var loaded = false
     /// The notes two devices edited at once, until someone picks what to keep.
     private(set) var conflicts: [ConflictedNote] = []
+    /// Notes renamed differently on two devices, now separate files that
+    /// claim one `id`: listed for review beside the conflicts.
+    private(set) var duplicateIDs: [DuplicateNoteID] = []
     /// How far the first read of the vault is, while there is one (Tauri #975).
     private(set) var firstRead: FirstReadProgress?
     /// The first read's progress while it is worth showing, else nil.
@@ -132,9 +135,10 @@ final class VaultStore {
         let vault = self.vault
         while true {
             let asked = revision
-            let found = await Task.detached(priority: .utility) { vault.conflictedNotes() }.value
+            let (found, forks) = await Task.detached(priority: .utility) { (vault.conflictedNotes(), vault.duplicateNoteIds()) }.value
             guard asked == revision else { continue }
             if found != conflicts { conflicts = found }
+            if forks != duplicateIDs { duplicateIDs = forks }
             return
         }
     }

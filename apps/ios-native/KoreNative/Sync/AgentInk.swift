@@ -70,6 +70,28 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     }
 }
 
+/// What an Undo did, for the app to say.
+struct InkUndo {
+    var changed: [String] = []
+    /// Lines the owner wrote in the notes taken back.
+    var stayed = 0
+    /// Notes not taken back all the way, and why.
+    var left: [(path: String, why: NoteUndo.Left)] = []
+
+    /// NoteUndo's words, then the note left alone.
+    var words: String {
+        var parts: [String] = []
+        if !changed.isEmpty || left.isEmpty { parts.append(NoteUndo.words(stayed: stayed)) }
+        if left.count == 1 {
+            let name = ((left[0].path as NSString).lastPathComponent as NSString).deletingPathExtension
+            parts.append("\u{201C}\(name)\u{201D} \(changed.contains(left[0].path) ? "went back only in part" : "was left as it is"): \(left[0].why.words).")
+        } else if left.count > 1 {
+            parts.append("\(left.count) notes could not go back all the way.")
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
 @MainActor @Observable
 final class AgentInk {
     static let shared = AgentInk()
@@ -197,35 +219,26 @@ final class AgentInk {
         changed()
     }
 
-    /// Puts back the text from before the run, keeping what was written
-    /// since (a three-way merge with the run's text as the base). A note
-    /// the run made goes to the trash when nothing was added to it since.
-    /// Returns the notes it changed.
+    /// Takes `runs` of one agent out of the notes they touched, by NoteUndo's
+    /// rule: what was written since, or between two of their writes, stays.
     @discardableResult
-    func undo(_ run: AgentRun, in vault: Vault) -> [String] {
-        var touched: [String] = []
-        for path in run.paths {
-            let current = try? vault.read(path)
-            let before = run.before(path), after = run.after(path)
-            switch (before, current) {
-            case (nil, nil): continue
-            case (nil, let current?):
-                guard after.map({ NoteMerge.same($0, current) }) ?? false else { continue }
-                _ = try? vault.trash(path)
-                touched.append(path)
-            case (let before?, nil):
-                _ = try? vault.save(before, to: path, base: "")
-                touched.append(path)
-            case (let before?, let current?):
-                let restored = after.flatMap { NoteMerge.same($0, current) ? before : NoteMerge.merge(base: $0, ours: current, theirs: before, newer: .theirs) } ?? before
-                guard !NoteMerge.same(restored, current) else { continue }
-                _ = try? vault.save(restored, to: path, base: current)
-                touched.append(path)
+    func undo(_ runs: [AgentRun], in vault: Vault) -> InkUndo {
+        let writes = runs.flatMap(\.writes).sorted { ($0.atMs, $0.seq) < ($1.atMs, $1.seq) }
+        var result = InkUndo()
+        for path in writes.map(\.path).reduce(into: [String](), { if !$0.contains($1) { $0.append($1) } }) {
+            let edits = writes.filter { $0.path == path }.map { NoteUndo.Edit(before: $0.before, after: $0.after) }
+            do {
+                let plan = try vault.undo(edits, at: path)
+                if plan.change != .none { result.changed.append(path) }
+                if let left = plan.left { result.left.append((path, left)) } else { result.stayed += plan.stayed }
+            } catch {
+                result.left.append((path, .failed))
             }
         }
-        keep([run.id])
-        for path in touched { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
-        return touched
+        // The ink stays while nothing could be taken back yet.
+        if !result.changed.isEmpty || !result.left.contains(where: \.why.canRetry) { keep(runs.map(\.id)) }
+        for path in result.changed { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+        return result
     }
 
     // MARK: Store

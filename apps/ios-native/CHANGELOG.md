@@ -7,6 +7,17 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.43 (2026-12-21)
+
+### New
+- Tasks can be in progress, cancelled or deferred: hold a task's box to pick.
+- In Tasks and the widgets, in progress and deferred count as open, cancelled as closed.
+- A comment between %% signs on a line stays hidden until you edit that line.
+- Footnotes are numbered, and a tap on a number shows its words.
+
+### Fixed
+- A selection starts at the first letter of each line, without covering bullets and checkboxes.
+
 ## 0.3.42 (2026-12-21)
 
 ### New

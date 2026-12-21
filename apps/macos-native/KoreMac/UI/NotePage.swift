@@ -27,7 +27,9 @@ struct NotePage: View {
                                      appearance: appearance, root: store.vault.root,
                                      set: { key, value in
                                          handle.rewrite { NoteText.settingFrontmatter($0, key: key, value: value) }
-                                     })
+                                     },
+                                     contactTitle: store.daily.date(of: path) == nil ? summary.displayTitle : nil,
+                                     rewrite: { change in handle.rewrite(change) })
                     .environment(session)
                     .environment(store),
                   footer: AnyView(VStack(alignment: .leading, spacing: 0) {
@@ -190,6 +192,9 @@ struct NoteHeader: View {
     var root: URL? = nil
     /// Sets one frontmatter key (nil removes it) through the editor.
     var set: (String, String?) -> Void = { _, _ in }
+    /// The title a suggested contact must match; nil on daily notes.
+    var contactTitle: String? = nil
+    var rewrite: ((String) -> String) -> Void = { _ in }
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
@@ -201,6 +206,9 @@ struct NoteHeader: View {
     @State private var coverWidth: CGFloat = 0
     @State private var coverLink = ""
     @State private var coverLinkInvalid = false
+    @State private var contact: ContactSuggestions.Match?
+    /// Added or ignored here: stays hidden while the editor's save catches up.
+    @State private var settledContact: String?
 
     private static let coverHeight: CGFloat = 160
 
@@ -231,9 +239,15 @@ struct NoteHeader: View {
             if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
                 NoteProperties(path: path, text: session.liveHead, reveal: hovering)
             }
+            if let contact, contact.fullName != settledContact {
+                SuggestedContactCard(contact: contact, rewrite: rewrite) { settledContact = contact.fullName }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onHover { hovering = $0 }
+        .animation(MacTokens.snappy, value: contact)
+        .suggestedContact($contact, path: path, title: IsoWeek(path: path) == nil ? contactTitle : nil, store: store)
     }
 
     // MARK: Pieces

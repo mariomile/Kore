@@ -25,6 +25,9 @@ on:
       ]
   workflow_dispatch:
     inputs:
+      runner:
+        description: Runner label, to try another Mac than GitHub's
+        default: xcode-27
       flows:
         description: Flow classes to add to the smoke and changed ones
         default: ''
@@ -101,8 +104,8 @@ jobs:
   mac:
     name: mac (${{ needs.plan.outputs.scope }})
     needs: plan
-    runs-on: xcode-27
-    timeout-minutes: 50
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 120 || 50 }}
     defaults:
       run:
         working-directory: apps/macos-native

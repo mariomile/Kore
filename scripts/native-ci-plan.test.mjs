@@ -12,7 +12,10 @@ function plan(overrides) {
     smoke: ['DailyFlowUITests'],
     files: {
       'DailyFlowUITests.swift': { DailyFlowUITests: [] },
-      'PickerFlowUITests.swift': { PickerFlowUITests: ['testPick'], AwayCardFlowUITests: ['testAway'] },
+      'PickerFlowUITests.swift': {
+        PickerFlowUITests: ['testPick'],
+        AwayCardFlowUITests: ['testAway'],
+      },
       'TagTreeTests.swift': { TagTreeTests: [] },
     },
     ...overrides,
@@ -64,5 +67,8 @@ test('a Swift source gives each class its own test methods, and no shared base c
     '  func testAway() async {}',
     '}',
   ].join('\n')
-  assert.deepEqual(testClasses(source), { PickerFlowUITests: ['testPick'], AwayCardFlowUITests: ['testAway'] })
+  assert.deepEqual(testClasses(source), {
+    PickerFlowUITests: ['testPick'],
+    AwayCardFlowUITests: ['testAway'],
+  })
 })

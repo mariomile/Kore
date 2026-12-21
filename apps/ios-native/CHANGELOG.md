@@ -17,6 +17,7 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - A selection starts at the first letter of each line, without covering bullets and checkboxes.
+- The handles of a selection no longer cut into its first and last letters.
 
 ## 0.3.42 (2026-12-21)
 

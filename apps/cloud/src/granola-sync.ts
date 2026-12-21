@@ -1,4 +1,4 @@
-import { dailyLinkLine, type DailyLinkEntry } from '@kore/core/connectors/daily-link-line'
+import { dailyLinkLine } from '@kore/core/connectors/daily-link-line'
 import {
   fetchGranolaMeeting,
   fetchGranolaPage,
@@ -109,8 +109,11 @@ export interface GranolaAccount {
    */
   pass: { startedAt: string; cursor: string | null; skipped: string[] } | null
   created: number
-  /** New meetings waiting for their daily notes, by the path they were written at. */
-  pendingDaily: DailyLinkEntry[]
+  /**
+   * New meetings waiting for their daily notes, by Granola id: the link
+   * names the note where it is when the line goes in ("Apply" may move it).
+   */
+  pendingDaily: { id: string; title: string; date: string; time: string | null }[]
   lastRunAt: string | null
   lastError: string | null
 }
@@ -156,7 +159,7 @@ export async function connectGranola(
   }
   const previous = await readGranolaAccount(env.DB)
   const account: GranolaAccount = {
-    connection: previous?.connection ?? crypto.randomUUID(),
+    connection: previous === null ? crypto.randomUUID() : previous.connection,
     token: input.token,
     timeZone: input.timeZone,
     since: previous?.since ?? null,
@@ -231,7 +234,7 @@ async function place(
     if (outcome.status === 'ok') {
       await rememberNotePath(env.DB, GRANOLA_SPEC, note.sourceId, path)
       if (note.day !== undefined && settings.daily !== false) {
-        account.pendingDaily.push({ path, title: note.title, ...note.day })
+        account.pendingDaily.push({ id: note.sourceId, title: note.title, ...note.day })
       }
       return true
     }
@@ -308,9 +311,9 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
       store,
       account.pendingDaily,
       async (entry) => {
-        // Where the note is now: "Apply" may have moved it since it was queued.
-        const moved = (await store.get(entry.path)) ?? (await store.followMoves(entry.path))
-        return `- ${dailyLinkLine({ ...entry, path: moved?.path ?? entry.path })}`
+        const path =
+          typeof entry.id === 'string' ? await knownNotePath(env.DB, GRANOLA_SPEC, entry.id) : null
+        return path === null ? null : `- ${dailyLinkLine({ ...entry, path })}`
       },
       settings.daily,
       account.timeZone,

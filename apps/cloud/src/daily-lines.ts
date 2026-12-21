@@ -27,7 +27,8 @@ export function localDay(date: Date, timeZone: string): string {
 }
 
 /**
- * Put waiting entries into their daily notes as `lineOf` writes each, under
+ * Put waiting entries into their daily notes as `lineOf` writes each (`null`:
+ * the entry can't be linked any more, and goes), under
  * `heading` (`false`: the link is off, and entries waiting from before go
  * too); a line already in the note is not written again. A line is written
  * when it goes in, so it names where its note is then. Answers the entries
@@ -36,7 +37,7 @@ export function localDay(date: Date, timeZone: string): string {
 export async function placeDailyLines<Entry extends { readonly date: string }>(
   store: NoteStore,
   pending: readonly Entry[],
-  lineOf: (entry: Entry) => string | Promise<string>,
+  lineOf: (entry: Entry) => string | null | Promise<string | null>,
   heading: string | false,
   timeZone: string,
   author: string,
@@ -60,7 +61,9 @@ export async function placeDailyLines<Entry extends { readonly date: string }>(
       continue
     }
     const lines = await Promise.all(entries.map(async (entry) => await lineOf(entry)))
-    const fresh = lines.filter((line) => !daily.source.includes(line))
+    const fresh = lines.filter(
+      (line): line is string => line !== null && !daily.source.includes(line),
+    )
     if (fresh.length === 0) {
       continue
     }

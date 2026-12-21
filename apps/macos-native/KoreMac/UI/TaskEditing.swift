@@ -92,49 +92,40 @@ struct PriorityFlag: View {
 }
 
 /// A task's menu (task-row context menu): due date, priority, edit, delete.
+/// On one of several selected it acts on all of them.
 struct TaskMenu: View {
     let task: TaskItem
     let edit: () -> Void
-    let move: () -> Void
-    @Environment(VaultStore.self) private var store
+    let desk: TaskDesk
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        Button("Edit…", action: edit)
+        let tasks = desk.scope(of: task)
+        if tasks.count == 1 { Button("Edit…", action: edit) }
         Menu("Due") {
-            Button("Today") { set(due: Calendar.current.startOfDay(for: Date())) }
-            Button("Tomorrow") { set(due: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))) }
-            Button("Next week") { set(due: Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: Date()))) }
-            if task.due != nil {
+            Button("Today") { desk.schedule(tasks, on: Self.day(0)) }
+            Button("Tomorrow") { desk.schedule(tasks, on: Self.day(1)) }
+            Button("Next week") { desk.schedule(tasks, on: Self.day(7)) }
+            if tasks.contains(where: { $0.due != nil }) {
                 Divider()
-                Button("No date") { set(due: nil) }
+                Button("No date") { desk.schedule(tasks, on: nil) }
             }
         }
         Menu("Priority") {
             ForEach([(2, "High"), (1, "Medium"), (0, "None")], id: \.0) { level, name in
-                Toggle(name, isOn: Binding(get: { task.priority == level }, set: { _ in write(priority: level) }))
+                Toggle(name, isOn: Binding(get: { tasks.allSatisfy { $0.priority == level } }, set: { _ in desk.run(.priority { _ in level }, on: tasks) }))
             }
         }
-        Button("Move to…", action: move)
+        Button("Move to…") { desk.open(.move, on: task) }
         Divider()
-        Button("Open note") { session.go(.note(task.notePath)) }
-        Button("Convert to bullet") { Task { _ = await store.convertTaskToBullet(task); await store.loadTasks() } }
+        if tasks.count == 1 { Button("Open note") { session.go(.note(task.notePath)) } }
+        Button("Convert to bullet") { desk.run(.bullet, on: tasks) }
         Divider()
-        Button("Delete task", role: .destructive) { Task { _ = await store.removeTask(task); await store.loadTasks() } }
+        Button(tasks.count == 1 ? "Delete task" : "Delete \(tasks.count) tasks", role: .destructive) { desk.run(.delete, on: tasks) }
     }
 
-    private func set(due: Date?) {
-        Task {
-            _ = await store.updateTask(task, text: task.editableWords, due: due, time: due == nil ? nil : task.dueTime, priority: task.priority)
-            await store.loadTasks()
-        }
-    }
-
-    private func write(priority: Int) {
-        Task {
-            _ = await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: priority)
-            await store.loadTasks()
-        }
+    private static func day(_ ahead: Int) -> Date? {
+        Calendar.current.date(byAdding: .day, value: ahead, to: Calendar.current.startOfDay(for: Date()))
     }
 }
 
@@ -221,14 +212,12 @@ enum TaskFilter {
 
 /// "Move to…" (task-move-picker.tsx, Todoist's `m`): pick a project, then,
 /// when its note has headings, one of its sections. A project without
-/// headings takes the task at once, at the end of its note. ⌘Z takes the
-/// move back while nothing edited the notes since.
+/// headings takes the tasks at once, at the end of its note.
 struct TaskMovePicker: View {
-    let task: TaskItem
+    let tasks: [TaskItem]
     let close: () -> Void
+    let move: (TaskMove.Target, _ label: String) -> Void
     @Environment(VaultStore.self) private var store
-    @Environment(MacSession.self) private var session
-    @Environment(\.undoManager) private var undoManager
     @State private var project: TaskProject?
     @State private var sections: [String] = []
 
@@ -248,7 +237,7 @@ struct TaskMovePicker: View {
                 .filter { words.isEmpty || $0.title.lowercased().contains(words) || $0.path.lowercased().contains(words) }
                 .map { candidate in
                     PickerChoice(id: candidate.path, title: candidate.title, face: .icon("Folder"),
-                                 trailing: candidate.path == task.notePath ? "Here" : nil, keepsOpen: true) { pick(candidate) }
+                                 trailing: tasks.allSatisfy { $0.notePath == candidate.path } ? "Here" : nil, keepsOpen: true) { pick(candidate) }
                 }
         }
         let none = PickerChoice(id: "(no section)", section: project.title, title: "No section", face: .icon("Folder")) { finish(project, nil) }
@@ -267,24 +256,6 @@ struct TaskMovePicker: View {
 
     private func finish(_ target: TaskProject, _ section: String?) {
         close()
-        let label = section.map { "\(target.title) / \($0)" } ?? target.title
-        // The window's: the popover's own manager goes when it closes.
-        let undo = NSApp.mainWindow?.undoManager ?? undoManager
-        Task {
-            guard let rewrites = await store.moveTask(task, to: TaskMove.Target(notePath: target.path, section: section)) else {
-                session.notify("Couldn’t move the task. Try again.", failed: true)
-                return
-            }
-            await store.loadTasks()
-            session.notify("Moved to \(label)")
-            undo?.registerUndo(withTarget: store) { store in
-                Task { @MainActor in
-                    let ok = await store.undoTaskMove(rewrites)
-                    await store.loadTasks()
-                    if !ok { MacSession.current?.notify("The note changed after the move, so it can’t be undone.", failed: true) }
-                }
-            }
-            undo?.setActionName("Move Task")
-        }
+        move(TaskMove.Target(notePath: target.path, section: section), section.map { "\(target.title) / \($0)" } ?? target.title)
     }
 }

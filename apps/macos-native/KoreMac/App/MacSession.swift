@@ -603,21 +603,32 @@ final class MacSession {
 
     /// A short notice at the foot of the page (Tauri's toast): "Chat
     /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    /// One that can be taken back offers Undo, and stays longer.
     struct Notice: Equatable, Identifiable {
         let id = UUID()
         let text: String
         var failed = false
+        var undo: (@MainActor () -> Void)?
+
+        static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
 
     private(set) var notice: Notice?
 
-    func notify(_ text: String, failed: Bool = false) {
-        let notice = Notice(text: text, failed: failed)
+    func notify(_ text: String, failed: Bool = false, undo: (@MainActor () -> Void)? = nil) {
+        let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(undo != nil ? 8 : failed ? 5 : 2.5))
             if self?.notice?.id == notice.id { self?.notice = nil }
         }
+    }
+
+    /// The notice's Undo: it goes, and what it told of is taken back.
+    func undoNotice() {
+        let undo = notice?.undo
+        notice = nil
+        undo?()
     }
 
     /// The pill's time is up, or it was dismissed.

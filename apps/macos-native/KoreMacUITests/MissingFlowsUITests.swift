@@ -76,6 +76,55 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertFalse(waitForFile("Moveflow/Moveflow.md") { !$0.contains("moveflowbox") }.contains("moveflowbox"), "and takes it out of the project")
     }
 
+    /// Tasks from the keyboard: the row clicked is edited in place, ⌘-click
+    /// adds a second one, `m` moves both to the project's Later section and
+    /// the notice's Undo brings both back.
+    func testTasksAreEditedAndMovedFromTheKeyboard() {
+        let app = launch(["-kore.mac.tasksView", "all"])
+        menu(app, "Tasks")
+        app.buttons["Search tasks"].firstMatch.click()
+        let search = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Search or #tag…'")).firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "the search field opens")
+        search.click()
+        search.typeText("keyflow")
+        func task(_ word: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", word, word)).firstMatch
+        }
+        XCTAssertTrue(task("keyflowmap").waitForExistence(timeout: 30), "the Tasks page lists the seeded tasks")
+
+        task("keyflowmap").click()
+        let field = app.textFields["tasks.words"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "a click opens the row's words")
+        shot(app, "task-edit-in-place")
+        app.typeText(" twice")
+        app.typeKey(.downArrow, modifierFlags: [])
+        let edited = waitForFile("Keyflow errands.md") { $0.contains("- [ ] Fold the keyflowmap twice\n") }
+        XCTAssertTrue(edited.contains("- [ ] Fold the keyflowmap twice\n"), "moving on keeps the words typed: \(edited)")
+
+        XCUIElement.perform(withKeyModifiers: .command) { task("keyflowmap").click() }
+        XCTAssertTrue(app.staticTexts["2 selected"].firstMatch.waitForExistence(timeout: 10), "the selection's bar counts both")
+        shot(app, "tasks-selected")
+        app.typeKey("m", modifierFlags: [])
+        let rows = app.descendants(matching: .any).matching(identifier: "picker.row")
+        let project = rows.matching(NSPredicate(format: "label == 'Moveflow'")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 10), "M opens the project picker")
+        project.click()
+        let section = rows.matching(NSPredicate(format: "label == 'Later'")).firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 10), "the project's sections follow")
+        section.click()
+        let target = waitForFile("Moveflow/Moveflow.md") { $0.contains("keyflowlamp") }
+        XCTAssertTrue(target.contains("- [ ] Fold the keyflowmap twice\n- [ ] Charge the keyflowlamp\n"), "both land together, in order: \(target)")
+        let source = waitForFile("Keyflow errands.md") { !$0.contains("keyflowlamp") }
+        XCTAssertEqual(source, "# Keyflow errands\n\n- [ ] Water the keyflowplant\n", "both left their note, the third stayed")
+
+        let undo = element(app, "notice.undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "the notice offers Undo")
+        shot(app, "tasks-moved")
+        undo.click()
+        XCTAssertEqual(waitForFile("Keyflow errands.md") { $0.contains("keyflowlamp") }, edited, "one Undo brings both back")
+        XCTAssertFalse(waitForFile("Moveflow/Moveflow.md") { !$0.contains("keyflow") }.contains("keyflow"), "and takes both out of the project")
+    }
+
     /// A reply that read the note beside the chat shows "1 note" over it,
     /// opens to the note, and the header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {

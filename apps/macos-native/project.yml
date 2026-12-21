@@ -126,6 +126,22 @@ targets:
       - path: Worker
         buildPhase: resources
         optional: true
+      # What the agents run, built from master by ci/bundle-cli.sh: `kore` and
+      # the Chrome extension's host beside the app's executable, where Tauri's
+      # Kore.app has them, and the indexer `kore index` looks for in Resources.
+      - path: CLI/kore
+        buildPhase:
+          copyFiles:
+            destination: executables
+        optional: true
+      - path: CLI/kore-capture-host
+        buildPhase:
+          copyFiles:
+            destination: executables
+        optional: true
+      - path: CLI/kore-indexer.mjs
+        buildPhase: resources
+        optional: true
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
       - path: ../ios-native/KoreNative/Resources/Icons.xcassets
         group: Shared

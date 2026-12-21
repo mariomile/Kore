@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78, claude/project-thread-7tdk5d]
     paths:
       [
         'apps/macos-native/**',
@@ -138,6 +138,9 @@ jobs:
           (root / "Replace flow.md").write_text("# Replace flow\n\nA zebracornflow here and zebracornflow there.\n\n`zebracornflow` in code, [a link](https://x.test/zebracornflow).\n")
           # Embedded collection (EmbedFlowUITests): the fence at the note's top, in view.
           (root / "Embed flow.md").write_text("# Embed flow\n\n```collection\ntag: project\n```\n\nAfter the view.\n")
+          # Embed fences (WebEmbedFlowUITests): a link card, an HTML row behind Show, a private note's lock.
+          (root / "Web embed flow.md").write_text("# Web embed flow\n\nA link:\n\n```embed\nhttps://example.com\n```\n\nSome markup:\n\n```embed\n<div style=\"padding:16px\"><h3>Hello widget</h3><p>Raw HTML in a frame.</p></div>\n```\n\nThe end.\n")
+          (root / "Private embed flow.md").write_text("---\nprivate: true\n---\n# Private embed flow\n\n```embed\n<div>secret widget</div>\n```\n\nThe end.\n")
           # Folder pages (FolderFlowUITests): a subfolder holding a note and a folder with one more.
           for rel in ("Folder flow/Top.md", "Folder flow/Inner/Alpha.md", "Folder flow/Inner/Deep/Beta.md"):
               (root / rel).parent.mkdir(parents=True, exist_ok=True); (root / rel).write_text("# " + pathlib.Path(rel).stem + "\n")

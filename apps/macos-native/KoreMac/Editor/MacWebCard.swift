@@ -100,16 +100,6 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
         ]
     }
 
-    private func css(_ ink: MacTokens.Ink) -> String { css(MacTokens.ns(ink)) }
-
-    /// `color` as the window's appearance draws it, as a CSS colour (alpha kept).
-    private func css(_ color: NSColor) -> String {
-        var resolved = color
-        effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
-        let r = Int(resolved.redComponent * 255 + 0.5), g = Int(resolved.greenComponent * 255 + 0.5), b = Int(resolved.blueComponent * 255 + 0.5)
-        let a = resolved.alphaComponent
-        return a >= 1 ? String(format: "#%02X%02X%02X", r, g, b) : String(format: "rgba(%d, %d, %d, %.3f)", r, g, b, a)
-    }
 
     // MARK: Height
 
@@ -124,4 +114,17 @@ final class MacWebCard: NSView, WKScriptMessageHandler {
 
 private extension MacEmbedBlock.Kind {
     var isMath: Bool { if case .math = self { true } else { false } }
+}
+
+extension NSView {
+    func css(_ ink: MacTokens.Ink) -> String { css(MacTokens.ns(ink)) }
+
+    /// `color` as this view's appearance draws it, as a CSS colour (alpha kept).
+    func css(_ color: NSColor) -> String {
+        var resolved = color
+        effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
+        let r = Int(resolved.redComponent * 255 + 0.5), g = Int(resolved.greenComponent * 255 + 0.5), b = Int(resolved.blueComponent * 255 + 0.5)
+        let a = resolved.alphaComponent
+        return a >= 1 ? String(format: "#%02X%02X%02X", r, g, b) : String(format: "rgba(%d, %d, %d, %.3f)", r, g, b, a)
+    }
 }

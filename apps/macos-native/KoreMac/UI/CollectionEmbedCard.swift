@@ -2,9 +2,11 @@ import SwiftUI
 
 /// A fence drawn as a live card, as the styler hands it over: a
 /// ` ```collection ` (its notes), a ` ```mermaid ` diagram or a ` ```math `
-/// formula (web cards); the body the fence holds and the room it takes.
+/// formula (web cards), an ` ```embed ` of raw HTML (a row until Show, then
+/// its sandboxed frame) or any ` ```embed ` of a private note (a lock row);
+/// the body the fence holds and the room it takes.
 final class MacEmbedBlock: NSObject {
-    enum Kind { case collection(CollectionFence), diagram, math }
+    enum Kind { case collection(CollectionFence), diagram, math, html, locked }
 
     let body: String
     let kind: Kind
@@ -19,6 +21,8 @@ final class MacEmbedBlock: NSObject {
         case .collection: "c:" + body
         case .diagram: "m:" + body
         case .math: "x:" + body
+        case .html: "h:" + body
+        case .locked: "l:" + body
         }
     }
     var key: String { Self.key(kind, body) }
@@ -32,6 +36,11 @@ final class MacEmbedBlock: NSObject {
     /// The room a board, calendar or gallery takes under the header
     /// (Tauri: max-h min(28rem, 70vh)).
     static let layoutHeight: CGFloat = 380
+
+    /// An embed's row (a lock, or HTML before Show): Tauri's size-8 tile in py-2.5.
+    static let noticeHeight: CGFloat = 52
+    /// An HTML embed once shown (Tauri's frame, h-96).
+    static let htmlFrameHeight: CGFloat = 384
 
     /// The room a table card with `rows` rows takes.
     static func height(rows: Int) -> CGFloat {

@@ -102,16 +102,23 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                guard case .collection(let fence) = block.kind else {
-                    // A diagram or formula: the fence's line grows to what it drew.
-                    return MacWebCard(block: block, edit: actions.edit) { key, height in
-                        guard let session, let text, let storage = text.textStorage else { return }
-                        session.styler.embedMeasured(key, height: height, in: storage)
-                        text.placeEmbedsSoon(updateTitle: false)
-                    }
+                // A web card or a shown HTML embed: the fence's line grows to its room.
+                let grow: (String, CGFloat) -> Void = { key, height in
+                    guard let session, let text, let storage = text.textStorage else { return }
+                    session.styler.embedMeasured(key, height: height, in: storage)
+                    text.placeEmbedsSoon(updateTitle: false)
                 }
-                guard let current = MacSession.current, let store = current.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
+                switch block.kind {
+                case .collection(let fence):
+                    guard let current = MacSession.current, let store = current.store else { return NSView() }
+                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
+                case .diagram, .math:
+                    return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
+                case .html:
+                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
+                case .locked:
+                    return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
+                }
             }
         }
         session.slash.textView = text

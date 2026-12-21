@@ -31,6 +31,8 @@ struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>
             }
             .font(.kore(.row))
             .koreList()
+            // A scroll puts the keyboard away, so the rows under it can be reached.
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

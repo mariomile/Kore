@@ -353,6 +353,7 @@ struct TaskRow: View {
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
     @State private var editing = false
+    @State private var moving = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
@@ -397,8 +398,12 @@ struct TaskRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { editing = true }
-        .contextMenu { TaskMenu(task: task) { editing = true } }
+        .contextMenu { TaskMenu(task: task, edit: { editing = true }, move: { moving = true }) }
         .koreDialog(isPresented: $editing) { TaskEditor(task: task) { editing = false } }
+        .popover(isPresented: $moving, arrowEdge: .bottom) {
+            TaskMovePicker(task: task) { moving = false }
+                .environment(store).environment(session)
+        }
     }
 
     /// The task's note: a daily note reads as its short date (`Dec 9`).

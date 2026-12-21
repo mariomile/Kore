@@ -223,6 +223,24 @@ private struct XBookmarksDetail: View {
     }
 
     @ViewBuilder private var connect: some View {
+        if model.asksForClientId {
+            ownApp
+        } else {
+            SettingsNote("Each post you bookmark on X becomes a note in Input/X. X asks you once, in your browser, to allow Kore.")
+        }
+        HStack(spacing: MacTokens.space2) {
+            SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
+                           disabled: model.busy || (model.asksForClientId && clientId.trimmingCharacters(in: .whitespaces).isEmpty)) {
+                Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
+            }
+            problemLine
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.bottom, 14)
+    }
+
+    /// The user's own X app: its Client ID, and the callback URL to give it.
+    @ViewBuilder private var ownApp: some View {
         SettingsField("Client ID", "From the app you make on X’s developer portal. X then asks you once, in your browser, to allow Kore.") {
             HStack(spacing: MacTokens.space2) {
                 SettingsTextField(placeholder: "Paste the Client ID", text: $clientId, mono: true, width: 300)
@@ -242,15 +260,6 @@ private struct XBookmarksDetail: View {
                 }
             }
         }
-        HStack(spacing: MacTokens.space2) {
-            SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
-                           disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
-                Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
-            }
-            problemLine
-        }
-        .padding(.horizontal, MacTokens.space4)
-        .padding(.bottom, 14)
     }
 
     @ViewBuilder private var connected: some View {

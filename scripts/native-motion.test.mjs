@@ -6,6 +6,7 @@ const rules = (source) => costly(source).map(({ rule, line }) => `${rule}:${line
 
 test('a blur is costly, at rest or not', () => {
   assert.deepEqual(rules('Text(a)\n  .blur(radius: open ? 4 : 0)'), ['blur:2'])
+  assert.deepEqual(rules('.transition(.blurReplace)'), ['blur:1'])
 })
 
 test('a shadow that changes is costly, one that stays is not', () => {
@@ -23,6 +24,14 @@ test('a size that opens is costly, one the content decides is not', () => {
   assert.deepEqual(rules('.frame(height: detail == nil ? 44 : 60)'), [])
   assert.deepEqual(rules('.frame(maxWidth: wide ? .infinity : nil, minHeight: 36)'), [])
   assert.deepEqual(rules('UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }'), ['size:1'])
+  assert.deepEqual(rules('.frame(height: 40 * progress)'), ['size:1'])
+  assert.deepEqual(rules('.frame(maxWidth: open ? 300 : 40)'), ['size:1'])
+})
+
+test('only what the call animates counts, in arguments or after them', () => {
+  assert.deepEqual(rules('UIView.animate(withDuration: 0.2, animations: { a.alpha = 0 })\n}\nfunc fit() { view.layoutIfNeeded() }'), [])
+  assert.deepEqual(rules('UIView.animate(withDuration: 0.2) { a.alpha = 0 } completion: { _ in view.layoutIfNeeded() }'), ['size:1'])
+  assert.deepEqual(rules('UIView.transition(with: view, duration: 0.2, animations: { view.layoutIfNeeded() })'), ['size:1'])
 })
 
 test('position, scale and opacity pass', () => {

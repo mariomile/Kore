@@ -40,6 +40,10 @@ enum KoreCloudSetup {
     static let defaultWorkerName = "kore-cloud"
     static let compatibilityDate = "2026-10-01"
     static let liveMigrationTag = "live-v1"
+    /// The Worker's cron (`WORKER_SCHEDULES`): every 15 minutes it runs the
+    /// Kore Cloud connectors (X, Readwise, Granola). Set on every deploy, so
+    /// an older Worker gains it.
+    static let workerSchedules: [[String: String]] = [["cron": "*/15 * * * *"]]
 
     /// The Worker this build ships (built from apps/cloud by CI) and its version.
     static var bundledWorker: URL? { Bundle.main.url(forResource: "kore-cloud-worker", withExtension: "js") }
@@ -188,6 +192,8 @@ enum KoreCloudSetup {
                                   ownerKey: created || replaceKey ? ownerKey : nil, bucket: bucket,
                                   createLive: deployed?.migration_tag != liveMigrationTag)
         let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)", body: upload.body, type: upload.type)
+        let _: Cloudflare.Ignored = try await cf.call("PUT", "/accounts/\(account.id)/workers/scripts/\(workerName)/schedules",
+                                                      body: try JSONSerialization.data(withJSONObject: workerSchedules), type: "application/json")
         await step(.worker(created: created))
         let subdomain = try await ensureSubdomain(cf, account.id, fallback: "kore-\(account.id.prefix(8))")
         let _: Cloudflare.Ignored = try await cf.call("POST", "/accounts/\(account.id)/workers/scripts/\(workerName)/subdomain",

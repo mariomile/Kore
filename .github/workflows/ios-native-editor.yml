@@ -1,0 +1,140 @@
+# Kore Native editor on TextKit 2 (thread "Make the TextKit 2 editor feel
+# like Lettera", branch claude/project-thread-sxwqdu): the editor suites and
+# a typing profile (where a key's time goes), on a macOS runner, before a sha goes to the iPhone owner thread.
+name: iOS native editor
+
+on:
+  push:
+    branches: [claude/project-thread-sxwqdu]
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native-editor.yml']
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Comma-separated KoreNativeTests classes instead of the default list'
+        default: ''
+
+concurrency:
+  group: ios-native-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha || github.sha }}
+      - name: Pick the newest Xcode that has an iPhone simulator runtime
+        run: |
+          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
+            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
+            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
+            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
+          done
+          xcodebuild -version
+      - name: Generate the project (iOS 26 SDK stand-ins, no widget, no iCloud)
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
+          python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
+          open(p, 'w').write(s)
+          PY
+          for f in KoreNative/KoreNative.entitlements KoreShare/KoreShare.entitlements; do
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-container-identifiers" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-services" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.ubiquity-container-identifiers" "$f" || true
+          done
+          xcodegen
+      - name: Pick and boot one simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Build the app and its tests
+        working-directory: apps/ios-native
+        run: |
+          xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= > build.log 2>&1 || true
+          grep -E "error:|\*\* TEST BUILD" build.log | head -40
+          grep -q "TEST BUILD SUCCEEDED" build.log
+      - name: Typing profile (timings per step of a key)
+        working-directory: apps/ios-native
+        run: |
+          TEST_RUNNER_KoreTypingProfile=1 \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            -only-testing:KoreNativeTests/TypingProfileTests > profile.log 2>&1 || true
+          grep -E "error:|\[typing-profile\]|Test Case|\*\* TEST" profile.log || tail -60 profile.log
+      - name: Editor suites
+        working-directory: apps/ios-native
+        env:
+          SUITES: ${{ inputs.suites || 'EditorContentTests,EditorKeysTests,EditorParityTests,ParityTests,EditorUIRowsATests,EditorUIRowsBTests,CaretRectTests,EditorIMETests,NoteSaveTests,SaveShapeTests,ImageAtomsTests,LongNoteTests,OutlineRailTests,NotePlaceTests,EditorImagesTests,RichTextTests,CodeHighlightTests,TableEditTests,BlockModelTests,BlockSelectionTests,StylerShapeTests,SelectionRectTests' }}
+        run: |
+          ONLY=$(echo "$SUITES" | tr ',' '\n' | sed 's/^/-only-testing:KoreNativeTests\//' | tr '\n' ' ')
+          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            $ONLY > unit.log 2>&1 || true
+          grep -E "error:|Executed|\*\* TEST" unit.log | tail -60
+          # Known on the 0.3.38 base (run 50650156524): typing budgets on huge
+          # notes (this thread's target) and one load-sensitive timing row.
+          known="testMD11_|testSHP11_|testMD12_|testSHP12_|testAGT06_|testUND25_|testTheTextHoldsStillOnceOpen"
+          new=$(grep -E "Test Case '-\[KoreNativeTests\.[A-Za-z]+ [A-Za-z0-9_]+\]' failed" unit.log | sed -E "s/.*\[KoreNativeTests\.([A-Za-z]+ [A-Za-z0-9_]+)\].*/\1/" | sort -u | grep -vE "$known" || true)
+          if [ -n "$new" ]; then echo "New failures:"; echo "$new"; exit 1; fi
+          grep -qE "Executed [0-9]+ tests" unit.log
+      - name: Time profile of the typing (xctrace, main thread)
+        # Last, and also after red suites: the recording never weighs on their timings.
+        if: always()
+        working-directory: apps/ios-native
+        # A diagnosis, not a check: a slow runner must not turn the run red.
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          xcrun xctrace record --template "Time Profiler" --all-processes --output typing.trace --time-limit 240s > xctrace.log 2>&1 &
+          rec=$!
+          sleep 10
+          TEST_RUNNER_KoreTypingProfile=1 \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            -only-testing:KoreNativeTests/TypingProfileTests > profile2.log 2>&1 || true
+          kill -INT $rec || true
+          wait $rec || true
+          tail -5 xctrace.log
+          xcrun xctrace export --input typing.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > tp.xml 2> export.log || cat export.log
+          ls -la tp.xml || true
+          python3 bench/time-profile.py tp.xml "Kore Native" 40 "NoteScan.init,NoteTextView.updateCaret,Coordinator.moveCaret,Coordinator.updateSuggestions,Coordinator.updateCapabilities,getCharacters:range:" || head -c 4000 tp.xml
+      - name: Selection probe (rects and pictures of a selection by hidden syntax)
+        if: always()
+        working-directory: apps/ios-native
+        run: |
+          mkdir -p shots
+          TEST_RUNNER_KoreSelectionProbe=1 TEST_RUNNER_KoreShotsDir="$PWD/shots" \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            -only-testing:KoreNativeTests/SelectionProbeTests > probe.log 2>&1 || true
+          grep -E "error:|\[selection-probe\]|\*\* TEST" probe.log || tail -40 probe.log
+          ls shots
+          # The pictures in the log too, small (the artifact's store is not reachable from every reader).
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 55 -Z 700 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "[shot-begin] $(basename "${f%.png}")"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "[shot-end]"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: selection-shots
+          path: apps/ios-native/shots
+          if-no-files-found: ignore

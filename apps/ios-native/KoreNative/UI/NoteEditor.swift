@@ -29,6 +29,7 @@ struct NoteEditorScreen: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         page
@@ -121,6 +122,9 @@ struct NoteEditorScreen: View {
         editorOrConflict
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
+        // Scrolled, the text fades out under the bar instead of reading
+        // through its glass (the editor is UIKit: no system scroll edge).
+        .overlay(alignment: .top) { TopEdgeFade(shown: chrome.scrolled) }
         // On-screen awareness: "summarize this", "share this" mean this note.
         .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
         // Never shown (the folder is the bar's middle): it names this note
@@ -143,18 +147,27 @@ struct NoteEditorScreen: View {
             // folders, #863).
             ToolbarItem(placement: .principal) {
                 // As on Tauri (screens/note.tsx): the folder until the note's
-                // own title scrolls away, then the title in its place.
-                if note.folder.isEmpty || chrome.pastTitle {
+                // own title scrolls away, then the title in its place. The
+                // title rises into the bar with the scroll, as a large title
+                // collapsing into it.
+                let collapse = chrome.titleCollapse
+                ZStack {
+                    if !note.folder.isEmpty {
+                        NoteBreadcrumb(folder: note.folder)
+                            .opacity(1 - collapse)
+                            .accessibilityHidden(chrome.pastTitle)
+                            .allowsHitTesting(!chrome.pastTitle)
+                    }
                     Text(note.displayTitle)
                         .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
-                        .opacity(chrome.pastTitle ? 1 : 0)
+                        .opacity(collapse)
+                        .offset(y: reduceMotion ? 0 : (1 - collapse) * Tokens.space2)
                         .accessibilityHidden(!chrome.pastTitle)
-                        .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
-                } else {
-                    NoteBreadcrumb(folder: note.folder)
+                        .allowsHitTesting(false)
                 }
+                .animation(.linear(duration: 0.08), value: collapse)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
@@ -491,6 +504,7 @@ struct NoteEditor: UIViewRepresentable {
         tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags
+        c.taskMenu = TaskStateMenu(view: view)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view else { return nil }
@@ -536,16 +550,18 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
-            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
+            // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
+            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.checkbox(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
         c.blockSelector = selector
         // A hold while blocks are selected carries them all (BlockSelector.group);
-        // a hold let go in place selects the block.
+        // a hold let go in place selects the block, its menu over the page.
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
         c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
         c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
+        c.blockDrag?.holdMenu = BlockHoldMenu()
         // The page laid out again: the selected blocks' cards follow their blocks.
         let laidOut = view.onChromeLaidOut
         view.onChromeLaidOut = { [weak selector] in
@@ -733,6 +749,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var linkDoubleTap: UITapGestureRecognizer?
 
         var tagMenu: TagActionsMenu?
+        var taskMenu: TaskStateMenu?
         /// The line the tag menu was opened on, without its newline.
         var taggedLine: NSRange?
 

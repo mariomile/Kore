@@ -27,7 +27,7 @@ struct SyncReviewSections: View {
             }
         }
         if kore, !cloud.notUploaded.isEmpty {
-            KoreSection(label: "Not uploaded", footer: "Kore Cloud didn’t take these. They stay on this iPhone, and each sync sends them again.") {
+            KoreSection(label: "Not uploaded", footer: "Kore Cloud didn’t take these. They stay on this iPhone, and Kore sends them again.") {
                 ForEach(cloud.notUploaded.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }, id: \.key) { entry in
                     row(entry.key, glyph: "CloudOff", subtitle: CloudRefusal.words(entry.value))
                         .accessibilityIdentifier("not-uploaded-\(entry.key)")

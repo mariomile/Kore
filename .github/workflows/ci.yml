@@ -5,12 +5,15 @@ on:
     # master is the only long-lived branch.
     branches: [master]
   pull_request:
+  # Everything, every night, macOS WebKit included: what the scoped runs skip.
+  schedule:
+    - cron: '37 1 * * *'
   workflow_dispatch:
 
 # Cancel superseded runs on the same PR (rapid pushes). Runs on master always
 # finish: cancelling them left master commits without a CI result.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege default: CI only needs to read the repo.
@@ -19,8 +22,8 @@ permissions:
 
 jobs:
   # Decides which jobs this run needs (scripts/ci-plan.mjs), so a PR waits only
-  # for the checks its files can break. Pushes to master and manual runs run
-  # everything. A job skipped here still satisfies `all-green`; a failed
+  # for the checks its files can break, and its push to master repeats just
+  # those. Nightly and manual runs do everything. A job skipped here still satisfies `all-green`; a failed
   # `changes` does not.
   changes:
     name: detect changes
@@ -30,8 +33,8 @@ jobs:
       app: ${{ steps.areas.outputs.app }}
       rust: ${{ steps.areas.outputs.rust }}
     steps:
-      # A pull_request checkout is the merge commit, so HEAD^1 is the base and
-      # the diff is exactly what the PR changes.
+      # A pull_request checkout is the merge commit and a push to master is one
+      # squashed PR, so in both HEAD^1 is the base and the diff is the PR.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -42,7 +45,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi \
+          node --test scripts/ci-plan.test.mjs
+          case "$EVENT" in pull_request | push) git diff --name-only HEAD^1 HEAD ;; esac \
             | node scripts/ci-plan.mjs "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
   node:
@@ -167,10 +171,11 @@ jobs:
           HOME: /root
 
   # The same WebKit run on macOS, the production platform, for what only the
-  # Mac port does differently. Only on pushes to master: it never holds up a PR.
+  # Mac port does differently. Every night: three Mac jobs on each push to
+  # master took the runners the Native apps wait for.
   test-webkit-macos:
     needs: changes
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -415,7 +420,7 @@ jobs:
             must_succeed 'apple rust' "$APPLE_RUST"
             must_succeed 'windows rust' "$WINDOWS_RUST"
           fi
-          if [ "$EVENT" != pull_request ]; then
+          if [ "$EVENT" = schedule ]; then
             must_succeed 'test webkit macOS' "$WEBKIT_MACOS"
           fi
           exit "$failed"

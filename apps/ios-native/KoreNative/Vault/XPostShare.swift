@@ -108,6 +108,8 @@ extension Vault {
             (path, title) = kept
             let thought = item.thought.trimmingCharacters(in: .whitespacesAndNewlines)
             if !thought.isEmpty, try !XPostShare.holds(thought, in: current(path)) { try edit(path) { NoteBlocks.appending(thought, to: $0) } }
+            // The raccolta picked now files a post the bookmark sync already brought in.
+            if !collection.isEmpty { try edit(path) { NoteText.settingProperty($0, key: "raccolta", value: .string(collection)) } }
         } else {
             let handle = post?.handle ?? LinkIDs.xHandle(url) ?? "i"
             let address = XPostNote.statusURL(handle: handle, id: id)

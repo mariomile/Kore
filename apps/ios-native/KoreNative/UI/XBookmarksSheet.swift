@@ -14,15 +14,9 @@ struct XBookmarksGroup: View {
     }
 
     private var row: some View {
-        KoreRow(leading: AnyView(XLogo(size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(value))
+        KoreRow(leading: AnyView(XLogo(size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(model.summary))
             .padding(.horizontal, Tokens.rowPadding)
             .accessibilityElement(children: .combine)
-    }
-
-    private var value: String {
-        guard model.access != nil else { return "Needs Kore Cloud" }
-        guard let status = model.status, status.connected else { return "Not connected" }
-        return status.username.map { "@" + $0 } ?? "Connected"
     }
 }
 
@@ -59,6 +53,8 @@ struct XBookmarksSheet: View {
                     note("Connect Kore Cloud first, in Settings, Sync: the bookmarks are read there, also while your iPhone sleeps.")
                 } else if model.unsupported {
                     note("Your Kore Cloud is older than X bookmarks. Update it from your Mac, in Settings, Sync.")
+                } else if model.status == nil {
+                    checking
                 } else if model.status?.connected == true {
                     connected
                 } else {
@@ -86,6 +82,23 @@ struct XBookmarksSheet: View {
         Section { Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)) }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+    }
+
+    /// Kore Cloud has not said yet whether X is connected: neither the steps
+    /// nor the account, which could be wrong.
+    @ViewBuilder private var checking: some View {
+        if model.problem == nil {
+            ProgressView().frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        } else {
+            Section {
+                problemLine
+                Button { Task { await model.refresh() } } label: {
+                    Text("Try again").foregroundStyle(Color(token: Tokens.accent)).frame(minHeight: KoreLayout.rowSingle)
+                }
+            }
+            .listRowSeparator(.hidden)
+        }
     }
 
     /// X lends its API only to an app of the user's own: four steps, once,

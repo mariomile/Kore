@@ -138,11 +138,12 @@ final class XPostNoteTests: XCTestCase {
 
     func testAPostKeptAlreadyIsOnlyLinked() async throws {
         _ = try vault.save("---\nurl: https://x.com/karpathy/status/1894099637218545984\n---\n# Kept post\n\n- card\n", to: "Input/X/Kept post.md", base: "")
-        try share(thought: "Again")
+        try share(collection: "AI", thought: "Again")
         let changed = await drain { _, _ in XCTFail("a kept post is not read"); return nil }
         XCTAssertEqual(changed, ["Input/X/Kept post.md", vault.todayPath()])
         XCTAssertTrue(try vault.read("Input/X/Kept post.md").hasSuffix("Again\n"))
         XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[Kept post]]"))
+        XCTAssertTrue(try vault.read("Input/X/Kept post.md").contains("\nraccolta: AI\n"), "the raccolta picked files the kept post")
         // A retry of a share already written leaves its thought there once.
         try share(thought: "Again")
         _ = await drain { _, _ in nil }

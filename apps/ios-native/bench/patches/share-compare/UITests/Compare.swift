@@ -43,6 +43,12 @@ final class Compare: XCTestCase {
                     let chip = app.buttons["AI"].firstMatch
                     XCTAssertTrue(chip.waitForExistence(timeout: 4), "the raccolta chips")
                     chip.tap(); shot("x raccolta-\(k)")
+                    // A new one, typed and saved with no Return: XBookmarksTests finds it in the note.
+                    app.buttons["New raccolta"].firstMatch.tap()
+                    let field = app.textFields["New raccolta"].firstMatch
+                    XCTAssertTrue(field.waitForExistence(timeout: 4), "a field for the new raccolta")
+                    field.tap(); field.typeText("Reading")
+                    shot("x new raccolta-\(k)")
                 }
                 if what == "Web link" {
                     button("A note").tap(); shot("pick note-\(k)")

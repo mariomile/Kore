@@ -496,10 +496,11 @@ struct KoreNativeApp: App {
         let titles = Set(store.notes.map { TextRules.fold($0.title) })
         Task {
             await Task.detached(priority: .utility) {
+                // First what needs no network: a slow read of a post never holds it back.
                 if let inbox = ShareInbox.shared {
+                    for path in inbox.drain(into: vault) { VaultChangeSignal.post(path) }
                     for path in await XPostShare.drain(inbox, into: vault, titles: titles) { VaultChangeSignal.post(path) }
                 }
-                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
                 }

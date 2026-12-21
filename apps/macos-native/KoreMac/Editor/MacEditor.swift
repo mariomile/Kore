@@ -542,7 +542,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
         view.updateFocusVeil()
-        view.showBlockSelection(blockMode ? view.selectedRange() : nil)
+        view.showBlockSelection(selectedBlocks())
         slash.update()
         links.update()
         selectionBar.update()

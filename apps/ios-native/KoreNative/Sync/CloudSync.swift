@@ -88,11 +88,12 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
     /// The call under way is Sync now: a settings edit must not read as one.
     private(set) var syncing = false
     private(set) var problem: String?
-    /// The calls waiting for the one under way, first come first served.
+    /// Refreshes are numbered as they are asked; an answer older than the last
+    /// one shown, or than the last call that changed something, is dropped.
+    @ObservationIgnored private var asked = 0
+    @ObservationIgnored private var shown = 0
+    /// Calls waiting for the one under way, first come first served.
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
-    /// Counts the calls that change something, so a refresh that was already
-    /// under way never puts an older answer over theirs.
-    @ObservationIgnored private var calls = 0
     /// The settings block's edits on their way to Kore Cloud (`ConnectorShape.swift`).
     var shapeEdits = ShapeEdits()
 
@@ -141,20 +142,23 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         guard let access, !busy else { return }
         // Asking again after no answer: back to checking.
         if status == nil { problem = nil }
-        let before = calls
+        asked += 1
+        let turn = asked
         do {
             let answer: Status = try await CloudClient(access: access).request("\(route)/status")
-            guard calls == before else { return }
+            guard turn > shown else { return }
+            shown = turn
             unsupported = false
             status = answer
             problem = nil
         } catch CloudError.http(404, _, _) {
-            guard calls == before else { return }
+            guard turn > shown else { return }
+            shown = turn
             unsupported = true
             status = .off
         } catch {
             // The page closed before the answer: nothing went wrong.
-            guard !Task.isCancelled, calls == before else { return }
+            guard !Task.isCancelled, turn > shown else { return }
             problem = error.localizedDescription
         }
     }
@@ -198,15 +202,16 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         if done != nil { status = .off }
     }
 
-    /// One call to Kore Cloud at a time, in the order asked: a second edit
-    /// waits for the first, it is never dropped. The error shows on the row.
+    /// One call to Kore Cloud at a time: a setting saved during a sync waits
+    /// for it and then goes out. Its error shows on the row.
     func run<T>(_ work: (CloudAccess) async throws -> T) async -> T? {
         guard let access else { return nil }
-        calls += 1
-        if busy { await withCheckedContinuation { waiting.append($0) } } else { busy = true }
-        // `busy` stays true while the turn passes to the next in line.
-        defer { if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() } }
+        if busy { await withCheckedContinuation { waiting.append($0) } }
+        busy = true
+        shown = asked
         problem = nil
+        // `busy` stays true when the turn passes to a waiting call, so nothing gets in between.
+        defer { if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() } }
         do {
             return try await work(access)
         } catch {

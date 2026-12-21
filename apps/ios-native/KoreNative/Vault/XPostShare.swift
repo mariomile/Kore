@@ -68,14 +68,19 @@ enum XPostShare {
         return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.key)
     }
 
-    /// Whether `thought` is already a paragraph of the note's own section
-    /// (`XPostNote.ownNotesHeading`, else the whole note): a retried share
-    /// finds the one it wrote, while the same words in the post's card or
-    /// properties do not count.
+    /// Whether `thought`'s paragraphs already run, in order, in the note's
+    /// own section (`XPostNote.ownNotesHeading`, else the whole note): a
+    /// retried share finds the thought it wrote, while the same words in the
+    /// post's card or properties do not count.
     static func holds(_ thought: String, in text: String) -> Bool {
+        func paragraphs(_ text: String) -> [String] {
+            text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
         let heading = "\n## \(XPostNote.ownNotesHeading)\n"
-        let own = text.range(of: heading, options: .backwards).map { String(text[$0.upperBound...]) } ?? text
-        return own.components(separatedBy: "\n\n").contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == thought }
+        let own = paragraphs(text.range(of: heading, options: .backwards).map { String(text[$0.upperBound...]) } ?? text)
+        let wanted = paragraphs(thought)
+        guard !wanted.isEmpty, own.count >= wanted.count else { return false }
+        return (0...(own.count - wanted.count)).contains { Array(own[$0..<($0 + wanted.count)]) == wanted }
     }
 
     /// The note in `Input/X` that already keeps post `id`, by its `url`

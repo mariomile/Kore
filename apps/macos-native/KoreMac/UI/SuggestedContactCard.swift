@@ -7,10 +7,12 @@ import SwiftUI
 /// hides the card, so it never comes back. Nothing goes back to Contacts.
 struct SuggestedContactCard: View {
     let contact: ContactSuggestions.Match
+    let path: String
     /// Rewrites the note through its open editor, so nothing typed is lost.
     let rewrite: ((String) -> String) -> Void
     /// The card is settled: hide it now, before the note's next read.
     let settled: () -> Void
+    @Environment(VaultStore.self) private var store
 
     var body: some View {
         let details = [contact.emails.first, contact.phones.first].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
@@ -34,10 +36,15 @@ struct SuggestedContactCard: View {
         .accessibilityIdentifier("contact.card")
     }
 
-    /// One write through the editor; the card hides at once.
+    /// One write through the editor; the card hides at once. A note renamed
+    /// since the card showed is left alone (note-contact.ts
+    /// sourceIfStillMatching): its new title gets a card of its own.
     private func settle(_ change: @escaping (String) -> String) {
         settled()
-        rewrite(change)
+        let layout = NoteLayout.load(root: store.vault.root)
+        rewrite { text in
+            ContactSuggestions.namesEqual(IndexedNote(path: path, source: text, layout: layout).title, contact.fullName) ? change(text) : text
+        }
     }
 }
 

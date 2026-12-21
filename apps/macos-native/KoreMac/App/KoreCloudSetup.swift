@@ -129,6 +129,7 @@ enum KoreCloudSetup {
         KoreAppCloud.save(made)
         await step(.starting)
         try await waitForWorker(made.url)
+        await storePlan(made)
         return made
     }
 
@@ -145,12 +146,13 @@ enum KoreCloudSetup {
         KoreAppCloud.save(kept)
         try await waitForWorker(owner.url)
         await LayoutPublisher.shared.workerReplaced()
+        await storePlan(kept)
     }
 
     /// Tauri's refreshKoreCloudWorker + refreshKoreCloudPlan at sync start,
     /// on the Mac that set Kore Cloud up with the Cloudflare token kept: when
-    /// this vault's Worker is older than the latest one, upload it; then, on
-    /// a current Worker, store the account's plan so the space meter's cap
+    /// this vault's Worker is older than the latest one, upload it; either
+    /// way store the account's plan (`storePlan`) so the space meter's cap
     /// follows an upgrade. Once per Worker and latest version; a failed
     /// update waits for Settings > Sync, which asks.
     @MainActor static func refreshWorkerIfOlder(vault: Vault) async {
@@ -160,11 +162,18 @@ enum KoreCloudSetup {
         refreshed.insert(tried)
         let running = await running(owner)
         print("[kore-mac] worker running \(running?.version ?? "?") latest \(latest ?? "?") shipped \(bundledVersion ?? "?")")
-        guard let running, let token = owner.token, !token.isEmpty else { return }
+        guard let running, owner.token?.isEmpty == false else { return }
         if isOutdated(running.version, latest: latest) {
-            do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)"); return }
+            do { try await update(owner, vault: vault) } catch { print("[kore-mac] worker update failed: \(error)") }
+        } else {
+            await storePlan(owner)
         }
-        guard let plan = await accountPlan(Cloudflare(token: token), accountId: owner.accountId) else { return }
+    }
+
+    /// Stores the account's plan on a current Worker, after every setup,
+    /// update and first sync, with the kept token.
+    private static func storePlan(_ owner: KoreAppCloud.Owner) async {
+        guard let token = owner.token, let plan = await accountPlan(Cloudflare(token: token), accountId: owner.accountId) else { return }
         do { try await KoreAppCloud.setPlan(plan, owner) } catch { print("[kore-mac] Kore Cloud plan unavailable: \(error)") }
     }
 

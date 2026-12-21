@@ -403,6 +403,15 @@ final class VaultStore {
         return await Task.detached(priority: .utility) { vault.unlinkedMentions(to: note.path) }.value
     }
 
+    /// Makes a mention a `[[link]]` on a fresh read of its note; false when
+    /// none is left there to link.
+    func linkMention(_ mention: UnlinkedMention) async -> Bool {
+        let vault = self.vault
+        let linked = await Task.detached(priority: .userInitiated) { (try? vault.linkMention(mention)) == true }.value
+        if linked { wrote(mention.note.path) }
+        return linked
+    }
+
     /// The notes linking to `note`, by path, in no order: for callers that
     /// only need who or how many. Unlike `backlinks(to:)` it reads no file
     /// for a context line, so a graph or a count costs one query.

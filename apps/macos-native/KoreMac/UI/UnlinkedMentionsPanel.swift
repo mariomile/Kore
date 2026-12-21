@@ -9,7 +9,6 @@ import SwiftUI
 struct UnlinkedMentionsPanel: View {
     let mentions: [UnlinkedMention]
     @Environment(VaultStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = true
     @State private var linking: Set<String> = []
     @State private var failed: Set<String> = []
@@ -26,7 +25,7 @@ struct UnlinkedMentionsPanel: View {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))
-                            .animation(reduceMotion ? nil : MacTokens.snappy, value: open)
+                            .animation(MacTokens.snappy, value: open)
                         Text(shown.count == 1 ? "Unlinked mention (1)" : "Unlinked mentions (\(shown.count))")
                             .font(MacTokens.font(MacTokens.textSm))
                     }
@@ -52,18 +51,12 @@ struct UnlinkedMentionsPanel: View {
         }
     }
 
-    /// Writes the link on a fresh read of the source, off the main thread;
-    /// open editors and Kore Cloud hear about the change like any write.
     private func link(_ mention: UnlinkedMention) async {
         failed.remove(mention.id)
         linking.insert(mention.id)
         defer { linking.remove(mention.id) }
-        let vault = store.vault
-        let wrote = await Task.detached(priority: .userInitiated) { (try? vault.linkMention(mention)) == true }.value
-        guard wrote else { failed.insert(mention.id); return }
-        withAnimation(reduceMotion ? nil : MacTokens.snappy) { _ = done.insert(mention.id) }
-        store.noteChangedOnDisk(mention.note.path)
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: mention.note.path)
+        guard await store.linkMention(mention) else { failed.insert(mention.id); return }
+        withAnimation(MacTokens.snappy) { _ = done.insert(mention.id) }
     }
 }
 
@@ -75,6 +68,7 @@ private struct MentionRow: View {
     let link: () -> Void
     @Environment(MacSession.self) private var session
     @State private var hovering = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -98,7 +92,8 @@ private struct MentionRow: View {
                 }
                 .buttonStyle(.korePlain)
                 .disabled(linking)
-                .opacity(hovering || linking ? 1 : 0)
+                .focused($focused)
+                .opacity(hovering || focused || linking ? 1 : 0)
                 .accessibilityIdentifier("unlinked.link")
                 .iconHelp("Link this mention")
             }

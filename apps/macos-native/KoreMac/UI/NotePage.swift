@@ -235,7 +235,7 @@ struct NoteHeader: View {
                 NoteProperties(path: path, text: session.liveHead, reveal: hovering)
             }
             if let contact, contact.fullName != settledContact {
-                SuggestedContactCard(contact: contact, rewrite: rewrite) { settledContact = contact.fullName }
+                SuggestedContactCard(contact: contact, path: path, rewrite: rewrite) { settledContact = contact.fullName }
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }

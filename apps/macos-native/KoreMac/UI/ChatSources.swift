@@ -7,14 +7,13 @@ import SwiftUI
 /// it (⌘-click: in a split beside the chat).
 struct MacChatSources: View {
     let paths: [String]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = false
     /// Pages the folded pill fans out before the count takes over.
     private static let stack = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Button { withAnimation(reduceMotion ? nil : MacTokens.snappy) { open.toggle() } } label: {
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space2) {
                     HStack(spacing: -8) {
                         ForEach(Array(paths.prefix(Self.stack).enumerated()), id: \.element) { index, _ in
@@ -82,8 +81,8 @@ struct ChatContextNoteRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let title = store.note(at: path)?.displayTitle ?? store.vault.summary(of: path)?.displayTitle ?? NoteNaming.stem(path)
-        let crumb = NotePlace.crumbs(path).joined(separator: " › ")
+        let title = store.note(at: path)?.displayTitle ?? NoteNaming.stem(path)
+        let crumb = NotePlace.line(path: path, typeName: nil)
         Button {
             session.open(.note(path))
         } label: {
@@ -91,7 +90,7 @@ struct ChatContextNoteRow: View {
                 MiniPage(width: 20)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
-                    if !crumb.isEmpty {
+                    if let crumb {
                         Text(crumb).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                     }
                 }

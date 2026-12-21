@@ -143,7 +143,7 @@ extension Vault {
     /// `onlyComplete`: tick it, never untick. A Complete Task from a widget
     /// drawn before the task was done elsewhere must not reopen it; the
     /// file comes back unchanged instead. Completing a recurring task also
-    /// appends its next occurrence to the note.
+    /// appends its next occurrence to the note, and undoing that takes it back.
     func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
@@ -170,6 +170,8 @@ extension Vault {
         var text = ns.replacingCharacters(in: marker, with: next)
         if !restores, TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
             text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
+        } else if restores, !open, let without = TaskRepeats.removingOccurrence(of: task.raw, from: text) {
+            text = without
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
         Vault.wrote(url(for: task.notePath))

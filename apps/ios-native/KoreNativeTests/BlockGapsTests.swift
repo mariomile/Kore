@@ -66,7 +66,7 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(BlockGaps.returnLeavingCard(at: nested.length, in: nested), "\n  - ")
     }
 
-    func testReturnInALineEndingLinksClosingSyntaxActsAtTheLineEnd() {
+    func testReturnInALinksClosingSyntaxActsAfterTheLink() {
         let text = "- [@a](https://x.com/a/status/1) [[X posts]]\nnext" as NSString
         let end = text.range(of: "\n").location
         XCTAssertEqual(BlockGaps.returnCaret(at: end - 1, in: text), end, "between the ]]")
@@ -78,6 +78,18 @@ final class BlockGapsTests: XCTestCase {
         let code = "```\nif [[ $a == b ]]\nfi\n```" as NSString
         XCTAssertEqual(BlockGaps.returnCaret(at: code.range(of: "]]").location, in: code), code.range(of: "]]").location, "code splits as typed")
         let mid = "[[A]] and more" as NSString
-        XCTAssertEqual(BlockGaps.returnCaret(at: 4, in: mid), 4, "a link mid-line is left alone")
+        XCTAssertEqual(BlockGaps.returnCaret(at: 4, in: mid), 5, "mid-line, Return acts right after the link")
+        XCTAssertEqual(BlockGaps.returnCaret(at: 3, in: mid), 5, "before the ]] too")
+        XCTAssertEqual(BlockGaps.returnCaret(at: 7, in: mid), 7, "after the link it splits as typed")
+    }
+
+    func testReturnOnAFinishedLinksNameLeavesTheLink() {
+        let text = "- see [[X posts]]\n" as NSString
+        let end = text.range(of: "]]").location
+        XCTAssertTrue(BlockGaps.caretEndsLinkName(at: end, in: text) { $0 == "X posts" })
+        XCTAssertFalse(BlockGaps.caretEndsLinkName(at: end, in: text) { _ in false }, "a name no note has is still a query")
+        XCTAssertFalse(BlockGaps.caretEndsLinkName(at: end - 2, in: text) { _ in true }, "inside the name")
+        let typing = "[[X po" as NSString
+        XCTAssertFalse(BlockGaps.caretEndsLinkName(at: typing.length, in: typing) { _ in true }, "no ]] yet")
     }
 }

@@ -205,6 +205,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         ]
     }
 
+    // MARK: Profiling
+
+    /// Set by the typing profile (TypingProfileTests): each named step of a
+    /// key's styling, in milliseconds. Nil everywhere else, where a step is
+    /// only a nil check.
+    static var probe: ((String, Double) -> Void)?
+
+    private static func timed<T>(_ name: String, _ body: () -> T) -> T {
+        guard let probe else { return body() }
+        let began = DispatchTime.now().uptimeNanoseconds
+        defer { probe(name, Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6) }
+        return body()
+    }
+
     // MARK: The text's shape
 
     /// The text's lines that shape others, and its sections: read once for a
@@ -380,7 +394,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             sectioned = nil
         }
         noteEditedLine(text, lines)
-        onEdited?(editedRange, delta)
+        Self.timed("heights") { onEdited?(editedRange, delta) }
         if !pending.isEmpty {
             let replaced = editedRange.length - delta
             pending.remove(integersIn: editedRange.location..<(editedRange.location + replaced))
@@ -646,7 +660,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard text.length > 0, range.length > 0 else { return }
         guard hidesTagMembership else { membership = []; styleRange(storage, in: range); return }
         let previous = membership
-        membership = membershipParagraphs(text)
+        membership = Self.timed("membership") { membershipParagraphs(text) }
         styleRange(storage, in: range)
         // A line that became, or stopped being, a membership line away from
         // the edit restyles too; only those: TextKit invalidates the span
@@ -663,10 +677,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
-        storage.setAttributes(baseAttributes, range: range)
+        Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
         pending.remove(integersIn: range.location..<NSMaxRange(range))
-        onStyled?(range)
-        let sections = sections(text)
+        Self.timed("styled") { onStyled?(range) }
+        let sections = Self.timed("sections") { sections(text) }
+        let linesBegan = Self.probe == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        defer { if let probe = Self.probe { probe("lines", Double(DispatchTime.now().uptimeNanoseconds - linesBegan) / 1e6) } }
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { Self.holds(body, $0, in: text) } ?? false) }

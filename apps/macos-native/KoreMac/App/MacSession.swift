@@ -308,7 +308,9 @@ final class MacSession {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
-                CaptureImport.shared.attach(store)
+                // A vault opened for one launch (`-KoreVaultPath`, the flow
+                // tests) drains its inbox but never takes the browser's captures.
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !ProcessInfo.processInfo.arguments.contains("-KoreVaultPath"))
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)

@@ -1,4 +1,4 @@
-import { dailyLinkLine } from '@kore/core/connectors/daily-link-line'
+import { dailyLinkLine, type DailyLinkEntry } from '@kore/core/connectors/daily-link-line'
 import {
   fetchGranolaMeeting,
   fetchGranolaPage,
@@ -24,7 +24,7 @@ import {
   type CloudConnectorSpec,
   type ConnectorSettings,
 } from './connector-settings'
-import { placeDailyLines, type DailyLine } from './daily-lines'
+import { placeDailyLines } from './daily-lines'
 import { deleteSetting, dropLease, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -95,6 +95,8 @@ const PAGES_PER_RUN = 3
 const MAX_ORDINAL = 20
 
 export interface GranolaAccount {
+  /** Names this connection: a run started on an earlier one never saves its progress here. */
+  connection: string
   token: string
   /** IANA zone the meetings' dates and times are written in. */
   timeZone: string
@@ -107,8 +109,8 @@ export interface GranolaAccount {
    */
   pass: { startedAt: string; cursor: string | null; skipped: string[] } | null
   created: number
-  /** Links waiting for their daily notes. */
-  pendingDaily: DailyLine[]
+  /** New meetings waiting for their daily notes, by the path they were written at. */
+  pendingDaily: DailyLinkEntry[]
   lastRunAt: string | null
   lastError: string | null
 }
@@ -138,17 +140,25 @@ function knownZone(value: unknown): string {
   }
 }
 
-/** Check and keep the key; a new key for the same vault keeps the progress. */
+/**
+ * Check the key, save `settings` (the app's, checked by the caller) and keep
+ * the key, in that order: a run that sees the account sees the settings. A
+ * new key on the same connection keeps the progress.
+ */
 export async function connectGranola(
   env: GranolaEnv,
-  token: string,
-  timeZone: string,
+  store: NoteStore,
+  input: { token: string; timeZone: string; settings: Record<string, unknown> | null },
 ): Promise<void> {
-  await granolaConnector.verify(token, granolaFetch(env))
+  await granolaConnector.verify(input.token, granolaFetch(env))
+  if (input.settings !== null) {
+    await saveConnectorSettings(env.DB, store, GRANOLA_SPEC, input.settings)
+  }
   const previous = await readGranolaAccount(env.DB)
   const account: GranolaAccount = {
-    token,
-    timeZone,
+    connection: previous?.connection ?? crypto.randomUUID(),
+    token: input.token,
+    timeZone: input.timeZone,
     since: previous?.since ?? null,
     pass: previous?.pass ?? null,
     created: previous?.created ?? 0,
@@ -221,8 +231,7 @@ async function place(
     if (outcome.status === 'ok') {
       await rememberNotePath(env.DB, GRANOLA_SPEC, note.sourceId, path)
       if (note.day !== undefined && settings.daily !== false) {
-        const entry = { path, title: note.title, date: note.day.date, time: note.day.time }
-        account.pendingDaily.push({ date: entry.date, line: `- ${dailyLinkLine(entry)}` })
+        account.pendingDaily.push({ path, title: note.title, ...note.day })
       }
       return true
     }
@@ -298,6 +307,11 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
     account.pendingDaily = await placeDailyLines(
       store,
       account.pendingDaily,
+      async (entry) => {
+        // Where the note is now: "Apply" may have moved it since it was queued.
+        const moved = (await store.get(entry.path)) ?? (await store.followMoves(entry.path))
+        return `- ${dailyLinkLine({ ...entry, path: moved?.path ?? entry.path })}`
+      },
       settings.daily,
       account.timeZone,
       GRANOLA_AUTHOR,
@@ -314,7 +328,7 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
 /** Keep this run's progress; a disconnect or a new key saved meanwhile is never overwritten. */
 async function saveProgress(db: D1Database, run: GranolaAccount, now: Date): Promise<void> {
   const current = await readGranolaAccount(db)
-  if (current === null) {
+  if (current === null || current.connection !== run.connection) {
     return
   }
   const { since, pass, created, pendingDaily, lastError } = run
@@ -351,17 +365,14 @@ export async function handleGranola(
         : null
     try {
       if (settings !== null) {
-        // Checked before the key is kept, saved after: a bad value connects nothing.
+        // A bad value connects nothing.
         applyConnectorSettingsPatch(
           GRANOLA_SPEC,
           await readConnectorSettings(env.DB, GRANOLA_SPEC),
           settings,
         )
       }
-      await connectGranola(env, token, knownZone(body.timeZone))
-      if (settings !== null) {
-        await saveConnectorSettings(env.DB, notes, GRANOLA_SPEC, settings)
-      }
+      await connectGranola(env, notes, { token, timeZone: knownZone(body.timeZone), settings })
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Granola refused the API key'
       return Response.json({ error: message }, { status: 400 })

@@ -370,6 +370,7 @@ async function runSync(
     account.pendingDaily = await placeDailyLines(
       store,
       account.pendingDaily,
+      (entry) => entry.line,
       context.settings.daily,
       account.timeZone,
       X_AUTHOR,

@@ -528,48 +528,6 @@ extension NoteCard where Chips == EmptyView {
     init(note: NoteSummary) { self.init(note: note) { EmptyView() } }
 }
 
-/// Chips that wrap onto the next line instead of widening the card
-/// (Tauri's `flex flex-wrap gap-1.5`).
-struct ChipFlow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = Self.rows(subviews, width: width, spacing: spacing)
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
-        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in Self.rows(subviews, width: bounds.width, spacing: spacing) {
-            var x = bounds.minX
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
-                x += min(size.width, bounds.width) + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    /// Subviews in rows no wider than `width`; one wider than the row gets
-    /// a row of its own and is offered the row's width (a text truncates).
-    static func rows(_ subviews: Subviews, width: CGFloat, spacing: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
-        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            let w = min(size.width, width)
-            if let last = rows.last, !last.items.isEmpty, last.width + spacing + w <= width {
-                rows[rows.count - 1] = (last.items + [index], last.width + spacing + w, max(last.height, size.height))
-            } else {
-                rows.append(([index], w, size.height))
-            }
-        }
-        return rows
-    }
-}
-
 /// A grid card's surface (grid-card-classes.ts): the page's surface one
 /// step above the sunken ground, no border, a soft shadow that lifts a tier
 /// on hover.
@@ -582,11 +540,22 @@ struct GridCardSurface: ViewModifier {
         // won't fit is clipped by the card, never widens it past the column.
         content
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            .background(shape.fill(MacTokens.surface)
-                .shadow(color: .black.opacity(hovering ? 0.1 : 0.05), radius: hovering ? 8 : 1.5, y: hovering ? 4 : 1))
+            // The card's content is clipped to it, its shadow is not: clipped
+            // after the background, the lift never showed outside the card.
             .clipShape(shape)
+            // The resting shadow stays put and the lifted one fades in over
+            // it: only an opacity moves, never a blur radius redrawn per frame.
+            .background {
+                ZStack {
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
+                        .opacity(hovering ? 1 : 0)
+                    shape.fill(MacTokens.surface)
+                        .shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+                }
+                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
+            }
             .contentShape(shape)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.15), value: hovering)
     }
 }
 

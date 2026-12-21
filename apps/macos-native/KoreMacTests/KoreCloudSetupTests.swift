@@ -45,6 +45,12 @@ final class KoreCloudSetupTests: XCTestCase {
         XCTAssertFalse(KoreCloudSetup.older("1.0.0", than: "0.9.9"))
     }
 
+    func testOutdatedAgainstTheLatestWorker() {
+        XCTAssertTrue(KoreCloudSetup.isOutdated("0.12.0", latest: "0.15.0"))
+        XCTAssertFalse(KoreCloudSetup.isOutdated("0.15.0", latest: "0.15.0"))
+        XCTAssertFalse(KoreCloudSetup.isOutdated("0.12.0", latest: nil))
+    }
+
     func testOwnerKeyIs32BytesBase64URL() {
         let key = KoreCloudSetup.newOwnerKey()
         XCTAssertEqual(key.count, 43)

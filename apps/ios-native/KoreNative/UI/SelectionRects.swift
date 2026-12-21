@@ -7,8 +7,8 @@ extension NoteTextView {
     /// Off only for the selection probe's before pictures.
     static var selectionStartsAtWords = true
 
-    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        let rects = super.selectionRects(for: range)
+    /// The lines `rects` light, each from its first letter.
+    func fromFirstLetters(_ rects: [UITextSelectionRect]) -> [UITextSelectionRect] {
         guard Self.selectionStartsAtWords, textStorage.length > 0 else { return rects }
         let edge = textContainerInset.left + textContainer.lineFragmentPadding
         return rects.map { rect in
@@ -16,7 +16,7 @@ extension NoteTextView {
             // line already starts at its letter.
             guard rect.rect.width > 0.5, abs(rect.rect.minX - edge) < 1, let words = wordsStart(onLineAt: rect.rect.midY),
                   words > rect.rect.minX + 0.5, words < rect.rect.maxX else { return rect }
-            return MovedSelectionRect(rect, minX: words)
+            return MovedSelectionRect(rect, frame: CGRect(x: words, y: rect.rect.minY, width: rect.rect.maxX - words, height: rect.rect.height))
         }
     }
 
@@ -56,18 +56,18 @@ extension NoteTextView {
     }
 }
 
-/// UIKit's selection rect with its leading edge moved in.
-private final class MovedSelectionRect: UITextSelectionRect {
+/// A rect of UIKit's selection with its frame moved, the rest kept.
+final class MovedSelectionRect: UITextSelectionRect {
     private let base: UITextSelectionRect
-    private let moved: CGRect
+    private let frame: CGRect
 
-    init(_ base: UITextSelectionRect, minX: CGFloat) {
+    init(_ base: UITextSelectionRect, frame: CGRect) {
         self.base = base
-        moved = CGRect(x: minX, y: base.rect.minY, width: base.rect.maxX - minX, height: base.rect.height)
+        self.frame = frame
         super.init()
     }
 
-    override var rect: CGRect { moved }
+    override var rect: CGRect { frame }
     override var writingDirection: NSWritingDirection { base.writingDirection }
     override var containsStart: Bool { base.containsStart }
     override var containsEnd: Bool { base.containsEnd }

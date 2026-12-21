@@ -68,8 +68,18 @@ enum TauriKeychain {
     /// silently missing.
     static func secrets() throws -> [String: String] {
         guard let group = KeychainGroups.tauri else { throw Failure.unavailable(errSecNotAvailable) }
+        return try services.reduce(into: [:]) { secrets, service in
+            secrets.merge(try items(service, group)) { newer, _ in newer }
+        }
+    }
+
+    /// The service Tauri files under, then the ones its earlier builds used:
+    /// it copies a key forward only when it next reads it (secrets.rs).
+    private static let services = ["kore", "lore", "reflect-open"]
+
+    private static func items(_ service: String, _ group: String) throws -> [String: String] {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: "kore",
+                                    kSecAttrService as String: service,
                                     kSecAttrAccessGroup as String: group,
                                     kSecMatchLimit as String: kSecMatchLimitAll,
                                     kSecReturnAttributes as String: true,

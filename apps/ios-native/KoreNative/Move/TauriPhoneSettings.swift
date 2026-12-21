@@ -2,7 +2,8 @@ import Foundation
 
 /// The old iPhone app's settings.json as this app's settings
 /// (packages/core/src/settings/schema.ts). What was chosen here stays; a
-/// value this app doesn't know is left out.
+/// value this app doesn't know is left out, and so is search by meaning: off
+/// there meant its model was never downloaded, and this one needs no download.
 @MainActor
 enum TauriPhoneSettings {
     /// `root`: where the vault that was on this iPhone is now.
@@ -10,7 +11,6 @@ enum TauriPhoneSettings {
         stored(document, defaults)
         appearance(document)
         routines(document, root: root)
-        if let root { connectors(document, root: root) }
         _ = TauriAISettings.providers(document)
         _ = TauriAISettings.prompts(document)
         _ = TauriAISettings.transcription(document, defaults)
@@ -56,6 +56,9 @@ enum TauriPhoneSettings {
         }
         if let name = document["editorTextSize"] as? String,
            let size = EditorPrefs.choices.first(where: { $0.title.lowercased() == name })?.size { put(Double(size), "editor.textSize") }
+        if let folders = document["folderPagesWithSubfolders"] as? [String], !folders.isEmpty {
+            put(folders.sorted().joined(separator: "\n"), "kore.folder.withSubfolders")
+        }
         if let agent = document["activeAgentProfile"] as? String, !agent.isEmpty { put(agent, AgentProfiles.activeKey) }
         if let shown = document["taskFilters"] as? [String: Bool] {
             var filters = TaskFilters()
@@ -102,8 +105,9 @@ enum TauriPhoneSettings {
     }
 
     /// Carries the sync window over, so a source goes on from its last run
-    /// instead of importing everything again.
-    private static func connectors(_ document: [String: Any], root: URL) {
+    /// instead of importing everything again. Runs once the moved vault is
+    /// open: a source that is on writes into whichever vault is.
+    static func connectors(_ document: [String: Any]) {
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         for id in ConnectorID.allCases {

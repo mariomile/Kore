@@ -28,6 +28,8 @@ final class CardPreviewTests: XCTestCase {
 
     func testEmptyNoteHasNoBlocks() {
         XCTAssertTrue(CardPreview.make("# Empty idea\n").blocks.isEmpty)
+        XCTAssertTrue(CardPreview.make("---\nprivate: true\n---\nhttps://example.com\n").isPrivate)
+        XCTAssertFalse(CardPreview.make("https://example.com\n").isPrivate)
     }
 
     func testCutsAtABlockBoundaryPastTheBudget() {

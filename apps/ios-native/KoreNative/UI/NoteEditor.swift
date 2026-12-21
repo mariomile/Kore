@@ -518,6 +518,7 @@ struct NoteEditor: UIViewRepresentable {
             if let url { c.readPostCard(url, head: markdown, near: range.location, in: view) }
         }
         looks.open = { [weak c] url in c?.openExternally(url) }
+        looks.title = { [weak c] url in c?.pageTitle(url) }
         c.linkLooks = looks
         (view as? NoteTextView)?.cardMenu = { [weak c, weak view, weak looks] point in
             guard let c, let view, let looks, let found = c.cardButton(at: point, in: view), found.appearance,

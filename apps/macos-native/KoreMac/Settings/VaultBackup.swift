@@ -102,7 +102,9 @@ enum VaultBackup {
     /// (with a number when the name is taken). Nothing is written outside
     /// that new folder but the chats' photos and files; an archive that
     /// climbs out of it, holds a link or isn't a Kore backup leaves nothing.
-    static func restore(_ archive: URL, into parent: URL, sink: TauriChats.Sink = .live) throws -> Restored {
+    /// Chats whose id is in `known` are already in the history: they are
+    /// left out, their files not copied again.
+    static func restore(_ archive: URL, into parent: URL, sink: ChatFileSink = .live, known: Set<UUID> = []) throws -> Restored {
         let entries = try listing(archive)
         let fm = FileManager.default
         let staging = parent.appending(path: ".kore-restoring-\(UUID().uuidString)")
@@ -121,11 +123,11 @@ enum VaultBackup {
         }
         if entries.contains(tauriManifest) {
             try onlyKore { [".kore", tauriManifest, tauriDatabase, String(tauriAttachments.dropLast())].contains($0) || $0.hasPrefix(tauriAttachments) }
-            return try restoreTauri(staging, into: parent, name: stem, sink: sink)
+            return try restoreTauri(staging, into: parent, name: stem, sink: sink, known: known)
         }
         if entries.contains(nativeFolder + "/manifest.json") {
             try onlyKore { $0 == ".kore" || $0 == nativeFolder || $0.hasPrefix(nativeFolder + "/") }
-            return try restoreNative(staging, into: parent, name: stem, sink: sink)
+            return try restoreNative(staging, into: parent, name: stem, sink: sink, known: known)
         }
         // An earlier Native backup: one folder, the vault, zipped whole.
         let tops = Set(entries.compactMap { $0.split(separator: "/").first.map(String.init) }).subtracting(["__MACOSX"])
@@ -136,7 +138,7 @@ enum VaultBackup {
         return Restored(root: root, conversations: [], routines: [])
     }
 
-    private static func restoreTauri(_ staging: URL, into parent: URL, name: String, sink: TauriChats.Sink) throws -> Restored {
+    private static func restoreTauri(_ staging: URL, into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
         guard let data = try? Data(contentsOf: staging.appending(path: tauriManifest)),
               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure("The backup’s manifest can’t be read.")
@@ -153,10 +155,10 @@ enum VaultBackup {
             entry["enabled"] = false
             return TauriSettingsImport.routine(entry).map(paused)
         }
-        return Restored(root: root, conversations: TauriChats.read(root: root, sink: sink), routines: routines)
+        return Restored(root: root, conversations: TauriChats.read(root: root, sink: sink, skipping: known), routines: routines)
     }
 
-    private static func restoreNative(_ staging: URL, into parent: URL, name: String, sink: TauriChats.Sink) throws -> Restored {
+    private static func restoreNative(_ staging: URL, into parent: URL, name: String, sink: ChatFileSink, known: Set<UUID>) throws -> Restored {
         let extra = staging.appending(path: nativeFolder)
         let decoder = JSONDecoder()
         guard let manifest = try? decoder.decode(NativeManifest.self, from: Data(contentsOf: extra.appending(path: "manifest.json"))) else {
@@ -166,7 +168,8 @@ enum VaultBackup {
         let fm = FileManager.default
         let chats = (try? fm.contentsOfDirectory(at: extra.appending(path: "chats"), includingPropertiesForKeys: nil)) ?? []
         let conversations = chats.filter { $0.pathExtension == "json" }.compactMap { url -> Conversation? in
-            guard var conversation = try? decoder.decode(Conversation.self, from: Data(contentsOf: url)) else { return nil }
+            guard var conversation = try? decoder.decode(Conversation.self, from: Data(contentsOf: url)),
+                  !known.contains(conversation.id) else { return nil }
             // A photo or file comes back under a new name: the one in the
             // backup may still be here, held by the chat it came from.
             for index in conversation.messages.indices {

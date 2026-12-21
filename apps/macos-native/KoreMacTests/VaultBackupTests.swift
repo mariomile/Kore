@@ -19,9 +19,9 @@ final class VaultBackupTests: XCTestCase {
     override func tearDownWithError() throws { try? fm.removeItem(at: scratch) }
 
     /// Writes into the test's own folder, never the user's chats.
-    private var sink: TauriChats.Sink {
+    private var sink: ChatFileSink {
         let folder = sinkFolder
-        return TauriChats.Sink(
+        return ChatFileSink(
             image: { data, ext in
                 let name = UUID().uuidString + "." + ext
                 return (try? data.write(to: folder.appending(path: name))).map { name }

@@ -165,9 +165,10 @@ extension Vault {
         // The row's own box when it is on the other side: undoing a tick, or
         // a reopened cancelled task, gives the state it had.
         let had = String(task.raw.prefix(3))
-        let next = !onlyComplete && TaskMarks.closed(in: had) == open ? had : open ? "[x]" : "[ ]"
+        let restores = !onlyComplete && TaskMarks.closed(in: had) == open
+        let next = restores ? had : open ? "[x]" : "[ ]"
         var text = ns.replacingCharacters(in: marker, with: next)
-        if TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
+        if !restores, TaskMarks.isDone(next), let added = TaskRepeats.occurrences(from: source, to: text) {
             text = (text as NSString).replacingCharacters(in: added.range, with: added.text)
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)

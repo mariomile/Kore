@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -7,9 +8,11 @@ import UniformTypeIdentifiers
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let state = ShareState()
+    private var timed: Set<AnyCancellable> = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        timeSteps()
         view.backgroundColor = .systemBackground
         Task {
             state.extensionContext = if let context = extensionContext { await SharedContext.reading(context) } else { nil }
@@ -24,6 +27,25 @@ final class ShareViewController: UIViewController {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        ShareTiming.mark(.closed)
+    }
+
+    private func timeSteps() {
+        ShareTiming.mark(.opened)
+        state.$capture.compactMap { $0 }.first().sink { _ in ShareTiming.mark(.read) }.store(in: &timed)
+        state.$status.sink { status in
+            switch status {
+            // On screen once the frame that draws it is committed.
+            case .ready: DispatchQueue.main.async { CATransaction.setCompletionBlock { ShareTiming.mark(.drawn) } }
+            case .saved: ShareTiming.mark(.saved)
+            case .loading, .failed: break
+            }
+        }
+        .store(in: &timed)
     }
 }
 

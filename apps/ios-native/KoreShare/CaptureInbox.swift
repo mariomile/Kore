@@ -52,6 +52,7 @@ enum CaptureInbox {
     }
 
     private static func save(_ item: ShareInbox.Item, files: [URL] = []) throws {
+        ShareTiming.mark(.save)
         guard let inbox = ShareInbox.shared else { throw CocoaError(.fileNoSuchFile) }
         try inbox.add(item, files: files)
         // Only the app knows which vault is open: until it has said so, and

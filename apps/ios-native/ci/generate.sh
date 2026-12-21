@@ -1,5 +1,6 @@
 #!/bin/bash
-# Picks the newest Xcode that has a simulator runtime for its own SDK, then
+# Picks the newest Xcode that has a simulator runtime for its own SDK and for
+# the phone of ci/boot-simulator.sh (iPhone Duo has runtimes of its own), then
 # generates KoreNative.xcodeproj for the simulator: no iCloud, only the App
 # Group. The app targets iOS 27; where the newest SDK is iOS 26 it is built
 # with stand-ins for the iOS 27 intents and without the widget.
@@ -13,7 +14,8 @@ for xcode in $(ls -d /Applications/Xcode*.app | sort -Vr); do
 import json, sys
 short = lambda version: ".".join(version.split(".")[:2])
 found = [runtime["identifier"] for runtime in json.load(sys.stdin)["runtimes"]
-         if runtime.get("platform") == "iOS" and runtime["isAvailable"] and short(runtime["version"]) == short(sys.argv[1])]
+         if runtime.get("platform") == "iOS" and runtime["isAvailable"] and short(runtime["version"]) == short(sys.argv[1])
+         and any(phone["name"] == "iPhone 17 Pro" for phone in runtime["supportedDeviceTypes"])]
 print(found[-1] if found else "")' "$sdk")
   [ -n "$runtime" ] && break
 done

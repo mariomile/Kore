@@ -43,7 +43,7 @@ grep -vE '^(#|$)' ci/known-failures.txt > known.txt
 new=$(sed -nE "s/.*Test Case '-\[KoreNativeTests\.([A-Za-z0-9_]+ [A-Za-z0-9_]+)\]' failed.*/\1/p" unit.log | sort -u | grep -vEf known.txt || true)
 if [ -n "$new" ]; then echo "::error::new failures:"; echo "$new"; exit 1; fi
 # The fuzz is known to fail its save check; a thrown exception is not.
-if grep EditorFuzzTests unit.log | grep -E "Exception|crash|Range \{" | head -5 | grep .; then
+if grep EditorFuzzTests unit.log | grep -E "Exception|crash|Range \{"; then
   echo "::error::the editor fuzz threw"; exit 1
 fi
 echo "Only known failures, if any."

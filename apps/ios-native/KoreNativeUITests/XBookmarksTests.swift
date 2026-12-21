@@ -53,6 +53,7 @@ final class XBookmarksTests: XCTestCase {
         launch(fixture: "off")
         openConnectedApps()
         openX()
+        XCTAssertTrue(app.buttons["x-step-portal"].exists, "step 1 opens X's developer portal")
         XCTAssertTrue(app.textFields["x-client-id"].exists, "Client ID field")
         XCTAssertTrue(app.buttons["x-callback"].exists, "callback URL to copy")
         XCTAssertFalse(app.buttons["x-connect"].isEnabled, "Connect waits for a Client ID")

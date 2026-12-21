@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.41'
-    CURRENT_PROJECT_VERSION: '202612210041'
+    MARKETING_VERSION: '0.3.42'
+    CURRENT_PROJECT_VERSION: '202612211213'
 targets:
   KoreNative:
     type: application
@@ -191,8 +191,7 @@ targets:
         excludes: [CaptureInbox.swift, ShareViewController.swift, Info.plist, '*.entitlements']
       - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
-        excludes:
-          [
+        excludes: [
             VaultStore.swift,
             TodayWidgetSync.swift,
             VaultTypes.swift,

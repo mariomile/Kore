@@ -23,6 +23,8 @@ struct KoreNativeApp: App {
     @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
     @State private var fillingSourceNotes = false
+    /// Asked for again while one pass ran: a share may have landed since it looked.
+    @State private var fillSourceNotesAgain = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
@@ -150,6 +152,8 @@ struct KoreNativeApp: App {
                         .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
+                // A held tab's recents, over everything (TabHold).
+                .overlay { TabHoldOverlay() }
                 .id(appearance.revision)
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)
@@ -439,7 +443,7 @@ struct KoreNativeApp: App {
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
         KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; chatDraft = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
+                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; chatDraft = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
@@ -455,7 +459,7 @@ struct KoreNativeApp: App {
             return (0..<6).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.map { day in
                 let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
                     : DatePrefs.mobileDayTitle(day)
-                return QuickItem(title: title, icon: "CalendarDays") {
+                return QuickItem(id: day.ISO8601Format(), title: title, icon: "CalendarDays") {
                     tab = .daily
                     dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
@@ -466,9 +470,9 @@ struct KoreNativeApp: App {
             let notes = store.opens.sorted { $0.value > $1.value }
                 .compactMap { open in open.key.hasSuffix(".md") ? store.note(at: open.key) : nil }
                 .prefix(6)
-            guard !notes.isEmpty else { return [QuickItem(title: "No notes opened yet", icon: "Note", disabled: true) {}] }
+            guard !notes.isEmpty else { return [QuickItem(id: "", title: "No notes opened yet", icon: "Note", disabled: true) {}] }
             return notes.map { note in
-                QuickItem(title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
+                QuickItem(id: note.path, title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
             }
         case .tasks:
             return []
@@ -487,22 +491,27 @@ struct KoreNativeApp: App {
     /// read), then what was shared gets its whole content, read here: the
     /// sheet saved the link alone rather than wait on the network.
     private func fillSourceNotes() {
-        guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
+        guard let pending = PendingSourceNotes.shared else { return }
+        guard !fillingSourceNotes else { fillSourceNotesAgain = true; return }
         fillingSourceNotes = true
         let vault = store.vault
-        // A post for the X type is named after its words: its title must not repeat a note's.
-        let titles = Set(store.notes.map { TextRules.fold($0.title) })
         Task {
             await Task.detached(priority: .utility) {
+                // First what needs no network: a slow read of a post never holds it back.
                 if let inbox = ShareInbox.shared {
-                    for path in await XPostShare.drain(inbox, into: vault, titles: titles) { VaultChangeSignal.post(path) }
+                    for path in inbox.drain(into: vault) { VaultChangeSignal.post(path) }
+                    // The index, not the list on screen: that one may not be loaded, nor have the shares just written.
+                    for path in await XPostShare.drain(inbox, into: vault, titles: Set(vault.indexedNotes().map { TextRules.fold($0.title) })) { VaultChangeSignal.post(path) }
                 }
-                for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
                 }
             }.value
             fillingSourceNotes = false
+            if fillSourceNotesAgain {
+                fillSourceNotesAgain = false
+                fillSourceNotes()
+            }
         }
     }
 

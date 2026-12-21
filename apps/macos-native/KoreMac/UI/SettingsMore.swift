@@ -48,7 +48,7 @@ struct ConnectedAppsSettings: View {
                         .accessibilityIdentifier("settings.app.\(def.id.rawValue)")
                 }
                 AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
-                        status: readwise.status?.importing == true ? "Importing…" : cloudCardStatus(readwise)) { show(.readwise) }
+                        status: cloudCardStatus(readwise)) { show(.readwise) }
                     .accessibilityIdentifier("settings.app.readwise")
                 AppCard(logo: Image("LogoX"), title: "X", detail: "Every post you bookmark on X, as a note in Input/X.",
                         status: cloudCardStatus(x, connected: x.status?.username.map { "@" + $0 } ?? "Connected")) { show(.x) }
@@ -57,11 +57,10 @@ struct ConnectedAppsSettings: View {
                         status: calendar.status == .fullAccess || contactsOn ? "On" : "Off") { show(.calendar) }
             }
             .transition(.opacity)
-            .task {
-                await readwise.refresh()
-                await x.refresh()
-                await granola.refresh()
-            }
+            // Each on its own, so one that is slow to answer never holds the others.
+            .task { await readwise.refresh() }
+            .task { await x.refresh() }
+            .task { await granola.refresh() }
         }
     }
 

@@ -2,7 +2,7 @@ import XCTest
 
 /// Readwise in Connected apps on the real app: Kore Cloud syncs it, so the
 /// row only hands over the token and shows the sync. A Debug build started
-/// with `-KoreReadwiseFixture off|importing|connected` draws that state with
+/// with `-KoreReadwiseFixture off|importing|connected|unreachable` draws that state with
 /// no Kore Cloud. Screenshots go to `$KORE_SHOTS/readwise-<tag>-<light|dark>.png`.
 ///
 ///     TEST_RUNNER_KORE_VAULT=<vault> TEST_RUNNER_KORE_SHOTS=<dir> TEST_RUNNER_KORE_SCHEME=light \
@@ -79,6 +79,15 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         shot("sheet-just-connected")
     }
 
+    /// Offline is not "Not connected": no token form for someone who is connected.
+    func testUnreachableKoreCloudOffersARetry() {
+        launch(fixture: "unreachable")
+        XCTAssertTrue(openReadwise("unreachable").contains("Can’t check now"))
+        XCTAssertTrue(app.buttons["cloud-source-retry"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.secureTextFields["connector-token"].exists, "it may well be connected")
+        shot("sheet-unreachable")
+    }
+
     func testImportingShowsItsProgress() {
         launch(fixture: "importing")
         XCTAssertTrue(openReadwise("importing").contains("Importing"))
@@ -138,7 +147,7 @@ final class ReadwiseCloudFlowTests: XCTestCase {
         disconnect.tap()
         p(0.6)
         shot("disconnect-confirm")
-        // The confirmation's own button, not the row it points at.
+        // The dialog's own button, not the row's under it.
         app.buttons.matching(NSPredicate(format: "label == 'Disconnect' AND identifier != 'readwise-disconnect'")).firstMatch.tap()
         XCTAssertTrue(app.secureTextFields["connector-token"].waitForExistence(timeout: 4), "back to the token form")
         shot("sheet-disconnected")

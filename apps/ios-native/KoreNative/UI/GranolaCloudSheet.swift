@@ -11,7 +11,7 @@ struct GranolaRow: View {
     var body: some View {
         SheetRow {
             KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoGranola", size: KoreLayout.glyphSlot)), title: "Granola",
-                    accessory: .valueChevron(model.answered ? GranolaCloud.rowValue(status: model.status) : deviceValue))
+                    accessory: .valueChevron(model.answered ? model.phase.label { $0.rowValue } : deviceValue))
                 .padding(.horizontal, Tokens.rowPadding)
                 .accessibilityElement(children: .combine)
         } sheet: {

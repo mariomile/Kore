@@ -14,15 +14,9 @@ struct XBookmarksGroup: View {
     }
 
     private var row: some View {
-        KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(value))
+        KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoX", size: KoreLayout.glyphSlot)), title: "X", accessory: .valueChevron(model.phase.label { $0.username.map { "@" + $0 } ?? "Connected" }))
             .padding(.horizontal, Tokens.rowPadding)
             .accessibilityElement(children: .combine)
-    }
-
-    private var value: String {
-        guard model.access != nil else { return "Needs Kore Cloud" }
-        guard let status = model.status, status.connected else { return "Not connected" }
-        return status.username.map { "@" + $0 } ?? "Connected"
     }
 }
 
@@ -65,6 +59,7 @@ struct XBookmarksSheet: View {
                         KoreIcon(name: copied ? "Check" : "Copy", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     ))
                 }
+                .padding(.leading, XStep.indent)
                 .accessibilityIdentifier("x-callback")
             }
             XStep(number: 3, title: "Add credits and set a spending cap", detail: "X charges for each post it reads. A cap keeps the bill where you want it.")
@@ -81,6 +76,7 @@ struct XBookmarksSheet: View {
                     .accessibilityIdentifier("x-client-id")
             }
             .frame(minHeight: KoreLayout.rowSingle)
+            .padding(.leading, XStep.indent)
         } header: {
             Text("Four steps, once").font(.kore(.secondary))
         } footer: {
@@ -130,6 +126,8 @@ private struct XStep: View {
     let title: String
     let detail: String
     var link = false
+    /// Where a step's text starts: what a step asks for lines up under it.
+    static let indent = KoreLayout.glyphSlot + KoreLayout.glyphGap
 
     var body: some View {
         HStack(alignment: .top, spacing: Tokens.space3) {

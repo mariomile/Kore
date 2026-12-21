@@ -5,7 +5,8 @@ import SwiftUI
 // half of a source that Kore Cloud syncs (X, Readwise).
 
 /// The sheet of a source Kore Cloud syncs: a note while there is no Kore
-/// Cloud (or one too old for it, which answers 404), else `connected` or
+/// Cloud (or one too old for it, which answers 404), what it is waiting for
+/// while Kore Cloud has not answered, else `connected` or
 /// `connect` as Kore Cloud says. `reads` and `feature` word the notes.
 struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>: View {
     let title: String
@@ -19,18 +20,38 @@ struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>
     var body: some View {
         NavigationStack {
             List {
-                if model.access == nil {
+                switch model.phase {
+                case .noCloud:
                     SheetNote(text: "Connect Kore Cloud first, in Settings, Sync: \(reads), also while your iPhone sleeps.")
-                } else if model.unsupported {
+                case .outdated:
                     SheetNote(text: "Your Kore Cloud is older than \(feature). Update it from your Mac, in Settings, Sync.")
-                } else if model.status?.connected == true {
+                case .checking:
+                    ProgressView().frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                case .unreachable(let problem):
+                    Section {
+                        ProblemLine(text: problem)
+                        Button { Task { await model.refresh() } } label: {
+                            Text("Try again")
+                                .font(.kore(.control))
+                                .foregroundStyle(Color(token: Tokens.accent))
+                                .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                        }
+                        .listRowBackground(Color.clear)
+                        .accessibilityIdentifier("cloud-source-retry")
+                    }
+                    .listRowSeparator(.hidden)
+                case .on:
                     connected()
-                } else {
+                case .off:
                     connect()
                 }
             }
             .font(.kore(.row))
             .koreList()
+            // A scroll puts the keyboard away, so the rows under it can be reached.
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -42,6 +63,7 @@ struct CloudSourceSheet<Status: CloudSyncStatus, Connected: View, Connect: View>
         }
         .presentationDetents([.large])
         .task { await model.refresh() }
+        .task(id: model.status?.isImporting) { await model.followImport() }
     }
 }
 
@@ -131,7 +153,7 @@ struct CloudSyncControls<Status: CloudSyncStatus, Summary: View, Settings: View>
             summary()
             Button { Task { await model.syncNow() } } label: {
                 HStack(spacing: Tokens.space3) {
-                    Text(model.syncing ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Text(model.syncing ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.accent))
                     Spacer()
                     if model.syncing { ProgressView() }
                 }

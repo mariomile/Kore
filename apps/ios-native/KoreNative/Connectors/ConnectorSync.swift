@@ -31,6 +31,7 @@ final class ConnectorSync {
     /// Ties the runner to the open vault and starts its clock.
     func attach(_ store: VaultStore) {
         self.store = store
+        ConnectorSettingsStore.forgetDeviceReadwise()
         reload()
         sessionStart = Date()
         tick?.cancel()

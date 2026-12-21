@@ -47,7 +47,7 @@ enum TaskDates {
     private static let tail = try! NSRegularExpression(pattern: #"^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]|\^[A-Za-z0-9-]+))*[ \t\r]*$"#)
     /// What may precede a due stamp written first: the line start or the
     /// task's marker, then an optional `!` or `!!`.
-    private static let lead = try! NSRegularExpression(pattern: #"(?:^|\[[ xX]\])[ \t]*(?:!{1,2}[ \t]+)?$"#)
+    private static let lead = try! NSRegularExpression(pattern: #"(?:^|\#(TaskMarks.box))[ \t]*(?:!{1,2}[ \t]+)?$"#)
 
     static let iso: DateFormatter = {
         let f = DateFormatter()

@@ -8,7 +8,12 @@ name: iOS native share sheet
 on:
   push:
     branches: [claude/project-thread-1lexds, claude/project-thread-6x8yp8]
-    paths: ['apps/ios-native/**', 'apps/desktop/src-tauri/gen/apple/ShareExtension/**', '.github/workflows/ios-native-share.yml']
+    paths:
+      [
+        'apps/ios-native/**',
+        'apps/desktop/src-tauri/gen/apple/ShareExtension/**',
+        '.github/workflows/ios-native-share.yml',
+      ]
   workflow_dispatch:
 
 concurrency:

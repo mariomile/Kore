@@ -609,9 +609,12 @@ private struct CollectionChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(state.collections, id: \.self) { collection in
+                // While one is typed, the field shows it, not a pill too.
+                ForEach(naming ? state.targets.xCollections ?? [] : state.collections, id: \.self) { collection in
                     Button {
                         state.toggle(collection: collection)
+                        naming = false
+                        name = ""
                         UISelectionFeedbackGenerator().selectionChanged()
                     } label: {
                         chip(collection, selected: state.destination == .x(collection: collection))
@@ -623,7 +626,15 @@ private struct CollectionChips: View {
                         .font(.subheadline.weight(.medium))
                         .focused($typing)
                         .submitLabel(.done)
-                        .onSubmit(add)
+                        .onSubmit {
+                            naming = false
+                            name = ""
+                        }
+                        // Filed as it is typed: Save needs no Return first.
+                        .onChange(of: name) { typed in
+                            guard naming else { return }
+                            state.destination = .x(collection: typed.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
                         .frame(width: 140)
                         .padding(.horizontal, 14)
                         .frame(height: 36)
@@ -656,13 +667,6 @@ private struct CollectionChips: View {
             .background(Capsule().fill(selected ? KoreColor.text : KoreColor.surface))
             .frame(minHeight: 44)
             .contentShape(Capsule())
-    }
-
-    private func add() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { state.destination = .x(collection: trimmed) }
-        name = ""
-        naming = false
     }
 }
 

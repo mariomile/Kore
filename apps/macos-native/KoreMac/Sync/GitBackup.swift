@@ -114,18 +114,18 @@ final class GitBackup {
         if let upstream, !upstream.isEmpty,
            let counts = git(["rev-list", "--left-right", "--count", "HEAD...@{u}"], in: root)?.out.split(whereSeparator: \.isWhitespace),
            counts.count == 2, let behind = Int(counts[1]), behind > 0 {
-            let before = git(["rev-parse", "HEAD"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let merge = git(identity + ["merge", "-q", "--no-edit", "--allow-unrelated-histories", "@{u}"], in: root)
+            let unmerged = Outcome.failed("Changes from GitHub could not be merged. Nothing was changed here.")
+            // Asked before any file moves: undoing a merge would also undo
+            // what was saved here while the fetch ran.
+            guard let gone = deletedByMerge(root: root) else { return unmerged }
+            let tracked = git(["ls-files"], in: root)?.out.split(separator: "\n").count ?? 0
+            if !allowDeletions, gone > 20, Double(gone) > Double(tracked) * 0.1 {
+                return .paused("GitHub's copy would delete \(gone) notes here. Backup paused so nothing is lost.")
+            }
+            let merge = git(identity + ["merge", "-q", "--no-edit", "--allow-unrelated-histories", "@{u}"], in: root, timeout: 120)
             if merge?.code != 0, !settleConflicts(root: root, identity: identity) {
                 _ = git(["merge", "--abort"], in: root)
-                return .failed("Changes from GitHub could not be merged. Nothing was changed here.")
-            }
-            let gone = git(["diff", "--diff-filter=D", "--name-only", before, "HEAD"], in: root)?.out.split(separator: "\n").count ?? 0
-            let tracked = git(["ls-files"], in: root)?.out.split(separator: "\n").count ?? 0
-            if !allowDeletions, gone > 20, Double(gone) > Double(tracked + gone) * 0.1 {
-                // Only this merge is undone: everything was committed first.
-                _ = git(["reset", "-q", "--hard", before], in: root)
-                return .paused("GitHub's copy would delete \(gone) notes here. Backup paused so nothing is lost.")
+                return unmerged
             }
         }
         let pushArgs = upstream?.isEmpty == false ? ["push", "-q"] : ["push", "-q", "-u", "origin", "HEAD"]
@@ -138,6 +138,16 @@ final class GitBackup {
             return .failed(push.err.split(separator: "\n").first.map(String.init) ?? "GitHub refused the push.")
         }
         return .ok
+    }
+
+    /// How many files here the merge with the remote would delete, worked out
+    /// without touching one (`merge-tree`). Nil when git can't say.
+    nonisolated private static func deletedByMerge(root: URL) -> Int? {
+        // Exit 1 is a merge with clashes: its tree still comes first.
+        guard let merged = git(["merge-tree", "--write-tree", "--allow-unrelated-histories", "HEAD", "@{u}"], in: root, timeout: 120),
+              merged.code == 0 || merged.code == 1, let tree = merged.out.split(separator: "\n").first.map(String.init),
+              let diff = git(["diff", "--diff-filter=D", "--name-only", "HEAD", tree], in: root), diff.code == 0 else { return nil }
+        return diff.out.split(separator: "\n").count
     }
 
     /// Labels of a note's two sides when both stay marked: product words,
@@ -166,15 +176,18 @@ final class GitBackup {
                 guard let mine = blob(ours, in: root), let other = blob(theirs, in: root) else { return false }
                 if isBinary(mine) || isBinary(other) {
                     // Markers would break the bytes: this Mac's file stays, the other sits beside it.
-                    let copy = freeConflictCopyPath(path, in: root)
+                    let copy = ConflictCopy.place(for: other, beside: path, in: root)
                     guard put(mine, at: path, in: root), put(other, at: copy, in: root),
                           git(["add", "--", path, copy], in: root)?.code == 0 else { return false }
                     continue
                 }
                 let base = sides[1].flatMap { blob($0, in: root) } ?? Data()
-                let text = { (data: Data) in String(decoding: data, as: UTF8.self) }
+                // Only real text goes through Kore's merge: git's works on
+                // bytes, so another encoding keeps its accents.
+                let text = { (data: Data) in String(validating: data, as: UTF8.self) }
                 let settled: Data
-                if CloudSyncEngine.isNotePath(path), let merged = NoteMerge.merge(base: text(base), ours: text(mine), theirs: text(other), newer: newer) {
+                if CloudSyncEngine.isNotePath(path), let baseText = text(base), let myText = text(mine), let otherText = text(other),
+                   let merged = NoteMerge.merge(base: baseText, ours: myText, theirs: otherText, newer: newer) {
                     settled = Data(merged.utf8)
                 } else {
                     guard let withMarkers = markers(base: base, ours: mine, theirs: other) else { return false }
@@ -208,25 +221,6 @@ final class GitBackup {
         guard let merged = runGit(["merge-file", "-p", "-L", ourLabel, "-L", "base", "-L", theirLabel] + files.map(\.url.path), in: folder),
               merged.code >= 0, merged.code < 128 else { return nil }
         return merged.out
-    }
-
-    /// `name (conflict).ext` beside `path` (Tauri's conflict_copy_path);
-    /// from the second, `name (conflict 2).ext`.
-    nonisolated static func conflictCopyPath(_ path: String, number: Int = 1) -> String {
-        let folder = (path as NSString).deletingLastPathComponent
-        let name = (path as NSString).lastPathComponent
-        let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        let mark = number == 1 ? "(conflict)" : "(conflict \(number))"
-        let copy = ext.isEmpty || stem.isEmpty ? "\(name) \(mark)" : "\(stem) \(mark).\(ext)"
-        return folder.isEmpty ? copy : folder + "/" + copy
-    }
-
-    /// `conflictCopyPath`, or `name (conflict 2).ext` and on while one is
-    /// already there: an earlier clash's copy is never written over.
-    nonisolated private static func freeConflictCopyPath(_ path: String, in root: URL) -> String {
-        var number = 1
-        while FileManager.default.fileExists(atPath: root.appending(path: conflictCopyPath(path, number: number)).path) { number += 1 }
-        return conflictCopyPath(path, number: number)
     }
 
     /// Git's own test: a NUL byte in the first 8,000 bytes.

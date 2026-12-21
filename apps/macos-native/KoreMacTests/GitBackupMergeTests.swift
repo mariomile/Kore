@@ -111,7 +111,58 @@ final class GitBackupMergeTests: XCTestCase {
         XCTAssertEqual(read(mac, "photo (conflict 2).png"), "png from the phone, again\u{0}")
     }
 
+    /// A note saved while GitHub's changes were on their way, in a sync that
+    /// then pauses on a mass deletion: the pause touches no file.
+    func testAPauseOnAMassDeletionKeepsWhatWasSavedMeanwhile() throws {
+        for n in 1...30 { write(mac, "Note \(n).md", "# Note \(n)\n") }
+        XCTAssertEqual(run(), .ok)
+        git(other, "pull", "-q")
+        for n in 1...30 { git(other, "rm", "-q", "Note \(n).md") }
+        otherPushes()
+        savesDuringTheNextFetch("Plan.md", "# Plan\n\nTyped meanwhile\n")
+
+        guard case .paused = run() else { return XCTFail("30 deletions wait for a yes") }
+        XCTAssertEqual(read(mac, "Plan.md"), "# Plan\n\nTyped meanwhile\n")
+        XCTAssertEqual(read(mac, "Note 30.md"), "# Note 30\n")
+        XCTAssertEqual(git(mac, "status", "--porcelain"), "M Plan.md")
+
+        git(mac, "config", "--unset", "remote.origin.uploadpack")
+        XCTAssertEqual(GitBackup.run(root: mac, token: nil, allowDeletions: true), .ok)
+        XCTAssertEqual(read(mac, "Note 30.md"), "")
+        XCTAssertEqual(read(mac, "Plan.md"), "# Plan\n\nTyped meanwhile\n")
+    }
+
+    /// A clash on a note in another encoding: both sides stay, byte for byte.
+    func testAClashOnANoteThatIsNotUTF8KeepsItsBytes() throws {
+        func latin(_ day: String) -> Data {
+            var note = Data("# Caff".utf8)
+            note.append(0xE8)
+            note.append(Data("\n\n\(day)\n".utf8))
+            return note
+        }
+        try latin("Monday").write(to: mac.appending(path: "Latin.md"))
+        XCTAssertEqual(run(), .ok)
+        git(other, "pull", "-q")
+        try latin("Tuesday").write(to: other.appending(path: "Latin.md"))
+        otherPushes()
+        try latin("Wednesday").write(to: mac.appending(path: "Latin.md"))
+        XCTAssertEqual(run(), .ok)
+
+        let kept = try Data(contentsOf: mac.appending(path: "Latin.md"))
+        XCTAssertTrue(kept.starts(with: latin("").prefix(8)))
+        for day in ["Tuesday", "Wednesday"] { XCTAssertNotNil(kept.range(of: Data(day.utf8)), day) }
+    }
+
     // MARK: Helpers
+
+    /// The person saves `path` while git talks to the remote.
+    private func savesDuringTheNextFetch(_ path: String, _ text: String) {
+        write(base, "typed", text)
+        let script = base.appending(path: "upload-pack.sh")
+        try? Data("#!/bin/sh\ncp '\(base.path)/typed' '\(mac.path)/\(path)'\nexec git-upload-pack \"$@\"\n".utf8).write(to: script)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        git(mac, "config", "remote.origin.uploadpack", script.path)
+    }
 
     private func run() -> GitBackup.Outcome {
         GitBackup.run(root: mac, token: nil, allowDeletions: false)

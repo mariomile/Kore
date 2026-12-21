@@ -1,0 +1,56 @@
+import XCTest
+@testable import Kore_Native
+
+/// What the Mac's CLI engines send (agent-cli-input.ts, claude-kore.ts):
+/// photos and files ride as numbered attachments, the newest eight win, an
+/// engine that can't read one is told so; in a vault opted in to the user's
+/// own MCP servers, Claude Code's file tools still stay inside the vault.
+final class AgentInputTests: XCTestCase {
+    private var saved: [String] = []
+
+    override func tearDown() {
+        ChatImages.remove(saved)
+        saved = []
+    }
+
+    private func photoMessage(_ words: String) -> ChatMessage {
+        let name = ChatImages.save(ChatImage(jpeg: Data([0xFF, 0xD8, 0xFF])))!
+        saved.append(name)
+        return ChatMessage(role: .user, text: words, images: [name])
+    }
+
+    func testPhotosRideAsNumberedAttachmentsAndTheNewestEightWin() {
+        var history: [ChatMessage] = []
+        for turn in 1...10 {
+            history.append(photoMessage("Look at \(turn)"))
+            history.append(ChatMessage(role: .assistant, text: "Seen \(turn)"))
+        }
+        history.removeLast()
+        let input = AgentCLI.input(history, accepts: [.image])
+        XCTAssertEqual(input.attachments.count, AgentCLI.maxAttachments)
+        XCTAssertEqual(input.attachments.first?.label, "Attachment 1: Photo")
+        XCTAssertEqual(input.attachments.last?.label, "Attachment 8: Photo")
+        XCTAssertEqual(input.text.components(separatedBy: "[Earlier attachment: Photo — not resent]").count - 1, 2,
+                       "the two oldest photos are named, not resent")
+        XCTAssertTrue(input.text.hasSuffix("Look at 10\n[Attachment 8: Photo]"), input.text)
+    }
+
+    func testAnEngineThatCannotReadAPhotoIsToldSo() {
+        let input = AgentCLI.input([photoMessage("What is this?")], accepts: [])
+        XCTAssertTrue(input.attachments.isEmpty)
+        XCTAssertEqual(input.text, "What is this?\n[Attachment: Photo (image/jpeg) — this engine cannot read it]")
+        let gone = AgentCLI.input([ChatMessage(role: .user, text: "And this?", images: ["missing.jpg"])], accepts: [.image])
+        XCTAssertEqual(gone.text, "And this?\n[Attachment: Photo, no longer on this device]")
+    }
+
+    func testOwnToolsAreAllowedAndFileToolsStayInTheVault() {
+        let root = "/Users/mario/Vault"
+        XCTAssertTrue(ClaudeCodeEngine.permits("mcp__linear__list_issues", [:], root: root), "the user's own MCP tools")
+        XCTAssertTrue(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault/Notes/Plan.md"], root: root))
+        XCTAssertTrue(ClaudeCodeEngine.permits("Edit", ["file_path": "Notes/Plan.md"], root: root), "relative to the vault")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/.ssh/id_ed25519"], root: root))
+        XCTAssertFalse(ClaudeCodeEngine.permits("Write", ["file_path": "../Vault-other/x.md"], root: root), "no climbing out")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Read", ["file_path": "/Users/mario/Vault-other/x.md"], root: root), "a sibling folder is outside")
+        XCTAssertFalse(ClaudeCodeEngine.permits("Bash", ["command": "ls"], root: root), "no shell")
+    }
+}

@@ -364,7 +364,9 @@ private struct RoutineEditor: View {
 /// Settings > AI in Kore > Tools (Tauri's mcp-section.tsx): MCP servers the
 /// chat's Claude Code and Codex runs may use. Tokens go to the Keychain.
 struct McpToolsSettings: View {
+    @Environment(MacSession.self) private var session
     @State private var servers = McpServers.shared
+    @State private var ownMcp = false
     @State private var adding = false
     @State private var name = ""
     @State private var remote = false
@@ -400,6 +402,13 @@ struct McpToolsSettings: View {
                         SettingsButton(title: "Add MCP server", icon: "Plus") { adding = true }
                     }
                 }
+            }
+            if let root = session.store?.vault.root.path {
+                SettingsSwitch("Let Kore chat use your own MCP servers and connectors",
+                               "In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself.",
+                               isOn: $ownMcp)
+                    .onAppear { ownMcp = OwnMcp.enabled(root) }
+                    .onChange(of: ownMcp) { _, on in OwnMcp.set(root, on) }
             }
         }
     }

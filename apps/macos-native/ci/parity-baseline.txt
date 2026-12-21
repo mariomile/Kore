@@ -68,7 +68,6 @@ Agent steps | chat/chat-agent-steps.tsx
 History — review the change, restore any version | chat/chat-changes-card.tsx
 Add context | chat/chat-context-menu.tsx
 Choose files | chat/chat-context-menu.tsx
-Upload files | chat/chat-context-menu.tsx
 Notes in this chat | chat/chat-context-overview.tsx
 Notes this chat reads show up here. | chat/chat-context-overview.tsx
 Notes used for this reply | chat/chat-context-sources.tsx
@@ -230,7 +229,6 @@ Make text in images and PDFs searchable. Private notes are skipped. | settings/d
 OCR new assets automatically | settings/describe-assets-field.tsx
 Forget this vault. Files stay on disk. | settings/destructive-section.tsx
 Move the entire selected folder and everything inside it to Trash. | settings/destructive-section.tsx
-Animate the text cursor as it moves while editing. | settings/editor-section.tsx
 Shade the lines an agent or the Kore host last changed, from the vault | settings/editor-section.tsx
 Backup exported | settings/graph-backup-section.tsx
 Backup restored as a new vault | settings/graph-backup-section.tsx

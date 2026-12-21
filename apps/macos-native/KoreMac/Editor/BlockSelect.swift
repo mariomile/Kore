@@ -182,8 +182,28 @@ extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back.
     func showBlockSelection(_ blocks: [NSRange]) {
-        blockWashes = BlockCards.seamed(blocks.compactMap(blockWashFrame), gap: MacTokens.space1)
+        cardedBlocks = blocks
+        placeBlockCards()
         let highlight = blockWashes.isEmpty ? MacTokens.ns(.accentSoft) : NSColor.clear
         selectedTextAttributes = [.backgroundColor: highlight]
+    }
+
+    /// The cards where their blocks are now: asked again after every layout
+    /// (`placeEmbeds`), as a line above may have changed height since.
+    func placeBlockCards() {
+        if let first = cardedBlocks.first, let last = cardedBlocks.last { layOut(through: NSUnionRange(first, last)) }
+        blockWashes = BlockCards.seamed(cardedBlocks.compactMap(blockWashFrame), gap: MacTokens.space1)
+    }
+
+    /// Lays the text out from the top of the screen down to `range`. A line
+    /// laid out on its own sits as if the lines just restyled above it had no
+    /// height: the first card was drawn one line too high.
+    private func layOut(through range: NSRange) {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let end = content.location(content.documentRange.location, offsetBy: min(NSMaxRange(range), (string as NSString).length)) else { return }
+        var top = content.location(content.documentRange.location, offsetBy: range.location) ?? content.documentRange.location
+        let shown = manager.textViewportLayoutController.viewportRange?.location ?? content.documentRange.location
+        if shown.compare(top) == .orderedAscending { top = shown }
+        if let span = NSTextRange(location: top, end: end) { manager.ensureLayout(for: span) }
     }
 }

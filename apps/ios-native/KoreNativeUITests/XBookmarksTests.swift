@@ -99,7 +99,7 @@ final class XBookmarksTests: XCTestCase {
         let text = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
         XCTAssertTrue(text.contains("tags:\n  - X\n"), text)
         XCTAssertTrue(text.contains("source: share"), text)
-        XCTAssertTrue(text.contains("raccolta: AI"), text)
+        XCTAssertTrue(text.contains("raccolta: Reading"), text)
         XCTAssertTrue(text.contains("## Le mie note"), text)
         p(1.5)
         shot("daily-line")

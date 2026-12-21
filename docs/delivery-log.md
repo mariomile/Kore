@@ -7,6 +7,9 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.233.0 (2026-12-21): #1068 Kore Cloud syncs Readwise highlights into Input/Readwise, Worker 0.11.0.
+- 0.232.0 (2026-12-21): #1064 #1065 Kore Cloud syncs X bookmarks into Input/X, Worker 0.10.1.
+- 0.231.0 (2026-12-19): #1051 Kore Cloud carries the vault layout to phones, Worker 0.9.6.
 - 0.230.0 (2026-12-18): #1046 Kore Cloud silent push to iPhones, #1047 push retries, Worker 0.9.5.
 - 0.229.1 (2026-12-17): #1037 corner tab drops pick the nearer edge.
 - 0.229.0 (2026-12-17): #1035 split panes as tabs with free tiling.

@@ -119,9 +119,13 @@ final class XPostNoteTests: XCTestCase {
         try share(collection: "AI", thought: "Try it")
         let post = post
         let changed = await drain { _, _ in .init(body: .post(post)) }
-        let path = "Input/X/Andrej Karpathy, There's a new kind of coding.md"
+        // The file is named as the vault names notes (NoteNaming); the title is the H1.
         let today = vault.todayPath()
-        XCTAssertEqual(changed, [path, today])
+        XCTAssertEqual(changed.count, 2)
+        XCTAssertEqual(changed.last, today)
+        let path = try XCTUnwrap(changed.first)
+        XCTAssertTrue(path.hasPrefix("Input/X/"), path)
+        XCTAssertTrue(try vault.read(path).contains("\n# Andrej Karpathy, There's a new kind of coding\n"))
         let text = try vault.read(path)
         XCTAssertTrue(text.contains("tags:\n  - X\n"))
         XCTAssertTrue(text.contains("url: https://x.com/karpathy/status/1894099637218545984\n"))
@@ -133,19 +137,41 @@ final class XPostNoteTests: XCTestCase {
     }
 
     func testAPostKeptAlreadyIsOnlyLinked() async throws {
-        _ = try vault.save("# Kept post\n\n- [@karpathy](https://x.com/karpathy/status/1894099637218545984) [[X posts]]\n", to: "Input/X/Kept post.md", base: "")
-        try share(thought: "Again")
+        _ = try vault.save("---\nurl: https://x.com/karpathy/status/1894099637218545984\n---\n# Kept post\n\n- card\n", to: "Input/X/Kept post.md", base: "")
+        try share(collection: "AI", thought: "Again")
         let changed = await drain { _, _ in XCTFail("a kept post is not read"); return nil }
         XCTAssertEqual(changed, ["Input/X/Kept post.md", vault.todayPath()])
         XCTAssertTrue(try vault.read("Input/X/Kept post.md").hasSuffix("Again\n"))
         XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[Kept post]]"))
+        XCTAssertTrue(try vault.read("Input/X/Kept post.md").contains("\nraccolta: AI\n"), "the raccolta picked files the kept post")
+        // A retry of a share already written leaves its thought there once.
+        try share(thought: "Again")
+        _ = await drain { _, _ in nil }
+        XCTAssertEqual(try vault.read("Input/X/Kept post.md").components(separatedBy: "Again").count, 2)
+    }
+
+    func testAThoughtIsHeldOnlyAsAParagraphOfTheOwnSection() {
+        let note = "# Kept, Try it now\n\n- Try it\n\n## Le mie note\n\nAgain\n"
+        XCTAssertTrue(XPostShare.holds("Again", in: note))
+        XCTAssertFalse(XPostShare.holds("Try it", in: note), "the card's words are not the thought")
+        XCTAssertTrue(XPostShare.holds("One\n\nTwo", in: note + "\nOne\n\n\nTwo\n"), "a thought of several paragraphs")
+    }
+
+    func testANoteQuotingThePostDoesNotKeepIt() async throws {
+        _ = try vault.save("---\nurl: https://x.com/someone/status/1\n---\n# Quoting\n\n> [@karpathy](https://x.com/karpathy/status/1894099637218545984)\n", to: "Input/X/Quoting.md", base: "")
+        try share()
+        let post = post
+        let changed = await drain { _, _ in .init(body: .post(post)) }
+        XCTAssertNotEqual(changed.first, "Input/X/Quoting.md")
+        XCTAssertTrue(try vault.read(try XCTUnwrap(changed.first)).contains("\n# Andrej Karpathy, There's a new kind of coding\n"))
     }
 
     func testATitleTakenGetsThePostsDay() async throws {
         try share()
         let post = post
         let changed = await drain(titles: [TextRules.fold("Andrej Karpathy, There's a new kind of coding")]) { _, _ in .init(body: .post(post)) }
-        XCTAssertEqual(changed.first, "Input/X/Andrej Karpathy, There's a new kind of coding (24 Feb 2025).md")
+        XCTAssertTrue(try vault.read(try XCTUnwrap(changed.first)).contains("\n# Andrej Karpathy, There's a new kind of coding (24 Feb 2025)\n"))
+        XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[Andrej Karpathy, There's a new kind of coding (24 Feb 2025)]]"))
     }
 
     func testOfflineWaitsThenWritesTheLinkAlone() async throws {
@@ -155,8 +181,9 @@ final class XPostNoteTests: XCTestCase {
         XCTAssertEqual(none, [])
         XCTAssertEqual(inbox.claim(where: \.isXPost).count, 1, "the post waits for the network")
         let later = await XPostShare.drain(inbox, into: vault, titles: [], now: .now.addingTimeInterval(XPostShare.patience + 60)) { _, _ in throw Offline() }
-        XCTAssertEqual(later.first, "Input/X/@karpathy.md")
-        XCTAssertTrue(try vault.read("Input/X/@karpathy.md").contains("- [@karpathy](https://x.com/karpathy/status/1894099637218545984) [[X posts]]"))
+        let path = try XCTUnwrap(later.first)
+        XCTAssertTrue(try vault.read(vault.todayPath()).contains("- 𝕏 [[@karpathy]]"))
+        XCTAssertTrue(try vault.read(path).contains("- [@karpathy](https://x.com/karpathy/status/1894099637218545984) [[X posts]]"))
     }
 
     func testCollectionsAreTheRaccolteMostUsedFirst() throws {

@@ -167,7 +167,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
         let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
         let words = lineText.dropFirst(indent.count)
-            .replacingOccurrences(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^(#{1,6} |[-*+] \#(TaskMarks.box) |[-*+] |\d+\. |> ?)"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
         let head = indent + "- " + words
         let item = head + (words.isEmpty ? "" : " ") + "^" + EmbedSyntax.newPageId()
@@ -243,6 +243,18 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     // MARK: Wiki link preview
 
     @objc func longPressed(_ g: UILongPressGestureRecognizer) {
+        // A hold on a task's box: its states (Obsidian's marks), shown once
+        // the finger lifts, so the lift's own touch can't dismiss the menu.
+        if g.state == .began, let view = textView {
+            let point = g.location(in: view)
+            heldTask = boxHeld(at: point, in: view).map { taskMenu($0, at: point, in: view) }
+            if heldTask != nil { Haptics.impact(.medium) }
+        }
+        if let show = heldTask {
+            if g.state == .ended { show() }
+            if [.ended, .cancelled, .failed].contains(g.state) { heldTask = nil }
+            return
+        }
         guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
               let note = resolve(target), let source = try? vault.read(note.path) else { return }
         let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""

@@ -112,16 +112,6 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     var onHeight: ((String, CGFloat) -> Void)?
     private let web: WKWebView
 
-    /// Pele's script, read once.
-    private static let pele: String = {
-        Bundle.main.url(forResource: "pele.global", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-    }()
-
-    /// KaTeX's script, read once.
-    private static let katex: String = {
-        Bundle.main.url(forResource: "katex.min", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-    }()
-
     init(spec: WebSpec) {
         self.spec = spec
         let config = WKWebViewConfiguration()
@@ -141,7 +131,7 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         web.frame = bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(web)
-        web.configuration.userContentController.add(WeakHandler(self), name: "size")
+        web.configuration.userContentController.add(WebEmbedPage.WeakMessages(self), name: WebEmbedPage.sizeHandler)
         load()
     }
 
@@ -149,14 +139,14 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     required init?(coder: NSCoder) { fatalError() }
 
     func stop() {
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "size")
+        web.configuration.userContentController.removeScriptMessageHandler(forName: WebEmbedPage.sizeHandler)
         web.stopLoading()
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         switch spec.source {
-        case .mermaid: web.evaluateJavaScript("document.documentElement.style.cssText = \(Self.quoted(Self.variables(traitCollection)));")
+        case .mermaid: web.evaluateJavaScript(WebEmbedPage.recolour(Self.variables(traitCollection)))
         case .math where traitCollection.hasDifferentColorAppearance(comparedTo: previous): load()
         default: break
         }
@@ -169,11 +159,11 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         case .page(let address):
             if let url = URL(string: address) { web.load(URLRequest(url: url)) }
         case .html(let html):
-            web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
+            web.loadHTMLString(WebEmbedPage.html(html, fontSize: 15, text: Self.hex(Tokens.text, traitCollection)), baseURL: nil)
         case .mermaid(let source):
-            web.loadHTMLString(Self.diagram(source, traits: traitCollection), baseURL: nil)
+            web.loadHTMLString(WebEmbedPage.diagram(source, variables: Self.variables(traitCollection), box: Self.diagramBox), baseURL: nil)
         case .math(let source):
-            web.loadHTMLString(Self.formula(source, traits: traitCollection), baseURL: nil)
+            web.loadHTMLString(WebEmbedPage.formula(source, padding: Tokens.space3, fontSize: Tokens.bodySize, text: Self.hex(Tokens.text, traitCollection), error: Self.hex(Tokens.destructive, traitCollection)), baseURL: nil)
         case .collection, .base, .media:
             break
         }
@@ -188,74 +178,17 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     }
 
     /// Kore's tokens as Pele's variables, for the appearance in force.
-    private static func variables(_ traits: UITraitCollection) -> String {
+    private static func variables(_ traits: UITraitCollection) -> [String: String] {
         [
             "--pele-bg": hex(Tokens.surface, traits), "--pele-fg": hex(Tokens.text, traits), "--pele-muted": hex(Tokens.textMuted, traits),
             "--pele-line": hex(Tokens.textMuted, traits), "--pele-surface": hex(Tokens.surfaceActive, traits),
             "--pele-surface-alt": hex(Tokens.surface, traits), "--pele-border": hex(Tokens.rule, traits),
             "--pele-accent": hex(Tokens.accent, traits), "--pele-font": "-apple-system, system-ui, sans-serif",
-        ].map { "\($0.key): \($0.value);" }.sorted().joined(separator: " ")
+        ]
     }
 
-    /// A JavaScript string literal.
-    private static func quoted(_ s: String) -> String {
-        (try? String(data: JSONSerialization.data(withJSONObject: [s], options: [.fragmentsAllowed]), encoding: .utf8))
-            .map { String($0.dropFirst().dropLast()) } ?? "\"\""
-    }
-
-    private static func diagram(_ source: String, traits: UITraitCollection) -> String {
-        """
-        <!doctype html><html style="\(variables(traits))"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-        :root { color-scheme: light dark; }
-        html, body { margin: 0; background: transparent; }
-        #d { padding: 12px; box-sizing: border-box; overflow-x: auto; }
-        #d svg { max-width: 100%; height: auto; }
-        html body .pele, html body #d { \(variables(traits)) }
-        </style><script>\(pele)</script></head>
-        <body><div id="d"></div><script>
-        var host = document.getElementById('d');
-        try { pele.mount(host, \(quoted(source)), { links: false, images: false, zoom: false }); }
-        catch (e) { host.textContent = String(e && e.message || e); host.style.cssText += 'font: 14px -apple-system; color: var(--pele-muted);'; }
-        function report() { webkit.messageHandlers.size.postMessage(Math.ceil(host.getBoundingClientRect().height)); }
-        new ResizeObserver(report).observe(host); report();
-        </script></body></html>
-        """
-    }
-
-    /// A formula as Tauri draws it: KaTeX's MathML, which needs neither its
-    /// stylesheet nor its fonts; a mistake in it shows in red.
-    private static func formula(_ source: String, traits: UITraitCollection) -> String {
-        """
-        <!doctype html><html><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-        :root { color-scheme: light dark; }
-        html, body { margin: 0; background: transparent; }
-        #f { padding: \(Tokens.space3)px; box-sizing: border-box; overflow-x: auto; font: \(Tokens.bodySize)px -apple-system, system-ui, sans-serif; color: \(hex(Tokens.text, traits)); }
-        </style><script>\(katex)</script></head>
-        <body><div id="f"></div><script>
-        var host = document.getElementById('f');
-        try { katex.render(\(quoted(source)), host, { displayMode: true, throwOnError: false, output: 'mathml', errorColor: '\(hex(Tokens.destructive, traits))' }); }
-        catch (e) { host.textContent = String(e); }
-        function report() { webkit.messageHandlers.size.postMessage(Math.ceil(host.getBoundingClientRect().height)); }
-        new ResizeObserver(report).observe(host); report();
-        </script></body></html>
-        """
-    }
-
-    private static func document(body: String, traits: UITraitCollection) -> String {
-        """
-        <!doctype html><html><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-        :root { color-scheme: light dark; }
-        body { margin: 0; font: 15px -apple-system, system-ui, sans-serif; color: \(hex(Tokens.text, traits)); background: transparent; }
-        iframe { border: 0; max-width: 100%; }
-        </style></head><body>\(body)</body></html>
-        """
-    }
+    /// The diagram's room on the card it is drawn on.
+    private static let diagramBox = "#d { padding: 12px; box-sizing: border-box; overflow-x: auto; } #d svg { max-width: 100%; height: auto; }"
 
     // MARK: Delegates
 
@@ -272,14 +205,5 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         } else {
             decisionHandler(.allow)
         }
-    }
-}
-
-/// Lets the web view's script handler reach the card without keeping it alive.
-private final class WeakHandler: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
-    init(_ target: WKScriptMessageHandler) { self.target = target }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(controller, didReceive: message)
     }
 }

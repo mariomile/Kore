@@ -50,6 +50,7 @@ const fresh = {
   [`POST /accounts/${ACCOUNT}/r2/buckets`]: { name: 'kore-files' },
   [`GET /accounts/${ACCOUNT}/workers/scripts`]: [],
   [`PUT /accounts/${ACCOUNT}/workers/scripts/kore-cloud`]: {},
+  [`PUT /accounts/${ACCOUNT}/workers/scripts/kore-cloud/schedules`]: {},
   [`PUT /accounts/${ACCOUNT}/workers/subdomain`]: { subdomain: 'kore-abcdef01' },
   [`POST /accounts/${ACCOUNT}/workers/scripts/kore-cloud/subdomain`]: {},
 }
@@ -107,6 +108,12 @@ describe('Kore Cloud setup', () => {
       text: 'owner-key',
     })
     expect(metadata.keep_bindings).toBeUndefined()
+    // The X bookmark sync's cron.
+    expect(calls).toContainEqual({
+      method: 'PUT',
+      path: `/accounts/${ACCOUNT}/workers/scripts/kore-cloud/schedules`,
+      body: [{ cron: '*/15 * * * *' }],
+    })
     expect(metadata.bindings).toContainEqual({
       type: 'r2_bucket',
       name: 'FILES',

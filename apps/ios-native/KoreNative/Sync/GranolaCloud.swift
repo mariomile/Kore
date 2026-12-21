@@ -28,11 +28,17 @@ enum GranolaCloud {
         static let source = ConnectorSource(label: "Granola", idKey: "granola_id", example: ConnectorDef.granola.exampleFields,
                                             defaultPattern: ConnectorDef.granola.defaultPattern, dailyHeading: ConnectorDef.granola.dailyHeading)
 
+        /// A connected account with no run yet has just started its first pass.
+        var isImporting: Bool { importing == true || (connected && lastRunAt == nil) }
+
+        /// The row's value once connected.
+        var rowValue: String { isImporting ? "Importing…" : "Every 15 minutes" }
+
         /// "Importing… 12 meetings", "120 meetings", or nil before the first.
         var notesLine: String? {
             let created = created ?? 0
             let meetings = created == 1 ? "1 meeting" : "\(created) meetings"
-            if importing == true { return created == 0 ? "Importing…" : "Importing… \(meetings)" }
+            if isImporting { return created == 0 ? "Importing…" : "Importing… \(meetings)" }
             return created > 0 ? meetings : nil
         }
 
@@ -90,12 +96,6 @@ enum GranolaCloud {
         let status: Status? = try? await CloudClient(access: access).request("/granola/status")
         return status?.connected
     }
-
-    /// The row's value before it is opened.
-    static func rowValue(status: Status?) -> String {
-        guard let status, status.connected else { return "Not connected" }
-        return status.importing == true ? "Importing…" : "Every 15 minutes"
-    }
 }
 
 /// The Granola row of Connected apps once Kore Cloud is there, as Mac and iPhone both draw it.
@@ -118,7 +118,7 @@ extension CloudSyncModel where Status == GranolaCloud.Status {
         #if DEBUG
         if fixture != nil {
             if token.hasSuffix("bad-token") { fail("Granola rejected the API key"); return false }
-            show(.init(connected: true, importing: true, created: 0, settings: GranolaCloud.defaults, offers: GranolaCloud.offers, notes: 0))
+            show(.init(connected: true, importing: false, created: 0, settings: GranolaCloud.defaults, offers: GranolaCloud.offers, notes: 0))
             return true
         }
         #endif

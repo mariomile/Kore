@@ -1,3 +1,4 @@
+import { hex } from './hex'
 import { deletionPressure, setDeletionHold, type DeletionPressure } from './cache'
 import {
   FILES_FREE_LIMIT_BYTES,
@@ -228,9 +229,7 @@ export class FileStore {
    * holding a file is left as it is.
    */
   async keep(bucket: R2Bucket, path: string, bytes: ArrayBuffer, author: string): Promise<void> {
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('')
+    const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     if ((await bucket.head(blobKey(hash))) === null) {
       await bucket.put(blobKey(hash), bytes, { sha256: hash })
     }

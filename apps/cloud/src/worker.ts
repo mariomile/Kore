@@ -1,6 +1,6 @@
 import { MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
-import { accessKeyMatches, bearer, consentPage, escapeHtml, handleAuthorize } from './consent'
+import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
 import { handleLayout, installStoredLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
@@ -12,8 +12,8 @@ import { handleMcp } from './mcp'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
-import { XError, disconnect, finishConnect, startConnect, xStatus } from './x-account'
 import { syncBookmarks } from './x-bookmarks'
+import { handleX } from './x-routes'
 
 /**
  * Kore Cloud: the user's vault always on, in their own Cloudflare account.
@@ -317,73 +317,6 @@ async function syncX(env: Env, ctx: ExecutionContext): Promise<void> {
   await syncBookmarks(env, store, files)
 }
 
-/**
- * `/x/*`, the X bookmark sync (`x-bookmarks.ts`): connect, status, sync now
- * and disconnect for the owner and paired devices; the sign-in's return
- * (`/x/callback`) is X sending the browser back, checked by its state.
- */
-async function handleX(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const url = new URL(request.url)
-  await storeFor(env)
-  if (url.pathname === '/x/callback' && request.method === 'GET') {
-    const code = url.searchParams.get('code')
-    const state = url.searchParams.get('state')
-    if (code === null || state === null) {
-      return consentPage(
-        '<h1>X sign-in cancelled.</h1><p class="muted">Start it again from Kore.</p>',
-      )
-    }
-    try {
-      const account = await finishConnect(
-        env,
-        await storeFor(env, notifyLive(env, ctx)),
-        url.origin,
-        code,
-        state,
-      )
-      ctx.waitUntil(syncX(env, ctx).catch((cause: unknown) => console.warn('X bookmarks:', cause)))
-      return consentPage(
-        `<h1>X connected.</h1><p class="muted">@${account.username.replaceAll(/\W/g, '')}'s bookmarks are on their way to Input/X. You can go back to Kore.</p>`,
-      )
-    } catch (cause) {
-      const message = cause instanceof XError ? cause.message : 'X sign-in failed.'
-      return consentPage(`<h1>X sign-in failed.</h1><p class="muted">${escapeHtml(message)}</p>`)
-    }
-  }
-  if ((await syncer(bearer(request), request, env)) === null) {
-    return Response.json({ error: 'unauthorized' }, { status: 401 })
-  }
-  if (url.pathname === '/x/connect' && request.method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : ''
-    if (clientId === '') {
-      return Response.json({ error: 'clientId is required' }, { status: 400 })
-    }
-    const secret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : ''
-    const timeZone =
-      typeof body.timeZone === 'string' && body.timeZone !== '' ? body.timeZone : 'UTC'
-    return Response.json(
-      await startConnect(env, url.origin, {
-        clientId,
-        clientSecret: secret === '' ? null : secret,
-        timeZone,
-      }),
-    )
-  }
-  if (url.pathname === '/x/connect' && request.method === 'DELETE') {
-    await disconnect(env.DB)
-    return new Response(null, { status: 204 })
-  }
-  if (url.pathname === '/x/status' && request.method === 'GET') {
-    return Response.json(await xStatus(env.DB))
-  }
-  if (url.pathname === '/x/sync' && request.method === 'POST') {
-    await syncX(env, ctx)
-    return Response.json(await xStatus(env.DB))
-  }
-  return Response.json({ error: 'not found' }, { status: 404 })
-}
-
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url)
   if (url.pathname === '/info' && request.method === 'GET') {
@@ -453,7 +386,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     )
   }
   if (url.pathname.startsWith('/x/')) {
-    return await handleX(request, env, ctx)
+    const store = await storeFor(env, notifyLive(env, ctx))
+    // The sign-in's return is X sending the browser back, checked by its state.
+    const signInReturn = url.pathname === '/x/callback'
+    if (!signInReturn && (await syncer(bearer(request), request, env)) === null) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleX(request, env, store, ctx, async () => await syncX(env, ctx))
   }
   if (url.pathname === '/storage/plan') {
     await storeFor(env)

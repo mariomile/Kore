@@ -218,13 +218,15 @@ final class BlockTests: XCTestCase {
 
     /// Zoom from the block bar shows the path; a swipe back steps out one
     /// level at a time (the blocks grill, 2026-12-19).
-    func testZoomFromTheBarAndSwipeBackOneLevel() {
+    func testZoomFromMoreAndSwipeBackOneLevel() {
         try? "# Zoom\n\n- Outer\n  - Middle\n    - Inner leaf\n- Other\n"
             .write(toFile: (env["KORE_VAULT"] ?? "") + "/Zoom.md", atomically: true, encoding: .utf8)
         open("Zoom.md")
         swipe(row: 3, left: true)
-        let zoom = app.buttons["Zoom"].firstMatch
-        XCTAssertTrue(zoom.waitForExistence(timeout: 4), "the bar offers Zoom")
+        // Zoom lives in More since Delete took its own place on the bar (Mario 2026-12-21).
+        more()
+        let zoom = app.buttons["block-zoom"].firstMatch
+        XCTAssertTrue(zoom.waitForExistence(timeout: 4), "More offers Zoom")
         zoom.tap()
         p(1.2)
         shot("v41-zoom-inner")

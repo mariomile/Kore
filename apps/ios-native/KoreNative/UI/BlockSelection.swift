@@ -1210,6 +1210,7 @@ private struct BlockMoreSheet: View {
                     dismiss()
                     model.owner?.zoom()
                 }
+                .accessibilityIdentifier("block-zoom")
                 BlockSheetWide(title: "Copy link", icon: "Link", disabled: state.count != 1) { model.owner?.copyLink(); dismiss() }
             }
         }

@@ -11,6 +11,7 @@ struct ConnectedAppsPage: View {
             CalendarGroup()
             ContactsGroup()
             ConnectorsGroup()
+            XBookmarksGroup()
         }
         .koreCollectionTitle("Connected apps")
     }

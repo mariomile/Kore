@@ -9,9 +9,9 @@ extension View {
     func floatingMenuCard(width: CGFloat) -> some View {
         padding(Tokens.space1 + 2)
             .frame(width: width, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surface)))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(token: Tokens.surface))
+                .shadow(color: Color(token: Tokens.scrim).opacity(0.2), radius: 20, y: 12))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1))
-            .shadow(color: Color(token: Tokens.scrim).opacity(0.2), radius: 20, y: 12)
             .accessibilityElement(children: .contain)
     }
 }

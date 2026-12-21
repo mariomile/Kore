@@ -64,6 +64,7 @@ final class BlockHoldMenu {
         guard !shown, let source, let window = source.window, let snapshot = source.snapshotView(afterScreenUpdates: false) else { return }
         shown = true
         let overlay = UIView(frame: window.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.isUserInteractionEnabled = false
         overlay.accessibilityViewIsModal = true
 
@@ -90,6 +91,7 @@ final class BlockHoldMenu {
         snapshot.layer.shadowOpacity = 0.18
         snapshot.layer.shadowRadius = 20
         snapshot.layer.shadowOffset = CGSize(width: 0, height: 10)
+        snapshot.layer.shadowPath = source.layer.shadowPath
         snapshot.accessibilityElementsHidden = true
         overlay.addSubview(snapshot)
 

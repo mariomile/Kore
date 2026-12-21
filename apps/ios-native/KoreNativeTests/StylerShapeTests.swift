@@ -36,6 +36,21 @@ final class StylerShapeTests: XCTestCase {
         return styler.sections(storage.string as NSString)
     }
 
+    /// Deleting over a tag-only line leaves none of its old range behind.
+    func testDeletingOverATagLineIsSafe() {
+        let text = "# T\n#voice\n\nbody words here\n\n#idea"
+        for gone in [NSRange(location: 2, length: 16), NSRange(location: 0, length: (text as NSString).length), NSRange(location: 6, length: 3), NSRange(location: 20, length: 14)] {
+            let styler = MarkdownStyler()
+            styler.hidesTagMembership = true
+            let storage = NSTextStorage(string: text)
+            storage.delegate = styler
+            styler.restyleAll(storage)
+            storage.replaceCharacters(in: gone, with: "")
+            storage.replaceCharacters(in: NSRange(location: min(gone.location, storage.length), length: 0), with: "x")
+            XCTAssertEqual(storage.length, (text as NSString).length - gone.length + 1)
+        }
+    }
+
     func testTypingMovesTheShapeAsAFreshReadFindsIt() {
         let styler = MarkdownStyler()
         let storage = NSTextStorage(string: note)

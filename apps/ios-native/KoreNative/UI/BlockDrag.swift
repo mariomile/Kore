@@ -115,7 +115,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
         case .changed:
-            if strip(point, in: view) { stopEdgeScroll() } else { follow(y); edgeScrollIfNeeded(in: view) }
+            if strip(point, in: view) { stopEdgeScroll() } else {
+                follow(y)
+                // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
+                if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
+            }
         case .ended:
             Self.holding = false
             if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true { holdMenu?.settle() } else { holdMenu?.cancel() }
@@ -486,7 +490,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
-            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty { self.heldStill?(self.units[self.held].range.location) }
+            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.armed != false { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })

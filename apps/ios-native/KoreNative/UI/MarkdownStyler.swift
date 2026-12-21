@@ -387,7 +387,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             pending.shift(startingAt: editedRange.location + replaced, by: delta)
         }
         // The membership lines move with the edit: only a change in them restyles far lines.
-        if !membership.isEmpty { membership = membership.map { Blocks.moved($0, at: editedRange.location, by: delta) } }
+        // One the edit replaced any of is gone: read again, it restyles.
+        if !membership.isEmpty {
+            let end = editedRange.location + editedRange.length - delta
+            membership = membership.compactMap { line in
+                if NSMaxRange(line) <= editedRange.location { return line }
+                return line.location >= end ? NSRange(location: line.location + delta, length: line.length) : nil
+            }
+        }
         // Text still being composed (dictation, IME) is styled once committed.
         if composing {
             editedLine = nil

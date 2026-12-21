@@ -25,6 +25,8 @@ final class SelectionRectTests: XCTestCase {
                   let range = view.textRange(from: a, to: b) else { XCTFail(id); continue }
             let rects = view.selectionRects(for: range).map(\.rect).filter { $0.width > 0.5 && $0.height > 0.5 }
             XCTAssertFalse(rects.isEmpty, id)
+            // The first line holds plain words: lit from the page's edge.
+            XCTAssertEqual(rects.first?.minX ?? 0, view.textContainerInset.left + view.textContainer.lineFragmentPadding, accuracy: 1, "\(id): the first line's own words")
             for rect in rects {
                 guard let words = view.wordsStart(onLineAt: rect.midY) else { continue }
                 XCTAssertEqual(rect.minX, words, accuracy: 1, "\(id): the line at y \(rect.midY) is lit from \(rect.minX), its words start at \(words)")

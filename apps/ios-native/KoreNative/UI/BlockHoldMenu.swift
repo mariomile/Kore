@@ -68,8 +68,11 @@ final class BlockHoldMenu {
         overlay.isUserInteractionEnabled = false
         overlay.accessibilityViewIsModal = true
 
-        // The page behind goes soft, as under a system context menu.
-        let blur = UIVisualEffectView(effect: nil)
+        // The page behind goes soft, as under a system context menu. The
+        // material is ready blurred and only fades: a blur whose radius
+        // animates is drawn again at every frame.
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        blur.alpha = 0
         blur.frame = overlay.bounds
         blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let dim = UIView(frame: blur.bounds)
@@ -115,7 +118,7 @@ final class BlockHoldMenu {
         host.view.alpha = 0
         host.view.transform = reduce ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
         UIView.animate(springDuration: 0.32, bounce: 0.18) {
-            blur.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            blur.alpha = 1
             snapshot.frame = place.card
             host.view.alpha = 1
             host.view.transform = .identity
@@ -160,8 +163,7 @@ final class BlockHoldMenu {
         guard animated else { overlay.removeFromSuperview(); return }
         overlay.isUserInteractionEnabled = false
         UIView.animate(springDuration: 0.25, bounce: 0, animations: {
-            blur?.effect = nil
-            blur?.contentView.alpha = 0
+            blur?.alpha = 0
             menu?.view.alpha = 0
             card?.alpha = 0
         }, completion: { _ in overlay.removeFromSuperview() })

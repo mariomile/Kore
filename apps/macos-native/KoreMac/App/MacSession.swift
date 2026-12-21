@@ -303,10 +303,14 @@ final class MacSession {
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            CaptureImport.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                // A vault opened for one launch (`-KoreVaultPath`, the flow
+                // tests) drains its inbox but never takes the browser's captures.
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !ProcessInfo.processInfo.arguments.contains("-KoreVaultPath"))
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
@@ -327,6 +331,8 @@ final class MacSession {
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        // Pages the extension saved while the Kore app held the inbox.
+        CaptureImport.shared.run()
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
         // An older Worker is brought up first, while the Kore app runs too:

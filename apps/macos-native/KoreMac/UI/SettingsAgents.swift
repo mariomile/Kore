@@ -196,7 +196,7 @@ struct AutomationsSettings: View {
             if let editing {
                 RoutineEditor(routine: editing, profiles: profiles, types: store.types.map(\.tag)) { saved in
                     if let saved {
-                        if routines.all.contains(where: { $0.id == saved.id }) { routines.update(saved.id) { $0 = saved } }
+                        if routines.all.contains(where: { $0.id == saved.id }) { routines.update(saved.id) { $0.edit(as: saved) } }
                         else { routines.add(saved) }
                     }
                     self.editing = nil
@@ -240,7 +240,7 @@ private struct RoutineRow: View {
 
     private var detail: String {
         var parts = [routine.scheduleLabel, agent, running ? "running now" : routine.lastRun.map { "last ran " + $0.formatted(.relative(presentation: .named)) } ?? "never ran"]
-        if !routine.enabled, routine.failures >= Routines.maxFailures { parts.append("paused after repeated failures") }
+        if !routine.enabled, routine.failures >= Routine.maxFailures { parts.append("paused after repeated failures") }
         if let changed = routine.runs.first?.changed.count, changed > 0 { parts.append("last run edited \(changed) note\(changed == 1 ? "" : "s")") }
         return parts.joined(separator: " · ")
     }

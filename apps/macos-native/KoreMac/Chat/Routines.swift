@@ -52,6 +52,62 @@ struct Routine: Codable, Identifiable, Hashable, Sendable {
     /// The event context the failed run carried, replayed by its retry so an
     /// event routine never runs again blind.
     var retryContext: String?
+    /// When the run in flight started. Still set at launch, the app quit
+    /// under that run (Tauri's in-flight marker, TDR 0007).
+    var inFlight: Date?
+
+    enum Outcome: Equatable {
+        case ok, skipped, stopped
+        case failed(String)
+    }
+
+    static let maxFailures = 3, historyLimit = 20
+    static let stoppedError = "Stopped from Settings before it finished."
+    static let interruptedError = "The app quit while this run was in flight; the run did not complete."
+
+    /// Takes what the editor changes and nothing else: a run may have ended
+    /// (or started) while the editor was open.
+    mutating func edit(as saved: Routine) {
+        name = saved.name
+        prompt = saved.prompt
+        agentSlug = saved.agentSlug
+        script = saved.script
+        schedule = saved.schedule
+    }
+
+    /// Starting spends the occurrence and any pending retry. The context
+    /// stays until the run ends, so an interrupted one can replay it.
+    mutating func begin(at started: Date, context: String?) {
+        lastRun = started
+        retryAt = nil
+        retryContext = context
+        inFlight = started
+    }
+
+    /// Tauri's recordOutcome: a failure retries after 30 s, then 60 s, and
+    /// the third in a row pauses the routine; a deliberate stop is no strike
+    /// and leaves no retry behind.
+    mutating func record(_ outcome: Outcome, started: Date, context: String?, changed: [String], now: Date = Date()) {
+        inFlight = nil
+        retryAt = nil
+        retryContext = nil
+        var error: String?
+        switch outcome {
+        case .ok, .skipped: failures = 0
+        case .stopped: error = Self.stoppedError
+        case .failed(let message):
+            error = message
+            failures += 1
+            if failures >= Self.maxFailures {
+                enabled = false
+            } else {
+                retryAt = now.addingTimeInterval(30 * pow(2, Double(failures - 1)))
+                retryContext = context
+            }
+        }
+        let run = Run(started: started, ok: error == nil, error: error, changed: changed, skipped: outcome == .skipped ? true : nil)
+        runs = Array(([run] + runs).prefix(Self.historyLimit))
+    }
 
     /// The newest time the clock schedule fired at or before `now`; nil for
     /// an event schedule.
@@ -156,8 +212,6 @@ enum RoutinePresets {
 final class Routines {
     static let shared = Routines()
     private static let key = "kore.mac.routines"
-    nonisolated static let maxFailures = 3, historyLimit = 20
-    static let stoppedError = "Stopped from Settings before it finished."
 
     private(set) var all: [Routine] = []
     private(set) var running: UUID?
@@ -170,6 +224,8 @@ final class Routines {
     let events = RoutineEvents()
     /// Off while the Tauri app runs, like the connectors.
     var holds: () -> Bool = { false }
+    /// Shows one line in the window; true for a failure.
+    var announce: (String, Bool) -> Void = { _, _ in }
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),
@@ -183,6 +239,11 @@ final class Routines {
         queued = []
         events.attach(store) { [weak self] fired in self?.fired(fired) }
         events.watch(watchedTags())
+        for routine in mine(store.vault.root.path) where routine.id != running {
+            guard let started = routine.inFlight else { continue }
+            let outcome = Routine.Outcome.failed(Routine.interruptedError)
+            update(routine.id) { $0.record(outcome, started: started, context: routine.retryContext, changed: []) }
+        }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { Routines.shared.tick() }
@@ -240,7 +301,7 @@ final class Routines {
         let now = Date()
         guard let due = all.first(where: { $0.vaultRoot == store.vault.root.path && $0.isDue(now) }) else { return drain() }
         // A failure retry replays the event that fired it, if any.
-        run(due.id, context: due.retryContext)
+        run(due.id, context: due.retryAt == nil ? nil : due.retryContext)
     }
 
     /// Notes of watched types that arrived new or changed (RoutineEvents):
@@ -262,9 +323,11 @@ final class Routines {
     }
 
     private func drain() {
-        guard running == nil, !queued.isEmpty else { return }
-        let next = queued.removeFirst()
-        run(next.id, context: next.context)
+        while running == nil, !holds(), !queued.isEmpty {
+            let next = queued.removeFirst()
+            // Paused or switched off while it waited: its runs go with it.
+            if all.contains(where: { $0.id == next.id && $0.enabled }) { run(next.id, context: next.context) }
+        }
     }
 
     /// Runs one now, whatever its schedule ("Run now" in Settings).
@@ -281,11 +344,11 @@ final class Routines {
         running = id
         let started = Date()
         // The occurrence is spent when the attempt starts, as on the desktop.
-        update(id) { $0.lastRun = started }
+        update(id) { $0.begin(at: started, context: context) }
         let vault = store.vault
         task = Task { [weak self] in
             var changed: [String] = []
-            let outcome: RunOutcome
+            let outcome: Routine.Outcome
             do {
                 var scriptContext: String?
                 if !script.isEmpty {
@@ -304,7 +367,12 @@ final class Routines {
                 let asked = [ChatMessage(role: .user, text: routine.runPrompt(scriptContext: scriptContext, event: context))]
                 for try await event in engine.reply(to: asked, tools: tools) {
                     if Task.isCancelled { break }
-                    if case .wrote(let path) = event, !changed.contains(path) {
+                    if case .wrote(let path) = event {
+                        // An agent CLI writes from its own process, so the
+                        // watcher hears another app: said here, or a routine
+                        // on that type would start itself again forever.
+                        self?.events.wroteOurselves(path)
+                        guard !changed.contains(path) else { continue }
                         changed.append(path)
                         store.noteChangedOnDisk(path)
                     }
@@ -319,43 +387,24 @@ final class Routines {
 
     static let noEngine = "Install Claude Code or Codex, or add a provider in Settings > AI in Kore."
 
-    enum RunOutcome: Equatable {
-        case ok, skipped, stopped
-        case failed(String)
-    }
-
-    private func finish(_ id: UUID, started: Date, outcome: RunOutcome, context: String?, changed: [String]) {
+    private func finish(_ id: UUID, started: Date, outcome: Routine.Outcome, context: String?, changed: [String]) {
         running = nil
         task = nil
-        update(id) { routine in
-            let error: String? = switch outcome {
-            case .ok, .skipped: nil
-            case .stopped: Self.stoppedError
-            case .failed(let message): message
-            }
-            let run = Routine.Run(started: started, ok: error == nil, error: error, changed: changed, skipped: outcome == .skipped ? true : nil)
-            routine.runs = Array(([run] + routine.runs).prefix(Self.historyLimit))
-            switch outcome {
-            case .ok, .skipped:
-                routine.failures = 0
-                routine.retryAt = nil
-                routine.retryContext = nil
-            case .stopped:
-                // A deliberate stop is not the routine failing: no strike, no retry.
-                break
-            case .failed:
-                routine.failures += 1
-                if routine.failures >= Self.maxFailures {
-                    routine.enabled = false
-                    routine.retryAt = nil
-                    routine.retryContext = nil
-                } else {
-                    routine.retryAt = started.addingTimeInterval(30 * pow(2, Double(routine.failures - 1)))
-                    routine.retryContext = context
-                }
-            }
-        }
+        update(id) { $0.record(outcome, started: started, context: context, changed: changed) }
+        if let routine = all.first(where: { $0.id == id }) { tell(routine, outcome, changed: changed.count) }
         drain()
+    }
+
+    /// Says how a run ended, as Tauri's toasts do; a quiet tick says nothing.
+    private func tell(_ routine: Routine, _ outcome: Routine.Outcome, changed: Int) {
+        switch outcome {
+        case .skipped: break
+        case .ok: announce("“\(routine.name)” finished" + (changed == 0 ? "" : ", \(changed) note\(changed == 1 ? "" : "s") edited"), false)
+        case .stopped: announce("“\(routine.name)” stopped", false)
+        case .failed(let message):
+            let reason = message.split(separator: "\n").first.map(String.init) ?? "it did not finish"
+            announce("“\(routine.name)” \(routine.enabled ? "failed" : "failed and is paused"): \(reason)", true)
+        }
     }
 
     private static func engine(for routine: Routine, vault: Vault) -> ChatEngine? {

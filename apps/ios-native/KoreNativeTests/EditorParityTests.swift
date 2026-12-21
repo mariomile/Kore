@@ -32,13 +32,16 @@ final class EditorParityTests: XCTestCase {
         let storage = NSTextStorage(string: text)
         styler.restyleAll(storage)
         let ns = text as NSString
-        return styler.membershipCandidates(ns).map { ns.substring(with: $0).trimmingCharacters(in: .newlines) }
+        return styler.membershipParagraphs(ns).map { ns.substring(with: $0).trimmingCharacters(in: .newlines) }
     }
 
     func testMembershipSitsUnderTheTitleOrAtTheEnd() {
         XCTAssertEqual(candidates("# T\n\n#a #b\n\nbody\n\n#c\n"), ["#a #b", "#c"])
-        XCTAssertEqual(candidates("#a\n\nbody"), ["#a", "body"])
+        XCTAssertEqual(candidates("#a\n\nbody"), ["#a"])
         XCTAssertEqual(candidates("# T\n\n#a"), ["#a"])
+        XCTAssertEqual(candidates("# T\n\n#a\n#b\n\nbody\n#c\n"), ["#a\n#b"])
+        XCTAssertEqual(candidates("# T\n\n#a\nwords\n"), [])
+        XCTAssertEqual(candidates("# T\n" + String(repeating: "line\n", count: 5000) + "#z\n"), [])
     }
 }
 

@@ -22,6 +22,10 @@ final class TaskDesk {
     var panel: Panel?
     /// Ticked a moment ago: drawn ticked until the list drops them.
     private(set) var ticking: Set<TaskItem.ID> = []
+    /// Ticks whose rows have not left yet. Kept apart from `ticking`, which
+    /// empties in the same update that brings the new list: read there, the
+    /// last tick would find nothing to animate for.
+    private(set) var settling = 0
 
     /// The rows on screen, top to bottom.
     @ObservationIgnored private var order: [TaskItem.ID] = []
@@ -267,6 +271,7 @@ final class TaskDesk {
         if change.ticks {
             if tasks.contains(where: { !$0.checked }) { MacAppearance.knock() }
             withAnimation(MacTokens.bouncy) { ticking.formUnion(ids) }
+            settling += 1
         }
         let batch = await store.changeTasks(tasks, change.edit)
         let undo = batch.rewrites.isEmpty ? nil : undoable(batch.rewrites, named: change.name)
@@ -281,6 +286,8 @@ final class TaskDesk {
             try? await Task.sleep(for: .milliseconds(450))
             await reload()
             ticking.subtract(ids)
+            try? await Task.sleep(for: .milliseconds(400))
+            settling -= 1
         }
     }
 

@@ -203,6 +203,7 @@ private struct CalendarDetail: View {
                     }
                 }
             }
+            if calendar.status == .fullAccess { CalendarChoiceRow() }
             SettingsNote("One click on a meeting writes it into the daily note as plain Markdown. Calendar access stays on this Mac.")
         }
         ContactsSection()
@@ -210,10 +211,93 @@ private struct CalendarDetail: View {
 
     private var detail: String {
         switch calendar.status {
-        case .fullAccess: "They show in the daily page’s right panel."
+        case .fullAccess: "They show under the date on the daily page."
         case .notDetermined: "Kore asks macOS once for your calendars."
         default: "macOS has calendar access off for Kore Native."
         }
+    }
+}
+
+/// "N/M calendars selected" and the per-calendar chooser
+/// (calendar-integration-field.tsx), grouped by account.
+private struct CalendarChoiceRow: View {
+    private let calendar = MacDayEvents.shared
+    @State private var choosing = false
+
+    var body: some View {
+        let groups = calendar.calendarsBySource
+        let all = groups.flatMap(\.calendars)
+        if all.isEmpty {
+            SettingsNote("No calendars found. Add accounts in System Settings → Internet Accounts.")
+        } else {
+            LabeledRow("Calendars", "\(all.filter(calendar.shows).count)/\(all.count) calendars selected") {
+                SettingsButton(title: "Choose calendars…") { choosing = true }
+                    .accessibilityIdentifier("calendar.choose")
+            }
+            .koreDialog(isPresented: $choosing) { CalendarChooser { choosing = false } }
+        }
+    }
+}
+
+private struct CalendarChooser: View {
+    let close: () -> Void
+    private let calendar = MacDayEvents.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Text("Choose calendars").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Text("Select the calendars Kore shows beside your daily note.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    ForEach(calendar.calendarsBySource, id: \.source) { group in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.source).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).padding(.horizontal, MacTokens.space2)
+                            ForEach(group.calendars, id: \.calendarIdentifier) { item in CalendarChoice(item: item) }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 420)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                SettingsButton(title: "Done", kind: .primary, action: close)
+            }
+        }
+        .padding(MacTokens.space6)
+        .frame(width: 420)
+        .accessibilityIdentifier("calendar.chooser")
+    }
+}
+
+/// One calendar: its colour, its name, a check while it shows.
+private struct CalendarChoice: View {
+    let item: EKCalendar
+    private let calendar = MacDayEvents.shared
+    @State private var hovering = false
+
+    var body: some View {
+        let on = calendar.shows(item)
+        Button { calendar.set(item, shown: !on) } label: {
+            HStack(spacing: MacTokens.space2) {
+                Circle().fill(Color(cgColor: item.cgColor)).frame(width: 8, height: 8)
+                Text(item.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.accent).opacity(on ? 1 : 0)
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("calendar.option")
     }
 }
 

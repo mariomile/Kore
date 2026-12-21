@@ -2,12 +2,29 @@
 # Runs KoreNativeUITests on the real app ci built (build/), over the made-up
 # vault, once per appearance. Screenshots land in shots/.
 #
+# `all` leaves out TourTests: it films the app for the overview and checks nothing.
+#
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
 schemes="$1"; shift
+# Flows that need a vault or a Kore Cloud of their own run in their own
+# workflow: CloudSafetyFlowTests (native-sync-safety.yml, it empties the vault
+# it is given), RankTests (native-search.yml).
+own=" CloudSafetyFlowTests RankTests "
 only=(-only-testing:KoreNativeUITests)
-[ "$1" = all ] || only=("${@/#/-only-testing:KoreNativeUITests/}")
+if [ "$1" = all ]; then
+  for name in $own TourTests; do only+=("-skip-testing:KoreNativeUITests/$name"); done
+else
+  only=()
+  for name in "$@"; do
+    case "$own" in
+      *" ${name%%/*} "*) echo "$name runs in its own workflow" ;;
+      *) only+=("-only-testing:KoreNativeUITests/$name") ;;
+    esac
+  done
+  [ ${#only[@]} -gt 0 ] || exit 0
+fi
 python3 ci/make-vault.py "$PWD/ci-vault"
 mkdir -p shots
 app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)

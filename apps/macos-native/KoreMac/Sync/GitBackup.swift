@@ -101,7 +101,10 @@ final class GitBackup {
         }
         let auth = token.map { ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
                                 "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + Data("x-access-token:\($0)".utf8).base64EncodedString()] } ?? [:]
-        guard let fetch = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60), fetch.code == 0 else {
+        let fetched = git(["fetch", "-q", "origin"], in: root, env: auth, timeout: 60)
+        // A lapsed sign-in is not a network problem: it never mends itself.
+        if let fetched, fetched.code != 0, refused(fetched.err) { return .failed(signInAgain) }
+        guard fetched?.code == 0 else {
             return .offline("GitHub is out of reach. Changes are saved here and go up on the next try.")
         }
         var upstream = git(["rev-parse", "--abbrev-ref", "@{u}"], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,10 +135,7 @@ final class GitBackup {
         let pushArgs = upstream?.isEmpty == false ? ["push", "-q"] : ["push", "-q", "-u", "origin", "HEAD"]
         guard let push = git(pushArgs, in: root, env: auth, timeout: 120) else { return .offline("GitHub is out of reach.") }
         if push.code != 0 {
-            let error = push.err.lowercased()
-            if error.contains("authentication") || error.contains("403") || error.contains("could not read username") {
-                return .failed("GitHub refused the sign-in. Connect GitHub again in Settings > Sync.")
-            }
+            if refused(push.err) { return .failed(signInAgain) }
             return .failed(push.err.split(separator: "\n").first.map(String.init) ?? "GitHub refused the push.")
         }
         return .ok
@@ -240,6 +240,14 @@ final class GitBackup {
 
     nonisolated private static func commitTime(_ ref: String, in root: URL) -> Int {
         Int(git(["log", "-1", "--format=%ct", ref], in: root)?.out.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+    }
+
+    nonisolated private static let signInAgain = "GitHub refused the sign-in. Connect GitHub again in Settings > Sync."
+
+    /// Git's words for a sign-in GitHub did not take.
+    nonisolated static func refused(_ error: String) -> Bool {
+        let error = error.lowercased()
+        return ["authentication", "403", "could not read username"].contains { error.contains($0) }
     }
 
     nonisolated private static func message(_ changes: [String]) -> String {

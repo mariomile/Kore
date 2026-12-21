@@ -110,6 +110,13 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     session.styler.embedMeasured(block, height: height, in: storage)
                     text.placeEmbedsSoon(updateTitle: false)
                 }
+                // The same, and the next card of its kind opens at that room.
+                let key = block.key
+                let keep: (CGFloat) -> Void = { height in
+                    guard height > 0 else { return }
+                    MacEmbedBlock.measured[key] = height
+                    grow(height)
+                }
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
@@ -117,12 +124,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
-                    let key = block.key
-                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { height in
-                        guard height > 0 else { return }
-                        MacEmbedBlock.measured[key] = height
-                        grow(height)
-                    }
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions, onHeight: keep)
                     return NSHostingView(rootView: card.environment(store).environment(current))
                 case .diagram, .math:
                     return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
@@ -130,6 +132,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                     return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
                 case .locked:
                     return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
+                case .media(let file, let kind, let name):
+                    return MacMediaCard(file: file, kind: kind, name: name, onHeight: keep)
+                case .video(let preview):
+                    return MacVideoCard(preview: preview, onHeight: keep) { [weak text, weak block] seconds in
+                        if let block { text?.saveMoment(seconds, of: block) }
+                    }
                 }
             }
         }
@@ -552,8 +560,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private func scheduleText() {
         textUpdate?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let text = self.textView?.string else { return }
-            self.onText(text)
+            guard let self, let view = self.textView else { return }
+            if let storage = view.textStorage { self.styler.refreshMoments(in: storage) }
+            self.onText(view.string)
             self.agentMarks.update()
         }
         textUpdate = work

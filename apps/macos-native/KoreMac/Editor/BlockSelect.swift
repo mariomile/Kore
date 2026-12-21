@@ -39,12 +39,8 @@ extension EditorSession {
         let endsClean = [range.location, NSMaxRange(range) - 1].allSatisfy { end in
             block(at: end, in: text) != nil || BlockModel.isBlank(text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))))
         }
-        let covered = blocks(in: range, of: text)
+        let covered = styler.gripBlocks(in: range, of: text)
         return endsClean && !covered.isEmpty && covered.allSatisfy { NSIntersectionRange($0, range) == $0 }
-    }
-
-    private func blocks(in range: NSRange, of text: NSString) -> [NSRange] {
-        BlockModel.blocks(in: range, of: text) { styler.gripBlock(at: $0, in: text) }
     }
 
     /// Esc, Tab and ⇧Tab while blocks are selected (or Esc on a caret).
@@ -123,7 +119,7 @@ extension EditorSession {
     /// The whole blocks a block-mode selection covers, top to bottom.
     func selectedBlocks() -> [NSRange] {
         guard blockMode, let view = textView else { return [] }
-        return blocks(in: view.selectedRange(), of: view.string as NSString)
+        return styler.gripBlocks(in: view.selectedRange(), of: view.string as NSString)
     }
 }
 

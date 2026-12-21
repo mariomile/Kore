@@ -130,6 +130,98 @@ private struct ConnectorDetail: View {
         }
     }
 
+    @ViewBuilder private var connect: some View {
+        SettingsField(def.tokenLabel, def.tokenHint ?? def.detail) {
+            HStack(spacing: MacTokens.space2) {
+                SettingsTextField(placeholder: "Paste your \(def.tokenNoun)", text: $token, mono: true, width: 300, secure: true)
+                SettingsButton(title: "Get \(def.tokenNoun)", icon: "ExternalLink", kind: .link) { NSWorkspace.shared.open(def.tokenURL) }
+            }
+        }
+        SettingsSwitch("Import past items", "Off brings in only what is new from now, so notes another app already wrote stay single.", isOn: $importPast)
+        HStack(spacing: MacTokens.space2) {
+            SettingsButton(title: busy ? "Connecting…" : "Connect", kind: .primary,
+                           disabled: busy || token.trimmingCharacters(in: .whitespaces).isEmpty || session.store == nil) { join() }
+            if let problem {
+                Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+            }
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.bottom, 14)
+    }
+
+    @ViewBuilder private var connected: some View {
+        SettingsSwitch("Sync", "Checks for new items every few minutes while Kore Native is open.", isOn: Binding(
+            get: { sync.current(id).enabled },
+            set: { on in sync.update(id) { $0.enabled = on } }))
+        LabeledRow("Folder", "Where its notes land, one Markdown file per item.") {
+            Text(sync.current(id).folder ?? def.defaultFolder).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
+        }
+        LabeledRow("Last run", outcome) {
+            HStack(spacing: MacTokens.space2) {
+                SettingsButton(title: sync.running.contains(id) ? "Syncing…" : "Sync now", icon: "Refresh",
+                               disabled: sync.running.contains(id) || session.koreAppRunning) { sync.syncNow(id) }
+                SettingsButton(title: "Disconnect", kind: .danger) { sync.disconnect(id) }
+            }
+        }
+        if session.koreAppRunning {
+            SettingsNote("Kore is open and brings \(def.label) in itself, so this app waits.")
+        }
+    }
+
+    private var outcome: String {
+        switch sync.outcome[id] {
+        case .failed(let why): return "Failed: \(why)"
+        case .synced(let created, let updated):
+            let at = sync.current(id).lastSyncedAt.map { " · \(RelativeDay.recency($0))" } ?? ""
+            return created + updated == 0 ? "Up to date\(at)" : "\(created) new, \(updated) updated\(at)"
+        case nil:
+            return sync.current(id).lastSyncedAt.map { "Synced \(RelativeDay.recency($0))" } ?? "Not run yet"
+        }
+    }
+
+    private func join() {
+        if let store = session.store, sync.connected.isEmpty { sync.attach(store) }
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await sync.connect(id, token: token, importPast: importPast)
+                token = ""
+            } catch {
+                problem = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+}
+
+/// X bookmarks, which Kore Cloud brings in every 15 minutes: the Client ID
+/// of the user's X developer app and the callback URL to give it, then, once
+/// X said yes in the browser, who, how many posts, the last run, Sync now
+/// and Disconnect. The same model as the iPhone's sheet.
+private struct XBookmarksDetail: View {
+    let model: XBookmarksModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var clientId = ""
+    @State private var copied = false
+
+    var body: some View {
+        SettingsSection("X") {
+            if model.access == nil {
+                SettingsNote("Connect Kore Cloud first, in Settings, Sync: your bookmarks are read there, also while this Mac sleeps.")
+            } else if model.unsupported {
+                SettingsNote("Your Kore Cloud is older than X bookmarks. Update it in Settings, Sync.")
+            } else if model.status?.connected == true {
+                connected
+            } else {
+                connect
+            }
+        }
+        .task { await model.refresh() }
+        // Back from X's page in the browser: the sign-in may be done.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
+    }
+
     /// X lends its API only to an app of the user's own: four steps, once.
     @ViewBuilder private var connect: some View {
         LabeledRow("1. Create an app on X’s developer portal", "developer.x.com, signed in with your X account.") {

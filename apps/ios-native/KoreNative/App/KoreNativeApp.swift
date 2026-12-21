@@ -482,15 +482,21 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(SemanticExclusions.indexed(notes, root: root), root: root) }
     }
 
-    /// What the share sheet could not write itself goes into the vault, then
-    /// what was shared gets its whole content, read here: the sheet saved the
-    /// link alone rather than wait on the network.
+    /// What the share sheet could not write itself goes into the vault (an
+    /// X post for the X type always: its note is named once the post is
+    /// read), then what was shared gets its whole content, read here: the
+    /// sheet saved the link alone rather than wait on the network.
     private func fillSourceNotes() {
         guard let pending = PendingSourceNotes.shared, !fillingSourceNotes else { return }
         fillingSourceNotes = true
         let vault = store.vault
+        // A post for the X type is named after its words: its title must not repeat a note's.
+        let titles = Set(store.notes.map { TextRules.fold($0.title) })
         Task {
             await Task.detached(priority: .utility) {
+                if let inbox = ShareInbox.shared {
+                    for path in await XPostShare.drain(inbox, into: vault, titles: titles) { VaultChangeSignal.post(path) }
+                }
                 for path in ShareInbox.shared?.drain(into: vault) ?? [] { VaultChangeSignal.post(path) }
                 await pending.fill(in: vault) { path in
                     await MainActor.run { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }

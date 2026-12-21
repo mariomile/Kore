@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.236.0 (2026-12-21): #1075 #1076 #1077 Apply connector settings to existing notes, Worker 0.14.0.
 - 0.235.0 (2026-12-21): #1073 one settings block for every Kore Cloud connector, Worker 0.13.0.
 - 0.234.0 (2026-12-21): #1071 Readwise notes as the Readwise type, connector settings, Worker 0.12.0.
 - 0.233.0 (2026-12-21): #1068 Kore Cloud syncs Readwise highlights into Input/Readwise, Worker 0.11.0.

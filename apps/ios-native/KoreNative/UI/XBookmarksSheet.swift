@@ -47,6 +47,41 @@ struct XBookmarksSheet: View {
     }
 
     @ViewBuilder private var connect: some View {
+        if model.asksForClientId {
+            ownApp
+        } else {
+            SheetNote(text: "Each post you bookmark on X becomes a note in Input/X. X asks you once, in Safari, to allow Kore.")
+        }
+        Section {
+            if let problem = model.problem { ProblemLine(text: problem) }
+            let ready = !model.busy && (!model.asksForClientId || !clientId.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(action: start) {
+                Text(model.busy ? "Opening X…" : "Connect X")
+                    .font(.kore(.control, .medium))
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(!ready)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
+            .accessibilityIdentifier("x-connect")
+            if model.asksForClientId {
+                Button { openURL(XBookmarks.developerPortal) } label: {
+                    Text("Open X’s developer portal")
+                        .font(.kore(.control))
+                        .foregroundStyle(Color(token: Tokens.accent))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .listRowBackground(Color.clear)
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    /// The user's own X app: its Client ID, and the callback URL to give it.
+    @ViewBuilder private var ownApp: some View {
         Section {
             HStack(spacing: Tokens.space3) {
                 Text("Client ID")
@@ -74,30 +109,6 @@ struct XBookmarksSheet: View {
         } footer: {
             Text("Make an app on X’s developer portal, add the callback URL to it, then paste its Client ID here. X asks you once to allow Kore.")
                 .font(.kore(.secondary))
-        }
-        .listRowSeparator(.hidden)
-        Section {
-            if let problem = model.problem { ProblemLine(text: problem) }
-            let ready = !model.busy && !clientId.trimmingCharacters(in: .whitespaces).isEmpty
-            Button(action: start) {
-                Text(model.busy ? "Opening X…" : "Connect X")
-                    .font(.kore(.control, .medium))
-                    .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
-                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!ready)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
-            .accessibilityIdentifier("x-connect")
-            Button { openURL(XBookmarks.developerPortal) } label: {
-                Text("Open X’s developer portal")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .listRowBackground(Color.clear)
         }
         .listRowSeparator(.hidden)
     }

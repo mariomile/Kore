@@ -127,15 +127,16 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             }
         case .ended:
             Self.holding = false
-            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true {
-                // Selected now, not when the card has settled: the menu takes
-                // taps from this moment and acts on the selection.
+            let still = lifted != nil && !overStrip && travel < Tokens.space2 && carried.isEmpty
+            if still {
+                // Selected now, once, not when the card has settled: the menu
+                // takes taps from this moment and may move or delete the block.
                 heldStill?(units[held].range.location)
                 holdMenu?.settle()
             } else {
                 holdMenu?.cancel()
             }
-            if overStrip { land(in: view) } else { drop(in: view, commit: true) }
+            if overStrip { land(in: view) } else { drop(in: view, commit: !still) }
         case .cancelled, .failed:
             Self.holding = false
             holdMenu?.cancel()
@@ -502,7 +503,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
-            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.dropped != true { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })

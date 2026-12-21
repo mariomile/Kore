@@ -344,6 +344,33 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(h.text, "a\nb\nc", "and moves nothing")
     }
 
+    /// The hold menu takes taps the moment the finger lets go, while the
+    /// lifted card is still settling: the hold must not select a second time.
+    func testAnActionTakenAsTheCardSettlesLeavesOnlyItsBlockSelected() {
+        let h = opened("a\nb\nc")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector, let blocks = h.coordinator.blockDrag else { return XCTFail("no selector") }
+        let p = CGPoint(x: 8, y: caret(h, at(h, "b")).midY)
+        XCTAssertTrue(blocks.begin(at: p))
+        blocks.track(.ended, at: p)
+        XCTAssertEqual(selector.starts, [at(h, "b")], "selected as the finger lets go")
+        selector.move(up: false)
+        EditorHarness.spin(0.6)
+        XCTAssertEqual(h.text, "a\nc\nb", "Move down took the held block")
+        XCTAssertEqual(selector.starts, [at(h, "b")], "and only that block is selected, not the one now in its old place")
+    }
+
+    func testASheetEndsWithItsSelection() {
+        let h = opened("a\nb")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "a"))
+        BlockSelectionModel.shared.sheet = .turn
+        selector.clear()
+        selector.select(at(h, "b"))
+        XCTAssertNil(BlockSelectionModel.shared.sheet, "the next selection does not open on the last one's sheet")
+    }
+
     /// What the More sheet's Move down does, on blocks of several lines.
     func testTablesCodeAndPostsMoveDownWhole() {
         for block in ["| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |",

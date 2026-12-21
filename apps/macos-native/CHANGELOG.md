@@ -7,6 +7,25 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.41 (2026-12-21)
+
+> A round of polish, and pages that load faster
+
+### New
+- **[Search] Cleaner search and Quick Open:** previews show posts and videos as words, and snippets leave out property lines.
+- An empty week says so and offers to write today.
+- Insights shows a full year of activity, labelled by month.
+- All notes shows file icons and snippets long enough to read.
+
+### Faster
+- Icons draw once per size, so pages with many of them open faster.
+- The backlinks list redraws only the rows that changed.
+
+### Fixed
+- Canvases open fitted to the window and never below 90 %.
+- The Reopen pill goes away after 4 seconds or at the first key.
+- Versions read at the note's width, and Open in… keeps its distance from the corner buttons.
+
 ## 0.2.40 (2026-12-21)
 
 > A new AI chat, and force click to peek

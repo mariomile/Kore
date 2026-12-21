@@ -40,6 +40,12 @@ import Foundation
         }
     }
 
+    /// A new Worker went up: what an older one refused (404) is sent again
+    /// on the next publish, as Tauri never counts a failure as sent.
+    func workerReplaced() {
+        sent.removeAll()
+    }
+
     /// isVaultOwnLayout: Obsidian settings, or a daily setup the person chose.
     nonisolated static func isVaultOwn(_ json: String) -> Bool {
         guard let layout = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return false }

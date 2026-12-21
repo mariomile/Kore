@@ -1,0 +1,118 @@
+# Readwise in Connected apps (Kore Cloud syncs it, Worker 0.11.0) on a
+# simulator in the cloud: the Readwise unit suite, then the real app's flows
+# for Readwise, X (same shared row model) and Granola (same token form),
+# light and dark, with their screenshots in the log.
+# Lives on the Readwise feature branch; never merged to master.
+name: iOS native Readwise
+
+on:
+  push:
+    branches: [claude/project-thread-6ny9ez]
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native-readwise.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-native-readwise-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  readwise:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode that has an iPhone simulator runtime
+        run: |
+          xcrun simctl list runtimes
+          for x in $(ls -d /Applications/Xcode*.app | sort -Vr); do
+            sdk=$(DEVELOPER_DIR="$x/Contents/Developer" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
+            rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; v='$sdk'; r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x['isAvailable'] and '.'.join(x['version'].split('.')[:2])=='.'.join(v.split('.')[:2])]; print(r[-1] if r else '')")
+            if [ -n "$rt" ]; then echo "Xcode $x, SDK $sdk, runtime $rt"; sudo xcode-select -s "$x"; echo "RUNTIME=$rt" >> "$GITHUB_ENV"; break; fi
+          done
+          xcodebuild -version
+      - name: Generate the projects (iOS 26 SDK stand-ins, no widget)
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' -E "s/iOS: ['\"]27\.0['\"]/iOS: '26.0'/" project.yml
+          grep -n "iOS:" project.yml
+          python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
+          open(p, 'w').write(s)
+          PY
+          # The simulator needs no iCloud: keep only the App Group, which the
+          # app and the sheet share.
+          for f in KoreNative/KoreNative.entitlements KoreShare/KoreShare.entitlements; do
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-container-identifiers" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.icloud-services" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.ubiquity-container-identifiers" "$f" || true
+            /usr/libexec/PlistBuddy -c "Delete :aps-environment" "$f" || true
+          done
+          xcodegen
+      - name: Pick and boot one simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; l=json.load(sys.stdin)['devices'].get(os.environ['RUNTIME'],[]); ids=[x['udid'] for x in l if x['name']=='iPhone 17 Pro'] or [x['udid'] for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+      - name: Unit suites
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -only-testing:KoreNativeTests/ReadwiseCloudTests \
+            -only-testing:KoreNativeTests/ShellParityTests \
+            | tee unit.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" unit.log
+      - name: Readwise, X and Granola rows on the real app, light and dark
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          python3 ci/make-vault.py "$PWD/ci-vault"
+          mkdir -p "$GITHUB_WORKSPACE/shots"
+          for scheme in light dark; do
+            xcrun simctl ui "$DEVICE" appearance $scheme
+            TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
+            TEST_RUNNER_KORE_SHOTS="$GITHUB_WORKSPACE/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
+            xcodebuild test -project KoreNative.xcodeproj -scheme KoreNative -configuration Debug \
+              -destination "id=$DEVICE" -derivedDataPath build-ui \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+              -only-testing:KoreNativeUITests/ReadwiseCloudFlowTests \
+              -only-testing:KoreNativeUITests/XBookmarksTests/testNotConnected \
+              -only-testing:KoreNativeUITests/XBookmarksTests/testConnected \
+              -only-testing:KoreNativeUITests/AgentsTests/testConnectedApps \
+              | tee "ui-$scheme.log" | grep -E "error:|Test Case .* (passed|failed)|XCTAssert|TEST (SUCCEEDED|FAILED)" || true
+          done
+          grep -q "TEST SUCCEEDED" ui-light.log && grep -q "TEST SUCCEEDED" ui-dark.log
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .png | tr ' ' '_')
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: readwise-shots
+          path: shots
+          if-no-files-found: ignore
+      - name: Errors
+        if: failure()
+        working-directory: apps/ios-native
+        run: grep -hE "error:" unit.log ui-light.log 2>/dev/null | sort -u | head -100

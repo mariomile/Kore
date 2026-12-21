@@ -1,6 +1,7 @@
 import Foundation
 
-// Connectors (Granola, Readwise): a Swift port of packages/core/src/connectors.
+// Connectors (Granola; Readwise now runs on Kore Cloud, `ReadwiseCloud`): a
+// Swift port of packages/core/src/connectors.
 // A connector is a read-only source of notes; the engine owns placement,
 // finding a note again across runs and devices, and the rule that a file Kore
 // did not write is never touched. Foundation only, so the same files compile
@@ -9,7 +10,7 @@ import Foundation
 // MARK: - Definitions
 
 enum ConnectorID: String, CaseIterable, Identifiable, Sendable {
-    case granola, readwise
+    case granola
     var id: String { rawValue }
 }
 
@@ -70,7 +71,10 @@ struct ConnectorDef: Sendable {
     let fetchNotes: @Sendable (ConnectorFetchInput) -> AsyncThrowingStream<ConnectorNote, Error>
 
     /// The connector library, in display order.
-    static let all: [ConnectorDef] = [.granola, .readwise]
+    static let all: [ConnectorDef] = [.granola]
+
+    /// Its logo in the asset catalogs, `Logo<Label>`.
+    var logo: String { "Logo" + label }
     static func of(_ id: ConnectorID) -> ConnectorDef { all.first { $0.id == id }! }
 }
 
@@ -102,6 +106,13 @@ enum HTTP {
 
     /// What `URLSearchParams` leaves unescaped.
     static let queryAllowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~*"))
+
+    /// A time as the sources' `since` filters want it, with milliseconds.
+    static func isoString(_ date: Date) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: date)
+    }
 
     static func sleep(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
 

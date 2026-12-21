@@ -114,3 +114,20 @@ jobs:
           xcrun xctrace export --input typing.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > tp.xml 2> export.log || cat export.log
           ls -la tp.xml || true
           python3 bench/time-profile.py tp.xml "Kore Native" 40 "NoteScan.init,NoteTextView.updateCaret,Coordinator.moveCaret,Coordinator.updateSuggestions,Coordinator.updateCapabilities,getCharacters:range:" || head -c 4000 tp.xml
+      - name: Selection probe (rects and pictures of a selection by hidden syntax)
+        if: always()
+        working-directory: apps/ios-native
+        run: |
+          mkdir -p shots
+          TEST_RUNNER_KoreSelectionProbe=1 TEST_RUNNER_KoreShotsDir="$PWD/shots" \
+          xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNativeUnit \
+            -destination "id=$DEVICE" -derivedDataPath build-unit \
+            -only-testing:KoreNativeTests/SelectionProbeTests > probe.log 2>&1 || true
+          grep -E "error:|\[selection-probe\]|\*\* TEST" probe.log || tail -40 probe.log
+          ls shots
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: selection-shots
+          path: apps/ios-native/shots
+          if-no-files-found: ignore

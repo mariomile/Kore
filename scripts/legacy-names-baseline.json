@@ -54,7 +54,6 @@
   "apps/desktop/src/styles/index.css": 10,
   "apps/extension/entrypoints/capture-content.content.ts": 3,
   "apps/extension/README.md": 2,
-  "CLAUDE.md": 4,
   "crates/embed/src/lib.rs": 1,
   "crates/graph-paths/src/lib.rs": 1,
   "crates/graph-paths/src/walk.rs": 3,

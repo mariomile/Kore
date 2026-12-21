@@ -1,6 +1,17 @@
 import CryptoKit
 import Foundation
 
+/// Where a chat's restored or imported photos and files go: photos beside
+/// the chats' photos, other files beside their files. Tests pass a folder of their own.
+struct ChatFileSink: Sendable {
+    var image: @Sendable (_ data: Data, _ ext: String) -> String?
+    var file: @Sendable (_ data: Data, _ name: String, _ mediaType: String) -> ChatFileRef?
+
+    static let live = ChatFileSink(
+        image: { data, ext in ChatImages.store(data, ext: ext) },
+        file: { data, name, mediaType in ChatFiles.save(ChatFile(name: name, mediaType: mediaType, data: data)) })
+}
+
 /// The chats the Kore app (Tauri) saved, as Native conversations. Tauri keeps
 /// them in the vault itself, in `.kore/index.sqlite` (`chat_conversations`
 /// and `chat_messages`, migration 0008: one row per exchange, its parts as
@@ -11,22 +22,13 @@ import Foundation
 /// Ids are derived from Tauri's, so reading the same vault twice gives the
 /// same conversations and `ChatHistory.adopt` keeps one of each.
 enum TauriChats {
-    /// Where an attachment's bytes go: photos beside the chats' photos, other
-    /// files beside their files. Tests pass a temporary folder.
-    struct Sink: Sendable {
-        var image: @Sendable (_ data: Data, _ ext: String) -> String?
-        var file: @Sendable (_ data: Data, _ name: String, _ mediaType: String) -> ChatFileRef?
-
-        static let live = Sink(
-            image: { data, ext in ChatImages.store(data, ext: ext) },
-            file: { data, name, mediaType in ChatFiles.save(ChatFile(name: name, mediaType: mediaType, data: data)) })
-    }
-
     static func database(_ root: URL) -> URL { root.appending(path: ".kore/index.sqlite") }
 
-    /// Every chat saved in the vault at `root`, newest first; empty when the
-    /// vault has no Tauri index or its index has no chat tables.
-    static func read(root: URL, sink: Sink = .live) -> [Conversation] {
+    /// Every chat saved in the vault at `root`, newest first, but the ones
+    /// whose id is in `known` (already in the history: their files aren't
+    /// copied again); empty when the vault has no Tauri index or its index
+    /// has no chat tables.
+    static func read(root: URL, sink: ChatFileSink = .live, skipping known: Set<UUID> = []) -> [Conversation] {
         let url = database(root)
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)),
               let db = try? SQLite(url, readOnly: true),
@@ -34,6 +36,7 @@ enum TauriChats {
                   (id: $0.text(0), title: $0.text(1), created: $0.int(2), updated: $0.int(3))
               }) else { return [] }
         return chats.compactMap { chat in
+            guard !known.contains(uuid(chat.id)) else { return nil }
             let turns = (try? db.rows("SELECT id, user_text, attachments, parts, created_ms FROM chat_messages WHERE conversation_id = ? ORDER BY seq",
                                       [.text(chat.id)]) { (id: $0.text(0), text: $0.text(1), attachments: $0.text(2), parts: $0.text(3), created: $0.int(4)) }) ?? []
             let messages = turns.flatMap { turn in
@@ -46,7 +49,7 @@ enum TauriChats {
     }
 
     /// One Tauri turn as the user's message and the assistant's reply.
-    static func message(turn: String, text: String, attachments: [[String: Any]], parts: [[String: Any]], root: URL, sink: Sink) -> [ChatMessage] {
+    static func message(turn: String, text: String, attachments: [[String: Any]], parts: [[String: Any]], root: URL, sink: ChatFileSink) -> [ChatMessage] {
         var question = ChatMessage(id: uuid(turn), role: .user, text: text)
         var images: [String] = [], files: [ChatFileRef] = []
         for attachment in attachments {
@@ -158,14 +161,21 @@ enum TauriChats {
     /// user deleted here never comes back.
     @MainActor
     static func importOnce(root: URL, into history: ChatHistory) {
-        let key = root.standardizedFileURL.path(percentEncoded: false)
-        var done = Set(UserDefaults.standard.stringArray(forKey: importedKey) ?? [])
-        guard !done.contains(key), FileManager.default.fileExists(atPath: database(root).path(percentEncoded: false)) else { return }
+        let imported = UserDefaults.standard.stringArray(forKey: importedKey) ?? []
+        guard !imported.contains(key(root)), FileManager.default.fileExists(atPath: database(root).path(percentEncoded: false)) else { return }
+        let known = Set(history.conversations.map(\.id))
         Task {
-            let found = await Task.detached(priority: .utility) { read(root: root) }.value
+            let found = await Task.detached(priority: .utility) { read(root: root, skipping: known) }.value
             history.adopt(found)
-            done.insert(key)
-            UserDefaults.standard.set(Array(done).sorted(), forKey: importedKey)
+            markImported(root)
         }
     }
+
+    /// Records that the vault's chats are in the history (a restore read them).
+    static func markImported(_ root: URL) {
+        let imported = Set(UserDefaults.standard.stringArray(forKey: importedKey) ?? []).union([key(root)])
+        UserDefaults.standard.set(imported.sorted(), forKey: importedKey)
+    }
+
+    private static func key(_ root: URL) -> String { root.standardizedFileURL.path }
 }

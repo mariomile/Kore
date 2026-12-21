@@ -628,9 +628,10 @@ private struct BackupSection: View {
         guard place.runModal() == .OK, let parent = place.url else { return }
         working = "restore"
         message = nil
+        let known = Set(session.chat.history.conversations.map(\.id))
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<VaultBackup.Restored, Error> in
-                Result { try VaultBackup.restore(zip, into: parent) }
+                Result { try VaultBackup.restore(zip, into: parent, known: known) }
             }.value
             working = nil
             switch result {
@@ -638,6 +639,7 @@ private struct BackupSection: View {
                 message = error.localizedDescription
             case .success(let restored):
                 session.chat.history.adopt(restored.conversations)
+                TauriChats.markImported(restored.root)
                 Routines.shared.adopt(restored.routines)
                 session.open(restored.root)
                 let paused = restored.routines.isEmpty ? "" : " Its automations are paused: review them in Settings → Agents before turning them on."

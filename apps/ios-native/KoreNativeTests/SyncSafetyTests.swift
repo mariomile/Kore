@@ -17,6 +17,9 @@ private actor SafeCloud: CloudNotesAPI {
 
     func setPageSize(_ size: Int) { pageSize = size }
     func refuse(_ path: String, _ reason: String?) { refusals[path] = reason }
+    /// What happens elsewhere while a push is on its way, once.
+    private var duringPush: (@Sendable () -> Void)?
+    func duringNextPush(_ happens: @escaping @Sendable () -> Void) { duringPush = happens }
     /// Deletions other devices made in the guard's window.
     func deletedElsewhere(_ count: Int) { deleted += (0..<count).map { "elsewhere \($0).md" } }
 
@@ -38,6 +41,8 @@ private actor SafeCloud: CloudNotesAPI {
     func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
         var results: [CloudWriteResult] = []
         var held = 0
+        duringPush?()
+        duringPush = nil
         for write in writes {
             if let reason = refusals[write.path] {
                 results.append(.rejected(reason: reason))
@@ -452,6 +457,102 @@ final class SyncSafetyTests: XCTestCase {
         _ = try await engine.sync()
         let refused = await engine.refused
         XCTAssertEqual(refused, [:])
+    }
+
+    /// Deletions held but not on screen at the yes stay held, however few:
+    /// they are asked in their turn, never sent along.
+    func testAYesLeavesTheHeldDeletionsNotOnScreenWaiting() async throws {
+        let cloud = SafeCloud()
+        for n in 1...100 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...25 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
+        guard case .outgoing(_, _, let onScreen) = try await engine(cloud).sync() else { return XCTFail("the 25 are held") }
+        for n in 26...30 { try FileManager.default.removeItem(at: vault.url(for: "Note \(n).md")) }
+        guard case .outgoing(30, _, _) = try await engine(cloud).sync() else { return XCTFail("a poll holds all 30") }
+
+        let after = try await engine(cloud).sync(confirmDeletions: true, shown: Set(onScreen))
+        guard case .outgoing(_, _, let waiting) = after else { return XCTFail("the 5 wait, got \(String(describing: after))") }
+        XCTAssertEqual(Set(waiting), Set((26...30).map { "Note \($0).md" }))
+        let deleted = await cloud.deleted
+        XCTAssertEqual(Set(deleted), Set(onScreen))
+    }
+
+    /// Made private and grown past 1 MB: its size never keeps the shared text in Kore Cloud.
+    func testANoteMadePrivateLeavesKoreCloudWhateverItsSize() async throws {
+        let cloud = SafeCloud()
+        try write("Diary.md", "# Diary\n")
+        _ = try await engine(cloud).sync()
+        try write("Diary.md", "---\nprivate: true\n---\n# Diary\n" + String(repeating: "a", count: CloudSyncEngine.maxSourceBytes))
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let purged = await cloud.purged
+        XCTAssertEqual(purged, ["Diary.md"])
+        let refused = await engine.refused
+        XCTAssertEqual(refused, [:], "a private note is not waiting for Kore Cloud")
+    }
+
+    /// A note new here takes the name of one another device made and deleted:
+    /// it is not the one deleted, so it stays and goes up.
+    func testANewNoteOutlivesTheDeletionOfAnotherOfItsName() async throws {
+        let cloud = SafeCloud()
+        await cloud.put("Seed.md", "# Seed\n")
+        _ = try await engine(cloud).sync() // joined
+        await cloud.put("Untitled.md", "# Theirs\n")
+        await cloud.put("Untitled.md", nil)
+        try write("Untitled.md", "# Mine\n")
+        _ = try await engine(cloud).sync()
+        XCTAssertEqual(read("Untitled.md"), "# Mine\n")
+        let up = await cloud.text("Untitled.md")
+        XCTAssertEqual(up, "# Mine\n")
+    }
+
+    /// The first pull goes on after the app closes mid-way: an old copy of a
+    /// deleted note on a later page still leaves, as on the first one.
+    func testAFirstPullCutShortStillJoins() async throws {
+        let cloud = SafeCloud()
+        await cloud.put("Seed.md", "# Seed\n")
+        await cloud.put("Old.md", "# Old\n")
+        await cloud.put("Old.md", nil)
+        try write("Old.md", "# Old\n")
+        let folder = temp.appendingPathComponent("state", isDirectory: true)
+        let state = CloudSyncState(folder: folder)
+        state.joining = true
+        state.setCursor(1)
+        state.save()
+        _ = try await engine(cloud).sync()
+        XCTAssertNil(read("Old.md"))
+        XCTAssertFalse(CloudSyncState(folder: folder).joining)
+    }
+
+    /// Kore Cloud answers with another device's text while the file here can
+    /// no longer be read: the file is left as it is, never written over.
+    func testAConflictNeverWritesOverAFileThatCannotBeRead() async throws {
+        let cloud = SafeCloud()
+        try write("Draft.md", "# Draft\n")
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        try write("Draft.md", "# Draft\n\nMine.\n")
+        await engine.localChanged(["Draft.md"])
+        await cloud.put("Draft.md", "# Draft\n\nTheirs.\n")
+        let bytes = Data([0xFF, 0xFE, 0xFD]), file = vault.url(for: "Draft.md")
+        await cloud.duringNextPush { try? bytes.write(to: file) }
+        _ = try await engine.flush()
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
+    /// A note that isn't UTF-8 stays here and is listed, with words a person can use.
+    func testANoteThatIsNotTextIsListed() async throws {
+        let cloud = SafeCloud()
+        try Data([0x23, 0x20, 0xE8, 0x0A]).write(to: vault.url(for: "Latin.md"))
+        let engine = engine(cloud)
+        _ = try await engine.sync()
+        let listed = await engine.refused
+        XCTAssertEqual(listed, ["Latin.md": CloudSyncEngine.notText])
+        XCTAssertTrue(CloudRefusal.words(CloudSyncEngine.notText).contains("UTF-8"))
+        try write("Latin.md", "# è\n")
+        _ = try await engine.sync()
+        let cleared = await engine.refused
+        XCTAssertEqual(cleared, [:])
     }
 
     func testKoreCloudHearsWhichAppSyncs() {

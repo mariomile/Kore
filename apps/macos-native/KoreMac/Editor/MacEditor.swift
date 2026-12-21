@@ -30,6 +30,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var types: [NoteType] = []
     /// A note the slash menu's `/page` made.
     var onCreated: (String) -> Void = { _ in }
+    /// The text took the keys.
+    var onFocus: () -> Void = {}
     /// One row of a longer page (the continuous daily stream): the editor is
     /// as tall as its text and the page around it scrolls.
     var embedded = false
@@ -214,6 +216,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if embedded {
             text.minSize = .zero
             text.embedded = true
+            text.onFocus = onFocus
             session.embedded = true
         }
         scroll.documentView = text

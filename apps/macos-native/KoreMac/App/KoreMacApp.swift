@@ -11,7 +11,10 @@ struct KoreMacApp: App {
     @State private var session: MacSession
 
     init() {
-        // Before anything reads a setting: the Kore app's choices come over once.
+        // Before anything reads a setting: older builds' choices move to
+        // today's keys first, so the Kore app's never take their place.
+        MacAppearance.migrateDateKeys()
+        MacLook.migrate()
         let imported = TauriSettingsImport.runOnce()
         let session = MacSession()
         if let imported, imported.total > 0 { session.notify(TauriSettingsImport.notice(imported), seconds: 10) }
@@ -52,8 +55,8 @@ struct KoreMacApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        print("[kore-mac] start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "?")) macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         Fonts.register()
-        MacAppearance.migrateDateKeys()
         MacAppearance.applyTheme()
         MacReminders.install()
         _ = McpServers.shared

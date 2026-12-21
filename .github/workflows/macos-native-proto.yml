@@ -136,6 +136,10 @@ jobs:
           (root / "Knowledge" / "Marks flow.md").write_text("# Marks flow\n\n- [ ] Write the landing\n- [/] Copy reviewed by Giulia\n- [-] Launch on Product Hunt\n- [>] Video demo\n\nThe launch moves to Friday[^1] because pricing is open. %%ask about the budget%%\n\n[^1]: Decided on the call of the 18th.\n")
           # Diagrams (DiagramFlowUITests): a flowchart, a chart and a formula, drawn with Pele and KaTeX.
           (root / "Diagram flow.md").write_text("# Diagram flow\n\nThe plan.\n\n```mermaid\nflowchart LR\n  F[\"Basics\"] --> B1[\"Block 1: read APIs\"]\n  B1 --> B2[\"Block 2: build\"]\n  B2 --> C[\"Cheatsheet\"]\n  classDef base fill:#e8f3ff,stroke:#2563eb,color:#0f172a;\n  class F base;\n```\n\nWhere the time goes.\n\n```mermaid\npie title Week\n  \"Build\" : 45\n  \"Review\" : 30\n  \"Meetings\" : 25\n```\n\n```math\nE = mc^2\n```\n\nThe end.\n")
+          # Tauri's commands (TauriCommandsFlowUITests): two notes side by side, and a private one.
+          (root / "Pane flow left.md").write_text("# Pane flow left\n\nLeft body.\n")
+          (root / "Pane flow right.md").write_text("# Pane flow right\n\nRight body.\n")
+          (root / "Private summary flow.md").write_text("---\nprivate: true\n---\n# Private summary flow\n\nKept here.\n")
           # Nested tags for the sidebar's tag tree (SidebarFlowUITests).
           (root / "Tag tree flow.md").write_text("---\ntags: [domain/product/framework]\n---\n# Tag tree flow\n")
           (root / "Tag tree flow two.md").write_text("# Tag tree flow two\n\n#domain/growth\n")

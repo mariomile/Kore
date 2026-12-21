@@ -76,6 +76,7 @@ enum TauriSettingsImport {
     /// Tauri key, Kore Native key, and the values Kore Native knows.
     private static let strings: [(String, String, Set<String>)] = [
         ("theme", MacAppearance.themeKey, Set(KoreTheme.allCases.map(\.rawValue))),
+        ("visualTheme", MacLook.key, Set(MacLook.allCases.map(\.rawValue))),
         ("accentColor", MacAppearance.accentKey, Set(KoreAccent.allCases.map(\.rawValue))),
         ("glassIntensity", GlassIntensity.key, Set(GlassIntensity.allCases.map(\.rawValue))),
         ("uiRadius", UICorners.key, Set(UICorners.allCases.map(\.rawValue))),
@@ -132,8 +133,6 @@ enum TauriSettingsImport {
             if let value = doc[tauri] as? Bool { put(value, native) }
         }
         if let hex = doc["customAccentColor"] as? String, AccentMix.color(hex) != nil { put(hex, MacAppearance.customAccentKey) }
-        // Tauri's look is one of three; Kore Native has the glass one as a switch.
-        if let look = doc["visualTheme"] as? String { put(look == "liquid-glass", MacGlass.key) }
         if let binding = doc["quickCaptureShortcut"] as? String, let chord = QuickEntryShortcut(tauri: binding) {
             put(chord.stored, QuickEntry.shortcutKey)
         }
@@ -146,6 +145,14 @@ enum TauriSettingsImport {
             // before that never chose to show it. An empty list is a choice.
             if doc["libraryShelfDefaulted"] as? Bool != true, !hidden.contains("library") { hidden.append("library") }
             put(hidden, "kore.mac.hiddenSidebarItems")
+        }
+        let searches = (doc["savedSearches"] as? [[String: Any]] ?? []).compactMap { entry -> SavedSearch? in
+            guard let id = entry["id"] as? String, !id.isEmpty, let query = entry["query"] as? String, !query.isEmpty else { return nil }
+            return SavedSearch(id: id, query: query)
+        }
+        if !searches.isEmpty, defaults.object(forKey: SavedSearches.key) == nil {
+            SavedSearches.store(searches, in: defaults)
+            count += 1
         }
         return count
     }

@@ -21,6 +21,7 @@ words for the person using the app.
 ### Fixed
 - Long property lists wrap and no longer push the other fields off the page.
 - Selecting paragraphs with blank lines between them shows every one as selected.
+- Peek Note from a link's right-click menu stays open: the small hover card no longer comes up over it.
 - When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.
 - Notes changed while the Mac slept show up right after it wakes.
 

@@ -120,26 +120,11 @@ extension SelectionDisplay {
             if rect.containsEnd, Self.sameLine(frame, end), abs(frame.maxX - end.minX) < 12 {
                 frame.size.width = end.minX - frame.minX
             }
-            return frame == rect.rect || frame.width <= 0 ? rect : EdgeRect(rect, frame: frame)
+            return frame == rect.rect || frame.width <= 0 ? rect : MovedSelectionRect(rect, frame: frame)
         }
     }
 
     private static func sameLine(_ rect: CGRect, _ caret: CGRect) -> Bool {
         caret.midY >= rect.minY && caret.midY <= rect.maxY
-    }
-
-    /// A rect of UIKit's selection with its frame moved, the rest kept.
-    private final class EdgeRect: UITextSelectionRect {
-        private let base: UITextSelectionRect
-        private let frame: CGRect
-        init(_ base: UITextSelectionRect, frame: CGRect) {
-            self.base = base
-            self.frame = frame
-        }
-        override var rect: CGRect { frame }
-        override var writingDirection: NSWritingDirection { base.writingDirection }
-        override var containsStart: Bool { base.containsStart }
-        override var containsEnd: Bool { base.containsEnd }
-        override var isVertical: Bool { base.isVertical }
     }
 }

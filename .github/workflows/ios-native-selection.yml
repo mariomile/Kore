@@ -6,7 +6,7 @@ name: iOS native selection
 
 on:
   push:
-    branches: [claude/project-thread-6cj99y]
+    branches: [claude/project-thread-6cj99y, claude/project-thread-sxwqdu]
     paths: ['apps/ios-native/**', '.github/workflows/ios-native-selection.yml']
   workflow_dispatch:
 

@@ -7,6 +7,23 @@ show the headline and up to four `- **[Icon] Title:** one line` items (Icon is
 a Kore icon name); the release's picture is `WhatsNew/<version>.jpg`. Plain
 words for the person using the app.
 
+## 0.2.43 (2026-12-21)
+
+> Tasks with more than two states, and selected blocks as cards
+
+### New
+- **[CheckCircle] Task states:** right-click a task's box for in progress, deferred or cancelled. Chat, Quick Open and link previews read them too.
+- **[Note] Footnotes and comments:** footnotes read as small numbers, and `%% comments %%` stay hidden until you edit them.
+- **[LayoutGrid] Selected blocks are cards:** one per block, as on iPhone, with the same menu of actions.
+- **[Cloud] Kore Cloud updates itself:** Native installs its newest version, also while Kore is open.
+- kore:// links open Kore Native.
+
+### Fixed
+- Long property lists wrap and no longer push the other fields off the page.
+- Selecting paragraphs with blank lines between them shows every one as selected.
+- When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.
+- Notes changed while the Mac slept show up right after it wakes.
+
 ## 0.2.42 (2026-12-21)
 
 > Steady 120 Hz, and diagrams in your notes

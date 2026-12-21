@@ -111,7 +111,7 @@ private struct PageMenu: View {
         .frame(width: 296)
         .task(id: path) {
             guard let path else { return }
-            text = session.livePath == path && !session.liveText.isEmpty ? session.liveText : (try? store.vault.read(path)) ?? ""
+            text = session.currentText(of: path) ?? ""
             // Resolve availability once per menu, off the main thread.
             // Keep the credential itself out of view state.
             async let metadata: Void = readFoot(path)

@@ -17,7 +17,6 @@ Automation gate script | agents/new-routine-dialog.tsx
 Automation name | agents/new-routine-dialog.tsx
 Automation prompt | agents/new-routine-dialog.tsx
 Name — e.g. Morning brief | agents/new-routine-dialog.tsx
-When a note of a type changes | agents/new-routine-dialog.tsx
 More options… | all-notes/add-property-popover.tsx
 Keep empty to clear | all-notes/all-notes-bulk-bar.tsx
 Notes that belong here show up as soon as they exist. | all-notes/all-notes-grid.tsx
@@ -247,7 +246,6 @@ Attachments folder | settings/obsidian-import-mapping.tsx
 Daily note file name format | settings/obsidian-import-mapping.tsx
 Folder mapping | settings/obsidian-import-mapping.tsx
 Leave out a folder | settings/obsidian-import-mapping.tsx
-Continue the vault’s Git history | settings/obsidian-import-section.tsx
 Any OpenAI-compatible server — local (Ollama, LM Studio) or remote. | settings/provider-brands.tsx
 Calls the Anthropic API directly with your key. | settings/provider-brands.tsx
 Calls the Gemini API with a Google AI Studio key. | settings/provider-brands.tsx

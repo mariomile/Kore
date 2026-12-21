@@ -92,7 +92,7 @@ final class KoreCloudSync {
     /// notice): the poll, the user's own asks and any edit go sooner.
     @ObservationIgnored private var retryAt: ContinuousClock.Instant?
     /// True while this sync's own disk writes reach the store: not local edits.
-    @ObservationIgnored private var applying = false
+    @ObservationIgnored private(set) var applying = false
 
     private static let pushDelay: Duration = .milliseconds(300)
     private static let activePoll: Duration = .seconds(3)

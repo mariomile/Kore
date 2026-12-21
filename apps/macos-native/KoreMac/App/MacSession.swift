@@ -91,6 +91,8 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
+    /// Outside agents reading, writing and showing notes in this vault.
+    let agents = AgentsLive()
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
@@ -288,6 +290,7 @@ final class MacSession {
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
+        if !Self.isPreviewRun { agents.attach(self, root: root) }
         Task {
             // Sync starts on the list the vault closed with, as the iPhone's
             // launch does: a pull never waits for the check of every file.
@@ -388,6 +391,7 @@ final class MacSession {
     }
 
     func closeVault() {
+        agents.detach()
         watcher?.stop()
         watcher = nil
         cloud?.suspend()

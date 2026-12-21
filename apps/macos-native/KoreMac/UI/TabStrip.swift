@@ -36,8 +36,11 @@ struct TabStrip: View {
                     .animation(MacTokens.snappy, value: session.tabs.map(\.id))
                 }
                 .scrollIndicators(.never)
+                // Agents' capsules take their room first, down to one tab's.
+                .frame(minWidth: 132)
             }
             Spacer(minLength: 0)
+            if !session.tabsInSidebar { AgentCapsules().layoutPriority(1) }
         }
     }
 }

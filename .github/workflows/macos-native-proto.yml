@@ -4,7 +4,7 @@ name: macOS native prototype build
 
 on:
   push:
-    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78]
+    branches: [claude/project-thread-95ndvb, claude/project-thread-kdyj78, claude/project-thread-57oeli]
     paths:
       [
         'apps/macos-native/**',
@@ -178,6 +178,11 @@ jobs:
           (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
           (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
           PY
+          # Agents live (AgentLiveFlowUITests): an agent that writes, and shows a note,
+          # once the test types its word.
+          python3 ci/flow-agent.py seed "$PWD/ci-vault"
+          python3 ci/flow-agent.py run "$PWD/ci-vault" &
+          agent=$!; trap 'kill $agent 2>/dev/null || true' EXIT
           # Activity undo (ActivityUndoFlowUITests): an agent renames a note, then a
           # new note takes the old name.
           g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }

@@ -10,7 +10,6 @@ import {
 } from '../markdown/edit'
 import { formatEmbedBlock } from '../markdown/embed-block'
 import { upsertFrontmatter } from '../markdown/frontmatter'
-import { markdownLinkDestination } from '../markdown/link-destination'
 import { linkKind } from '../markdown/link-kind'
 import { ensureBacklinkTarget } from './backlink-target'
 import { captureLocalDate } from './capture-identity'
@@ -21,6 +20,16 @@ import { xPostId } from './link-preview-providers'
 import { youtubeVideoId } from './oembed'
 import { resolveXPostEmbed } from './post-embed'
 import type { XPost } from '@post-embed/types'
+import {
+  X_POSTS_NOTE_TITLE,
+  largeXAvatar,
+  markdownLink,
+  quoted,
+  xAvatarFileName,
+  xImageFileName,
+  xPostCard,
+  xUrlHandle,
+} from '../x/post-card'
 
 /**
  * Placed captures: a link the iOS share sheet shared with a chosen look and
@@ -45,30 +54,12 @@ function effectiveLook(url: string, look: CaptureLook): CaptureLook {
   return kind === 'social' || kind === 'video' ? 'embed' : 'card'
 }
 
-/** `[Title](url)`, the title's own brackets escaped. */
-export function markdownLink(url: string, title: string): string {
-  return `[${title.replaceAll(/[[\]\\]/g, String.raw`\$&`)}](${url})`
-}
-
-/** `text` as a Markdown quote, one `> ` per line (blank lines kept inside it). */
-function quoted(text: string): string {
-  return text
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => (line.trim() === '' ? '>' : `> ${line}`))
-    .join('\n')
-}
+export { markdownLink }
 
 function bounded(text: string): string {
   if (text.length <= MAX_QUOTED_CHARS) return text
   const cut = text.lastIndexOf('\n\n', MAX_QUOTED_CHARS)
   return `${text.slice(0, cut > 0 ? cut : MAX_QUOTED_CHARS)}\n\n…`
-}
-
-/** The `@handle` an `x.com/<handle>/status/<id>` link names (`null` for `/i/status/…`). */
-function urlHandle(url: string): string | null {
-  const handle = new URL(url).pathname.split('/')[1] ?? ''
-  return handle === '' || handle === 'i' ? null : handle
 }
 
 /** The post's words with its links kept as Markdown links. */
@@ -81,13 +72,6 @@ function postWords(post: XPost): string {
     )
     .join('')
     .trim()
-}
-
-/** The file extension X serves a photo as: the URL's own, else its `format` parameter. */
-function postImageExtension(url: string): string {
-  const parsed = new URL(url)
-  const named = /\.(jpe?g|png|webp|gif)$/i.exec(parsed.pathname)?.[1]
-  return (named ?? parsed.searchParams.get('format') ?? 'jpg').toLowerCase()
 }
 
 /**
@@ -107,56 +91,6 @@ async function keptPostImage(
   }
 }
 
-/** X serves a profile picture at 48px by default; this is the size a card draws sharp. */
-function largeAvatar(url: string): string {
-  return url.replace(/_normal(\.\w+)$/, '_200x200$1')
-}
-
-/**
- * Pinned to UTC: the day is written into the note, so the same post must read
- * the same whichever device, and whichever time zone, saved it.
- */
-const POST_DATE = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
-/** `21 Nov 2026` (the UTC day), or null for a post with no readable date. */
-function postDay(iso: string): string | null {
-  const time = Date.parse(iso)
-  return Number.isNaN(time) ? null : POST_DATE.format(time)
-}
-
-/**
- * Who wrote the post and when, as the pieces of one Markdown line: the
- * profile picture (kept in the vault as `x-avatar-<handle>`, 40px wide where
- * a reader honours `|40`), the name, the handle linked to the profile, and
- * the day linked to the post itself, as X does.
- */
-async function postByline(post: XPost, url: string, generation: number): Promise<string[]> {
-  const { name, handle, avatar } = post.author
-  const picture =
-    avatar === undefined
-      ? null
-      : await keptPostImage(
-          largeAvatar(avatar),
-          `x-avatar-${handle}.${postImageExtension(avatar)}`,
-          generation,
-        )
-  const displayName = name.trim().replaceAll(/[\\*_`[\]]/g, String.raw`\$&`)
-  return [
-    ...(picture === null ? [] : [`![|40](${markdownLinkDestination(picture)})`]),
-    ...(displayName === '' ? [] : [`**${displayName}**`]),
-    markdownLink(`https://x.com/${handle}`, `@${handle}`),
-    markdownLink(url, postDay(post.createdAt) ?? 'Post on X'),
-  ]
-}
-
-/** The note every shared X post links to, so its backlinks list the posts. */
-const X_POSTS_NOTE_TITLE = 'X posts'
-
 /**
  * An X post as a plain Markdown card any Markdown reader (Obsidian, an
  * agent, `cat`) shows as the post: a list item whose line says who wrote it
@@ -174,42 +108,47 @@ async function postCard(envelope: CaptureEnvelope, generation: number): Promise<
   } catch {
     post = undefined
   }
-  const handle = urlHandle(envelope.url)
-  const byline = post
-    ? await postByline(post, envelope.url, generation)
-    : [markdownLink(envelope.url, handle ? `@${handle}` : 'Post on X')]
-  const postsNote = await ensureBacklinkTarget(X_POSTS_NOTE_TITLE, generation)
-  const quote: string[] = []
-  const words = envelope.selection?.trim() || (post ? postWords(post) : '')
-  if (words) {
-    quote.push(words)
-  }
+  const postId = xPostId(envelope.url)
   const images = (post?.media ?? []).flatMap((media) => {
     const image = media.type === 'photo' ? media.url : media.poster
     return image && media.unavailable !== true ? [image] : []
   })
-  const postId = xPostId(envelope.url)
-  const kept = await Promise.all(
-    images.map(
-      async (image, index) =>
-        (await keptPostImage(
-          image,
-          `x-${postId ?? 'post'}-${index + 1}.${postImageExtension(image)}`,
+  const [avatar, kept] = await Promise.all([
+    post?.author.avatar === undefined
+      ? null
+      : keptPostImage(
+          largeXAvatar(post.author.avatar),
+          xAvatarFileName(post.author.handle, post.author.avatar),
           generation,
-        )) ?? image,
+        ),
+    Promise.all(
+      images.map(
+        async (image, index) =>
+          (await keptPostImage(
+            image,
+            xImageFileName(postId ?? 'post', index + 1, image),
+            generation,
+          )) ?? image,
+      ),
     ),
+  ])
+  return xPostCard(
+    {
+      url: envelope.url,
+      author: post
+        ? {
+            name: post.author.name,
+            handle: post.author.handle,
+            createdAt: post.createdAt,
+            avatar,
+          }
+        : null,
+      words: envelope.selection?.trim() || (post ? postWords(post) : ''),
+      images: kept,
+      note: envelope.note ?? null,
+    },
+    await ensureBacklinkTarget(X_POSTS_NOTE_TITLE, generation),
   )
-  quote.push(...kept.map((image) => `![](${markdownLinkDestination(image)})`))
-  const children = quote.length > 0 ? [quoted(quote.join('\n\n'))] : []
-  const note = envelope.note?.trim()
-  if (note) {
-    children.push(note)
-  }
-  const head = `- ${[...byline, `[[${postsNote}]]`].join(' ')}`
-  const body = children.join('\n\n').replaceAll(/^(?=.)/gm, '  ')
-  // A blank line under the byline, as the editor writes the item back: the
-  // first save then changes nothing.
-  return body === '' ? head : `${head}\n\n${body}`
 }
 
 /**
@@ -353,7 +292,7 @@ export async function sourceNoteSource(
     const heading = text.kind === 'transcript' ? TRANSCRIPT_HEADING : PAGE_TEXT_HEADING
     parts.push(`## ${heading}`, text.markdown.trim())
   }
-  const author = text?.author ?? (isPost ? `@${urlHandle(envelope.url) ?? ''}` : null)
+  const author = text?.author ?? (isPost ? `@${xUrlHandle(envelope.url) ?? ''}` : null)
   return upsertFrontmatter(`# ${title.trim()}\n\n${parts.join('\n\n')}\n`, {
     id: newNoteId(),
     url,

@@ -18,9 +18,12 @@ enum GlyphInk {
         guard CTFontGetGlyphsForCharacters(font as CTFont, &chars, &glyphs, chars.count) else { return nil }
         let box = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 1)
         let slot = view.firstRect(for: one)
-        let advance = (ch as NSString).size(withAttributes: [.font: font]).width
-        // firstRect's end less the advance: where the glyph's origin stands.
-        let origin = slot.maxX - advance
+        // The glyph's own advance and the tracking set after it: firstRect's
+        // end less both is where the glyph's origin stands.
+        var advances = [CGSize](repeating: .zero, count: glyphs.count)
+        CTFontGetAdvancesForGlyphs(font as CTFont, .horizontal, glyphs, &advances, glyphs.count)
+        let kern = view.textStorage.attribute(.kern, at: offset, effectiveRange: nil) as? CGFloat ?? 0
+        let origin = slot.maxX - advances.reduce(0) { $0 + $1.width } - kern
         return CGRect(x: origin + box.minX, y: slot.minY, width: box.width, height: slot.height)
     }
 

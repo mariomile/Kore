@@ -42,6 +42,26 @@ fn fixture_with_vectors() -> Fixture {
 }
 
 #[test]
+fn model_reports_whether_it_is_here_and_a_failed_download_says_why() {
+    let fixture = graph();
+    let models = tempfile::tempdir().unwrap();
+    let env: [(&str, &std::path::Path); 3] = [
+        ("HOME", models.path()),
+        ("KORE_MODEL_DIR", models.path()),
+        ("HF_ENDPOINT", std::path::Path::new("http://127.0.0.1:9")),
+    ];
+
+    let output = kore_env(&fixture, &["model", "--json"], &env);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    assert_eq!(json(&output)["model"], MODEL_ID);
+    assert!(json(&output)["path"].is_null());
+
+    let output = kore_env(&fixture, &["model", "--download"], &env);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("could not download the model"));
+}
+
+#[test]
 fn hybrid_falls_back_to_lexical_without_a_semantic_index() {
     let fixture = graph();
     fixture.write_note("notes/a.md", "# Alpha\nsearchable text\n");

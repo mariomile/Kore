@@ -45,6 +45,7 @@ kore done <text>           # tick a task off by its text (--undo reopens)
 kore mcp                   # serve the graph to MCP clients over stdio (--read-only, --memory-only, --http <addr>)
 kore brain                 # write memory through the vault's cyber-brain script (status, trust, remember, loop, decision)
 kore index                 # build or refresh the index without the app (Node 22+, --rebuild, --embed)
+kore model                 # the model semantic search runs on (--download fetches it once, ~330 MB)
 kore sources               # pull Readwise highlights and Granola meetings without the app (--only, --since)
 kore keys add <name>       # a named agent's own key for mcp --http (--write or --propose; list, remove)
 kore proposals             # writes from --propose keys waiting for you (accept <id>, reject <id>)
@@ -137,7 +138,7 @@ ranking below fused by reciprocal rank (K = 60) with semantic neighbors, so a
 plain-language question ("what did I decide about pricing") finds notes that
 discuss it without its exact words. The semantic leg embeds the query with
 the app's own model (EmbeddingGemma, read from the app's `models` folder, or
-`$KORE_MODEL_DIR`; the CLI never downloads it), runs a KNN over the chunk
+`$KORE_MODEL_DIR`; `kore model --download` fetches it), runs a KNN over the chunk
 vectors the app stored in `embedding_chunks`, drops neighbors past cosine
 distance 0.6 and keeps each note's best chunk. Search filters constrain both
 legs. Before it trusts the model, the CLI re-embeds one stored chunk and
@@ -530,10 +531,11 @@ and index writes with the same Rust code the app uses
   (it lands in `packages/core/dist/`).
 - `--embed` also brings semantic search's vectors up to date with the app's
   own embedding pass (changed chunks only, the vault's
-  `semantic.excludeFolders` kept out), run with the model the app downloaded
-  (`$KORE_MODEL_DIR` elsewhere). A run embeds the notes it re-indexed and
+  `semantic.excludeFolders` kept out), run with the model
+  `kore model --download` fetches. A run embeds the notes it re-indexed and
   loads the model only when there are some; the first run of a day,
-  `--rebuild`, and the run after one that stopped halfway check every note. Without the model the vectors are left as they are, with a
+  `--rebuild`, and the run after one that stopped halfway check every note.
+  Without the model the vectors are left as they are, with a
   warning. Kore Native for Mac runs it after vault changes.
 - Do not run it on a graph the app has open: both would write the same file.
 - Exits `0` when the index is current, `1` on failure. Notes that fail to
@@ -543,6 +545,21 @@ and index writes with the same Rust code the app uses
 ```jsonc
 // kore index --json
 { "notes": 5155, "written": 2, "removed": 1, "moved": 0, "embedded": 2, "elapsedMs": 270 }
+```
+
+### `kore model [--download] [--json]`
+
+Shows whether the embedding model semantic search runs on is on this machine.
+`--download` fetches it once (EmbeddingGemma, about 330 MB from Hugging Face,
+checked against a pinned size and SHA-256) into the folder the Kore apps
+share, or `$KORE_MODEL_DIR`; an interrupted download resumes. `HF_ENDPOINT`
+names a mirror. Kore Native for Mac runs it when semantic search for agents
+is switched on.
+
+```jsonc
+// kore model --download --json: progress while it downloads, the state last
+{ "done": 4194304, "total": 333590944 }
+{ "model": "embeddinggemma-300m-q8_0-d256", "size": 333590944, "path": "/Users/me/Library/Application Support/app.kore.desktop/models/…gguf" }
 ```
 
 ### `kore sources [--only readwise|granola] [--since WHEN] [--json]`

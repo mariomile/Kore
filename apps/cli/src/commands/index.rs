@@ -81,7 +81,7 @@ pub fn run(root: &Path, json: bool, rebuild: bool, embed: bool) -> Result<(), Cl
     if embed {
         match embed::locate_model() {
             Some(model) => host = host.with_model(model),
-            None => warn("semantic vectors left as they are: the embedding model isn't on this machine (the Kore app downloads it)"),
+            None => warn("semantic vectors left as they are: the embedding model isn't on this machine (kore model --download fetches it)"),
         }
     }
     let started = Instant::now();

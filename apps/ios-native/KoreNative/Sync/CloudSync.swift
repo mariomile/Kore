@@ -56,6 +56,9 @@ final class CloudSyncModel<Status: CloudSyncStatus> {
         self.fixtures = fixtures
     }
 
+    /// There is a Kore Cloud and it serves this source (an old one answers 404).
+    var reachable: Bool { access != nil && !unsupported }
+
     #if DEBUG
     var fixture: Status? { UserDefaults.standard.string(forKey: fixtureKey).flatMap { fixtures()[$0] } }
     #endif

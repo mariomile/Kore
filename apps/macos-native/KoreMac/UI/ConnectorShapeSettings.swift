@@ -104,28 +104,26 @@ struct ConnectorShapeSettings<Status: ConnectorShapeStatus>: View {
     }
 
     @ViewBuilder private func daily(_ shape: ConnectorShape) -> some View {
-        let fallback = Status.source.dailyHeading ?? "Links"
         SettingsSwitch("Link in today’s note", "A new note gets a line in that day’s daily note.",
-                       isOn: Binding(get: { shape.daily != .off }, set: { save(.init(daily: $0 ? .key(fallback) : .off)) }))
+                       isOn: Binding(get: { shape.daily != .off }, set: { save(shape.turning(daily: $0, source: Status.source)) }))
             .accessibilityIdentifier("\(id)-daily")
         if let heading = shape.daily.key {
             LabeledRow("Under", "The heading the line goes under.") {
-                SettingsCommitField(value: heading, placeholder: fallback) { save(.init(daily: .key($0))) }
+                SettingsCommitField(value: heading, placeholder: heading) { save(.init(daily: .key($0))) }
             }
         }
     }
 
     @ViewBuilder private func apply(_ status: Status) -> some View {
         let notes = status.notes ?? 0
-        let working = status.applying != nil || model.applyRunning
+        let working = model.applyWorking
         HStack(alignment: .center, spacing: MacTokens.space4) {
-            Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied)
-                 + " Apply moves, renames and retypes them; it never changes their text.")
+            Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
                 .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.accentSoftText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("\(id)-apply-line")
             Spacer(minLength: MacTokens.space4)
-            SettingsButton(title: working ? "Updating…" : "Apply to \(notes == 1 ? "1 note" : "\(notes) notes")", kind: .primary,
+            SettingsButton(title: ConnectorShapeRules.applyTitle(notes: notes, working: working), kind: .primary,
                            disabled: notes == 0 || working || model.busy) { Task { await model.applyToNotes() } }
                 .accessibilityIdentifier("\(id)-apply")
         }

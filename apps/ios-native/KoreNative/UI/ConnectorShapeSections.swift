@@ -121,14 +121,12 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
 
     @ViewBuilder private func daily(_ shape: ConnectorShape) -> some View {
         Section {
-            Toggle("Link in today’s note", isOn: Binding(get: { shape.daily != .off }, set: { on in
-                save(.init(daily: on ? .key(dailyFallback) : .off))
-            }))
+            Toggle("Link in today’s note", isOn: Binding(get: { shape.daily != .off }, set: { save(shape.turning(daily: $0, source: Status.source)) }))
             .tint(Color(token: Tokens.accent))
             .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("\(id)-daily")
             if let heading = shape.daily.key {
-                CommitField(label: "Under", value: heading, placeholder: dailyFallback, draft: .constant(nil)) { save(.init(daily: .key($0))) }
+                CommitField(label: "Under", value: heading, placeholder: heading, draft: .constant(nil)) { save(.init(daily: .key($0))) }
             }
         } header: { SectionTitle(text: "Daily note") } footer: {
             Text("A new note gets a line in that day’s daily note, under this heading.").font(.kore(.secondary))
@@ -136,19 +134,16 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
         .listRowSeparator(.hidden)
     }
 
-    /// The heading a link goes under when it is turned back on.
-    private var dailyFallback: String { Status.source.dailyHeading ?? "Links" }
-
     // MARK: Apply
 
     @ViewBuilder private func apply(_ status: Status) -> some View {
         let notes = status.notes ?? 0
-        let working = status.applying != nil || model.applyRunning
+        let working = model.applyWorking
         Section {
             Button { Task { await model.applyToNotes() } } label: {
                 HStack(spacing: Tokens.space2) {
                     if working { ProgressView().tint(Color(token: Tokens.textOnAccent)) }
-                    Text(working ? "Updating…" : "Apply to \(notes == 1 ? "1 note" : "\(notes) notes")")
+                    Text(ConnectorShapeRules.applyTitle(notes: notes, working: working))
                 }
                 .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.textOnAccent))
@@ -161,8 +156,7 @@ struct ConnectorShapeSections<Status: ConnectorShapeStatus>: View {
             .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
             .accessibilityIdentifier("\(id)-apply")
         } footer: {
-            Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied)
-                 + " Apply moves, renames and retypes them; it never changes their text.")
+            Text(ConnectorShapeRules.applyLine(notes: notes, applying: status.applying, last: status.lastApplied))
                 .font(.kore(.secondary))
                 .accessibilityIdentifier("\(id)-apply-line")
         }

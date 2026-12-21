@@ -116,6 +116,19 @@ import XCTest
         XCTAssertTrue(try vault.toggleTask(d).contains("- [ ] D"), "a dropped one reopens")
         XCTAssertTrue(try vault.toggleTask(d).contains("- [-] D"), "undoing that drops it again")
         XCTAssertTrue(try vault.toggleTask(d, onlyComplete: true).contains("- [-] D"), "mark done never reopens it")
+
+        try "- [x] Water @repeat(weekly) [[2030-01-07]]\n".write(to: file, atomically: true, encoding: .utf8)
+        let done = try XCTUnwrap(TaskText.extract(try vault.read("Plan.md"), path: "Plan.md", title: "", modified: .now, openOnly: false).first)
+        XCTAssertTrue(try vault.toggleTask(done).contains("- [ ] Water"))
+        XCTAssertEqual(try vault.toggleTask(done).components(separatedBy: "Water").count, 2, "undoing a reopening adds no occurrence")
+
+        let recurring = "- [ ] Water @repeat(weekly) [[2030-01-07]]\n\nlast\n"
+        try recurring.write(to: file, atomically: true, encoding: .utf8)
+        let water = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
+        XCTAssertTrue(try vault.toggleTask(water).hasSuffix("last\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n"))
+        XCTAssertEqual(try vault.toggleTask(water), recurring, "undoing the tick takes the next one back")
+        try (try vault.toggleTask(water) + "more\n").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertTrue(try vault.toggleTask(water).contains("[[2030-01-14]]\nmore"), "a next one with words after it stays")
     }
 
     func testBlockCommandsNeverWriteASecondBox() {
@@ -207,6 +220,9 @@ import XCTest
         h.diskChange("`%%` then %%secret%% on\n\nlast")
         XCTAssertEqual(alpha(h, at(h, "secret")), 0, "a comment after code still hides")
         XCTAssertGreaterThan(alpha(h, at(h, "then")), 0)
+        h.diskChange("%%it`s%% and %%that`s%% end\n\nlast")
+        XCTAssertGreaterThan(alpha(h, at(h, "and")), 0, "a stray backtick in two comments hides no words between them")
+        XCTAssertEqual(alpha(h, at(h, "that")), 0)
     }
 
     func testAFootnotesNumberIsNeverMadeALink() {

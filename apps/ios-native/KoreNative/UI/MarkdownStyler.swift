@@ -1011,9 +1011,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A comment is out of sight, a footnote its small number; not in code.
         var numbers: CGFloat = 0
         if shown.contains("%%") || shown.contains("[^") {
-            let codes = { code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range) }
-            for r in comments(shown, codes: codes()).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
-            let inCode = codes()
+            for r in comments(shown).reversed() { shown = (shown as NSString).replacingCharacters(in: r, with: "") }
+            let inCode = code.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).map(\.range)
             for m in NoteMarks.footnote.matches(in: shown, range: NSRange(location: 0, length: (shown as NSString).length)).reversed()
             where !inCode.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
                 numbers += ((shown as NSString).substring(with: m.range(at: 1)) as NSString)
@@ -1486,7 +1485,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         // Nothing inside a hidden comment draws or answers a tap.
-        let comments = Self.comments(lineText, codes: codes.map(\.range))
+        let comments = Self.comments(lineText)
         let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
         let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local).filter(shown) : []
         let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local).filter(shown) : []
@@ -1604,12 +1603,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         styleEmbeds(s, lineText, line, active: active, inCard: inCard, hidden: active ? [] : comments)
     }
 
+    /// Whichever opens first holds the other.
+    private static let codeOrComment = try! NSRegularExpression(pattern: "`[^`\\n]+`|" + NoteMarks.comment.pattern)
+
     /// The line's `%%comments%%`; a `%%` inside code is code.
-    private static func comments(_ lineText: String, codes: [NSRange]) -> [NSRange] {
+    private static func comments(_ lineText: String) -> [NSRange] {
         guard lineText.contains("%%") else { return [] }
-        var line = lineText as NSString
-        for r in codes { line = line.replacingCharacters(in: r, with: String(repeating: "`", count: r.length)) as NSString }
-        return NoteMarks.comment.matches(in: line as String, range: NSRange(location: 0, length: line.length)).map(\.range)
+        let ns = lineText as NSString
+        return codeOrComment.matches(in: lineText, range: NSRange(location: 0, length: ns.length)).map(\.range)
+            .filter { ns.character(at: $0.location) == 37 }
     }
 
     /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`
@@ -1799,10 +1801,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .collection(let fence):
             let key = "c:\(fence.body.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
+        case .embed where !previewsAllowed:
+            // A private note sends nothing out (embedded-media.tsx): a lock row.
+            if first { block = EmbedBlock(.placeholder(icon: "Lock", title: "Private note", caption: "Remote embeds are disabled for private notes.", key: nil), width: contentWidth) }
         case .embed(.url(let url, let layout)):
-            // The page's card; until its preview arrives the fence reads as code.
-            guard previewsAllowed, let preview = LinkPreviews.shared.preview(url) else { return false }
-            if first { linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout) }
+            // The page's card; until its preview arrives (or when it never
+            // does) a compact row naming the address, as Tauri's.
+            if first {
+                if let preview = LinkPreviews.shared.preview(url) {
+                    linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout)
+                } else {
+                    block = EmbedBlock(.placeholder(icon: "Globe", title: LinkLooks.readable(url), caption: "Link", key: nil), width: contentWidth)
+                }
+            }
         case .embed(.html(let html)):
             let key = "h:\(html.hashValue)"
             if first {

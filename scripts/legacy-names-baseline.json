@@ -54,7 +54,10 @@
   "apps/desktop/src/styles/index.css": 10,
   "apps/extension/entrypoints/capture-content.content.ts": 3,
   "apps/extension/README.md": 2,
+<<<<<<< HEAD
   "apps/ios-native/KoreNative/UI/Theme.swift": 1,
+=======
+>>>>>>> origin/claude/project-thread-8mb9ds
   "apps/ios-native/KoreNative/Vault/VaultPath.swift": 1,
   "apps/ios-native/KoreNativeTests/LongNoteTests.swift": 2,
   "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,

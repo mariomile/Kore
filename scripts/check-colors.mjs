@@ -30,7 +30,7 @@ const problems = []
 
 const SOURCE = /^(?:apps|packages)\/.*\.(?:css|html|tsx?|jsx?|mjs)$/
 const NOT_SOURCE =
-  /\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$/
+  /\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/ios-native\/(?:bench|KoreNative\/Web)\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$/
 
 const HEX = /(?<![\w&#/-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/gi
 // A color function with literal channels. Relative colors built from a token

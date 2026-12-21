@@ -80,6 +80,22 @@ enum WebEmbedPage {
         """
     }
 
+    /// An ` ```embed ` of raw HTML (Tauri's embedded-html-frame.tsx): the
+    /// markup as the page's body, in the note's `text` ink on no background.
+    /// The caller loads it with no base URL and a non-persistent store, so
+    /// it runs in an opaque origin that reaches nothing of the app's.
+    static func html(_ markup: String, fontSize: CGFloat, text: String) -> String {
+        """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        :root { color-scheme: light dark; }
+        body { margin: 0; font: \(fontSize)px -apple-system, system-ui, sans-serif; color: \(text); background: transparent; }
+        iframe { border: 0; max-width: 100%; }
+        </style></head><body>\(markup)</body></html>
+        """
+    }
+
     /// Posts `host`'s height now and on every change of it.
     private static let reportHeight = """
         function report() { webkit.messageHandlers.\(sizeHandler).postMessage(Math.ceil(host.getBoundingClientRect().height)); }

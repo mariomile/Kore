@@ -103,14 +103,28 @@ extension EditorSession {
         blockMode = true
         view.setSelectedRange(NSRange(location: copy.at + lead, length: sel.length))
     }
+
+    /// The whole blocks a block-mode selection covers, top to bottom.
+    func selectedBlocks() -> [NSRange] {
+        guard blockMode, let view = textView else { return [] }
+        let text = view.string as NSString
+        let sel = view.selectedRange()
+        var blocks: [NSRange] = []
+        var at = sel.location
+        while at < NSMaxRange(sel), let next = block(at: at, in: text), NSMaxRange(next) > at {
+            blocks.append(next)
+            at = NSMaxRange(next)
+        }
+        return blocks
+    }
 }
 
 extension MacNoteTextView {
-    /// Whole selected blocks wear the iPhone's rounded wash instead of the
-    /// text highlight; nil (or an empty range) puts the highlight back.
-    func showBlockSelection(_ range: NSRange?) {
-        blockWash = range.flatMap { $0.length > 0 ? blockWashFrame($0) : nil }
-        let highlight = blockWash == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
+    /// Whole selected blocks wear the iPhone's cards, one per block, instead
+    /// of the text highlight; none puts the highlight back.
+    func showBlockSelection(_ blocks: [NSRange]) {
+        blockWashes = BlockCards.seamed(blocks.compactMap(blockWashFrame), gap: MacTokens.space1)
+        let highlight = blockWashes.isEmpty ? MacTokens.ns(.accentSoft) : NSColor.clear
         selectedTextAttributes = [.backgroundColor: highlight]
     }
 }

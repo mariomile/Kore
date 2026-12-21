@@ -191,6 +191,11 @@ describe('reshapeNoteFrontmatter', () => {
     expect(reshapeNoteFrontmatter(taken, SPEC, from, to)).toBeNull()
   })
 
+  it('leaves frontmatter it cannot read as it is, so the note can still move', () => {
+    const broken = note.replace('url: u', 'url: [u')
+    expect(reshapeNoteFrontmatter(broken, SPEC, from, { ...from, type: 'Book' })).toBe(broken)
+  })
+
   it('lets a field take a key another field moves away from in the same rewrite', () => {
     const to = {
       ...from,

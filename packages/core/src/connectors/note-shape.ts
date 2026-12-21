@@ -256,9 +256,10 @@ function reshapedTags(tags: readonly string[], from: NoteLook, to: NoteLook): st
  * new notes, and a button updates the old ones, never their text): the type
  * and extra tags swapped, properties renamed or dropped. The body is never
  * touched, nor a property the user added. A property `from` didn't write
- * can't be filled in here (only the source knows it). When a new key is
- * already taken by something else in the note, or the frontmatter doesn't
- * read, the rewrite is refused: `null`.
+ * can't be filled in here (only the source knows it). Frontmatter that
+ * doesn't read as a mapping is left as it is (the note can still move).
+ * When a new key is already taken by something else in the note, the
+ * rewrite is refused: `null`.
  */
 export function reshapeNoteFrontmatter(
   source: string,
@@ -269,12 +270,12 @@ export function reshapeNoteFrontmatter(
   const { raw } = splitFrontmatter(source)
   let data: unknown
   try {
-    data = raw === null ? {} : parseYaml(raw)
+    data = raw === null ? {} : (parseYaml(raw) ?? {})
   } catch {
-    return null
+    return source
   }
   if (!isRecord(data)) {
-    return null
+    return source
   }
   const moves = spec.properties.flatMap(({ key }) => {
     const was = from.properties[key] ?? key

@@ -2,15 +2,11 @@
 # (head) and `base`, runs alternated so the machine's speed moves both alike.
 # For a speed fix: a single bench run's ceiling swings with the runner (the
 # same row read 40 to 91 ms), this compares medians taken side by side.
-# Both builds use head's Bench.swift, so the harness is the same.
+# Both builds use head's Bench.swift, so the harness is the same. An A/A
+# run (base = the same code) on 2026-12-21 read within 8% on every row.
 name: macOS native A/B bench
 
 on:
-  # A push of this file runs it once against the commit before (code that
-  # matches: an A/A check of the noise left).
-  push:
-    branches: [claude/project-thread-mhvzi3]
-    paths: ['.github/workflows/macos-native-ab.yml']
   workflow_dispatch:
     inputs:
       base:
@@ -21,7 +17,7 @@ on:
         default: '4'
 
 concurrency:
-  group: macos-native-ab-${{ github.ref }}
+  group: macos-native-ab-${{ github.ref }}-${{ inputs.base }}
   cancel-in-progress: true
 
 permissions:

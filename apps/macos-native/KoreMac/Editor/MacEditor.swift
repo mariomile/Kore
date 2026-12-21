@@ -159,16 +159,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onColumnWidth = { [weak session, weak text] width in
             guard let session, let storage = text?.textStorage else { return }
             session.styler.setColumnWidth(width, in: storage)
-            if session.footerWidth.width != width { session.footerWidth.width = width }
+            if session.columnWidth.width != width { session.columnWidth.width = width }
         }
-        let host = ColumnHost(rootView: header)
+        let host = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: header))
         host.sizingOptions = [.intrinsicContentSize]
         // An icon or a cover changes the header's height after SwiftUI lays it
         // out: place the text under it again, or the icon lands on the text.
         host.onResize = { [weak text] in text?.layoutColumn() }
         text.header = host
         session.header = host
-        let accessory = ColumnHost(rootView: titleAccessory ?? AnyView(EmptyView()))
+        let accessory = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView())))
         accessory.sizingOptions = [.intrinsicContentSize]
         accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
         text.titleAccessory = accessory
@@ -180,7 +180,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             text.placeEmbedsSoon()
         }
         if let footer {
-            let foot = ColumnHost(rootView: AnyView(ColumnFrame(column: session.footerWidth, content: footer)))
+            let foot = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: footer))
             foot.sizingOptions = [.intrinsicContentSize]
             foot.onResize = { [weak text] in text?.layoutColumn() }
             text.footer = foot
@@ -235,14 +235,14 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
-        if let host = session.header as? NSHostingView<Header> {
-            host.rootView = header
+        if let host = session.header as? NSHostingView<ColumnFrame<Header>> {
+            host.rootView = ColumnFrame(column: session.columnWidth, content: header)
         }
-        if let footer, let foot = session.footer as? NSHostingView<AnyView> {
-            foot.rootView = AnyView(ColumnFrame(column: session.footerWidth, content: footer))
+        if let footer, let foot = session.footer as? NSHostingView<ColumnFrame<AnyView>> {
+            foot.rootView = ColumnFrame(column: session.columnWidth, content: footer)
         }
-        if let accessory = session.titleAccessory as? NSHostingView<AnyView> {
-            accessory.rootView = titleAccessory ?? AnyView(EmptyView())
+        if let accessory = session.titleAccessory as? NSHostingView<ColumnFrame<AnyView>> {
+            accessory.rootView = ColumnFrame(column: session.columnWidth, content: titleAccessory ?? AnyView(EmptyView()))
         }
         session.textView?.layoutColumn()
     }
@@ -277,9 +277,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var blockMode = false
     var header: NSView?
     var footer: NSView?
-    /// The text column's width, which the footer lays out at: its wrapped
-    /// lines (an embed's body) then measure their real height.
-    let footerWidth = ColumnWidth()
+    /// The text column's width, which the header, the title's properties and
+    /// the footer lay out at: their wrapped lines then measure their real height.
+    let columnWidth = ColumnWidth()
     var titleAccessory: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
@@ -1003,16 +1003,18 @@ final class PassthroughClipView: PageClipView {
 
 /// A hosting view that tells the text view when its SwiftUI content changes
 /// height, so the column is laid out again on the next turn of the run loop.
-/// The editor's text column width, as the footer reads it.
+/// The editor's text column width, as the header, the title's properties and
+/// the footer read it.
 @Observable final class ColumnWidth {
     var width: CGFloat = MacTokens.readingWidth
 }
 
 /// Content laid out at the column's width, so a hosting view's fitting
-/// size is its height at that width, not at its one-line ideal width.
-struct ColumnFrame: View {
+/// size is its height at that width, not at its one-line ideal width (a
+/// long property list measured on one line, then wrapped, ran over the text).
+struct ColumnFrame<Content: View>: View {
     let column: ColumnWidth
-    let content: AnyView
+    let content: Content
     var body: some View { content.frame(width: column.width, alignment: .topLeading) }
 }
 

@@ -45,6 +45,10 @@ final class TabHold {
     @ObservationIgnored var rowFrames: [String: CGRect] = [:]
     /// The whole bar, both capsules and the gap between them.
     @ObservationIgnored var bar: CGRect = .null
+    /// On iPad the bar stands as a rail down the left.
+    var rail: Bool { bar.height > bar.width }
+    /// Where the finger was when it last landed on a tab.
+    @ObservationIgnored private var landed: CGPoint = .zero
     /// Switches the page to a tab the finger slid onto (the bar sets it).
     @ObservationIgnored var onTab: ((AppTab) -> Void)?
     /// A hold just happened: the tab's own tap that may follow is not a tap.
@@ -57,13 +61,15 @@ final class TabHold {
         guard let slot = slot(at: point, in: Self.reach) else { return }
         swallowTap = true
         pressing = true
+        landed = point
         show(slot)
         Haptics.impact(.medium)
     }
 
     func moved(to point: CGPoint) {
         guard pressing else { return }
-        if let slot = slot(at: point, in: Self.lane), slot != self.slot {
+        if let slot = slot(at: point, in: Self.lane), slot != self.slot, slides(to: point) {
+            landed = point
             show(slot)
             // A tab's own switch ticks (the bar's feedback); Chat only opens its menu.
             if slot == .chat { Haptics.selection() }
@@ -86,7 +92,7 @@ final class TabHold {
         if let picked {
             close()
             picked.action()
-        } else if !onBar(point) || items.isEmpty {
+        } else if let slot, !onBar(point) || !hasMenu(slot) {
             // Off the bar and off the menu, or a tab with nothing to offer:
             // the page it slid to is the pick.
             close()
@@ -144,6 +150,13 @@ final class TabHold {
     /// screen under it, not the air above, where it heads for a menu's row.
     private static func lane(_ frame: CGRect) -> CGRect {
         CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height + Tokens.space3)
+    }
+
+    /// The finger goes along the bar, not away from it towards a menu's row
+    /// (which may take it over the next tab's corner).
+    private func slides(to point: CGPoint) -> Bool {
+        let (dx, dy) = (abs(point.x - landed.x), abs(point.y - landed.y))
+        return rail ? dy > 1.5 * dx : dx > 1.5 * dy
     }
 
     /// Across the bar or down the iPad's rail alike.
@@ -222,7 +235,7 @@ struct TabHoldOverlay: View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             if let slot = hold.slot, let tab = hold.frames[slot] {
-                let rail = hold.bar.height > hold.bar.width
+                let rail = hold.rail
                 let place = Self.place(tab: tab.offsetBy(dx: -origin.x, dy: -origin.y), rail: rail, in: proxy.size)
                 let menuShows = hold.hasMenu(slot)
                 ZStack {
@@ -239,7 +252,7 @@ struct TabHoldOverlay: View {
                         menu(slot)
                             .padding(place.menu)
                             .padding(.bottom, hold.pressing && !rail ? Self.pillGap : 0)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.menuAlignment)
                             .id(slot)
                             .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: rail ? .leading : .bottom)))
                     }
@@ -250,7 +263,7 @@ struct TabHoldOverlay: View {
                             .fixedSize()
                             .frame(width: rail ? nil : 0, height: rail ? 0 : nil)
                             .padding(place.pill)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: rail ? .topLeading : .bottomLeading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.pillAlignment)
                             .transition(.opacity)
                     }
                 }
@@ -265,19 +278,27 @@ struct TabHoldOverlay: View {
     /// fills the screen (so the dismiss layer always covers it all): over the
     /// tab on the bar; beside it on the iPad's rail, growing down from a tab
     /// in the upper half and up from one in the lower half.
-    static func place(tab: CGRect, rail: Bool, in size: CGSize) -> (menu: EdgeInsets, pill: EdgeInsets, alignment: Alignment) {
+    static func place(tab: CGRect, rail: Bool, in size: CGSize) -> Place {
         if rail {
             let beside = tab.maxX + Tokens.space3
             let down = tab.midY < size.height / 2
-            return (EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
-                    EdgeInsets(top: tab.midY, leading: beside, bottom: 0, trailing: 0),
-                    down ? .topLeading : .bottomLeading)
+            return Place(menu: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
+                         menuAlignment: down ? .topLeading : .bottomLeading,
+                         pill: EdgeInsets(top: tab.midY, leading: beside, bottom: 0, trailing: 0),
+                         pillAlignment: .topLeading)
         }
         let above = size.height - tab.minY + Tokens.space2
         let x = min(max(tab.midX - width / 2, Tokens.screenMargin), size.width - Tokens.screenMargin - width)
-        return (EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0),
-                EdgeInsets(top: 0, leading: tab.midX, bottom: above, trailing: 0),
-                .bottomLeading)
+        return Place(menu: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), menuAlignment: .bottomLeading,
+                     pill: EdgeInsets(top: 0, leading: tab.midX, bottom: above, trailing: 0), pillAlignment: .bottomLeading)
+    }
+
+    /// The menu's and the pill's padding, and the corner each hangs from.
+    struct Place {
+        let menu: EdgeInsets
+        let menuAlignment: Alignment
+        let pill: EdgeInsets
+        let pillAlignment: Alignment
     }
 
     private func menu(_ slot: TabHold.Slot) -> some View {

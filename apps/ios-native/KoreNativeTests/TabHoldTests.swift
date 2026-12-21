@@ -24,13 +24,15 @@ final class TabHoldTests: XCTestCase {
         let (hold, opened) = bar()
         hold.began(at: CGPoint(x: 52, y: 808))
         hold.moved(to: CGPoint(x: 116, y: 808))
-        hold.moved(to: CGPoint(x: 180, y: 838))
+        hold.moved(to: CGPoint(x: 180, y: 836))
         XCTAssertEqual(opened(), [.daily, .all, .tasks], "each tab opens under the finger, a little low on the glass too")
     }
 
     func testRisingToARowPastTheNextTabKeepsTheTab() {
         let (hold, opened) = bar()
-        hold.began(at: CGPoint(x: 116, y: 808))
+        hold.began(at: CGPoint(x: 116, y: 825))
+        // Over Tasks' corner on the way up.
+        hold.moved(to: CGPoint(x: 150, y: 786))
         hold.moved(to: CGPoint(x: 160, y: 776))
         hold.moved(to: CGPoint(x: 200, y: 740))
         XCTAssertEqual(opened(), [.all], "heading for a row of Notes never opens Tasks on the way")
@@ -57,9 +59,9 @@ final class TabHoldTests: XCTestCase {
         let high = TabHoldOverlay.place(tab: CGRect(x: 16, y: 100, width: 48, height: 64), rail: true, in: size)
         XCTAssertEqual(high.menu.leading, 64 + Tokens.space3, "beside the rail, never over it")
         XCTAssertEqual(high.menu.top, 100, "a high tab's menu grows down from it")
-        XCTAssertEqual(high.alignment, .topLeading)
+        XCTAssertEqual(high.menuAlignment, .topLeading)
         let low = TabHoldOverlay.place(tab: CGRect(x: 16, y: 1000, width: 48, height: 48), rail: true, in: size)
         XCTAssertEqual(low.menu.bottom, 132, "a low one's grows up")
-        XCTAssertEqual(low.alignment, .bottomLeading)
+        XCTAssertEqual(low.menuAlignment, .bottomLeading)
     }
 }

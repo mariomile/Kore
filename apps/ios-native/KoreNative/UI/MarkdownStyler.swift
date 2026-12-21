@@ -171,9 +171,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
-    /// A blank line between blocks: markdown's block break, which Tauri
-    /// draws as no line at all (the block gap is the space). The caret's
-    /// own blank line stays full height.
+    /// The block break of a run of blank lines between blocks
+    /// (`BlockGaps.isBreak`), which Tauri draws as no line at all (the
+    /// block gap is the space). Every other blank line is an empty line.
     private lazy var blankParagraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = 0.01
@@ -761,8 +761,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 }
             } else if table.advance(text, line, active: active, width: contentWidth, pad: Tokens.space3, measure: Self.cellWidth) {
                 styleTableLine(storage, text, content, line, table, active: active)
-            } else if content.length == 0 {
-                if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
+            } else if BlockGaps.isBlank(text, line) {
+                if !active, BlockGaps.isBreak(line, in: text) { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
             } else {
                 styleLine(storage, text, content, active: active)
                 hideBlockId(storage, text, content, active: active)

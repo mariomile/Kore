@@ -365,7 +365,18 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// A note made private while it is open (or back) draws its embeds and
+    /// links anew: a shown one leaves the page.
+    private func refreshPrivacy(_ text: String) {
+        let allowed = !NoteText.isPrivate(text)
+        guard allowed != styler.previewsAllowed else { return }
+        styler.previewsAllowed = allowed
+        shown = []
+        restyleEmbeds()
+    }
+
     private func refreshProperties(_ text: String) {
+        refreshPrivacy(text)
         guard !hosts.isEmpty else { return }
         let body = NoteText.splitFrontmatter(text).1
         let head = String(text[..<body.startIndex])
@@ -374,7 +385,6 @@ extension NoteEditor.Coordinator {
         chrome.head = head
         chrome.lineTags = lineTags
         placeTitleIcon()
-        styler.previewsAllowed = !NoteText.isPrivate(text)
         DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
     }
 

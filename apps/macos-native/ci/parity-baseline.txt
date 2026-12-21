@@ -85,7 +85,6 @@ Active search filters | command-palette/search-filter-chips.tsx
 Empty on this side | conflict-note-view.tsx
 Add attendee | context-sidebar/attendee-combobox.tsx
 Toggle context panel | context-sidebar/context-sidebar.tsx
-Similar notes | context-sidebar/daily-context-sidebar.tsx
 Couldn’t load the local graph. | context-sidebar/local-graph-section.tsx
 Open beside | context-sidebar/local-graph-section.tsx
 Open in Graph | context-sidebar/local-graph-section.tsx

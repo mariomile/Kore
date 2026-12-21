@@ -62,6 +62,7 @@
   "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1,
   "apps/macos-native/KoreMac/Editor/MacEditor.swift": 1,
   "apps/macos-native/KoreMac/Settings/AgentSkills.swift": 1,
+  "apps/macos-native/KoreMac/UI/Reorder.swift": 1,
   "crates/embed/src/lib.rs": 1,
   "crates/graph-paths/src/lib.rs": 1,
   "crates/graph-paths/src/walk.rs": 3,

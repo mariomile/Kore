@@ -32,7 +32,9 @@ What that means for your work:
 
 - **Native is the product; Tauri is the spec.** Since 2026-12-18 all effort
   goes to the two Native apps, which must replace Tauri. The Tauri app gets
-  no new features, only the bug fixes Mario asks for. Its behaviour is the
+  no new features, only the bug fixes Mario asks for. Once Native replaces it
+  on the Mac and the iPhone it stays only as the Windows and Linux app (Mario
+  2026-12-21), so `apps/desktop/` is not deleted. Its behaviour is the
   executable spec Native copies flow by flow (sync included); the UX is
   renewed only where native does better.
 - **The Native apps are not on `master`.** They live on their owner branches
@@ -446,9 +448,12 @@ below ([Development workflow](#development-workflow)). These additional gates ar
   call and OS hook must sit in a capability of
   `scripts/tauri-retirement/map.json`, with its Native Mac and iPhone state.
   A Tauri change that adds one fails until you map it (`--unmapped` prints the
-  lines). `tauri-retirement.yml` checks the cited Native files and tests on
-  the owner branches and probes a Mac without Tauri; Tauri is dropped only
-  when it prints "Tauri can be retired: YES".
+  lines). Each setting, page, command, link, chat tool and editor feature also
+  gets its own line in `native`: where that app does it, or `gap: why`. Green
+  takes tests that a release gate runs (rules: `native.py`).
+  `tauri-retirement.yml` checks it all on the owner branches and probes a Mac
+  without Tauri; Tauri leaves the Mac and the iPhone only when it prints
+  "Tauri can be retired: YES".
 - The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
   type-aware rules peak just past the default heap on a stock runner, and
   without the flag the job dies with "JavaScript heap out of memory" instead of

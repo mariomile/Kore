@@ -1801,10 +1801,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .collection(let fence):
             let key = "c:\(fence.body.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
+        case .embed where !previewsAllowed:
+            // A private note sends nothing out (embedded-media.tsx): a lock row.
+            if first { block = EmbedBlock(.placeholder(icon: "Lock", title: "Private note", caption: "Remote embeds are disabled for private notes.", key: nil), width: contentWidth) }
         case .embed(.url(let url, let layout)):
-            // The page's card; until its preview arrives the fence reads as code.
-            guard previewsAllowed, let preview = LinkPreviews.shared.preview(url) else { return false }
-            if first { linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout) }
+            // The page's card; until its preview arrives (or when it never
+            // does) a compact row naming the address, as Tauri's.
+            if first {
+                if let preview = LinkPreviews.shared.preview(url) {
+                    linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout)
+                } else {
+                    block = EmbedBlock(.placeholder(icon: "Globe", title: LinkLooks.readable(url), caption: "Link", key: nil), width: contentWidth)
+                }
+            }
         case .embed(.html(let html)):
             let key = "h:\(html.hashValue)"
             if first {

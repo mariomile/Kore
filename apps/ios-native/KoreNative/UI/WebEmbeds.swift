@@ -159,7 +159,7 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         case .page(let address):
             if let url = URL(string: address) { web.load(URLRequest(url: url)) }
         case .html(let html):
-            web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
+            web.loadHTMLString(WebEmbedPage.html(html, fontSize: 15, text: Self.hex(Tokens.text, traitCollection)), baseURL: nil)
         case .mermaid(let source):
             web.loadHTMLString(WebEmbedPage.diagram(source, variables: Self.variables(traitCollection), box: Self.diagramBox), baseURL: nil)
         case .math(let source):
@@ -189,18 +189,6 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
 
     /// The diagram's room on the card it is drawn on.
     private static let diagramBox = "#d { padding: 12px; box-sizing: border-box; overflow-x: auto; } #d svg { max-width: 100%; height: auto; }"
-
-    private static func document(body: String, traits: UITraitCollection) -> String {
-        """
-        <!doctype html><html><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-        :root { color-scheme: light dark; }
-        body { margin: 0; font: 15px -apple-system, system-ui, sans-serif; color: \(hex(Tokens.text, traits)); background: transparent; }
-        iframe { border: 0; max-width: 100%; }
-        </style></head><body>\(body)</body></html>
-        """
-    }
 
     // MARK: Delegates
 

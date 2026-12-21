@@ -58,14 +58,25 @@ struct SyncControls: View {
                         try? await Task.sleep(for: .seconds(30))
                     }
                 }
-            if primary != nil, !store.conflicts.isEmpty {
-                KoreSection(label: "Needs review", footer: "Edited on two devices at once. Open a note to choose what to keep.") {
+            if primary != nil, !store.conflicts.isEmpty || !store.duplicateIDs.isEmpty {
+                KoreSection(label: "Needs review", footer: store.duplicateIDs.isEmpty
+                            ? "Edited on two devices at once. Open a note to choose what to keep."
+                            : "Edited on two devices at once, or renamed differently on two devices and now two files. Open a note to choose what to keep.") {
                     ForEach(store.conflicts) { note in
                         KoreButtonRow(row: KoreRow(glyph: "AlertTriangle", title: note.title, subtitle: note.path, accessory: .chevron, glyphTint: Tokens.warning)) {
                             IntentInbox.shared.openPath = note.path
                             closeSettings()
                         }
                         .accessibilityIdentifier("conflict-\(note.path)")
+                    }
+                    ForEach(store.duplicateIDs.flatMap { fork in fork.paths.map { (fork.paths.count, $0) } }, id: \.1) { item in
+                        let (copies, path) = item
+                        KoreButtonRow(row: KoreRow(glyph: "Copy", title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension,
+                                                   subtitle: "One of \(copies) copies renamed on two devices · \(path)", accessory: .chevron, glyphTint: Tokens.warning)) {
+                            IntentInbox.shared.openPath = path
+                            closeSettings()
+                        }
+                        .accessibilityIdentifier("fork-\(path)")
                     }
                 }
             }

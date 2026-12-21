@@ -145,14 +145,19 @@ final class XByline: NSObject {
 
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
+    private static let pattern = try! NSRegularExpression(pattern:
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
 
     init?(_ line: String) {
-        guard let parts = EditorSyntax.xBylineParts(line) else { return nil }
-        avatar = parts.avatar
-        name = parts.name
-        handle = parts.handle
-        date = parts.date
-        pill = parts.pill
+        let ns = line as NSString
+        guard let m = Self.pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        // A path with spaces is written in angle brackets, as Markdown allows.
+        avatar = group(1) ?? group(2)
+        name = group(3) ?? ""
+        handle = group(4) ?? ""
+        date = group(5)
+        pill = group(7) ?? group(6)
     }
 
     func draw(in rect: CGRect, images: EditorImages?, traits: UITraitCollection) {

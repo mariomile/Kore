@@ -161,6 +161,18 @@ enum TaskRepeats {
         while end > 0, Unit.isWhite(Int(ns.character(at: end - 1))) { end -= 1 }
         return (NSRange(location: end, length: ns.length - end), added.map { newline + newline + $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined() + newline)
     }
+
+    /// `text` without the occurrence that ticking the task `raw` added, for
+    /// an Undo of that tick; nil when it no longer ends the note as it was
+    /// written, so one edited or followed by new words stays.
+    static func removingOccurrence(of raw: String, from text: String, today: String = TaskDates.iso.string(from: .now)) -> String? {
+        guard let line = spawnLine(afterCompleting: raw, today: today)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        for newline in ["\n", "\r\n"] {
+            let block = newline + newline + line + newline
+            if text.hasSuffix(block) { return String(text.dropLast(block.count)) + newline }
+        }
+        return nil
+    }
 }
 
 extension TaskItem {

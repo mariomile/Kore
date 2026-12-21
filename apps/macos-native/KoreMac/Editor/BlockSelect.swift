@@ -19,9 +19,7 @@ extension EditorSession {
         guard let view = textView, new.length > 0 else { blockMode = false; return new }
         let text = view.string as NSString
         guard let first = block(at: new.location, in: text), let last = block(at: NSMaxRange(new) - 1, in: text) else {
-            // An arrow resting on an empty line on its way to the next block
-            // keeps the blocks picked so far in their cards.
-            blockMode = blockMode && holdsWholeBlocks(new, in: text)
+            blockMode = false
             return new
         }
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
@@ -31,16 +29,6 @@ extension EditorSession {
         }
         blockMode = true
         return NSUnionRange(first, last)
-    }
-
-    /// Whether `range` is whole blocks and empty lines, nothing else at its
-    /// ends: no part of a block, no title, no frontmatter.
-    private func holdsWholeBlocks(_ range: NSRange, in text: NSString) -> Bool {
-        let endsClean = [range.location, NSMaxRange(range) - 1].allSatisfy { end in
-            block(at: end, in: text) != nil || BlockModel.isBlank(text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))))
-        }
-        let covered = styler.gripBlocks(in: range, of: text)
-        return endsClean && !covered.isEmpty && covered.allSatisfy { NSIntersectionRange($0, range) == $0 }
     }
 
     /// Esc, Tab and ⇧Tab while blocks are selected (or Esc on a caret).
@@ -115,20 +103,14 @@ extension EditorSession {
         blockMode = true
         view.setSelectedRange(NSRange(location: copy.at + lead, length: sel.length))
     }
-
-    /// The whole blocks a block-mode selection covers, top to bottom.
-    func selectedBlocks() -> [NSRange] {
-        guard blockMode, let view = textView else { return [] }
-        return styler.gripBlocks(in: view.selectedRange(), of: view.string as NSString)
-    }
 }
 
 extension MacNoteTextView {
-    /// Whole selected blocks wear the iPhone's cards, one per block, instead
-    /// of the text highlight; none puts the highlight back.
-    func showBlockSelection(_ blocks: [NSRange]) {
-        blockWashes = BlockCards.seamed(blocks.compactMap(blockWashFrame), gap: MacTokens.space1)
-        let highlight = blockWashes.isEmpty ? MacTokens.ns(.accentSoft) : NSColor.clear
+    /// Whole selected blocks wear the iPhone's rounded wash instead of the
+    /// text highlight; nil (or an empty range) puts the highlight back.
+    func showBlockSelection(_ range: NSRange?) {
+        blockWash = range.flatMap { $0.length > 0 ? blockWashFrame($0) : nil }
+        let highlight = blockWash == nil ? MacTokens.ns(.accentSoft) : NSColor.clear
         selectedTextAttributes = [.backgroundColor: highlight]
     }
 }

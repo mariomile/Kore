@@ -8,7 +8,6 @@ import UIKit
 /// A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
-    @State private var sheet: Sheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Sheet: Identifiable {
@@ -50,7 +49,7 @@ struct BlockActionBar: View {
                         ForEach(BlockVerb.bar, id: \.self) { verb in
                             button(verb.title(state), icon: verb.icon(state), disabled: !verb.enabled(state), id: verb.testID) { perform(verb) }
                         }
-                        button("More", icon: "MoreHorizontal", id: "block-more") { sheet = .more }
+                        button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
                     }
                     .padding(Tokens.space1)
                     .glassEffect(.regular.interactive(), in: .capsule)
@@ -68,28 +67,11 @@ struct BlockActionBar: View {
         .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
             if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
         })
-        .onAppear { takeSheetRequest() }
-        .onChange(of: model.sheetRequest) { _, _ in takeSheetRequest() }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .turn: TurnIntoSheet(model: model)
-            case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
-            case .more: BlockMoreSheet(model: model)
-            }
-        }
-    }
-
-    /// The hold menu asks for a sheet once the bar stands; the bar opens it.
-    private func takeSheetRequest() {
-        guard let asked = model.sheetRequest else { return }
-        model.sheetRequest = nil
-        sheet = asked
     }
 
     private func perform(_ verb: BlockVerb) {
         switch verb.effect {
-        case .sheet(let asked): sheet = asked
+        case .sheet(let asked): model.sheet = asked
         case .act(_, _, let action): if let owner = model.owner { action(owner) }
         }
     }
@@ -426,5 +408,23 @@ struct MoveBlockSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// The selection's sheets, at the app's root so they open on every layout
+/// (the bar stands only on iPhone; the hold menu asks for them too). They
+/// close with the selection, as they did when the bar held them.
+struct BlockActionSheets: ViewModifier {
+    @State private var model = BlockSelectionModel.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .turn: TurnIntoSheet(model: model)
+            case .date: BlockDateSheet(model: model)
+            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
+            case .more: BlockMoreSheet(model: model)
+            }
+        }
     }
 }

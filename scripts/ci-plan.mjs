@@ -23,7 +23,6 @@ const RUST = new RegExp(
       'rust-toolchain',
       'crates/',
       'plugins/',
-      'skills/',
       'apps/(?:cli|native-host|desktop/src-tauri)/',
       String.raw`apps/desktop/scripts/build-sidecar\.mjs`,
       'fixtures/',

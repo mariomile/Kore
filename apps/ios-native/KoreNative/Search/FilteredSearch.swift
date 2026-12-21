@@ -84,18 +84,11 @@ private struct VaultSearch {
             """, [.text(match)]) { ($0.int(0), $0.text(1)) }
         let byID = Dictionary(uniqueKeysWithValues: snippets)
         return found.map { note, id in
-            guard let snippet = byID[id], snippet.contains("\u{1}") else { return note }
+            guard let snippet = byID[id].flatMap({ SearchSnippet.bodyWords($0, title: note.title) }) else { return note }
             var note = note
-            note.preview = Self.withoutTitle(snippet.replacingOccurrences(of: "\u{1}", with: ""), note.title)
+            note.preview = snippet
             return note
         }
-    }
-
-    /// The body starts with the note's H1, already the row's title: the
-    /// snippet starts with new words.
-    private static func withoutTitle(_ snippet: String, _ title: String) -> String {
-        guard !title.isEmpty, snippet.hasPrefix(title) else { return snippet }
-        return String(snippet.dropFirst(title.count)).trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: Filters
@@ -205,5 +198,45 @@ private struct VaultSearch {
              0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF66...0xFF9F, 0x20000...0x2FA1F: true
         default: false
         }
+    }
+}
+
+/// What a search row says under its title.
+enum SearchSnippet {
+    /// The words around a match in the body, as a reader sees them: the
+    /// note's title (already the row's title) and its filing (`Type: #person`,
+    /// tags, bare links) left out. The index keeps a note's words on one line,
+    /// so filing goes word by word: a tag or link, with the `Label:` and list
+    /// marker before it. Nil when no match is left, a hit in the title or a
+    /// tag alone: the row then keeps its preview, the note's first real
+    /// sentence. Matches are marked with U+0001.
+    static func bodyWords(_ snippet: String, title: String) -> String? {
+        var text = Substring(snippet.trimmingCharacters(in: .whitespacesAndNewlines))
+        // The body opens with the title's heading: step over its characters.
+        if !title.isEmpty, let prefix = ["# " + title, title].first(where: { plain(text).hasPrefix($0) }) {
+            var left = prefix.count
+            while left > 0, let first = text.first {
+                if first != mark { left -= 1 }
+                text = text.dropFirst()
+            }
+        }
+        var kept: [Substring] = []
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            guard isFiling(plain(word)) else { kept.append(word); continue }
+            if let label = kept.last, plain(label).hasSuffix(":") { kept.removeLast() }
+            while let marker = kept.last, ["-", "*", "+"].contains(plain(marker)) { kept.removeLast() }
+        }
+        let words = kept.joined(separator: " ")
+        guard words.contains(mark) else { return nil }
+        return plain(Substring(words))
+    }
+
+    private static let mark: Character = "\u{1}"
+    private static func plain(_ text: Substring) -> String { String(text.filter { $0 != mark }) }
+
+    /// A tag or a bare link, maybe followed by a comma.
+    private static func isFiling(_ word: String) -> Bool {
+        let word = word.hasSuffix(",") ? String(word.dropLast()) : word
+        return (word.hasPrefix("#") && word.count > 1) || word.hasPrefix("http://") || word.hasPrefix("https://") || word.hasPrefix("<http")
     }
 }

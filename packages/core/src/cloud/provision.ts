@@ -222,6 +222,12 @@ export function workerUpload(options: {
   return form
 }
 
+/**
+ * The Worker's cron: every 15 minutes, the X bookmark sync (it does nothing
+ * until X is connected). Set on every deploy, so an older Worker gains it.
+ */
+export const WORKER_SCHEDULES = [{ cron: '*/15 * * * *' }]
+
 export async function provision(cf: Cloudflare, options: ProvisionOptions): Promise<Provisioned> {
   const log = options.log ?? (() => {})
   const workerName = options.workerName ?? DEFAULT_WORKER_NAME
@@ -251,6 +257,11 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
     }),
   )
   log(created ? 'Worker uploaded' : 'Worker updated')
+  await cf.call(
+    'PUT',
+    `/accounts/${account.id}/workers/scripts/${workerName}/schedules`,
+    WORKER_SCHEDULES,
+  )
   const subdomain = await ensureSubdomain(cf, account.id, `kore-${account.id.slice(0, 8)}`)
   await cf.call('POST', `/accounts/${account.id}/workers/scripts/${workerName}/subdomain`, {
     enabled: true,

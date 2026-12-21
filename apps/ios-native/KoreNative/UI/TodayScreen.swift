@@ -116,7 +116,7 @@ struct TodayScreen: View {
             drop.enabled = true
             drop.source = day
             drop.move = { [store] block, day in await store.moveBlock(block, toDay: day) }
-            drop.takeBack = { [store] block, path in await store.takeBack(block, from: path) }
+            drop.takeBack = { [store] moved in await store.takeBack(moved) }
         }
         .onDisappear { DayDrop.shared.enabled = false }
         .onChange(of: day) { _, now in DayDrop.shared.source = now }

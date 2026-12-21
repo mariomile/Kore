@@ -1090,7 +1090,7 @@ final class NoteTextView: UITextView {
         guard !outline.isHidden else { picked = nil; return }
         let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let height = outline.height(within: visible * 0.6)
-        outline.frame = CGRect(x: bounds.width - OutlineRail.width, y: contentOffset.y + adjustedContentInset.top + (visible - height) / 2, width: OutlineRail.width, height: height)
+        outline.frame = CGRect(x: bounds.width - safeAreaInsets.right - OutlineRail.width, y: contentOffset.y + adjustedContentInset.top + (visible - height) / 2, width: OutlineRail.width, height: height)
         bringSubviewToFront(outline)
         outline.highlight(currentSection())
     }

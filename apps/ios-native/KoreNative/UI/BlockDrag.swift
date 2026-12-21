@@ -32,6 +32,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     var groupMoved: (([Int]) -> Void)?
     /// A hold let go where it started: the held block's start.
     var heldStill: ((Int) -> Void)?
+    /// The block's menu, for a hold that rests (`BlockHoldMenu`); a move sends it away.
+    var holdMenu: BlockHoldMenu?
 
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
@@ -113,12 +115,18 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
         case .changed:
-            if strip(point, in: view) { stopEdgeScroll() } else { follow(y); edgeScrollIfNeeded(in: view) }
+            if strip(point, in: view) { stopEdgeScroll() } else {
+                follow(y)
+                // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
+                if travel >= Tokens.space2 { edgeScrollIfNeeded(in: view) }
+            }
         case .ended:
             Self.holding = false
+            if !overStrip, travel < Tokens.space2, carried.isEmpty, holdMenu?.armed == true { holdMenu?.settle() } else { holdMenu?.cancel() }
             if overStrip { land(in: view) } else { drop(in: view, commit: true) }
         case .cancelled, .failed:
             Self.holding = false
+            holdMenu?.cancel()
             if overStrip { leaveStrip(in: view) }
             drop(in: view, commit: false)
         default: break
@@ -280,6 +288,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
         view.addSubview(card)
         lifted = card
+        // Alone, the block may rest for its menu; a carried selection only moves.
+        if carried.isEmpty { holdMenu?.arm(card: card) }
         grab = y - rect.midY
         // The other carried blocks gather under the card, the rest close up.
         if !riders.isEmpty {
@@ -312,6 +322,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let area = cover?.frame ?? card.frame
         card.center.y = min(max(y - grab, area.minY), area.maxY)
         travel = max(travel, abs(y - liftY))
+        if travel >= Tokens.space2 { holdMenu?.cancel() }
         // The slot whose top is nearest the card's top: the gaps between the
         // others as they sit without the held block.
         let others = rest
@@ -479,7 +490,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
             if moved { self.carried.isEmpty ? self.apply(in: view) : self.applyGroup(in: view) }
-            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty { self.heldStill?(self.units[self.held].range.location) }
+            if commit, !moved, self.travel < Tokens.space2, self.carried.isEmpty, self.holdMenu?.dropped != true { self.heldStill?(self.units[self.held].range.location) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })
@@ -653,7 +664,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let block = DayDrop.block(text.substring(with: range), for: day)
         let removed = text.substring(with: cut)
         let reduce = UIAccessibility.isReduceMotionEnabled
-        Haptics.notify(.success)
+        let location = cut.location
+        let saved = onMoved
+        // The lines leave this page only once they are in the day's note.
+        let moving = Task { await move(block, day) }
         UIView.animate(withDuration: reduce ? 0.15 : 0.28, delay: 0, options: [.curveEaseIn]) {
             card.alpha = 0
             if !reduce {
@@ -661,24 +675,40 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 card.transform = CGAffineTransform(scaleX: 0.12, y: 0.12)
             }
         } completion: { _ in
-            view.edit(cut, "")
-            self.onMoved()
-            DispatchQueue.main.async { self.tearDown(in: view) }
+            Task { @MainActor in
+                let landed = await moving.value
+                defer { DispatchQueue.main.async { self.tearDown(in: view) } }
+                let now = view.textStorage.string as NSString
+                guard let landed, NSMaxRange(cut) <= now.length, now.substring(with: cut) == removed else {
+                    Haptics.notify(.error)
+                    return
+                }
+                Haptics.notify(.success)
+                view.edit(cut, "")
+                saved()
+                drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(DayDrop.words(of: block))") { [weak view] in
+                    guard let view else { return Haptics.notify(.error) }
+                    Self.putBack(removed, at: location, in: view, from: landed, saved: saved)
+                }
+            }
         }
         drop.end()
-        let location = cut.location
-        let saved = onMoved
+    }
+
+    /// Undo of a move to a day: the lines return here, then leave the day's
+    /// note. When they can't leave it, they stay there and not here as well.
+    private static func putBack(_ removed: String, at location: Int, in view: UITextView, from landed: VaultStore.MovedBlock, saved: @escaping () -> Void) {
+        let at = min(location, (view.textStorage.string as NSString).length)
+        view.edit(NSRange(location: at, length: 0), removed)
+        saved()
         Task { @MainActor in
-            guard let path = await move(block, day) else { return }
-            let words = DayDrop.words(of: block)
-            drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(words)") { [weak view] in
-                if let view {
-                    let length = (view.textStorage.string as NSString).length
-                    view.edit(NSRange(location: min(location, length), length: 0), removed)
-                    saved()
-                }
-                Task { await drop.takeBack?(block, path) }
-            }
+            guard let takeBack = DayDrop.shared.takeBack, await !takeBack(landed) else { return }
+            Haptics.notify(.error)
+            let back = NSRange(location: at, length: (removed as NSString).length)
+            let now = view.textStorage.string as NSString
+            guard NSMaxRange(back) <= now.length, now.substring(with: back) == removed else { return }
+            view.edit(back, "")
+            saved()
         }
     }
 

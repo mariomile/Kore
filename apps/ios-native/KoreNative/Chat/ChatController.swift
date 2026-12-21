@@ -17,6 +17,29 @@ final class ChatController {
     var attachedImages: [ChatImage] = []
     /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
     var attachedFiles: [ChatFile] = []
+    /// The notes on screen next to the chat in a split (the Mac's ChatPage
+    /// sets them with `showSplit` as the split changes): they ride every
+    /// message, as the attached notes do, and show as pills over the field
+    /// until the user takes one off (`hiddenSplit`).
+    private(set) var splitNotes: [NoteSummary] = []
+    /// Split notes the user took off this conversation's context.
+    var hiddenSplit: Set<String> = []
+
+    /// The split notes still in the context, without the ones also attached.
+    var splitContext: [NoteSummary] {
+        splitNotes.filter { note in !hiddenSplit.contains(note.path) && !attached.contains { $0.path == note.path } }
+    }
+
+    /// Every note the next message carries: attached first, then the split's.
+    var context: [NoteSummary] { attached + splitContext }
+
+    /// The notes on screen next to the chat. A `private: true` note (or one
+    /// that can't be read now) never joins: its title and path would reach a
+    /// cloud model in the message itself.
+    func showSplit(_ notes: [NoteSummary], vault: Vault) {
+        let shared = notes.filter { note in (try? vault.read(note.path)).map { !NoteText.isPrivate($0) } ?? false }
+        if shared.map(\.path) != splitNotes.map(\.path) { splitNotes = shared }
+    }
     /// Extra instructions for the whole conversation (Tauri's
     /// setInstructions): a folder's "Ask about" names itself here.
     var instructions = ""
@@ -31,6 +54,7 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
+        hiddenSplit = []
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -56,19 +80,21 @@ final class ChatController {
         attached = []
         attachedImages = []
         attachedFiles = []
+        hiddenSplit = []
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
+        let context = context
+        guard !words.isEmpty || (current.messages.isEmpty && !context.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
         var question = words
-        if !attached.isEmpty {
+        if !context.isEmpty {
             // The model reads them with its tools; the user sees chips.
-            question += "\n\n(Attached notes: " + attached.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
+            question += "\n\n(Attached notes: " + context.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
         }
         if current.messages.isEmpty {
-            current.title = Self.title(from: !words.isEmpty ? words : attached.first?.displayTitle ?? attachedFiles.first?.name ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
+            current.title = Self.title(from: !words.isEmpty ? words : context.first?.displayTitle ?? attachedFiles.first?.name ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
         }
         let images = attachedImages.compactMap(ChatImages.save)
         let files = attachedFiles.compactMap(ChatFiles.save)

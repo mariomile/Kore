@@ -20,7 +20,7 @@ final class AnimationTests: XCTestCase {
 
     func testTabs() {
         // Each page once first: the check is the motion, not the first build.
-        for name in ["Notes", "Tasks", "Chat", "Daily"] { tab(name).tap(); rest(1) }
+        for name in ["Notes", "Tasks", "Daily"] { tab(name).tap(); rest(1) }
         let notes = tab("Notes"), daily = tab("Daily"), tasks = tab("Tasks")
         assertSmooth("Tab press") { notes.tap() }
         XCTAssertTrue(notes.isSelected)
@@ -61,9 +61,9 @@ final class AnimationTests: XCTestCase {
     func testChatDrawer() {
         tab("Chat").tap()
         rest(1.5)
-        let menu = app.buttons["chat-menu"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 4))
-        assertSmooth("Chat drawer opens") { menu.tap() }
+        let chats = app.buttons["Chats"].firstMatch
+        XCTAssertTrue(chats.waitForExistence(timeout: 4), "the chat's header")
+        assertSmooth("Chat drawer opens") { chats.tap() }
         let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5))
         assertSmooth("Chat drawer closes") { edge.tap() }
     }

@@ -884,20 +884,6 @@
       },
       "items": ["command:skill_install", "command:skill_status", "command:skill_uninstall"]
     },
-    "skills-source": {
-      "title": "Native Mac bundles the skill from Tauri's folder",
-      "area": "Agents",
-      "mac": {
-        "status": "progress",
-        "why": "the skills now live in the repo-root skills/ (PR 1086); apps/macos-native/project.yml still points at ../desktop/src-tauri/skills and moves to ../../skills in 0.2.43",
-        "thread": "cmsg_011uHWf7pTkZYYEoQLwhFqT8VjVNg2F2eb6PWxovoF14KE"
-      },
-      "ios": {
-        "status": "na",
-        "why": "the iPhone bundles no skill"
-      },
-      "items": ["native-uses-tauri-source:mac:desktop/src-tauri/skills"]
-    },
     "memory-kit": {
       "title": "Vault memory (cyber-brain): Memory page, kit scripts, proposals",
       "area": "Agents",

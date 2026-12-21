@@ -1,0 +1,85 @@
+# Two builds of Kore Native for Mac timed on one runner: the dispatched ref
+# (head) and `base`, runs alternated so the machine's speed moves both alike.
+# For a speed fix: a single bench run's ceiling swings with the runner (the
+# same row read 40 to 91 ms), this compares medians taken side by side.
+# Both builds use head's Bench.swift, so the harness is the same.
+name: macOS native A/B bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Commit to compare against
+        required: true
+      runs:
+        description: Runs per build (alternated)
+        default: '4'
+
+concurrency:
+  group: macos-native-ab-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ab:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+      - name: Build head and base (Release)
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          brew install xcodegen
+          git worktree add ../base "$BASE"
+          cp apps/macos-native/KoreMac/App/Bench.swift ../base/apps/macos-native/KoreMac/App/Bench.swift
+          for root in "$PWD" "$PWD/../base"; do
+            ( cd "$root/apps/macos-native"
+              sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+              xcodegen
+              set -o pipefail
+              xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+                -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+                | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+              grep -q "BUILD SUCCEEDED" build.log )
+          done
+      - name: Alternated focus runs on the same vault
+        working-directory: apps/macos-native
+        env:
+          RUNS: ${{ inputs.runs }}
+        run: |
+          node --experimental-strip-types ci/dump-obsidian-seed.mjs ../desktop/src/dev/seed-obsidian-vault.ts "$PWD/bench-vault"
+          mkdir -p bench-vault/tags/type
+          printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
+          python3 ci/seed-media.py "$PWD/bench-vault"
+          head_app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          mkdir -p ab/head ab/base
+          run() {
+            ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus YES \
+                -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > /dev/null & echo $! > app.pid )
+            for i in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            kill $(cat app.pid) 2>/dev/null || true
+          }
+          for i in $(seq 1 "$RUNS"); do
+            run "$head_app" "$PWD/ab/head/run-$i.json"
+            run "$base_app" "$PWD/ab/base/run-$i.json"
+          done
+          node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: native-ab
+          path: apps/macos-native/ab

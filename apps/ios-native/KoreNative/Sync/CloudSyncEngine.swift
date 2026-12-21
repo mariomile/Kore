@@ -32,8 +32,9 @@ extension CloudClient: CloudNotesAPI {}
 
 actor CloudSyncEngine {
     enum Paused: Equatable, Sendable, Codable {
-        /// Changes from Kore Cloud would delete `deleted` of `tracked` notes here.
-        case incoming(deleted: Int, tracked: Int)
+        /// Changes from Kore Cloud would delete `deleted` of `tracked` notes
+        /// here: `paths`, every one of them, read to the end of the feed.
+        case incoming(deleted: Int, tracked: Int, paths: [String])
         /// This iPhone would delete them in Kore Cloud; `paths` are the ones held here.
         case outgoing(deleted: Int, tracked: Int, paths: [String])
     }
@@ -55,9 +56,9 @@ actor CloudSyncEngine {
     /// Why this app wrote a note (a restore), by path: sent with the note's
     /// next push, so Kore Cloud keeps the text it replaces, then forgotten.
     private var reasons: [String: String] = [:]
-    /// The user's yes, scoped to the pause they saw: the incoming wipe, or
-    /// the outgoing deletions of exactly the paths listed.
-    private var confirmIncoming = false
+    /// The user's yes, scoped to the pause they saw: the incoming deletions
+    /// of exactly the paths listed, or the outgoing ones of exactly those.
+    private var confirmedIncoming = Set<String>()
     private var confirmedPaths = Set<String>()
     private var paused: Paused?
     /// A run iOS gave the app in the background: nothing is deleted on
@@ -102,7 +103,7 @@ actor CloudSyncEngine {
         self.background = background
         if confirmDeletions, !background {
             switch state.lastPause {
-            case .incoming: confirmIncoming = true
+            case .incoming(_, _, let paths): confirmedIncoming = Set(paths)
             case .outgoing(_, _, let paths):
                 confirmedPaths = Set(paths)
                 state.holdingDeletions = false
@@ -111,7 +112,7 @@ actor CloudSyncEngine {
         }
         paused = nil
         defer {
-            confirmIncoming = false
+            confirmedIncoming = []
             confirmedPaths = []
             state.save()
         }
@@ -161,6 +162,10 @@ actor CloudSyncEngine {
     }
 
     var trackedCount: Int { state.count }
+
+    /// Notes Kore Cloud refused, with its reason: kept here, shown, and sent
+    /// again by every full sync until Kore Cloud takes them.
+    var refused: [String: String] { state.refused }
 
     /// The last text of a note this device and Kore Cloud share, with its version.
     func agreed(on path: String) -> (version: Int, source: String)? {
@@ -262,10 +267,17 @@ actor CloudSyncEngine {
                 state.forget(write.path)
                 deletedHere[write.path] = version
             }
+            state.refuse(write.path, nil)
             return nil
         case .rejected(let reason):
-            if reason == CloudClient.massDeletion { pending[write.path] = .local }
-            else { print("[kore-native] Kore Cloud refused \(write.path): \(reason)") }
+            if reason == CloudClient.massDeletion {
+                pending[write.path] = .local
+            } else {
+                // Never dropped: the note stays as it is here, listed with
+                // Kore Cloud's reason, and the next full sync sends it again.
+                print("[kore-native] Kore Cloud refused \(write.path): \(reason)")
+                state.refuse(write.path, reason)
+            }
             return nil
         case .conflict(let version, let theirs):
             // Lost a race: someone wrote after the version this iPhone last saw.
@@ -338,7 +350,14 @@ actor CloudSyncEngine {
     }
 
     private func push(_ entries: [String: Pending]) async throws {
-        var writes = entries.compactMap { outgoing($0.key, $0.value) }
+        var writes: [CloudWrite] = []
+        for (path, entry) in entries {
+            if let write = outgoing(path, entry) {
+                writes.append(write)
+            } else if state.refused[path] != nil, !isUndecided(path) {
+                state.refuse(path, nil) // nothing left to send: no longer waiting
+            }
+        }
         // A move deletes a path and creates one of the same name elsewhere:
         // nothing is lost, so the guard leaves it out of its count.
         moves = CloudMoves.pair(
@@ -402,7 +421,7 @@ actor CloudSyncEngine {
                         let paths = zip(batch, response.results).compactMap { write, result -> String? in
                             if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
                         }
-                        paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
+                        paused = Self.holding(paths, deleted: held.deleted, tracked: held.tracked, after: paused)
                     }
                     for (write, result) in zip(batch, response.results) {
                         if case .conflict = result {} else { reasons[write.path] = nil }
@@ -415,6 +434,14 @@ actor CloudSyncEngine {
             round += 1
         }
         for write in writes { pending[write.path] = .local }
+    }
+
+    /// An outgoing pause that lists every path held so far in this sync:
+    /// Kore Cloud holds a push at a time, and the yes covers the whole list.
+    static func holding(_ paths: [String], deleted: Int, tracked: Int, after earlier: Paused?) -> Paused {
+        guard case .outgoing(let before, _, let heldBefore) = earlier else { return .outgoing(deleted: deleted, tracked: tracked, paths: paths.sorted()) }
+        let all = Set(heldBefore).union(paths)
+        return .outgoing(deleted: max(before, deleted, all.count), tracked: tracked, paths: all.sorted())
     }
 
     /// Pushes sent side by side: 4 of 5 notes, the 20 a Mac sends at once.
@@ -568,9 +595,12 @@ actor CloudSyncEngine {
         var removals: [CloudChange] = []
         var losing = Set<String>()
         var tracked = state.count
-        /// Applies what takes nothing off this iPhone and keeps the rest for
-        /// last. False when the whole pull so far is a mass deletion.
-        func take(_ changes: [CloudChange]) throws -> Bool {
+        // Once the pull is a mass deletion the user hasn't said yes to,
+        // nothing more lands: the rest of the feed is only read, so the
+        // question lists every note it would take.
+        var holding = false
+        /// Applies what takes nothing off this iPhone and keeps the rest for last.
+        func take(_ changes: [CloudChange]) throws {
             var updates: [CloudChange] = []
             for change in changes {
                 guard wouldTrash(change) else { updates.append(change); continue }
@@ -579,14 +609,11 @@ actor CloudSyncEngine {
                 if change.movedTo != nil || !losing.insert(change.path).inserted { continue }
                 if state.entry(change.path) == nil { tracked += 1 }
             }
-            if !background, !confirmIncoming, Self.isMassDeletion(losing.count) {
-                paused = .incoming(deleted: losing.count, tracked: tracked)
-                return false
-            }
+            if !holding, !background, Self.isMassDeletion(losing.count), !losing.isSubset(of: confirmedIncoming) { holding = true }
+            if holding { return }
             for change in updates { try land(change) }
-            return true
         }
-        guard try take(state.deferred) else { return }
+        try take(state.deferred)
         var cursor = state.cursor
         var limit = Self.page
         while true {
@@ -607,13 +634,17 @@ actor CloudSyncEngine {
                 continue
             }
             limit = min(Self.page, limit * 2)
-            guard try take(page.changes) else { return }
+            try take(page.changes)
             cursor = page.cursor
-            if removals.isEmpty {
+            if !holding, removals.isEmpty {
                 state.setCursor(cursor)
                 state.save() // a first sync of thousands of notes keeps its place if the app is closed
             }
             if !page.more { break }
+        }
+        if holding {
+            paused = .incoming(deleted: losing.count, tracked: tracked, paths: losing.sorted())
+            return
         }
         for change in removals { try land(change) }
         state.setCursor(cursor)
@@ -654,6 +685,17 @@ actor CloudSyncEngine {
                 continue
             }
             pending[path] = .local
+        }
+        // What Kore Cloud refused goes again, whether or not it changed since.
+        for path in state.refused.keys where pending[path] == nil { pending[path] = .local }
+    }
+
+    /// A note whose state here can't be told now (not downloaded, not
+    /// UTF-8): what is known about it stays as it is.
+    private func isUndecided(_ path: String) -> Bool {
+        switch read(path) {
+        case .evicted, .unreadable: true
+        case .missing, .text: false
         }
     }
 

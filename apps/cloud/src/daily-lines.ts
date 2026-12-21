@@ -27,37 +27,43 @@ export function localDay(date: Date, timeZone: string): string {
 }
 
 /**
- * Put waiting lines into their daily notes, under `heading` (`false`: the
- * link is off, and lines waiting from before go too); a line already in the
- * note is not written again. Answers the lines still waiting.
+ * Put waiting entries into their daily notes as `lineOf` writes each (`null`:
+ * the entry can't be linked any more, and goes), under
+ * `heading` (`false`: the link is off, and entries waiting from before go
+ * too); a line already in the note is not written again. A line is written
+ * when it goes in, so it names where its note is then. Answers the entries
+ * still waiting.
  */
-export async function placeDailyLines(
+export async function placeDailyLines<Entry extends { readonly date: string }>(
   store: NoteStore,
-  pending: readonly DailyLine[],
+  pending: readonly Entry[],
+  lineOf: (entry: Entry) => string | null | Promise<string | null>,
   heading: string | false,
   timeZone: string,
   author: string,
-): Promise<DailyLine[]> {
+): Promise<Entry[]> {
   if (heading === false) {
     return []
   }
   const today = localDay(new Date(), timeZone)
   const yesterday = localDay(new Date(Date.now() - 86_400_000), timeZone)
-  const waiting: DailyLine[] = []
-  const byDate = new Map<string, string[]>()
+  const waiting: Entry[] = []
+  const byDate = new Map<string, Entry[]>()
   for (const entry of pending) {
-    if (entry.date !== today && entry.date !== yesterday) {
-      continue
+    if (entry.date === today || entry.date === yesterday) {
+      byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry])
     }
-    byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry.line])
   }
-  for (const [date, lines] of byDate) {
+  for (const [date, entries] of byDate) {
     const daily = (await store.byDaily(date)) ?? (await store.get(dailyPath(date)))
     if (daily === null) {
-      waiting.push(...lines.map((line) => ({ date, line })))
+      waiting.push(...entries)
       continue
     }
-    const fresh = lines.filter((line) => !daily.source.includes(line))
+    const lines = await Promise.all(entries.map(async (entry) => await lineOf(entry)))
+    const fresh = lines.filter(
+      (line): line is string => line !== null && !daily.source.includes(line),
+    )
     if (fresh.length === 0) {
       continue
     }
@@ -69,7 +75,7 @@ export async function placeDailyLines(
       author,
     })
     if (outcome.status !== 'ok') {
-      waiting.push(...lines.map((line) => ({ date, line })))
+      waiting.push(...entries)
     }
   }
   return waiting

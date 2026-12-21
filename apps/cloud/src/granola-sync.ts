@@ -8,7 +8,7 @@ import {
   granolaTypePageSource,
 } from '@kore/core/connectors/granola'
 import { propertyText } from '@kore/core/connectors/note-shape'
-import { frontmatterId, isItemId, itemIds } from '@kore/core/connectors/owns'
+import { frontmatterId, itemIds } from '@kore/core/connectors/owns'
 import { renderNotePlacement } from '@kore/core/connectors/pattern'
 import type { ConnectorNote } from '@kore/core/connectors/types'
 import { applyStatus, handleApplyPost, runApply } from './connector-apply'
@@ -24,7 +24,7 @@ import {
   type CloudConnectorSpec,
   type ConnectorSettings,
 } from './connector-settings'
-import { placeDailyLines, type DailyLine } from './daily-lines'
+import { placeDailyLines } from './daily-lines'
 import { deleteSetting, dropLease, readSetting, saveSetting, takeLease } from './settings-row'
 import type { NoteStore, StoredNote } from './store'
 
@@ -95,6 +95,8 @@ const PAGES_PER_RUN = 3
 const MAX_ORDINAL = 20
 
 export interface GranolaAccount {
+  /** Names this connection: a run started on an earlier one never saves its progress here. */
+  connection: string
   token: string
   /** IANA zone the meetings' dates and times are written in. */
   timeZone: string
@@ -107,8 +109,11 @@ export interface GranolaAccount {
    */
   pass: { startedAt: string; cursor: string | null; skipped: string[] } | null
   created: number
-  /** Links waiting for their daily notes. */
-  pendingDaily: DailyLine[]
+  /**
+   * New meetings waiting for their daily notes, by Granola id: the link
+   * names the note where it is when the line goes in ("Apply" may move it).
+   */
+  pendingDaily: { id: string; title: string; date: string; time: string | null }[]
   lastRunAt: string | null
   lastError: string | null
 }
@@ -138,17 +143,25 @@ function knownZone(value: unknown): string {
   }
 }
 
-/** Check and keep the key; a new key for the same vault keeps the progress. */
+/**
+ * Check the key, save `settings` (the app's, checked by the caller) and keep
+ * the key, in that order: a run that sees the account sees the settings. A
+ * new key on the same connection keeps the progress.
+ */
 export async function connectGranola(
   env: GranolaEnv,
-  token: string,
-  timeZone: string,
+  store: NoteStore,
+  input: { token: string; timeZone: string; settings: Record<string, unknown> | null },
 ): Promise<void> {
-  await granolaConnector.verify(token, granolaFetch(env))
+  await granolaConnector.verify(input.token, granolaFetch(env))
+  if (input.settings !== null) {
+    await saveConnectorSettings(env.DB, store, GRANOLA_SPEC, input.settings)
+  }
   const previous = await readGranolaAccount(env.DB)
   const account: GranolaAccount = {
-    token,
-    timeZone,
+    connection: previous === null ? crypto.randomUUID() : previous.connection,
+    token: input.token,
+    timeZone: input.timeZone,
     since: previous?.since ?? null,
     pass: previous?.pass ?? null,
     created: previous?.created ?? 0,
@@ -178,17 +191,38 @@ export async function granolaStatus(db: D1Database): Promise<Record<string, unkn
   }
 }
 
-/** The meeting's note already in the vault, under its note id or document UUID, wherever it sits. */
-async function existingNote(store: NoteStore, note: ConnectorNote): Promise<StoredNote | null> {
-  const carriesId = (hit: StoredNote): boolean =>
-    isItemId(frontmatterId(hit.source, granolaConnector.idKey), note)
-  for (const id of itemIds(note)) {
-    const hit = (await store.containing(`granola id ${id}`, 10)).find(carriesId)
+/** The note carrying one of `ids` as its `granola_id`, wherever it sits: an index lookup per id. */
+async function noteCarrying(store: NoteStore, ids: readonly string[]): Promise<StoredNote | null> {
+  for (const id of ids) {
+    const hit = (await store.containing(`granola id ${id}`, 10)).find(
+      (candidate) => frontmatterId(candidate.source, granolaConnector.idKey) === id,
+    )
     if (hit !== undefined) {
       return hit
     }
   }
   return null
+}
+
+/**
+ * The note the sync wrote for meeting `id`, where it is now: at the path
+ * recorded when it still carries the id, else found by the id (a move or a
+ * rename by the user, which the table doesn't hear of).
+ */
+async function meetingNote(
+  db: D1Database,
+  store: NoteStore,
+  id: string,
+): Promise<StoredNote | null> {
+  const known = await knownNotePath(db, GRANOLA_SPEC, id)
+  if (known === null) {
+    return null
+  }
+  const live = await store.get(known)
+  if (live !== null && frontmatterId(live.source, granolaConnector.idKey) === id) {
+    return live
+  }
+  return await noteCarrying(store, [id])
 }
 
 function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
@@ -205,7 +239,7 @@ async function place(
   settings: ConnectorSettings,
   note: ConnectorNote,
 ): Promise<boolean> {
-  const existing = await existingNote(store, note)
+  const existing = await noteCarrying(store, itemIds(note))
   if (existing !== null) {
     await rememberNotePath(env.DB, GRANOLA_SPEC, note.sourceId, existing.path)
     return false
@@ -221,8 +255,7 @@ async function place(
     if (outcome.status === 'ok') {
       await rememberNotePath(env.DB, GRANOLA_SPEC, note.sourceId, path)
       if (note.day !== undefined && settings.daily !== false) {
-        const entry = { path, title: note.title, date: note.day.date, time: note.day.time }
-        account.pendingDaily.push({ date: entry.date, line: `- ${dailyLinkLine(entry)}` })
+        account.pendingDaily.push({ id: note.sourceId, title: note.title, ...note.day })
       }
       return true
     }
@@ -298,6 +331,11 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
     account.pendingDaily = await placeDailyLines(
       store,
       account.pendingDaily,
+      async (entry) => {
+        const note =
+          typeof entry.id === 'string' ? await meetingNote(env.DB, store, entry.id) : null
+        return note === null ? null : `- ${dailyLinkLine({ ...entry, path: note.path })}`
+      },
       settings.daily,
       account.timeZone,
       GRANOLA_AUTHOR,
@@ -314,7 +352,7 @@ async function runSync(env: GranolaEnv, store: NoteStore, now: Date): Promise<vo
 /** Keep this run's progress; a disconnect or a new key saved meanwhile is never overwritten. */
 async function saveProgress(db: D1Database, run: GranolaAccount, now: Date): Promise<void> {
   const current = await readGranolaAccount(db)
-  if (current === null) {
+  if (current === null || current.connection !== run.connection) {
     return
   }
   const { since, pass, created, pendingDaily, lastError } = run
@@ -351,17 +389,14 @@ export async function handleGranola(
         : null
     try {
       if (settings !== null) {
-        // Checked before the key is kept, saved after: a bad value connects nothing.
+        // A bad value connects nothing.
         applyConnectorSettingsPatch(
           GRANOLA_SPEC,
           await readConnectorSettings(env.DB, GRANOLA_SPEC),
           settings,
         )
       }
-      await connectGranola(env, token, knownZone(body.timeZone))
-      if (settings !== null) {
-        await saveConnectorSettings(env.DB, notes, GRANOLA_SPEC, settings)
-      }
+      await connectGranola(env, notes, { token, timeZone: knownZone(body.timeZone), settings })
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Granola refused the API key'
       return Response.json({ error: message }, { status: 400 })

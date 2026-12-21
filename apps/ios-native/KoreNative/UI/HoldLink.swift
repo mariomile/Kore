@@ -92,7 +92,7 @@ final class HoldLink: NSObject {
         range = found
         let reduce = UIAccessibility.isReduceMotionEnabled
 
-        // The page dims, the words stay lit in the accent's soft tone.
+        // The page dims, the words stay lit.
         let overlay = UIView(frame: window.bounds)
         overlay.accessibilityViewIsModal = true
         let dim = UIView(frame: overlay.bounds)
@@ -104,8 +104,9 @@ final class HoldLink: NSObject {
         dim.accessibilityLabel = "Close link menu"
         dim.accessibilityTraits = .button
         let glow = UIView(frame: overlay.bounds)
-        glow.backgroundColor = Tokens.accentSoft
-        glow.alpha = 0.4
+        // A thin wash of the accent, as a selection reads: the words keep their ink.
+        glow.backgroundColor = Tokens.accent
+        glow.alpha = 0.14
         glow.layer.mask = glowMask
         glow.isUserInteractionEnabled = false
         overlay.addSubview(dim)

@@ -79,8 +79,9 @@ jobs:
           # Tests that already fail on the iPhone owner branch at 0ef9142f on
           # this runner (baseline run 50443984790: the fuzz's save check, the
           # empty-line caret rows and timing rows the runner's simulator
-          # misses; SHP-11 is MD-11's measure) don't block; any other does.
-          known="EditorFuzzTests testRandomEditSequences|EditorUIRowsATests testMD11_|EditorUIRowsATests testSHP11_|EditorUIRowsATests testMD12_|EditorUIRowsATests testSHP12_|EditorUIRowsATests testTXT10_|EditorUIRowsATests testCAR1[6-9]_|EditorUIRowsBTests testAGT06_"
+          # misses; SHP-11 is MD-11's measure; UND-25's undo timing, red at the base
+          # of this branch too, run 50698260856) don't block; any other does.
+          known="EditorFuzzTests testRandomEditSequences|EditorUIRowsATests testMD11_|EditorUIRowsATests testSHP11_|EditorUIRowsATests testMD12_|EditorUIRowsATests testSHP12_|EditorUIRowsATests testTXT10_|EditorUIRowsATests testCAR1[6-9]_|EditorUIRowsBTests testAGT06_|EditorUIRowsBTests testUND25_"
           : > unit.log
           for group in "$main" "$fuzz"; do
             [ -n "$group" ] || continue

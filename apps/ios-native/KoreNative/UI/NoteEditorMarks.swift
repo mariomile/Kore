@@ -27,7 +27,6 @@ extension NoteEditor.Coordinator {
 
     /// A hold on a box: its states, the current one ticked.
     func showTaskMenu(_ box: NSRange, at point: CGPoint, in view: UITextView) {
-        Haptics.impact(.medium)
         taskMenu?.show(current: taskState(box, in: view), at: point) { [weak self, weak view] state in
             guard let self, let view else { return }
             self.setTask(box, to: state, in: view)

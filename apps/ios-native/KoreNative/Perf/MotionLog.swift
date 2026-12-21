@@ -17,6 +17,8 @@ struct MotionLog: Codable {
         var at: UInt64
         var wall: Double
         var cpu: Double
+        /// What ran in it, when it held a frame up (MainThreadSampler).
+        var ran: [String] = []
 
         func covers(_ time: UInt64) -> Bool { at <= time && Double(time - at) <= wall * 1_000_000 }
 

@@ -18,14 +18,18 @@ final class AnimationTests: XCTestCase {
         // Each page once first: the check is the motion, not the first build.
         for name in ["Notes", "Tasks", "Daily"] { tab(name).tap(); rest(1) }
         let notes = tab("Notes"), daily = tab("Daily"), tasks = tab("Tasks")
-        assertSmooth("Tab press") { notes.tap() }
-        XCTAssertTrue(notes.isSelected)
+        for round in 1...3 {
+            assertSmooth("Tab press, round \(round)") { notes.tap() }
+            XCTAssertTrue(notes.isSelected)
+            assertSmooth("Tab press back, round \(round)") { daily.tap() }
+            XCTAssertTrue(daily.isSelected)
+        }
+        notes.tap()
+        rest(1)
         assertSmooth("Slide along the tab bar") {
             notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
         }
         XCTAssertTrue(tasks.isSelected)
-        assertSmooth("Tab press back") { daily.tap() }
-        XCTAssertTrue(daily.isSelected)
     }
 
     func testDaily() {
@@ -40,14 +44,20 @@ final class AnimationTests: XCTestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 3))
     }
 
-    func testNoteRowSlidesOpen() {
+    func testNoteRowSlidesOpen() throws {
+        // A note written now sits first in the newest-first list.
+        let vault = try XCTUnwrap(ProcessInfo.processInfo.environment["KORE_VAULT"])
+        let note = vault + "/Projects/Slide me.md"
+        try "# Slide me\n\nA row to slide open.\n".write(toFile: note, atomically: true, encoding: .utf8)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: note) }
         tab("Notes").tap()
         rest(1)
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
         if all.waitForExistence(timeout: 3) { all.tap() }
-        rest(2)
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Garden'")).allElementsBoundByIndex.first { $0.isHittable }
-        guard let row else { return XCTFail("no Garden row on screen") }
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Slide me'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8), "the new note's row")
+        rest(1.5) // the list's scroll settles, or it takes the swipe
+        let row = try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.isHittable }, "the new note's row is on screen")
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
         let to = row.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
         assertSmooth("Note row slides open") { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1) }

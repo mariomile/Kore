@@ -11,7 +11,8 @@ final class MainThreadWatch {
     private var woke: UInt64 = 0
     private var wokeCPU: UInt64 = 0
     private(set) var longest: Double = 0
-    /// Called at the end of each stretch, on the main thread.
+    /// Called as each stretch starts, and as it ends, on the main thread.
+    var onWake: (() -> Void)?
     var onStretch: ((MotionLog.Stretch) -> Void)?
 
     func install() {
@@ -33,7 +34,7 @@ final class MainThreadWatch {
     private static func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 
     private func heard(_ activity: CFRunLoopActivity) {
-        if activity == .afterWaiting { begin(); return }
+        if activity == .afterWaiting { begin(); onWake?(); return }
         guard woke > 0 else { return }
         let ms = Double(DispatchTime.now().uptimeNanoseconds - woke) / 1_000_000
         let stretch = MotionLog.Stretch(at: woke, wall: ms, cpu: Double(Self.cpu() - wokeCPU) / 1_000_000)

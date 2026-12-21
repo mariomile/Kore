@@ -56,6 +56,18 @@ extension XCTestCase {
         let told = String(format: "%@: %d frames lost at 120 Hz, longest %.1f ms (limit %.1f) %.0f ms after the first touch, answer to the tap %.1f ms",
                           name, seen.lost, seen.longest, limit, seen.longestAt, seen.answer)
         print("[motion] \(told)")
+        for log in logs { tellSlowTurns(log) }
         XCTAssertLessThanOrEqual(seen.longest, limit, told, file: file, line: line)
+    }
+
+    /// The six longest turns over a frame, and what ran in each.
+    private func tellSlowTurns(_ log: MotionLog) {
+        let slow = log.stretches.filter { $0.wall > MotionLog.frame }.sorted { $0.wall > $1.wall }.prefix(6)
+        for turn in slow {
+            let after = (Double(turn.at) - Double(log.began)) / 1_000_000
+            let tap = log.taps.contains(where: turn.covers) ? ", the tap's own" : ""
+            print(String(format: "[motion]   at %.0f ms: %.1f ms, %.1f of them working%@", after, turn.wall, turn.cpu, tap))
+            for path in turn.ran { print("[motion]     \(path)") }
+        }
     }
 }

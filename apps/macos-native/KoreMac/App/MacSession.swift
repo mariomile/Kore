@@ -311,6 +311,7 @@ final class MacSession {
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
                 AgentIndex.shared.attach(store)
+                Task { await AgentModel.shared.update() }
                 if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)

@@ -80,6 +80,15 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -only-testing:KoreMacTests \
             | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" test.log
+      - uses: actions/cache@v4
+        with:
+          path: ~/kore-models
+          key: embeddinggemma-300m-q8_0-0f741b5a6585
+      - name: Agents search by meaning (the bundled kore, no Tauri)
+        working-directory: apps/macos-native
+        env:
+          KORE_MODEL_DIR: /Users/runner/kore-models
+        run: ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
       - name: Screenshots (synthetic vault)
         working-directory: apps/macos-native
         run: |

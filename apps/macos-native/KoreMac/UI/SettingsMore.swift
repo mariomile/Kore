@@ -251,8 +251,9 @@ private struct ContactsSection: View {
 // MARK: Vault
 
 /// Settings > Vault > Search (search-section.tsx): search by meaning with
-/// the folders it leaves out, and Rebuild index. Meaning runs on Apple's own
-/// language model, so there is no model to download.
+/// the folders it leaves out, and Rebuild index. ⌘K runs on Apple's own
+/// language model; the agents on this Mac run on the one they share with
+/// every Kore (`AgentModel`), downloaded once when it is turned on.
 private struct SearchSettings: View {
     @Environment(MacSession.self) private var session
     @State private var rebuilding = false
@@ -276,6 +277,7 @@ private struct SearchSettings: View {
                 if let semanticStatus { LabeledRow("Status", semanticStatus) { EmptyView() } }
                 excludedField
             }
+            agentsField
             SettingsSwitch("OCR assets", "Make text in images and PDFs searchable, read on this Mac by Apple’s own text recognition. Private notes are skipped.", isOn: $ocrAuto)
                 .onChange(of: ocrAuto) { _, on in AssetOCR.automatic = on }
             LabeledRow("Backfill assets", backfilled.map { "\($0.described) read, \($0.skipped) skipped: already read, private or not shown in any note." }
@@ -302,6 +304,22 @@ private struct SearchSettings: View {
             }
         }
         .task(id: semantic) { await load() }
+    }
+
+    @ViewBuilder private var agentsField: some View {
+        let model = AgentModel.shared
+        SettingsSwitch("Semantic search for agents", "Claude Code, Codex and your other agents find notes by meaning too. Downloads a 330 MB model once, then runs entirely on this Mac.",
+                       isOn: Binding(get: { model.on }, set: { model.set($0) }))
+        if model.on {
+            switch model.state {
+            case .downloading(let fraction):
+                LabeledRow("Model", "Downloading… \(Int(fraction * 100))%") { EmptyView() }
+            case .failed(let why):
+                LabeledRow("Model", why) { SettingsButton(title: "Try again") { model.set(true) } }
+            case .unknown, .missing, .ready:
+                EmptyView()
+            }
+        }
     }
 
     /// Tauri's Excluded folders: chips with a way back in, and a menu of the

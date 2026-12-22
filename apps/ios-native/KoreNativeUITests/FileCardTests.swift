@@ -14,6 +14,10 @@ final class FileCardTests: XCTestCase {
         app.launch()
     }
 
+    override func tearDown() {
+        if (testRun?.failureCount ?? 0) > 0 { shot("file-cards-failed") }
+    }
+
     private func shot(_ tag: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
         let scheme = env["KORE_SCHEME"] ?? "light"
@@ -28,8 +32,11 @@ final class FileCardTests: XCTestCase {
         let notes = app.buttons["Notes"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 15))
         notes.tap()
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 5), "the Notes home has All notes")
+        all.tap()
         let folders = app.buttons["Folders"].firstMatch
-        XCTAssertTrue(folders.waitForExistence(timeout: 5), "Notes opens")
+        XCTAssertTrue(folders.waitForExistence(timeout: 5), "All notes opens")
         folders.tap()
         let folder = app.staticTexts["Card flow"].firstMatch
         XCTAssertTrue(folder.waitForExistence(timeout: 5), "the seeded folder is listed")

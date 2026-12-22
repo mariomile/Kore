@@ -69,6 +69,57 @@ import XCTest
         XCTAssertFalse(NoteMarks.isCommentLine("100%% sure%%"))
     }
 
+    func testAPairOfPercentsInCodeIsCode() {
+        let (_, storage) = styled("# C\n\nWrite `%%` then %%secret%% and go.\n\nEnd.\n")
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "secret"), effectiveRange: nil) as? NSColor, .clear)
+        XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, "then"), effectiveRange: nil) as? NSColor, .clear)
+    }
+
+    // MARK: Marks inside marks
+
+    func testBoldAroundACommentAFootnoteOrALinkIsStillBold() throws {
+        for (inside, hidden) in [("%%later%%", "later"), ("[^1]", "[^1]"), ("[[Ada]]", "[[Ada"), ("%%a**b%%", "a**b")] {
+            let (_, storage) = styled("# B\n\nSo **ships \(inside) today** ok.\n\nEnd.\n")
+            let words = try XCTUnwrap(storage.attribute(.font, at: at(storage, "today"), effectiveRange: nil) as? NSFont)
+            XCTAssertEqual(words, MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold), inside)
+            XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "**ships"), effectiveRange: nil) as? NSColor, .clear, "the marks hide: \(inside)")
+            XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, hidden), effectiveRange: nil) as? NSColor, .clear, "what hid stays hidden: \(inside)")
+        }
+    }
+
+    func testCodeInsideAStrikeKeepsItsFace() throws {
+        let (_, storage) = styled("# S\n\nSo ~~drop `flag` now~~ ok.\n\nEnd.\n")
+        XCTAssertNotNil(storage.attribute(.strikethroughStyle, at: at(storage, "now"), effectiveRange: nil))
+        XCTAssertNotNil(storage.attribute(.strikethroughStyle, at: at(storage, "flag"), effectiveRange: nil))
+        XCTAssertEqual(storage.attribute(.font, at: at(storage, "flag"), effectiveRange: nil) as? NSFont, MacTokens.mono(MacMarkdownStyler.bodySize * 0.875))
+    }
+
+    func testBoldAroundCodeHoldingItsOwnMarkIsBold() {
+        let (_, storage) = styled("# B\n\nSo **use `2**3` here** ok.\n\nEnd.\n")
+        XCTAssertEqual(storage.attribute(.font, at: at(storage, "here"), effectiveRange: nil) as? NSFont, MacAppearance.noteFont(MacMarkdownStyler.bodySize, .semibold))
+        XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, "**3"), effectiveRange: nil) as? NSColor, .clear, "the code keeps its stars")
+    }
+
+    // MARK: Read-only places
+
+    func testAReadNoteHasNoCommentsAndRaisedFootnotes() {
+        XCTAssertEqual(NoteMarks.reading("Go[^1] %%x%%now `[^2]`\n%%gone%%\n```\n%%kept%%\n```\n[^1]: Words\nsee[^note]"),
+                       "Go¹ now `[^2]`\n```\n%%kept%%\n```\n¹ Words\nsee(note)")
+        XCTAssertEqual(LinkPeek.opening("# T\n- [/] Draft %%soon%%\n- [>] Later[^1]\n"), "Draft\nLater¹")
+        XCTAssertEqual(NotePreview.readable("- [-] Dropped\n* [X] Done\n+ plain", title: "T"), ["• Dropped", "• Done", "• plain"])
+    }
+
+    func testAPreviewKeepsCodeAndDropsTheCommentAfterIt() {
+        XCTAssertEqual(NotePreview.previewBody("Write `%%` then %%secret%%go.\nNext", title: "T"), "Write `%%` then go.\nNext")
+    }
+
+    func testEveryTaskStateHasItsSignInACard() {
+        let signs = MacMarkdownText.blocks("- [ ] a\n- [/] b\n* [X] c\n+ [>] d\n- [-] e\n+ f").map { block -> String in
+            if case .bullet(let words, _, let sign) = block { sign + words } else { "?" }
+        }
+        XCTAssertEqual(signs, ["○a", "◐b", "✓c", "→d", "✕e", "•f"])
+    }
+
     // MARK: Footnotes
 
     func testAFootnoteIsARaisedNumberWithItsWordsOnHover() throws {
@@ -77,7 +128,7 @@ import XCTest
         let font = try XCTUnwrap(storage.attribute(.font, at: number, effectiveRange: nil) as? NSFont)
         XCTAssertLessThan(font.pointSize, MacMarkdownStyler.bodySize)
         XCTAssertGreaterThan(storage.attribute(.baselineOffset, at: number, effectiveRange: nil) as? CGFloat ?? 0, 0)
-        XCTAssertEqual(storage.attribute(.toolTip, at: number, effectiveRange: nil) as? String, "Decided on the call of the 18th.")
+        XCTAssertEqual(storage.attribute(.macFootnote, at: number, effectiveRange: nil) as? String, "1", "the pointer on it finds its words")
         XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "[^1] because") , effectiveRange: nil) as? NSColor, .clear, "the brackets hide")
         // The definition stays readable at the foot, a size down.
         let words = try XCTUnwrap(storage.attribute(.font, at: at(storage, "Decided"), effectiveRange: nil) as? NSFont)

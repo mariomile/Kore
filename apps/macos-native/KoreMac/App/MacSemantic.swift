@@ -5,12 +5,14 @@ import Foundation
 /// vault's notes minus the folders it keeps out (`SemanticExclusions`,
 /// shared with the iPhone and Tauri's `semantic.excludeFolders`).
 enum MacSemantic {
-    /// Embeds what is new or changed, and forgets excluded notes, in the background.
-    @MainActor static func update(_ store: VaultStore) {
-        guard SemanticPrefs.enabled else { return }
+    /// Embeds what is new or changed, and forgets excluded notes, in the background;
+    /// the task ends when they are ready.
+    @discardableResult
+    @MainActor static func update(_ store: VaultStore) -> Task<Void, Never> {
         let root = store.vault.root
         let all = store.notes
-        Task.detached(priority: .utility) {
+        return Task.detached(priority: .utility) {
+            guard SemanticPrefs.enabled else { return }
             await SemanticIndex.shared.update(SemanticExclusions.indexed(all, root: root), root: root)
         }
     }

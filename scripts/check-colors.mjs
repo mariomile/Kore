@@ -29,8 +29,10 @@ const problems = []
 // ---------------------------------------------------------------------------
 
 const SOURCE = /^(?:apps|packages)\/.*\.(?:css|html|tsx?|jsx?|mjs)$/
+// The SwiftUI apps take their tokens as generated Swift; the web files in their
+// folders are vendored libraries and mock pages.
 const NOT_SOURCE =
-  /\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$/
+  /^apps\/(?:ios|macos)-native\/|\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$/
 
 const HEX = /(?<![\w&#/-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/gi
 // A color function with literal channels. Relative colors built from a token

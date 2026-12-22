@@ -12,6 +12,8 @@ enum MacRoute: Hashable, Codable {
     case graph
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
+    /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
+    case similar(String)
     case chat
     case note(String)
     case folder(String)
@@ -44,6 +46,7 @@ enum MacRoute: Hashable, Codable {
         case .tasks: "open.tasks"
         case .graph: "open.graph"
         case .localGraph: "open.localGraph"
+        case .similar: "open.similar"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -70,6 +73,9 @@ enum MacRoute: Hashable, Codable {
         default: false
         }
     }
+
+    /// The daily page of `day`: today's own while it is today.
+    static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -91,6 +97,8 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
+    /// Outside agents reading, writing and showing notes in this vault.
+    let agents = AgentsLive()
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
@@ -141,6 +149,9 @@ final class MacSession {
     /// properties panel reads. It changes only when a property does, so
     /// typing in the body redraws nothing above the text.
     var liveHead = ""
+    /// Nothing written in the open page yet (a week's note says so in words).
+    /// Observed apart from the text: it changes with the first word only.
+    var liveBlank = true
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
@@ -152,6 +163,8 @@ final class MacSession {
         liveText = text
         let head = MacSession.head(of: text)
         if liveHead != head { liveHead = head }
+        let blank = MacWeekHeader.isBlank(text)
+        if liveBlank != blank { liveBlank = blank }
         if let handle { liveHandle = handle }
     }
     /// The frontmatter block of `text` with its fences, "" when it has none.
@@ -276,7 +289,8 @@ final class MacSession {
         active = kept?.active ?? 0
         tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        // A test's vault never becomes the one `kore mcp` serves.
+        if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
@@ -284,10 +298,16 @@ final class MacSession {
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
+            AgentIndex.shared.changed()
+            Routines.shared.events.localChange()
         }
+        // A note Kore Cloud writes came from another device: automations
+        // watching its type may run, as for any other app's write.
+        Routines.shared.events.fromCloud = { [weak cloud] in cloud?.applying ?? false }
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
+        if !Self.isPreviewRun { agents.attach(self, root: root) }
         Task {
             // Sync starts on the list the vault closed with, as the iPhone's
             // launch does: a pull never waits for the check of every file.
@@ -298,18 +318,29 @@ final class MacSession {
             await checked.value
             watcher.start()
             await watcher.reconcile()
-            // Granola and Readwise, the shared runner; the Kore app writes
-            // them itself while it is open.
+            // Granola, the shared runner (Readwise runs on Kore Cloud); the
+            // Kore app writes it itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            Routines.shared.announce = { [weak self] text, failed in self?.notify(text, failed: failed) }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            CaptureImport.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            AgentIndex.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                // A vault opened for one launch (`-KoreVaultPath`, the flow
+                // tests) drains its inbox but never takes the browser's captures.
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !Self.isHarnessRun)
+                AgentIndex.shared.attach(store)
+                Task { await AgentModel.shared.update() }
+                if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
+                // The Kore app kept this vault's chats in its index: brought over once.
+                TauriChats.importOnce(root: store.vault.root, into: chat.history)
             }
         }
     }
@@ -321,12 +352,18 @@ final class MacSession {
         $0 == "-KoreSnapshot" || $0 == "-KoreBench"
     }
 
+    /// A run a test or a script started on a vault of its own: it leaves what
+    /// this Mac's agents use as it is.
+    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
+
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        // Pages the extension saved while the Kore app held the inbox.
+        CaptureImport.shared.run()
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
         // An older Worker is brought up first, while the Kore app runs too:
@@ -388,6 +425,7 @@ final class MacSession {
     }
 
     func closeVault() {
+        agents.detach()
         watcher?.stop()
         watcher = nil
         cloud?.suspend()
@@ -408,8 +446,22 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() { tabs[active].goBack() }
-    func goForward() { tabs[active].goForward() }
+    func goBack() {
+        guard let previous = tabs[active].back.last else { return }
+        ActionSignpost.begin(previous.signpost)
+        tabs[active].goBack()
+    }
+
+    func goForward() {
+        guard let next = tabs[active].forward.last else { return }
+        ActionSignpost.begin(next.signpost)
+        tabs[active].goForward()
+    }
+
+    /// Opens the focused note's (or day's) similar notes in the split beside it.
+    func showSimilar() {
+        if let path = notePath(of: route) { openToTheRight(.similar(path)) }
+    }
 
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
@@ -448,6 +500,15 @@ final class MacSession {
     /// A pane takes the focus (a click or a key in it): the sidebar, back
     /// and forward and ⌘W follow it.
     func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
+
+    /// Whether the focused pane has one beside it on `side`.
+    func hasPane(toward side: PaneTree.Side) -> Bool { tabs[active].neighbour(toward: side) != nil }
+
+    /// ⌥⌘ and an arrow: the pane on that side takes the focus and the keys.
+    func focusPane(toward side: PaneTree.Side) {
+        guard let next = tabs[active].focusNeighbour(toward: side) else { return }
+        Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
+    }
 
     /// `next` in one pane of the tab in front, which takes the focus.
     func go(_ next: MacRoute, in pane: MacPane.ID) {
@@ -551,7 +612,7 @@ final class MacSession {
     /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
     func stepTab(_ by: Int) {
         guard !tabs.isEmpty else { return }
-        active = (active + by + tabs.count) % tabs.count
+        select(tabs[(active + by + tabs.count) % tabs.count].id)
     }
 
     func select(_ tab: MacTab.ID) {
@@ -595,21 +656,34 @@ final class MacSession {
 
     /// A short notice at the foot of the page (Tauri's toast): "Chat
     /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    /// One that can be taken back offers Undo, and stays longer.
     struct Notice: Equatable, Identifiable {
         let id = UUID()
         let text: String
         var failed = false
+        var undo: (@MainActor () -> Void)?
+
+        static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
 
     private(set) var notice: Notice?
 
-    func notify(_ text: String, failed: Bool = false) {
-        let notice = Notice(text: text, failed: failed)
+    /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+        if failed { print("[kore-mac] notice \(text)") }
+        let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
             if self?.notice?.id == notice.id { self?.notice = nil }
         }
+    }
+
+    /// The notice's Undo: it goes, and what it told of is taken back.
+    func undoNotice() {
+        let undo = notice?.undo
+        notice = nil
+        undo?()
     }
 
     /// The pill's time is up, or it was dismissed.
@@ -679,6 +753,8 @@ final class MacSession {
         case .tasks: "Tasks"
         case .graph: "Graph"
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+        case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle
@@ -789,7 +865,43 @@ final class MacSession {
         default: return
         }
         let next = Calendar.current.date(byAdding: .day, value: days, to: current) ?? current
-        go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        go(.on(next))
+    }
+
+    /// On the continuous daily page, the day the caret was last in: the page
+    /// is one route whichever day is being written.
+    @ObservationIgnored var streamPath: String?
+
+    /// Help > Show Logs: the folder a person takes a file from for a bug report.
+    func showLogs() {
+        if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
+    }
+
+    /// "Summarize note with AI": the ask lands in the chat's composer, ready to
+    /// send, naming the note in front. A private note's never does; its text is
+    /// read now, not from the index, which can lag a `private: true` just typed.
+    func summarizeNote() {
+        // The continuous page only: any other route is its own note.
+        let writing: String? = switch route {
+        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
+        default: nil
+        }
+        guard let path = writing ?? notePath(of: route) else { return }
+        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
+        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        chatDraft = "Summarize [[\(linkName(of: path))]]"
+        go(.chat)
+    }
+
+    /// A note's text as it is now: the editor's while it is open, else the
+    /// file's; nil when there is no file to read.
+    func currentText(of path: String) -> String? {
+        livePath == path && !liveText.isEmpty ? liveText : (try? store?.vault.read(path))
+    }
+
+    /// What `[[…]]` calls a note: its title, a daily's its date.
+    private func linkName(of path: String) -> String {
+        store?.note(at: path)?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     func newNote() {
@@ -844,144 +956,5 @@ final class MacSession {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         case nil: break
         }
-    }
-}
-
-/// One pane: the page it shows and the pages behind and ahead of it.
-struct MacPane: Identifiable, Equatable, Codable {
-    /// Kept with the tab across launches: the tab's tree names panes by it.
-    let id: UUID
-    private(set) var route: MacRoute
-    private(set) var back: [MacRoute] = []
-    private(set) var forward: [MacRoute] = []
-
-    init(route: MacRoute) { id = UUID(); self.route = route }
-
-    mutating func visit(_ next: MacRoute) {
-        // A new pane's launcher is a way in, not a page to come back to.
-        if route != .launcher {
-            back.append(route)
-            if back.count > 100 { back.removeFirst() }
-        }
-        forward = []
-        route = next
-    }
-
-    mutating func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
-    }
-
-    mutating func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
-    }
-}
-
-/// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
-/// tab, Mario 2026-12-17: "lo split è una tab"). Everything that reads or
-/// moves "the tab's page" acts on the focused pane, so a tab of one pane is
-/// what a tab always was.
-struct MacTab: Identifiable, Equatable, Codable {
-    let id = UUID()
-    /// A tab comes back from the last launch with a new id; its panes keep theirs.
-    private enum CodingKeys: String, CodingKey { case panes, tree, focus, zoomed }
-    /// Its tree tiles exactly its panes, and it has the pane it focuses.
-    var isWhole: Bool { Set(tree.leaves) == Set(panes.map(\.id)) && panes.count == tree.leaves.count && pane(focus) != nil }
-    private(set) var panes: [MacPane]
-    private(set) var tree: PaneTree
-    private(set) var focus: MacPane.ID
-    /// The pane zoomed to fill the tab (⌥⌘↩), nil when all show.
-    private(set) var zoomed: MacPane.ID?
-
-    init(route: MacRoute) { self.init(pane: MacPane(route: route)) }
-
-    init(pane: MacPane) {
-        panes = [pane]
-        tree = .pane(pane.id)
-        focus = pane.id
-    }
-
-    private var focused: Int { panes.firstIndex { $0.id == focus } ?? 0 }
-    var route: MacRoute { panes[focused].route }
-    var back: [MacRoute] { panes[focused].back }
-    var forward: [MacRoute] { panes[focused].forward }
-    var isSplit: Bool { panes.count > 1 }
-    /// A tab of one pane on Today with no history: what a last close leaves.
-    var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
-    /// The panes on screen: all of them, or the zoomed one.
-    var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
-
-    func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
-    /// The pages on screen beside a chat pane, in the order the tree tiles
-    /// them; none when the tab holds no chat or only one pane.
-    var besideChat: [MacRoute] {
-        guard isSplit, pane(showing: .chat) != nil else { return [] }
-        return shown.compactMap { pane($0)?.route }.filter { $0 != .chat }
-    }
-    /// The pane already showing `route`, if one does.
-    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
-
-    mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
-    mutating func goBack() { panes[focused].goBack() }
-    mutating func goForward() { panes[focused].goForward() }
-
-    mutating func focus(_ pane: MacPane.ID) {
-        if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }
-    }
-
-    /// Opens `route` in a new pane on `side` of `target` and focuses it.
-    @discardableResult
-    mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
-        let pane = MacPane(route: route)
-        adopt(pane, at: target, side: side)
-        return pane.id
-    }
-
-    /// `pane`, with its history, joins on `side` of `target` (a pane or the
-    /// tree's root) and takes the focus.
-    mutating func adopt(_ pane: MacPane, at target: UUID, side: PaneTree.Side) {
-        panes.append(pane)
-        tree = tree.splitting(target, side: side, with: pane.id)
-        zoomed = nil
-        focus = pane.id
-    }
-
-    /// Takes a pane out; the focus goes to the pane beside it. False for the
-    /// last pane, which a tab never loses.
-    @discardableResult
-    mutating func remove(_ pane: MacPane.ID) -> Bool {
-        guard isSplit, let rest = tree.removing(pane) else { return false }
-        let heir = [PaneTree.Side.left, .right, .top, .bottom].compactMap { tree.neighbour(of: pane, toward: $0) }.first
-        tree = rest
-        panes.removeAll { $0.id == pane }
-        if zoomed == pane { zoomed = nil }
-        if focus == pane { focus = heir ?? tree.leaves[0] }
-        return true
-    }
-
-    mutating func resize(_ split: UUID, to sizes: [CGFloat]) { tree = tree.resizing(split, to: sizes) }
-    mutating func equalize() { tree = tree.equalized }
-
-    /// Trades places with the pane beside (right, else left, below, above).
-    mutating func swap(_ pane: MacPane.ID) {
-        guard zoomed == nil, let other = [PaneTree.Side.right, .left, .bottom, .top]
-            .compactMap({ tree.neighbour(of: pane, toward: $0) }).first else { return }
-        tree = tree.swapping(pane, other)
-    }
-
-    /// A pane picked up by its grip lands on `side` of `target`.
-    mutating func move(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
-        guard pane != target, zoomed == nil, let rest = tree.removing(pane) else { return }
-        tree = rest.splitting(target, side: side, with: pane)
-        focus = pane
-    }
-
-    mutating func toggleZoom(_ pane: MacPane.ID) {
-        guard isSplit else { return }
-        zoomed = zoomed == pane ? nil : pane
-        focus = pane
     }
 }

@@ -245,7 +245,7 @@ actor GitHubSyncEngine {
         guard let walker = FileManager.default.enumerator(at: vault.root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants]) else { return ([:], [], []) }
         let rootPath = vault.root.standardizedFileURL.path
         for case let url as URL in walker {
-            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let path = VaultPath.of(url, under: rootPath)
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if values.isDirectory == true {
                 if !Self.entersFolder(path) { walker.skipDescendants() }
@@ -378,7 +378,7 @@ actor GitHubSyncEngine {
         } else {
             // Not text, as Tauri's git merge: this iPhone's file stays in
             // place and GitHub's lands beside it as "name (conflict).ext".
-            let copy = Self.conflictCopy(path)
+            let copy = ConflictCopy.place(for: theirData, beside: path, in: vault.root)
             try write(theirData, to: copy, blob: theirs.blob, mode: theirs.mode)
             changed.insert(copy)
         }
@@ -496,21 +496,6 @@ actor GitHubSyncEngine {
     /// Files whose text is merged line by line.
     private static func isText(_ path: String) -> Bool {
         ["md", "txt", "canvas", "json", "css", "csv"].contains((path as NSString).pathExtension.lowercased())
-    }
-
-    /// Tauri's `conflict_copy_path`: "name (conflict).ext" beside the file,
-    /// split on the file name only (a dot in a folder name stays put).
-    static func conflictCopy(_ path: String) -> String {
-        let ns = path as NSString
-        let folder = ns.deletingLastPathComponent
-        let file = ns.lastPathComponent
-        let renamed: String
-        if let dot = file.lastIndex(of: "."), dot != file.startIndex {
-            renamed = "\(file[..<dot]) (conflict)\(file[dot...])"
-        } else {
-            renamed = "\(file) (conflict)"
-        }
-        return folder.isEmpty ? renamed : folder + "/" + renamed
     }
 
     /// The `.gitignore` a new Kore repository starts with (graph_gitignore.rs).

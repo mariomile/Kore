@@ -63,6 +63,20 @@ final class NoteEmbedTests: XCTestCase {
         XCTAssertNil(block(storage, at: "Next steps"))
     }
 
+    func testTheSameNoteEmbeddedTwiceIsTwoCards() throws {
+        let (_, storage) = styled("# Atlas\n\n![[Ada Lovelace]]\n\nbetween\n\n![[Ada Lovelace|her]]\n")
+        let first = try XCTUnwrap(block(storage, at: "![[Ada Lovelace]]"))
+        let second = try XCTUnwrap(block(storage, at: "![[Ada Lovelace|her]]"))
+        XCTAssertFalse(first === second, "each line keeps its own card")
+        // One more, above both: still a card each.
+        storage.replaceCharacters(in: NSRange(location: at(storage, "\n![[Ada"), length: 0), with: "\n![[Ada Lovelace]]\n")
+        var cards: Set<ObjectIdentifier> = []
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let card = value as? MacEmbedBlock { cards.insert(ObjectIdentifier(card)) }
+        }
+        XCTAssertEqual(cards.count, 3)
+    }
+
     func testTheCaretOnTheLineShowsItsTextOverTheCard() throws {
         let (styler, storage) = styled(note)
         styler.moveCaret(to: at(storage, "![[Ada") + 3, in: storage)
@@ -76,7 +90,7 @@ final class NoteEmbedTests: XCTestCase {
     func testAMeasuredCardGrowsItsLineKeepingItsCard() throws {
         let (styler, storage) = styled(note)
         let card = try XCTUnwrap(block(storage, at: "![[Ada"))
-        styler.embedMeasured(card.key, height: 187, in: storage)
+        styler.embedMeasured(card, height: 187, in: storage)
         XCTAssertTrue(try XCTUnwrap(block(storage, at: "![[Ada")) === card, "the card on screen stays")
         let style = try XCTUnwrap(storage.attribute(.paragraphStyle, at: at(storage, "![[Ada"), effectiveRange: nil) as? NSParagraphStyle)
         XCTAssertEqual(style.minimumLineHeight, 187)

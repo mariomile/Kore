@@ -78,7 +78,7 @@ struct MacWeekHeader: View {
             HStack(spacing: 6) {
                 ForEach(week.days, id: \.self) { day in dayCard(day) }
             }
-            if session.livePath == week.path, Self.isBlank(session.liveText) {
+            if session.livePath == week.path, session.liveBlank {
                 empty(isThisWeek: thisWeek == week)
             }
         }
@@ -114,12 +114,17 @@ struct MacWeekHeader: View {
     }
 
     /// No words past frontmatter and a title heading: blank lines and bare
-    /// list or task markers.
+    /// list or task markers. Stops at the first line with words, so a long
+    /// note costs no more than a short one.
     static func isBlank(_ text: String) -> Bool {
-        String(NoteText.splitFrontmatter(text).1).split(separator: "\n").allSatisfy { line in
-            let words = line.trimmingCharacters(in: .whitespaces)
-            return words.hasPrefix("# ") || ["", "-", "*", "+", "- [ ]", "* [ ]"].contains(words)
+        var rest = NoteText.splitFrontmatter(text).1
+        while !rest.isEmpty {
+            let end = rest.firstIndex(where: \.isNewline) ?? rest.endIndex
+            let words = String(rest[..<end]).trimmingCharacters(in: .whitespaces)
+            guard words.hasPrefix("# ") || ["", "-", "*", "+", "- [ ]", "* [ ]"].contains(words) else { return false }
+            rest = rest[end...].dropFirst()
         }
+        return true
     }
 
     private func dayCard(_ day: Date) -> some View {
@@ -277,7 +282,7 @@ struct MonthZoom: View {
         DayTile(day: day, digest: digests[day], roomy: roomy,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
                 isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
-            session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
+            session.go(.on(day))
             close()
         }
     }

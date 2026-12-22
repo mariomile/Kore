@@ -135,6 +135,10 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             guard let range = styler.widgetRange(at: offset) else { return }
             Haptics.impact(.light)
             zoom(into: range)
+        case .web(let address):
+            guard let url = URL(string: address) else { return }
+            Haptics.selection()
+            UIApplication.shared.open(url)
         case .show(let key):
             Haptics.selection()
             shown.insert(key)

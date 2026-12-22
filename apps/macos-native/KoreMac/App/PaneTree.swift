@@ -13,7 +13,7 @@ indirect enum PaneTree: Equatable, Codable {
     enum Axis: Equatable, Codable { case row, column }
 
     /// Where a new pane lands next to an existing one.
-    enum Side: Equatable {
+    enum Side: Equatable, CaseIterable {
         case left, right, top, bottom
         var axis: Axis { self == .left || self == .right ? .row : .column }
         var before: Bool { self == .left || self == .top }

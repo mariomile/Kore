@@ -52,6 +52,22 @@ final class SelectionProbeTests: XCTestCase {
             let gap = i > 0 ? r.minY - rects[i - 1].maxY : 0
             print(String(format: "[selection-probe] %@ rect x %.1f y %.1f w %.1f h %.1f gap-above %.1f", id, r.minX, r.minY, r.width, r.height, gap))
         }
+        // Where UIKit draws the two handles (their bars) against the carets
+        // at the selection's ends and the ink of the letters beside them.
+        let startCaret = view.caretRect(for: a), endCaret = view.caretRect(for: b)
+        print(String(format: "[selection-probe] %@ caret start x %.2f w %.2f, end x %.2f w %.2f", id, startCaret.minX, startCaret.width, endCaret.minX, endCaret.width))
+        if let display = GlyphInk.selectionDisplay(in: view) {
+            for handle in display.handleViews {
+                let f = handle.convert(handle.bounds, to: view)
+                let bars = handle.subviews.map { $0.convert($0.bounds, to: view) }.map { String(format: "(%.2f..%.2f h %.1f)", $0.minX, $0.maxX, $0.height) }.joined(separator: " ")
+                print(String(format: "[selection-probe] %@ handle %.2f..%.2f y %.1f h %.1f bars %@", id, f.minX, f.maxX, f.minY, f.height, bars))
+            }
+        }
+        for (label, offset) in [("start", range.location), ("before-end", NSMaxRange(range) - 1), ("after-end", NSMaxRange(range))] where offset < view.textStorage.length {
+            if let ink = GlyphInk.rect(view, at: offset) {
+                print(String(format: "[selection-probe] %@ ink %@ '%@' %.2f..%.2f", id, label, (view.textStorage.string as NSString).substring(with: NSRange(location: offset, length: 1)), ink.minX, ink.maxX))
+            }
+        }
         // Each line's first drawn letter in the selection, against the rect on that line.
         let storage = view.textStorage.string as NSString
         var at = range.location

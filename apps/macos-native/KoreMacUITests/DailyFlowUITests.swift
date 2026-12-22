@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// End-to-end flows on the real app (Mario 2026-12-18: no release without
@@ -9,8 +10,9 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
-    func launch(_ extra: [String] = []) -> XCUIApplication {
+    func launch(_ extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment = environment
         let vault = ProcessInfo.processInfo.environment["KORE_UITEST_VAULT"] ?? ""
         XCTAssertFalse(vault.isEmpty, "KORE_UITEST_VAULT names the test vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra
@@ -26,8 +28,53 @@ class KoreFlowTestCase: XCTestCase {
         add(attachment)
     }
 
+    /// How many sampled pixels of `element` stand out from its corner on screen: a
+    /// web view can hold its words for accessibility and still paint nothing.
+    func inks(in element: XCUIElement) -> Int {
+        guard let tiff = element.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff),
+              let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
+        var found = 0
+        for x in stride(from: 0, to: map.pixelsWide, by: 3) {
+            for y in stride(from: 0, to: map.pixelsHigh, by: 3) {
+                guard let ink = map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let away = abs(ink.redComponent - ground.redComponent) + abs(ink.greenComponent - ground.greenComponent) + abs(ink.blueComponent - ground.blueComponent)
+                if away > 0.5 { found += 1 }
+            }
+        }
+        return found
+    }
+
     func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// The first element that goes by `name`: macOS 27 gives a menu button its
+    /// words as the title, macOS 26 as the label.
+    func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+    }
+
+    /// Opens `button`'s menu and picks `title` from it. On macOS 27 a pull-down
+    /// menu shows on screen but not among the app's elements: there its first
+    /// word is typed, which selects it as it does for a person, then Return.
+    /// The caller checks what the pick did. A right-click menu needs none of this.
+    func pick(_ app: XCUIApplication, _ title: String, from button: XCUIElement) {
+        button.click()
+        let item = app.menuItems[title].firstMatch
+        if item.waitForExistence(timeout: 3) { return item.click() }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "menu-\(title.replacingOccurrences(of: " ", with: "-").lowercased())"
+        screen.lifetime = .keepAlways
+        add(screen)
+        // The first word only: a space picks the selected item at once.
+        app.typeText(String(title.lowercased().prefix { $0 != " " }))
+        app.typeKey(.return, modifierFlags: [])
+    }
+
+    /// Presses at `start`, carries slowly to `end` and rests there before it
+    /// lets go, as a hand does: on macOS 27 a quick press and drag moves nothing.
+    func drag(from start: XCUICoordinate, to end: XCUICoordinate) {
+        start.click(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     /// Clicks a menu bar item (Go > Bases): shortcuts typed at the app do not

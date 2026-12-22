@@ -18,6 +18,7 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "web-embed-row")
 
+        let rowTop = show.frame.midY - 26 // the row is 52 high, Show centred in it
         show.click()
         XCTAssertTrue(frames.firstMatch.waitForExistence(timeout: 20), "Show loads the frame")
         let tall = expectation(for: NSPredicate { _, _ in frames.firstMatch.frame.height > 300 }, evaluatedWith: frames.firstMatch)
@@ -25,6 +26,7 @@ final class WebEmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.staticTexts["Hello widget"].waitForExistence(timeout: 20), "the markup is drawn")
         sleep(1)
         shot(app, "web-embed-shown")
+        XCTAssertEqual(frames.firstMatch.frame.minY, rowTop, accuracy: 4, "the frame opens where its row was, never over the lines above")
         screenShot("web-embed-shown-screen")
         XCTAssertGreaterThan(inks(in: frames.firstMatch), 50, "the markup is painted, not only read out")
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("```embed\nhttps://example.com"), "the fences are the note's own text")

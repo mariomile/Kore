@@ -2,9 +2,9 @@ import QuartzCore
 import UIKit
 
 /// The "Tutto istantaneo" bench (bench/instant.md). The frame hook and the
-/// launch marks are always on (a display link that fires once); the main
-/// thread watch and the scroll and typing drivers only run with
-/// `-KorePerfBench YES`, which `scripts/perf-gate.sh` passes.
+/// launch marks are always on (a display link that fires once); the scroll and
+/// typing drivers only run with `-KorePerfBench YES`, which
+/// `scripts/perf-gate.sh` passes.
 @MainActor
 enum PerfBench {
     static let on = UserDefaults.standard.bool(forKey: "KorePerfBench")
@@ -35,6 +35,16 @@ enum PerfBench {
         FrameOnce(body).start()
     }
 
+    /// Times `name` from now, just before the change it is about, to the frame
+    /// that shows it, then counts the frames its motion misses.
+    static func untilNextFrame(_ name: String) {
+        Perf.shared.begin(name)
+        afterNextFrame {
+            Perf.shared.end(name)
+            MotionWatch.shared.watch(name)
+        }
+    }
+
     /// Records `name` as the time since the process started, on the next
     /// frame, once per process.
     static func launchMark(_ name: String) {
@@ -59,11 +69,6 @@ enum PerfBench {
         print(String(format: "[kore-native] at_%@ %.1f", name, Perf.msSinceProcessStart()))
     }
     private static var stamped: Set<String> = []
-
-    static func start() {
-        guard on else { return }
-        MainThreadWatch.shared.install()
-    }
 
     /// `korenative://bench?do=scroll&secs=4`, `do=type&n=60`, `do=days&n=10`, `do=focus`.
     /// `do=save`, `do=tick` and `do=burst` are `StoreBench`'s.
@@ -170,44 +175,6 @@ private final class FrameOnce: NSObject {
         body?()
         body = nil
         me = nil
-    }
-}
-
-/// The longest stretch the main thread went without returning to its run
-/// loop: from waking up to going back to sleep. Every stretch over 50 ms is
-/// logged as `main_stall`, and the drivers read the longest of their run.
-@MainActor
-final class MainThreadWatch {
-    static let shared = MainThreadWatch()
-    private var observer: CFRunLoopObserver?
-    private var woke: UInt64 = 0
-    private(set) var longest: Double = 0
-
-    func install() {
-        guard observer == nil else { return }
-        let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
-        observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, Int.max) { _, activity in
-            MainActor.assumeIsolated { MainThreadWatch.shared.heard(activity) }
-        }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        woke = DispatchTime.now().uptimeNanoseconds
-    }
-
-    private func heard(_ activity: CFRunLoopActivity) {
-        let now = DispatchTime.now().uptimeNanoseconds
-        if activity == .afterWaiting { woke = now; return }
-        guard woke > 0 else { return }
-        let ms = Double(now - woke) / 1_000_000
-        woke = 0
-        longest = max(longest, ms)
-        if ms > 50 { print(String(format: "[kore-native] main_stall %.2f at %.0f", ms, Perf.msSinceProcessStart())) }
-    }
-
-    /// A stretch under way starts again from here: what came before (the
-    /// keyboard opening, say) is not the next driver's.
-    func reset() {
-        longest = 0
-        if woke > 0 { woke = DispatchTime.now().uptimeNanoseconds }
     }
 }
 

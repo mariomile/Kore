@@ -92,8 +92,8 @@ final class EndToEndTests: XCTestCase {
 
     // MARK: Steps
 
-    private func launch() {
-        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+    private func launch(_ extra: [String] = []) {
+        app.launchArguments = ["-appearance.theme", env["KORE_SCHEME"] ?? "light"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25), "Kore opens on the vault")
         p(1.5)
@@ -767,5 +767,76 @@ final class EndToEndTests: XCTestCase {
         app.typeText("\nSecond")
         wait("the new bullet goes under the folded one's lines") { read(folded).contains("+ First\n  - Its child\n- Second\n- Last") }
         shot("return-after-folded")
+    }
+
+    /// A type that keeps its notes in Trips: a note elsewhere is offered the
+    /// move, one tap or two move it once, and a note in its own folder there stays.
+    func test29MoveToATypesFolderMovesOnceAndIsOfferedOnlyOutsideIt() throws {
+        try write("---\nkore: tag\nfolder: Trips\n---\n# Expedition\n", to: "tags/expedition.md")
+        try write("---\ntags: [expedition]\n---\n# North ridge\n\nRopes and tents.\n", to: "Notes/North ridge.md")
+        try write("---\ntags: [expedition]\n---\n# South face\n\nAt home already.\n", to: "Trips/South face/South face.md")
+        try write("# Ridge log\n\nSee [[Notes/North ridge]].\n", to: "Notes/Ridge log.md")
+        let move = app.buttons["Move to Trips"].firstMatch
+        try open(note: "North ridge")
+        XCTAssertTrue(move.waitForExistence(timeout: 6), "a note outside its type's folder is offered the move")
+        shot("type-move-offered")
+        move.doubleTap()
+        wait("the note is in the type's folder, its link too") {
+            read("Trips/North ridge.md").contains("Ropes and tents.") && read("Notes/Ridge log.md").contains("[[Trips/North ridge]]")
+        }
+        XCTAssertFalse(app.buttons["operation-pill"].firstMatch.waitForExistence(timeout: 2), "the second tap fails nothing")
+        XCTAssertTrue(app.buttons["Open folder Trips"].firstMatch.waitForExistence(timeout: 6), "the page is back, in its new folder")
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "with its type")
+        XCTAssertFalse(move.exists, "nothing left to offer")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/North ridge.md").path), "nothing is left at the old place")
+        shot("type-move-done")
+        app.terminate()
+        try open(note: "South face")
+        XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "the note, with its type")
+        XCTAssertFalse(move.exists, "a note in a folder of its own under the type's is at home")
+        shot("type-move-at-home")
+    }
+
+    /// The speed log of real use: the times of what a person does reach its
+    /// file, and none of their words do.
+    func test30UseLeavesTimesAndNeverWords() throws {
+        try write("# Quokkaword plan\n\nQuokkaword in the text.\n\n#quokkatag\n", to: "Quokkafolder/Quokkaword plan.md")
+        launch()
+        app.terminate()
+        let file = container.appendingPathComponent("Library/speed-e2e.json")
+        try? FileManager.default.removeItem(at: file)
+        func log() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        launch(["-KoreSpeedFile", file.path])
+        try search("Quokkaword", opens: "Quokkaword plan")
+        p(2)
+        try XCTUnwrap(shown(app.textViews), "the note").tap()
+        p(1)
+        app.typeText("Quokkatyped ")
+        wait("the words are saved") { read("Quokkafolder/Quokkaword plan.md").contains("Quokkatyped") }
+        // Leaving the app writes what is pending.
+        XCUIDevice.shared.press(.home)
+        wait("leaving Kore writes the log") { log().contains("\"action\":\"save\"") }
+        app.terminate()
+        launch(["-KoreSpeedFile", file.path])
+        app.buttons["Notes"].firstMatch.tap()
+        p(1)
+        app.buttons["Daily"].firstMatch.tap()
+        p(2)
+        // Where the file is shared from: Settings, About Kore, Timings.
+        try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
+        let about = app.buttons["About Kore"].firstMatch, timings = app.buttons["Timings"].firstMatch
+        XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
+        for _ in 0..<4 where !about.isHittable { app.swipeUp() }
+        about.tap()
+        XCTAssertTrue(timings.waitForExistence(timeout: 5), "About Kore opens")
+        timings.tap()
+        let share = app.buttons["Share speed data"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5) && share.isEnabled, "the speed log can be shared")
+        shot("speed-timings")
+        XCUIDevice.shared.press(.home)
+        wait("the second time too") { log().contains("\"action\":\"tab\"") }
+        print("[e2e] speed log: \(log())")
+        for action in ["launch", "launchList", "search", "noteSmall", "keystroke", "save", "tab"] { XCTAssertTrue(log().contains("\"action\":\"\(action)\""), "\(action) was timed") }
+        for word in ["quokka", ".md", "documents"] { XCTAssertFalse(log().lowercased().contains(word), "“\(word)” is not in the speed log") }
     }
 }

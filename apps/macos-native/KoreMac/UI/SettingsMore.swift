@@ -9,20 +9,13 @@ import SwiftUI
 /// source, two to a row, each with its logo, what it brings and whether it
 /// is on. A card opens its own settings in place, with a way back.
 struct ConnectedAppsSettings: View {
-    enum Card: Hashable { case connector(ConnectorID), readwise, x, calendar }
+    enum Card: Hashable { case connector(ConnectorID), calendar }
 
     @Environment(MacSession.self) private var session
     @State private var open: Card?
     private let sync = ConnectorSync.shared
     private let calendar = MacDayEvents.shared
     @AppStorage(ContactSuggestions.key) private var contactsOn = false
-    @State private var x = XBookmarksModel()
-    @State private var readwise = ReadwiseCloudModel()
-    @State private var granola = GranolaCloudModel()
-
-    /// A device connector whose source Kore Cloud answers for (Granola):
-    /// its card and detail are Kore Cloud's.
-    private func onCloud(_ id: ConnectorID) -> Bool { id == .granola && granola.answered }
 
     var body: some View {
         if let open {
@@ -31,10 +24,7 @@ struct ConnectedAppsSettings: View {
                     withAnimation(MacTokens.smooth) { self.open = nil }
                 }
                 switch open {
-                case .connector(let id):
-                    if onCloud(id) { GranolaCloudDetail(model: granola) } else { ConnectorDetail(id: id) }
-                case .readwise: ReadwiseCloudDetail(model: readwise)
-                case .x: XBookmarksDetail(model: x)
+                case .connector(let id): ConnectorDetail(id: id)
                 case .calendar: CalendarDetail()
                 }
             }
@@ -43,24 +33,13 @@ struct ConnectedAppsSettings: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: MacTokens.space3), GridItem(.flexible(), spacing: MacTokens.space3)],
                       alignment: .leading, spacing: MacTokens.space3) {
                 ForEach(ConnectorDef.all, id: \.id) { def in
-                    AppCard(logo: Image(def.logo), title: def.label, detail: def.detail,
-                            status: onCloud(def.id) ? cloudCardStatus(granola) : status(def.id)) { show(.connector(def.id)) }
-                        .accessibilityIdentifier("settings.app.\(def.id.rawValue)")
+                    AppCard(logo: Image(def.id == .granola ? "LogoGranola" : "LogoReadwise"), title: def.label, detail: def.detail,
+                            status: status(def.id)) { show(.connector(def.id)) }
                 }
-                AppCard(logo: Image("LogoReadwise"), title: "Readwise", detail: "Highlights from books, articles and podcasts, one note per source.",
-                        status: cloudCardStatus(readwise)) { show(.readwise) }
-                    .accessibilityIdentifier("settings.app.readwise")
-                AppCard(logo: Image("LogoX"), title: "X", detail: "Every post you bookmark on X, as a note in Input/X.",
-                        status: cloudCardStatus(x, connected: x.status?.username.map { "@" + $0 } ?? "Connected")) { show(.x) }
-                    .accessibilityIdentifier("settings.app.x")
                 AppCard(logo: nil, title: "Calendar & contacts", detail: "Your Mac’s contacts and calendars, read where they live.",
                         status: calendar.status == .fullAccess || contactsOn ? "On" : "Off") { show(.calendar) }
             }
             .transition(.opacity)
-            // Each on its own, so one that is slow to answer never holds the others.
-            .task { await readwise.refresh() }
-            .task { await x.refresh() }
-            .task { await granola.refresh() }
         }
     }
 
@@ -110,7 +89,7 @@ struct ConnectedAppsSettings: View {
                 .padding(MacTokens.space4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? MacTokens.surfaceHover : MacTokens.surface))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.2), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.2), lineWidth: 1).allowsHitTesting(false))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.korePlain)
@@ -200,64 +179,6 @@ private struct ConnectorDetail: View {
             }
             busy = false
         }
-    }
-}
-
-/// X bookmarks, which Kore Cloud brings in every 15 minutes: the Client ID
-/// of the user's X developer app and the callback URL to give it, then, once
-/// X said yes in the browser, who, how many posts, the last run, Sync now
-/// and Disconnect.
-private struct XBookmarksDetail: View {
-    let model: XBookmarksModel
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var clientId = ""
-    @State private var copied = false
-
-    var body: some View {
-        CloudSyncDetail(title: "X", model: model, reads: "your bookmarks are read there", feature: "X bookmarks",
-                        footer: "Removing a bookmark on X leaves its note as it is. Disconnect keeps the notes in Input/X.") {
-            connect
-        } summary: {
-            let status = model.status ?? .off
-            LabeledRow(status.username.map { "@" + $0 } ?? "X account", status.savedLine ?? "No posts saved yet") {
-                SettingsPill(text: "Connected")
-            }
-        } settings: {
-            ConnectorShapeSettings(model: model, id: "x")
-        }
-        // Back from X's page in the browser: the sign-in may be done.
-        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model.refresh() } } }
-    }
-
-    /// X lends its API only to an app of the user's own: four steps, once.
-    @ViewBuilder private var connect: some View {
-        LabeledRow("1. Create an app on X’s developer portal", "developer.x.com, signed in with your X account.") {
-            SettingsButton(title: "Developer portal", icon: "ExternalLink", kind: .link) { NSWorkspace.shared.open(XBookmarks.developerPortal) }
-        }
-        if let callback = model.callbackURL {
-            LabeledRow("2. Make it a Native App and add this callback URL",
-                       "User authentication settings: type Native App (a public client), read permission, and this address.") {
-                HStack(spacing: MacTokens.space2) {
-                    Text(callback).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).frame(maxWidth: 220)
-                    SettingsButton(title: copied ? "Copied" : "Copy", icon: copied ? "Check" : "Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(callback, forType: .string)
-                        copied = true
-                    }
-                }
-            }
-        }
-        LabeledRow("3. Add credits and set a spending cap", "X charges for each post it reads. A cap keeps the bill where you want it.") { EmptyView() }
-        SettingsField("4. Paste the app’s Client ID", "Keys and tokens, OAuth 2.0 Client ID. Then X asks you once, in your browser, to allow Kore.") {
-            SettingsTextField(placeholder: "Paste the Client ID", text: $clientId, mono: true, width: 300)
-        }
-        SettingsButton(title: model.busy ? "Opening X…" : "Connect X", kind: .primary,
-                       disabled: model.busy || clientId.trimmingCharacters(in: .whitespaces).isEmpty) {
-            Task { if let page = await model.connect(clientId: clientId, clientSecret: "") { NSWorkspace.shared.open(page) } }
-        }
-        .padding(.horizontal, MacTokens.space4)
-        .padding(.bottom, MacTokens.space2)
     }
 }
 
@@ -401,7 +322,7 @@ private struct SearchSettings: View {
                     .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
                 }
-                let offered = folders.filter { !MacSemantic.isExcluded($0 + "/", excluded) }
+                let offered = folders.filter { !SemanticExclusions.isExcluded($0 + "/", excluded) }
                 if !offered.isEmpty {
                     Menu {
                         ForEach(offered, id: \.self) { folder in Button(folder) { save(excluded + [folder]) } }
@@ -416,7 +337,7 @@ private struct SearchSettings: View {
 
     private func load() async {
         guard let store = session.store else { return }
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         folders = await store.folders()
         guard semantic else { semanticStatus = nil; return }
         for _ in 0..<40 {
@@ -429,8 +350,8 @@ private struct SearchSettings: View {
 
     private func save(_ next: [String]) {
         guard let store = session.store else { return }
-        try? MacSemantic.setExcluded(next, root: store.vault.root)
-        excluded = MacSemantic.excluded(root: store.vault.root)
+        try? SemanticExclusions.setExcluded(next, root: store.vault.root)
+        excluded = SemanticExclusions.excluded(root: store.vault.root)
         MacSemantic.update(store)
     }
 }
@@ -506,6 +427,14 @@ struct AboutSettings: View {
                     SettingsButton(title: "What’s new", icon: "Sparkles") {
                         session.showsSettings = false
                         session.showsWhatsNew = true
+                    }
+                }
+            }
+            if let file = SpeedRecorder.shared.file {
+                LabeledRow("Speed data", "How long opening, typing, searching and saving took on this Mac. Only numbers: no titles, no text, nothing you searched for. It stays here until you share it.") {
+                    SettingsButton(title: "Show in Finder", icon: "Folder") {
+                        SpeedRecorder.shared.flush()
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
                     }
                 }
             }

@@ -117,12 +117,24 @@ import WebKit
     func forward() { view?.goForward() }
     func reload() { view?.reload() }
 
-    /// The page as a link in today's note.
+    /// The page as a capture (Tauri's browser clip): its address, title and
+    /// up to 20,000 characters of what it shows, through the capture inbox,
+    /// so it lands under today's Links once and is enriched like the extension's.
     @discardableResult func clip() async -> Bool {
-        guard let url else { return false }
-        let label = PastedResources.wikiLinkSafe(title).replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
-        return await QuickEntry.add("[\(label.isEmpty ? (URL(string: url)?.host() ?? url) : label)](\(url))", asTask: false)
+        guard let view, let vault = MacSession.current?.store?.vault else { return false }
+        let script = "(() => { const text = document.body ? document.body.innerText : ''; return [location.href, document.title, text.slice(0, \(Self.clipMaxChars))] })()"
+        let read = ((try? await view.evaluateJavaScript(script)) as? [String]).flatMap { $0.count == 3 ? $0 : nil }
+        guard let page = read?.first ?? url, URL(string: page).map({ ["http", "https"].contains($0.scheme?.lowercased()) }) == true else { return false }
+        do {
+            try CaptureInbox.enqueue(url: page, title: read?[1] ?? title, contentText: read?[2] ?? "", source: "in-app-browser", in: vault)
+        } catch {
+            return false
+        }
+        CaptureImport.shared.run()
+        return true
     }
+
+    static let clipMaxChars = 20_000
 
     // MARK: WebKit
 
@@ -223,7 +235,7 @@ struct BrowserPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(MacTokens.surface)
             .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+            .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, 28)
             .padding(.bottom, MacTokens.space6)

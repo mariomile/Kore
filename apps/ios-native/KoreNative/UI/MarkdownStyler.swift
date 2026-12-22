@@ -451,9 +451,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
         // A zoomed section grows with typing at its very end (its last line may have no newline).
         if let zoomed = zoom {
-            // Or at its very start, where TextKit reports a key typed anywhere in its first line.
-            let atItsEdge = editedRange.location == zoomed.location || editedRange.location == NSMaxRange(zoomed)
-            zoom = atItsEdge ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+            zoom = NSMaxRange(zoomed) == editedRange.location ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
         }
         // The caret moves with the edit: its line is styled with the caret
         // where it lands, not where it stood. Deleting back to `> ` styled
@@ -462,10 +460,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let old = caret {
             let replaced = editedRange.length - delta
             if old >= editedRange.location + replaced { caret = old + delta }
-            // Inside the edit when TextKit reports the key's whole paragraph:
-            // the caret went on by what was typed. Put at the edit's end, it
-            // opened the next line's syntax on every key.
-            else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
+            else if old > editedRange.location { caret = NSMaxRange(editedRange) }
         }
         if needsFullRestyle || editedRange.length > Self.slice * 2 || !folded.isEmpty && shape != .plain || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
@@ -848,8 +843,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let heading = styleQuotedHeading(s, lineText, content, p, active: active)
         if heading != nil {
             // Its marker is put away with the quote's.
-        } else if styleQuotedBullet(s, lineText, content, line, p, step: 22) {
-            // Its marker is put away with the quote's too.
+        } else if let m = lineText.range(of: #"^\s*> ?[-*+] "#, options: .regularExpression) {
+            // A list in the post: a real bullet, its lines hanging under it.
+            let length = (String(lineText[m]) as NSString).length
+            s.addAttributes(hidden, range: NSRange(location: content.location, length: length))
+            p.firstLineHeadIndent += 22
+            p.headIndent = p.firstLineHeadIndent
+            s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: length), range: line)
         } else if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
             marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
         }
@@ -916,7 +916,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if callout.last { p.paragraphSpacing = Self.blockMargin * 2 }
         let lineText = text.substring(with: content)
         let heading = callout.first ? nil : styleQuotedHeading(s, lineText, content, p, active: active)
-        let listed = !callout.first && heading == nil && !active && styleQuotedBullet(s, lineText, content, line, p, step: listStep)
         s.addAttribute(.paragraphStyle, value: p, range: line)
         let local = NSRange(location: 0, length: content.length)
         var label: String?
@@ -936,7 +935,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 label = callout.kind.prefix(1).uppercased() + callout.kind.dropFirst()
             }
         } else {
-            if heading == nil, !listed, let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
+            if heading == nil, let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
                 marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
             }
             styleInline(s, lineText, content, active: active, linkFont: heading)
@@ -1115,20 +1114,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         s.addAttributes([.font: font, .foregroundColor: Tokens.text, .kern: Tokens.trackingSnug * size], range: content)
         marker(s, NSRange(location: content.location, length: m.range.length), active: active)
         return font
-    }
-
-    private static let quotedBullet = try! NSRegularExpression(pattern: #"^\s*> ?([ \t]*)[-*+] (?!\[.\] )"#)
-
-    /// A list item inside a callout or a saved post (`> - Words`): a real
-    /// bullet, its lines hanging under it, `step` in for each level. Whether
-    /// the line is one.
-    private func styleQuotedBullet(_ s: NSTextStorage, _ lineText: String, _ content: NSRange, _ line: NSRange, _ p: NSMutableParagraphStyle, step: CGFloat) -> Bool {
-        guard let m = Self.quotedBullet.firstMatch(in: lineText, range: NSRange(location: 0, length: content.length)) else { return false }
-        p.firstLineHeadIndent += CGFloat(Self.depth(lineText, m.range(at: 1)) + 1) * step
-        p.headIndent = p.firstLineHeadIndent
-        s.addAttributes(hidden, range: NSRange(location: content.location, length: m.range.length))
-        s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
-        return true
     }
 
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {
@@ -1870,15 +1855,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
-        guard lineText.contains("![") || lineText.contains("<iframe") else { return false }
+        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let base = EmbedSyntax.baseEmbed(lineText) {
             let key = "b:\(base.target)#\(base.view ?? "")"
             block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
-        } else if let embed = EmbedSyntax.fileEmbed(lineText) {
-            let file = embed.path, name = embed.name
+        } else if let file = EmbedSyntax.fileEmbed(lineText) {
+            let name = (file as NSString).lastPathComponent
             switch VaultMedia.kind(file) {
             case .video?, .audio?:
                 let video = VaultMedia.kind(file) == .video
@@ -2176,8 +2161,6 @@ final class CardPart: NSObject {
     let rule: Bool
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
-    /// A card with a ground of its own, neither a table's grid nor a quote's rule.
-    var filled: Bool { !grid && !rule }
 
     init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0) {
         self.first = first
@@ -2594,12 +2577,6 @@ final class MarkerFragment: NSTextLayoutFragment {
         return line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
     }
 
-    /// Where this paragraph's slice of `card` starts: a callout keeps its
-    /// 0.6em margin above, outside the tint.
-    func cardTop(_ card: CardPart) -> CGFloat {
-        card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
-    }
-
     private func drawCard(_ card: CardPart, at point: CGPoint) {
         let traits = host?.traitCollection ?? UITraitCollection.current
         // From the text column's left edge, whatever this fragment's own indent.
@@ -2622,7 +2599,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        let margin = cardTop(card)
+        // A callout keeps its 0.6em margin above, outside the tint.
+        let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {

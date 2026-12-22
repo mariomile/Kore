@@ -121,7 +121,7 @@ final class PostSnapshot {
 
 /// A YouTube video as a Preview shows it: the saved snapshot's title and
 /// channel (oEmbed's fields), else what a fetch found.
-struct VideoSnapshot: Equatable {
+struct VideoSnapshot {
     let id: String
     let title: String
     let channel: String?

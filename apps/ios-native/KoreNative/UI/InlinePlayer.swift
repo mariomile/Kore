@@ -76,20 +76,34 @@ final class InlinePlayer: NSObject {
         cover.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(backToCard)))
         frameView.addSubview(cover)
 
-        web.loadHTMLString(WebEmbedPage.video(id: id, start: start), baseURL: WebEmbedPage.videoOrigin)
+        web.loadHTMLString(Self.page(id: id, start: start), baseURL: URL(string: "https://app.kore.native"))
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
     }
 
     deinit { clock?.invalidate() }
 
+    /// YouTube's iframe API in a page of its own (a referring origin, so
+    /// the embed plays), its clock read once a second.
+    private static func page(id: String, start: Int) -> String {
+        """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
+        <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
+        var player;
+        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',
+          playerVars:{playsinline:1,autoplay:1,start:\(start),rel:0},events:{onReady:function(e){e.target.playVideo()}}})}
+        </script></body></html>
+        """
+    }
+
     func seek(_ to: Int) {
         seconds = to
-        web.evaluateJavaScript(WebEmbedPage.videoSeek(to))
+        web.evaluateJavaScript("player&&player.seekTo(\(to),true);player&&player.playVideo()")
         if floating { backToCard() }
     }
 
     private func tick() {
-        web.evaluateJavaScript(WebEmbedPage.videoClock) { [weak self] value, _ in
+        web.evaluateJavaScript("player&&player.getCurrentTime?Math.floor(player.getCurrentTime()):-1") { [weak self] value, _ in
             if let value = value as? Int, value >= 0 { self?.seconds = value }
             else if let value = value as? Double, value >= 0 { self?.seconds = Int(value) }
         }

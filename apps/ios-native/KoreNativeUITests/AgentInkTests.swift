@@ -29,19 +29,6 @@ final class AgentInkTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(scheme).png"))
     }
 
-    /// The notes the seeded agents wrote, put back after each test: Undo and
-    /// the owner's own lines change them on disk.
-    private var original: [String: String] = [:]
-
-    override func setUp() {
-        original = Dictionary(uniqueKeysWithValues: [todayPath, "Projects/Project Atlas.md"].map { ($0, read($0)) })
-    }
-
-    override func tearDown() {
-        app.terminate()
-        for (path, text) in original { try? text.write(toFile: "\(vault)/\(path)", atomically: true, encoding: .utf8) }
-    }
-
     private func launch() {
         let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
         let runs: [[String: Any]] = [

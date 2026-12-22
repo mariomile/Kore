@@ -273,15 +273,10 @@ final class AgentInk {
     /// UI tests: `-KoreAgentInkSeed <json>` writes runs as if pulled, each
     /// `{ "path", "agent", "why"?, "minutesAgo", "added" }`: the note on disk
     /// as the text after, and the same text without the `added` line before.
-    /// Each launch starts from its seed alone: runs an earlier one kept or
-    /// undid are forgotten.
     func seed(from file: String, vault: Vault) {
         struct Seed: Decodable { let path: String; let agent: String; let why: String?; let minutesAgo: Double; let added: String? }
         guard let data = FileManager.default.contents(atPath: file),
               let seeds = try? JSONDecoder().decode([Seed].self, from: data) else { return }
-        writes = []
-        kept = []
-        UserDefaults.standard.removeObject(forKey: Self.keptKey)
         let nowMs = Int64(now().timeIntervalSince1970 * 1000)
         record(seeds.enumerated().compactMap { index, seed in
             guard let after = try? vault.read(seed.path) else { return nil }

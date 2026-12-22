@@ -31,19 +31,16 @@ final class ConnectorSync {
     /// Ties the runner to the open vault and starts its clock.
     func attach(_ store: VaultStore) {
         self.store = store
-        ConnectorSettingsStore.forgetDeviceReadwise()
         reload()
         sessionStart = Date()
         tick?.cancel()
         tick = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.retireWhatKoreCloudHolds()
-                // Another vault was attached while Kore Cloud answered.
-                guard !Task.isCancelled else { return }
-                self?.pass()
                 try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+                self?.pass()
             }
         }
+        pass()
     }
 
     private var root: URL? { store?.vault.root }
@@ -103,21 +100,6 @@ final class ConnectorSync {
             $0.lastSyncedAt = nil
             $0.importFrom = nil
         }
-    }
-
-    /// Before every automatic pass: a source another device moved to Kore
-    /// Cloud stops here too. Asked only while this device still runs Granola;
-    /// when Kore Cloud can't say, the device goes on.
-    private func retireWhatKoreCloudHolds() async {
-        guard connected.contains(.granola), await GranolaCloud.held(CloudAccess.saved) == true else { return }
-        retire(.granola)
-    }
-
-    /// Kore Cloud writes this source's notes now: this device forgets its
-    /// key and stops, so nothing lands twice. Its notes and settings stay.
-    func retire(_ id: ConnectorID) {
-        guard connected.contains(id) else { return }
-        disconnect(id)
     }
 
     // MARK: Runs

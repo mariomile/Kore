@@ -132,7 +132,7 @@ struct ModelCombo: View {
                     Toggle(option.label, isOn: Binding(get: { option.id == (model.isEmpty ? placeholder : model) }, set: { _ in model = option.id }))
                 }
             } label: {
-                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+                KoreIcon(name: "ChevronDown", size: 12, spoken: "Listed models").foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28).contentShape(Circle())
             }
             .menuStyle(.button).buttonStyle(.korePlain).menuIndicator(.hidden).fixedSize()

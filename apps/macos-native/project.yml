@@ -238,7 +238,15 @@ targets:
   KoreMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [KoreMacTests]
+    sources:
+      - KoreMacTests
+      # The sync engine is the iPhone's: so are the tests that keep notes safe.
+      - path: ../ios-native/KoreNativeTests/DeletionHoldTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/MoveSyncTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

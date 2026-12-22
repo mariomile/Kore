@@ -3,8 +3,8 @@ import UIKit
 
 // MARK: - The action bar
 
-/// Takes the tab bar's place while blocks are selected: one row, the verbs in
-/// a capsule and Delete in a circle of its own. How many and Done stand in the
+/// Takes the tab bar's place while blocks are selected: one row of
+/// icons (Mario 2026-12-22), the verbs in a capsule and Delete in a circle. How many and Done stand in the
 /// page's top bar (`BlockSelectionCount`, `BlockSelectionDone`), so the note
 /// keeps its room. A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
@@ -16,7 +16,7 @@ struct BlockActionBar: View {
     }
 
     /// The row's height, and so Delete's width: a true circle.
-    private static let height: CGFloat = 64
+    private static let height: CGFloat = 56
 
     var body: some View {
         let state = model.state
@@ -30,7 +30,7 @@ struct BlockActionBar: View {
                     }
                     button("More", icon: "MoreHorizontal", id: "block-more") { model.sheet = .more }
                 }
-                // The first and last labels clear the capsule's round ends.
+                // The first and last icons clear the capsule's round ends.
                 .padding(.horizontal, Tokens.space2)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 // Delete on its own, one tap away, as Craft's.
@@ -58,13 +58,10 @@ struct BlockActionBar: View {
             Haptics.selection()
             action()
         } label: {
-            VStack(spacing: Tokens.space1) {
-                KoreIcon(name: icon, size: 22)
-                Text(title).font(.inter(11, .medium)).lineLimit(1).minimumScaleFactor(0.85).opacity(danger ? 1 : 0.7)
-            }
-            .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
-            .frame(maxWidth: .infinity, minHeight: Self.height)
-            .contentShape(Rectangle())
+            KoreIcon(name: icon, size: 24)
+                .foregroundStyle(Color(token: danger ? Tokens.destructive : Tokens.text))
+                .frame(maxWidth: .infinity, minHeight: Self.height)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .disabled(disabled)

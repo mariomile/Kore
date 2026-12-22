@@ -110,7 +110,9 @@ struct NoteLookReader<Content: View>: View {
                 fresh = read
             }
             .onReceive(NotificationCenter.default.publisher(for: AttachmentNames.built)) { _ in
-                if fresh?.isSettled == false { tries += 1 }
+                // Also while the first reading is still on its way: it may
+                // have looked before the names were there.
+                if (known ?? fresh)?.isSettled != true { tries += 1 }
             }
     }
 }

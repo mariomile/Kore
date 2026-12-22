@@ -15,32 +15,49 @@ final class FileCardFlowUITests: KoreFlowTestCase {
         app.descendants(matching: .any).matching(identifier: "file.card").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }
 
+    /// The card of a file, scrolled into view: the grid builds a card only
+    /// when it is near.
+    private func reveal(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        let found = card(app, title)
+        let page = app.scrollViews.containing(NSPredicate(format: "identifier IN {'file.card', 'note.card'}")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15), "the folder shows its cards")
+        page.scroll(byDeltaX: 0, deltaY: 6000)
+        for _ in 0..<20 where !(found.exists && page.frame.insetBy(dx: -1, dy: 40).contains(CGPoint(x: found.frame.midX, y: found.frame.midY))) {
+            page.scroll(byDeltaX: 0, deltaY: -240)
+            usleep(300_000)
+        }
+        XCTAssertTrue(found.exists, "\(title) has its card")
+        return found
+    }
+
     func testEveryKindOfFileShowsItsContent() {
         let app = open("light")
-        let report = card(app, "Harbor report")
-        XCTAssertTrue(report.waitForExistence(timeout: 15), "the PDF has its card")
-        // Quick Look draws the web page and the video a little later.
-        sleep(4)
+        XCTAssertTrue(element(app, "note.card").waitForExistence(timeout: 15), "the folder shows its cards")
+        sleep(3)
         shot(app, "file-cards-light")
         // Pages and pictures are drawn, not only named: the title and the date
         // alone ink far fewer points than these.
-        for title in ["Harbor report", "Launch slides", "Landing page", "Sunrise"] {
-            let found = card(app, title)
-            XCTAssertTrue(found.waitForExistence(timeout: 5), "\(title) has its card")
+        for title in ["Harbor report", "Launch slides", "Landing page", "Budget", "Sunrise"] {
+            let found = reveal(app, title)
+            // Quick Look and the web page draw a little later.
+            sleep(3)
+            shot(app, "file-cards-light-\(title)")
             let points = inks(in: found)
             print("[e2e] file card \(title) \(found.frame) inks \(points)")
-            XCTAssertGreaterThan(points, 400, "\(title) shows what is in it")
+            // A small table is mostly paper: its screenshot tells.
+            if title != "Budget" { XCTAssertGreaterThan(points, 400, "\(title) shows what is in it") }
         }
-        app.scrollViews.containing(.any, identifier: "file.card").firstMatch.scroll(byDeltaX: 0, deltaY: -900)
-        sleep(2)
-        shot(app, "file-cards-light-below")
     }
 
     func testAPictureNamesItselfUnderThePointerAndOpens() {
         let app = open("midnight")
-        let picture = card(app, "Long screenshot")
-        XCTAssertTrue(picture.waitForExistence(timeout: 15), "the picture has its card")
-        sleep(4)
+        for title in ["Harbor report", "Landing page", "Budget"] {
+            _ = reveal(app, title)
+            sleep(3)
+            shot(app, "file-cards-dark-\(title)")
+        }
+        let picture = reveal(app, "Long screenshot")
+        sleep(2)
         shot(app, "file-cards-dark")
         picture.hover()
         sleep(1)

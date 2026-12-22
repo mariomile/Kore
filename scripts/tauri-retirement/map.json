@@ -510,7 +510,10 @@
         ],
         "tests": [
           "apps/macos-native/KoreMacUITests/ActivityUndoFlowUITests.swift#testUndoRefusesToOverwriteANoteMadeAtTheOldName",
-          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt"
+          "apps/macos-native/KoreMacUITests/PickerFlowUITests.swift#testWhileYouWereAwayListsTheAgentsAndKeepClearsIt",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentWritesInTheOpenNoteAndItsMarkUndoesIt",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testTheSidebarCapsuleUndoesInTheDark",
+          "apps/macos-native/KoreMacUITests/AgentLiveFlowUITests.swift#testAnAgentShowsANoteAtItsPassage"
         ]
       },
       "ios": {

@@ -109,7 +109,7 @@ final class DaySwipeLoopTests: XCTestCase {
     }
 }
 
-private final class Stop: @unchecked Sendable {
+final class Stop: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
     var asked: Bool {

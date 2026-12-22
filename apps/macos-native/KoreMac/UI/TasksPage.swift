@@ -526,6 +526,8 @@ struct TaskRow: View {
             }
             ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, done: done).accessibilityAddTraits(selected ? .isSelected : []) }
         }
+        // Two lines make a `rowDouble`; one line stays inside `rowSingle`.
+        .padding(.vertical, 5)
     }
 
     /// The words typed in place: the field lies over them, so the row wraps

@@ -50,7 +50,11 @@ final class TaskEmbedFlowUITests: KoreFlowTestCase {
     func testABacklinkQuotesTheTaskAsWords() {
         let app = launch()
         quickOpen(app, "Embedflow home")
-        XCTAssertTrue(text(app, "Ada Lovelace · An embedflow bar").waitForExistence(timeout: 30), "the backlink quotes the post on one line")
+        // The list opens folded, the sources' titles alone.
+        let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Incoming backlinks' OR title BEGINSWITH 'Incoming backlinks'")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 30), "the note lists its backlink")
+        header.click()
+        XCTAssertTrue(text(app, "Ada Lovelace · An embedflow bar").waitForExistence(timeout: 10), "the backlink quotes the post on one line")
         XCTAssertFalse(text(app, "snapshot").exists, "and not its stored data")
         shot(app, "task-embeds-backlink")
     }

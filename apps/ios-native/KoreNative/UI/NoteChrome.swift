@@ -740,18 +740,9 @@ final class NoteTextView: UITextView {
         } else {
             smoothCaret?.removeFromSuperview()
             smoothCaret = nil
-            selectionDisplay.cursorView?.layer.mask = nil
+            selectionDisplay.maskCaret(false)
         }
         updateCaret()
-    }
-
-    /// Masks UIKit's own caret out while the gliding one draws. False when
-    /// this iOS draws its caret some other way: the editor then keeps the
-    /// system caret rather than showing two.
-    private func maskSystemCaret() -> Bool {
-        guard let cursor = selectionDisplay.cursorView else { return false }
-        if cursor.layer.mask == nil { cursor.layer.mask = CALayer() }
-        return true
     }
 
     /// Puts the gliding caret on the selection's caret, or hides it when
@@ -762,7 +753,8 @@ final class NoteTextView: UITextView {
             caret.hide()
             return
         }
-        guard maskSystemCaret() else { caret.hide(); return }
+        // UIKit's caret stays when it can't be masked, rather than two show.
+        guard selectionDisplay.maskCaret(true) else { caret.hide(); return }
         let rect = caretRect(for: position)
         guard rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else { caret.hide(); return }
         bringSubviewToFront(caret)

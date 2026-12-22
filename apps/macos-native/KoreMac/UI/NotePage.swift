@@ -644,8 +644,8 @@ struct IncomingBacklinks: View {
         // of the time opening a long list took).
         Button {
             let items: [MenuAction] = [
-                .button("Expand all") { session.backlinksOpen = true },
-                .button("Collapse all") { session.backlinksOpen = false },
+                .button("Expand all") { PageFold.perform { session.backlinksOpen = true } },
+                .button("Collapse all") { PageFold.perform { session.backlinksOpen = false } },
                 .divider,
             ] + Self.sorts.map { field, label in
                 .button(sortField == field ? label + (ascending ? "  ↑" : "  ↓") : label) {
@@ -683,7 +683,7 @@ struct IncomingBacklinks: View {
                 // The lines come in at once: an animated height over a long
                 // list lays every row out again on each frame (264 ms for 150
                 // sources in the bench). Only the chevron turns.
-                Button { session.backlinksOpen.toggle() } label: {
+                Button { PageFold.perform { session.backlinksOpen.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))

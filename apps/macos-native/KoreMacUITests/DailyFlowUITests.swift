@@ -183,6 +183,26 @@ final class DailyFlowUITests: KoreFlowTestCase {
         assertCardEndReachable(app, "after-day-step")
     }
 
+    /// Opened at the page's foot its rows come into view by themselves, and
+    /// closing leaves its line under the pointer (Mario 2026-12-22).
+    func testOnThisDayOpensIntoViewAndClosesInPlace() {
+        let app = launch(["-KoreFullMotion", "YES"])
+        let toggle = app.descendants(matching: .any)["onThisDay.toggle"], content = app.descendants(matching: .any)["onThisDay.content"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "On this day shows on today's daily")
+        let window = app.windows.firstMatch
+        toggle.click()
+        XCTAssertTrue(content.waitForExistence(timeout: 15), "the rows show")
+        sleep(1)
+        shot(app, "on-this-day-fold-open")
+        XCTAssertLessThan(content.frame.minY, window.frame.maxY - 40, "the first rows are in the window")
+        let line = toggle.frame.minY
+        toggle.click()
+        XCTAssertTrue(content.waitForNonExistence(timeout: 5), "closed, the rows are gone")
+        sleep(1)
+        shot(app, "on-this-day-fold-closed")
+        XCTAssertEqual(toggle.frame.minY, line, accuracy: 2, "its line stays under the pointer")
+    }
+
     /// A day or a note in On this day opens in a new tab (Mario 2026-12-20:
     /// "se clicco qui mi cambia il tab in cui sono, ma io vorrei aprire un
     /// nuovo tab"); today's tab stays.

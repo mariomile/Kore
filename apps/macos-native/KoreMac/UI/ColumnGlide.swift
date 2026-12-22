@@ -89,25 +89,13 @@ class PageCard: NSView {
         let edge = old - new
         let wider = -edge
         let spring = MacTokens.glideSpring
-        Self.settle(layer, "position.x", from: edge + layer.anchorPoint.x * wider, spring)
-        Self.settle(layer, "bounds.size.width", from: wider, spring)
+        layer.settle("position.x", from: edge + layer.anchorPoint.x * wider, spring)
+        layer.settle("bounds.size.width", from: wider, spring)
         guard let column else { return }
         // The card's width for the new columns, whether it has it yet or not.
         let width = abs(lastResize + wider) < 0.5 ? bounds.width : bounds.width - wider
         func margin(_ card: CGFloat) -> CGFloat { max(0, (card - column) / 2) }
         let shift = margin(width + wider) - margin(width)
-        for case let page? in subviews.map(\.layer) { Self.settle(page, "position.x", from: shift, spring) }
-    }
-
-    /// Adds a spring that starts `from` away from the layer's own value and settles on it.
-    private static func settle(_ layer: CALayer, _ key: String, from: CGFloat, _ spring: KoreTokensGen.Motion.Spring) {
-        guard from != 0 else { return }
-        let move = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
-        move.keyPath = key
-        move.isAdditive = true
-        move.fromValue = from
-        move.toValue = 0
-        move.duration = move.settlingDuration
-        layer.add(move, forKey: "kore.column." + UUID().uuidString)
+        for case let page? in subviews.map(\.layer) { page.settle("position.x", from: shift, spring) }
     }
 }

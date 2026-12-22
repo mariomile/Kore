@@ -3,8 +3,8 @@
 **Status:** Accepted; implemented by the change that adds this record.
 **Date:** 2026-08-30.
 **Delivery:** Roadmap Next → Now by user decision (2026-08-30). This is the
-"S3 minimal" slice of [Plan 25](../plans/25-personal-os.md) I07, bounded by
-risk R4 in the [roadmap](../roadmap.md): states, attempts, one
+"S3 minimal" slice of Plan 25 I07, bounded by
+risk R4 in the roadmap: states, attempts, one
 runtime-global lock, recovery — and nothing more general.
 
 ## Context

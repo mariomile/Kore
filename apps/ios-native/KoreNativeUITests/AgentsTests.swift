@@ -98,7 +98,7 @@ final class AgentsTests: XCTestCase {
         shot("memory-episodes-more")
         app.swipeDown()
 
-        app.segmentedControls.firstMatch.buttons.element(boundBy: 1).tap()
+        app.buttons["Overview"].firstMatch.tap()
         p(1)
         XCTAssertTrue(app.staticTexts["Send Grace the Atlas plan before the review"].waitForExistence(timeout: 4), "open loops")
         shot("memory-overview")

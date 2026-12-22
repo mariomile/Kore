@@ -257,7 +257,7 @@ struct NoteListScreen: View {
     var body: some View {
         let notes = shown
         let shownFiles = filesShown
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 if let typeKey {
                     typeScreen(typeKey)

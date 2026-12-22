@@ -19,7 +19,7 @@ struct TypeIconPicker: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     SearchPill(placeholder: "Search icons", text: $query)
                     let shown = Self.symbols(matching: query)

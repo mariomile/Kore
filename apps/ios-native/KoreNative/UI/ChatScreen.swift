@@ -1340,7 +1340,7 @@ private struct ModelPicker: View {
                 .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space5)
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     row(.apple)
                     ForEach(store.providers) { config in

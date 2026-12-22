@@ -136,9 +136,6 @@ final class MacImageFragment: NSTextLayoutFragment {
     var embed: MacImageEmbed?
     weak var host: NSTextView?
 
-    /// A picture on the note's first line keeps the room it is drawn in.
-    override var topMargin: CGFloat { max(super.topMargin, openingRoom) }
-
     /// The card the picture sits in (an X post's), from the paragraph.
     private var block: MacBlock? {
         (textElement as? NSTextParagraph)?.attributedString.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock

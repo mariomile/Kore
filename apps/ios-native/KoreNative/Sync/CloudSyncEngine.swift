@@ -436,14 +436,19 @@ actor CloudSyncEngine {
         let cloud = self.cloud
         return await withTaskGroup(of: (Int, Result<CloudPushResult, Error>).self) { tasks in
             for (n, batch) in group.enumerated() {
-                tasks.addTask {
-                    do { return (n, .success(try await cloud.push(batch, confirmDeletions: confirm))) } catch { return (n, .failure(error)) }
-                }
+                tasks.addTask { (n, await Self.answer(cloud, batch, confirm: confirm)) }
             }
             var out: [(Int, Result<CloudPushResult, Error>)] = []
             for await answer in tasks { out.append(answer) }
             return out.sorted { $0.0 < $1.0 }.map { (group[$0.0], $0.1) }
         }
+    }
+
+    /// One push and how it went. On its own, never as two returns of `(n, …)`
+    /// in the task: optimised Swift 6.4 hands back a wrong `n` for those, so
+    /// one batch's answers were settled on another batch's notes.
+    private static func answer(_ cloud: CloudNotesAPI, _ batch: [CloudWrite], confirm: Bool) async -> Result<CloudPushResult, Error> {
+        do { return .success(try await cloud.push(batch, confirmDeletions: confirm)) } catch { return .failure(error) }
     }
 
     /// Says why this app is about to write a note (a restore), before writing

@@ -135,8 +135,8 @@ extension MacAppearance {
 
     nonisolated static func resetNoteFonts() { fonts.removeAll() }
 
-    nonisolated static func noteItalic(_ size: CGFloat, heavy: Bool = false) -> NSFont {
-        noteFont == .sans ? MacTokens.interItalic(size, heavy: heavy) : NSFontManager.shared.convert(noteFont(size, heavy ? .semibold : .regular), toHaveTrait: .italicFontMask)
+    nonisolated static func noteItalic(_ size: CGFloat) -> NSFont {
+        noteFont == .sans ? MacTokens.interItalic(size) : NSFontManager.shared.convert(noteFont(size), toHaveTrait: .italicFontMask)
     }
 
     nonisolated private static func makeFont(_ font: NoteFont, _ size: CGFloat, _ weight: MacTokens.Weight) -> NSFont {

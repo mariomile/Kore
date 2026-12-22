@@ -11,18 +11,10 @@ enum ActionSignpost {
         let key = "action." + name
         Perf.shared.begin(key)
         FrameMeter.shared.watch(name)
-        openedBytes = nil
-        afterCommit { Perf.shared.end(key, bytes: name == "open.note" ? openedBytes : nil) }
-    }
-
-    /// The size of the note this turn's page read, for the speed log.
-    static var openedBytes: Int?
-
-    /// Runs `body` last of the turn's before-waiting observers, after Core
-    /// Animation's commit (order 2,000,000): the change has been laid out and drawn.
-    static func afterCommit(_ body: @escaping @MainActor () -> Void) {
+        // Last of the turn's before-waiting observers, after Core Animation's
+        // commit (order 2,000,000): the change has been laid out and drawn.
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
-            MainActor.assumeIsolated(body)
+            MainActor.assumeIsolated { Perf.shared.end(key) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }

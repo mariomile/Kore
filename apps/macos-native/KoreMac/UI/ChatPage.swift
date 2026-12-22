@@ -357,7 +357,7 @@ private struct ChatMessageView: View {
             let steps = ActivityRuns.steps(message.activity)
             if !steps.isEmpty { MacActivityFold(lines: steps, working: streaming) { row($0) } }
             if !message.text.isEmpty {
-                MacMarkdownText(markdown: message.text)
+                MacMarkdownText(markdown: message.text, streaming: streaming)
             } else if streaming {
                 ThinkingDots()
             }
@@ -514,10 +514,12 @@ struct MacMarkdownText: View {
     let markdown: String
     /// The body size: the chat's setting, or a preview's own.
     var size = MacAppearance.chatSize
+    /// The text is still arriving.
+    var streaming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            let blocks = Self.blocks(markdown)
+            let blocks = Self.blocks(markdown, streaming: streaming)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
@@ -528,7 +530,7 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(kind: String, title: String, text: String), code(String), collection(CollectionFence), table(ReplyTable), rule, paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -580,18 +582,36 @@ struct MacMarkdownText: View {
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
         case .collection(let fence):
             CollectionPreview(fence: fence)
+        case .table(let table):
+            ReplyTableView(table: table, band: MacTokens.surfaceHover, radius: MacTokens.radiusLg) { text, header in
+                Text(Self.inline(text))
+                    .font(MacTokens.font(size - 1, header ? .semibold : .regular))
+                    .foregroundStyle(header ? MacTokens.textSecondary : MacTokens.text)
+            }
+        case .rule:
+            // A pause in the answer: a short tone mark, never a full-width line.
+            Capsule().fill(MacTokens.surfaceActive).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
             Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
         }
     }
 
-    static func blocks(_ source: String) -> [Block] {
+    static func blocks(_ source: String, streaming: Bool = false) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         }
-        for raw in source.components(separatedBy: "\n") {
+        let lines = source.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count {
+            let raw = lines[index]
             let line = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
+                flush()
+                if case .table(let table) = reading { blocks.append(.table(table)) }
+                continue
+            }
+            index += 1
             if line.hasPrefix("```") {
                 if let open = code {
                     let body = open.joined(separator: "\n")
@@ -606,6 +626,7 @@ struct MacMarkdownText: View {
             }
             if code != nil { code?.append(raw); continue }
             if line.isEmpty { flush(); continue }
+            if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil { flush(); blocks.append(.rule); continue }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))

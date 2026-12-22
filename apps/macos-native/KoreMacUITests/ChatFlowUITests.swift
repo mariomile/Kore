@@ -50,6 +50,29 @@ final class ChatFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// A table in an answer is a table, on a wide page and in a narrow split,
+    /// and what follows a step is a paragraph of its own.
+    func testAnAnswersTableIsATable() {
+        let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
+        menu(app, "Chat")
+        let field = element(app, "chat.composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
+        field.click()
+        field.typeText("Show a table of my types\r")
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words)).firstMatch
+        }
+        XCTAssertTrue(element(app, "chat.table").waitForExistence(timeout: 20), "the table")
+        shot(app, "chat-table-arriving")
+        XCTAssertTrue(said("That's all of them.").waitForExistence(timeout: 30), "the answer ends")
+        XCTAssertFalse(said("|---").exists, "no raw table")
+        XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
+        shot(app, "chat-table")
+        menu(app, "Split Right")
+        sleep(1)
+        shot(app, "chat-table-narrow")
+    }
+
     /// Settings > AI in Kore picks the model new chats start on, and takes a
     /// model out of the chat's menu.
     func testSettingsPickTheDefaultAndTheShownModels() {

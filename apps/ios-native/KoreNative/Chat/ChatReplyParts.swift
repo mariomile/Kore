@@ -73,6 +73,16 @@ struct ChatThinking: Codable, Hashable, Sendable {
     }
 }
 
+/// Puts a reply's words together as they arrive.
+enum ReplyWords {
+    /// `text` with `delta` after it. What the model says after a step is a new
+    /// paragraph: the engines send the two pieces with nothing in between.
+    static func adding(_ delta: String, to text: String, afterStep: Bool) -> String {
+        let apart = !afterStep || text.isEmpty || delta.isEmpty || text.last?.isNewline == true || delta.first?.isNewline == true
+        return text + (apart ? "" : "\n\n") + delta
+    }
+}
+
 /// The notes that rode along with a question: the ones attached to it.
 enum ContextSources {
     /// Paths in the "(Attached notes: [[Title]] (path: a/b.md), ...)" line the

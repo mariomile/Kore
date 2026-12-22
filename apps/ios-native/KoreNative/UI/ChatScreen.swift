@@ -938,7 +938,7 @@ struct MarkdownText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            let blocks = Self.blocks(markdown)
+            let blocks = Self.blocks(markdown, streaming: streaming)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
                     // A paragraph after a list reads as a new thought: give it air.
@@ -953,7 +953,7 @@ struct MarkdownText: View {
         case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
         /// Kore's read-only reply view also draws these (chat-turn.tsx):
         /// a horizontal rule, a table, an image, and a `::note{path}` card.
-        case rule, table([String], [[String]]), image(URL, String), note(String)
+        case rule, table(ReplyTable), image(URL, String), note(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -993,26 +993,12 @@ struct MarkdownText: View {
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, Tokens.space2)
-        case .table(let header, let rows):
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: Tokens.space4, verticalSpacing: Tokens.space2) {
-                    GridRow {
-                        ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                            Text(Self.inline(cell)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.textSecondary))
-                        }
-                    }
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            ForEach(0..<header.count, id: \.self) { i in
-                                Text(Self.inline(i < row.count ? row[i] : "")).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
-                            }
-                        }
-                    }
-                }
-                .padding(Tokens.space3)
+        case .table(let table):
+            ReplyTableView(table: table, band: Color(token: Tokens.surfaceHover), radius: Tokens.radiusLg) { text, header in
+                Text(Self.inline(text))
+                    .font(.kore(.control, header ? .semibold : .regular))
+                    .foregroundStyle(Color(token: header ? Tokens.textSecondary : Tokens.text))
             }
-            .scrollIndicators(.hidden)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .image(let url, let alt):
             ReplyImage(url: url, alt: alt)
         case .note(let path):
@@ -1022,7 +1008,7 @@ struct MarkdownText: View {
 
     private var animates: Bool { streaming && !reduceMotion }
 
-    private static func blocks(_ source: String) -> [Block] {
+    private static func blocks(_ source: String, streaming: Bool) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -1031,8 +1017,13 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            index += 1
             let line = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
+                flush()
+                if case .table(let table) = reading { blocks.append(.table(table)) }
+                continue
+            }
+            index += 1
             if line.hasPrefix("```") {
                 if let open = code { blocks.append(.code(open.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
                 continue
@@ -1049,19 +1040,6 @@ struct MarkdownText: View {
             }
             if let match = line.wholeMatch(of: /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/), let url = URL(string: String(match.2)) {
                 flush(); blocks.append(.image(url, String(match.1))); continue
-            }
-            // A table: a | row, then its | --- | divider.
-            if line.hasPrefix("|"), index < lines.count, Self.isTableDivider(lines[index]) {
-                flush()
-                let header = Self.cells(line)
-                index += 1
-                var rows: [[String]] = []
-                while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).hasPrefix("|") {
-                    rows.append(Self.cells(lines[index]))
-                    index += 1
-                }
-                blocks.append(.table(header, rows))
-                continue
             }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
@@ -1081,18 +1059,6 @@ struct MarkdownText: View {
         if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
         flush()
         return blocks
-    }
-
-    private static func cells(_ line: String) -> [String] {
-        var row = line.trimmingCharacters(in: .whitespaces)
-        if row.hasPrefix("|") { row.removeFirst() }
-        if row.hasSuffix("|") { row.removeLast() }
-        return row.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-    }
-
-    private static func isTableDivider(_ line: String) -> Bool {
-        let row = line.trimmingCharacters(in: .whitespaces)
-        return row.hasPrefix("|") && row.contains("-") && row.allSatisfy { "|-: ".contains($0) }
     }
 
     /// A plain vault-relative Markdown path, as core's isSafeNoteDirectivePath.

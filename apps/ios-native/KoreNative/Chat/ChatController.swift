@@ -174,18 +174,25 @@ final class ChatController {
         let id = current.id
         streaming = true
         replyTask = Task {
+            // The model did something since its last words.
+            var stepped = false
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
                     guard current.id == id, index < current.messages.count else { break }
                     // Anything but the summary means the model moved on.
                     if case .reasoning(let delta) = event {
+                        stepped = true
                         current.messages[index].thinking?.add(delta, at: Date())
                         continue
                     }
                     current.messages[index].thinking?.settle(at: Date())
                     switch event {
-                    case .text(let delta): current.messages[index].text += delta
-                    case .activity(let line): current.messages[index].activity.append(line)
+                    case .text(let delta):
+                        current.messages[index].text = ReplyWords.adding(delta, to: current.messages[index].text, afterStep: stepped)
+                        stepped = false
+                    case .activity(let line):
+                        current.messages[index].activity.append(line)
+                        stepped = true
                     case .reasoning: break
                     case .wrote(let path):
                         AIWrites.record(path)

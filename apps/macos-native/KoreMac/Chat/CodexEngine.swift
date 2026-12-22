@@ -175,12 +175,14 @@ struct CodexEngine: ChatEngine {
 /// One app-server session (streamCodexAppServerTurn + parseCodexCliLine):
 /// `turn/start` once the thread exists, the server's own requests refused so
 /// it never waits, agent text as deltas, file changes as notes to reload.
-private final class AppServerReader: AgentLineReader {
+final class AppServerReader: AgentLineReader {
     let root: String
     let input: [[String: Any]]
     let effort: ChatEffort?
     private var startedTurn = false
     private var sawDelta = false
+    /// A whole message was said before: the next one starts a paragraph.
+    private var spoke = false
 
     init(root: String, input: [[String: Any]], effort: ChatEffort?) {
         self.root = root.hasSuffix("/") ? root : root + "/"
@@ -211,8 +213,8 @@ private final class AppServerReader: AgentLineReader {
         switch method {
         case "item/agentMessage/delta":
             guard let delta = params?["delta"] as? String, !delta.isEmpty else { return [] }
-            sawDelta = true
-            return [.chat(.text(delta))]
+            defer { sawDelta = true }
+            return [.chat(.text(sawDelta || !spoke ? delta : "\n\n" + delta))]
         case "item/started":
             guard let item = params?["item"] as? [String: Any], let activity = activity(item) else { return [] }
             return [.chat(.activity(activity))]
@@ -220,9 +222,9 @@ private final class AppServerReader: AgentLineReader {
             guard let item = params?["item"] as? [String: Any] else { return [] }
             switch item["type"] as? String {
             case "agentMessage":
-                defer { sawDelta = false }
+                defer { sawDelta = false; spoke = true }
                 guard !sawDelta, let text = item["text"] as? String, !text.isEmpty else { return [] }
-                return [.chat(.text(text))]
+                return [.chat(.text(spoke ? "\n\n" + text : text))]
             case "fileChange":
                 return changedPaths(item).map { .chat(.wrote($0)) }
             default:

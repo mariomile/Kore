@@ -45,6 +45,17 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertNil(try params(nil)["effort"])
     }
 
+    func testCodexKeepsItsMessagesApart() {
+        let reader = AppServerReader(root: "/v", input: [], effort: nil)
+        let done = #"{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"Looking."}}}"#
+        let lines = [#"{"method":"item/agentMessage/delta","params":{"delta":"Look"}}"#, #"{"method":"item/agentMessage/delta","params":{"delta":"ing."}}"#, done,
+                     #"{"method":"item/agentMessage/delta","params":{"delta":"Do"}}"#, #"{"method":"item/agentMessage/delta","params":{"delta":"ne."}}"#]
+        let text = lines.flatMap { reader.read($0) { _ in } }.map { line in
+            if case .chat(.text(let delta)) = line { delta } else { "" }
+        }.joined()
+        XCTAssertEqual(text, "Looking.\n\nDone.")
+    }
+
     func testTheGreetingFollowsTheHour() {
         var c = DateComponents(year: 2026, month: 12, day: 20, hour: 20)
         let evening = Calendar.current.date(from: c)!

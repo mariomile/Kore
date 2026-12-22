@@ -79,4 +79,20 @@ final class ChatKeyboardUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4), "a scroll lowers the keyboard")
         shot("chat-keyboard-gone")
     }
+
+    /// A table in an answer is a table that fits the phone or scrolls.
+    func testAnAnswersTableIsATable() {
+        type()
+        app.typeText("Show a table of my types")
+        app.buttons["Send"].firstMatch.tap()
+        func said(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+        let table = app.descendants(matching: .any).matching(identifier: "chat.table").firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 20), "the table")
+        XCTAssertTrue(said("That's all of them.").waitForExistence(timeout: 30), "the answer ends")
+        XCTAssertFalse(said("|---").exists, "no raw table")
+        XCTAssertFalse(said("first.Here").exists, "a paragraph after the step")
+        shot("chat-table")
+    }
 }

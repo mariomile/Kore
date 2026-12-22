@@ -38,9 +38,44 @@ struct SyncSettings: View {
 private struct GitBackupSection: View {
     @State private var backup = GitBackup.shared
     @State private var on = GitBackup.enabled
+    @State private var connecting = false
+    @State private var signedIn = GitHubAuth.saved != nil
 
     var body: some View {
-        if let remote = backup.remote {
+        Group {
+            if let remote = backup.remote {
+                connected(remote)
+            } else {
+                SettingsSection("GitHub backup") {
+                    LabeledRow("Back up to GitHub", "A private repository keeps every version of every note. Kore commits a minute after you stop typing and pushes.") {
+                        SettingsButton(title: "Connect GitHub…", icon: "GithubMark", kind: .primary) { connecting = true }
+                            .accessibilityIdentifier("settings.connectGitHub")
+                    }
+                    if signedIn { signOutRow }
+                }
+            }
+        }
+        .koreDialog(isPresented: $connecting) {
+            ConnectGitHubSheet { connecting = false; on = true; signedIn = GitHubAuth.saved != nil }
+        }
+    }
+
+    private var signOutRow: some View {
+        LabeledRow("GitHub account", "Signed in to GitHub. Sign out to connect a different account.") {
+            SettingsButton(title: "Sign out of GitHub…") {
+                let alert = NSAlert()
+                alert.messageText = "Sign out of GitHub?"
+                alert.informativeText = "Removes the GitHub token from this machine. Backups stop until you connect again; the repository and its history stay."
+                alert.addButton(withTitle: "Sign out")
+                alert.addButton(withTitle: "Cancel")
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                GitHubAuth.saved = nil
+                signedIn = false
+            }
+        }
+    }
+
+    @ViewBuilder private func connected(_ remote: String) -> some View {
             SettingsSection("GitHub backup") {
                 SettingsSwitch("Back up to GitHub", "Every change is committed a minute after you stop typing and pushed to \(Self.short(remote)). Kore Cloud stays the way your devices sync.", isOn: $on)
                     .onChange(of: on) {
@@ -62,9 +97,14 @@ private struct GitBackupSection: View {
                             SettingsButton(title: "Back up anyway", kind: .danger) { Task { await backup.cycle(allowDeletions: true) } }
                         }
                     }
+                    if case .failed = backup.state {
+                        LabeledRow("Connect again", "Sign in again or point the vault at another repository.") {
+                            SettingsButton(title: "Connect GitHub…", icon: "GithubMark") { connecting = true }
+                        }
+                    }
                 }
+                if signedIn { signOutRow }
             }
-        }
     }
 
     private var detail: String {
@@ -143,7 +183,7 @@ private struct StatusHero: View {
         case .failed(let why): return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "Kore Cloud answered with an error: \(why)")
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
+            case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
             }
         }

@@ -16,6 +16,14 @@ import XCTest
         XCTAssertEqual(grid.snippet + grid.types + grid.updated, 0)
     }
 
+    /// A 1000 pt window's notes page: the snippet reads a sentence (UX audit A12).
+    func testANormalWindowGivesTheSnippetASentence() {
+        let grid = NotesGrid(width: 740)
+        XCTAssertEqual(grid.subject, 200)
+        XCTAssertGreaterThanOrEqual(grid.snippet, 200)
+        XCTAssertEqual(grid.subject + grid.snippet + grid.types + grid.updated + 3 * NotesGrid.gap, 740 - NotesTable.inset - NotesTable.trailing)
+    }
+
     func testNestedSplitChecksTheTargetNotTheWindow() {
         let pane = UUID()
         let tree = PaneTree.pane(pane).splitting(pane, side: .right, with: UUID())

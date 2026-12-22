@@ -50,7 +50,7 @@ struct NoteEditorScreen: View {
             }
             .overlay {
                 if let versionPreview {
-                    NoteVersionOverlay(path: note.path, preview: versionPreview, isPrivate: chrome.link.isPrivate) {
+                    NoteVersionOverlay(path: note.path, preview: versionPreview) {
                         withAnimation(.snappy) { self.versionPreview = nil }
                     } restore: { source in
                         chrome.restoreVersion(source)
@@ -518,7 +518,6 @@ struct NoteEditor: UIViewRepresentable {
             if let url { c.readPostCard(url, head: markdown, near: range.location, in: view) }
         }
         looks.open = { [weak c] url in c?.openExternally(url) }
-        looks.title = { [weak c] url in c?.pageTitle(url) }
         c.linkLooks = looks
         (view as? NoteTextView)?.cardMenu = { [weak c, weak view, weak looks] point in
             guard let c, let view, let looks, let found = c.cardButton(at: point, in: view), found.appearance,
@@ -526,6 +525,7 @@ struct NoteEditor: UIViewRepresentable {
             return (looks.menu(for: spot), found.rect)
         }
         let holdLink = HoldLink(view: view)
+        holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
             guard let c, let view, c.blockSelector?.active != true else { return false }
             return c.linkable(range, in: view)
@@ -536,7 +536,7 @@ struct NoteEditor: UIViewRepresentable {
             c.link(range, words: words, to: note, in: view)
         }
         c.holdLink = holdLink
-        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler, flush: { [weak c] in c?.flush() })
+        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler)
         c.inkMarks = ink
         let live = AgentLiveMarks(view: view, path: path)
         c.liveMarks = live
@@ -546,12 +546,12 @@ struct NoteEditor: UIViewRepresentable {
         c.observe(.koreAgentInkChanged) { [weak view] _ in
             view?.chromeChanged()
         }
-        c.blockDrag?.skip = { [weak c, weak view] point in
+        c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
             guard let c, let view else { return false }
             // Selecting, a hold on any block carries the selection.
             if c.blockSelector?.active == true { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.
-            return c.linkSpot(at: point, in: view) != nil || c.boxHeld(at: point, in: view) != nil
+            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true || c.boxHeld(at: point, in: view) != nil
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -561,9 +561,7 @@ struct NoteEditor: UIViewRepresentable {
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
         c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
         c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
-        let holdMenu = BlockHoldMenu()
-        holdMenu.word = { [weak holdLink] point in holdLink?.word(at: point) }
-        c.blockDrag?.holdMenu = holdMenu
+        c.blockDrag?.holdMenu = BlockHoldMenu()
         // The page laid out again: the selected blocks' cards follow their blocks.
         let laidOut = view.onChromeLaidOut
         view.onChromeLaidOut = { [weak selector] in

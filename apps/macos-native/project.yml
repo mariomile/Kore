@@ -26,16 +26,15 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.32'
-    CURRENT_PROJECT_VERSION: '202612190200'
+    MARKETING_VERSION: '0.2.43'
+    CURRENT_PROJECT_VERSION: '202612212317'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
+  # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
+  # back here: the shared code's test hooks (-KoreAgentInkSeed) need it.
   configs:
-    # The base line above would drop xcodegen's DEBUG, and with it the
-    # launch-argument fixtures the flow tests start from (-KoreXFixture,
-    # -KoreReadwiseFixture). Release builds stay without it.
     Debug:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DEBUG KORE_MAC
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG KORE_MAC
 targets:
   KoreMac:
     type: application
@@ -70,9 +69,26 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockOps.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/CalloutBlocks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockCards.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockGaps.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
+      # Pictures as solid blocks: the caret rules both editors share.
+      - path: ../ios-native/KoreNative/UI/ImageAtoms.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
+        group: Shared
+      # Task states, comments and footnotes, read the same on both apps.
+      - path: ../ios-native/KoreNative/UI/NoteMarks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TaskGlyph.swift
+        group: Shared
+      # The pages of diagram and formula cards (Pele, KaTeX), both apps' own.
+      - path: ../ios-native/KoreNative/UI/WebEmbedPage.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/BlockZoomPath.swift
         group: Shared
@@ -104,7 +120,7 @@ targets:
         type: folder
         buildPhase: resources
       # The agent skills Settings > Connect Agents installs, the Kore app's own templates.
-      - path: ../desktop/src-tauri/skills
+      - path: ../../skills
         group: Shared
         type: folder
         buildPhase: resources
@@ -125,6 +141,10 @@ targets:
       - path: ../ios-native/KoreNative/Resources/Fonts
         group: Shared
         type: folder
+        buildPhase: resources
+      # Pele (Mermaid diagrams) and KaTeX (formulas), bundled: no network.
+      - path: ../ios-native/KoreNative/Web
+        group: Shared
         buildPhase: resources
     settings:
       base:
@@ -152,6 +172,10 @@ targets:
           - UTTypeIdentifier: app.kore.native.tab
             UTTypeDescription: Kore tab
             UTTypeConformsTo: [public.data]
+          # A note card dragged onto a folder (UI/NoteDrag.swift).
+          - UTTypeIdentifier: app.kore.native.note
+            UTTypeDescription: Kore note
+            UTTypeConformsTo: [public.data]
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
         # workflow, so only signed DMGs update themselves.
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
@@ -172,7 +196,9 @@ targets:
         NSContactsUsageDescription: Kore suggests people from your Contacts when you link a note, and starts their note with their email and phone.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac
-            CFBundleURLSchemes: [korenativemac]
+            # kore:// is Kore's own link grammar (agents, MCP, the CLI):
+            # Native answers it as the iPhone app does (App/KoreLinks.swift).
+            CFBundleURLSchemes: [korenativemac, kore]
   # End-to-end flows on the real app (no Native release without them).
   KoreMacUITests:
     type: bundle.ui-testing

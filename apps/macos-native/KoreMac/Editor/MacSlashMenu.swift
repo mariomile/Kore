@@ -228,7 +228,7 @@ final class MacSlashController {
     private func insertPage() {
         let text = text, caret = caret, line = caretLine()
         let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
+        let marker = before.range(of: #"^\s*(#{1,6} |[-*+] "# + TaskMarks.box + #" |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
             .map { (String(before[$0]) as NSString).length } ?? 0
         let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
         let title = words.isEmpty ? "Untitled" : words
@@ -299,7 +299,7 @@ struct SlashList: View {
             .onChange(of: model.selected) { _, i in proxy.scrollTo(i) }
         }
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
     }
 

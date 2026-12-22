@@ -243,8 +243,8 @@ enum EditorPrefs {
         set { UserDefaults.standard.set(newValue, forKey: "editor.spellCheck") }
     }
 
-    /// An empty note opens on one empty bullet, caret inside, like
-    /// the Tauri app (`editorDefaultBullet`, on by default). The bullet is never saved
+    /// An empty note opens on one empty bullet, caret inside, as old Reflect
+    /// did (`editorDefaultBullet`, on by default). The bullet is never saved
     /// on its own: the note stays empty until something is typed.
     static var startWithBullet: Bool {
         get { UserDefaults.standard.object(forKey: "editor.defaultBullet") == nil || UserDefaults.standard.bool(forKey: "editor.defaultBullet") }

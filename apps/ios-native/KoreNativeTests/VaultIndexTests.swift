@@ -239,6 +239,92 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(Set(vault.search("almanack").map(\.path)), ["Input/Readwise/Books/The Almanack.md", "Input/Books/The Almanack.md"])
     }
 
+    /// What full-text search cannot rank by itself: a word inside an
+    /// unspaced title, a note kept out by a filter, and days from one
+    /// template, which all score the same.
+    func testRankingAsksTheNotesWhatTheWordsCannotSay() throws {
+        try put("tokyo.md", "# 東京都の設計\n\nBuildings.\n")
+        try put("other.md", "# Buildings\n\nAbout 設計.\n")
+        XCTAssertEqual(vault.search("設計").map(\.path), ["tokyo.md", "other.md"], "a title before a body")
+        XCTAssertEqual(vault.search("設計").map(\.preview), ["Buildings.", "About 設計."])
+        XCTAssertEqual(vault.search("設計 -path:tokyo").map(\.path), ["other.md"])
+
+        for day in 1...60 {
+            let path = "Log \(day).md"
+            try put(path, "# Log \(day)\n\nZebra seen.\n")
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1_700_000_000 + day * 60))], ofItemAtPath: root.appendingPathComponent(path).path)
+        }
+        _ = vault.listNotes()
+        XCTAssertEqual(vault.search("zebra", limit: 3).map(\.path), ["Log 60.md", "Log 59.md", "Log 58.md"], "the newest of equals")
+    }
+
+    /// The index follows edits one by one and must end as if it had read the
+    /// files once: every table, whatever the edits touched.
+    func testManyEditsLeaveTheIndexARebuiltOneWouldBe() throws {
+        var random = SeededRandom(seed: 20_261_222)
+        func pick<T>(_ from: [T]) -> T { from.randomElement(using: &random)! }
+        let names = (1...24).map { "Note \($0)" }
+        func line() -> String {
+            switch Int.random(in: 0..<9, using: &random) {
+            case 0: "- [ ] Call \(pick(names)) #todo"
+            case 1: "- [x] Done with [[\(pick(names))]]"
+            case 2: "See [[\(pick(names))|them]] and [[Folder/\(pick(names))]]."
+            case 3: "#\(pick(["work", "work/deep", "home"])) words"
+            case 4: "![[assets/\(pick(["a", "b"])).png]]"
+            case 5: "[link](\(pick(names)).md)"
+            case 6: "## Heading"
+            case 7: "Zebra crossing, perché no."
+            default: ""
+            }
+        }
+        func text(_ name: String) -> String {
+            let properties = ["status: \(pick(["open", "done"]))", "aliases: [\(pick(names)) too]", "pinned: true", "private: true", "tags: [\(pick(["person", "work"]))]", "id: \(pick(names))"]
+            let head = Bool.random(using: &random) ? "---\n" + properties.filter { _ in Int.random(in: 0..<3, using: &random) == 0 }.map { $0 + "\n" }.joined() + "---\n" : ""
+            return head + "# \(name)\n\n" + (0..<Int.random(in: 0...8, using: &random)).map { _ in line() + "\n" }.joined()
+        }
+        let vault = vault
+        _ = vault.listNotes()
+        for _ in 0..<500 {
+            let path = pick(["", "Folder/"]) + pick(names) + ".md", url = vault.url(for: path)
+            let old = try? String(contentsOf: url, encoding: .utf8)
+            switch Int.random(in: 0..<10, using: &random) {
+            case 0: try? FileManager.default.removeItem(at: url)
+            case 1...4 where old != nil: try put(path, old! + line() + "\n")
+            case 5 where old != nil: try put(path, old!.replacingOccurrences(of: "- [ ]", with: "- [x]"))
+            case 6: try put("assets/\(pick(["a", "b"])).png.kore.md", "---\nkoreAsset: true\n---\nA \(pick(["horse", "house"]))\n")
+            default: try put(path, text((path as NSString).lastPathComponent.replacingOccurrences(of: ".md", with: "")))
+            }
+            Vault.wrote(url)
+            for name in ["a", "b"] { Vault.wrote(vault.url(for: "assets/\(name).png.kore.md")) }
+            // Mostly one edit at a time, now and then several read together.
+            if Int.random(in: 0..<5, using: &random) > 0 { _ = vault.index?.rows("SELECT 1") { _ in } }
+        }
+        let followed = try contents(of: vault)
+        VaultIndex.forget(root)
+        XCTAssertEqual(followed, try contents(of: vault))
+    }
+
+    /// Every row of every table, and what full-text search finds, without
+    /// the row numbers a rebuild gives out again.
+    private func contents(of vault: Vault) throws -> [String: [String]] {
+        let index = try XCTUnwrap(vault.index)
+        var tables: [String: [String]] = [:]
+        for table in ["descriptions", "note_claims", "aliases", "links", "tags", "note_properties", "attachments", "tasks"] {
+            let columns = try index.current("SELECT name FROM pragma_table_info('\(table)')") { $0.text(0) }
+            tables[table] = try index.current("SELECT \(columns.map { "quote(\($0))" }.joined(separator: " || '|' || ")) FROM \(table)") { $0.text(0) }.sorted()
+        }
+        let note = ["path", "path_key", "title", "title_key", "preview", "kind", "daily_date", "is_private", "is_pinned", "has_conflict", "mtime", "size", "note_id"]
+        tables["notes"] = try index.current("""
+            SELECT \(note.map { "quote(n.\($0))" }.joined(separator: " || '|' || ")) || quote(f.title) || quote(f.body)
+            FROM notes n LEFT JOIN search_fts f ON f.rowid = n.id
+            """) { $0.text(0) }.sorted()
+        for word in ["zebra", "horse", "house", "open", "note", "call"] {
+            tables["search " + word] = try index.current("SELECT n.path FROM search_fts JOIN notes n ON n.id = search_fts.rowid WHERE search_fts MATCH ?", [.text(word)]) { $0.text(0) }.sorted()
+        }
+        tables["orphans"] = try index.current("SELECT rowid FROM search_fts WHERE rowid NOT IN (SELECT id FROM notes)") { "\($0.int(0))" }
+        return tables
+    }
+
     func testWhatSyncWritesIsReadWhenItSaysSo() throws {
         XCTAssertEqual(vault.listNotes(), [])
         try put("new.md", "# From the Mac\n\nzebra\n")
@@ -469,6 +555,16 @@ final class VaultIndexTests: XCTestCase {
         }.sorted()
         let searches = ["a", "an", "project", "weekly review", "#work"].map { query in "\(query) \(Int(ms { _ = vault.search(query, limit: 100) }))" }
         print("[index-perf] notes \(notes.count), first build \(Int(build)) ms, listing again \(Int(again)) ms, one note \(updates[10]) ms, search (ms): \(searches.joined(separator: ", "))")
+    }
+}
+
+/// The same numbers on every run, so a failure can be run again.
+private struct SeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return (state ^ (state >> 29)) &* 0xBF58_476D_1CE4_E5B9
     }
 }
 

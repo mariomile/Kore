@@ -863,36 +863,6 @@ final class NoteTextView: UITextView {
         }
     }
 
-    /// [DEBUG-2tap] Where UIKit looks for a tap's place, and the layout then.
-    private func traceState(_ point: CGPoint) -> String {
-        let inset = textContainerInset
-        let inText = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
-        var place = "no layout manager"
-        if let layout = textLayoutManager, let content = layout.textContentManager {
-            let start = content.documentRange.location
-            let fragment = layout.textLayoutFragment(for: inText)
-            let seen = layout.textViewportLayoutController.viewportRange.map { "\(content.offset(from: start, to: $0.location))..\(content.offset(from: start, to: $0.endLocation))" } ?? "none"
-            place = "fragment=" + (fragment.map { "\(content.offset(from: start, to: $0.rangeInElement.location)) \($0.layoutFragmentFrame) state=\($0.state.rawValue)" } ?? "none")
-                + " viewport=\(seen) \(layout.textViewportLayoutController.viewportBounds) used=\(layout.usageBoundsForTextContainer)"
-        }
-        return "at \(point) offset=\(contentOffset) inset=\(inset.top) bounds=\(bounds.size) \(place)"
-    }
-    override func closestPosition(to point: CGPoint) -> UITextPosition? {
-        let found = super.closestPosition(to: point)
-        TapTrace.log("closest -> \(found.map { offset(from: beginningOfDocument, to: $0) } ?? -1) \(traceState(point))", stack: true)
-        return found
-    }
-    override func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
-        let found = super.closestPosition(to: point, within: range)
-        TapTrace.log("closest within \(offset(from: beginningOfDocument, to: range.start))+\(offset(from: range.start, to: range.end)) -> \(found.map { offset(from: beginningOfDocument, to: $0) } ?? -1) \(traceState(point))", stack: true)
-        return found
-    }
-    override func characterRange(at point: CGPoint) -> UITextRange? {
-        let found = super.characterRange(at: point)
-        TapTrace.log("character -> \(found.map { offset(from: beginningOfDocument, to: $0.start) } ?? -1) \(traceState(point))", stack: true)
-        return found
-    }
-
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         caretHeld = 0
@@ -936,16 +906,7 @@ final class NoteTextView: UITextView {
         TapTrace.log("focus begins")
         TapTrace.slow()
         let became = super.becomeFirstResponder()
-        TapTrace.log("focus \(became), selected \(selectedRange) \(traceState(touch?.point ?? .zero))")
-        if UserDefaults.standard.bool(forKey: "tapPoll"), let point = touch?.point {
-            for step in 0..<40 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.015) { [weak self] in
-                    guard let self else { return }
-                    TapTrace.log("poll \(step)")
-                    _ = self.closestPosition(to: point)
-                }
-            }
-        }
+        TapTrace.log("focus \(became), selected \(selectedRange)")
         PerfBench.enter()
         defer { PerfBench.leave() }
         // The tap's place went in before the note had the focus, when the

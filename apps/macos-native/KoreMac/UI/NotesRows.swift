@@ -9,16 +9,32 @@ struct NotesRowTable: NSViewRepresentable {
     enum Entry: Equatable {
         case folder(String, count: Int)
         case note(NoteSummary, tags: [String])
+    }
 
-        var id: String {
-            switch self {
-            case let .folder(folder, _): "folder:" + folder
-            case let .note(note, _): note.path
-            }
+    /// The folders, then the notes. A row is put together when it is drawn:
+    /// a list of thousands costs the page only the rows on screen, and the
+    /// same lists again compare at once.
+    struct Rows: Equatable {
+        var folders: [String] = []
+        var counts: [Int] = []
+        var notes: [NoteSummary] = []
+        var tags: [String: [String]] = [:]
+
+        var count: Int { folders.count + notes.count }
+
+        subscript(row: Int) -> Entry {
+            guard row >= folders.count else { return .folder(folders[row], count: counts[row]) }
+            let note = notes[row - folders.count]
+            return .note(note, tags: tags[note.path] ?? [])
+        }
+
+        /// The same rows in the same order, whatever each now says.
+        func lists(_ other: Rows) -> Bool {
+            folders == other.folders && (notes == other.notes || notes.elementsEqual(other.notes) { $0.path == $1.path })
         }
     }
 
-    let entries: [Entry]
+    let rows: Rows
     let grid: NotesGrid
     let bottomInset: CGFloat
     let open: (String) -> Void
@@ -66,22 +82,22 @@ struct NotesRowTable: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         weak var table: NotesTableView?
         var model: NotesRowTable?
-        var entries: [Entry] = []
+        var entries = Rows()
         var hovered: Int?
 
         func update(_ new: NotesRowTable) {
             let old = model
             model = new
-            let changed = entries != new.entries
-            if changed && !entries.elementsEqual(new.entries, by: { $0.id == $1.id }) {
-                entries = new.entries
+            let changed = entries != new.rows
+            if changed && !entries.lists(new.rows) {
+                entries = new.rows
                 hovered = nil
                 table?.reloadData()
                 return
             }
             // Same rows: redraw only what changed (a title, the column widths).
             let gridChanged = old.map { $0.grid != new.grid } ?? true
-            entries = new.entries
+            entries = new.rows
             guard let table, gridChanged || changed else { return }
             let rows = table.rows(in: table.visibleRect)
             guard rows.length > 0 else { return }

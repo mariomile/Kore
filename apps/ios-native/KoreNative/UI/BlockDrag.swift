@@ -100,9 +100,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         track(g.state, at: g.location(in: view))
     }
 
-    /// A hold on a word that turned into a carry (`HoldLink`): lifts the
-    /// block under `point` as if the hold had started here; false when
-    /// there is nothing to move.
+    /// Lifts the block under `point` as a hold there does, with no finger
+    /// (how tests hold a block); false when there is nothing to move.
     func begin(at point: CGPoint) -> Bool {
         guard let view, collect(at: point, in: view) else { return false }
         track(.began, at: point)
@@ -304,7 +303,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(card)
         lifted = card
         // Alone, the block may rest for its menu; a carried selection only moves.
-        if carried.isEmpty { holdMenu?.arm(card: card) }
+        if carried.isEmpty { holdMenu?.arm(card: card, at: CGPoint(x: liftX, y: y)) }
         grab = y - rect.midY
         // The other carried blocks gather under the card, the rest close up.
         if !riders.isEmpty {

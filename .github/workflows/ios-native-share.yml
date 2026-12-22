@@ -16,6 +16,9 @@ on:
       before:
         description: A commit to time first, which must have ShareTiming.swift
         default: ''
+      parts:
+        description: What to run, of unit, sheets, safari and why (samples the sheet as it opens)
+        default: unit sheets safari
 
 concurrency:
   group: ios-native-share-${{ github.ref }}
@@ -59,6 +62,7 @@ jobs:
           cd bench/patches/share-compare && xcodegen
       # A red step never stops the next: one wait for a Mac tells everything.
       - name: The sheet's own tests
+        if: contains(inputs.parts, 'unit')
         run: swift test --package-path ../desktop/src-tauri/gen/apple/ShareExtensionTests
       - name: Build
         if: ${{ !cancelled() }}
@@ -70,7 +74,7 @@ jobs:
               | tee "build-$2.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
               grep -q "TEST BUILD SUCCEEDED" "build-$2.log")
           }
-          build . KoreNativeUnit Debug
+          ${{ contains(inputs.parts, 'unit') && 'build . KoreNativeUnit Debug' || '' }}
           # What is timed and shared from Safari is the app as it ships.
           build . KoreNative Release
           if [ -d "$RUNNER_TEMP/before" ]; then build "$RUNNER_TEMP/before/apps/ios-native" KoreNative Release; fi
@@ -78,7 +82,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: ci/boot-simulator.sh
       - name: Share unit suites
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(inputs.parts, 'unit') }}
         run: ci/unit-tests.sh ShareInboxTests ShareWakeTests XPostNoteTests SharedItemsTests SourceNoteTests LinkContentTests FolderTreeTests BackgroundSyncTests
       - name: A vault of 5,000 notes
         if: ${{ !cancelled() }}
@@ -133,6 +137,7 @@ jobs:
           # safari.sh <app folder>: shares from Safari with Kore closed.
           set -uo pipefail
           cd "$1"
+          xcrun simctl ui "$DEVICE" appearance light
           xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
           xcrun simctl install "$DEVICE" "build/Build/Products/Release-iphonesimulator/Kore Native.app"
           TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
@@ -153,13 +158,13 @@ jobs:
           TEST_RUNNER_SHEETS="Kore Native" "$RUNNER_TEMP/timed.sh" before-kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/before-shots" || true
           "$RUNNER_TEMP/timed.sh" before-safari "$RUNNER_TEMP/safari.sh" "$old" || true
       - name: Both sheets, light and dark
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(inputs.parts, 'sheets') }}
         run: |
           "$RUNNER_TEMP/open.sh" "$PWD"
           "$RUNNER_TEMP/timed.sh" kinds "$RUNNER_TEMP/sheets.sh" light "$PWD/shots"
           "$RUNNER_TEMP/sheets.sh" dark "$PWD/shots"
       - name: The X post shared to the X type is a note of its own
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(inputs.parts, 'sheets') }}
         run: |
           TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=light \
             xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
@@ -171,13 +176,22 @@ jobs:
           cd ci-vault 2>/dev/null || exit 0
           find . -name "*.md" -newer "Input/X/Old post.md" | head -20 | while read -r note; do echo "=== $note"; cat "$note"; done
       - name: Shares from Safari with Kore closed
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(inputs.parts, 'safari') }}
         run: '"$RUNNER_TEMP/timed.sh" safari "$RUNNER_TEMP/safari.sh" "$PWD"'
+      - name: What the sheet does as it opens
+        if: ${{ !cancelled() && contains(inputs.parts, 'why') }}
+        env:
+          SHARES: -only-testing:KoreNativeUITests/EndToEndTests/test10ALinkBecomesANewNoteInAFolder
+        run: |
+          sample KoreShare 15 2 -wait -mayDie -file "$GITHUB_WORKSPACE/opening.txt" > /dev/null 2>&1 &
+          "$RUNNER_TEMP/timed.sh" sampled "$RUNNER_TEMP/safari.sh" "$PWD" || true
+          wait
+          head -c 60000 "$GITHUB_WORKSPACE/opening.txt" | cut -c1-220
       - name: What woke Kore
         if: always()
         run: |
-          xcrun simctl spawn "$DEVICE" log show --last 15m --style compact \
-            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR eventMessage CONTAINS "share wake"' 2>/dev/null | cut -c1-260 | tail -60 || true
+          xcrun simctl spawn "$DEVICE" log show --last 25m --style compact \
+            --predicate 'eventMessage CONTAINS "app.kore.native.share." OR eventMessage CONTAINS "Will request wake"' 2>/dev/null | cut -c1-260 | tail -60 || true
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         run: ci/log-shots.sh 900
@@ -189,6 +203,7 @@ jobs:
             apps/ios-native/shots
             apps/ios-native/before-shots
             *.ndjson
+            opening.txt
           if-no-files-found: ignore
       - name: Errors
         if: failure()

@@ -144,6 +144,8 @@ jobs:
               | tee "build-$scheme.log" | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
             grep -q "TEST BUILD SUCCEEDED" "build-$scheme.log"
           done
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
       # After the build, so a compile error never waits for a simulator.
       - name: Boot one simulator
         run: ci/boot-simulator.sh

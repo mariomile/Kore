@@ -265,31 +265,43 @@ final class BlockSelectionTests: XCTestCase {
     /// note's last line, a heading, with a newline after it.
     static let daily = "- \n\n## Audio mem\n"
 
-    /// Cards hang off the text column (its edge less one token inset, the
-    /// same on the right), hug the lines that show and centre on them, and
-    /// nothing on the page moves when a selection starts or ends.
-    func testCardsFollowTheTextColumnAndThePageStaysStill() {
+    /// Cards hang off the text column (its edge less one token inset) and
+    /// reach the page's right edge less the same inset, the rings inside;
+    /// they hug the lines that show and centre on them. The text gives the
+    /// rings their room only while selecting (Mario 2026-12-21), and the page
+    /// is exactly as it was once the selection ends.
+    func testCardsFollowTheTextColumnAndThePageComesBackWhole() {
         for (name, text) in [("daily", Self.daily), ("welcome", Self.welcome)] {
             let h = opened(text)
             defer { h.tearDown() }
             guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
             let left = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
-            let right = h.view.bounds.width - h.view.textContainerInset.right - h.view.textContainer.lineFragmentPadding
+            let inset = h.view.textContainerInset.right
             let needles = name == "daily" ? ["- ", "## Audio"] : ["- [x] Every", "- Links"]
             let probe = name == "daily" ? "Audio mem" : "This is a"
             // Cards and embeds above the probe lay out after the open; measure
             // the settled page, not the first pass.
             EditorHarness.spin(0.6)
             let before = h.view.convert(caret(h, at(h, probe)), to: h.window)
+            let held = h.view.convert(caret(h, at(h, needles[0])), to: h.window)
             for needle in needles { selector.select(at(h, needle)) }
             EditorHarness.spin(0.6)
-            XCTAssertEqual(h.view.convert(caret(h, at(h, probe)), to: h.window), before, "\(name): no text moves")
+            XCTAssertEqual(h.view.textContainerInset.right, inset + BlockSelector.ringGutter, accuracy: 0.5, "\(name): the text makes room for the rings")
+            if name == "daily" {
+                XCTAssertEqual(h.view.convert(caret(h, at(h, needles[0])), to: h.window).minY, held.minY, accuracy: 1, "\(name): the first selected block stays under the finger")
+            }
             let shown = cards(h)
             XCTAssertEqual(shown.count, needles.count)
             for card in shown {
                 let frame = h.view.convert(card.frame, to: h.window)
                 XCTAssertEqual(frame.minX, left - Tokens.space2, accuracy: 0.5, "\(name): the left edge, one inset off the text")
-                XCTAssertEqual(frame.maxX, right + Tokens.space2, accuracy: 0.5, "\(name): the right edge, the same inset")
+                XCTAssertEqual(frame.maxX, h.view.bounds.width - Tokens.space2, accuracy: 0.5, "\(name): the right edge, one inset off the page")
+            }
+            for mark in marks(h) {
+                let ring = mark.frame.minX + ((mark as? BlockMark)?.ringCenter.x ?? 0)
+                XCTAssertEqual(ring, h.view.bounds.width - BlockSelector.ringInset, accuracy: 0.5, "\(name): every ring on one line")
+                let textRight = h.view.bounds.width - h.view.textContainerInset.right - h.view.textContainer.lineFragmentPadding
+                XCTAssertGreaterThanOrEqual(ring - BlockSelector.ringSize / 2, textRight, "\(name): no ring over the text")
             }
             if name == "daily", let last = shown.last {
                 let line = caret(h, at(h, "Audio mem") + 2)
@@ -298,9 +310,57 @@ final class BlockSelectionTests: XCTestCase {
                 XCTAssertEqual(marks(h).map(\.accessibilityLabel), ["Empty block", "Audio mem"])
             }
             selector.clear()
-            EditorHarness.spin(0.5)
-            XCTAssertEqual(h.view.convert(caret(h, at(h, probe)), to: h.window), before, "\(name): nor when it ends")
+            EditorHarness.spin(0.6)
+            XCTAssertEqual(h.view.textContainerInset.right, inset, accuracy: 0.5, "\(name): the text gets its width back")
+            XCTAssertEqual(h.view.convert(caret(h, at(h, probe)), to: h.window), before, "\(name): the page is as it was")
         }
+    }
+
+    /// The lines above rewrap as a selection starts and ends: the selected
+    /// block is back in its place at once, for whatever measures the page next.
+    func testTheBlockHoldsItsPlaceTheMomentTheLinesRewrap() {
+        let wrapping = Array(repeating: "Some words that fill the line and run on to the next one, so a narrower column wraps them anew every time.", count: 12)
+        let h = opened((wrapping + ["Held block"] + wrapping).joined(separator: "\n\n"))
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        EditorHarness.spin(0.6)
+        h.view.contentOffset.y = caret(h, at(h, "Held")).minY - 300
+        EditorHarness.spin(0.1)
+        let place = { h.view.convert(self.caret(h, self.at(h, "Held")), to: h.window).minY }
+        let before = place()
+        selector.select(at(h, "Held"))
+        XCTAssertEqual(place(), before, accuracy: 1, "as the text narrows")
+        EditorHarness.spin(1)
+        let selected = place()
+        selector.clear()
+        XCTAssertEqual(place(), selected, accuracy: 1, "as the text widens")
+    }
+
+    /// A callout on its own card: the selection's corners run beside the
+    /// callout's, its radius plus the inset between them.
+    func testACalloutsCardSitsConcentricInItsSelection() {
+        let h = opened("Intro\n\n> [!note] Heads up\n> The body\n\nAfter")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "> [!note]"))
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(cards(h).first?.layer.cornerRadius ?? 0, Tokens.radiusMd + Tokens.space2, accuracy: 0.01, "concentric with the callout's own corners")
+    }
+
+    /// A ring fills when its block is selected and empties when it leaves.
+    func testTheRingFillsWithItsBlock() {
+        let h = opened(Self.welcome)
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "- Links"))
+        EditorHarness.spin(0.3)
+        let on = marks(h).compactMap { $0 as? BlockMark }.filter(\.on)
+        XCTAssertEqual(on.count, 1, "one ring filled")
+        XCTAssertTrue(on.first?.accessibilityLabel?.contains("Links like") == true, "the selected block's")
+        XCTAssertGreaterThan(marks(h).count, 3, "every block shows its ring")
+        selector.select(at(h, "This is a"))
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(marks(h).compactMap { $0 as? BlockMark }.filter(\.on).count, 2, "a second block fills its ring")
     }
 
     // MARK: Multi-block drag

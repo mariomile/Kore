@@ -11,13 +11,17 @@ final class Card: NSView {
     let web: WKWebView
     override init(frame: NSRect) {
         let config = WKWebViewConfiguration()
+        if modes.contains("config") { config.setValue(false, forKey: "drawsBackground") }
         if on("nonpersistent") { config.websiteDataStore = .nonPersistent() }
         web = WKWebView(frame: on("zero") ? .zero : NSRect(origin: .zero, size: frame.size), configuration: config)
         super.init(frame: frame)
+        if modes.contains("under") { web.underPageBackgroundColor = .clear }
         if on("clear") { web.setValue(false, forKey: "drawsBackground") }
         if on("corner") { web.wantsLayer = true; web.layer?.cornerRadius = 12; web.layer?.masksToBounds = true }
         addSubview(web)
-        web.loadHTMLString("<body style='background:#f00'><h1>words</h1></body>", baseURL: nil)
+        web.loadHTMLString(modes.contains("solid")
+            ? "<body style='margin:0;background:#00f'><div style='height:150px;background:#f00'></div></body>"
+            : "<body style='margin:0'><div style='height:150px;background:#f00'></div></body>", baseURL: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -71,10 +75,8 @@ func capture(_ arguments: [String]) -> CGImage? {
 }
 
 DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
-    let screen = window.screen!.frame
     let own = capture(["-o", "-l\(window.windowNumber)"])
-    let whole = capture(["-m"])
-    print("PROBE \(modes.sorted()) window \(colour(own, 0.5, 0.6)) | screen \(colour(whole, window.frame.midX / screen.width, 1 - window.frame.midY / screen.height)) | card \(card.frame) web \(card.web.frame)")
+    print("PROBE \(modes.sorted()) box \(colour(own, 0.5, 0.3)) | rest \(colour(own, 0.5, 0.8)) | card \(card.frame) web \(card.web.frame)")
     exit(0)
 }
 app.run()

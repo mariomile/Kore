@@ -24,10 +24,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The settings of Kore's web cards, one at a time
+      - name: The settings of Kore's web cards, which ones keep the page clear
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           swiftc ci-probe/web.swift -o "$RUNNER_TEMP/web"
-          for modes in "" clear text "text hosting" zero nonpersistent corner all; do
+          for modes in "" clear config under "config under" "clear solid" solid; do
             perl -e 'alarm 40; exec @ARGV' "$RUNNER_TEMP/web" $modes || echo "PROBE [$modes] ended with $?"
           done

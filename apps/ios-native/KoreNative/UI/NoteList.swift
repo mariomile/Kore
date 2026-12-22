@@ -38,6 +38,8 @@ struct NoteListScreen: View {
     @AppStorage("kore.allNotes.sort") private var sort = Sort.updatedDesc
     @State private var query = ""
     @State private var shownOnce = Once<ShownKey, [NoteSummary]>()
+    @State private var filesOnce = Once<FilesKey, [VaultFile]>()
+    @State private var cardsOnce = Once<CardsKey, [CardItem]>()
     /// The first read's count shows under a miss only while the keyboard hides its pill.
     @State private var keyboard = KeyboardWatch()
     /// The home is on screen (search, Pinned, All notes).
@@ -577,11 +579,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
-            if !(show ?? defaultShow).onlyFiles {
-                noteList(notes)
-                if !relatedShown.isEmpty { relatedList }
-            }
-            if !files.isEmpty { fileList(files) }
+            items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
@@ -666,11 +664,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.screenMargin)
         .padding(.bottom, Tokens.space3)
         subfolders(of: current)
-        if !(show ?? defaultShow).onlyFiles {
-            noteList(notes)
-            if !relatedShown.isEmpty { relatedList }
-        }
-        if !files.isEmpty { fileList(files) }
+        items(notes, files)
     }
 
     /// The folder's place on one line, as Tauri's bar: the folders above it
@@ -953,32 +947,59 @@ struct NoteListScreen: View {
 
     // MARK: Sections
 
-    @ViewBuilder private func noteList(_ notes: [NoteSummary]) -> some View {
+    /// The page's notes and files: one stream of cards, or two lists of rows.
+    @ViewBuilder private func items(_ notes: [NoteSummary], _ files: [VaultFile]) -> some View {
+        let notes = (show ?? defaultShow).onlyFiles ? [] : notes
         if layout == .grid {
-            // Two columns of cards, each as tall as its note (Kore's masonry),
-            // dealt row by row so the order still reads left to right.
-            HStack(alignment: .top, spacing: Tokens.space3) {
-                ForEach(0..<2, id: \.self) { column in
-                    LazyVStack(spacing: Tokens.space3) {
-                        ForEach(Array(notes.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { note in
-                            NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
-                                .edgeFade()
-                        }
+            CardColumns(items: cards(notes, files), content: { $0 }) { item in
+                Group {
+                    switch item {
+                    case .note(let note):
+                        NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
+                    case .file(let file):
+                        FileCard(file: file) { open(file) }
                     }
                 }
+                .edgeFade()
             }
             .padding(.horizontal, Tokens.screenMargin)
         } else {
-            // Two notes with one name read the same: their folder tells them apart.
-            let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
-            LazyVStack(spacing: 0) {
-                ForEach(notes) { note in
-                    NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query, type: store.types(of: note.path).first, folderHint: hints[note.path]) }
-                        .edgeFade()
-                }
-            }
-            .padding(.horizontal, Tokens.screenMargin)
+            noteList(notes)
         }
+        if !(show ?? defaultShow).onlyFiles, !relatedShown.isEmpty { relatedList }
+        if layout == .list, !files.isEmpty { fileList(files) }
+    }
+
+    /// Notes and files in the page's order. A search ranks the notes, so the
+    /// files follow them; so they do when sorted by what was opened last.
+    private func cards(_ notes: [NoteSummary], _ files: [VaultFile]) -> [CardItem] {
+        let order: CardItem.Order? = switch sort.field {
+        case .updated: sort.ascending ? .oldest : .newest
+        case .title: sort.ascending ? .title : .titleDescending
+        case .opened: nil
+        }
+        let merges = searching ? nil : order
+        return cardsOnce(CardsKey(notes: notes, files: files, order: merges)) {
+            guard let merges else { return notes.map(CardItem.note) + files.map(CardItem.file) }
+            return CardItem.merged(notes, files, by: merges, pinnedOnTop: true)
+        }
+    }
+
+    private func noteList(_ notes: [NoteSummary]) -> some View {
+        // Two notes with one name read the same: their folder tells them apart.
+        let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
+        return LazyVStack(spacing: 0) {
+            ForEach(notes) { note in
+                NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query, type: store.types(of: note.path).first, folderHint: hints[note.path]) }
+                    .edgeFade()
+            }
+        }
+        .padding(.horizontal, Tokens.screenMargin)
+    }
+
+    /// A board or a base has its own screen; the rest opens in Quick Look.
+    private func open(_ file: VaultFile) {
+        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
     }
 
     /// Close in meaning and not already among the matches, whichever of the
@@ -1053,9 +1074,7 @@ struct NoteListScreen: View {
                 .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
-                    Button {
-                        if file.kind == .canvas || file.kind == .base { go(FileRoute.of(file.path)) } else { preview = store.vault.url(for: file.path) }
-                    } label: {
+                    Button { open(file) } label: {
                         HStack(spacing: KoreLayout.glyphGap) {
                             KoreGlyph(name: file.kind.icon)
                             VStack(alignment: .leading, spacing: 2) {
@@ -1110,6 +1129,13 @@ struct NoteListScreen: View {
     /// The query the index sees: a `#tag` still being typed is held out.
     private func searchText(_ query: String) -> String {
         ParsedSearchQuery.pendingTag(in: query)?.rest ?? query
+    }
+
+    /// What `cards` and `filesShown` read.
+    private struct CardsKey: Equatable { let notes: [NoteSummary], files: [VaultFile], order: CardItem.Order? }
+    private struct FilesKey: Equatable {
+        let files: [VaultFile], folder: String?, show: Show, typed: String
+        let updated: UpdatedRange?, sort: Sort, opens: [String: Date]?
     }
 
     /// What `listed` reads.
@@ -1181,6 +1207,12 @@ struct NoteListScreen: View {
     private var filesShown: [VaultFile] {
         guard !home || folder != nil, typeKey == nil, (show ?? defaultShow).withFiles else { return [] }
         let typed = query.trimmingCharacters(in: .whitespaces)
+        let key = FilesKey(files: files, folder: folder, show: show ?? defaultShow, typed: typed, updated: updated, sort: sort,
+                           opens: sort.field == .opened ? store.opens : nil)
+        return filesOnce(key) { listedFiles(typed) }
+    }
+
+    private func listedFiles(_ typed: String) -> [VaultFile] {
         let kind: FileKind? = if case .kind(let picked) = show ?? defaultShow { picked } else { nil }
         return files.filter { file in
             (folder.map { file.folder == $0 } ?? true)
@@ -1192,7 +1224,7 @@ struct NoteListScreen: View {
             switch sort.field {
             case .updated: sort.ascending ? first.modified < second.modified : first.modified > second.modified
             case .opened: (store.opens[first.path] ?? .distantPast, first.modified) > (store.opens[second.path] ?? .distantPast, second.modified)
-            case .title: sort.ascending ? first.name.localizedStandardCompare(second.name) == .orderedAscending : second.name.localizedStandardCompare(first.name) == .orderedAscending
+            case .title: sort.ascending ? first.title.localizedStandardCompare(second.title) == .orderedAscending : second.title.localizedStandardCompare(first.title) == .orderedAscending
             }
         }
     }

@@ -7,6 +7,11 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.49 (2026-12-23)
+
+### New
+- Notes in cards show what is inside, in All notes and in folders: PDF pages, pictures, boards, tables, web pages and videos, in one stream with your notes.
+
 ## 0.3.48 (2026-12-23)
 
 ### New

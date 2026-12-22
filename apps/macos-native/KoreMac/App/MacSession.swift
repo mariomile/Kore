@@ -668,6 +668,9 @@ final class MacSession {
 
     private(set) var notice: Notice?
 
+    /// The AI app asking to use the notes, while its dialog is open.
+    var approving: ApprovalLink?
+
     /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
     func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
         if failed { print("[kore-mac] notice \(text)") }
@@ -933,6 +936,8 @@ final class MacSession {
         case "memory": go(.memory)
         case "insights": go(.insights)
         case "activity": go(.activity)
+        // Kore Cloud's sign-in page asks to let an AI app in.
+        case "approve": approving = ApprovalLink(url)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

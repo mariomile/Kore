@@ -222,7 +222,9 @@ targets:
           - CFBundleURLName: app.kore.native.mac
             # kore:// is Kore's own link grammar (agents, MCP, the CLI):
             # Native answers it as the iPhone app does (App/KoreLinks.swift).
-            CFBundleURLSchemes: [korenativemac, kore]
+            # korenative://approve is Kore Cloud's sign-in page asking to let
+            # an AI app in (Sync/AgentApproval.swift), one link on every device.
+            CFBundleURLSchemes: [korenativemac, korenative, kore]
   # End-to-end flows on the real app (no Native release without them).
   KoreMacUITests:
     type: bundle.ui-testing

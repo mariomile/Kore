@@ -186,7 +186,7 @@ struct SettingsSheet: View {
         switch page {
         case .sync: SyncSettings()
         case .ai: AISettings()
-        case .agents: OtherAIsSettings()
+        case .agents: ConnectAgentsSettings()
         case .integrations: ConnectedAppsSettings()
         case .appearance: AppearanceSettings()
         case .writing: WritingSettings()

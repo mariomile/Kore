@@ -16,6 +16,7 @@ def flow_env(name, value):
 
 root = pathlib.Path(sys.argv[1]).resolve()
 flow_env("KORE_UITEST_VAULT", root)
+flow_env("KORE_UITEST_CLOUD", "http://127.0.0.1:8791")
 flow_env("KORE_FIXTURES", pathlib.Path(__file__).resolve().parents[2] / "ios-native/bench/connector-fixtures")
 # An X post as the share sheet saves it, on today's daily (XPostFlowUITests).
 w = h = 80

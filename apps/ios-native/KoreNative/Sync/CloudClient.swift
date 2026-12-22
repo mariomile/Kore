@@ -43,9 +43,22 @@ struct CloudAccess: Codable, Equatable, Sendable {
     private static let account = "kore-cloud-device"
     #endif
 
+    /// Harness only: a debug build of the Mac started with
+    /// `-KoreDemoKoreCloudURL` and `-KoreDemoKoreCloudKey` is on that test
+    /// Cloud, and leaves the login keychain as it is.
+    static var demo: CloudAccess? {
+        #if DEBUG && os(macOS)
+        guard let url = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudURL"),
+              let key = UserDefaults.standard.string(forKey: "KoreDemoKoreCloudKey") else { return nil }
+        return CloudAccess(url: url, key: key, deviceId: "demo", deviceName: "Mac")
+        #else
+        return nil
+        #endif
+    }
+
     static var saved: CloudAccess? {
-        get { Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
-        set { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) }
+        get { demo ?? Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
+        set { if demo == nil { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) } }
     }
 }
 

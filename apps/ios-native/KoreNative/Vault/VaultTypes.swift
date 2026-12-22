@@ -61,11 +61,14 @@ struct NoteType: Identifiable, Hashable, Sendable {
         return isFolderNoteHome ? (home.isEmpty ? stem : home + "/" + stem) : home
     }
 
-    /// Whether a note in `folder` sits where the type keeps its notes.
+    /// Whether a note in `folder` sits where the type keeps its notes: its
+    /// home or any folder under it (a project in a folder of its own). A
+    /// `{title}` home asks for that folder.
     func holds(folder noteFolder: String) -> Bool {
         guard let home = homeFolder else { return true }
         let a = NoteType.fold(noteFolder), b = NoteType.fold(home)
-        return isFolderNoteHome ? a.hasPrefix(b + "/") || (b.isEmpty && !a.isEmpty) : a == b
+        if a.hasPrefix(b + "/") { return true }
+        return isFolderNoteHome ? b.isEmpty && !a.isEmpty : a == b
     }
 
     /// The Kore glyph asset for a symbol icon (`icon:users-group` → `Sym-users-group`).

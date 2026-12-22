@@ -38,4 +38,13 @@ final class OptionColorTests: XCTestCase {
         XCTAssertFalse(type.holds(folder: "Projects"))
         XCTAssertFalse(type.holds(folder: "Active/Projects"))
     }
+
+    /// A plain home (`Active/Projects`) holds its subfolders too.
+    func testPlainHomeHoldsNotesInItsSubfolders() {
+        let type = NoteType(tag: "project", key: "project", icon: nil, folder: "Active/Projects", summary: nil, properties: [], path: "tags/project.md")
+        XCTAssertTrue(type.holds(folder: "Active/Projects"))
+        XCTAssertTrue(type.holds(folder: "active/projects/Atlas/Drafts"))
+        XCTAssertFalse(type.holds(folder: "Active/Projects Old"))
+        XCTAssertFalse(type.holds(folder: "Active"))
+    }
 }

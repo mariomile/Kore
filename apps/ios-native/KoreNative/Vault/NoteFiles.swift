@@ -8,7 +8,7 @@ extension Vault {
         case taken(String), badName, unsaved
         var errorDescription: String? {
             switch self {
-            case .taken(let name): "A note called \(name) is already there."
+            case .taken(let name): "A note called \(name) is already there. Give one of them another name."
             case .badName: "That name can't be used for a note."
             case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
             }

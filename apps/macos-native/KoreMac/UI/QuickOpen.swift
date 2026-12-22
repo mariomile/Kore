@@ -153,7 +153,7 @@ struct QuickOpen: View {
 
     /// A note row's second line: its folder and its type (`Active · Project`).
     private func place(of row: Row) -> String? {
-        if case .page = row { return "Page" }
+        if case .page = row { return "Live page" }
         guard case .note(let note) = row else { return nil }
         return NotePlace.line(path: note.path, typeName: store.types(of: note.path).first?.name)
     }

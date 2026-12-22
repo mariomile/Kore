@@ -81,7 +81,7 @@ struct ChatPageCard: View {
 struct ChatPageCardComing: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
-            Text("Making the page").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary)
+            Text("Making the live page").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary)
             GeometryReader { space in
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     ForEach([0.46, 0.88, 0.74], id: \.self) { share in

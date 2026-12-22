@@ -25,6 +25,7 @@ words for the person using the app: what they can now do, what works better.
 - The highlight behind selected blocks stays inside its own block, callouts and tables too.
 - Suggestions for links, people and tags no longer touch the keyboard.
 - X posts saved one after the other no longer touch, and a tall photo fills its post.
+- A block turned into a page on a note's first line keeps its card whole, opens with a tap and is saved at once; an open page no longer covers the day's title.
 
 ## 0.3.45 (2026-12-22)
 

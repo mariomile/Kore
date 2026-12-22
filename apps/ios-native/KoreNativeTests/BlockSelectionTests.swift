@@ -71,6 +71,16 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(turned(list, ["First"], .heading(1), .heading(3)), "### First\nSecond\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code), "```\nFirst\nSecond\n```\n\nlast")
         XCTAssertEqual(turned(list, ["First", "Second"], .code, .text), list)
+        // Opened, the last code is a block like any other: its fence is gone from the page too.
+        let codes = "```\nA\n```\n```\n1. b\n1. c\n```\n\nlast"
+        XCTAssertEqual(turned(codes, ["1. b"], .text), "```\nA\n```\n1. b\n1. c\n\nlast", "its lines as they are")
+        let diagram = "```Mermaid\ngraph TD\n```\n\nlast"
+        let h = opened(diagram)
+        defer { h.tearDown() }
+        h.coordinator.blockSelector?.select(at(h, "graph"))
+        XCTAssertNil(BlockSelectionModel.shared.state.kind, "a diagram is a card, not code")
+        h.coordinator.blockSelector?.setKind(.text)
+        XCTAssertEqual(h.text, diagram)
     }
 
     /// A hold on `from`, a slide to below `to`, a let go (BlockDrag's own steps).

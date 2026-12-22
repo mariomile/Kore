@@ -122,8 +122,11 @@ final class CalloutBlockTests: XCTestCase {
         XCTAssertEqual(code("one", "two", in: "- one\n- two\n- three\n"), "```\none\ntwo\n```\n- three\n")
         XCTAssertEqual(code("A", "C", in: "A\n\nB\n\nC"), "```\nA\n```\n\nB\n\n```\nC\n```")
         XCTAssertEqual(code("Up", "in", in: "Up\n\n> [!NOTE]\n> in\n"), "```\nUp\n```\n\n```\nin\n```\n")
-        XCTAssertEqual(code("code", in: "> [!NOTE]\n> ```\n> code\n> ```\n"), "```\ncode\n```\n", "never a fence in a fence")
-        for text in ["- Page a ^page-abc123\n  - inside\n", "| a |\n| --- |\n| b |\n", "```\na\n```\n"] { XCTAssertEqual(code("a", in: text), text) }
+        XCTAssertEqual(code("npm", in: "- ```npm i``` installs it\n"), "```\n- ```npm i``` installs it\n```\n", "no word may end the fence")
+        for text in ["- Page a ^page-abc123\n  - inside\n", "| a |\n| --- |\n| b |\n", "```\na\n```\n",
+                     "- a\n  ```mermaid\n  graph TD\n  ```\n", "> [!NOTE] a\n> | b |\n> | --- |\n> | c |\n", "> [!NOTE] a\n> ```\n> # code\n> ```\n"] {
+            XCTAssertEqual(code("a", in: text), text, "what it holds would be lost")
+        }
     }
 
     func testCodeOpensBackIntoItsLines() {
@@ -140,11 +143,19 @@ final class CalloutBlockTests: XCTestCase {
 
     /// Several blocks into a numbered list, or out of one: each list counts once.
     func testEveryListTouchedCounts() {
-        func counted(_ starts: [Int], in text: String) -> String {
-            applied(BlockOps.renumbered(around: starts, in: text as NSString).map { ($0.range, $0.number) }, to: text)
+        func counted(_ needles: String..., in text: String) -> String {
+            let made = applied(BlockOps.numbered(needles.map { block($0, in: text as NSString) }, in: text as NSString).map { ($0.range, $0.replacement) }, to: text) as NSString
+            let starts = needles.map { block($0, in: made).location }
+            return applied(BlockOps.renumbered(around: starts, in: made).map { ($0.range, $0.number) }, to: made as String)
         }
-        XCTAssertEqual(counted([0, 5, 10], in: "1. a\n1. b\n1. c\n1. d\n"), "1. a\n2. b\n3. c\n4. d\n")
-        XCTAssertEqual(counted([5, 16], in: "1. a\n1. b\n\nTop\n\n1. c\n1. d\n".replacingOccurrences(of: "\n\nTop\n\n", with: "\nTop\n\n")), "1. a\n2. b\nTop\n\n1. c\n2. d\n")
+        XCTAssertEqual(counted("a", "b", "c", in: "a\nb\nc\n1. d\n"), "1. a\n2. b\n3. c\n4. d\n")
+        XCTAssertEqual(counted("b", in: "1. a\nb\n"), "1. a\n2. b\n", "on from the list above")
+        XCTAssertEqual(counted("A", "B", "C", in: "A\n\nB\n\nC\n"), "1. A\n\n2. B\n\n3. C\n")
+        XCTAssertEqual(counted("A", "B", "C", in: "A\n```\nx\n```\nB\nC\n"), "1. A\n```\nx\n```\n1. B\n2. C\n")
+        XCTAssertEqual(counted("A", "B", in: "A\n\nTop\n\nB\n"), "1. A\n\nTop\n\n1. B\n", "apart, each counts from 1")
+        XCTAssertEqual(counted("Run", in: "- Run\n  ```\n  1. x\n  1. y\n  ```\n"), "1. Run\n  ```\n  1. x\n  1. y\n  ```\n", "code keeps its numbers")
+        XCTAssertEqual(counted("x", in: "```\nx\n```\n"), "```\nx\n```\n")
+        XCTAssertEqual(counted("e", in: "5. e\n6. f\n"), "5. e\n6. f\n", "numbered already")
     }
 
     /// A link to a callout names its last line: an id on its head would be its title.

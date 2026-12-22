@@ -6,7 +6,8 @@ import Foundation
 /// A block is a line and the deeper lines under it. Blank lines inside it
 /// belong to it when deeper lines follow them, so a list item never leaves
 /// a loose paragraph behind. A code fence, a GFM table and an X post's card
-/// are atoms: one block, never split by a move, a drag or a selection.
+/// are atoms: one block, never split by a move, a drag or a selection. A
+/// callout is one block too (`whole`).
 /// Headings are one line; Move to note carries their section (`branch`).
 ///
 /// Foundation only, no view or layout calls: text in, ranges out. The edits
@@ -91,14 +92,21 @@ enum BlockModel {
         return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line)?.item
     }
 
+    /// The block of several lines level with each other that `line` is any
+    /// line of: an atom, or a callout. A callout can still turn into other
+    /// kinds (`BlockOps.turned`); an atom never does.
+    static func whole(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange? {
+        atom(at: line, in: text, fences: fences) ?? EditorSyntax.callout(text, line)?.block
+    }
+
     // MARK: Blocks
 
-    /// The block holding `line`: the atom it belongs to, else the line and
+    /// The block holding `line`: the atom or callout it belongs to, else the line and
     /// the deeper lines under it (blank lines between them too, never a
     /// trailing one).
     static func block(at line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
         let fences = fences ?? self.fences(in: text)
-        if let atom = atom(at: line, in: text, fences: fences) { return atom }
+        if let whole = whole(at: line, in: text, fences: fences) { return whole }
         guard line.length > 0 else { return line }
         let first = text.substring(with: line)
         // A heading is its line; its section moves with Move to note (`branch`).
@@ -120,10 +128,10 @@ enum BlockModel {
         return NSRange(location: line.location, length: end - line.location)
     }
 
-    /// The block's first line: where an atom starts, else the line itself.
+    /// The block's first line: where an atom or a callout starts, else the line itself.
     static func head(of line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
-        guard let atom = atom(at: line, in: text, fences: fences) else { return line }
-        return text.lineRange(for: NSRange(location: atom.location, length: 0))
+        guard let whole = whole(at: line, in: text, fences: fences) else { return line }
+        return text.lineRange(for: NSRange(location: whole.location, length: 0))
     }
 
     /// The sibling block above or below the one on `line`, if any: the
@@ -157,9 +165,9 @@ enum BlockModel {
                     cursor = prev.location
                     continue
                 }
-                // An atom above is passed whole and judged by its first line.
-                if let atom = atom(at: prev, in: text, fences: fences), atom.location <= prev.location {
-                    prev = text.lineRange(for: NSRange(location: atom.location, length: 0))
+                // An atom or a callout above is passed whole and judged by its first line.
+                if let whole = whole(at: prev, in: text, fences: fences), whole.location <= prev.location {
+                    prev = text.lineRange(for: NSRange(location: whole.location, length: 0))
                 }
                 cursor = prev.location
                 let head = text.substring(with: prev)

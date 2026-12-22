@@ -165,21 +165,6 @@ struct NoteHeader: View {
     }
 }
 
-/// [DEBUG-2tap] What moves the selection around a double tap.
-@MainActor enum TapTrace {
-    static let path = UserDefaults.standard.string(forKey: "tapTrace")
-    static func slow() { let wait = UserDefaults.standard.double(forKey: "tapSlow"); if path != nil, wait > 0 { Thread.sleep(forTimeInterval: wait) } }
-    static func log(_ line: String, stack: Bool = false) {
-        guard let path else { return }
-        var out = String(format: "[DEBUG-2tap] %.3f ", CACurrentMediaTime()) + line + "\n"
-        if stack {
-            let frames = Thread.callStackSymbols.dropFirst(2).prefix(14).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(110) }
-            out += "[DEBUG-2tap]     " + frames.joined(separator: " < ") + "\n"
-        }
-        if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(out.utf8)); try? file.close() }
-    }
-}
-
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
 final class NoteTextView: UITextView {
@@ -219,7 +204,6 @@ final class NoteTextView: UITextView {
         caretHeld = 0
         landing = nil
         touch = onText ? (point, CACurrentMediaTime()) : nil
-        TapTrace.log("touch \(point) onText=\(onText) offset=\(contentOffset.y)")
         return hit
     }
 
@@ -858,40 +842,8 @@ final class NoteTextView: UITextView {
         get { super.selectedRange }
         set {
             caretHeld = 0
-            TapTrace.log("set selectedRange \(newValue)", stack: true)
             super.selectedRange = newValue
         }
-    }
-
-    /// [DEBUG-2tap] Where UIKit looks for a tap's place, and the layout then.
-    private func traceState(_ point: CGPoint) -> String {
-        let inset = textContainerInset
-        let inText = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
-        var place = "no layout manager"
-        if let layout = textLayoutManager, let content = layout.textContentManager {
-            let start = content.documentRange.location
-            let fragment = layout.textLayoutFragment(for: inText)
-            let seen = layout.textViewportLayoutController.viewportRange.map { "\(content.offset(from: start, to: $0.location))..\(content.offset(from: start, to: $0.endLocation))" } ?? "none"
-            var hit = "none"
-            if let fragment { hit = "\(content.offset(from: start, to: fragment.rangeInElement.location)) \(fragment.layoutFragmentFrame) state=\(fragment.state.rawValue)" }
-            place = "fragment=\(hit) viewport=\(seen) \(layout.textViewportLayoutController.viewportBounds) used=\(layout.usageBoundsForTextContainer)"
-        }
-        return "at \(point) offset=\(contentOffset) inset=\(inset.top) bounds=\(bounds.size) \(place)"
-    }
-    override func closestPosition(to point: CGPoint) -> UITextPosition? {
-        let found = super.closestPosition(to: point)
-        TapTrace.log("closest -> \(found.map { offset(from: beginningOfDocument, to: $0) } ?? -1) \(traceState(point))", stack: true)
-        return found
-    }
-    override func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
-        let found = super.closestPosition(to: point, within: range)
-        TapTrace.log("closest within \(offset(from: beginningOfDocument, to: range.start))+\(offset(from: range.start, to: range.end)) -> \(found.map { offset(from: beginningOfDocument, to: $0) } ?? -1) \(traceState(point))", stack: true)
-        return found
-    }
-    override func characterRange(at point: CGPoint) -> UITextRange? {
-        let found = super.characterRange(at: point)
-        TapTrace.log("character -> \(found.map { offset(from: beginningOfDocument, to: $0.start) } ?? -1) \(traceState(point))", stack: true)
-        return found
     }
 
     /// So do a hardware keyboard's.
@@ -906,7 +858,6 @@ final class NoteTextView: UITextView {
         get { super.selectedTextRange }
         set {
             let now = CACurrentMediaTime()
-            TapTrace.log("set range \(newValue.map { "\(offset(from: beginningOfDocument, to: $0.start))+\(offset(from: $0.start, to: $0.end)) '\(($0.isEmpty ? "" : text(in: $0)) ?? "")'" } ?? "nil") held=\(now < caretHeld) fixed=\(now < caretFixed) first=\(isFirstResponder)", stack: true)
             if let newValue, newValue.isEmpty, now < caretHeld,
                now < caretFixed || compare(newValue.start, to: endOfDocument) == .orderedSame { return }
             super.selectedTextRange = newValue
@@ -934,19 +885,7 @@ final class NoteTextView: UITextView {
         fill?.style(around: selectedRange)
         if inputAccessoryView == nil { inputAccessoryView = makeBar?() }
         PerfBench.leave()
-        TapTrace.log("focus begins")
-        TapTrace.slow()
         let became = super.becomeFirstResponder()
-        TapTrace.log("focus \(became), selected \(selectedRange) \(traceState(touch?.point ?? .zero))")
-        if UserDefaults.standard.bool(forKey: "tapPoll"), let point = touch?.point {
-            for step in 0..<40 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.015) { [weak self] in
-                    guard let self else { return }
-                    TapTrace.log("poll \(step)")
-                    _ = self.closestPosition(to: point)
-                }
-            }
-        }
         PerfBench.enter()
         defer { PerfBench.leave() }
         // The tap's place went in before the note had the focus, when the

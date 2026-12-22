@@ -2,8 +2,9 @@ import XCTest
 @testable import Kore_Native
 
 /// Pages inside a note, made and opened. A page, a card or a saved post on the
-/// note's first line keeps its room, as one further down does: TextKit drops the space before a note's first
-/// paragraph: the next line was drawn over the card and no tap reached it.
+/// note's first line keeps its room, as one further down does: TextKit drops
+/// the space before a first paragraph, so the next line was drawn over the
+/// card and no tap reached it.
 @MainActor
 final class PageCardTests: XCTestCase {
     /// The fragment of the paragraph at `offset`, laid out.

@@ -38,7 +38,7 @@ final class AIParityFlowUITests: KoreFlowTestCase {
 
         // ChatGPT pays with the plan: a sign-in button in place of a key.
         button(app, "Add provider").click()
-        let provider = app.menuButtons.matching(NSPredicate(format: "label == 'Anthropic' OR title == 'Anthropic'")).firstMatch
+        let provider = named(app, "Anthropic")
         XCTAssertTrue(provider.waitForExistence(timeout: 5), "the provider menu starts on Anthropic")
         pick(app, "ChatGPT", from: provider)
         XCTAssertTrue(button(app, "Sign in with ChatGPT").waitForExistence(timeout: 5), "ChatGPT asks for a sign-in, not a key")
@@ -49,7 +49,6 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         let caret = text(app, "Smooth caret animation")
         XCTAssertTrue(caret.waitForExistence(timeout: 5), "Writing has the smooth caret switch")
         shot(app, "settings-writing-caret")
-
     }
 
     func testAnUploadedFileRidesTheNextMessage() throws {
@@ -63,14 +62,7 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 10), "the composer has its + menu")
         pick(app, "Upload files", from: add)
 
-        // The open panel: go to the file by its path.
-        let panel = app.sheets.firstMatch.exists ? app.sheets.firstMatch : app.dialogs.firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Upload files opens the open panel")
-        panel.typeKey("g", modifierFlags: [.command, .shift])
-        sleep(1)
-        app.typeText(file.path + "\r")
-        sleep(1)
-        app.typeKey(.return, modifierFlags: [])
+        choose(app, file.path, button: "Open")
 
         let chip = text(app, "kore-e2e-brief.txt")
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "the file waits in the composer as a chip")

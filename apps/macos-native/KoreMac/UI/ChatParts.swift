@@ -365,7 +365,7 @@ struct ChangedNoteRow<Line: View>: View {
                     .lineLimit(1)
                     .contentShape(Rectangle())
                 }
-                .onHover { hovering = $0 }
+                .onPointer { hovering = $0 }
                 .iconHelp("Open \(title)")
                 .accessibilityIdentifier("chat.changed")
                 Spacer(minLength: MacTokens.space2)

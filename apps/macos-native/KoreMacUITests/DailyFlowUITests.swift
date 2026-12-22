@@ -109,6 +109,19 @@ class KoreFlowTestCase: XCTestCase {
         sleep(1)
     }
 
+    /// Picks `path` in the open panel showing now: Go to Folder, then its button.
+    func choose(_ app: XCUIApplication, _ path: String, button: String) {
+        let pick = app.buttons[button].firstMatch
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "the panel shows \(button)")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        sleep(1)
+        app.typeText(path + "\r")
+        sleep(2)
+        XCTAssertTrue(pick.isEnabled, "\(path) can be picked")
+        pick.click()
+        sleep(1)
+    }
+
     /// Rests the pointer on `element`, coming from beside it: a pointer that
     /// lands there in one jump does not always count as entering.
     func rest(on element: XCUIElement) {

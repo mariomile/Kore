@@ -271,6 +271,12 @@ extension MacTab {
     }
 }
 
+extension MacRoute {
+    /// A page whose first build is long enough to hold the frame it is asked
+    /// for in: the sidebar and the tabs answer at once, the page comes the turn after.
+    var buildsNextTurn: Bool { false }
+}
+
 /// A page: one route in one pane of one tab.
 struct KeptPage: Hashable {
     let tab: MacTab.ID
@@ -336,6 +342,32 @@ private struct KeptPages: NSViewRepresentable {
         var front: [KeptPage] = []
         /// Lends the focused page and the one Back or Forward leads to to a swipe.
         let stage = SwipeStage()
+        /// Puts the pages asked for last on screen; nil once done.
+        var swap: (() -> Void)?
+        /// `swap` waits for the turn after this one.
+        private var waiting = false
+
+        /// The page on screen stays until the frame that asked for the next
+        /// one is drawn, then the next one is built and takes its place: two
+        /// short turns for one long one, with no empty card in between.
+        func swapNextTurn() {
+            guard !waiting else { return }
+            waiting = true
+            ActionSignpost.pageComing = true
+            ActionSignpost.afterCommit { [weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    ActionSignpost.pageComing = false
+                    self?.swapNow()
+                }
+            }
+        }
+
+        func swapNow() {
+            waiting = false
+            defer { swap = nil }
+            swap?()
+        }
+
         /// Builds a page's view (the representable's `root`, as last updated).
         var make: ((KeptPage, PageVisibility) -> AnyView)?
 
@@ -401,11 +433,26 @@ private struct KeptPages: NSViewRepresentable {
     }
 
     func updateNSView(_ container: PaneArea, context: Context) {
-        container.column = column
+        let hosts = context.coordinator
+        let later = waits(for: hosts, in: container)
+        if !later { container.column = column }
         container.look = look
         container.follow(lead: lead, open: sideOpen)
-        let hosts = context.coordinator
         hosts.make = { [self] in root($0, $1) }
+        hosts.swap = { [self, weak container, weak hosts] in
+            if let container, let hosts { exchange(in: container, hosts) }
+        }
+        if later { hosts.swapNextTurn() } else { hosts.swapNow() }
+    }
+
+    /// One page takes the place of another and was never built.
+    private func waits(for hosts: Coordinator, in container: PaneArea) -> Bool {
+        guard container.window != nil, tree == nil, !hosts.front.isEmpty, let key = front.first else { return false }
+        return key.route.buildsNextTurn && hosts.hosts[key] == nil
+    }
+
+    private func exchange(in container: PaneArea, _ hosts: Coordinator) {
+        container.column = column
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // A landed swipe's boxes go back to their places once swapped below.

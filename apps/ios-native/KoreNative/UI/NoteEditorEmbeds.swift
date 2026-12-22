@@ -31,6 +31,11 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
                 self?.onOpenLink(name.map { target + "#" + $0 } ?? target)
             }, height: height)
         }
+        web.press = { [weak self, weak view] tap, offset in
+            guard let self, let view else { return }
+            openBlock(tap, at: offset, in: view)
+        }
+        web.isSelecting = { [weak self] in self?.blockSelector?.active == true }
         view.webEmbeds = web
         self.web = web
         NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] _ in self?.noteCache = [:] }

@@ -60,7 +60,7 @@ jobs:
           git worktree add "$RUNNER_TEMP/before" "$BEFORE"
           cd "$RUNNER_TEMP/before"
           # The marks alone, for a commit from before the sheet had them.
-          [ -f apps/ios-native/KoreShare/ShareTiming.swift ] || git -c user.name=ci -c user.email=ci@localhost cherry-pick -n 8da833a3090c508257559127c98edace6834688c
+          [ -f apps/ios-native/KoreShare/ShareTiming.swift ] || git -c user.name=ci -c user.email=ci@localhost cherry-pick -n 6760cdb7d57dd9cb993c9450cde8d2e698f24564
           git checkout HEAD -- apps/ios-native/project.yml
           # Timed with this commit's own marks.
           cd apps/ios-native; new="$GITHUB_WORKSPACE/apps/ios-native"

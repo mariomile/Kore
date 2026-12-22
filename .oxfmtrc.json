@@ -8,8 +8,8 @@
     "crates/vendor/**",
     "**/*.xcassets/**",
     "apps/ios-native/KoreNative/Web/**",
-    "apps/ios-native/KoreNativeTests/Fixtures/**",
-    "apps/ios-native/bench/**"
+    "apps/ios-native/bench/**",
+    "apps/ios-native/KoreNativeTests/Fixtures/**"
   ],
   "singleQuote": true,
   "semi": false

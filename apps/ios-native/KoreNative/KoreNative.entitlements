@@ -16,15 +16,9 @@
 	<array>
 		<string>iCloud.app.kore</string>
 	</array>
-	<key>keychain-access-groups</key>
-	<array>
-		<string>$(AppIdentifierPrefix)app.kore.native.proto</string>
-		<string>$(AppIdentifierPrefix)app.kore.ios</string>
-	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.app.kore.native.proto</string>
-		<string>group.app.kore</string>
 	</array>
 </dict>
 </plist>

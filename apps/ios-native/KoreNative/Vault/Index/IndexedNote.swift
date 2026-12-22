@@ -84,7 +84,6 @@ struct IndexedNote {
         hasher.combine(preview)
         hasher.combine(frontmatter.pin.isPinned)
         hasher.combine(hasConflict)
-        hasher.combine(frontmatter.id)
         hasher.combine(aliases)
         hasher.combine(attachments)
         for tag in tags { hasher.combine(tag.key); hasher.combine(tag.isMember) }

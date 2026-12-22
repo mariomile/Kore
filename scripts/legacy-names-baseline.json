@@ -54,7 +54,7 @@
   "apps/desktop/src/styles/index.css": 10,
   "apps/extension/entrypoints/capture-content.content.ts": 3,
   "apps/extension/README.md": 2,
-  "apps/ios-native/KoreNative/Chat/TauriKeychain.swift": 1,
+  "apps/ios-native/KoreNative/UI/Theme.swift": 1,
   "apps/ios-native/KoreNative/Vault/VaultPath.swift": 1,
   "apps/ios-native/KoreNativeTests/LongNoteTests.swift": 2,
   "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,
@@ -204,5 +204,6 @@
   "plugins/tauri-plugin-recording/ios/Sources/RecordingPlugin.swift": 2,
   "plugins/tauri-plugin-recording/README.md": 1,
   "README.md": 13,
-  "scripts/check-legacy-names.mjs": 11
+  "scripts/check-legacy-names.mjs": 11,
+  "scripts/tauri-retirement/map.json": 2
 }

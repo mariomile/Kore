@@ -88,49 +88,33 @@ enum BlockGaps {
         return "\n" + byline[marker].replacingOccurrences(of: "+", with: "-")
     }
 
-    /// Where Return acts with the caret at `caret`: a caret in a link's
-    /// closing syntax (between or before the `]]` of `[[X posts]]`, or in a
-    /// link's `](url)`, hidden or muted, where a tap at a line's end can
-    /// land) acts right after the link, or at the line's end when only
-    /// spaces follow it, so Return never splits a link. In code and the
-    /// properties, and anywhere else, `caret` itself.
+    /// Where Return acts with the caret at `caret`: a caret in the closing
+    /// syntax of a link that ends its line (between the `]]` of
+    /// `[[X posts]]`, or in a link's `](url)`, hidden or muted, where a tap
+    /// at the line's end can land) acts at the line's end, so Return never
+    /// splits the link. Anywhere else, code and the properties included,
+    /// `caret` itself.
     static func returnCaret(at caret: Int, in text: NSString) -> Int {
         guard caret > 0, caret < text.length else { return caret }
         var line = text.lineRange(for: NSRange(location: caret, length: 0))
         if NSMaxRange(line) > line.location, text.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
         guard caret > line.location, caret < NSMaxRange(line) else { return caret }
-        let raw = text.substring(with: line)
-        let whole = NSRange(location: 0, length: line.length)
-        for (regex, label) in links {
-            for m in regex.matches(in: raw, range: whole) {
-                let closes = line.location + NSMaxRange(m.range(at: label)), end = line.location + NSMaxRange(m.range)
-                guard caret >= closes, caret < end else { continue }
+        let raw = text.substring(with: line) as NSString
+        for (regex, label) in closingLinks {
+            guard let m = regex.firstMatch(in: raw as String, range: NSRange(location: 0, length: raw.length)) else { continue }
+            if caret >= line.location + NSMaxRange(m.range(at: label)), caret < line.location + NSMaxRange(m.range) {
                 let protected = BlockModel.protectedRanges(text)
-                if (protected.fences + [protected.frontmatter].compactMap { $0 }).contains(where: { NSLocationInRange(line.location, $0) }) { return caret }
-                let rest = text.substring(with: NSRange(location: end, length: NSMaxRange(line) - end))
-                return rest.allSatisfy { $0 == " " || $0 == "\t" } ? NSMaxRange(line) : end
+                let verbatim = (protected.fences + [protected.frontmatter].compactMap { $0 }).contains { NSLocationInRange(line.location, $0) }
+                return verbatim ? caret : NSMaxRange(line)
             }
         }
         return caret
     }
 
-    /// Whether the caret stands at the end of a finished wiki link's name,
-    /// right before its `]]` (`[[X posts|]]`): Return there leaves the link
-    /// as it is instead of picking a suggestion, when `named` says a note
-    /// has exactly that name.
-    static func caretEndsLinkName(at caret: Int, in text: NSString, named: (String) -> Bool) -> Bool {
-        guard caret + 2 <= text.length, text.substring(with: NSRange(location: caret, length: 2)) == "]]" else { return false }
-        let line = text.lineRange(for: NSRange(location: caret, length: 0))
-        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
-        guard let open = before.range(of: "[[", options: .backwards) else { return false }
-        let name = String(before[open.upperBound...])
-        return !name.isEmpty && !name.contains("]") && named(name)
-    }
-
-    /// A wiki link and a Markdown link, each with the group whose end is
-    /// where its closing syntax starts.
-    private static let links: [(NSRegularExpression, Int)] = [
-        (try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]"#), 1),
-        (try! NSRegularExpression(pattern: #"\[([^\]\n]*)\]\([^)\n]*\)"#), 1),
+    /// A wiki link and a Markdown link that end their line, each with the
+    /// group whose end is where its closing syntax starts.
+    private static let closingLinks: [(NSRegularExpression, Int)] = [
+        (try! NSRegularExpression(pattern: #"\[\[([^\]\n]+)\]\]\s*$"#), 1),
+        (try! NSRegularExpression(pattern: #"\[([^\]\n]*)\]\([^)\n]*\)\s*$"#), 1),
     ]
 }

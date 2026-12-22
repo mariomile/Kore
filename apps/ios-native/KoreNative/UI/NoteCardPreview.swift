@@ -67,7 +67,7 @@ struct NoteCard: View {
                     }
                 }
                 if !preview.blocks.isEmpty {
-                    CardBody(preview: preview)
+                    CardBody(blocks: preview.blocks)
                 }
                 if let type {
                     TypePill(type: type, compact: true)
@@ -88,14 +88,14 @@ struct NoteCard: View {
 
 /// The card's body: as tall as the blocks, up to the cap, fading out when cut.
 private struct CardBody: View {
-    let preview: CardPreview
+    let blocks: [CardPreview.Block]
     @State private var natural: CGFloat = 0
 
     var body: some View {
         let cut = natural > NoteCard.bodyCap
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(preview.blocks.enumerated()), id: \.offset) { _, block in
-                CardBlock(block: block, isPrivate: preview.isPrivate)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                CardBlock(block: block)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -110,7 +110,6 @@ private struct CardBody: View {
 
 private struct CardBlock: View {
     let block: CardPreview.Block
-    let isPrivate: Bool
     @Environment(VaultStore.self) private var store
     @State private var arrived = 0
 
@@ -211,10 +210,9 @@ private struct CardBlock: View {
         .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
     }
 
-    /// A bare link: its page's title and site once fetched, else its address
-    /// (always, in a private note).
+    /// A bare link: its page's title and site once fetched, else its address.
     private func link(_ url: String) -> some View {
-        let preview = isPrivate ? nil : LinkPreviews.shared.preview(url)
+        let preview = LinkPreviews.shared.preview(url)
         let host = URL(string: url)?.host()?.replacingOccurrences(of: "www.", with: "") ?? url
         let address = url.replacingOccurrences(of: #"^https?://(www\.)?"#, with: "", options: .regularExpression)
         return VStack(alignment: .leading, spacing: 2) {

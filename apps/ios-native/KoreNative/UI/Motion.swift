@@ -17,9 +17,9 @@ struct ThinkingGlow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         GeometryReader { geo in
-            // A square wide enough to cover the composer at any angle; only
+            // A square wide enough to cover the composer and its halo at any angle; only
             // the turn animates, so no body is evaluated per frame.
-            let side = hypot(geo.size.width, geo.size.height)
+            let side = hypot(geo.size.width + 2 * SoftRing.room, geo.size.height + 2 * SoftRing.room)
             let light = AngularGradient(colors: (Tokens.glow + [Tokens.glow[0]]).map { Color(token: $0) }, center: .center)
                 .frame(width: side, height: side)
                 .rotationEffect(.degrees(turning ? 360 : 0))
@@ -43,7 +43,7 @@ struct ThinkingGlow: View {
 private struct SoftRing: View {
     let shape: RoundedRectangle
     /// Room for the blur to run out in.
-    private static let room = Tokens.space6 + Tokens.space3
+    static let room = Tokens.space6 + Tokens.space3
 
     var body: some View {
         shape.strokeBorder(lineWidth: 10)

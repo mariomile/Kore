@@ -9,7 +9,7 @@ name: Native speed log
 
 on:
   push:
-    branches: [claude/project-thread-6n0x7f, claude/project-thread-8mb9ds]
+    branches: [claude/project-thread-8mb9ds]
     paths:
       - 'apps/ios-native/KoreNative/Speed/**'
       - 'apps/ios-native/KoreNativeTests/SpeedRecorderTests.swift'
@@ -41,6 +41,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First: the gate builds for half an hour before its vault scripts draw with it.
+      - name: Pillow, for the bench vaults
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bench"
+          "$RUNNER_TEMP/bench/bin/pip" install --quiet pillow
+          echo "$RUNNER_TEMP/bench/bin" >> "$GITHUB_PATH"
       - run: ci/generate.sh
       - run: ci/boot-simulator.sh
       - name: Speed gate, report only

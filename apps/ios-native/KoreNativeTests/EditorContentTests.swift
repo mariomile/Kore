@@ -761,6 +761,112 @@ final class EditorContentTests: XCTestCase {
         XCTAssertNil(h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil), "SYN-30: only the source while it is written")
     }
 
+    /// The card an ` ```embed ` fence's first line carries, as a placeholder row.
+    private func embedRow(_ h: EditorHarness, _ needle: String) -> (icon: String, title: String, tap: EmbedBlock.Tap?)? {
+        guard let block = h.view.textStorage.attribute(.koreBlock, at: at(h, needle), effectiveRange: nil) as? EmbedBlock,
+              case .placeholder(let icon, let title, _, let tap) = block.kind else { return nil }
+        return (icon, title, tap)
+    }
+
+    /// Tauri's embedded-media.tsx: nothing remote in a private note, a lock row instead.
+    func testSYN31_aPrivateNoteLocksItsEmbedFences() {
+        let h = opened("---\nprivate: true\n---\n# Secret\n\n```embed\n<div>widget</div>\n```\n\n```embed\nhttps://example.com/page\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let html = embedRow(h, "```embed\n<div>")
+        XCTAssertEqual(html?.icon, "Lock", "SYN-31: the HTML fence is a lock row")
+        XCTAssertNil(html?.tap, "SYN-31: with nothing to show")
+        let url = embedRow(h, "```embed\nhttps")
+        XCTAssertEqual(url?.icon, "Lock", "SYN-31: the link fence is a lock row too")
+        XCTAssertNil(h.view.textStorage.attribute(.koreLinkCard, at: at(h, "```embed\nhttps"), effectiveRange: nil), "SYN-31: no page card")
+    }
+
+    /// Pasting an address, or an X post, into a private note sends nothing out.
+    func testAPrivateNoteAsksTheWebNothingAboutAPastedAddress() {
+        for (yaml, asks) in [("private: true", false), ("tags: x", true)] {
+            let address = "https://nowhere.invalid/\(UUID().uuidString)"
+            let h = opened("---\n\(yaml)\n---\nWords\n\n")
+            defer { h.tearDown() }
+            h.caret((h.text as NSString).length)
+            h.paste(address)
+            XCTAssertTrue(h.text.contains(address), h.text.debugDescription)
+            XCTAssertEqual(LinkPreviews.shared.asked(address), asks, yaml)
+        }
+    }
+
+    /// Tauri's EmbeddedLinkCard: until the page's preview arrives (or when it
+    /// never does) the link fence is a compact row naming the address, never code.
+    func testSYN32_aLinkFenceWithoutItsPreviewIsACompactRow() {
+        let h = opened("intro\n\n```embed\nhttps://nowhere.invalid/some/page\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        let row = embedRow(h, "```embed")
+        XCTAssertEqual(row?.icon, "Globe", "SYN-32: a compact row with the web glyph")
+        XCTAssertEqual(row?.title, "nowhere.invalid/some/page", "SYN-32: the address, readable")
+        XCTAssertEqual(row?.tap, .web("https://nowhere.invalid/some/page"), "SYN-32: a tap opens the page")
+    }
+
+    /// Make private in the note's menu, with the note open: a shown embed leaves the page.
+    func testSYN33_aNoteMadePrivateWhileOpenLocksItsEmbeds() {
+        let h = opened("---\nprivate: false\n---\n# Note\n\n```embed\n<div>widget</div>\n```\n\nend\n")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        guard case .show(let key) = embedRow(h, "```embed")?.tap else { return XCTFail("SYN-33: a row with Show") }
+        h.coordinator.shown.insert(key)
+        h.coordinator.restyleEmbeds()
+        XCTAssertNil(embedRow(h, "```embed"), "SYN-33: shown, the row is its frame")
+        h.view.edit((h.text as NSString).range(of: "false"), "true")
+        h.coordinator.textViewDidChange(h.view)
+        settle(h)
+        XCTAssertEqual(embedRow(h, "```embed")?.icon, "Lock", "SYN-33: a lock row at once")
+        h.view.edit((h.text as NSString).range(of: "true"), "false")
+        h.coordinator.textViewDidChange(h.view)
+        settle(h)
+        XCTAssertEqual(embedRow(h, "```embed")?.tap, .show(key), "SYN-33: public again, it asks again")
+    }
+
+    /// Sync turns the note private and back: the embed asks again.
+    func testSYN35_privacyFromDiskResetsShow() {
+        let note = "# Note\n\n```embed\n<div>widget</div>\n```\n\nend\n"
+        let h = opened(note)
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        guard case .show(let key) = embedRow(h, "```embed")?.tap else { return XCTFail("SYN-35: a row with Show") }
+        h.coordinator.shown.insert(key)
+        h.coordinator.restyleEmbeds()
+        h.diskChange("---\nprivate: true\n---\n" + note)
+        XCTAssertEqual(embedRow(h, "```embed")?.icon, "Lock", "SYN-35: locked")
+        h.diskChange(note)
+        XCTAssertEqual(embedRow(h, "```embed")?.tap, .show(key), "SYN-35: public again, it asks again")
+    }
+
+    func testSYN36_showOnOneOfTwoEqualFencesLeavesTheOther() {
+        let fence = "```embed\n<div>widget</div>\n```"
+        let h = opened("intro\n\n\(fence)\n\nbetween\n\n\(fence)\n\nend\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        guard case .show(let key) = embedRow(h, "```embed")?.tap else { return XCTFail("SYN-36: a row with Show") }
+        h.coordinator.shown.insert(key)
+        h.coordinator.restyleEmbeds()
+        let last = (h.text as NSString).range(of: "```embed", options: .backwards).location
+        let other = h.view.textStorage.attribute(.koreBlock, at: last, effectiveRange: nil) as? EmbedBlock
+        XCTAssertNil(embedRow(h, "```embed"), "SYN-36: the first is its frame")
+        XCTAssertNil(other?.web, "SYN-36: nothing loads in the second")
+        XCTAssertEqual(other?.tap?.isShow, true, "SYN-36: it still asks")
+    }
+
+    func testSYN34_twoDiagramsWithTheSameTextAreBothDrawn() {
+        let fence = "```mermaid\nflowchart LR\n  A --> B\n```"
+        let h = opened("intro\n\n\(fence)\n\nbetween\n\n\(fence)\n\nend\n")
+        defer { h.tearDown() }
+        h.caret(0)
+        func cards() -> [UIView] { h.view.subviews.filter { $0 is WebCard } }
+        let deadline = Date().addingTimeInterval(10)
+        while cards().count < 2, Date() < deadline { EditorHarness.spin(0.05) }
+        XCTAssertEqual(cards().count, 2, "SYN-34: a card for each")
+        XCTAssertEqual(Set(cards().map(\.frame.minY)).count, 2, "SYN-34: each in its own place")
+    }
+
     func testPCK08_slashTableInsertsAGFMTableWithTheCaretInTheFirstCell() {
         let h = EditorHarness("intro\n|")
         defer { h.tearDown() }

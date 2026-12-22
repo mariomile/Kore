@@ -70,8 +70,9 @@ final class PostSnapshot {
                   replyTo: nil, quote: nil)
     }
 
-    /// The post a Preview line shows: its saved snapshot, else what a fetch found.
-    static func of(line: String, url: String) -> PostSnapshot? {
+    /// The post a Preview line shows: its saved snapshot, else what a fetch
+    /// found (`remote`: never asked for from a private note).
+    static func of(line: String, url: String, remote: Bool = true) -> PostSnapshot? {
         // Restyles and draws ask for the same line over and over: parse its
         // snapshot once.
         if let post = parsed.object(forKey: line as NSString) { return post }
@@ -79,7 +80,7 @@ final class PostSnapshot {
             parsed.setObject(post, forKey: line as NSString)
             return post
         }
-        guard let preview = LinkPreviews.shared.preview(url), preview.kind == .post else { return nil }
+        guard remote, let preview = LinkPreviews.shared.preview(url), preview.kind == .post else { return nil }
         return PostSnapshot(preview)
     }
 
@@ -128,11 +129,12 @@ struct VideoSnapshot {
     /// YouTube's own still for the video.
     var poster: String { "https://i.ytimg.com/vi/\(id)/hqdefault.jpg" }
 
-    static func of(line: String, url: String) -> VideoSnapshot? {
+    static func of(line: String, url: String, remote: Bool = true) -> VideoSnapshot? {
         guard let id = LinkIDs.youtube(url) else { return nil }
         if let (kind, data) = LinkLooks.snapshot(line), kind == "youtube-video", let title = data["title"] as? String, !title.isEmpty {
             return VideoSnapshot(id: id, title: title, channel: (data["author_name"] as? String).flatMap { $0.isEmpty ? nil : $0 })
         }
+        guard remote else { return nil }
         let preview = LinkPreviews.shared.preview(url)
         return VideoSnapshot(id: id, title: preview?.title ?? "", channel: preview?.handle)
     }

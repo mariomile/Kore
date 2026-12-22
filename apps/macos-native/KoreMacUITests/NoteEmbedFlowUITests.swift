@@ -45,6 +45,31 @@ final class NoteEmbedFlowUITests: KoreFlowTestCase {
         wait(for: [expectation(for: opened, evaluatedWith: app.textViews.firstMatch)], timeout: 10)
     }
 
+    /// The same note embedded twice is two cards, each on its own line, and
+    /// a card's menu acts on that card.
+    func testTheSameNoteTwiceIsTwoCards() {
+        // CI seeds "Note embed twice" (macos-native-proto.yml).
+        let app = launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
+        quickOpen(app, "Note embed twice")
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Embed Embedded flow card'"))
+        wait(for: [expectation(for: NSPredicate { _, _ in cards.count == 2 }, evaluatedWith: app)], timeout: 20)
+        sleep(1)
+        shot(app, "note-embed-twice")
+        let both = cards.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }
+        XCTAssertGreaterThan(both[1].frame.minY, both[0].frame.maxY, "one under the other")
+
+        both[1].coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 160, dy: 20)).rightClick()
+        let remove = app.menuItems["Remove from note"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.click()
+        let kept = NSPredicate { editor, _ in
+            let text = (editor as? XCUIElement)?.value as? String ?? ""
+            return text.contains("![[Embedded flow card]]\n\nBetween") && !text.contains("Between the two.\n\n![[")
+        }
+        wait(for: [expectation(for: kept, evaluatedWith: app.textViews.firstMatch)], timeout: 10)
+    }
+
     /// The dark theme: the card on the dark surface (a shot to compare with the light one).
     func testANoteEmbedInTheDarkTheme() {
         let app = launch(["-kore.mac.theme", "dark"])

@@ -23,6 +23,7 @@ struct SyncSettings: View {
             }
             .padding(MacTokens.space4)
         }
+        if let store = session.store { ReviewSections(store: store, cloud: session.cloud) }
         if let cloud = session.cloud {
             KoreCloudSection(cloud: cloud)
         } else {
@@ -155,7 +156,9 @@ private struct StatusHero: View {
             }
             if let cloud, case .paused(let held) = cloud.status {
                 VStack(alignment: .leading, spacing: 10) {
-                    if case .outgoing(_, _, let paths) = held { PausedDeletionList(paths: paths) }
+                    switch held {
+                    case .incoming(_, _, let paths), .outgoing(_, _, let paths): PausedDeletionList(paths: paths)
+                    }
                     SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
                 }
                 .padding(.leading, 58)
@@ -177,16 +180,103 @@ private struct StatusHero: View {
         switch cloud.status {
         case .off: return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
         case .syncing: return ("Refresh", MacTokens.accent, "Syncing…", "\(cloud.notesInSync) notes in sync so far.")
-        case .synced(let at): return ("CheckCircle", MacTokens.success, "Everything is in sync", "\(cloud.notesInSync) notes, last synced \(RelativeDay.recency(at).lowercased()).")
+        case .synced(let at):
+            // In sync, but with notes still to look at (Needs review, Not uploaded below): not all is well yet.
+            let review = (session.store.map { !$0.conflicts.isEmpty || !$0.duplicateIDs.isEmpty } ?? false) || !cloud.notUploaded.isEmpty
+            return (review ? "AlertTriangle" : "CheckCircle", review ? MacTokens.warning : MacTokens.success, review ? "Needs review" : "Everything is in sync",
+                    "\(cloud.notesInSync) notes, last synced \(RelativeDay.recency(at).lowercased()).")
         case .needsDeviceVault: return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "This vault is in iCloud Drive, and Kore Cloud never syncs an iCloud folder. Open a folder on this Mac to sync it.")
         case .offline: return ("CloudOff", MacTokens.textMuted, "Offline for now", "Your changes wait on this Mac and sync once it is back online.")
         case .failed(let why): return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "Kore Cloud answered with an error: \(why)")
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
+            case .incoming(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
             case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
             }
         }
+    }
+}
+
+/// What sync left for the person (Tauri's backup-section.tsx): notes with
+/// both versions marked, notes renamed differently on two devices, and
+/// what Kore Cloud refused, each opening its note.
+private struct ReviewSections: View {
+    let store: VaultStore
+    let cloud: KoreCloudSync?
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        let review = store.conflicts.map { ReviewRow(path: $0.path, glyph: "AlertTriangle", detail: "Edited on two devices at once. Open it to choose what to keep.") }
+            + store.duplicateIDs.flatMap { fork in
+                fork.paths.map { ReviewRow(path: $0, glyph: "Copy", detail: "One of \(fork.paths.count) copies renamed on two devices") }
+            }
+        if !review.isEmpty {
+            SettingsSection("Needs review") { ReviewList(rows: review, open: open).padding(MacTokens.space3) }
+        }
+        let waiting = (cloud?.notUploaded ?? [:]).map { ReviewRow(path: $0.key, glyph: "CloudOff", detail: CloudRefusal.words($0.value)) }
+        if !waiting.isEmpty {
+            SettingsSection("Not uploaded") {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    ReviewList(rows: waiting, open: open)
+                    Text("Kore Cloud didn’t take these. They stay on this Mac, and each sync sends them again.")
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
+                .padding(MacTokens.space3)
+            }
+        }
+    }
+
+    private func open(_ path: String) {
+        guard path.hasSuffix(".md") else { return }
+        session.showsSettings = false
+        session.go(.note(path))
+    }
+}
+
+private struct ReviewRow: Identifiable {
+    let path: String
+    let glyph: String
+    let detail: String
+    var id: String { path + detail }
+}
+
+/// Rows of notes to look at: name, folder and why, a click opens the note.
+private struct ReviewList: View {
+    let rows: [ReviewRow]
+    let open: (String) -> Void
+    @State private var hovered: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }) { row in
+                let folder = (row.path as NSString).deletingLastPathComponent
+                Button { open(row.path) } label: {
+                    HStack(alignment: .top, spacing: MacTokens.space2) {
+                        KoreIcon(name: row.glyph, size: 14).foregroundStyle(MacTokens.warning).padding(.top, MacTokens.space1 / 2)
+                        VStack(alignment: .leading, spacing: MacTokens.space1 / 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                                Text(((row.path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                                    .font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+                                if !folder.isEmpty {
+                                    Text(folder).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).truncationMode(.middle)
+                                }
+                            }
+                            Text(row.detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, MacTokens.space3).padding(.vertical, MacTokens.space2)
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovered == row.id ? MacTokens.surfaceActive : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? row.id : (hovered == row.id ? nil : hovered) }
+                .help(row.path)
+            }
+        }
+        .padding(MacTokens.space1)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
     }
 }
 

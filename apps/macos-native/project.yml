@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.43'
-    CURRENT_PROJECT_VERSION: '202612212317'
+    MARKETING_VERSION: '0.2.44'
+    CURRENT_PROJECT_VERSION: '202612220200'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -47,6 +47,9 @@ targets:
       - path: KoreMac
       # The shared model, read in place from the iPhone app.
       - path: ../ios-native/KoreNative/Vault
+        group: Shared
+      # The speed log of real use.
+      - path: ../ios-native/KoreNative/Speed
         group: Shared
       # The design tokens, generated from design-system/tokens/*.css.
       - path: ../ios-native/KoreNative/Design
@@ -127,6 +130,22 @@ targets:
         buildPhase: resources
       # The Kore Cloud Worker Settings > Sync uploads to Cloudflare, built by ci/bundle-worker.sh.
       - path: Worker
+        buildPhase: resources
+        optional: true
+      # What the agents run, built from master by ci/bundle-cli.sh: `kore` and
+      # the Chrome extension's host beside the app's executable, where Tauri's
+      # Kore.app has them, and the indexer `kore index` looks for in Resources.
+      - path: CLI/kore
+        buildPhase:
+          copyFiles:
+            destination: executables
+        optional: true
+      - path: CLI/kore-capture-host
+        buildPhase:
+          copyFiles:
+            destination: executables
+        optional: true
+      - path: CLI/kore-indexer.mjs
         buildPhase: resources
         optional: true
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.

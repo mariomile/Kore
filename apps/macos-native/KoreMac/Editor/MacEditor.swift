@@ -102,28 +102,33 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {
-                if case .note(let embed) = block.kind {
+                // The line grows to the room its card asks for.
+                let grow: (CGFloat) -> Void = { [weak session, weak text, weak block] height in
+                    guard let block, let session, let text, let storage = text.textStorage else { return }
+                    session.styler.embedMeasured(block, height: height, in: storage)
+                    text.placeEmbedsSoon(updateTitle: false)
+                }
+                switch block.kind {
+                case .collection(let fence):
+                    guard let current = MacSession.current, let store = current.store else { return NSView() }
+                    return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
+                case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
                     let key = block.key
-                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { [weak session, weak text] height in
-                        guard let session, let text, let storage = text.textStorage, height > 0 else { return }
+                    let card = MacNoteEmbedCard(embed: embed, sourcePath: session.path, actions: actions) { height in
+                        guard height > 0 else { return }
                         MacEmbedBlock.measured[key] = height
-                        session.styler.embedMeasured(key, height: height, in: storage)
-                        text.placeEmbedsSoon(updateTitle: false)
+                        grow(height)
                     }
                     return NSHostingView(rootView: card.environment(store).environment(current))
+                case .diagram, .math:
+                    return MacWebCard(block: block, edit: actions.edit, onHeight: grow)
+                case .html:
+                    return MacHTMLEmbedCard(block: block, edit: actions.edit, onShow: grow)
+                case .locked:
+                    return NSHostingView(rootView: MacEmbedNotice.locked(edit: actions.edit))
                 }
-                guard case .collection(let fence) = block.kind else {
-                    // A diagram or formula: the fence's line grows to what it drew.
-                    return MacWebCard(block: block, edit: actions.edit) { key, height in
-                        guard let session, let text, let storage = text.textStorage else { return }
-                        session.styler.embedMeasured(key, height: height, in: storage)
-                        text.placeEmbedsSoon(updateTitle: false)
-                    }
-                }
-                guard let current = MacSession.current, let store = current.store else { return NSView() }
-                return NSHostingView(rootView: CollectionEmbedCard(fence: fence, actions: actions).environment(store).environment(current))
             }
         }
         session.slash.textView = text
@@ -156,9 +161,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
-        text.onHoverLink = { [weak text] target, rect in
+        text.onHover = { [weak text] hover, rect in
             guard let text else { return }
-            LinkPeek.shared.show(target, at: rect, in: text)
+            switch hover {
+            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            }
         }
         text.onForceLink = { [weak text] target, rect in
             guard let text else { return }
@@ -482,13 +490,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
+        MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
-        // A private note's links never ask the web for their site icons.
-        styler.previewsAllowed = !NoteText.isPrivate(text)
         set(bullet ? Self.startBullet : text)
         if embedded, let manager = textView?.textLayoutManager {
             // A row is as tall as all of its text, so it lays it all out now.

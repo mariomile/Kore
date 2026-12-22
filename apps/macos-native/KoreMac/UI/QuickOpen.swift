@@ -191,9 +191,11 @@ struct QuickOpen: View {
             return
         }
         searching = Task {
+            Perf.shared.begin("search_results")
             let found = await store.lookup(q)
             guard !Task.isCancelled, query.trimmingCharacters(in: .whitespaces) == q else { return }
             results = Array(found.prefix(50))
+            ActionSignpost.afterCommit { Perf.shared.end("search_results") }
             // Notes close in meaning join under the word matches, never repeating one.
             guard q.count >= 3, SemanticPrefs.enabled else { return }
             let paths = await SemanticIndex.shared.search(q, limit: 8)
@@ -569,7 +571,7 @@ struct NotePreview: View {
         }
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
-        return lines.joined(separator: "\n")
+        return NoteMarks.reading(lines.joined(separator: "\n"))
     }
 
     /// A line without its comments, and the closing mark still owed when
@@ -577,8 +579,14 @@ struct NotePreview: View {
     nonisolated private static func uncommented(_ line: String) -> (String, String?) {
         var out = "", rest = Substring(line)
         while true {
-            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%")
-            guard let open = [html, obsidian].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
+            let html = rest.range(of: "<!--"), obsidian = rest.range(of: "%%"), code = rest.range(of: "`[^`]+`", options: .regularExpression)
+            guard let open = [html, obsidian, code].compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) else { return (out + rest, nil) }
+            // A comment's marks inside code are code.
+            if open == code {
+                out += rest[..<open.upperBound]
+                rest = rest[open.upperBound...]
+                continue
+            }
             let close = open == html ? "-->" : "%%"
             out += rest[..<open.lowerBound]
             guard let end = rest[open.upperBound...].range(of: close) else { return (out, close) }
@@ -607,7 +615,7 @@ struct NotePreview: View {
         var body = Substring(text)
         if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
         var out: [String] = []
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+        for raw in NoteMarks.reading(String(body)).split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
             var line = raw.trimmingCharacters(in: .whitespaces)
             if line == "# " + title { continue }
             while line.hasPrefix("#") { line.removeFirst() }

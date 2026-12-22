@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Where the window is: Tauri's routes (apps/desktop/src/routing/route.ts),
 /// the subset this build draws.
-enum MacRoute: Hashable {
+enum MacRoute: Hashable, Codable {
     case today
     case day(Date)
     case allNotes
@@ -12,6 +12,8 @@ enum MacRoute: Hashable {
     case graph
     /// One note's neighbourhood on the map (••• > Local graph).
     case localGraph(String)
+    /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
+    case similar(String)
     case chat
     case note(String)
     case folder(String)
@@ -44,6 +46,7 @@ enum MacRoute: Hashable {
         case .tasks: "open.tasks"
         case .graph: "open.graph"
         case .localGraph: "open.localGraph"
+        case .similar: "open.similar"
         case .chat: "open.chat"
         case .note: "open.note"
         case .folder: "open.folder"
@@ -70,6 +73,9 @@ enum MacRoute: Hashable {
         default: false
         }
     }
+
+    /// The daily page of `day`: today's own while it is today.
+    static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -85,12 +91,14 @@ final class MacSession {
     private(set) var koreAppRunning = false
     /// The open tabs, each a page with its own back and forward (Tauri's
     /// tab strip); `active` is the one in front.
-    private(set) var tabs: [MacTab] = [MacTab(route: .today)]
-    private(set) var active = 0
+    private(set) var tabs: [MacTab] = [MacTab(route: .today)] { didSet { saveTabs() } }
+    private(set) var active = 0 { didSet { saveTabs() } }
     var route: MacRoute { tabs[active].route }
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
+    /// Outside agents reading, writing and showing notes in this vault.
+    let agents = AgentsLive()
     var showsQuickOpen = false
     /// What ⌘K opens with typed in (a `search?q=` link), taken once.
     var quickOpenSeed: String?
@@ -104,8 +112,16 @@ final class MacSession {
     var editingType: EditingType?
     /// The tag being renamed across the vault, nil when that dialog is closed.
     var renamingTag: RenamingTag?
+    /// Replace in vault, open with its starting text.
+    var replacing: VaultReplaceRequest?
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
+    /// Words a new chat opens with in its composer, unsent (Suggest with AI); the composer takes them.
+    var chatDraft: String?
+    /// A dialog or Settings lies over the pages: they take no pointer.
+    var isCovered: Bool { dialog != nil || showsSettings }
+    /// The front page's floating actions (CollectionBulk.swift), nil when none.
+    var actionBar: KoreActionBarItem?
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false {
         didSet {
@@ -126,11 +142,36 @@ final class MacSession {
     var showsMonth = false {
         didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
     }
-    /// The open page's text as typed (outline, words, the ••• menu).
-    var liveText = ""
+    /// The open page's text as typed, read on demand (the ••• menu). No view
+    /// observes it: a view that did would redraw on every key.
+    @ObservationIgnored var liveText = ""
+    /// The text's frontmatter block (`---` to `---`, as written): what the
+    /// properties panel reads. It changes only when a property does, so
+    /// typing in the body redraws nothing above the text.
+    var liveHead = ""
+    /// Nothing written in the open page yet (a week's note says so in words).
+    /// Observed apart from the text: it changes with the first word only.
+    var liveBlank = true
     var livePath = ""
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
+
+    /// A keystroke in `path`: only the text changes. The path is set when it
+    /// differs, so views that read it alone do not redraw on every key.
+    func setLive(_ path: String, _ text: String, _ handle: EditorHandle? = nil) {
+        if livePath != path { livePath = path }
+        liveText = text
+        let head = MacSession.head(of: text)
+        if liveHead != head { liveHead = head }
+        let blank = MacWeekHeader.isBlank(text)
+        if liveBlank != blank { liveBlank = blank }
+        if let handle { liveHandle = handle }
+    }
+    /// The frontmatter block of `text` with its fences, "" when it has none.
+    static func head(of text: String) -> String {
+        guard text.hasPrefix("---"), let split = NoteFrontmatter.split(text) else { return "" }
+        return String(text[..<split.body])
+    }
     /// A followed link's `#Heading` or `#^id`, until its note's editor has it.
     @ObservationIgnored private var linkFragment: (path: String, fragment: String)?
     /// The note whose Version history covers its page (••• > Version history, ⌥⌘H).
@@ -194,6 +235,38 @@ final class MacSession {
     /// Quick Entry, App Intents) that arrive outside the SwiftUI tree.
     @MainActor static weak var current: MacSession?
 
+    // MARK: Tabs kept across launches
+
+    /// What the vault's tabs are saved under; nil while they are being set up.
+    @ObservationIgnored private var tabsKey: String?
+
+    private struct KeptTabs: Codable {
+        let tabs: [MacTab]
+        let active: Int
+    }
+
+    static func tabsKey(_ vault: String) -> String { "kore.mac.tabs." + vault }
+
+    /// A run that must start clean (UI tests pass -ApplePersistenceIgnoreState,
+    /// previews) neither reads nor writes the kept tabs.
+    private static var keepsTabs: Bool {
+        !isPreviewRun && !ProcessInfo.processInfo.arguments.contains("-ApplePersistenceIgnoreState")
+    }
+
+    private static func keptTabs(for vault: String) -> KeptTabs? {
+        guard keepsTabs, let data = UserDefaults.standard.data(forKey: tabsKey(vault)),
+              let kept = try? JSONDecoder().decode(KeptTabs.self, from: data) else { return nil }
+        let tabs = kept.tabs.filter(\.isWhole)
+        guard !tabs.isEmpty else { return nil }
+        return KeptTabs(tabs: tabs, active: min(max(0, kept.active), tabs.count - 1))
+    }
+
+    private func saveTabs() {
+        guard Self.keepsTabs, let key = tabsKey,
+              let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
     var vaultName: String { store?.vault.root.lastPathComponent ?? "Kore" }
 
     // MARK: Vault
@@ -202,15 +275,22 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
-        let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
+        let vaultID = root.standardizedFileURL.path
+        let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
-        tabs = [MacTab(route: .today)]
+        // The vault's tabs and splits as the last launch left them (Tauri
+        // keeps them: "tabs stay forever"); a first open starts on Today.
+        tabsKey = nil
+        let kept = Self.keptTabs(for: vaultID)
+        tabs = kept?.tabs ?? [MacTab(route: .today)]
         // Another vault's tabs never come back here.
         closedTabs = []
         justClosed = nil
-        active = 0
+        active = kept?.active ?? 0
+        tabsKey = Self.tabsKey(vaultID)
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
-        if !Self.isPreviewRun { RecentVaults.opened(root) }
+        // A test's vault never becomes the one `kore mcp` serves.
+        if !Self.isPreviewRun, !Self.isHarnessRun { RecentVaults.opened(root) }
         if !Self.isPreviewRun { Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey) }
         cloud?.suspend()
         let cloud = Self.isPreviewRun ? nil : KoreCloudSync(store: store)
@@ -218,10 +298,16 @@ final class MacSession {
         store.onLocalChange = { [weak cloud] paths in
             cloud?.localChanged(paths)
             GitBackup.shared.noteSaved()
+            AgentIndex.shared.changed()
+            Routines.shared.events.localChange()
         }
+        // A note Kore Cloud writes came from another device: automations
+        // watching its type may run, as for any other app's write.
+        Routines.shared.events.fromCloud = { [weak cloud] in cloud?.applying ?? false }
         watcher?.stop()
         let watcher = VaultWatcher(store: store)
         self.watcher = watcher
+        if !Self.isPreviewRun { agents.attach(self, root: root) }
         Task {
             // Sync starts on the list the vault closed with, as the iPhone's
             // launch does: a pull never waits for the check of every file.
@@ -236,14 +322,25 @@ final class MacSession {
             // Kore app writes it itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            Routines.shared.announce = { [weak self] text, failed in self?.notify(text, failed: failed) }
             GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            CaptureImport.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            AgentIndex.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if !Self.isPreviewRun {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
                 GitBackup.shared.attach(store)
+                // A vault opened for one launch (`-KoreVaultPath`, the flow
+                // tests) drains its inbox but never takes the browser's captures.
+                CaptureImport.shared.attach(store, takesBrowserCaptures: !Self.isHarnessRun)
+                AgentIndex.shared.attach(store)
+                Task { await AgentModel.shared.update() }
+                if !Self.isHarnessRun { AgentLinks.refresh(vault: store.vault.root) }
                 RemoteAccess.shared.attach(store.vault.root)
                 MacSemantic.update(store)
                 AssetOCR.watch(store.vault.root)
+                // The Kore app kept this vault's chats in its index: brought over once.
+                TauriChats.importOnce(root: store.vault.root, into: chat.history)
             }
         }
     }
@@ -255,14 +352,31 @@ final class MacSession {
         $0 == "-KoreSnapshot" || $0 == "-KoreBench"
     }
 
+    /// A run a test or a script started on a vault of its own: it leaves what
+    /// this Mac's agents use as it is.
+    static let isHarnessRun = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
+
     static let koreAppID = "app.kore.desktop"
 
     /// Syncs when this Mac is paired and the Kore app is not open; called on
     /// launch, when the app comes forward, and when Kore opens or quits.
     func resumeCloud() {
         koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        // Pages the extension saved while the Kore app held the inbox.
+        CaptureImport.shared.run()
         guard !Self.isPreviewRun, let cloud, cloud.connected else { return }
         if koreAppRunning { cloud.suspend() } else { cloud.resume() }
+        // An older Worker is brought up first, while the Kore app runs too:
+        // its own Worker stops at its last release. The layout goes after it
+        // (before 0.9.6 it has nowhere to go); while the Kore app runs it
+        // publishes the layout itself.
+        if let store {
+            let vault = store.vault, client = cloud.client, publish = !koreAppRunning
+            Task { @MainActor in
+                await KoreCloudSetup.refreshWorkerIfOlder(vault: vault)
+                if publish { LayoutPublisher.shared.publish(vault, to: client) }
+            }
+        }
     }
 
     private var watchers: [NSObjectProtocol] = []
@@ -311,6 +425,7 @@ final class MacSession {
     }
 
     func closeVault() {
+        agents.detach()
         watcher?.stop()
         watcher = nil
         cloud?.suspend()
@@ -331,13 +446,36 @@ final class MacSession {
     var canGoBack: Bool { !tabs[active].back.isEmpty }
     var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() { tabs[active].goBack() }
-    func goForward() { tabs[active].goForward() }
+    func goBack() {
+        guard let previous = tabs[active].back.last else { return }
+        ActionSignpost.begin(previous.signpost)
+        tabs[active].goBack()
+    }
+
+    func goForward() {
+        guard let next = tabs[active].forward.last else { return }
+        ActionSignpost.begin(next.signpost)
+        tabs[active].goForward()
+    }
+
+    /// Opens the focused note's (or day's) similar notes in the split beside it.
+    func showSimilar() {
+        if let path = notePath(of: route) { openToTheRight(.similar(path)) }
+    }
 
     /// ••• > Version history (⌥⌘H): the note's versions over its page, in
     /// the pane showing it; again closes them.
     func toggleHistory() {
         historyPath = historyPath == nil ? notePath(of: route) : nil
+    }
+
+    /// The notes on screen beside the chat in the active split tab, in the
+    /// order the tab tiles them: the chat reads them as context (Mario
+    /// 2026-12-20). Empty when the chat is not in a split.
+    var splitNotePaths: [String] {
+        guard tabs.indices.contains(active) else { return [] }
+        var seen = Set<String>()
+        return tabs[active].besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
     }
 
     /// The note a page is: the note itself, or the day's note (written or not).
@@ -362,6 +500,28 @@ final class MacSession {
     /// A pane takes the focus (a click or a key in it): the sidebar, back
     /// and forward and ⌘W follow it.
     func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
+
+    /// Whether the focused pane has one beside it on `side`.
+    func hasPane(toward side: PaneTree.Side) -> Bool { tabs[active].neighbour(toward: side) != nil }
+
+    /// ⌥⌘ and an arrow: the pane on that side takes the focus and the keys.
+    func focusPane(toward side: PaneTree.Side) {
+        guard let next = tabs[active].focusNeighbour(toward: side) else { return }
+        Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
+    }
+
+    /// Edit > Find: in the note that has the keys, itself or its find bar,
+    /// else in the focused pane's note.
+    func find(_ action: NSTextFinder.Action) {
+        guard !isCovered else { return }
+        let window = NSApp.mainWindow
+        let held = (window?.firstResponder as? NSView)?.enclosingScrollView?.documentView as? MacNoteTextView
+        guard let text = held ?? Self.find(MacNoteTextView.self, in: Self.find(PaneArea.self, in: window?.contentView)?.focusedBox) else { return NSSound.beep() }
+        if held == nil { window?.makeFirstResponder(text) }
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        text.performTextFinderAction(item)
+    }
 
     /// `next` in one pane of the tab in front, which takes the focus.
     func go(_ next: MacRoute, in pane: MacPane.ID) {
@@ -465,7 +625,7 @@ final class MacSession {
     /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
     func stepTab(_ by: Int) {
         guard !tabs.isEmpty else { return }
-        active = (active + by + tabs.count) % tabs.count
+        select(tabs[(active + by + tabs.count) % tabs.count].id)
     }
 
     func select(_ tab: MacTab.ID) {
@@ -509,21 +669,34 @@ final class MacSession {
 
     /// A short notice at the foot of the page (Tauri's toast): "Chat
     /// copied", "Could not save…". A newer one replaces it; it leaves alone.
+    /// One that can be taken back offers Undo, and stays longer.
     struct Notice: Equatable, Identifiable {
         let id = UUID()
         let text: String
         var failed = false
+        var undo: (@MainActor () -> Void)?
+
+        static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
     }
 
     private(set) var notice: Notice?
 
-    func notify(_ text: String, failed: Bool = false) {
-        let notice = Notice(text: text, failed: failed)
+    /// `seconds`: how long it stays; by default 8 with an Undo, 5 for a failure, 2.5 for a result.
+    func notify(_ text: String, failed: Bool = false, seconds: Double? = nil, undo: (@MainActor () -> Void)? = nil) {
+        if failed { print("[kore-mac] notice \(text)") }
+        let notice = Notice(text: text, failed: failed, undo: undo)
         self.notice = notice
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(failed ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(seconds ?? (undo != nil ? 8 : failed ? 5 : 2.5)))
             if self?.notice?.id == notice.id { self?.notice = nil }
         }
+    }
+
+    /// The notice's Undo: it goes, and what it told of is taken back.
+    func undoNotice() {
+        let undo = notice?.undo
+        notice = nil
+        undo?()
     }
 
     /// The pill's time is up, or it was dismissed.
@@ -594,6 +767,8 @@ final class MacSession {
         case .graph: "Graph"
         case .localGraph(let path): "Graph · " + (store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+        case .similar(let path): "Similar · " + (store?.note(at: path)?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
         case .chat: chat.current.title
         case .note(let path): store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -606,7 +781,7 @@ final class MacSession {
         case .insights: "Insights"
         case .activity: "Activity"
         case .trash: "Recently deleted"
-        case .base(let path, _): BaseFile.displayName(path)
+        case .base(let path, _): path.isEmpty ? "Bases" : BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         case .browser: MacBrowser.shared.title.isEmpty ? "Browser" : MacBrowser.shared.title
@@ -616,10 +791,16 @@ final class MacSession {
 
     /// Opens a `[[link]]` target: a note by title, path or alias; a date
     /// opens that day; a name with no note makes one (Kore's create-on-click).
+    /// A `[[link]]`'s target without its label (`name`, `#fragment` kept) and
+    /// without its fragment too (`bare`, the note or file it names).
+    static func linkName(_ target: String) -> (name: String, bare: String) {
+        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
+        return (name, name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name)
+    }
+
     func openLink(_ target: String) {
         guard let store else { return }
-        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
-        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
+        let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {
             if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: fragment, in: path) }
@@ -653,9 +834,7 @@ final class MacSession {
     /// The note a `[[link]]` names (title, path, file name or alias), if any.
     func linkedNote(_ target: String) -> NoteSummary? {
         guard let store else { return nil }
-        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
-        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
-        let folded = bare.lowercased()
+        let folded = Self.linkName(target).bare.lowercased()
         return store.notes.first { note in
             note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
                 || note.title.lowercased() == folded
@@ -699,7 +878,43 @@ final class MacSession {
         default: return
         }
         let next = Calendar.current.date(byAdding: .day, value: days, to: current) ?? current
-        go(Calendar.current.isDateInToday(next) ? .today : .day(next))
+        go(.on(next))
+    }
+
+    /// On the continuous daily page, the day the caret was last in: the page
+    /// is one route whichever day is being written.
+    @ObservationIgnored var streamPath: String?
+
+    /// Help > Show Logs: the folder a person takes a file from for a bug report.
+    func showLogs() {
+        if !AppLog.shared.reveal() { notify("Couldn’t open the log folder", failed: true) }
+    }
+
+    /// "Summarize note with AI": the ask lands in the chat's composer, ready to
+    /// send, naming the note in front. A private note's never does; its text is
+    /// read now, not from the index, which can lag a `private: true` just typed.
+    func summarizeNote() {
+        // The continuous page only: any other route is its own note.
+        let writing: String? = switch route {
+        case .today, .day: DailyLayoutPref.current == .stream ? streamPath : nil
+        default: nil
+        }
+        guard let path = writing ?? notePath(of: route) else { return }
+        guard let text = currentText(of: path) else { return notify("There is nothing to summarize yet", failed: true) }
+        guard !NoteText.isPrivate(text) else { return notify("This note is private: AI never reads it", failed: true) }
+        chatDraft = "Summarize [[\(linkName(of: path))]]"
+        go(.chat)
+    }
+
+    /// A note's text as it is now: the editor's while it is open, else the
+    /// file's; nil when there is no file to read.
+    func currentText(of path: String) -> String? {
+        livePath == path && !liveText.isEmpty ? liveText : (try? store?.vault.read(path))
+    }
+
+    /// What `[[…]]` calls a note: its title, a daily's its date.
+    private func linkName(of path: String) -> String {
+        store?.note(at: path)?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     func newNote() {
@@ -727,6 +942,7 @@ final class MacSession {
         case "graph": go(.graph)
         case "chat": go(.chat)
         case "canvases": go(.canvases)
+        case "bases": go(.base("", nil))
         case "memory": go(.memory)
         case "insights": go(.insights)
         case "activity": go(.activity)
@@ -753,133 +969,5 @@ final class MacSession {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         case nil: break
         }
-    }
-}
-
-/// One pane: the page it shows and the pages behind and ahead of it.
-struct MacPane: Identifiable, Equatable {
-    let id = UUID()
-    private(set) var route: MacRoute
-    private(set) var back: [MacRoute] = []
-    private(set) var forward: [MacRoute] = []
-
-    init(route: MacRoute) { self.route = route }
-
-    mutating func visit(_ next: MacRoute) {
-        // A new pane's launcher is a way in, not a page to come back to.
-        if route != .launcher {
-            back.append(route)
-            if back.count > 100 { back.removeFirst() }
-        }
-        forward = []
-        route = next
-    }
-
-    mutating func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
-    }
-
-    mutating func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
-    }
-}
-
-/// One tab: a page, or a split of panes tiled as `tree` says (Tauri's split
-/// tab, Mario 2026-12-17: "lo split è una tab"). Everything that reads or
-/// moves "the tab's page" acts on the focused pane, so a tab of one pane is
-/// what a tab always was.
-struct MacTab: Identifiable, Equatable {
-    let id = UUID()
-    private(set) var panes: [MacPane]
-    private(set) var tree: PaneTree
-    private(set) var focus: MacPane.ID
-    /// The pane zoomed to fill the tab (⌥⌘↩), nil when all show.
-    private(set) var zoomed: MacPane.ID?
-
-    init(route: MacRoute) { self.init(pane: MacPane(route: route)) }
-
-    init(pane: MacPane) {
-        panes = [pane]
-        tree = .pane(pane.id)
-        focus = pane.id
-    }
-
-    private var focused: Int { panes.firstIndex { $0.id == focus } ?? 0 }
-    var route: MacRoute { panes[focused].route }
-    var back: [MacRoute] { panes[focused].back }
-    var forward: [MacRoute] { panes[focused].forward }
-    var isSplit: Bool { panes.count > 1 }
-    /// A tab of one pane on Today with no history: what a last close leaves.
-    var isUntouchedToday: Bool { !isSplit && route == .today && back.isEmpty && forward.isEmpty }
-    /// The panes on screen: all of them, or the zoomed one.
-    var shown: [MacPane.ID] { zoomed.map { [$0] } ?? tree.leaves }
-
-    func pane(_ id: MacPane.ID) -> MacPane? { panes.first { $0.id == id } }
-    /// The pane already showing `route`, if one does.
-    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
-
-    mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
-    mutating func goBack() { panes[focused].goBack() }
-    mutating func goForward() { panes[focused].goForward() }
-
-    mutating func focus(_ pane: MacPane.ID) {
-        if pane != focus, panes.contains(where: { $0.id == pane }) { focus = pane }
-    }
-
-    /// Opens `route` in a new pane on `side` of `target` and focuses it.
-    @discardableResult
-    mutating func split(_ target: MacPane.ID, side: PaneTree.Side, route: MacRoute) -> MacPane.ID {
-        let pane = MacPane(route: route)
-        adopt(pane, at: target, side: side)
-        return pane.id
-    }
-
-    /// `pane`, with its history, joins on `side` of `target` (a pane or the
-    /// tree's root) and takes the focus.
-    mutating func adopt(_ pane: MacPane, at target: UUID, side: PaneTree.Side) {
-        panes.append(pane)
-        tree = tree.splitting(target, side: side, with: pane.id)
-        zoomed = nil
-        focus = pane.id
-    }
-
-    /// Takes a pane out; the focus goes to the pane beside it. False for the
-    /// last pane, which a tab never loses.
-    @discardableResult
-    mutating func remove(_ pane: MacPane.ID) -> Bool {
-        guard isSplit, let rest = tree.removing(pane) else { return false }
-        let heir = [PaneTree.Side.left, .right, .top, .bottom].compactMap { tree.neighbour(of: pane, toward: $0) }.first
-        tree = rest
-        panes.removeAll { $0.id == pane }
-        if zoomed == pane { zoomed = nil }
-        if focus == pane { focus = heir ?? tree.leaves[0] }
-        return true
-    }
-
-    mutating func resize(_ split: UUID, to sizes: [CGFloat]) { tree = tree.resizing(split, to: sizes) }
-    mutating func equalize() { tree = tree.equalized }
-
-    /// Trades places with the pane beside (right, else left, below, above).
-    mutating func swap(_ pane: MacPane.ID) {
-        guard zoomed == nil, let other = [PaneTree.Side.right, .left, .bottom, .top]
-            .compactMap({ tree.neighbour(of: pane, toward: $0) }).first else { return }
-        tree = tree.swapping(pane, other)
-    }
-
-    /// A pane picked up by its grip lands on `side` of `target`.
-    mutating func move(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
-        guard pane != target, zoomed == nil, let rest = tree.removing(pane) else { return }
-        tree = rest.splitting(target, side: side, with: pane)
-        focus = pane
-    }
-
-    mutating func toggleZoom(_ pane: MacPane.ID) {
-        guard isSplit else { return }
-        zoomed = zoomed == pane ? nil : pane
-        focus = pane
     }
 }

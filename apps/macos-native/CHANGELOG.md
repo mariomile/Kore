@@ -23,6 +23,7 @@ words for the person using the app.
 ### Fixed
 - The block handle stands beside a card, not over its icon.
 - On a canvas, two fingers pan and ⌘-scroll or a pinch zooms where the pointer is.
+- Long options, menus and dialogs no longer lose their left side.
 
 ## 0.2.45 (2026-12-22)
 

@@ -820,13 +820,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
-        if card.first { p.paragraphSpacingBefore = Tokens.space4 }
-        if card.last { p.paragraphSpacing = Tokens.space4 }
+        // TextKit keeps no room above a note's first line: a post that opens
+        // the day has no margin there, and its padding inside the byline.
+        let opensNote = line.location == 0
+        let marginAbove = opensNote ? 0 : Self.postMargin
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 + marginAbove }
+        if card.last { p.paragraphSpacing = Tokens.space4 + Self.postMargin }
         if content.length == 0 {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset), range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last, inset: inset, marginAbove: marginAbove), range: line)
         guard content.length > 0 else {
             s.addAttribute(.paragraphStyle, value: p, range: line)
             return
@@ -835,9 +839,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Away from the caret the byline draws as X does: the face, the name
         // over the handle, the day and the X posts pill on the right.
         if card.first, !active, let byline = XByline(lineText) {
-            // TextKit keeps no room above a note's first line: a post that
-            // opens the day has its padding inside the line.
-            let height = XByline.height + (line.location == 0 ? Tokens.space4 : 0)
+            let height = XByline.height + (opensNote ? Tokens.space4 : 0)
             p.minimumLineHeight = height
             p.maximumLineHeight = height
             s.addAttribute(.paragraphStyle, value: p, range: line)
@@ -884,6 +886,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     static let calloutIconSize: CGFloat = 18
     /// Tauri's `0.6em` around a quote or callout (and a callout's padding).
     static var blockMargin: CGFloat { (Tokens.bodySize * 0.6).rounded() }
+
+    /// The room above and below an X post's card, outside it: two posts in
+    /// a row stand `space3` apart, as on the Mac (`MacBlock.outer`).
+    static let postMargin = Tokens.space3 / 2
 
     /// The kind's ink.
     static func calloutTone(_ kind: String) -> UIColor {
@@ -945,7 +951,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
             styleInline(s, lineText, content, active: active, linkFont: heading)
         }
-        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label)
+        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label, marginAbove: Self.blockMargin)
         s.addAttribute(.koreCard, value: part, range: line)
     }
 
@@ -1723,7 +1729,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 continue
             }
             if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
-                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
+                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height,
+                                             maxHeight: inCard ? EmbedImage.postMaxHeight : EmbedImage.maxHeight)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
                 images?.reserve(embed.source, size)
@@ -1860,15 +1867,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
-        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
+        guard lineText.contains("![") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let base = EmbedSyntax.baseEmbed(lineText) {
             let key = "b:\(base.target)#\(base.view ?? "")"
             block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
-        } else if let file = EmbedSyntax.fileEmbed(lineText) {
-            let name = (file as NSString).lastPathComponent
+        } else if let embed = EmbedSyntax.fileEmbed(lineText) {
+            let file = embed.path, name = embed.name
             switch VaultMedia.kind(file) {
             case .video?, .audio?:
                 let video = VaultMedia.kind(file) == .video
@@ -2166,8 +2173,10 @@ final class CardPart: NSObject {
     let rule: Bool
     /// How far in from the text column's left edge the card starts.
     let inset: CGFloat
+    /// The room above the card's first line that stays outside the card.
+    let marginAbove: CGFloat
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false, inset: CGFloat = 0, marginAbove: CGFloat = 0) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2177,6 +2186,7 @@ final class CardPart: NSObject {
         self.columns = columns
         self.rule = rule
         self.inset = inset
+        self.marginAbove = marginAbove
     }
 }
 
@@ -2604,8 +2614,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
-        // A callout keeps its 0.6em margin above, outside the tint.
-        let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
+        let margin = card.first ? card.marginAbove : 0
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {

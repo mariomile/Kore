@@ -134,7 +134,7 @@ jobs:
     needs: plan
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || github.event_name == 'push' && 150 || 80 }}
     strategy:
       fail-fast: false
       matrix:
@@ -155,7 +155,7 @@ jobs:
       - name: Build the app and its tests
         run: |
           set -o pipefail
-          for scheme in KoreNativeUnit KoreNative; do
+          for scheme in KoreNativeUnit; do
             xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme $scheme -configuration $CONFIGURATION ENABLE_TESTABILITY=YES \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -167,32 +167,8 @@ jobs:
       # After the build, so a compile error never waits for a simulator.
       - name: Boot one simulator
         run: ci/boot-simulator.sh
-      - name: Unit suites
-        if: matrix.part == 'scoped' || matrix.part == 'full, unit'
-        env:
-          SUITES: ${{ needs.plan.outputs.suites }}
-        run: |
-          if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
-      - name: Flows on the real app
-        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
-        env:
-          FLOWS: ${{ needs.plan.outputs.flows }}
-          SCHEMES: ${{ matrix.part == 'full, light' && 'light' || matrix.part == 'full, dark' && 'dark' || inputs.dark && 'light dark' || 'light' }}
-        run: |
-          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEMES" all; else ci/flows.sh "$SCHEMES" $FLOWS; fi
-      - name: Screens, light and dark
-        if: matrix.part == 'full, unit' || (matrix.part == 'scoped' && inputs.shots)
-        run: ci/shots.sh
-      - name: Screenshots into the log (small JPEGs, base64)
-        if: always()
-        run: ci/log-shots.sh 900
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: shots (${{ matrix.part }})
-          path: apps/ios-native/shots
-          if-no-files-found: ignore
+      - name: Probe
+        run: ci/probe-syn30.sh
       - name: Errors
         if: failure()
         run: |

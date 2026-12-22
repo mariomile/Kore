@@ -19,6 +19,7 @@ words for the person using the app: what they can now do, what works better.
 - A double tap on a word selects that word, never the last one of the note.
 - Sliding along the tab bar closes its menu when you let go, with no extra tap.
 - An X post or link pasted while the network is down becomes its card as soon as the connection returns.
+- Dates and links in a callout's title read right, bold and italic mix, and `---` draws a line.
 
 ## 0.3.46 (2026-12-22)
 

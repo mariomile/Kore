@@ -46,6 +46,8 @@ final class VaultStore {
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// The vault's live pages, by the name each gives itself.
+    @ObservationIgnored let pages: LivePageShelf
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
     /// what the "Last opened" sort reads. A per-device view memory, so it
     /// lives in the app's defaults per vault and follows renames.
@@ -71,6 +73,7 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
+        pages = LivePageShelf(root: vault.root)
         let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }

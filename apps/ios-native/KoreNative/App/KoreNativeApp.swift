@@ -199,6 +199,10 @@ struct KoreNativeApp: App {
                         GlobalSearchSheet(seed: $searchSeed) { note in
                             showSearch = false
                             openNote(at: note.path)
+                        } openFile: { route in
+                            showSearch = false
+                            tab = .all
+                            allPath = NavigationPath([route])
                         }
                         .environment(store)
                     }

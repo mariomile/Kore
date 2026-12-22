@@ -64,16 +64,17 @@ extension Vault {
         return next
     }
 
-    /// Moves the note to the vault's `.trash/` (Obsidian's "move to vault
+    /// Moves the note (or another file) to the vault's `.trash/` (Obsidian's "move to vault
     /// trash"), so a delete can always be undone from Files or the Mac.
     /// Returns where it went, for Undo.
     func trash(_ path: String) throws -> String {
         let trash = url(for: ".trash")
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        var name = stem + ".md", n = 2
+        let file = (path as NSString).lastPathComponent as NSString
+        let stem = file.deletingPathExtension, ending = file.pathExtension.isEmpty ? "" : "." + file.pathExtension
+        var name = stem + ending, n = 2
         while FileManager.default.fileExists(atPath: trash.appendingPathComponent(name).path) {
-            name = "\(stem) \(n).md"
+            name = "\(stem) \(n)\(ending)"
             n += 1
         }
         try FileManager.default.moveItem(at: url(for: path), to: trash.appendingPathComponent(name))

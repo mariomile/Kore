@@ -45,6 +45,24 @@ final class LivePageFileTests: XCTestCase {
         XCTAssertEqual(manifest.readsInWords, "person notes, everything in Work/Clients, daily notes")
     }
 
+    func testAListReadsOnlyTheHeadOfAFile() throws {
+        let vault = try PageVault([
+            "Pages/People.html": ##"<meta name="kore:page" content='{"name":"People","icon":"users-two","reads":{"daily":true}}'>"## + String(repeating: "è", count: LivePageFile.head),
+            "Pages/Report.html": "<h1>Report</h1>",
+        ])
+        let entry = LivePageEntry(path: "Pages/People.html", in: vault.root)
+        XCTAssertEqual(entry?.name, "People")
+        XCTAssertEqual(entry?.symbol, "Sym-users-two")
+        XCTAssertNil(LivePageEntry(path: "Pages/Report.html", in: vault.root))
+        XCTAssertNil(LivePageEntry(path: "Pages/Gone.html", in: vault.root))
+    }
+
+    func testAPageInTheTrashKeepsItsKind() throws {
+        let vault = try PageVault(["Pages/People.html": "one", "Work/People.html": "two"])
+        XCTAssertEqual(try Vault(root: vault.root).trash("Pages/People.html"), ".trash/People.html")
+        XCTAssertEqual(try Vault(root: vault.root).trash("Work/People.html"), ".trash/People 2.html")
+    }
+
     func testAMarkInEntitiesReads() {
         guard case .live(let manifest) = read(#"<meta name=kore:page content="{&quot;name&quot;:&quot;A &amp; B&quot;,&quot;reads&quot;:{&quot;daily&quot;:true}}">"#) else { return XCTFail() }
         XCTAssertEqual(manifest.name, "A & B")

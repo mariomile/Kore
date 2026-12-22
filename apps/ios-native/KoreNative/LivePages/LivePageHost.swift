@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import Network
+import UniformTypeIdentifiers
 import WebKit
 
 /// One open live page: its web view behind every lock, the door it asks
@@ -12,7 +14,6 @@ import WebKit
     enum Phase: Equatable {
         case opening
         case shown
-        /// It hung or used too much memory: Kore let it go.
         case stopped
     }
 
@@ -25,6 +26,9 @@ import WebKit
     @ObservationIgnored let door: LivePageDoor
     /// Shows a note at a place in its text; true when it stands beside the page.
     @ObservationIgnored var show: (_ path: String, _ at: Int, _ follow: Bool) -> Bool = { _, _, _ in false }
+    /// It hung or used too much memory. Whoever holds this host lets go of
+    /// it: only then does a page stuck in a loop leave the processor.
+    @ObservationIgnored var stopped: () -> Void = {}
 
     @ObservationIgnored private var theme: LivePageFrame.Theme
     @ObservationIgnored private let asks = DispatchQueue(label: "app.kore.live-page", qos: .userInitiated)
@@ -32,6 +36,13 @@ import WebKit
     @ObservationIgnored private var stamp: String?
     @ObservationIgnored private var today = LivePageHost.day()
     @ObservationIgnored private var isChecking = false
+    @ObservationIgnored private var changedMeanwhile = false
+    /// Its document is in, and it has asked nothing more since.
+    @ObservationIgnored private var settling: Task<Void, Never>?
+    @ObservationIgnored let memory: LivePageMemory
+    /// What it shows is not in its kept picture yet.
+    @ObservationIgnored private var isPictureDue = false
+    @ObservationIgnored private var pictureFrom = Date.distantPast
     /// When a hand last touched the page (`LivePageFrame.hand`).
     @ObservationIgnored fileprivate var touched = Date.distantPast
     /// Looks since the page last answered one.
@@ -39,12 +50,15 @@ import WebKit
 
     /// More questions than this at once is a page gone wrong.
     private static let asksLimit = 32
+    /// The picture is taken again at most this often.
+    private static let pictureEvery: TimeInterval = 10
     /// Where Kore's own scripts run: on the same page, out of its reach.
     private static let world = WKContentWorld.defaultClient
     private static let prelude = Bundle.main.url(forResource: "live-page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
-    init(html: String, manifest: LivePageManifest, root: URL, index: VaultIndex, theme: LivePageFrame.Theme) {
+    init(html: String, manifest: LivePageManifest, root: URL, index: VaultIndex, memory: LivePageMemory, theme: LivePageFrame.Theme) {
         self.html = html
+        self.memory = memory
         self.manifest = manifest
         self.theme = theme
         door = LivePageDoor(root: root, index: index, reads: manifest.reads)
@@ -64,15 +78,19 @@ import WebKit
         Task { await load() }
     }
 
+    /// Nothing kept, and any request that got this far goes to a proxy that
+    /// is not there, names to look up included.
+    private static let store: WKWebsiteDataStore = {
+        let made = WKWebsiteDataStore.nonPersistent()
+        var nowhere = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 1))
+        nowhere.allowFailover = false
+        made.proxyConfigurations = [nowhere]
+        return made
+    }()
+
     private static func configuration(_ page: LivePageScheme) -> WKWebViewConfiguration {
         let made = WKWebViewConfiguration()
         made.setURLSchemeHandler(page, forURLScheme: LivePageFrame.scheme)
-        // Nothing kept, and any request that got this far goes to a proxy
-        // that is not there, names to look up included.
-        let store = WKWebsiteDataStore.nonPersistent()
-        var nowhere = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 1))
-        nowhere.allowFailover = false
-        store.proxyConfigurations = [nowhere]
         made.websiteDataStore = store
         // The only switch that turns WebRTC off.
         made.defaultWebpagePreferences.isLockdownModeEnabled = true
@@ -92,25 +110,21 @@ import WebKit
         }
         guard let list = Self.blockList else { stop(); return }
         let content = view.configuration.userContentController
-        content.removeAllUserScripts()
-        content.removeAllContentRuleLists()
         content.add(list)
         content.addUserScript(WKUserScript(source: theme.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: LivePageFrame.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         content.addUserScript(WKUserScript(source: Self.prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-        silent = 0
+        asks.async { [door] in
+            let now = try? door.stamp()
+            Task { @MainActor in self.stamp = now }
+        }
         view.load(URLRequest(url: LivePageFrame.url))
-    }
-
-    func reload() {
-        failure = nil
-        phase = .opening
-        Task { await load() }
     }
 
     func follow(_ theme: LivePageFrame.Theme) {
         guard theme != self.theme else { return }
         self.theme = theme
+        pictureIsDue()
         run(theme.script)
     }
 
@@ -121,18 +135,26 @@ import WebKit
 
     // MARK: While it is seen
 
-    /// Notes changed somewhere: the page hears of it when one it reads did.
+    /// Notes changed somewhere: the page hears of it when one it reads did,
+    /// at most once a second.
     func notesChanged() {
-        guard phase == .shown, !isChecking else { return }
+        guard phase == .shown else { return }
+        guard !isChecking else { changedMeanwhile = true; return }
         isChecking = true
         asks.async { [door] in
             let now = try? door.stamp()
             Task { @MainActor in
-                self.isChecking = false
                 let day = Self.day()
-                guard now != self.stamp || day != self.today else { return }
-                (self.stamp, self.today) = (now, day)
-                self.run(LivePageFrame.changed)
+                if now != self.stamp || day != self.today {
+                    (self.stamp, self.today) = (now, day)
+                    self.pictureIsDue()
+                    self.run(LivePageFrame.changed)
+                }
+                try? await Task.sleep(for: .seconds(1))
+                self.isChecking = false
+                guard self.changedMeanwhile else { return }
+                self.changedMeanwhile = false
+                self.notesChanged()
             }
         }
     }
@@ -143,14 +165,80 @@ import WebKit
         guard phase != .stopped else { return }
         guard silent < 4 else { stop(); return }
         silent += 1
-        view.evaluateJavaScript("1", in: nil, in: Self.world) { [weak self] _ in self?.silent = 0 }
+        view.evaluateJavaScript("scrollY", in: nil, in: Self.world) { [weak self] result in
+            guard let self else { return }
+            silent = 0
+            guard phase == .shown, failure == nil, asking == 0 else { return }
+            memory.opened(html)
+            // Only its top: that is where the page opens.
+            if case .success(let scroll) = result, (scroll as? Double) == 0 { takePicture() }
+        }
         if stamp == nil || stamp?.hasSuffix("true") == true || today != Self.day() { notesChanged() }
     }
 
     private func stop() {
+        guard phase != .stopped else { return }
         phase = .stopped
-        view.stopLoading()
-        view.removeFromSuperview()
+        settling?.cancel()
+        stopped()
+    }
+
+    /// Shown once its first answers are drawn, so that the picture gives way
+    /// to the page and not to a blank; a page that never stops asking shows
+    /// after a second all the same.
+    private func settle() {
+        guard phase == .opening, settling == nil else { return }
+        settling = Task { [weak self] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, !Task.isCancelled else { return }
+                if asking == 0 { break }
+            }
+            guard let self, phase == .opening else { return }
+            settling = nil
+            pictureIsDue()
+            phase = .shown
+        }
+    }
+
+    // MARK: Its picture
+
+    /// What it shows changed: a new picture, once it has had time to draw.
+    private func pictureIsDue() {
+        isPictureDue = true
+        pictureFrom = max(pictureFrom, Date(timeIntervalSinceNow: 1))
+    }
+
+    private func takePicture() {
+        guard isPictureDue, pictureFrom < Date(), let drawn = stamp else { return }
+        (isPictureDue, pictureFrom) = (false, Date(timeIntervalSinceNow: Self.pictureEvery))
+        let isDark = theme.isDark, width = Int(view.bounds.width)
+        view.takeSnapshot(with: nil) { [memory, door, asks] image, _ in
+            #if os(macOS)
+            let picture = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            #else
+            let picture = image?.cgImage
+            #endif
+            guard let picture else { return }
+            asks.async {
+                // Notes changed since it was drawn, one made private perhaps:
+                // this is no picture of the vault as it is.
+                guard let privacy = try? door.privacy(), let data = LivePagePicture.data(picture), (try? door.stamp()) == drawn else { return }
+                memory.keep(picture: data, LivePageMemory.Frame(isDark: isDark, width: width, privacy: privacy))
+            }
+        }
+    }
+
+    /// The page as it last stood at this width, unless the notes it may hold
+    /// have since been made private.
+    func lastPicture(width: Int) async -> CGImage? {
+        let isDark = theme.isDark
+        return await withCheckedContinuation { [memory, door, asks] done in
+            asks.async {
+                let kept = (try? door.privacy()).flatMap { memory.picture(LivePageMemory.Frame(isDark: isDark, width: width, privacy: $0)) }
+                done.resume(returning: kept.flatMap(LivePagePicture.image))
+            }
+        }
     }
 
     private static func day() -> String { Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
@@ -193,7 +281,7 @@ extension LivePageHost: WKNavigationDelegate, WKUIDelegate {
         response.response.url == LivePageFrame.url && response.canShowMIMEType ? .allow : .cancel
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { phase = .shown }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settle() }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop() }
 
@@ -231,4 +319,19 @@ private final class LivePageScheme: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
+/// A page's picture as a file.
+enum LivePagePicture {
+    static func data(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let file = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(file, image, nil)
+        return CGImageDestinationFinalize(file) ? data as Data : nil
+    }
+
+    /// Read whole here, off the main thread, not at its first drawing.
+    static func image(_ data: Data) -> CGImage? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
+    }
 }

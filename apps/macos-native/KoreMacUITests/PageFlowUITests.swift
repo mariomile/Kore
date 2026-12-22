@@ -121,8 +121,10 @@ final class PageFlowUITests: KoreFlowTestCase {
         editor.click()
         XCTAssertTrue(card(app, "Found page").waitForExistence(timeout: 10))
         app.typeKey("f", modifierFlags: .command)
-        let field = app.searchFields.firstMatch
+        // In the window: the Help menu has a search field of its own.
+        let field = app.windows.firstMatch.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the find bar is open")
+        shot(app, "page-find-bar")
         field.typeText("tangerine\r")
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 10), "the page opened on the match")
         shot(app, "page-found")

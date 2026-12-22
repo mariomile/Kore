@@ -16,7 +16,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         shot(app, "unlinked-mentions")
         let row = element(app, "unlinked.row")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the mention's row shows")
-        row.hover()
+        rest(on: row)
         let link = element(app, "unlinked.link")
         XCTAssertTrue(link.waitForExistence(timeout: 10), "hovering the row shows its Link button")
         link.click()
@@ -34,6 +34,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         menu(app, "Tasks")
         let task = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'moveflowbox' OR label CONTAINS 'moveflowbox'")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 30), "the Tasks page lists the seeded task")
+        reveal(app, task)
         task.rightClick()
         let move = app.menuItems["Move to…"].firstMatch
         XCTAssertTrue(move.waitForExistence(timeout: 10), "the task menu offers Move to…")

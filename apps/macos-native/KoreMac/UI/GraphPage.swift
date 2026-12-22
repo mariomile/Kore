@@ -158,8 +158,8 @@ struct GraphPage: View {
                 paint.draw(state, in: &context, size: canvasSize)
             }
             .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                if case .active(let at) = phase { hovered = paint.hit(at, points: points, view: view) } else { hovered = nil }
+            .onPointerMove { at in
+                hovered = at.flatMap { paint.hit($0, points: points, view: view) }
             }
             .onTapGesture(count: 2) { withAnimation(MacTokens.smooth) { view.touched = false; view.fit(points, in: size) } }
             .onTapGesture { at in

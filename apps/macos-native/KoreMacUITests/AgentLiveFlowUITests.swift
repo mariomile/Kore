@@ -54,7 +54,7 @@ final class AgentLiveFlowUITests: KoreFlowTestCase {
         let undo = element(app, "agent.mark.undo")
         for _ in 0..<10 where !undo.exists {
             sleep(2)
-            mark.hover()
+            rest(on: mark)
             if !undo.waitForExistence(timeout: 1) { app.textViews.firstMatch.hover() }
         }
         XCTAssertTrue(undo.exists, "the settled mark offers Undo")

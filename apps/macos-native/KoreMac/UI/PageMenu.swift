@@ -32,7 +32,7 @@ struct PageMenuButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
         .iconHelp("More")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             Group {
@@ -368,6 +368,6 @@ private struct MenuRow: View {
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.korePlain)
-        .onHover { hovering = $0 }
+        .onPointer { hovering = $0 }
     }
 }

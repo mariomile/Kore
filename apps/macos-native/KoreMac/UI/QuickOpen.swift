@@ -85,7 +85,7 @@ struct QuickOpen: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    heading(rows.first.map(section(of:)) ?? (commandMode ? "Commands" : notesHeading))
+                    heading(rows.first.map(section(of:)) ?? (commandMode ? "Commands" : notesHeading)).id("top")
                     if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         // While a first read runs a miss only means "not read yet".
                         let reading = store.firstReadShown
@@ -105,7 +105,7 @@ struct QuickOpen: View {
                         if i > 0, section(of: rows[i - 1]) != section(of: row) { heading(section(of: row)) }
                         QuickRow(row: row, selected: i == selected, selection: selection, place: place(of: row), remove: remove)
                             .id(i)
-                            .onTapGesture { selected = i; open() }
+                            .onTapGesture { selected = i; open(row) }
                     }
                 }
                 .padding(.horizontal, MacTokens.space2)
@@ -113,7 +113,10 @@ struct QuickOpen: View {
                 .animation(MacTokens.snappy, value: selected)
             }
             .scrollIndicators(.never)
-            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+            // The first note rests under the saved searches: they stay in sight above it.
+            .onChange(of: selected) { _, i in
+                if i == resting, i < 6 { proxy.scrollTo("top", anchor: .top) } else { proxy.scrollTo(i) }
+            }
         }
     }
 
@@ -233,7 +236,11 @@ struct QuickOpen: View {
 
     private func open() {
         guard rows.indices.contains(selected) else { return }
-        switch rows[selected] {
+        open(rows[selected])
+    }
+
+    private func open(_ row: Row) {
+        switch row {
         case .note(let note): session.go(.note(note.path))
         case .page(let page): session.go(.file(page.path))
         case .create(let title):

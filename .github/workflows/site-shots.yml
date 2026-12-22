@@ -1,0 +1,68 @@
+# The app pictures of getkore.xyz: the released Mac app and the iPhone app on
+# a made-up vault (scripts/site-shots). Runs on this branch only; the commit
+# message says which: [mac], [iphone], or both.
+name: Site screenshots
+on:
+  push:
+    branches: [claude/project-thread-wvt2ee]
+    paths: ['scripts/site-shots/**', '.github/workflows/site-shots.yml']
+concurrency:
+  group: site-shots
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  IPHONE_REF: claude/project-thread-8mb9ds
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The made-up vault, in a time zone where it is ten in the morning
+        run: |
+          hours=$(( (10 - 10#$(date -u +%H) + 36) % 24 - 12 ))
+          # POSIX counts the other way round: Etc/GMT-7 is seven hours ahead.
+          if [ $hours -gt 0 ]; then zone="Etc/GMT-$hours"; else zone="Etc/GMT+$(( -hours ))"; fi
+          echo "TZ=$zone" >> "$GITHUB_ENV"
+          python3 -m venv venv && venv/bin/pip -q install pillow numpy
+          TZ=$zone date; TZ=$zone venv/bin/python scripts/site-shots/make-vault.py "$HOME/Studio Notes"
+      - name: Mac pictures (the newest release)
+        if: contains(github.event.head_commit.message, '[mac]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api 'repos/mariomile/Kore/releases?per_page=100' --jq '[.[].tag_name | select(startswith("native-mac-v"))] | sort_by(split("-") | last) | last')
+          echo "$tag"
+          gh release download "$tag" -R mariomile/Kore -p '*.dmg' -O kore.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/kore kore.dmg > /dev/null
+          cp -R "/tmp/kore/Kore Native.app" .
+          scripts/site-shots/mac.sh "$PWD/Kore Native.app" "$HOME/Studio Notes"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: contains(github.event.head_commit.message, '[iphone]')
+        with:
+          ref: ${{ env.IPHONE_REF }}
+          path: iphone
+          persist-credentials: false
+      - name: iPhone pictures
+        if: contains(github.event.head_commit.message, '[iphone]')
+        run: |
+          set -o pipefail
+          cd iphone/apps/ios-native
+          ci/generate.sh
+          xcodebuild build -project KoreNative.xcodeproj -scheme KoreNative -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+          ci/boot-simulator.sh
+          DEVICE=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v][0])')
+          export DEVICE; cd "$GITHUB_WORKSPACE"
+          scripts/site-shots/iphone.sh "$(find iphone/apps/ios-native/build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)" "$HOME/Studio Notes"
+      - name: Pictures into the log (full size, base64)
+        if: always()
+        run: |
+          for shot in shots/*.png; do
+            [ -f "$shot" ] || continue
+            echo "SHOT-BEGIN $(basename "$shot")"; base64 -i "$shot" | tr -d '\n'; echo; echo "SHOT-END"
+          done

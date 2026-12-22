@@ -10,8 +10,9 @@ class KoreFlowTestCase: XCTestCase {
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
     /// `vault`: the variable that names the vault (ci/seed-flows.py sets them).
-    func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT") -> XCUIApplication {
+    func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT", environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment = environment
         let vault = ProcessInfo.processInfo.environment[name] ?? ""
         XCTAssertFalse(vault.isEmpty, "\(name) names the test vault")
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES"] + extra

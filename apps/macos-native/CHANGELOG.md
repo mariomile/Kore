@@ -14,6 +14,7 @@ words for the person using the app.
 ### New
 - **[Note] Pages inside a note:** `/page` or ⌥⌘P turns a line and what is under it into a page. It stays in the note as a card; click it to open it in place, and what you write there stays in it.
 - **[FolderMove] Move to a note:** ⇧⌘M sends the line, section or list item you are on to another note.
+- **[Search] Semantic search for agents:** Settings, Vault downloads the search model your agents use, without the old app.
 
 ### Fixed
 - `/page` no longer makes a separate note.

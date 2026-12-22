@@ -53,7 +53,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
                     .contentShape(Capsule())
             }
             .buttonStyle(.korePlain)
-            .onPointer { hovering = $0 }
+            .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }
@@ -155,7 +155,7 @@ struct PreviewCard<Preview: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(KorePress(scale: 0.98))
-        .onPointer { hovering = $0 }
+        .onHover { hovering = $0 }
         .accessibilityLabel(label)
         .accessibilityAddTraits(lit ? .isSelected : [])
         .animation(MacTokens.snappy, value: lit)

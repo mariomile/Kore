@@ -1,7 +1,7 @@
 # The `kore` CLI
 
 A small, self-contained read/discovery/write CLI over a Kore graph (Plan 14,
-extended for agents by [Plan 30](plans/30-cli-agent-parity.md)). It reads
+extended for agents by Plan 30). It reads
 the graph's markdown files directly and opens `.kore/index.sqlite`
 strictly read-only — no running desktop app required. The index is refreshed
 by the desktop app, or without it by `kore index`, which runs the app's own

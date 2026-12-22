@@ -100,7 +100,7 @@ function noteFolder(args: Args): string | undefined {
   if (value === undefined) {
     return undefined
   }
-  const folder = value.trim().replace(/\/$/, '')
+  const folder = value.trim().replace(/\/$/, '').normalize('NFC')
   if (!isNoteFolder(folder)) {
     throw new ToolError(
       `\`folder\` must be a vault-relative path such as "projects/acme": no "..", leading "/", backslash, or hidden (dot) segment. Got "${value}".`,

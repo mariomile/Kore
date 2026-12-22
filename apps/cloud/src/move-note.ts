@@ -59,12 +59,14 @@ export interface MovedNote extends MoveResult {
 export async function moveNote(
   store: NoteStore,
   from: string,
-  to: string,
+  destination: string,
   caller: Caller,
   refuse: Refuse,
   /** The note's text at `to`, when the move rewrites it in the same batch (a throw moves nothing); its text at `from` otherwise. */
   rewrite?: (source: string) => string,
 ): Promise<MovedNote> {
+  // One spelling for every new path (`spelling.ts`); `from` is taken as it is stored.
+  const to = destination.normalize('NFC')
   const by = { author: caller.agent, why: caller.why ?? null }
   for (const [key, path] of [
     ['from', from],

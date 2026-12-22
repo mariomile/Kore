@@ -25,6 +25,12 @@ describe('renderNotePlacement', () => {
       stem: 'Readwise 7',
     })
   })
+
+  it('spells an accented name one way, whatever the service sent', () => {
+    expect(renderNotePlacement('{title}', { title: 'Longevita\u{300}' }, 'Fallback').stem).toBe(
+      'Longevit\u{E0}',
+    )
+  })
 })
 
 describe('normalizeConnectorPattern', () => {

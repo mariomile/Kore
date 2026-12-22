@@ -38,4 +38,25 @@ final class OptionColorTests: XCTestCase {
         XCTAssertFalse(type.holds(folder: "Projects"))
         XCTAssertFalse(type.holds(folder: "Active/Projects"))
     }
+
+    /// A plain home (`Active/Projects`) holds its subfolders too.
+    func testPlainHomeHoldsNotesInItsSubfolders() {
+        let type = NoteType(tag: "project", key: "project", icon: nil, folder: "Active/Projects", summary: nil, properties: [], path: "tags/project.md")
+        XCTAssertTrue(type.holds(folder: "Active/Projects"))
+        XCTAssertTrue(type.holds(folder: "active/projects/Atlas/Drafts"))
+        XCTAssertFalse(type.holds(folder: "Active/Projects Old"))
+        XCTAssertFalse(type.holds(folder: "Active"))
+    }
+
+    /// Two types with homes apart: in either home the note is not sent to the other.
+    func testANoteInOneOfItsTypesHomesIsOfferedNoMove() {
+        func type(_ name: String, _ folder: String?) -> NoteType {
+            NoteType(tag: name, key: name, icon: nil, folder: folder, summary: nil, properties: [], path: "tags/\(name).md")
+        }
+        let types = [type("idea", nil), type("project", "Projects"), type("trip", "Trips")]
+        XCTAssertNil(NoteType.home(of: types, outside: "Trips/Alps"))
+        XCTAssertNil(NoteType.home(of: types, outside: "Projects"))
+        XCTAssertEqual(NoteType.home(of: types, outside: "Inbox")?.key, "project")
+        XCTAssertNil(NoteType.home(of: [types[0]], outside: "Inbox"))
+    }
 }

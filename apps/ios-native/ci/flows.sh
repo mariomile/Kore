@@ -16,6 +16,9 @@ schemes="$1"; shift
 # testAgentsAndMemory needs a vault with a memory (bench/add-memory.py): it
 # runs on the Mac before a release.
 own=" CloudSafetyFlowTests RankTests TauriMoveFlowTests XBookmarksTests/testSharedPostLands AgentsTests/testAgentsAndMemory "
+# AnimationTests holds every motion to a 120 Hz frame, which only a Release
+# build can meet: the workflow's `release` input, or the Mac's speed gate.
+[ "${CONFIGURATION:=Debug}" = Release ] || own+="AnimationTests "
 only=()
 if [ "$1" = all ]; then
   only+=(-only-testing:KoreNativeUITests -skip-testing:KoreNativeUITests/TourTests)
@@ -43,7 +46,7 @@ for scheme in $schemes; do
   xcrun simctl ui "$DEVICE" appearance "$scheme"
   TEST_RUNNER_KORE_FIXTURES="$PWD/bench/connector-fixtures" \
   TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
-    xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative \
+    xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
     -destination "id=$DEVICE" -derivedDataPath build "${only[@]}" 2>&1 \
     | tee "flows-$scheme.log" | grep --line-buffered -E "(DAY|TAP)(LOOP|TRACE)|error:|Test Case .* (passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
   grep -q "TEST EXECUTE SUCCEEDED" "flows-$scheme.log" && grep -qE "Executed [1-9]" "flows-$scheme.log" || { echo "::error::flows red in $scheme"; red=1; }

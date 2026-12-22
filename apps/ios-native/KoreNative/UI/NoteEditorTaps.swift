@@ -13,6 +13,7 @@ extension NoteEditor.Coordinator {
             let vp = tlm.textViewportLayoutController.viewportBounds
             ScrollProbe.log(String(format: "tick offset=%.0f size=%.0f usage=%.0f viewport=%.0f..%.0f tracking=%d gap=%.0f", scrollView.contentOffset.y, scrollView.contentSize.height, tlm.usageBoundsForTextContainer.maxY, vp.minY, vp.maxY, scrollView.isTracking || scrollView.isDecelerating ? 1 : 0, ScrollProbe.blankGap(in: scrollView as! UITextView)))
         }
+        if scrollView.isTracking || scrollView.isDecelerating { MotionWatch.shared.watch("scroll") }
         scrollView.reportToTabBar()
         player?.follow()
         // The title (under the header) slides into the bar as it leaves the page.
@@ -268,6 +269,10 @@ extension NoteEditor.Coordinator {
         return nil
     }
 
+    /// The text view's own taps wait for ours. Ours never wait for each other
+    /// here: `shouldRequireFailureOf` already orders them, and a second rule
+    /// the other way round closes a circle, in which UIKit sometimes fails
+    /// the double tap before its second touch and the link opens.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         if g === linkDoubleTap && other === linkTap || g === linkTap && other === linkDoubleTap { // [DEBUG-d4y5]
             DayTrace.log("tap rule: \(g === linkTap ? "single" : "double") must fail for \(other === linkTap ? "single" : "double")")

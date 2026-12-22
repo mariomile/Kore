@@ -38,6 +38,8 @@ struct NoteListScreen: View {
     @AppStorage("kore.allNotes.sort") private var sort = Sort.updatedDesc
     @State private var query = ""
     @State private var shownOnce = Once<ShownKey, [NoteSummary]>()
+    @State private var filesOnce = Once<FilesKey, [VaultFile]>()
+    @State private var cardsOnce = Once<CardsKey, [CardItem]>()
     /// The first read's count shows under a miss only while the keyboard hides its pill.
     @State private var keyboard = KeyboardWatch()
     /// The home is on screen (search, Pinned, All notes).
@@ -956,8 +958,11 @@ struct NoteListScreen: View {
         case .title: sort.ascending ? .title : .titleDescending
         case .opened: nil
         }
-        guard !searching, let order else { return notes.map(CardItem.note) + files.map(CardItem.file) }
-        return CardItem.merged(notes, files, by: order, pinnedOnTop: true)
+        let merges = searching ? nil : order
+        return cardsOnce(CardsKey(notes: notes, files: files, order: merges)) {
+            guard let merges else { return notes.map(CardItem.note) + files.map(CardItem.file) }
+            return CardItem.merged(notes, files, by: merges, pinnedOnTop: true)
+        }
     }
 
     private func noteList(_ notes: [NoteSummary]) -> some View {
@@ -1106,6 +1111,13 @@ struct NoteListScreen: View {
         ParsedSearchQuery.pendingTag(in: query)?.rest ?? query
     }
 
+    /// What `cards` and `filesShown` read.
+    private struct CardsKey: Equatable { let notes: [NoteSummary], files: [VaultFile], order: CardItem.Order? }
+    private struct FilesKey: Equatable {
+        let files: [VaultFile], folder: String?, show: Show, typed: String
+        let updated: UpdatedRange?, sort: Sort, opens: [String: Date]?
+    }
+
     /// What `listed` reads.
     private struct ShownKey: Equatable {
         let notes: Int, found: [NoteSummary]?, searching: Bool
@@ -1175,6 +1187,12 @@ struct NoteListScreen: View {
     private var filesShown: [VaultFile] {
         guard !home || folder != nil, typeKey == nil, (show ?? defaultShow).withFiles else { return [] }
         let typed = query.trimmingCharacters(in: .whitespaces)
+        let key = FilesKey(files: files, folder: folder, show: show ?? defaultShow, typed: typed, updated: updated, sort: sort,
+                           opens: sort.field == .opened ? store.opens : nil)
+        return filesOnce(key) { listedFiles(typed) }
+    }
+
+    private func listedFiles(_ typed: String) -> [VaultFile] {
         let kind: FileKind? = if case .kind(let picked) = show ?? defaultShow { picked } else { nil }
         return files.filter { file in
             (folder.map { file.folder == $0 } ?? true)

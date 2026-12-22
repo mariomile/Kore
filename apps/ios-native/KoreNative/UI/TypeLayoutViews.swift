@@ -766,7 +766,7 @@ struct TypeGallery: View {
     private func card(_ row: TypeRow, _ look: NoteLook?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let picture = look?.picture {
-                CardPicture(file: picture.file).aspectRatio(min(max(picture.ratio, 0.8), 2), contentMode: .fit)
+                NotePicture(picture: picture)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)

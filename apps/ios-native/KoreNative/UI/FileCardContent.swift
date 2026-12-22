@@ -1,80 +1,5 @@
 import SwiftUI
 
-// What a card shows of a note's picture or of a file, the same in both apps.
-// Each app names its inks, type and insets in `CardStyle`.
-
-/// A file's picture filling the space it is given, its top kept when it does
-/// not fit. It fades in the first time; one still in memory is there at once.
-struct CardPicture: View {
-    let file: CardFile
-    var alignment: Alignment = .center
-    @State private var image: CGImage?
-    @State private var failed = false
-
-    var body: some View {
-        CardStyle.surfaceHover
-            .overlay(alignment: alignment) {
-                if let image {
-                    Image(decorative: image, scale: 2).resizable().scaledToFill().transition(.opacity)
-                } else if failed {
-                    KoreIcon(name: file.kind.icon, size: 20).foregroundStyle(CardStyle.textSecondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .clipped()
-            // A lazy stack keeps the state of cards scrolled away: the
-            // picture is let go, the shared cache decides what stays.
-            .onAppear { image = CardPictures.shared.cached(file) }
-            .onDisappear { image = nil }
-            .task(id: file) {
-                if let ready = CardPictures.shared.cached(file) { return image = ready }
-                let drawn = await CardPictures.shared.picture(file)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.12)) { image = drawn }
-                failed = drawn == nil
-            }
-            .accessibilityHidden(true)
-    }
-}
-
-/// Reads what a note's card shows, off the main thread. The look last read
-/// stays while a newer version of the note is read.
-struct NoteLookReader<Content: View>: View {
-    let note: NoteSummary
-    @ViewBuilder let content: (NoteLook?) -> Content
-    @Environment(VaultStore.self) private var store
-    @State private var fresh: NoteLook?
-
-    var body: some View {
-        content(CardPreviews.shared.known(note, in: store.vault) ?? fresh)
-            .task(id: note) {
-                let vault = store.vault
-                if let known = CardPreviews.shared.known(note, in: vault) { return fresh = known }
-                let read = await Task.detached(priority: .userInitiated) { [note] in CardPreviews.shared.read(note, in: vault) }.value
-                guard !Task.isCancelled else { return }
-                fresh = read
-            }
-    }
-}
-
-/// A file's card's look: what its name promises, then what its header says,
-/// read off the main thread.
-struct FileLookReader<Content: View>: View {
-    let file: VaultFile
-    @ViewBuilder let content: (CardFile, CardLook) -> Content
-    @Environment(VaultStore.self) private var store
-    @State private var fresh: CardLook?
-
-    var body: some View {
-        let card = CardFile(file, in: store.vault)
-        content(card, CardLooks.shared.known(card) ?? fresh ?? CardLook(named: card.url))
-            .task(id: card) {
-                if let known = CardLooks.shared.known(card) { return fresh = known }
-                fresh = await Task.detached(priority: .userInitiated) { CardLooks.shared.read(card) }.value
-            }
-    }
-}
-
 /// What is in a file, by its look. A picture is the whole card. Everything
 /// else is titled like a note, its content under the name: a PDF's first
 /// page, a web page, a frame, a board, a table.
@@ -94,7 +19,7 @@ struct FileCardContent: View {
         case .icon(let size):
             CardPicture(file: card)
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: min(10, size.height / 4), style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: min(CardStyle.radius, size.height / 4), style: .continuous))
                 .frame(maxWidth: .infinity)
                 .frame(height: CardStyle.iconRow)
         case .page(let ratio):
@@ -106,7 +31,7 @@ struct FileCardContent: View {
                 CardPicture(file: card)
                     .aspectRatio(1.6, contentMode: .fit)
                     .overlay { PlayDisc() }
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous))
                     .padding(.horizontal, CardStyle.inset).padding(.bottom, CardStyle.inset)
             }
         case .canvas:
@@ -152,7 +77,8 @@ struct FileCardContent: View {
     /// A page lying on the card. A tall one rises from the card's bottom
     /// edge, a wide one (a slide) shows whole.
     private func sheet(_ card: CardFile, window: CGFloat, whole: Bool) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: whole ? 6 : 0, bottomTrailingRadius: whole ? 6 : 0, topTrailingRadius: 6, style: .continuous)
+        let radius = CardStyle.sheetRadius
+        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: whole ? radius : 0, bottomTrailingRadius: whole ? radius : 0, topTrailingRadius: radius, style: .continuous)
         return CardPicture(file: card, alignment: .top)
             .aspectRatio(window, contentMode: .fit)
             .modifier(Paper(shape: shape))
@@ -163,7 +89,7 @@ struct FileCardContent: View {
     private func well(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(CardStyle.surfaceHover))
+            .background(RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous).fill(CardStyle.surfaceHover))
     }
 
     private func label(_ reason: CardLook.Reason) -> String {
@@ -186,7 +112,12 @@ private struct Paper<Sheet: Shape>: ViewModifier {
             .overlay(CardStyle.scrim.opacity(scheme == .dark ? 0.12 : 0))
             .clipShape(shape)
             .overlay(shape.stroke(scheme == .dark ? CardStyle.edge : CardStyle.hairline, lineWidth: 0.5))
-            .background(shape.fill(CardStyle.surface).shadow(color: .black.opacity(0.09), radius: 5, y: 2))
+            // `--shadow-sm`.
+            .background {
+                shape.fill(CardStyle.surface)
+                    .shadow(color: CardStyle.scrim.opacity(scheme == .dark ? 0.3 : 0.04), radius: 0.5, y: 1)
+                    .shadow(color: CardStyle.scrim.opacity(scheme == .dark ? 0.22 : 0.04), radius: 3, y: 2)
+            }
     }
 }
 
@@ -227,6 +158,7 @@ private struct BaseTable: View {
     @State private var read = false
 
     private static let line: CGFloat = 28
+    private struct Reading: Equatable { let file: CardFile, revision: Int }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -241,9 +173,11 @@ private struct BaseTable: View {
         // As tall as it can get, read or not: the grid never moves.
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: Self.line * CGFloat(BaseCard.maxRows + 1), alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(CardStyle.surfaceHover))
-        .task(id: file) {
-            table = await BaseCards.shared.card(at: file.url, in: store.vault, notes: store.notes, revision: store.revision)
+        .background(RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous).fill(CardStyle.surfaceHover))
+        .task(id: Reading(file: file, revision: store.revision)) {
+            let fresh = await BaseCards.shared.card(at: file.url, in: store.vault, notes: store.notes, revision: store.revision)
+            guard !Task.isCancelled else { return }
+            table = fresh
             read = true
         }
     }

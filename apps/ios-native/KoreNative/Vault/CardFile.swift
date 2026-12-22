@@ -23,6 +23,28 @@ struct CardFile: Hashable, Sendable {
     }
 
     var kind: VaultFile.Kind { VaultFile.Kind(extension: url.pathExtension) }
+
+    /// False for a file iCloud keeps in the cloud: opening it would download it.
+    var isOnDisk: Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        return info.st_flags & UInt32(SF_DATALESS) == 0
+    }
+}
+
+extension VaultFile {
+    /// What a card calls this kind of file: "PDF", "Web page", "ZIP".
+    var kindName: String {
+        let ext = (path as NSString).pathExtension
+        switch kind {
+        case .pdf: return "PDF"
+        case .image: return "Image"
+        case .web: return "Web page"
+        case .canvas: return "Canvas"
+        case .base: return "Base"
+        case .other: return VaultMedia.kind(path) == .video ? "Video" : ext.isEmpty ? "File" : ext.uppercased()
+        }
+    }
 }
 
 /// The shape a file takes on its card, known from the file's header alone,
@@ -51,6 +73,9 @@ enum CardLook: Hashable, Sendable {
         }
     }
 
+    /// False for a file still in the cloud: it may arrive, so it is asked again.
+    var isSettled: Bool { self != .plain(.notDownloaded) }
+
     /// A picture whose longest side is this or less is an icon or an avatar.
     static let smallSide: CGFloat = 120
     private static let a4: CGFloat = 210 / 297
@@ -77,19 +102,13 @@ enum CardLook: Hashable, Sendable {
     /// Reads the file's header. Never opens a file iCloud keeps in the
     /// cloud: that would download it.
     static func read(_ file: CardFile) -> CardLook {
-        guard isOnDisk(file.url) else { return .plain(.notDownloaded) }
+        guard file.isOnDisk else { return .plain(.notDownloaded) }
         guard file.bytes > 0 else { return .plain(.unreadable) }
         switch CardLook(named: file.url) {
         case .picture: return picture(file.url)
         case .page(let ratio): return file.kind == .pdf ? pdf(file.url) : .page(ratio: ratio)
         case let look: return look
         }
-    }
-
-    private static func isOnDisk(_ url: URL) -> Bool {
-        var info = stat()
-        guard lstat(url.path, &info) == 0 else { return false }
-        return info.st_flags & UInt32(SF_DATALESS) == 0
     }
 
     private static func picture(_ url: URL) -> CardLook {
@@ -155,10 +174,9 @@ final class CardLooks: @unchecked Sendable {
     /// Reads a look once. Off the main thread.
     @discardableResult
     func read(_ file: CardFile) -> CardLook {
-        if let look = known(file) { return look }
+        if let look = known(file), look.isSettled { return look }
         let look = CardLook.read(file)
-        // A file still in the cloud is asked again: it may arrive.
-        if look != .plain(.notDownloaded) { lock.withLock { known[file] = look } }
+        lock.withLock { known[file] = look }
         return look
     }
 }

@@ -42,7 +42,7 @@ struct FileCard: View {
         .background(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: MacTokens.scrim.opacity(0.55), location: 0.45), .init(color: MacTokens.scrim.opacity(0.72), location: 1)],
                                    startPoint: .top, endPoint: .bottom))
         .opacity(hovering || focused ? 1 : 0)
-        .animation(.easeOut(duration: 0.12), value: hovering || focused)
+        .animation(.koreFade, value: hovering || focused)
         .allowsHitTesting(false)
     }
 }

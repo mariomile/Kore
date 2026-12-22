@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Mac's inks, type and insets for what a card shows (FileCardContent).
+/// The Mac's inks, type and measures for its cards (CardGrid, FileCardContent).
 enum CardStyle {
     static var surface: Color { MacTokens.surface }
     static var surfaceHover: Color { MacTokens.surfaceHover }
@@ -19,6 +19,15 @@ enum CardStyle {
     static let inset: CGFloat = 14
     static let titleInset = MacTokens.space4
     static let iconRow: CGFloat = 96
+
+    static var radius: CGFloat { MacTokens.radiusLg }
+    static var sheetRadius: CGFloat { MacTokens.radiusMd }
+
+    static let columnGap = MacTokens.space4
+    /// As many as fit at 240 pt and up (all-notes-grid.tsx dealIntoColumns).
+    static func columns(in width: CGFloat) -> Int {
+        width > 0 ? max(1, Int((width + columnGap) / (240 + columnGap))) : 3
+    }
 
     @MainActor static func board(_ thumbnail: CanvasLibrary.Thumbnail) -> some View { CanvasThumbnail(thumbnail: thumbnail) }
 }
@@ -55,41 +64,5 @@ struct GridCardSurface: ViewModifier {
             // edge keeps a dark picture a card.
             .overlay { if scheme == .dark { shape.strokeBorder(MacTokens.border).allowsHitTesting(false) } }
             .contentShape(shape)
-    }
-}
-
-/// Cards dealt left to right into as many columns as fit at 240 pt and up,
-/// each column as tall as what its cards show (all-notes-grid.tsx dealIntoColumns).
-/// They appear once the first ones know their height, so none jumps; the ones
-/// further down are read before a scroll reaches them.
-struct CardColumns<Item: Identifiable, Card: View>: View {
-    let items: [Item]
-    /// What the card of an item draws.
-    let content: (Item) -> CardItem
-    @ViewBuilder let card: (Item) -> Card
-    @Environment(VaultStore.self) private var store
-    @State private var count = 3
-    @State private var measured = false
-
-    private var first: [CardItem] { items.prefix(CardItem.atOnce).map(content) }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: MacTokens.space4) {
-            if measured || CardItem.looksKnown(first, in: store.vault) {
-                ForEach(0..<count, id: \.self) { column in
-                    LazyVStack(spacing: MacTokens.space4) {
-                        ForEach(stride(from: column, to: items.count, by: count).map { items[$0] }) { card($0) }
-                    }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: Int.self) {
-            max(1, Int(($0.size.width + MacTokens.space4) / (240 + MacTokens.space4)))
-        } action: { count = $0 }
-        .task(id: first) {
-            await CardItem.read(items.map(content), in: store.vault) { measured = true }
-        }
     }
 }

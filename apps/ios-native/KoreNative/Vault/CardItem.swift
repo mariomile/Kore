@@ -53,7 +53,6 @@ enum CardItem: Identifiable, Hashable, Sendable {
 
     /// How many cards are read before a grid shows, and at a time after that.
     static let atOnce = 60
-    private static let ahead = 3000
 
     /// Reads the first cards, says so, then the ones further down before a
     /// scroll reaches them. Stops when its task is cancelled.
@@ -62,7 +61,7 @@ enum CardItem: Identifiable, Hashable, Sendable {
         guard !Task.isCancelled else { return }
         firstRead()
         let rest = Task.detached(priority: .utility) {
-            for start in stride(from: atOnce, to: min(items.count, ahead), by: atOnce) {
+            for start in stride(from: atOnce, to: items.count, by: atOnce) {
                 guard !Task.isCancelled else { return }
                 readLooks(items[start..<min(start + atOnce, items.count)], in: vault)
             }

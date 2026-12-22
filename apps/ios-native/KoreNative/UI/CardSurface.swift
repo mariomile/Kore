@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The iPhone's inks, type and insets for what a card shows (FileCardContent).
+/// The iPhone's inks, type and measures for its cards (CardGrid, FileCardContent).
 enum CardStyle {
     static let surface = Color(token: Tokens.surface)
     static let surfaceHover = Color(token: Tokens.surfaceHover)
@@ -20,6 +20,12 @@ enum CardStyle {
     static let titleInset = Tokens.space3
     static let iconRow: CGFloat = 84
 
+    static var radius: CGFloat { Tokens.radiusLg }
+    static var sheetRadius: CGFloat { Tokens.radiusMd }
+
+    static let columnGap = Tokens.space3
+    static func columns(in width: CGFloat) -> Int { 2 }
+
     @MainActor static func board(_ thumbnail: CanvasLibrary.Thumbnail) -> some View { CanvasThumbnailView(thumbnail: thumbnail) }
 }
 
@@ -36,35 +42,5 @@ struct CardSurface: ViewModifier {
             .clipShape(shape)
             .overlay { if scheme == .dark { shape.strokeBorder(Color(token: Tokens.border)).allowsHitTesting(false) } }
             .contentShape(shape)
-    }
-}
-
-/// Two columns of cards, each as tall as what it shows, dealt row by row so
-/// the order still reads left to right. They appear once the first ones know
-/// their height, so none jumps.
-struct CardColumns<Item: Identifiable, Card: View>: View {
-    let items: [Item]
-    /// What the card of an item draws.
-    let content: (Item) -> CardItem
-    @ViewBuilder let card: (Item) -> Card
-    @Environment(VaultStore.self) private var store
-    @State private var measured = false
-
-    private var first: [CardItem] { items.prefix(CardItem.atOnce).map(content) }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Tokens.space3) {
-            if measured || CardItem.looksKnown(first, in: store.vault) {
-                ForEach(0..<2, id: \.self) { column in
-                    LazyVStack(spacing: Tokens.space3) {
-                        ForEach(stride(from: column, to: items.count, by: 2).map { items[$0] }) { card($0) }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .task(id: first) {
-            await CardItem.read(items.map(content), in: store.vault) { measured = true }
-        }
     }
 }

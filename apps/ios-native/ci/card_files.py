@@ -3,7 +3,7 @@ the tests of the cards view on the Mac and the iPhone. Everything is invented.""
 import json, pathlib, shutil, struct, zlib
 
 here = pathlib.Path(__file__).resolve().parent
-POST = '![](https://x.com/kore/status/1868000000000000001)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000001","createdAt":"2026-12-17T09:30:00.000Z","author":{"name":"Harbor Watch","handle":"harborwatch"},"body":[{"type":"text","text":"Low tide at six. The long pier is open again."}]}}} -->'
+POST = '![](https://x.com/harborwatch/status/1868000000000000001)<!-- {"snapshot":{"kind":"x-post","data":{"id":"1868000000000000001","createdAt":"2026-12-17T09:30:00.000Z","author":{"name":"Harbor Watch","handle":"harborwatch"},"body":[{"type":"text","text":"Low tide at six. The long pier is open again."}]}}} -->'
 PROSE = " T* ".join(f"({line}) Tj" for line in ["The harbor opens to small boats in April. This report", "collects the work left on the piers, what each one", "costs, and the order we suggest.", "", "Pier one needs new boards along its whole length.", "Pier two is sound; its lights are not. Pier three", "waits for the spring tide."] * 4)
 
 

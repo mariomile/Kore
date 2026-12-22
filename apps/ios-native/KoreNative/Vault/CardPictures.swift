@@ -16,6 +16,8 @@ final class CardPictures: @unchecked Sendable {
 
     private let cache = NSCache<NSString, CGImage>()
     private let queue = OperationQueue()
+    /// Quick Look can sit on a file for seconds: it never holds up a photo or a PDF.
+    private let quickLookQueue = OperationQueue()
 
     init() {
         #if os(iOS)
@@ -23,8 +25,10 @@ final class CardPictures: @unchecked Sendable {
         #else
         cache.totalCostLimit = 128 << 20
         #endif
-        queue.maxConcurrentOperationCount = 3
-        queue.qualityOfService = .userInitiated
+        for lanes in [queue, quickLookQueue] {
+            lanes.maxConcurrentOperationCount = 3
+            lanes.qualityOfService = .userInitiated
+        }
     }
 
     private func key(_ file: CardFile) -> NSString {
@@ -45,7 +49,7 @@ final class CardPictures: @unchecked Sendable {
                     if let image = drawing.image { cache.setObject(image, forKey: key(file), cost: image.bytesPerRow * image.height) }
                     continuation.resume(returning: drawing.image)
                 }
-                queue.addOperation(drawing)
+                (Self.usesQuickLook(file) ? quickLookQueue : queue).addOperation(drawing)
             }
         } onCancel: {
             drawing.cancel()
@@ -55,23 +59,36 @@ final class CardPictures: @unchecked Sendable {
     private final class Drawing: Operation, @unchecked Sendable {
         let file: CardFile
         private(set) var image: CGImage?
+        /// Ends a wait for Quick Look: its answer, or the card's leaving.
+        private let stop = DispatchSemaphore(value: 0)
 
         init(_ file: CardFile) { self.file = file }
 
         override func main() {
             guard !isCancelled else { return }
-            image = CardPictures.draw(file)
+            image = CardPictures.draw(file, stop: stop)
+        }
+
+        override func cancel() {
+            super.cancel()
+            stop.signal()
         }
     }
 
     // MARK: Drawing
 
-    static func draw(_ file: CardFile) -> CGImage? {
+    private static func usesQuickLook(_ file: CardFile) -> Bool {
         switch file.kind {
-        case .pdf: pdf(file.url)
-        case .image where file.url.pathExtension.lowercased() != "svg": photo(file.url)
-        default: quickLook(file.url)
+        case .pdf: false
+        case .image: file.url.pathExtension.lowercased() == "svg"
+        default: true
         }
+    }
+
+    private static func draw(_ file: CardFile, stop: DispatchSemaphore) -> CGImage? {
+        guard file.isOnDisk else { return nil }
+        if usesQuickLook(file) { return quickLook(file.url, stop: stop) }
+        return file.kind == .pdf ? pdf(file.url) : photo(file.url)
     }
 
     private static func photo(_ url: URL) -> CGImage? {
@@ -106,19 +123,26 @@ final class CardPictures: @unchecked Sendable {
         return context.makeImage()
     }
 
-    /// Quick Look's own thumbnail, waited for on this lane.
-    private static func quickLook(_ url: URL) -> CGImage? {
+    /// Quick Look's own thumbnail, waited for on its lane until it answers,
+    /// `stop` is signalled or time is up.
+    private static func quickLook(_ url: URL, stop: DispatchSemaphore) -> CGImage? {
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: side / 2, height: side / 2), scale: 2, representationTypes: .thumbnail)
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var image: CGImage?
+        let answer = Answer()
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumbnail, _ in
-            image = thumbnail?.cgImage
-            done.signal()
+            answer.image = thumbnail?.cgImage
+            stop.signal()
         }
-        guard done.wait(timeout: .now() + quickLookLimit) == .success else {
-            QLThumbnailGenerator.shared.cancel(request)
-            return nil
+        if stop.wait(timeout: .now() + quickLookLimit) == .timedOut || answer.image == nil { QLThumbnailGenerator.shared.cancel(request) }
+        return answer.image
+    }
+
+    /// Quick Look answers on its own thread, maybe after the wait ended.
+    private final class Answer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: CGImage?
+        var image: CGImage? {
+            get { lock.withLock { kept } }
+            set { lock.withLock { kept = newValue } }
         }
-        return image
     }
 }

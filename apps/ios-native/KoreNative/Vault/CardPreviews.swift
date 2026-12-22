@@ -7,12 +7,18 @@ struct NoteLook: Sendable {
     struct Picture: Hashable, Sendable {
         let file: CardFile
         let ratio: CGFloat
+
+        /// The shape it is shown in: from 4:5 to 2:1.
+        var shown: CGFloat { min(max(ratio, 0.8), 2) }
     }
 
     let preview: CardPreview
     let picture: Picture?
     /// The faces of the X posts in it, by the name the note gives them.
     let avatars: [String: CardFile]
+    /// False while its picture is not found or still in the cloud: the note
+    /// is read again when its card next shows.
+    let isSettled: Bool
 }
 
 /// Note cards read once per version of a note, off the main thread.
@@ -31,19 +37,21 @@ final class CardPreviews: @unchecked Sendable {
 
     @discardableResult
     func read(_ note: NoteSummary, in vault: Vault) -> NoteLook {
-        if let look = known(note, in: vault) { return look }
+        if let look = known(note, in: vault), look.isSettled { return look }
         let preview = CardPreview.make((try? vault.read(note.path)) ?? "")
         let file = { (source: String) in vault.attachmentURL(source).flatMap(CardFile.init(at:)) }
-        let found = preview.picture.flatMap(file)
         var picture: NoteLook.Picture?
-        if let found, case .picture(let ratio) = CardLooks.shared.read(found) {
-            picture = NoteLook.Picture(file: found, ratio: ratio)
+        // A picture on the web is never fetched for a card.
+        var isSettled = preview.picture?.contains("://") ?? true
+        if let found = preview.picture.flatMap(file) {
+            let look = CardLooks.shared.read(found)
+            if case .picture(let ratio) = look { picture = NoteLook.Picture(file: found, ratio: ratio) }
+            isSettled = look.isSettled
         }
         var avatars: [String: CardFile] = [:]
         for case .post(_, _, _, let avatar?, _) in preview.blocks { avatars[avatar] = file(avatar) }
-        let look = NoteLook(preview: preview, picture: picture, avatars: avatars)
-        // A picture the vault's file names were not read for yet is asked again.
-        if found != nil || preview.picture == nil { cache.setObject(Box(look), forKey: key(note, vault)) }
+        let look = NoteLook(preview: preview, picture: picture, avatars: avatars, isSettled: isSettled)
+        cache.setObject(Box(look), forKey: key(note, vault))
         return look
     }
 }

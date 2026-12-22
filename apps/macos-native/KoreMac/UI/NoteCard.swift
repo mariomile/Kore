@@ -16,7 +16,7 @@ struct NoteCard<Chips: View>: View {
             Button { session.openPath(note.path) } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     if let picture = look?.picture {
-                        CardPicture(file: picture.file).aspectRatio(min(max(picture.ratio, 0.8), 2), contentMode: .fit)
+                        NotePicture(picture: picture)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .top, spacing: MacTokens.space2) {
@@ -137,7 +137,7 @@ private struct CardBlock: View {
         }
     }
 
-    private var tile: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover) }
+    private var tile: some View { RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous).fill(MacTokens.surfaceHover) }
 
     private func line(_ text: String, weight: MacTokens.Weight = .regular, ink: Color = MacTokens.textSecondary) -> some View {
         Text(CardWords.shared.styled(text))
@@ -218,8 +218,8 @@ private struct CardLink: View {
             Text(preview?.title ?? address)
                 .font(MacTokens.font(MacTokens.text2xs, .semibold))
                 .foregroundStyle(MacTokens.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+                // One line, so a title that arrives never moves the grid.
+                .lineLimit(1)
             HStack(spacing: 4) {
                 KoreIcon(name: "Link", size: 12)
                 Text(preview.flatMap { $0.site.isEmpty ? nil : $0.site } ?? String(address.prefix { $0 != "/" })).lineLimit(1)
@@ -229,7 +229,7 @@ private struct CardLink: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceHover))
+        .background(RoundedRectangle(cornerRadius: CardStyle.radius, style: .continuous).fill(MacTokens.surfaceHover))
         .onReceive(NotificationCenter.default.publisher(for: LinkPreviews.changed)) { note in
             if note.object as? String == url { arrived += 1 }
         }

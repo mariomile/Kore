@@ -119,7 +119,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/BasePage.swift
         group: Shared
-      # What a card shows of a file, both apps' (each app's inks: CardStyle).
+      # The grid of cards and what is in them (each app's inks: CardStyle).
+      - path: ../ios-native/KoreNative/UI/CardGrid.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/FileCardContent.swift
         group: Shared
       # What's new: the app reads its own version's section.

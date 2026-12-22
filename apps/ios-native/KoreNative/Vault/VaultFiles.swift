@@ -65,19 +65,6 @@ struct VaultFile: Identifiable, Hashable, Sendable {
 
     /// The name on a card: no extension, the line under it says the kind.
     var title: String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
-
-    /// What a card calls this kind of file: "PDF", "Web page", "ZIP".
-    var kindName: String {
-        let ext = (path as NSString).pathExtension
-        switch kind {
-        case .pdf: return "PDF"
-        case .image: return "Image"
-        case .web: return "Web page"
-        case .canvas: return "Canvas"
-        case .base: return "Base"
-        case .other: return VaultMedia.kind(path) == .video ? "Video" : ext.isEmpty ? "File" : ext.uppercased()
-        }
-    }
 }
 
 extension Vault {

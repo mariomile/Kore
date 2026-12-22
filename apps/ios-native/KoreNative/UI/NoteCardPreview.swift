@@ -15,7 +15,7 @@ struct NoteCard: View {
     private func card(_ look: NoteLook?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let picture = look?.picture {
-                CardPicture(file: picture.file).aspectRatio(min(max(picture.ratio, 0.8), 2), contentMode: .fit)
+                NotePicture(picture: picture)
             }
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 HStack(alignment: .firstTextBaseline, spacing: Tokens.space1) {
@@ -181,7 +181,8 @@ private struct CardBlock: View {
             Text(preview?.title ?? address)
                 .font(.inter(12, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
-                .lineLimit(2)
+                // One line, so a title that arrives never moves the grid.
+                .lineLimit(1)
             HStack(spacing: 4) {
                 KoreIcon(name: "Link", size: 11)
                 Text(preview?.site.isEmpty == false ? preview!.site : host).lineLimit(1)

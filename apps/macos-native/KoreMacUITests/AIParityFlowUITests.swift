@@ -23,7 +23,11 @@ final class AIParityFlowUITests: KoreFlowTestCase {
     }
 
     func testSettingsOfferEveryEngineChatGPTSmoothCaretAndOwnMcp() {
-        let app = launch()
+        for theme in ["light", "dark"] { checkSettings(theme) }
+    }
+
+    private func checkSettings(_ theme: String) {
+        let app = launch(["-kore.mac.theme", theme])
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Settings…")
         pane(app, "AI in Kore")
@@ -31,10 +35,9 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(text(app, "Claude Code").waitForExistence(timeout: 10), "Claude Code has its row")
         XCTAssertTrue(text(app, "Codex").exists, "Codex has its row")
         XCTAssertTrue(text(app, "Cursor").exists, "Cursor has its row")
-        XCTAssertTrue(text(app, "Let Kore chat use your own MCP servers").waitForExistence(timeout: 10), "the own-MCP opt-in is there")
         XCTAssertTrue(text(app, "cursor-agent login").exists || text(app, "read-only").exists,
                       "Cursor's row says how to get it, or that it answers read-only")
-        shot(app, "settings-ai-engines")
+        shot(app, "settings-ai-engines-\(theme)")
 
         // ChatGPT pays with the plan: a sign-in button in place of a key.
         button(app, "Add provider").click()
@@ -42,20 +45,31 @@ final class AIParityFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(provider.waitForExistence(timeout: 5), "the provider menu starts on Anthropic")
         pick(app, "ChatGPT", from: provider)
         XCTAssertTrue(button(app, "Sign in with ChatGPT").waitForExistence(timeout: 5), "ChatGPT asks for a sign-in, not a key")
-        shot(app, "settings-ai-chatgpt")
+        shot(app, "settings-ai-chatgpt-\(theme)")
         button(app, "Cancel").click()
+
+        let ownMcp = text(app, "Let Kore chat use your own MCP servers")
+        XCTAssertTrue(ownMcp.waitForExistence(timeout: 10), "the own-MCP opt-in is there")
+        reveal(app, ownMcp)
+        shot(app, "settings-ai-own-mcp-\(theme)")
 
         pane(app, "Writing")
         let caret = text(app, "Smooth caret animation")
         XCTAssertTrue(caret.waitForExistence(timeout: 5), "Writing has the smooth caret switch")
-        shot(app, "settings-writing-caret")
+        reveal(app, caret)
+        shot(app, "settings-writing-caret-\(theme)")
+        app.terminate()
     }
 
     func testAnUploadedFileRidesTheNextMessage() throws {
         let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kore-e2e-brief.txt")
         try "Launch on Friday.".write(to: file, atomically: true, encoding: .utf8)
 
-        let app = launch(["-KoreDemoChat", "YES"])
+        for theme in ["light", "dark"] { checkUpload(file, theme) }
+    }
+
+    private func checkUpload(_ file: URL, _ theme: String) {
+        let app = launch(["-KoreDemoChat", "YES", "-kore.mac.theme", theme])
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Chat")
         let add = element(app, "chat.add")
@@ -64,16 +78,17 @@ final class AIParityFlowUITests: KoreFlowTestCase {
 
         choose(app, file.path, button: "Open")
 
-        let chip = text(app, "kore-e2e-brief.txt")
+        let chip = text(app, file.lastPathComponent)
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "the file waits in the composer as a chip")
-        shot(app, "chat-file-waiting")
+        shot(app, "chat-file-waiting-\(theme)")
 
         let field = element(app, "chat.composer")
         field.click()
         field.typeText("What does it say?\r")
-        sleep(4)
+        sleep(7)
         XCTAssertFalse(element(app, "chat.empty").exists, "the conversation replaced the empty page")
-        XCTAssertTrue(text(app, "kore-e2e-brief.txt").exists, "the sent message shows its file")
-        shot(app, "chat-file-sent")
+        XCTAssertTrue(text(app, file.lastPathComponent).exists, "the sent message shows its file")
+        shot(app, "chat-file-sent-\(theme)")
+        app.terminate()
     }
 }

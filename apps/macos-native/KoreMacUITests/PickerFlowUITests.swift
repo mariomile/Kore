@@ -98,6 +98,10 @@ final class CalloutFlowUITests: KoreFlowTestCase {
         let text = (app.textViews.firstMatch.value as? String) ?? ""
         XCTAssertTrue(text.contains("> - 401 means who are you"), "the file keeps its Markdown")
         shot(app, "callout-list")
+        // Opening a note names the window after it: the traffic lights stay on
+        // the title bar's line (AppKit put them back in the corner).
+        let window = app.windows.firstMatch, close = window.buttons[XCUIIdentifierCloseWindow]
+        XCTAssertEqual(close.frame.midY - window.frame.minY, 22, accuracy: 4, "the traffic lights sit on the 44 pt title bar's line")
         // A link that opens its line: its pill on the text column, the grip clear of it (Mario 2026-12-20).
         XCTAssertTrue(text.contains("[Sahil Bloom on Twitter / X]"), "the mention line is there")
         app.textViews.firstMatch.typeKey(.downArrow, modifierFlags: .command)

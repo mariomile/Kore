@@ -21,6 +21,8 @@ words for the person using the app.
 ### Fixed
 - Long property lists wrap and no longer push the other fields off the page.
 - Selecting paragraphs with blank lines between them shows every one as selected.
+- Callouts keep the same room under their last line as over their title.
+- The window's traffic lights stay in place when a note opens.
 - Peek Note from a link's right-click menu stays open: the small hover card no longer comes up over it.
 - Links pasted into a private note, or shown in its Quick Open preview, never ask the web for their title or post.
 - When GitHub's sign-in lapses, backup says to connect again instead of "out of reach", and the sign-in renews itself when it can.

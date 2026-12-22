@@ -2,9 +2,9 @@ import AppKit
 
 // Whole-block selection, as Notion (Mario 2026-12-19): a selection that
 // crosses from one block into another takes both blocks whole; Esc selects
-// the caret's block. With blocks selected, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves
-// them past the block beside them, ⌘⇧D duplicates them; Delete and ⌘C work
-// on them as on any selection. The block rule is the iPhone's (BlockModel).
+// the caret's block. With blocks selected, ⇧↑↓ takes one block more or gives
+// one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
+// ⌘⇧D duplicates them; Delete and ⌘C work on them as on any selection. The block rule is the iPhone's (BlockModel).
 extension EditorSession {
     /// The block the line at `location` belongs to, as the grip carries it.
     private func block(at location: Int, in text: NSString) -> NSRange? {
@@ -47,7 +47,19 @@ extension EditorSession {
         BlockModel.blocks(in: range, of: text) { styler.gripBlock(at: $0, in: text) }
     }
 
-    /// Esc, Tab and ⇧Tab while blocks are selected (or Esc on a caret).
+    /// ⇧↑↓ on selected blocks, a whole block a press. AppKit would move the
+    /// far end of the selection from the block's first letter, so ⇧↑ after Esc
+    /// dropped the block instead of taking the one above.
+    private func reachBlocks(up: Bool) {
+        guard let view = textView else { return }
+        let text = view.string as NSString
+        guard let reach = BlockReach.step(from: view.selectedRange(), anchor: blockAnchor, up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return }
+        blockAnchor = reach.anchor
+        view.setSelectedRange(reach.range)
+        view.scrollRangeToVisible(up ? NSRange(location: reach.range.location, length: 0) : NSRange(location: NSMaxRange(reach.range), length: 0))
+    }
+
+    /// Esc, ⇧↑↓, Tab and ⇧Tab while blocks are selected (or Esc on a caret).
     func handleBlockCommand(_ command: Selector) -> Bool {
         guard let view = textView else { return false }
         let sel = view.selectedRange()
@@ -62,7 +74,12 @@ extension EditorSession {
             // A zoom steps out first; a text selection collapses as usual.
             guard sel.length == 0, styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
             blockMode = true
+            blockAnchor = block
             view.setSelectedRange(block)
+            return true
+        case #selector(NSResponder.moveUpAndModifySelection(_:)), #selector(NSResponder.moveDownAndModifySelection(_:)):
+            guard blockMode else { return false }
+            reachBlocks(up: command == #selector(NSResponder.moveUpAndModifySelection(_:)))
             return true
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
             guard blockMode else { return false }
@@ -127,12 +144,66 @@ extension EditorSession {
     }
 }
 
+/// ⇧↑↓ over whole blocks: the selection grows away from its anchor block and
+/// shrinks back to it. Empty lines between blocks are passed, never a stop.
+enum BlockReach {
+    /// The selection after one press, and the block it reaches out from; nil
+    /// when there is nothing more that way. An `anchor` that is no longer at
+    /// one end of `selection` is dropped: the selection then grows, away from
+    /// the block at its other end.
+    static func step(from selection: NSRange, anchor: NSRange?, up: Bool, in text: NSString,
+                     block: (_ line: NSRange) -> NSRange?) -> (range: NSRange, anchor: NSRange)? {
+        let held = BlockModel.blocks(in: selection, of: text, block: block)
+        guard let top = held.first, let bottom = held.last else { return nil }
+        let nearEnd = up ? top : bottom, farEnd = up ? bottom : top
+        // The anchor is at the end the press moves toward: give a block back.
+        if held.count > 1, anchor == nearEnd {
+            let kept = up ? NSUnionRange(top, held[held.count - 2]) : NSUnionRange(held[1], bottom)
+            return (kept, nearEnd)
+        }
+        guard let beyond = closest(to: up ? top.location : NSMaxRange(bottom), up: up, in: text, block: block) else { return nil }
+        return (NSUnionRange(beyond, NSUnionRange(top, bottom)), farEnd)
+    }
+
+    /// The closest block above or below `edge`, over empty lines only.
+    private static func closest(to edge: Int, up: Bool, in text: NSString, block: (NSRange) -> NSRange?) -> NSRange? {
+        var at = edge
+        while up ? (at > 0) : (at < text.length) {
+            let line = text.lineRange(for: NSRange(location: up ? at - 1 : at, length: 0))
+            if let found = block(line) { return found }
+            guard BlockModel.isBlank(text.substring(with: line)) else { return nil }
+            at = up ? line.location : NSMaxRange(line)
+        }
+        return nil
+    }
+}
+
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back.
     func showBlockSelection(_ blocks: [NSRange]) {
-        blockWashes = BlockCards.seamed(blocks.compactMap(blockWashFrame), gap: MacTokens.space1)
+        cardedBlocks = blocks
+        placeBlockCards()
         let highlight = blockWashes.isEmpty ? MacTokens.ns(.accentSoft) : NSColor.clear
         selectedTextAttributes = [.backgroundColor: highlight]
+    }
+
+    /// The cards where their blocks are now: asked again after every layout
+    /// (`placeEmbeds`), as a line above may have changed height since.
+    func placeBlockCards() {
+        if let first = cardedBlocks.first, let last = cardedBlocks.last { layOut(through: NSUnionRange(first, last)) }
+        blockWashes = BlockCards.seamed(cardedBlocks.compactMap(blockWashFrame), gap: MacTokens.space1)
+    }
+
+    /// Lays the text out from the top of the screen down to `range`. A line
+    /// laid out on its own sits as if the lines just restyled above it had no
+    /// height: the first card was drawn one line too high.
+    private func layOut(through range: NSRange) {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let end = content.location(content.documentRange.location, offsetBy: min(NSMaxRange(range), (string as NSString).length)) else { return }
+        var top = content.location(content.documentRange.location, offsetBy: range.location) ?? content.documentRange.location
+        let shown = manager.textViewportLayoutController.viewportRange?.location ?? content.documentRange.location
+        if shown.compare(top) == .orderedAscending { top = shown }
+        if let span = NSTextRange(location: top, end: end) { manager.ensureLayout(for: span) }
     }
 }

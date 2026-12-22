@@ -32,6 +32,7 @@ extension NoteEditor.Coordinator: BlockEditing {
     func makePage(at location: Int) {
         guard let view = textView else { return }
         togglePage(in: view, at: location)
+        blocksEdited()
     }
 
     func blocksEdited() {

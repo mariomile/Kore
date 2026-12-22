@@ -430,7 +430,11 @@ final class VaultStore {
     // MARK: File actions (rename, move, delete)
 
     /// Where the files this app renamed, moved, trashed or put back went, in order.
-    @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = []
+    @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = [] {
+        didSet { if let move = fileMoves.last { onFileMove?(move.from, move.to) } }
+    }
+    /// Hears each of them, for what the app keeps by path outside the vault.
+    @ObservationIgnored var onFileMove: ((_ from: String, _ to: String) -> Void)?
     /// The notes and folders being moved right now.
     @ObservationIgnored private var moving: [String] = []
 

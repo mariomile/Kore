@@ -62,7 +62,7 @@ for scheme in light dark; do
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage > "$work/screens-$scheme.log" 2>&1 \
     || { grep -E "error|XCTAssert|failed" "$work/screens-$scheme.log" | tail -30; echo "quick gate: screens $scheme FAILED ($work/screens-$scheme.log)" >&2; exit 1; }
-  grep -q "Executed 5 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "quick gate: screens $scheme did not run the 5 tests" >&2; exit 1; }
+  grep -q "Executed 6 tests, with 0 failures" "$work/screens-$scheme.log" || { echo "quick gate: screens $scheme did not run the 6 tests" >&2; exit 1; }
 done
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 

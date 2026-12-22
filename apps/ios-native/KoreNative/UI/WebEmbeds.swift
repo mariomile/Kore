@@ -9,6 +9,9 @@ import WebKit
 /// with the app, so it needs no network, and a ` ```math ` block with KaTeX
 /// (MIT, what Tauri's editor uses) the same way; HTML and pages run in a view with
 /// no access to the app, and a link in them opens in the browser.
+///
+/// A card drawn in the text (a Show row, a file, a page) has no view of its
+/// own: a `DrawnCardButton` over it is what VoiceOver finds and presses.
 final class WebEmbeds: NSObject {
     weak var host: NoteTextView?
     /// Main thread: a diagram reported its height; the editor lays out again.
@@ -23,8 +26,15 @@ final class WebEmbeds: NSObject {
     /// Makes an embedded base's card (`![[X.base#View]]`).
     var makeBase: ((String, String?, @escaping (CGFloat) -> Void) -> any LiveCard)?
 
+    /// Does what a tap on the drawn card of the paragraph at the offset does.
+    var press: ((EmbedBlock.Tap, Int) -> Void)?
+    /// True while blocks are being selected: their marks speak for the cards.
+    var isSelecting: () -> Bool = { false }
+
     private var cards: [String: any LiveCard] = [:]
-    /// The live cards of the text on screen and around it (`searched`),
+    /// The buttons over the drawn cards, by their paragraph's offset.
+    private var buttons: [Int: DrawnCardButton] = [:]
+    /// The live and pressable cards of the text on screen and around it (`searched`),
     /// found again when the text changes or the page scrolls past them.
     private var specs: [(location: Int, block: EmbedBlock)] = []
     private var searched: NSRange?
@@ -45,14 +55,15 @@ final class WebEmbeds: NSObject {
             searched = near
             specs = []
             host.textStorage.enumerateAttribute(.koreBlock, in: near) { value, range, _ in
-                if let block = value as? EmbedBlock, block.web != nil { self.specs.append((range.location, block)) }
+                if let block = value as? EmbedBlock, block.web != nil || block.tap != nil { self.specs.append((range.location, block)) }
             }
         }
         var live: Set<String> = []
+        var pressable: Set<Int> = []
+        let selecting = isSelecting()
         let visible = CGRect(x: 0, y: host.contentOffset.y - host.bounds.height, width: host.bounds.width, height: host.bounds.height * 3)
         for (location, block) in specs {
-            guard let spec = block.web,
-                  let start = content.location(content.documentRange.location, offsetBy: location),
+            guard let start = content.location(content.documentRange.location, offsetBy: location),
                   let fragment = layout.textLayoutFragment(for: start) else { continue }
             let origin = fragment.layoutFragmentFrame.origin
             let frame = CGRect(
@@ -60,6 +71,12 @@ final class WebEmbeds: NSObject {
                 y: host.textContainerInset.top + origin.y + Tokens.space1,
                 width: block.size.width, height: block.size.height)
             guard frame.intersects(visible) else { continue }
+            guard let spec = block.web else {
+                guard !selecting else { continue }
+                pressable.insert(location)
+                cover(block, at: location, frame: frame, in: host)
+                continue
+            }
             live.insert(spec.key)
             let card = cards[spec.key] ?? makeCard(spec)
             if card.superview == nil { host.addSubview(card) }
@@ -72,6 +89,26 @@ final class WebEmbeds: NSObject {
             card.removeFromSuperview()
             card.stop()
             cards[key] = nil
+        }
+        for (location, button) in buttons where !pressable.contains(location) {
+            button.removeFromSuperview()
+            buttons[location] = nil
+        }
+    }
+
+    /// Puts the drawn card's button over it.
+    private func cover(_ block: EmbedBlock, at location: Int, frame: CGRect, in host: NoteTextView) {
+        let button = buttons[location] ?? DrawnCardButton()
+        if button.superview == nil {
+            buttons[location] = button
+            host.addSubview(button)
+        }
+        if button.frame != frame { button.frame = frame }
+        guard button.block !== block else { return }
+        button.block = block
+        button.onPress = { [weak self] in
+            guard let tap = block.tap else { return }
+            self?.press?(tap, location)
         }
     }
 
@@ -89,6 +126,8 @@ final class WebEmbeds: NSObject {
     func tearDown() {
         cards.values.forEach { $0.removeFromSuperview(); $0.stop() }
         cards = [:]
+        buttons.values.forEach { $0.removeFromSuperview() }
+        buttons = [:]
     }
 
     private func makeCard(_ spec: WebSpec) -> any LiveCard {
@@ -111,6 +150,34 @@ final class WebEmbeds: NSObject {
         }
         cards[spec.key] = card
         return card
+    }
+}
+
+/// What VoiceOver, Voice Control and Switch Control press on a card that is
+/// only drawn. A finger's tap goes through it to the page, as with `BlockMark`.
+final class DrawnCardButton: UIView {
+    var onPress: (() -> Void)?
+    var block: EmbedBlock? {
+        didSet {
+            accessibilityLabel = block?.spoken?.label
+            accessibilityValue = block?.spoken?.value
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityIdentifier = "embed-card"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilityActivate() -> Bool {
+        onPress?()
+        return true
     }
 }
 
@@ -148,13 +215,35 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(web)
         web.configuration.userContentController.add(WebEmbedPage.WeakMessages(self), name: WebEmbedPage.sizeHandler)
+        note("init")
         load()
+    }
+
+    /// [DEBUG-syn30]
+    private func note(_ what: String) {
+        let pid = web.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? "\(web.value(forKey: "_webProcessIdentifier") ?? "?")" : "-"
+        print("[DEBUG-syn30] \(Int(CACurrentMediaTime() * 1000)) card \(ObjectIdentifier(self).hashValue % 10000) \(what) pid=\(pid) win=\(window != nil) scene=\(window?.windowScene != nil) frame=\(Int(web.frame.width))x\(Int(web.frame.height)) loading=\(web.isLoading)")
+        fflush(stdout)
+    }
+    deinit { print("[DEBUG-syn30] \(Int(CACurrentMediaTime() * 1000)) card \(ObjectIdentifier(self).hashValue % 10000) deinit"); fflush(stdout) }
+    override func didMoveToWindow() { super.didMoveToWindow(); note("window") }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { note("start") }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { note("commit") }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { note("fail \(error)") }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { note("failProvisional \(error)") }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { note("TERMINATED"); webView.reload() }
+    func probe() {
+        note("probe")
+        web.evaluateJavaScript("document.readyState + ' ' + (window.host ? host.getBoundingClientRect().height : 'nohost') + ' ' + document.visibilityState") { [weak self] value, error in
+            self?.note("js \(value ?? "nil") \(error.map { "\($0)" } ?? "")")
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     func stop() {
+        note("stop")
         web.configuration.userContentController.removeScriptMessageHandler(forName: WebEmbedPage.sizeHandler)
         web.stopLoading()
     }
@@ -215,12 +304,14 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
     // MARK: Delegates
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        note("height \(message.body)")
         guard let height = message.body as? Double, height > 0 else { return }
         onHeight?(spec.key, CGFloat(height))
     }
 
     /// The theme may have changed (or the card joined its page) while it loaded.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        note("finish")
         if case .html = spec.source { ink() }
     }
 

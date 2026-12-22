@@ -6,7 +6,7 @@
   first, Android shortly after). The v1 product scope is deliberately small
   but **includes editing as a hard requirement** — browse daily notes, edit
   notes in place, create notes, lexical search, GitHub sync compatible with
-  desktop (see [Plan 19](../plans/19-mobile.md)).
+  desktop (see Plan 19).
 - **Decision driver:** Which shell maximizes reuse of the existing stack
   (React + Vite frontend, `@kore/core` actions, Rust primitives: git2 sync,
   rusqlite FTS5 index, keychain) while staying App-Store-viable and
@@ -190,7 +190,7 @@ plugin — significant, bounded work; not a rewrite.
 ## Consequences
 
 - Mobile is a **target of the existing app**, not a new app: see
-  [Plan 19](../plans/19-mobile.md) for the cfg-gating, capability split,
+  Plan 19 for the cfg-gating, capability split,
   mobile frontend entry, and the keyboard plugin.
 - We own a small Swift (later Kotlin) surface: keyboard insets now; share
   sheet / share-target later.

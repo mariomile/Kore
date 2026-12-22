@@ -389,12 +389,17 @@ struct SettingsNote: View {
     }
 }
 
-/// Tauri's buttons in settings: a quiet bordered one, the accent one, the red one.
+/// Tauri's buttons in settings: a bordered one, the accent one, the red one,
+/// and one that is only its words until the pointer is on it.
 struct SettingsButton: View {
-    enum Kind { case plain, primary, danger, link }
+    enum Kind { case plain, primary, danger, link, quiet }
     let title: String
     var icon: String? = nil
     var kind: Kind = .plain
+    /// A dialog's own button: taller, and as wide as its column.
+    var wide = false
+    /// Its work is under way: it turns, and takes no second click.
+    var working = false
     var disabled = false
     let action: () -> Void
     @State private var hovering = false
@@ -402,23 +407,27 @@ struct SettingsButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if working { ProgressView().controlSize(.small) }
                 if let icon { KoreIcon(name: icon, size: 13) }
                 Text(title).font(MacTokens.font(MacTokens.textXs, .medium))
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, kind == .link ? 0 : 10)
-            .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(height: wide ? 36 : 26)
+            .background(shape.fill(fill))
+            .overlay(shape
                 .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1)
                 .allowsHitTesting(false))
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
-        .disabled(disabled)
+        .disabled(disabled || working)
         .opacity(disabled ? 0.5 : 1)
         .onHover { hovering = $0 }
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: wide ? 8 : 6, style: .continuous) }
 
     private var foreground: Color {
         switch kind {
@@ -426,6 +435,7 @@ struct SettingsButton: View {
         case .primary: MacTokens.textOnAccent
         case .danger: MacTokens.destructive
         case .link: MacTokens.accent
+        case .quiet: hovering ? MacTokens.text : MacTokens.textSecondary
         }
     }
 
@@ -435,6 +445,7 @@ struct SettingsButton: View {
         case .primary: hovering ? MacTokens.accentFill.opacity(0.88) : MacTokens.accentFill
         case .danger: MacTokens.destructive.opacity(hovering ? 0.16 : 0.1)
         case .link: .clear
+        case .quiet: hovering ? MacTokens.surfaceHover : .clear
         }
     }
 }

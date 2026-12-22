@@ -7,7 +7,7 @@ enum ChatGPTPlugin {
     static let fileName = "Kore.zip"
 
     static let setup = AgentDestination.Setup(
-        button: "Save plugin and open ChatGPT", opens: "https://chatgpt.com/plugins",
+        button: "Save plugin and open ChatGPT", opens: AgentDestination.chatGPTPlugins,
         steps: ["In Plugins, press Add, then Upload plugin archive, and pick \(fileName).", "Press Connect, then tap the number in Kore."])
 
     /// Saves the archive for `link` in `folder`, beside whatever is there

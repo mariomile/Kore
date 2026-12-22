@@ -70,52 +70,6 @@ struct AgentDialogCard<Content: View>: View {
     }
 }
 
-/// A dialog's own button: as wide as its column.
-struct AgentDialogButton: View {
-    enum Kind { case primary, plain, danger, quiet }
-    let title: String
-    var kind: Kind = .primary
-    var working = false
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space2) {
-                if working { ProgressView().controlSize(.small) }
-                Text(title).font(MacTokens.font(MacTokens.textXs, .medium)).lineLimit(1)
-            }
-            .foregroundStyle(ink)
-            .frame(maxWidth: .infinity).frame(height: 36)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1).allowsHitTesting(false))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.korePlain)
-        .disabled(working)
-        .onHover { hovering = $0 }
-    }
-
-    private var ink: Color {
-        switch kind {
-        case .primary: MacTokens.textOnAccent
-        case .plain: MacTokens.text
-        case .danger: MacTokens.destructive
-        case .quiet: hovering ? MacTokens.text : MacTokens.textSecondary
-        }
-    }
-
-    private var fill: Color {
-        switch kind {
-        case .primary: MacTokens.accentFill.opacity(hovering ? 0.88 : 1)
-        case .plain: hovering ? MacTokens.surfaceHover : MacTokens.surface
-        case .danger: MacTokens.destructive.opacity(hovering ? 0.16 : 0.1)
-        case .quiet: hovering ? MacTokens.surfaceHover : .clear
-        }
-    }
-}
-
 /// What went wrong, in a dialog.
 struct AgentDialogProblem: View {
     let text: String
@@ -156,7 +110,7 @@ struct ConnectedAgentDialog: View {
                 }
             }
             if let problem { AgentDialogProblem(text: problem) }
-            AgentDialogButton(title: "Disconnect", kind: .danger, working: working, action: run)
+            SettingsButton(title: "Disconnect", kind: .danger, wide: true, working: working, action: run)
                 .accessibilityIdentifier("agent-disconnect")
         }
     }
@@ -194,12 +148,12 @@ struct ConnectAgentDialog: View {
         AgentDialog(title: "Connect \(agent.name)", detail: detail) { AgentDialogMark(mark: agent.mark) } content: {
             if asPlugin { archive }
             // With a page to open, leaving for it says enough.
-            AgentDialogButton(title: copied && current.opens == nil ? "Copied" : current.button, action: run)
+            SettingsButton(title: copied && current.opens == nil ? "Copied" : current.button, kind: .primary, wide: true, action: run)
                 .accessibilityIdentifier("agent-connect")
             if let problem { AgentDialogProblem(text: problem) }
             steps
             if asPlugin {
-                AgentDialogButton(title: "Copy the link instead", kind: .quiet) { usesLink = true; problem = nil }
+                SettingsButton(title: "Copy the link instead", kind: .quiet, wide: true) { usesLink = true; problem = nil }
                     .accessibilityIdentifier("agent-copy-instead")
             }
         }
@@ -294,7 +248,7 @@ struct AnyOtherAppDialog: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Your Kore link")
             if let owner {
-                AgentDialogButton(title: "Make a new key…", kind: .quiet) { makeNewKey(owner) }
+                SettingsButton(title: "Make a new key…", kind: .quiet, wide: true) { makeNewKey(owner) }
                     .accessibilityIdentifier("make-new-key")
             }
         }

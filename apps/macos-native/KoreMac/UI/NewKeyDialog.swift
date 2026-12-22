@@ -48,11 +48,9 @@ struct NewKeyDialog: View {
             if asksToken { tokenField }
             if let problem { AgentDialogProblem(text: problem) }
             HStack(spacing: MacTokens.space2) {
-                AgentDialogButton(title: "Cancel", kind: .plain) { dismiss() }
-                    .disabled(working)
-                AgentDialogButton(title: working ? "Making it…" : disconnects ? "New key and disconnect" : "New key", kind: .danger, working: working, action: run)
-                    .disabled(usableToken.isEmpty)
-                    .opacity(usableToken.isEmpty ? 0.5 : 1)
+                SettingsButton(title: "Cancel", wide: true, disabled: working) { dismiss() }
+                SettingsButton(title: working ? "Making it…" : disconnects ? "New key and disconnect" : "New key", kind: .danger, wide: true,
+                               working: working, disabled: usableToken.isEmpty, action: run)
                     .accessibilityIdentifier("new-key-confirm")
             }
         }

@@ -30,7 +30,7 @@ struct AgentApprovalDialog: View {
             AgentDialog(title: "An app asks to use your notes") { kore } content: {
                 if let problem = approval.problem {
                     AgentDialogProblem(text: problem)
-                    AgentDialogButton(title: "Try again") { Task { await approval.load() } }
+                    SettingsButton(title: "Try again", kind: .primary, wide: true) { Task { await approval.load() } }
                 } else {
                     ProgressView().controlSize(.small).frame(height: 36)
                 }
@@ -44,7 +44,7 @@ struct AgentApprovalDialog: View {
             } content: { asking(request) }
         case .over(let ending):
             AgentDialog(title: ending.title, detail: ending.detail) { kore } content: {
-                AgentDialogButton(title: "Done") { dismiss() }
+                SettingsButton(title: "Done", kind: .primary, wide: true) { dismiss() }
             }
         }
     }
@@ -74,7 +74,7 @@ struct AgentApprovalDialog: View {
                     NumberButton(number: number) { Task { await approval.allow(number) } }
                 }
             }
-            AgentDialogButton(title: "Don’t allow", kind: .quiet) { Task { await approval.deny() } }
+            SettingsButton(title: "Don’t allow", kind: .quiet, wide: true) { Task { await approval.deny() } }
                 .accessibilityIdentifier("approve-deny")
         }
         .disabled(approval.answering)

@@ -153,6 +153,7 @@ Taps, double and triple taps, long press and loupe, handles, hardware arrows. `[
 | SEL-24 | Escape with a selection | Collapses the selection (Tauri Escape: collapse, KB), and closes an open overlay first (NoteChrome.swift escapePressed) | ui | `EditorUIRowsATests.testSEL24_escapeCollapsesTheSelection` | fixed |
 | SEL-25 | Tap on a checkbox of a task | Toggles `[ ]` and `[x]`, caret does not move into the line, one undo step (NoteEditor.swift tapped) | ui | `EditorUIRowsATests.testSEL25_tapOnACheckboxTogglesIt` | covered |
 | SEL-26 | Tap on a link `[t](https://x.io)` | Opens the link; a tap on the surrounding text places the caret | ui | `EditorGestureATests.testSEL26_tapOnTextAroundALinkPlacesTheCaret`, `EditorGestureATests.testSEL26_tapOnALinkLabelOpensIt` | covered |
+| SEL-30 | Double tap on a word with the keyboard down | Selects that word, never the note's last one: the tap is found where the finger was as the note takes the keyboard | ui | `EditorUIRowsATests.testSEL30_aTapIsFoundWhereItWasAsTheNoteTakesTheKeyboard` | covered |
 
 ## RET: Return in every block type
 

@@ -134,7 +134,7 @@ struct IndexedNote {
             members.insert(key)
             if seen.insert(key).inserted { tags.append(Tag(name: name, key: key, isMember: true)) }
         }
-        members.formUnion(TagMembership.lineTags(reader.units))
+        members.formUnion(TagMembership.lineTags(reader.body))
         for name in reader.tags {
             let key = TextRules.lowercase(name)
             if seen.insert(key).inserted { tags.append(Tag(name: name, key: key, isMember: members.contains(key))) }
@@ -276,6 +276,8 @@ private struct BodyReader {
     private var previewHeadings: [TextSpan] = []
     private var tables: [MarkdownNode] = []
     private var plain: PlainText
+
+    var body: String { TextRules.string(units) }
 
     init(_ units: [UInt16], path: String, offset: Int) {
         self.units = units
